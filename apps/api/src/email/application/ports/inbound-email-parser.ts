@@ -30,7 +30,32 @@ export interface ParsedEmail {
   /** Where the quoted history of the previous message starts in `text`, or `null` when there is none. */
   readonly quoteStart: number | null;
   /** The files, inline images (`cid:`) included. */
-  readonly attachments: ReadonlyArray<{ readonly filename: string; readonly content: Uint8Array }>;
+  readonly attachments: readonly ParsedAttachment[];
+  /** Where the customer's signature starts in `text` (ADR-0073 §2), strictly before `quoteStart`; `null` when none was found. */
+  readonly signatureStart: number | null;
+  /** Which signal found the signature: the HTML marks, the `--`/«Enviado desde…» delimiter or the closing-block heuristic; `null` without one. */
+  readonly signatureSource: SignatureSource | null;
+  /** The `[image: X]` markers of `text` that stand for a stored inline (`cid:`) image, in text order (ADR-0073 §1). */
+  readonly inlineImages: readonly InlineImageMarker[];
+  /** How many repeated links and phones and remote-image markers the cleaning removed (ADR-0073 §5: counters only, never the text). */
+  readonly cleaning: { readonly links: number; readonly phones: number; readonly images: number };
+}
+
+/** A file of the e-mail. `contentId` without angle brackets (`null` without one); `inline` when the HTML shows it through a `cid:` reference. */
+export interface ParsedAttachment {
+  readonly filename: string;
+  readonly content: Uint8Array;
+  readonly contentId: string | null;
+  readonly inline: boolean;
+}
+
+export type SignatureSource = 'html' | 'delimiter' | 'heuristic';
+
+/** An `[image: X]` marker in `text`: its offset and length, and the `Content-ID` of the stored image it stands for. */
+export interface InlineImageMarker {
+  readonly start: number;
+  readonly length: number;
+  readonly contentId: string;
 }
 
 /** Reads an e-mail from its bytes. A message that cannot be read at all throws: it is a fault of that message, which the caller logs by id and skips. */

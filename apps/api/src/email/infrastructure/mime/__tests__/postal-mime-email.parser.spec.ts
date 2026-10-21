@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PostalMimeEmailParser } from '../postal-mime-email.parser.js';
+import { appleMail, gmailHtmlOnlyMail, gmailMail, outlookMail, plainMail } from './fixtures/synthetic-mail.js';
 
 const parser = new PostalMimeEmailParser();
 const bytes = (lines: readonly string[]): Uint8Array => new TextEncoder().encode(lines.join('\r\n'));
@@ -40,6 +41,10 @@ describe('PostalMimeEmailParser (ADR-0048 §6)', () => {
       html: null,
       quoteStart: null,
       attachments: [],
+      signatureStart: null,
+      signatureSource: null,
+      inlineImages: [],
+      cleaning: { links: 0, phones: 0, images: 0 },
     });
   });
 
@@ -87,5 +92,86 @@ describe('PostalMimeEmailParser (ADR-0048 §6)', () => {
   it('has no Message-ID nor addresses when the mail has none', async () => {
     const parsed = await parser.parse(bytes(['Subject: nada', '', 'x']));
     expect(parsed).toMatchObject({ messageId: null, from: null, to: [], cc: [], inReplyTo: [], references: [] });
+  });
+});
+
+describe('PostalMimeEmailParser: cleaning and signature (ADR-0073 §1, §2)', () => {
+  it('cleans a Gmail body: repeated link and phone gone, other links kept, the remote logo in the signature removed, the cid one located', async () => {
+    const parsed = await parser.parse(gmailMail());
+    expect(parsed.text).toBe(
+      [
+        'Hola, no puedo entrar al panel desde ayer.',
+        'Pueden revisar https://app.acme.example/login?',
+        'Mi jefe es Pedro <https://acme.example/pedro>.',
+        '',
+        'Saludos,',
+        '',
+        '-- ',
+        'Jane Doe',
+        'Jefa de Operaciones | Acme SpA',
+        '+56 9 1234 5678',
+        'www.acme.example',
+        '[image: Logo]',
+        '',
+        'El lun, 12 oct 2026 a las 10:00, Soporte (<soporte@help.example>) escribió:',
+        '',
+        '> Hola Jane,',
+        '> prueba de nuevo.',
+      ].join('\n'),
+    );
+    expect(parsed.cleaning).toEqual({ links: 2, phones: 1, images: 1 });
+    expect(parsed.inlineImages).toEqual([{ start: parsed.text.indexOf('[image: Logo]'), length: '[image: Logo]'.length, contentId: 'ii_logo01' }]);
+    expect(parsed.signatureSource).toBe('html');
+    expect(parsed.signatureStart).toBe(parsed.text.indexOf('-- '));
+    expect(parsed.quoteStart).toBe(parsed.text.indexOf('El lun'));
+  });
+
+  it('keeps the content id of every file and marks the cid-referenced image as inline', async () => {
+    const parsed = await parser.parse(gmailMail());
+    expect(parsed.attachments.map(({ filename, contentId, inline }) => ({ filename, contentId, inline }))).toEqual([
+      { filename: 'logo.png', contentId: 'ii_logo01', inline: true },
+      { filename: 'factura.pdf', contentId: null, inline: false },
+    ]);
+  });
+
+  it('finds the Gmail signature of an HTML-only body, which has no image markers', async () => {
+    const parsed = await parser.parse(gmailHtmlOnlyMail());
+    expect(parsed.signatureSource).toBe('html');
+    expect(parsed.text.slice(parsed.signatureStart ?? 0)).toMatch(/^--\n\nJane Doe\n/);
+    expect(parsed.text).toContain('Pueden revisar https://app.acme.example/login?\nMi jefe es Pedro [https://acme.example/pedro].');
+    expect(parsed.cleaning).toEqual({ links: 2, phones: 1, images: 0 });
+    expect(parsed.inlineImages).toEqual([]);
+    expect(parsed.text).not.toContain('[image:');
+  });
+
+  it('finds the Outlook #Signature before the reply header', async () => {
+    const parsed = await parser.parse(outlookMail());
+    expect(parsed.signatureSource).toBe('html');
+    expect(parsed.signatureStart).toBe(parsed.text.indexOf('Juan Pérez'));
+    expect(parsed.quoteStart).not.toBeNull();
+    expect(parsed.signatureStart).toBeLessThan(parsed.quoteStart ?? 0);
+  });
+
+  it('finds an Apple Mail signature, which has no mark, with the heuristic', async () => {
+    const parsed = await parser.parse(appleMail());
+    expect(parsed.signatureSource).toBe('heuristic');
+    expect(parsed.signatureStart).toBe(parsed.text.indexOf('Ana Soto'));
+    expect(parsed.quoteStart).toBe(parsed.text.indexOf('> On 12 Oct'));
+  });
+
+  it('finds a plain-text signature after "-- "', async () => {
+    const parsed = await parser.parse(plainMail(['Hola, no funciona el login.', '', '-- ', 'Pedro', 'Acme SpA']));
+    expect(parsed).toMatchObject({ signatureSource: 'delimiter', signatureStart: parsed.text.indexOf('-- ') });
+  });
+
+  it('removes a remote image marker inside the signature and keeps one in the body', async () => {
+    const parsed = await parser.parse(plainMail(['Mire [image: captura] por favor.', '', 'Jane Doe', 'Acme SpA', '[image: Banner]', '+56 9 1234 5678']));
+    expect(parsed.text).toBe('Mire [image: captura] por favor.\n\nJane Doe\nAcme SpA\n+56 9 1234 5678');
+    expect(parsed).toMatchObject({ signatureSource: 'heuristic', signatureStart: parsed.text.indexOf('Jane Doe'), inlineImages: [], cleaning: { links: 0, phones: 0, images: 1 } });
+  });
+
+  it('leaves a message without signature alone', async () => {
+    const parsed = await parser.parse(plainMail(['Hola.', '', 'El error aparece en https://app.acme.example/reports cuando filtro por fecha y luego la página queda en blanco.']));
+    expect(parsed).toMatchObject({ signatureStart: null, signatureSource: null, cleaning: { links: 0, phones: 0, images: 0 } });
   });
 });
