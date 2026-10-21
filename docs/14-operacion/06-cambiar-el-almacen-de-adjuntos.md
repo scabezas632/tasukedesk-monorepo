@@ -14,6 +14,9 @@ y sin perder archivos ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-a
 [operación de la instalación autohospedada](../14-operacion.md) y sirve también en
 [Kubernetes](../15-despliegue-en-kubernetes/07-operacion.md).
 
+Para recorrer el caso más común paso a paso, de GridFS a Amazon S3 y con la creación del bucket y sus permisos, ver el
+[Tutorial: pasar los adjuntos de GridFS a S3](07-tutorial-migrar-adjuntos-a-s3.md).
+
 ## Resumen
 
 | Paso | Qué se hace | Resultado |
