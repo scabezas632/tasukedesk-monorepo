@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSignature, heuristicSignatureStart, processImageMarkers, quoteStartOf, removeRepeatedLinks } from '../inbound-body.js';
+import { findSignature, heuristicSignatureStart, processImageMarkers, quoteStartOf, removeRepeatedLinks, repeatedLinkKind } from '../inbound-body.js';
 
 describe('removeRepeatedLinks (ADR-0073 §1)', () => {
   it.each([
@@ -49,15 +49,56 @@ describe('removeRepeatedLinks (ADR-0073 §1)', () => {
     expect(removeRepeatedLinks(`+56 9 1234 5678${' '.repeat(300)}<+56912345678>`).phones).toBe(1); // the spaces before the link are not text
   });
 
-  // Review R3-quadratic-link-cleaning: the cleaning runs on the whole body, before the 20,000-character cut, so it must stay linear.
-  it('cleans a body of megabytes with tens of thousands of links in linear time', () => {
+  it.each([
+    ['+56 9 1234 5678 <tel:+56912345678>', '+56 9 1234 5678'],
+    ['(2) 2345-6789 <tel:223456789>', '(2) 2345-6789'],
+    ['Tel: +1 (415) 555-0100 <tel:+14155550100>', 'Tel: +1 (415) 555-0100'],
+    ['Llamar al....   56 2 2345 6789 <tel:56223456789>', 'Llamar al....   56 2 2345 6789'],
+  ])('drops the link of a phone as people write it: %s', (input, expected) => {
+    expect(removeRepeatedLinks(input)).toEqual({ text: expected, links: 0, phones: 1 });
+  });
+
+  it('ends a phone at more than three phone characters in a row that are not digits: the digits before them are not part of it', () => {
+    expect(removeRepeatedLinks('5 6 9 1 2 3 4 5 6 7 8 <tel:+56912345678>').phones).toBe(1);
+    expect(removeRepeatedLinks('56    9 1234 5678 <tel:+56912345678>').phones).toBe(0);
+    expect(removeRepeatedLinks('56    9 1234 5678 <tel:+912345678>').phones).toBe(1);
+  });
+
+  // Review R3-quadratic-link-cleaning, R3-phone-run-rescan: the cleaning runs on the whole body, before the 20,000-character cut, so a check before a
+  // link reads a bounded end of the text, whatever comes before it.
+  describe('reads a bounded end of the text before each link', () => {
+    const reads = (target: string, text: string): number[] => {
+      const lengths: number[] = [];
+      repeatedLinkKind((length) => {
+        lengths.push(length);
+        return text.slice(-length);
+      }, target);
+      return lengths;
+    };
+    const separators = `${' .'.repeat(500_000)}1`; // a megabyte of phone characters with a single digit
+
+    it('a phone: one read, four characters per digit and a margin, never the whole run', () => {
+      for (const text of [separators, `9${separators}`, `+56 9 1234 5678`]) expect(reads('+56912345678', text)).toEqual([4 * 11 + 4]);
+    });
+
+    it('a URL: one read, the length of the URL and a margin', () => {
+      expect(reads('https://acme.example/a', `${'x'.repeat(1_000_000)} acme.example/a`)).toEqual(['https://acme.example/a'.length + 64]);
+    });
+  });
+
+  it('cleans a body with megabyte runs of dots and spaces before its phone links, and keeps those links', () => {
+    const run = '. '.repeat(500_000);
+    const body = `${run}1 <tel:+56912345678>\n${run}<tel:+56912345678> ${run}+56 9 1234 5678 <tel:+56912345678>`;
+    const cleaned = removeRepeatedLinks(body);
+    expect({ links: cleaned.links, phones: cleaned.phones }).toEqual({ links: 0, phones: 1 });
+    expect(cleaned.text).toBe(`${run}1 <tel:+56912345678>\n${run}<tel:+56912345678> ${run}+56 9 1234 5678`);
+  });
+
+  it('cleans a body of megabytes with tens of thousands of links, each one', () => {
     const line = 'Ver acme.example/a <https://acme.example/a> o llamar al +56 9 1234 5678 <tel:+56912345678> y otra cosa <https://x.example/b>\n';
     const body = line.repeat(Math.ceil(2_000_000 / line.length));
-    const started = performance.now();
     const cleaned = removeRepeatedLinks(body);
-    const elapsed = performance.now() - started;
     expect(cleaned.links + cleaned.phones).toBe(2 * Math.ceil(2_000_000 / line.length));
-    expect(elapsed).toBeLessThan(2_000); // generous: linear takes tens of milliseconds, the quadratic one took minutes
   });
 });
 

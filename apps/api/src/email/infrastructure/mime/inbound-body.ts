@@ -31,29 +31,38 @@ const LINK_TAIL_MARGIN = 64;
  * The end of the text cleaned so far, `length` characters at most. Review R3-quadratic-link-cleaning: a check reads only this end, never the whole text,
  * so the cleaning stays linear in the size of the body.
  */
-type TailOf = (length: number) => string;
+export type TailOf = (length: number) => string;
+
+/** More phone characters than this in a row that are not digits end a phone: a displayed phone separates its groups with one or two. */
+const MAX_PHONE_SEPARATORS = 3;
 
 /**
  * The digits of the phone number the text ends with: its trailing run of digits, spaces and `().-`, ending in a digit (what `/\+?[\d(][\d ().-]*\d$/`
- * matches). Read backwards, given up past `limit` digits (no longer the number looked for); a run longer than the tail read is read again on a longer one.
+ * matches), that ends at more than `MAX_PHONE_SEPARATORS` non-digits in a row. Given up past `limit` digits (no longer the number looked for). Review
+ * R3-phone-run-rescan: such a run is at most `limit` digits with up to `MAX_PHONE_SEPARATORS` characters around each, so one tail of that length plus the
+ * character that ends it decides, whatever run of separators comes before.
  */
 function trailingPhoneDigits(tailOf: TailOf, limit: number): string | null {
-  for (let window = 4 * limit + LINK_TAIL_MARGIN; ; window *= 2) {
-    const tail = tailOf(window);
-    if (!/\d/.test(tail.at(-1) ?? '')) return null;
-    let digits = '';
-    let index = tail.length - 1;
-    for (; index >= 0 && PHONE_CHAR.test(tail[index] as string); index -= 1) {
-      const char = tail[index] as string;
-      if (char >= '0' && char <= '9') digits = char + digits;
+  const tail = tailOf((limit + 1) * (MAX_PHONE_SEPARATORS + 1));
+  if (!/\d/.test(tail.at(-1) ?? '')) return null;
+  let digits = '';
+  let separators = 0;
+  for (let index = tail.length - 1; index >= 0 && PHONE_CHAR.test(tail[index] as string); index -= 1) {
+    const char = tail[index] as string;
+    if (char >= '0' && char <= '9') {
+      digits = char + digits;
+      separators = 0;
       if (digits.length > limit) return null;
-    }
-    if (index >= 0 || tail.length < window) return digits; // the run ends inside this tail, or the tail is the whole text
+    } else if (++separators > MAX_PHONE_SEPARATORS) break;
   }
+  return digits;
 }
 
-/** Whether the text before a link already shows its target (a URL alike without scheme or trailing slash, or the same phone digits). */
-function repeats(tailOf: TailOf, target: string): 'link' | 'phone' | null {
+/**
+ * Whether the text before a link already shows its target (a URL alike without scheme or trailing slash, or the same phone digits), reading only a bounded
+ * end of it through `tailOf`. Exported for its tests.
+ */
+export function repeatedLinkKind(tailOf: TailOf, target: string): 'link' | 'phone' | null {
   if (!/^(?:https?:|mailto:)/i.test(target)) {
     const digits = digitsOf(target);
     return digits.length >= 6 && trailingPhoneDigits(tailOf, digits.length) === digits ? 'phone' : null;
@@ -91,7 +100,7 @@ export function removeRepeatedLinks(text: string): { text: string; links: number
     keep(text.slice(last, match.index));
     last = match.index + match[0].length;
     const target = match[1] ?? match[2] ?? '';
-    const kind = repeats(tailOf, target.replace(/^tel:/i, ''));
+    const kind = repeatedLinkKind(tailOf, target.replace(/^tel:/i, ''));
     if (kind === 'link') links += 1;
     else if (kind === 'phone') phones += 1;
     else keep(match[0]);
