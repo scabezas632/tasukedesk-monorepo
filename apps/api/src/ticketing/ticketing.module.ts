@@ -151,11 +151,14 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
+import { MongoTicketRelationRepository } from './infrastructure/persistence/mongo-ticket-relation.repository.js';
+import { TicketRelationSchema } from './infrastructure/persistence/ticket-relation.schema.js';
+import type { TicketRelationDoc } from './infrastructure/persistence/ticket-relation.schema.js';
 import type { TicketActivityStore } from './application/ports/ticket-activity.store.js';
 import type { ReadableEscalations } from './application/ports/readable-escalations.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
@@ -253,6 +256,13 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       provide: TICKET_ACTIVITY_STORE,
       useFactory: (model: Model<TicketActivityDoc>, tenants: TenantContext) => new MongoTicketActivityStore(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_ACTIVITY_MODEL, TENANT_CONTEXT],
+    },
+    // Tickets related without an escalation (ADR-0076 §1).
+    { provide: TICKET_RELATION_MODEL, useFactory: (models: TenantModels) => models.model<TicketRelationDoc>('TicketRelation', TicketRelationSchema), inject: [TENANT_MODELS] },
+    {
+      provide: TICKET_RELATION_REPOSITORY,
+      useFactory: (model: Model<TicketRelationDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTicketRelationRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [TICKET_RELATION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     // Attachments (ADR-0049, P10).
     { provide: ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<AttachmentDoc>('Attachment', AttachmentSchema), inject: [TENANT_MODELS] },
