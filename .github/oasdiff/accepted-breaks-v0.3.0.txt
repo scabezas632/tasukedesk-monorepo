@@ -1,0 +1,19 @@
+# Breaking changes of /v1 accepted against the v0.3.0 release (ADR-0016, product owner's decision of 2026-10-21).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.3.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line was reviewed in the 0.4.0 release commit and is listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file: a later break needs its own file for its own base tag.
+
+# Agent notifications gain the kinds of assigning, unassigning and releasing an escalation (ADR-0071).
+GET /v1/me/notifications added the new `ESCALATION_ASSIGNED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `ESCALATION_RELEASED` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `ESCALATION_UNASSIGNED` enum value to the `items/items/kind` response property for the response status `200`
+
+# An expired attachment keeps no file name (ADR-0072 §8): the name is null once its retention ran out.
+GET /v1/tickets/{id} the response property `oneOf[#/components/schemas/AgentTicketView]/messages/items/attachments/items/filename` became nullable for the status `200`
+GET /v1/tickets/{id} the response property `oneOf[#/components/schemas/CustomerTicketView]/messages/items/attachments/items/filename` became nullable for the status `200`
+POST /v1/tickets/{id}/attachments the response property `filename` became nullable for the status `201`
+
+# The ticket history gains assigned escalations, expired attachments and related tickets (ADR-0071,
+# ADR-0072, ADR-0076), and a released escalation names who released it.
+GET /v1/tickets/{id}/activity added `subschema #15, subschema #21, subschema #30, subschema #31, subschema #32` to the `items/items/` response property `oneOf` list for the response status `200`
