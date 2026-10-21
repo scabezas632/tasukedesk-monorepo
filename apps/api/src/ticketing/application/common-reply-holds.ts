@@ -20,8 +20,13 @@ export type HoldDecision = { readonly kind: 'SEND' } | { readonly kind: 'WAIT'; 
 /** What the delivery gets: the reply claimed (SENDING, for the channel), a wait, or nothing to send (withdrawn, or no longer SCHEDULED: its author undid it). */
 export type HeldClaim = { readonly kind: 'CLAIMED'; readonly message: Message } | { readonly kind: 'WAIT'; readonly until: Date } | { readonly kind: 'WITHDRAWN' } | { readonly kind: 'GONE' };
 
-/** The record was no longer RELEASED when the claim wrote it: decided again. */
-class NotReleased {}
+/** The record was no longer RELEASED when the claim wrote it: decided again, and thrown (for the runner to log and retry) once the attempts ran out. */
+class NotReleased extends Error {
+  constructor() {
+    super('The common reply was no longer RELEASED when its reply was claimed');
+    this.name = 'NotReleased';
+  }
+}
 
 export interface CommonReplyHoldsDeps {
   readonly replies: CommonReplyRepository;

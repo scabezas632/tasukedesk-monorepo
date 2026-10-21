@@ -5,6 +5,7 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import type { Message } from '../../domain/message.js';
 import { SEND_COMMON_REPLY_TASK, SETTLE_COMMON_REPLY_TASK } from '../common-reply-task.js';
+import { DeliverReply } from '../deliver-reply.js';
 import type { ReplyToCustomer } from '../reply-to-customer.js';
 import { COMMON_REPLY_HOLD_MS } from '../run-common-reply.js';
 import { ada, ADA, CommonReplyWorld, SECRET_BODY, T0 } from './common-reply.world.js';
@@ -65,6 +66,27 @@ describe('the delivery of a reply held by a common reply (CommonReplyHolds)', ()
     expect(outcome).toEqual({ kind: 'DEFERRED', until: at(COMMON_REPLY_HOLD_MS) });
     expect(world.channel.handed).toEqual([]);
     expect(record()?.status).toBe('PREPARING');
+  });
+
+  it('throws an Error with a message, for the runner to log, when the record keeps refusing the claim', async () => {
+    await run();
+    const replies = Object.create(world.replies) as typeof world.replies;
+    replies.touchReleased = () => Promise.resolve(false); // as if every claim lost to a write that left it RELEASED
+    const first = (await replyOf(tickets[0] as string))!;
+    world.clock.advance({ seconds: 10 });
+    const claimed = world.holds({ replies }).claim(first, world.contexts.create({ actor: ada }));
+    await expect(claimed).rejects.toBeInstanceOf(Error);
+    await expect(claimed).rejects.toThrow(/RELEASED/);
+  });
+
+  it('refuses to move a held reply when the delivery was wired without the holds, instead of skipping its settling', async () => {
+    await run();
+    const first = (await replyOf(tickets[0] as string))!;
+    expectOk(first.startSending());
+    expectOk(await world.messages.save(first));
+    const { tickets: ticketRepo, messages, channel, contexts, logger, attachments, store } = world;
+    const unwired = new DeliverReply({ tickets: ticketRepo, messages, channel, contexts, logger, attachments, store });
+    await expect(unwired.execute({ tenantId: TEST_TENANT_ID, messageId: first.id, attempt: 1 })).rejects.toThrow(/holds/);
   });
 
   describe('a hold that expires without a release (decision of 2026-10-21)', () => {

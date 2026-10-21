@@ -299,6 +299,7 @@ export class DeliverReply {
   private async move(reply: Message, now: Date, change: (message: Message) => ReturnType<Message['markDelivered']>): Promise<void> {
     const hold = reply.heldBy;
     // The end of a held reply's delivery: when its common reply was withdrawn meanwhile, the settling runs again to record it (ADR-0076 §5).
+    if (hold !== undefined && this.deps.holds === undefined) throw new Error('DeliverReply was wired without the holds of the common replies');
     const moved = hold === undefined || this.deps.holds === undefined ? await moveReply(this.deps.messages, reply.id, (message) => Promise.resolve(change(message))) : await this.deps.holds.endDelivery(reply.id, hold, now, change);
     if (moved.isErr()) throw moved.unwrapErr();
   }
