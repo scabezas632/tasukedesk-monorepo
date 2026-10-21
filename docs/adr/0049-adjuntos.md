@@ -5,6 +5,8 @@
 - Relacionada con: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (retención y anonimización),
   [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de instalación), [ADR-0048](0048-canal-de-correo.md) (canal de
   correo)
+- Modificada por: [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§1: cambio de almacén con datos; §8:
+  retención de los adjuntos)
 - Fecha: 2026-10-11
 
 ## Contexto
@@ -87,6 +89,11 @@ y sin adjuntos se sigue rechazando.
 ### 8. Retención
 Los adjuntos siguen al mensaje: el anonimizador de la Fase 4 (ADR-0021) borra su contenido y su nombre junto con el
 cuerpo. El contenido de un ticket descartado se purga con la misma política.
+
+> **Reemplazado por [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) §5 a §8 para los adjuntos
+> vinculados.** Su contenido y su nombre ya no esperan al anonimizador de la Fase 4: los borra la retención configurable
+> de la organización (90 días por defecto) y el ticket muestra «Adjunto expirado» con el tipo y el tamaño. El cuerpo de
+> los mensajes sigue en el anonimizador.
 
 ### Nota de implementación (2026-10-11, decisión P10 del piloto)
 El piloto de la empresa corre en AWS (EKS y MongoDB Atlas), donde guardar archivos en la base es caro y tiene tope por

@@ -76,6 +76,27 @@ más tiempo o una restauración a un punto en el tiempo, AWS Backup para S3.
 - Para pasar los adjuntos existentes de GridFS a S3 (o al revés), ver
   [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
 
+#### Retención de los adjuntos
+
+Cuando la organización guardó su retención ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md);
+ver [04](../04-casos-de-uso.md#retención-de-los-adjuntos-adr-0072)), la tarea diaria borra el contenido y el nombre de los
+adjuntos vencidos. Lo borrado no desaparece en el acto de todas partes:
+
+| Almacén | Dónde sigue el contenido borrado | Hasta cuándo |
+|---|---|---|
+| S3 con versionado | Versión anterior del objeto | Hasta **35 días** después de expirar |
+| GridFS | Respaldos de `mongodump` hechos antes de la expiración | Hasta que esos respaldos rotan |
+
+La **retención efectiva** es el plazo configurado más ese tiempo; la política de privacidad de la organización debe
+contarlo.
+
+- **Una restauración a una fecha anterior puede traer filas de adjuntos que ya expiraron.** Vuelven como vinculadas:
+  con S3, sin contenido en el bucket (salvo que su versión anterior siga ahí); con GridFS, con su contenido del respaldo.
+  La siguiente corrida de la tarea las vuelve a expirar y desde ese momento se muestran como «Adjunto expirado». La
+  tarea corre una vez al día por organización: hasta entonces, descargar una de esas filas sin contenido da error 500.
+- Alargar el plazo después de una expiración no recupera nada: el único camino es restaurar, y la siguiente corrida
+  vuelve a borrar lo que siga vencido.
+
 ## Restauración
 
 ```bash

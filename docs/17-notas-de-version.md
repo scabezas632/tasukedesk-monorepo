@@ -12,6 +12,45 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## v0.4.0 (sin publicar)
+
+### Qué trae
+
+**Adjuntos** ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md))
+
+- **Cambiar de almacén sin perder adjuntos.** Una instalación puede mover el contenido de sus adjuntos de un almacén a
+  otro (GridFS → S3, S3 → GridFS, un bucket a otro) con la API en marcha: se declara el almacén anterior, el comando
+  `attachments copy-store` copia y verifica el SHA-256 de cada archivo, se puede repetir y retoma donde quedó. Paso a
+  paso en [Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md).
+- **Retención de los adjuntos.** El administrador de la organización elige cuántos días se conservan los adjuntos (90
+  por defecto, de 7 a 3.650), contados desde que el ticket se resuelve, se cierra o se descarta (por defecto) o desde la
+  subida de cada archivo ([detalle](04-casos-de-uso.md#retención-de-los-adjuntos-adr-0072)). **Nada se borra hasta que
+  un administrador de la organización guarda la configuración** y confirma cuántos archivos se borrarán; hasta
+  entonces la tarea diaria solo cuenta.
+- **Cambio visible para los agentes**, una vez guardada la retención: un adjunto vencido pierde su contenido y su nombre,
+  y la conversación muestra «Adjunto expirado» con el tipo y el tamaño, sin descarga; el historial del ticket registra
+  cuántos expiraron. Alargar el plazo no recupera lo borrado. Con S3 y versionado, el contenido borrado se conserva
+  hasta 35 días más como versión anterior ([Respaldo y restauración](14-operacion/02-respaldo-y-restauracion.md#retención-de-los-adjuntos)).
+- API: `GET`/`PUT /v1/installation/attachment-retention` y `GET /v1/installation/attachment-retention/preview`;
+  descargar un adjunto expirado responde 410 `ATTACHMENT_EXPIRED`; una respuesta programada cuyo adjunto expira antes de
+  salir queda «Fallida» con `ATTACHMENTS_EXPIRED`.
+
+### Actualizar desde 0.3.0
+
+No hay variables obligatorias nuevas. Las del almacén anterior (`ATTACHMENT_STORE_PREVIOUS` y
+`ATTACHMENT_PREVIOUS_S3_*`; `api.attachments.previous` en el chart) solo se usan mientras se cambia de almacén.
+
+### Migraciones de datos
+
+`2026-10-21-001-ticket-retention-starts-at`, por organización: fija desde cuándo cuenta la retención en los tickets ya
+resueltos, cerrados o descartados (con la fecha del último cambio de estado o del descarte). Es idempotente y no cambia
+ningún adjunto.
+
+### Cambios que rompen
+
+En `/v1`, el `filename` de un adjunto pasa a ser `null` cuando el adjunto expiró (`expiredAt` con valor). Un cliente que
+asuma que siempre hay nombre debe tratar ese caso.
+
 ## 0.3.0 — 2026-10-19
 
 Publicada desde la etiqueta `v0.3.0` (commit `6bff178a`). Las referencias de las imágenes y del chart están en

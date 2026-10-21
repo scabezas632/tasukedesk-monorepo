@@ -240,7 +240,8 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
 - `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. Mientras
   está descartado, sus relojes del SLA están en pausa y se reanudan con el tiempo acumulado
   ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)). La purga del contenido sigue
-  la retención de la Fase 4.
+  la retención de la Fase 4, salvo los adjuntos, que siguen la retención de la organización
+  ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
 
 ## Equipo y nivel (ADR-0019)
 
@@ -434,6 +435,11 @@ y lleva número `TRI-`.
   descargan ni se envían.
 - Un mensaje guarda los ids de sus archivos en orden (`attachmentIds`); con al menos uno, su cuerpo puede estar vacío
   (ADR-0049 §7). El nombre del archivo es dato personal (`pii.filename`): nunca va a un evento, un log ni una tarea.
+- Retención ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)): un adjunto vinculado expira cuando vence
+  el plazo de la organización (90 días por defecto), contado desde que el ticket se resolvió, se cerró o se descartó
+  (`Ticket.retentionStartsAt`, que vuelve a `null` al reabrirse) o desde su subida. La tarea lo reclama (`EXPIRING`),
+  borra su contenido y lo deja `EXPIRED` con `expiredAt`, sin nombre ni SHA-256. Nada expira hasta que el administrador
+  de la organización guarda la configuración (ver [04](04-casos-de-uso.md#retención-de-los-adjuntos-adr-0072)).
 
 ## Derivación
 

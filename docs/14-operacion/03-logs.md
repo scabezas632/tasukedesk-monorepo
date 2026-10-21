@@ -57,6 +57,22 @@ docker compose logs caddy mongo
 - **`email_message_id_replaced`:** Gmail cambió el `Message-ID` de una respuesta enviada; el hilado sigue por la
   subdirección y por el id que Gmail informó (nota de implementación de ADR-0048).
 
+## Adjuntos
+
+- **Retención** ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)): la tarea diaria
+  `ticketing.expire-attachments` de cada organización escribe `attachments_expiry_previewed` con `count` y `bytes`
+  mientras la organización no guardó su retención (solo cuenta lo que vencería y no borra nada), y
+  `attachments_expired` con `count` y `bytes` cuando ya la guardó. Nunca nombres de archivo ni contenido. Con las
+  [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_attachments_expired_total` los suma. Si justo antes de
+  borrar un adjunto ya no vence con la retención guardada (se alargó el plazo, cambió el modo o se reabrió el ticket),
+  la tarea lo devuelve sin borrarlo y escribe `attachment_expiry_released` con los ids de la organización y del adjunto.
+- **Respuesta con un adjunto expirado:** `reply_delivery_attachment_expired` (con el id del mensaje) dice que un adjunto
+  de una respuesta programada expiró antes de salir; la respuesta queda «Fallida» con `ATTACHMENTS_EXPIRED`.
+- **Almacén:** `attachment_store_probe_failed` nombra el permiso que falta en la prueba del almacén. Los logs del
+  comando `attachments copy-store` (`attachments_copy_organization`, `attachments_copy_finished`,
+  `attachments_copy_failed`, `attachment_copy_missing`, `attachment_copy_mismatch`, `attachment_verify_mismatch`) se
+  explican en [Cambiar el almacén de adjuntos](06-cambiar-el-almacen-de-adjuntos.md).
+
 ## Slack
 
 - **Conexión:** `slack_socket_connected` y `slack_socket_closed` los escribe la réplica que tiene el lease de Socket

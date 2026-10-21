@@ -56,6 +56,7 @@ export const guideTree: readonly (GuideGroup | PublishedGuide)[] = [
     ['03-logs.md', 'logs'],
     ['04-salud-y-metricas.md', 'salud-y-metricas'],
     ['05-diagnostico-y-limites.md', 'diagnostico-y-limites'],
+    ['06-cambiar-el-almacen-de-adjuntos.md', 'cambiar-el-almacen-de-adjuntos'],
   ]),
   group('Kubernetes (EKS)', '15-despliegue-en-kubernetes.md', 'despliegue-en-kubernetes', [
     ['01-componentes-y-requisitos.md', 'componentes-y-requisitos'],

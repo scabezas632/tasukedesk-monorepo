@@ -36,3 +36,4 @@ por organización (ADR-0030 §2): las dos bases son todos los datos.
 3. [Logs](14-operacion/03-logs.md) — dónde están los logs y qué buscar en ellos.
 4. [Salud y métricas](14-operacion/04-salud-y-metricas.md) — cómo vigilar la instalación: comprobaciones de salud, métricas y alertas.
 5. [Diagnóstico y límites del piloto](14-operacion/05-diagnostico-y-limites.md) — el diagnóstico de la instalación y los límites del piloto.
+6. [Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md) — cómo mover los adjuntos de GridFS a S3 (o al revés, o de un bucket a otro) sin perder contenido ni detener la API.

@@ -32,6 +32,7 @@ Nombres en código entre paréntesis. Todos los comandos llevan un actor identif
 | Vincular adjuntos a un mensaje (dentro de `AddInternalNote` y `ReplyToCustomer`) | Solo pendientes del mismo agente en el mismo ticket, no retenidos por el antivirus | Un id que no existe es 404 `ATTACHMENT_NOT_FOUND`; uno ajeno, ya enviado o retenido, 409 `ATTACHMENT_NOT_AVAILABLE`; más de 10, 422 `TOO_MANY_ATTACHMENTS`; una respuesta de más de 18 MB, 413. Un error deshace el mensaje entero |
 | Descargar un adjunto (`OpenAttachment`, `GET /v1/tickets/:id/attachments/:attachmentId`, ADR-0049 §4) | La misma política que leer el mensaje: el agente que ve el ticket (y quien lo subió, mientras está pendiente); el cliente dueño, solo de mensajes `PUBLIC` y respuestas `SENT` | Quien no ve el mensaje recibe 404. Se transmite con `Content-Disposition: attachment`, `nosniff`, `Content-Security-Policy: sandbox` y `Cache-Control: private, no-store`; `?disposition=inline` muestra en línea solo imágenes raster. Retenido por el antivirus: 409 |
 | Limpiar adjuntos huérfanos (tarea `ticketing.purge-pending-attachments`) | El sistema | Recurrente por organización: borra los bytes y la fila de cada pendiente de más de 24 horas, reclamándolo antes para que un mensaje que lo vincule a la vez gane o pierda limpio |
+| Expirar adjuntos (tarea `ticketing.expire-attachments`, ADR-0072 §7) | El sistema | Diaria por organización, en lotes de 100. Lee la retención vigente en cada corrida (ver [Retención de los adjuntos](#retención-de-los-adjuntos-adr-0072)). Mientras nadie la guardó, solo cuenta lo que vencería y no borra nada. Después reclama cada adjunto vinculado vencido (`LINKED → EXPIRING`), borra su contenido en el almacén y lo deja `EXPIRED` sin nombre ni SHA-256; una corrida cortada deja filas `EXPIRING` que la siguiente termina. Por ticket emite `ticketing.attachments-expired` (ids, cantidad y bytes, nunca nombres) |
 | Cambiar estado (`TransitionTicket`, `POST /v1/tickets/:id/transitions`) | Según la versión del flujo del ticket: la arista, el estado destino no archivado, las condiciones (rol mínimo, solo el asignado, equipos; todas, sin salto por rol) y los validadores (`NO_OPEN_ESCALATIONS`); las post-acciones no existen todavía. Quien no trabaja el ticket (miembros del `ownerTeamId`, `SUPERVISOR` o más del producto, o su asignado actual con un rol en el producto: ADR-0063 §7) recibe 404, aunque lo lea como agente del producto (ADR-0063 §5); un `CLOSED`, descartado o en triage no se mueve. La reapertura de un `SOLVED` por un mensaje del cliente es una transición del sistema que no pasa por el flujo (ADR-0035; ver `AddCustomerMessage`) |
 | Dividir ticket (`SplitTicket`, `POST /v1/tickets/:id/messages/:messageId/split`) | Quien puede agregar una nota interna al ticket | Copia un mensaje `PUBLIC` del cliente como primer mensaje de un ticket nuevo del mismo producto, contacto y fuente, con el equipo de nivel 1 vigente como dueño y vinculado con `origin.kind = SPLIT`; el original no cambia; dividir dos veces el mismo mensaje responde el primer ticket (201 y luego 200); no aplica a tickets descartados ni en triage; una nota interna o un mensaje que no escribió el cliente se rechaza (422); emite `TicketOpened` con el agente como actor (ADR-0035) |
 | Cambiar el tema (`ChangeTicketTopic`, `PUT /v1/tickets/:id/topic`, ADR-0042) | Todo agente con un rol en el producto del ticket, como la prioridad (ADR-0063); quien lo ve sin ser agente recibe 403 `TOPIC_CHANGE_NOT_ALLOWED` y quien no ve el ticket, 404 | Cuerpo estricto `{ topicId }`, siempre un id; 204. Un ticket puede abrirse sin tema, pero un cambio nunca lo deja sin tema (decisión de producto del 2026-10-09): `null` es 422 `VALIDATION_FAILED`. Vale cualquier tema activo del árbol del producto, raíz o subtema (la interfaz invita a elegir el más específico). Primero el estado del ticket: `CLOSED` y descartado son 409 `TICKET_NOT_MODIFIABLE`, sea cual sea el tema; luego el mismo tema responde 204 sin escribir nada, aunque ese tema se haya archivado después; solo un cambio real pregunta si el tema está disponible: uno archivado, de otro producto o desconocido es 422 `TOPIC_NOT_AVAILABLE`, como al abrir el ticket. Mover un tema en el árbol no cambia el `topicId` de los tickets. Evento `ticketing.ticket-topic-changed` con ids (`from`, `null` si no tenía tema; `to`, siempre un tema), nunca nombres |
@@ -106,6 +107,41 @@ Contactos (ADR-0032): `ResolveContact` (interno, la cadena de resolución de doc
 producto que conoce al contacto. `PRODUCT_ADMIN` también configura cómo el producto verifica a sus
 clientes (`ConfigureCustomerIdentity`: emisor, URL de JWKS y algoritmos; ADR-0023). Los agentes leen el directorio de contactos de sus
 productos (`ListContacts`, `GetContact`; el correo solo la mesa de ayuda, ADR-0057).
+
+### Retención de los adjuntos (ADR-0072)
+
+Una configuración de la **organización**, «Conservar los adjuntos», en la página «Retención de datos» de la configuración
+de la organización: cuántos días se conservan los adjuntos de los tickets antes de borrar su contenido y su nombre.
+
+| Qué | Regla |
+|---|---|
+| Plazo | **90 días por defecto**, de 7 a 3.650 días enteros. No existe «conservar siempre» |
+| Desde cuándo cuenta | **Ticket resuelto** (por defecto): desde que el ticket entra por última vez en una categoría `SOLVED` o `CLOSED`, o se descarta. Un ticket abierto conserva sus adjuntos; si se reabre, el reloj se detiene y vuelve a empezar al resolverse de nuevo. **Subida**: desde que cada adjunto se subió o se recibió, esté como esté el ticket |
+| Qué alcanza | Todo adjunto vinculado de un mensaje: del cliente (incluidas las imágenes en línea del correo), del agente, de notas internas y los derivados del correo (HTML original, texto completo). El cuerpo de los mensajes no se toca |
+| Quién la cambia | Solo el administrador de la organización (`TENANT_ADMIN`). La lee también un `PRODUCT_ADMIN`; a los demás, 403 |
+| Activación | **Nada se borra hasta que un `TENANT_ADMIN` guarda la configuración.** Hasta entonces rigen los valores por defecto, pero la tarea solo cuenta lo que vencería |
+
+**Guardar.** Antes de guardar, el panel muestra cuántos adjuntos (y bytes) borraría la siguiente corrida con los valores
+elegidos, y pide confirmar ese número. Lo mismo al acortar el plazo o cambiar el modo. Guardar emite
+`installation.attachment-retention-configured` con los días, el modo, el actor y la cantidad confirmada. Volver a guardar
+los mismos valores no registra nada. **Alargar el plazo no recupera lo ya borrado.**
+
+**Qué queda de un adjunto expirado.** La fila conserva el tipo, el tamaño y la fecha de expiración; el contenido, el
+nombre del archivo y el SHA-256 se borran. La conversación muestra «Adjunto expirado» con el tipo y el tamaño, sin enlace
+ni vista previa, y el historial del ticket registra cuántos adjuntos expiraron, sin nombres. Descargarlo responde
+`410 ATTACHMENT_EXPIRED` a quien puede leer el mensaje (y 404, como siempre, a quien no). Una respuesta programada cuyo
+adjunto expira antes de salir queda «Fallida» con el motivo `ATTACHMENTS_EXPIRED`. Un adjunto expirado no se puede
+reenviar.
+
+**Retención efectiva.** El contenido borrado persiste un tiempo fuera de la aplicación: con S3 y versionado, como
+versión anterior hasta **35 días más**; con GridFS, en los respaldos de `mongodump` hasta que rotan
+([Respaldo y restauración](14-operacion/02-respaldo-y-restauracion.md#adjuntos-en-s3)).
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `GET /v1/installation/attachment-retention` | `GetAttachmentRetention` | 200 `{ days, startsFrom, configured, configuredAt }` | `TENANT_ADMIN` o un `PRODUCT_ADMIN`. Sin guardar: 90 días, `TICKET_RESOLVED`, `configured: false` |
+| `GET /v1/installation/attachment-retention/preview?days=&startsFrom=` | `PreviewAttachmentRetention` | 200 `{ count, bytes }` | Los mismos lectores. No borra nada; cuenta con el mismo corte que usa la tarea. Fuera de rango, 422 `VALIDATION_FAILED` |
+| `PUT /v1/installation/attachment-retention` | `ConfigureAttachmentRetention` | 200 con la configuración vigente | Solo `TENANT_ADMIN`. `{ days, startsFrom, confirmedCount }`; `startsFrom` es `TICKET_RESOLVED` o `UPLOADED`. Fuera de rango, 422 (`VALIDATION_FAILED` por el esquema; `INVALID_ATTACHMENT_RETENTION_DATA` si lo rechaza el caso de uso) |
 
 ### Administración de identidad por la API (slice 8a)
 
