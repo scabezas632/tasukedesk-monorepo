@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { Escalation } from '@tasuke/sdk';
 import AssignEscalationDialog from '../../components/escalations/AssignEscalationDialog.vue';
+import CommonReplyDialog from '../../components/tickets/CommonReplyDialog.vue';
 import EscalationActionDialog from '../../components/escalations/EscalationActionDialog.vue';
 import EscalationCard from '../../components/escalations/EscalationCard.vue';
 import ConfigDialog from '../../components/config/ConfigDialog.vue';
@@ -9,7 +10,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isOriginTicket, isTextActionKind, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isOriginTicket, isTextActionKind, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -18,12 +19,12 @@ import { pushToast } from '../../utils/toasts';
  * One escalation (ADR-0055), where its team works it: the escalation in full with the actions the agent may take, and the ticket it is about, which opens read only for the target
  * team (ADR-0055 §6). After a redirect the escalation is no longer this team's, so the agent goes back to the queue. It lists every linked ticket, the origin one marked, and lets the
  * help desk unlink the others while it is open (ADR-0066 §5, §7). The team it is at and the supervisors of the product assign it to a member of that team and release it back to its queue,
- * after a confirmation (ADR-0071 §8, §9).
+ * after a confirmation (ADR-0071 §8, §9). The help desk answers every linked ticket at once from «Responder a todos los tickets» (ADR-0076 §3, §8).
  */
 const { t, te } = useI18n();
 const route = useRoute();
 const api = useApi();
-const { agent } = useWorkspace();
+const { agent, productList } = useWorkspace();
 const { lookup, ready } = useDirectory();
 /** The time the SLA badge of the escalation reads (ADR-0058 §6). */
 const now = useNow();
@@ -118,6 +119,10 @@ const assignees = computed(() => (escalation.value === undefined ? [] : escalati
 function assign(agentId: string): void {
   if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'assign', agentId });
 }
+/** «Responder a todos los tickets»: the common reply of the escalation's group, for its help desk. */
+const replyingAll = ref(false);
+const canReplyAll = computed(() => agent.value !== undefined && escalation.value !== undefined && canReplyToEscalationTickets(agent.value, escalation.value));
+const productName = computed(() => productList.value.find((product) => product.id === escalation.value?.productId)?.name);
 function release(): void {
   if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'release' });
 }
@@ -228,8 +233,26 @@ function release(): void {
               </UiButton>
             </li>
           </ul>
+          <UiButton
+            v-if="canReplyAll"
+            variant="secondary"
+            data-part="reply-all"
+            @click="replyingAll = true"
+          >
+            {{ t('escalations.detail.replyAll') }}
+          </UiButton>
         </template>
       </EscalationCard>
+      <CommonReplyDialog
+        v-if="replyingAll"
+        :key="`common-reply-${escalation.id}`"
+        open
+        :escalation="escalation"
+        :me="agent"
+        :lookup="lookup"
+        :product-name="productName"
+        @close="replyingAll = false"
+      />
       <EscalationActionDialog
         v-if="textKind !== undefined"
         :kind="textKind"

@@ -1,4 +1,4 @@
-import type { CommonReply, CommonReplyTicket } from '@tasuke/sdk';
+import type { CommonReply, CommonReplyTicket, Escalation } from '@tasuke/sdk';
 import { problemMessageKey } from './problem';
 
 /** The BFF routes of a common reply (ADR-0076 §7): sent to the collection, read and undone by its id. */
@@ -45,6 +45,21 @@ export function recipientsOf(origin: GroupTicket, related: readonly GroupTicket[
     state: stateOf(ticket),
     origin: index === 0,
   }));
+}
+
+/**
+ * The group of «Responder a todos los tickets» (ADR-0076 §3): the tickets linked to the escalation in its order, the first one being the origin ticket the API takes the files from.
+ * A linked ticket the escalation does not name (one the API no longer reads) is left out. An escalation read from an API older than the status category offers every ticket.
+ */
+export function escalationRecipientsOf(escalation: Pick<Escalation, 'ticketIds' | 'tickets'>): Recipient[] {
+  const named = new Map(escalation.tickets.map((ticket) => [ticket.id, ticket]));
+  const group = escalation.ticketIds.flatMap((ticketId) => {
+    const ticket = named.get(ticketId);
+    if (ticket === undefined) return [];
+    return [{ id: ticket.id, number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null), statusCategory: ticket.statusCategory ?? 'OPEN', discard: ticket.discarded === true ? true : null }];
+  });
+  const [origin, ...others] = group;
+  return origin === undefined ? [] : recipientsOf(origin, others);
 }
 
 /** The tickets checked when the dialog opens: every open one; a solved one only when the agent checks it. */

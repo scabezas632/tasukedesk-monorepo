@@ -783,6 +783,12 @@
       "toast": {
         "sent": "Respuesta común en preparación.",
         "cancelled": "Se deshizo la respuesta común."
+      },
+      "escalation": {
+        "title": "Responder a todos los tickets",
+        "guidance": "Reciben la respuesta los tickets vinculados a esta derivación. Revisa la lista antes de enviar.",
+        "origin": "ticket de origen",
+        "loading": "Leyendo los tickets de la derivación…"
       }
     }
   },
@@ -3038,7 +3044,8 @@
       "ticket": "Ticket {number}",
       "ticketUnavailable": "El ticket no está disponible.",
       "tickets": "Tickets de la derivación",
-      "origin": "Origen"
+      "origin": "Origen",
+      "replyAll": "Responder a todos los tickets"
     },
     "link": {
       "action": "Vincular a una derivación abierta",

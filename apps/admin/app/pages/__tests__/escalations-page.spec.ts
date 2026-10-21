@@ -70,7 +70,7 @@ beforeEach(() => {
     usePolling: () => undefined,
     useNow: () => ref(NOW),
     navigateTo: navigate,
-    useWorkspace: () => ({ agent: me, productId: ref('p') }),
+    useWorkspace: () => ({ agent: me, productId: ref('p'), productList: ref([{ id: 'p', name: 'Portal de obras' }]) }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true) }),
   });
 });
@@ -385,5 +385,36 @@ describe('the tickets of an escalation (ADR-0066 §5, §7)', () => {
     await flushPromises();
     expect(wrapper.get('dialog [data-part="link-error"]').text()).toBe(es.escalations.unlink.origin);
     wrapper.unmount();
+  });
+});
+
+describe('«Responder a todos los tickets» (ADR-0076 §8)', () => {
+  beforeEach(() => {
+    route.params = { id: 'e1' };
+    route.path = '/escalations/e1';
+  });
+  const open = () => escalation({ originTicketId: 'tk1', ticketIds: ['tk1'], tickets: [{ id: 'tk1', number: 'IBU-7', subject: 'Exportar obras', excerpt: 'x', priority: 'HIGH', statusCategory: 'OPEN', discarded: false }] });
+
+  it('is offered to the help desk that owns the tickets, also once the escalation is closed, and opens the common reply of the escalation', async () => {
+    me.value = helpDesk;
+    answers['GET /api/escalations/e1'] = () => ({ ...open(), state: 'RESOLVED' });
+    answers['GET /api/products/p/reply-settings'] = () => ({ signature: null, undoWindowSeconds: 10 });
+    const wrapper = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    const action = wrapper.get('[data-part="reply-all"]');
+    expect(action.text()).toBe(es.escalations.detail.replyAll);
+    await action.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('dialog').text()).toContain(es.tickets.commonReply.escalation.title);
+    expect(wrapper.find('dialog [data-recipient="tk1"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('is offered to nobody else', async () => {
+    answers['GET /api/escalations/e1'] = open;
+    const specialists = mount(EscalationPage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(specialists.find('[data-part="reply-all"]').exists()).toBe(false);
+    specialists.unmount();
   });
 });

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentMe, CommonReply, CommonReplyTicket, RelatedTicket } from '@tasuke/sdk';
+import type { AgentMe, CommonReply, CommonReplyTicket, Escalation, RelatedTicket } from '@tasuke/sdk';
+import { escalation as anEscalation } from '../../escalations/__tests__/fixtures';
 import es from '../../../../i18n/locales/es.json';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import { lookup, ticket } from './fixtures';
@@ -35,8 +36,22 @@ let cancelled: CommonReply;
 let settings: { signature: string | null; undoWindowSeconds: number };
 /** When set, how a progress read or the send answers (a test holds or fails it). */
 let progressRead: (() => Promise<CommonReply>) | undefined;
+/** The escalation as the API answers it when the dialog reads it again (ADR-0076 §3: «Responder a todos los tickets»). */
+let escalationRead: Escalation;
 let sendAnswer: (() => Promise<unknown>) | undefined;
 beforeEach(() => {
+  escalationRead = anEscalation({
+    ownerTeamId: 'team1',
+    originTicketId: 'tk7',
+    ticketIds: ['tk7', 'tk8', 'tk9', 'tk10', 'tk11'],
+    tickets: [
+      { id: 'tk7', number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No exporta', priority: 'HIGH', statusCategory: 'OPEN', discarded: false },
+      { id: 'tk8', number: 'IBU-8', subject: null, excerpt: 'Tampoco exporta', priority: 'NORMAL', statusCategory: 'SOLVED', discarded: false },
+      { id: 'tk9', number: 'IBU-9', subject: 'Cerrado', excerpt: 'x', priority: 'NORMAL', statusCategory: 'CLOSED', discarded: false },
+      { id: 'tk10', number: 'IBU-10', subject: 'Spam', excerpt: 'x', priority: 'NORMAL', statusCategory: null, discarded: true },
+      { id: 'tk11', number: 'IBU-11', subject: 'Espera', excerpt: 'x', priority: 'NORMAL', statusCategory: 'WAITING_CUSTOMER', discarded: false },
+    ],
+  });
   progressRead = undefined;
   sendAnswer = undefined;
   calls = [];
@@ -48,6 +63,7 @@ beforeEach(() => {
     const method = options?.method ?? 'GET';
     calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/related-tickets')) return Promise.resolve({ items: relatedItems });
+    if (url === '/api/escalations/e1') return Promise.resolve(escalationRead);
     if (url.endsWith('/reply-settings')) return Promise.resolve({ customerLanguage: 'es', quoteMode: 'NONE', senderName: 'AGENT_AND_PRODUCT', ...settings });
     if (url === '/api/common-replies') return sendAnswer?.() ?? Promise.resolve({ id: 'cr1' });
     if (url.endsWith('/cancel')) return Promise.resolve(cancelled);
@@ -280,6 +296,37 @@ describe('the progress as it moves', () => {
     expect(progressReads()).toBe(failed + 1);
     expect(wrapper.find('[data-part="common-reply-error"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="common-reply-status"]').text()).toBe(es.tickets.commonReply.status.CANCELLED);
+    wrapper.unmount();
+  });
+});
+
+describe('«Responder a todos los tickets» of an escalation (ADR-0076 §3, §8)', () => {
+  const fromEscalation = () =>
+    mount(CommonReplyDialog, { props: { open: true, escalation: anEscalation({ id: 'e1', ownerTeamId: 'team1', ticketIds: ['tk7'] }), me, lookup, productName: 'Portal de obras' }, attachTo: document.body });
+
+  it('reads the escalation again and lists its linked tickets: the origin first, open ones checked, a solved one unchecked, a closed or discarded one without a checkbox', async () => {
+    const wrapper = fromEscalation();
+    await flushPromises();
+    expect(calls.map((call) => call.url)).toEqual(expect.arrayContaining(['/api/escalations/e1', '/api/products/p/reply-settings']));
+    expect(calls.some((call) => call.url.endsWith('/related-tickets'))).toBe(false);
+    expect(wrapper.text()).toContain(es.tickets.commonReply.escalation.title);
+    expect(wrapper.findAll('[data-recipient]').map((row) => row.attributes('data-recipient'))).toEqual(['tk7', 'tk8', 'tk9', 'tk10', 'tk11']);
+    expect(wrapper.get('[data-recipient="tk7"]').text()).toContain(es.tickets.commonReply.escalation.origin);
+    expect((checkbox(wrapper, 'tk7').element as HTMLInputElement).checked).toBe(true);
+    expect((checkbox(wrapper, 'tk8').element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.get('[data-recipient="tk8"]').text()).toContain(es.tickets.commonReply.reason.solved);
+    expect(checkbox(wrapper, 'tk9').exists()).toBe(false);
+    expect(checkbox(wrapper, 'tk10').exists()).toBe(false);
+    expect(wrapper.get('[data-recipient="tk10"]').text()).toContain(es.tickets.commonReply.reason.discarded);
+    expect((checkbox(wrapper, 'tk11').element as HTMLInputElement).checked).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('sends to the escalation group the tickets checked', async () => {
+    const wrapper = fromEscalation();
+    await flushPromises();
+    await send(wrapper);
+    expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/common-replies', method: 'POST', body: { group: { kind: 'ESCALATION', escalationId: 'e1' }, ticketIds: ['tk7', 'tk11'], body: 'Ya está resuelto' } });
     wrapper.unmount();
   });
 });

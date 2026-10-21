@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
-import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, RelatedTicket, ReplySettings } from '@tasuke/sdk';
+import type { AgentMe, AgentTicketView, CommonReply, CommonReplySent, Escalation, RelatedTicket, ReplySettings } from '@tasuke/sdk';
 import { startPolling } from '../../composables/usePolling';
 import { useNow } from '../../composables/useNow';
-import { COMMON_REPLIES_URL, canUndoCommonReply, commonReplyErrorKey, commonReplyUrl, defaultSelection, isSelectable, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../../utils/common-replies';
+import { COMMON_REPLIES_URL, canUndoCommonReply, commonReplyErrorKey, commonReplyUrl, defaultSelection, escalationRecipientsOf, isSelectable, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../../utils/common-replies';
 import type { Recipient } from '../../utils/common-replies';
 import { secondsUntil } from '../../utils/delivery';
 import type { Lookup } from '../../utils/directory';
@@ -23,8 +23,15 @@ import AttachmentPicker from './AttachmentPicker.vue';
  * the product's signature and the dialog says each customer gets only their own copy. After sending it follows the progress of each ticket (`GET /v1/common-replies/:id`, every two
  * seconds until every ticket has its outcome) and offers ONE «Deshacer» while the shared window is open; a cancelled or failed common reply offers to send it again with the same text.
  * The API decides who may send it and which tickets take it.
+ *
+ * With `escalation` instead of `origin` it is «Responder a todos los tickets» of the escalation page: the group is the tickets linked to the escalation, read again when it opens; the
+ * first one is the origin ticket the files are uploaded to (the API's).
  */
-const props = withDefaults(defineProps<{ open: boolean; origin: AgentTicketView; me: AgentMe; lookup: Lookup; productName?: string }>(), { productName: undefined });
+const props = withDefaults(defineProps<{ open: boolean; origin?: AgentTicketView; escalation?: Escalation; me: AgentMe; lookup: Lookup; productName?: string }>(), {
+  origin: undefined,
+  escalation: undefined,
+  productName: undefined,
+});
 /** `sent`: a common reply was sent from this ticket (its conversation has a new reply to read). */
 const emit = defineEmits<{ close: []; sent: [] }>();
 const { t, te, locale } = useI18n();
@@ -47,16 +54,36 @@ const record = ref<CommonReply>();
 const phase = computed<'compose' | 'progress'>(() => (record.value === undefined ? 'compose' : 'progress'));
 let generation = 0;
 
+/** The group the reply goes to, as the API names it, and what the dialog needs of it: its product, its help desk and the ticket the files are uploaded to. */
+const source = computed(() => {
+  const { escalation, origin } = props;
+  if (escalation !== undefined) {
+    return { group: { kind: 'ESCALATION' as const, escalationId: escalation.id }, productId: escalation.productId, ownerTeamId: escalation.ownerTeamId, originTicketId: escalation.ticketIds[0] ?? '' };
+  }
+  if (origin === undefined) throw new Error('CommonReplyDialog needs an origin ticket or an escalation');
+  return { group: { kind: 'RELATED' as const, ticketId: origin.id }, productId: origin.productId, ownerTeamId: origin.ownerTeamId, originTicketId: origin.id };
+});
+const copy = computed(() => (props.escalation === undefined ? 'tickets.commonReply' : 'tickets.commonReply.escalation'));
+
+/** The tickets of the group, read now: the related tickets of the origin ticket, or the escalation again. */
+async function readGroup(): Promise<Recipient[]> {
+  const { escalation, origin } = props;
+  if (escalation !== undefined) return escalationRecipientsOf(await api<Escalation>(`/api/escalations/${encodeURIComponent(escalation.id)}`));
+  if (origin === undefined) return [];
+  const related = await api<{ items?: RelatedTicket[] } | undefined>(relatedTicketsUrl(origin.id));
+  return recipientsOf(origin, related?.items ?? []);
+}
+
 async function load(): Promise<void> {
   const mine = ++generation;
   status.value = 'loading';
   try {
-    const [related, replySettings] = await Promise.all([
-      api<{ items?: RelatedTicket[] } | undefined>(relatedTicketsUrl(props.origin.id)),
-      api<ReplySettings>(`/api/products/${encodeURIComponent(props.origin.productId)}/reply-settings`).catch(() => undefined), // the preview is a courtesy: the list still opens without it
+    const [group, replySettings] = await Promise.all([
+      readGroup(),
+      api<ReplySettings>(`/api/products/${encodeURIComponent(source.value.productId)}/reply-settings`).catch(() => undefined), // the preview is a courtesy: the list still opens without it
     ]);
     if (mine !== generation) return;
-    recipients.value = recipientsOf(props.origin, related?.items ?? []);
+    recipients.value = group;
     selected.value = defaultSelection(recipients.value);
     settings.value = replySettings;
     status.value = 'ready';
@@ -83,7 +110,7 @@ const signaturePreview = computed(() => {
   return previewSignature(signature, {
     'agent.displayName': props.me.displayName,
     'product.name': props.productName ?? '—',
-    'team.name': props.lookup.teamName(props.origin.ownerTeamId) ?? '—',
+    'team.name': props.lookup.teamName(source.value.ownerTeamId) ?? '—',
     'ticket.number': t('tickets.commonReply.eachNumber'),
   });
 });
@@ -152,7 +179,7 @@ async function send(): Promise<void> {
   if (!canSend.value) return;
   busy.value = true;
   errorKey.value = undefined;
-  const request = { group: { kind: 'RELATED' as const, ticketId: props.origin.id }, ticketIds: chosen.value, body: body.value.trim(), ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
+  const request = { group: source.value.group, ticketIds: chosen.value, body: body.value.trim(), ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
   try {
     const sent = await api<CommonReplySent>(COMMON_REPLIES_URL, { method: 'POST', body: request });
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
@@ -231,13 +258,13 @@ const outcomeText = (ticket: CommonReply['tickets'][number]): string => {
   return te(`tickets.commonReply.outcome.${outcome}`) ? t(`tickets.commonReply.outcome.${outcome}`) : '';
 };
 const recipientLabel = (recipient: Recipient): string =>
-  `${recipient.number} · ${recipient.subject ?? t('tickets.commonReply.noSubject')}${recipient.origin ? ` (${t('tickets.commonReply.origin')})` : ''}`;
+  `${recipient.number} · ${recipient.subject ?? t('tickets.commonReply.noSubject')}${recipient.origin ? ` (${t(`${copy.value}.origin`)})` : ''}`;
 </script>
 
 <template>
   <UiDialog
     :open="open"
-    :title="t('tickets.commonReply.title')"
+    :title="t(`${copy}.title`)"
     @close="emit('close')"
   >
     <form
@@ -248,12 +275,12 @@ const recipientLabel = (recipient: Recipient): string =>
       @submit.prevent="send"
     >
       <p class="common__muted">
-        {{ t('tickets.commonReply.guidance') }}
+        {{ t(`${copy}.guidance`) }}
       </p>
       <UiState
         v-if="status === 'loading'"
         kind="loading"
-        :title="t('tickets.commonReply.loading')"
+        :title="t(`${copy}.loading`)"
       />
       <UiState
         v-else-if="status === 'error'"
@@ -320,7 +347,7 @@ const recipientLabel = (recipient: Recipient): string =>
       </p>
       <AttachmentPicker
         ref="picker"
-        :ticket-id="origin.id"
+        :ticket-id="source.originTicketId"
         :disabled="busy"
         @change="files = $event"
       />

@@ -115,6 +115,14 @@ export function escalationAssignees(lookup: Lookup, escalation: Pick<Escalation,
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
+/**
+ * ADR-0076 §3, §8: «Responder a todos los tickets» is offered to the help desk that owns the tickets of the escalation, open or closed (a fix is often announced once it is
+ * resolved). The API decides.
+ */
+export function canReplyToEscalationTickets(me: AgentMe, escalation: Pick<Escalation, 'productId' | 'ownerTeamId'>): boolean {
+  return me.memberships.some((membership) => membership.productId === escalation.productId) && me.teamIds.includes(escalation.ownerTeamId);
+}
+
 /** ADR-0066 §2: an escalation keeps 50 tickets at most. */
 export const MAX_LINKED_TICKETS = 50;
 

@@ -2,10 +2,11 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
+import { specialistOf } from './support/specialist';
 
 const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
-const dialog = (page: Page): Locator => page.getByRole('dialog', { name: message('tickets.commonReply.title') });
-const outcomes = (page: Page): Locator => dialog(page).locator('[data-common-reply-ticket]');
+const dialog = (page: Page, title = 'tickets.commonReply.title'): Locator => page.getByRole('dialog', { name: message(title) });
+const outcomes = (page: Page, title?: string): Locator => dialog(page, title).locator('[data-common-reply-ticket]');
 const isCommonReplyCall = (method: string, path: (pathname: string) => boolean) => (response: { request(): { method(): string }; url(): string }): boolean =>
   response.request().method() === method && path(new URL(response.url()).pathname);
 
@@ -66,6 +67,37 @@ test.describe('the common reply', () => {
       const ticket = await world.asAgent.ticketsGet(third.id);
       const bodies = ticket.viewer === 'AGENT' ? ticket.messages.filter((each) => each.reply?.status === 'SENT').map((each) => each.body) : [];
       expect(bodies).toEqual(['Ya restablecimos el portal']);
+    });
+  });
+
+  test('the help desk answers every ticket of an escalation from the escalation page', async ({ page }) => {
+    test.setTimeout(120_000);
+    const world = await seedWorkspace();
+    const tomas = await specialistOf(world);
+    const origin = await world.openTicket({ body: 'No puedo exportar las obras', subject: 'Exportar obras' });
+    const other = await world.openTicket({ body: 'Tampoco exporta', subject: 'Exportación caída' });
+    const { escalationId } = await world.asAgent.ticketEscalationsEscalate(origin.id, { teamId: tomas.teamId, reason: 'Falla la exportación', summary: 'Nadie puede exportar desde ayer' });
+    await world.asAgent.escalationsLink(escalationId, { ticketId: other.id });
+    await signIn(page, world.agent);
+    const title = 'tickets.commonReply.escalation.title';
+
+    await test.step('«Responder a todos los tickets» lists the linked tickets, the origin first, both checked', async () => {
+      await page.goto(`/escalations/${escalationId}`);
+      await page.getByRole('button', { name: message('escalations.detail.replyAll') }).click();
+      await expect(dialog(page, title).locator('[data-recipient]')).toHaveCount(2);
+      await expect(dialog(page, title).locator('[data-recipient]').first()).toHaveAttribute('data-recipient', origin.id);
+      for (const ticket of [origin, other]) await expect(dialog(page, title).locator(`[data-recipient="${ticket.id}"] input[type="checkbox"]`)).toBeChecked();
+    });
+
+    await test.step('sent to the escalation group, every reply leaves at the shared instant', async () => {
+      await dialog(page, title).getByRole('textbox', { name: message('tickets.commonReply.body') }).fill('Ya funciona la exportación');
+      const sent = page.waitForResponse(isCommonReplyCall('POST', (path) => path === '/api/common-replies'));
+      await dialog(page, title).getByRole('button', { name: message('tickets.commonReply.submit', { count: 2 }).split(' | ')[1]! }).click();
+      const answer = await sent;
+      expect(answer.ok()).toBe(true);
+      expect(answer.request().postDataJSON()).toMatchObject({ group: { kind: 'ESCALATION', escalationId }, ticketIds: [origin.id, other.id] });
+      await expect(outcomes(page, title)).toHaveCount(2);
+      for (const row of await outcomes(page, title).all()) await expect(row).toHaveAttribute('data-outcome', 'SENT', { timeout: 60_000 });
     });
   });
 });

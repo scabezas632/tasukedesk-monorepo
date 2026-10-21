@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommonReply, CommonReplyTicket } from '@tasuke/sdk';
-import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
+import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, escalationRecipientsOf, isSettled, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
 
 const has = (keys: string[]) => (key: string): boolean => keys.includes(key);
 const origin = { id: 'tk1', number: 'IBU-1', subject: 'Caída', statusCategory: 'OPEN', discard: null } as const;
@@ -36,6 +36,23 @@ describe('who receives a common reply (ADR-0076 §3)', () => {
   it('checks every open ticket by default, leaves a solved one unchecked, and never offers a closed or discarded one', () => {
     const recipients = recipientsOf(origin, [related('tk2', 'WAITING_CUSTOMER'), related('tk3', 'SOLVED'), related('tk4', 'CLOSED')]);
     expect(defaultSelection(recipients)).toEqual(['tk1', 'tk2']);
+  });
+});
+
+describe('who receives a common reply to the tickets of an escalation (ADR-0076 §3)', () => {
+  it('takes the linked tickets in their order, the first as the origin, leaves out one the escalation does not name, and offers every ticket of an older API', () => {
+    const recipients = escalationRecipientsOf({
+      ticketIds: ['tk1', 'gone', 'tk2'],
+      tickets: [
+        { id: 'tk2', number: 'IBU-2', subject: null, excerpt: 'No exporta', priority: 'NORMAL' },
+        { id: 'tk1', number: 'IBU-1', subject: 'Caída', excerpt: 'x', priority: 'HIGH', statusCategory: 'SOLVED', discarded: false },
+      ],
+    });
+    expect(recipients.map((recipient) => [recipient.id, recipient.origin, recipient.state, recipient.subject])).toEqual([
+      ['tk1', true, 'solved', 'Caída'],
+      ['tk2', false, 'open', 'No exporta'],
+    ]);
+    expect(escalationRecipientsOf({ ticketIds: [], tickets: [] })).toEqual([]);
   });
 });
 

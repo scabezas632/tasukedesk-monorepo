@@ -783,6 +783,12 @@
       "toast": {
         "sent": "Common reply being prepared.",
         "cancelled": "The common reply was undone."
+      },
+      "escalation": {
+        "title": "Reply to all tickets",
+        "guidance": "The tickets linked to this escalation receive the reply. Check the list before sending.",
+        "origin": "origin ticket",
+        "loading": "Reading the tickets of the escalation…"
       }
     }
   },
@@ -3038,7 +3044,8 @@
       "ticket": "Ticket {number}",
       "ticketUnavailable": "The ticket is not available.",
       "tickets": "Tickets of the escalation",
-      "origin": "Origin"
+      "origin": "Origin",
+      "replyAll": "Reply to all tickets"
     },
     "link": {
       "action": "Link to an open escalation",
