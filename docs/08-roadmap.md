@@ -66,7 +66,9 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas por producto, con alcance de producto, de equipo o personal
-  ([ADR-0078](adr/0078-respuestas-rapidas-por-producto.md)).
+  ([ADR-0078](adr/0078-respuestas-rapidas-por-producto.md)). En esta entrega se usan desde el panel; el modal de Slack
+  solo enlaza al ticket en el panel. El selector en el modal de Slack queda para una entrega posterior, con su propia
+  decisión.
 - Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
   ([ADR-0064](adr/0064-vista-kanban-de-la-bandeja.md), implementada): una columna por estado del producto, con su
   conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Mover a…» **es** una transición del

@@ -4,9 +4,10 @@
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-22, que incluye la aceptación del ADR): los tres
   alcances dentro de un producto y que una respuesta rápida pertenece siempre a un solo producto; los adjuntos dentro
   del alcance (punto 7), que cualquier miembro activo de un equipo administra sus respuestas (punto 2), los topes y el
-  largo máximo (puntos 4 y 6), el nombre del equipo en el selector en lugar de un campo (puntos 4 y 6), el selector de
-  Slack en la misma entrega que el panel (punto 9) y el borrado definitivo de una respuesta de producto o de equipo ya
-  archivada (punto 8)
+  largo máximo (puntos 4 y 6), el nombre del equipo en el selector en lugar de un campo (puntos 4 y 6) y el borrado
+  definitivo de una respuesta de producto o de equipo ya archivada (punto 8). Una decisión posterior del mismo día
+  reemplaza la del selector de Slack en la misma entrega que el panel: en esta entrega el modal de Slack solo enlaza al
+  panel, y el selector de Slack queda para una entrega posterior con su propia decisión (punto 9)
 - Fecha: 2026-10-22
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles de producto; el `PRODUCT_ADMIN` configura las respuestas
   rápidas), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (una mesa de ayuda por producto),
@@ -47,7 +48,8 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 
 ### 1. Una respuesta rápida es solo una ayuda para escribir
 - Una respuesta rápida (`CannedResponse` *(propuesto)*, contexto `canned-responses`) es un texto guardado, con adjuntos opcionales (punto 7), que el agente
-  **inserta en un compositor** del panel o del modal de Slack, y que puede editar antes de enviar. **Nunca envía nada por
+  **inserta en un compositor** del panel (y, en una entrega posterior, del modal de Slack; punto 9), y que puede editar
+  antes de enviar. **Nunca envía nada por
   sí misma**, no cambia el estado del ticket ni crea mensajes.
 - Lo que se envía sigue su camino de siempre: una respuesta al cliente por `ReplyToCustomer`, con su autorización, su
   ventana para deshacer y sus efectos en `ReplyDelivered` (reglas de oro 1 y 4); una nota por `AddInternalNote` o
@@ -175,15 +177,16 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   (alcance equipo) y en «Mis respuestas rápidas» del agente (alcance personal), con vista previa de los campos con datos
   de ejemplo, como el editor de ADR-0053. Todos los textos de la interfaz van por claves i18n; el texto de una respuesta
   rápida es del producto y no se traduce.
-- **Slack:** el modal «Responder al cliente» ([06](../06-integraciones.md)) suma un selector con búsqueda de las
-  respuestas `ANY` que el agente puede usar en ese ticket; elegir una pide el texto resuelto (punto 5) y lo pone en el
-  campo del modal, que el agente edita antes de enviar. El agente se identifica como en toda acción de Slack (regla de
-  oro 3). Slack es opcional: el panel cubre todo (ADR-0037). **Sale en la misma entrega que el panel.**
-- **Adjuntos en Slack:** los archivos **nunca se suben a Slack** (regla de oro 7). El modal muestra solo sus nombres, con
-  un enlace al ticket en el panel, y una casilla por archivo para quitarlo. **Se puede enviar desde el modal** una
-  respuesta con los adjuntos de la respuesta rápida: el envío es el `ReplyToCustomer` de siempre con las copias
-  pendientes del punto 7, y los archivos llegan al cliente por el canal del ticket (el correo), nunca por Slack. Lo que se
-  refleje después en el hilo sigue las reglas de ADR-0070 y de la regla de oro 7.
+- **Slack, en esta entrega:** el modal «Responder al cliente» ([06](../06-integraciones.md)) **no tiene selector**. Muestra
+  solo un enlace al ticket en el panel para usar las respuestas rápidas allí. Nada de una respuesta rápida (texto ni
+  adjuntos) se envía por Slack, y el modal sigue como hoy. Slack es opcional: el panel cubre todo (ADR-0037).
+- **Slack, en una entrega posterior:** el selector en el modal queda pospuesto por decisión del dueño del producto
+  (2026-10-22) y necesita su propia decisión, que tendrá que resolver los límites de Slack encontrados al mapear el
+  código: el campo de respuesta del modal admite hasta 1.200 caracteres (una respuesta rápida, hasta 5.000);
+  `private_metadata` admite hasta 3.000 caracteres; la respuesta inmediata (`immediate()`) no permite E/S, así que no
+  hay búsqueda con `block_suggestion`; y un `static_select` admite como máximo 100 opciones. Si se construye, los
+  archivos **nunca se suben a Slack** (regla de oro 7): el modal mostraría solo sus nombres, con un enlace al ticket en
+  el panel, y lo que se refleje en el hilo seguiría las reglas de ADR-0070 y de la regla de oro 7.
 - **API** *(propuesto)*: `GET /v1/canned-responses` (producto, ticket o derivación, compositor, búsqueda, tema),
   `POST /v1/canned-responses`, `PATCH /v1/canned-responses/:id`, `POST /v1/canned-responses/:id/archive` y `/restore`,
   `DELETE` para las personales y para las de producto o de equipo archivadas, `POST` y `DELETE /v1/canned-responses/:id/attachments` para sus archivos y
@@ -208,8 +211,8 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   Usar una respuesta rápida no se registra en este ADR.
 
 ## Puntos resueltos al implementar (2026-10-22)
-Al mapear el código antes de construirlo aparecieron cinco diferencias entre este ADR y lo que existe. Se resuelven así,
-sin cambiar ninguna decisión del dueño del producto:
+Al mapear el código antes de construirlo aparecieron seis diferencias entre este ADR y lo que existe. Las cinco primeras
+se resuelven sin cambiar ninguna decisión del dueño del producto; la sexta, con una decisión suya:
 1. **Auditoría de las personales (punto 10):** la proyección de auditoría registra todo evento del outbox. Los eventos de
    una respuesta personal se emiten igual y la proyección los filtra por su alcance `PERSONAL`.
 2. **Historial (punto 10):** se sirve con un endpoint de lectura sobre las entradas de auditoría de una respuesta rápida,
@@ -220,8 +223,10 @@ sin cambiar ninguna decisión del dueño del producto:
    listar y al resolver, porque el nivel puede cambiar.
 5. **Cambio de almacén (punto 7):** `attachments copy-store` también recorre los archivos de las respuestas rápidas.
 
-El límite del modal de Slack (largo del campo, selector con búsqueda) queda pendiente de una decisión del dueño del
-producto y no se resuelve aquí.
+6. **Slack (punto 9):** el selector del modal choca con los límites de Slack (respuesta de 1.200 caracteres,
+   `private_metadata` de 3.000, sin E/S en `immediate()` y por lo tanto sin búsqueda con `block_suggestion`,
+   `static_select` de hasta 100 opciones). El dueño del producto decidió el 2026-10-22 posponerlo: en esta entrega el
+   modal solo enlaza al ticket en el panel, y el selector espera su propia decisión.
 
 ## Fuera de alcance
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
@@ -245,7 +250,7 @@ producto y no se resuelve aquí.
   administración y `RenderCannedResponse`, cinco eventos y un conjunto más de campos en el núcleo de plantillas, todos
   *(propuestos)*. El contexto lee de `products` los equipos, las membresías y los temas por puertos, no por imports.
 - Al aceptarse se actualizan [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.md), [06](../06-integraciones.md)
-  (selector del modal) y las filas de [11](../11-oportunidades-y-paridad.md).
+  (en esta entrega, el enlace al panel desde el modal) y las filas de [11](../11-oportunidades-y-paridad.md).
 - **Aditivo:** colección nueva, sin migración de datos del piloto.
 
 ## Alternativas consideradas
@@ -269,6 +274,7 @@ producto y no se resuelve aquí.
 
 ## Preguntas abiertas
 El dueño del producto decidió el 2026-10-22 las cuatro preguntas de la primera versión: quién administra las respuestas
-de equipo (punto 2), el selector de Slack en la misma entrega (punto 9), los topes y el largo (puntos 4 y 6) y el nombre
+de equipo (punto 2), el selector de Slack en la misma entrega (punto 9, reemplazada después: el selector se pospone),
+los topes y el largo (puntos 4 y 6) y el nombre
 del equipo en el selector en lugar de un campo (puntos 4 y 6), y después el borrado definitivo de una respuesta de
 producto o de equipo archivada (punto 8). No quedan preguntas abiertas.
