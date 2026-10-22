@@ -25,6 +25,14 @@ export class CannedResponseNotFoundError extends DomainError {
   }
 }
 
+/** ADR-0078 §2: the caller sees the quick reply (or could create in that scope) but may not manage it: a product reply needs its PRODUCT_ADMIN. */
+export class CannedResponseNotAllowedError extends DomainError {
+  readonly code = 'CANNED_RESPONSE_NOT_ALLOWED';
+  constructor() {
+    super('The actor cannot manage quick replies of this scope');
+  }
+}
+
 /** ADR-0078 §6: another active quick reply of the same owner (the product, the team or the agent) has that title or shortcut. Never repeats it. */
 export class CannedResponseNameTakenError extends DomainError {
   readonly code = 'CANNED_RESPONSE_NAME_TAKEN';

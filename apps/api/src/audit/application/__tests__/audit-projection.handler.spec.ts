@@ -55,6 +55,30 @@ describe('AuditProjectionHandler', () => {
     expect(entries.entries[0]).toMatchObject({ actor: { type: 'AGENT', id: 'agent-1' }, facts: payload });
   });
 
+  // ADR-0078 §10: personal quick replies are not audited; product and team ones are, with ids only.
+  it('skips the events of a personal quick reply and keeps those of a product or team one', async () => {
+    const entries = new InMemoryAuditEntries();
+    const handler = new AuditProjectionHandler(entries);
+    const reply = (scope: string, n: number): EventEnvelope => ({
+      ...envelope,
+      id: `00000000-0000-7000-8000-00000000010${n}`,
+      type: 'canned-responses.canned-response-updated',
+      aggregateType: 'CannedResponse',
+      payload: { cannedResponseId: '00000000-0000-7000-8000-0000000000c9', productId: envelope.productId, scope, teamId: scope === 'TEAM' ? '00000000-0000-7000-8000-0000000000b1' : null },
+    });
+    await handler.handle(reply('PERSONAL', 1));
+    await handler.handle(reply('PRODUCT', 2));
+    await handler.handle(reply('TEAM', 3));
+    expect(entries.entries.map((entry) => entry.eventId)).toEqual(['00000000-0000-7000-8000-000000000102', '00000000-0000-7000-8000-000000000103']);
+    expect(entries.entries[1]?.facts).toMatchObject({ cannedResponseId: '00000000-0000-7000-8000-0000000000c9', teamId: '00000000-0000-7000-8000-0000000000b1' });
+  });
+
+  it('keeps an event of another context that happens to carry a PERSONAL scope', async () => {
+    const entries = new InMemoryAuditEntries();
+    await new AuditProjectionHandler(entries).handle({ ...envelope, payload: { scope: 'PERSONAL' } });
+    expect(entries.entries).toHaveLength(1);
+  });
+
   it('is idempotent on its own: handling the same event twice leaves one entry', async () => {
     const entries = new InMemoryAuditEntries();
     const handler = new AuditProjectionHandler(entries);

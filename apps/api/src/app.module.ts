@@ -24,7 +24,7 @@ import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 import { EscalationsModule } from './escalations/escalations.module.js';
-import { CannedResponseStoreModule } from './canned-responses/canned-response-store.module.js';
+import { CannedResponsesModule } from './canned-responses/canned-responses.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
@@ -51,7 +51,7 @@ import { SlackModule } from './slack/slack.module.js';
     ContactsModule,
     TicketingModule,
     EscalationsModule,
-    CannedResponseStoreModule,
+    CannedResponsesModule,
     NotificationsModule,
     EmailModule,
     InstallationModule,

@@ -2,6 +2,7 @@ import {
   CannedResponseArchivedError,
   CannedResponseLimitReachedError,
   CannedResponseNameTakenError,
+  CannedResponseNotAllowedError,
   CannedResponseNotArchivedError,
   CannedResponseNotFoundError,
   InvalidCannedResponseError,
@@ -438,6 +439,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0078: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],
+  [CannedResponseNotAllowedError, 403, 'Canned response not allowed'],
   [CannedResponseNameTakenError, 409, 'Canned response name taken'],
   [CannedResponseLimitReachedError, 409, 'Canned response limit reached'],
   [CannedResponseNotArchivedError, 409, 'Canned response not archived'],
