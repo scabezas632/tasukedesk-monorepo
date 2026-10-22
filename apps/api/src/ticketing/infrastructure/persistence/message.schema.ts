@@ -31,6 +31,10 @@ export interface MessageDoc extends VersionedDoc {
    * were not kept, with their names (ADR-0048 §6).
    */
   pii: { body: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string };
+  /** ADR-0078 §2: the comment an imported message was in its source help desk (`zendesk:<id>`), unique in its ticket. Absent for every other message. */
+  externalId?: string;
+  /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
+  knownMessageIds?: string[];
 }
 
 export interface ReplyDoc {
@@ -133,6 +137,8 @@ export const MessageSchema = new Schema<MessageDoc>(
     attachmentIds: { type: [Schema.Types.UUID], required: false, default: undefined },
     email: { type: EmailSchema, required: false, default: undefined },
     pii: { type: PiiSchema, required: true },
+    externalId: { type: String, required: false, default: undefined },
+    knownMessageIds: { type: [String], required: false, default: undefined },
   },
   { collection: MESSAGES_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -143,3 +149,10 @@ MessageSchema.index({ tenantId: 1, ticketId: 1, createdAt: 1, _id: 1 });
 // ADR-0034 §1, ADR-0048 §4: an e-mail is received once in the organization, however many mailboxes it reached and however often it is polled. The same key
 // finds the message an answer refers to (`In-Reply-To`, `References`).
 MessageSchema.index({ tenantId: 1, 'email.messageId': 1 }, { unique: true, partialFilterExpression: { 'email.messageId': { $type: 'string' } } });
+// ADR-0078 §2: a comment of the source help desk is imported once in its ticket, so a new pass adds only the comments the ticket does not have. PARTIAL, so
+// the messages that were never imported (no `externalId`) are not in it. Built by the schema when the app starts, like every index (no data has the field yet).
+MessageSchema.index({ tenantId: 1, ticketId: 1, externalId: 1 }, { unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+// ADR-0078 §7: a customer's answer to an e-mail the source help desk sent finds the imported message by any of its `Message-ID`s (multikey). Not unique: the
+// source names them, and a repeat must not refuse an import; PARTIAL, so only the imported messages that have some are in it (the field is never stored empty).
+// `$exists` rather than `$type`: a plain `{ knownMessageIds: { $in: [...] } }` implies it, so the lookup uses the index without repeating the filter.
+MessageSchema.index({ tenantId: 1, knownMessageIds: 1 }, { partialFilterExpression: { knownMessageIds: { $exists: true } } });

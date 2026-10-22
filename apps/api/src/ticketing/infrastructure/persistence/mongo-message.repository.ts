@@ -14,10 +14,13 @@ import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { MessageDoc } from './message.schema.js';
 
+/** What an imported author without a name reads as (its name cleared with the personal data): the neutral mark the panel shows for a missing name. */
+export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
+
 /** ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact or an agent by id. */
 const authorOf = (doc: MessageDoc): MessageAuthor =>
   doc.author.type === 'IMPORTED' || doc.author.id === undefined
-    ? { type: 'IMPORTED', displayName: doc.pii.authorName ?? '' }
+    ? { type: 'IMPORTED', displayName: doc.pii.authorName === undefined || doc.pii.authorName === '' ? IMPORTED_AUTHOR_WITHOUT_NAME : doc.pii.authorName }
     : { type: doc.author.type as 'CONTACT' | 'AGENT', id: fromBinary(doc.author.id) };
 
 const toAggregate = (doc: MessageDoc): Message =>
@@ -63,6 +66,8 @@ const toAggregate = (doc: MessageDoc): Message =>
             inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
           },
         }),
+    ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
+    ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
   });
 
 export class MongoMessageRepository implements MessageRepository {
@@ -102,6 +107,8 @@ export class MongoMessageRepository implements MessageRepository {
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
         ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),
       },
+      ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
+      ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
   }

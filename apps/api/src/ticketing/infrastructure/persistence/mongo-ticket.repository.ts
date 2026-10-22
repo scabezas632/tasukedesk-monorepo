@@ -16,7 +16,7 @@ import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { AssignedTicketPosition, ExternalTicketKey, RetentionStartedTicket, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
-import { isDiscardReason, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import { TICKET_EXTERNAL_ID_INDEX_KEY, TICKET_FOLLOW_UP_INDEX_KEY, TICKET_SPLIT_INDEX_KEY } from './ticket.schema.js';
 import type { SlaClockDoc, TicketDoc } from './ticket.schema.js';
 
@@ -86,6 +86,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     topicId: optionalId(doc.topicId),
     source: doc.source as TicketSource,
     externalId: doc.externalId,
+    ...(typeof doc.importedFrom === 'string' && isImportSystem(doc.importedFrom) ? { importedFrom: doc.importedFrom } : {}),
     contactId: fromBinary(doc.contactId),
     contact: { companyId: optionalId(doc.contact.companyId), displayName: doc.contact.pii.displayName, email: doc.contact.pii.email },
     createdAt: doc.createdAt,
@@ -128,6 +129,8 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     topicId: optionalBinary(s.topicId),
     source: s.source,
     externalId: s.externalId,
+    // Set once when the ticket is imported and never changed: an update that leaves it out keeps it.
+    ...(s.importedFrom === undefined ? {} : { importedFrom: s.importedFrom }),
     contactId: toBinary(s.contactId),
     contact: { companyId: optionalBinary(s.contact.companyId), pii: { displayName: s.contact.displayName, email: s.contact.email } },
     createdAt: s.createdAt,
