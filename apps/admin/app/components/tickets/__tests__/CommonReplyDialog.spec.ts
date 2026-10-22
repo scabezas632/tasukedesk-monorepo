@@ -336,6 +336,9 @@ describe('«Responder a todos los tickets» of an escalation (ADR-0076 §3, §8)
     const wrapper = mount(CommonReplyDialog, { props: { open: true, escalation: anEscalation({ id: 'e1', ownerTeamId: 'team1', ticketIds: [] }), me, lookup, productName: 'Portal de obras' }, attachTo: document.body });
     await flushPromises();
     expect(wrapper.text()).toContain(es.tickets.commonReply.escalation.empty);
+    // Inside the dialog the empty state stays plain: no card, no Tasu.
+    expect(wrapper.get('.state--empty').classes()).not.toContain('state--card');
+    expect(wrapper.find('[data-part="tasu"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="attachments"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="common-reply-body"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="submit"]').exists()).toBe(false);

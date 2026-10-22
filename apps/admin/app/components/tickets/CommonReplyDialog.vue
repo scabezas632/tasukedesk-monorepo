@@ -309,6 +309,7 @@ const recipientLabel = (recipient: Recipient): string =>
       <UiState
         v-else-if="!hasGroup"
         kind="empty"
+        compact
         :title="t(`${copy}.empty`)"
       />
       <fieldset

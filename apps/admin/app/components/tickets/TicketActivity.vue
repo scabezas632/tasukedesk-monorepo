@@ -115,6 +115,7 @@ const loadMore = (): void => {
       <UiState
         v-else-if="state.facts.length === 0"
         kind="empty"
+        compact
         :title="t('tickets.activity.empty')"
       />
       <ol

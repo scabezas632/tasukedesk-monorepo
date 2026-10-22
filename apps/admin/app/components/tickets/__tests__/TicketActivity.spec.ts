@@ -143,6 +143,9 @@ describe('«Historial»', () => {
     const wrapper = make({ view: 'history' });
     await flushPromises();
     expect(wrapper.text()).toContain(es.tickets.activity.empty);
+    // Inside the ticket a card with Tasu is too heavy: the empty history stays plain.
+    expect(wrapper.find('.state--empty').classes()).not.toContain('state--card');
+    expect(wrapper.find('[data-part="tasu"]').exists()).toBe(false);
   });
 
   it('says why it could not be read, by the code of the problem, and reads it again on demand', async () => {

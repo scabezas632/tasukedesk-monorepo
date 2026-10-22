@@ -190,6 +190,7 @@ const announcement = computed(() => {
     <UiState
       v-if="board.columns.value.length === 0"
       kind="empty"
+      compact
       :title="t('inbox.kanban.noColumns')"
     />
     <div

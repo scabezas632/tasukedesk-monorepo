@@ -119,7 +119,7 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 
 <style scoped>
 .col-state {
-  width: 12rem; /* «Esperando información» in its box */
+  width: 12.5rem; /* «Esperando información» in its box at 14px (167px) plus the cell padding (24px) fits 12rem by one pixel only */
 }
 
 .col-level {
@@ -139,11 +139,11 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 .col-standing {
-  width: 20rem; /* «Esperando información» and «En riesgo · vence en 40 min» on one line */
+  width: 24rem; /* «Esperando información» (167px at 14px) and «En riesgo · vence en 40 min» (181px at 13px) on one line, with the gap and the cell padding: 380px */
 }
 
 .col-age {
-  width: 8rem; /* «Cerrada el 13 oct 2026» */
+  width: 11rem; /* «Cerrada el 30 sept 2026» (148px at 14px; «Closed on Sep 30, 2026» is 144px) and the cell padding */
 }
 
 /* The less room, the fewer parts, always in the same order (`.queue` of the page is the container). */
@@ -171,9 +171,17 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 /* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. */
-@container queue (max-width: 56rem) {
+@container queue (max-width: 63rem) {
   .col-team,
   .escalation-table :deep(.row__team) {
+    display: none;
+  }
+}
+
+/* The wide state and age columns of «Mis derivaciones» take 7 rem more than the queue's: the age goes earlier, so the summary keeps the room it had beside them. */
+@container queue (max-width: 47rem) {
+  .escalation-table--mine .col-age,
+  .escalation-table--mine :deep(.row__age) {
     display: none;
   }
 }

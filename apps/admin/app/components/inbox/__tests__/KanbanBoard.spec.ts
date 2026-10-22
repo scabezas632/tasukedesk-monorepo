@@ -101,6 +101,27 @@ function drag(
 }
 
 describe('the columns of the kanban board', () => {
+  // With no statuses there are no columns: the board says so plainly, without the card and Tasu of a page.
+  it('says there are no columns with a plain empty state', async () => {
+    const board = createKanbanBoard<TicketListItem>({
+      statuses: () => [],
+      categories: undefined,
+      fetchPage: () => Promise.resolve({ items: [], nextCursor: null }),
+      fetchCounts: () => Promise.resolve([]),
+    });
+    await board.start();
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: () => Promise.resolve(undefined), refresh: (ids) => board.refreshColumns(ids) });
+    const wrapper = mount(KanbanBoard, {
+      props: { board, moves, lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: { layout: 'kanban' }, selectedId: undefined },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.inbox.kanban.noColumns);
+    expect(wrapper.get('.state--empty').classes()).not.toContain('state--card');
+    expect(wrapper.find('[data-part="tasu"]').exists()).toBe(false);
+  });
+
   // A status added to the directory while the board is on screen gets its column with its cards, not a column that loads until the next refresh.
   it('reads the cards of a column that a new status of the directory added', async () => {
     const statuses = ref<Status[]>([...STATUSES]);

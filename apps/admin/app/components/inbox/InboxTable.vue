@@ -117,7 +117,7 @@ const productName = (id: string): string | undefined => (props.products === unde
 }
 
 .col-seal {
-  width: 12rem; /* the seal and its word, or the stamp and "hasta 8 nov" */
+  width: 14rem; /* the seal and its word (the word gives way), or the stamp and its deadline: «Descartado» and «plazo cerrado» at 13px are 190px with the gap, 214px with the cell padding */
 }
 
 .col-product {
