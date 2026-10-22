@@ -19,6 +19,7 @@ const isCurrent = (number: number): boolean => number === props.currentNumber;
     <UiState
       v-if="versions.length === 0"
       kind="empty"
+      compact
       :description="t('config.workflow.versions.empty')"
     />
     <table

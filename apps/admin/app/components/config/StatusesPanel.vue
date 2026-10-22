@@ -174,6 +174,7 @@ async function archive(): Promise<void> {
           >
             <UiState
               kind="empty"
+              compact
               :title="t('config.statuses.categoryEmpty')"
             />
           </td>

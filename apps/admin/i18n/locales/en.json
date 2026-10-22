@@ -1184,7 +1184,7 @@
       "description": "The help desk (level 1) serves the customer; teams of level 2 or more work the escalations. A product receives tickets once it has its help desk.",
       "add": "New team",
       "empty": {
-        "title": "There are no teams yet",
+        "title": "No teams yet",
         "text": "Create the help desk (level 1) so the product receives tickets, then the specialist teams."
       },
       "table": "Teams of the product",
@@ -1254,7 +1254,7 @@
       "add": "New topic",
       "addTitle": "New topic",
       "empty": {
-        "title": "There are no topics yet",
+        "title": "No topics yet",
         "text": "Topics help classify and filter the inbox. Add the first one."
       },
       "table": "Topics of the product",
@@ -1526,7 +1526,7 @@
       "addDomain": "Add domain",
       "addDomainOf": "Add a domain to {company}",
       "empty": {
-        "title": "There are no companies yet",
+        "title": "No companies yet",
         "text": "An organization administrator creates them.",
         "textAdmin": "Create the first one with “New company”."
       },

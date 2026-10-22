@@ -500,7 +500,7 @@
       "historyLabel": "Historial del ticket",
       "allLabel": "Conversación e historial del ticket",
       "loading": "Cargando el historial…",
-      "empty": "Todavía no hay hechos en el historial de este ticket.",
+      "empty": "Aún no hay hechos en el historial de este ticket.",
       "more": "Cargar más",
       "older": "Cargar hechos anteriores",
       "nobody": "Sin asignar",
@@ -1139,7 +1139,7 @@
     "loadMore": "Cargar más",
     "end": "No hay más contactos.",
     "empty": {
-      "title": "Todavía no hay contactos",
+      "title": "Aún no hay contactos",
       "text": "Aparecen cuando un cliente escribe a uno de tus productos."
     },
     "noMatch": {
@@ -1526,7 +1526,7 @@
       "addDomain": "Añadir dominio",
       "addDomainOf": "Añadir un dominio a {company}",
       "empty": {
-        "title": "Todavía no hay empresas",
+        "title": "Aún no hay empresas",
         "text": "Un administrador de la organización las crea.",
         "textAdmin": "Crea la primera con «Nueva empresa»."
       },
@@ -1920,7 +1920,7 @@
       "active": "Activo",
       "inactive": "Inactivo",
       "empty": {
-        "title": "Todavía no hay productos",
+        "title": "Aún no hay productos",
         "text": "Crea el primero con «Nuevo producto»."
       },
       "rename": "Renombrar",
@@ -2105,7 +2105,7 @@
       "help": "Cada proveedor habilitado aparece al instante como botón en la página de inicio de sesión.",
       "create": "Agregar proveedor",
       "empty": {
-        "title": "Todavía no hay proveedores",
+        "title": "Aún no hay proveedores",
         "text": "Agrega el proveedor con el que inician sesión los agentes de la organización."
       },
       "table": "Proveedores de identidad",
