@@ -23,6 +23,17 @@ export const CannedResponseUsage = {
 } as const;
 export type CannedResponseUsage = (typeof CannedResponseUsage)[keyof typeof CannedResponseUsage];
 
+/** ADR-0078 §3, §9: the composers of the panel a quick reply is inserted in: the reply to the customer, the ticket's internal notes and the escalation's notes. */
+export const CannedResponseComposer = {
+  CUSTOMER_REPLY: 'CUSTOMER_REPLY',
+  INTERNAL_NOTE: 'INTERNAL_NOTE',
+  ESCALATION_NOTE: 'ESCALATION_NOTE',
+} as const;
+export type CannedResponseComposer = (typeof CannedResponseComposer)[keyof typeof CannedResponseComposer];
+
+/** ADR-0078 §3: an `INTERNAL_ONLY` reply goes to the note composers only, never to a reply to the customer (golden rule 2). */
+export const isOfferedIn = (usage: CannedResponseUsage, composer: CannedResponseComposer): boolean => usage === CannedResponseUsage.ANY || composer !== CannedResponseComposer.CUSTOMER_REPLY;
+
 export const CannedResponseStatus = {
   ACTIVE: 'ACTIVE',
   ARCHIVED: 'ARCHIVED',

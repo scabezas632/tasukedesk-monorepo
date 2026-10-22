@@ -64,3 +64,33 @@ export class CannedResponseArchivedError extends DomainError {
     super('The quick reply is archived');
   }
 }
+
+/** ADR-0078 §5, §9: no such ticket or escalation for a composer, or one the caller does not read (a 404 either way). */
+export class CannedResponseTargetNotFoundError extends DomainError {
+  readonly code = 'CANNED_RESPONSE_TARGET_NOT_FOUND';
+  constructor() {
+    super('No such ticket or escalation for a quick reply');
+  }
+}
+
+/** ADR-0078 §3: an `INTERNAL_ONLY` quick reply (or a reply of a team outside the help desk) is never inserted in a reply to the customer (golden rule 2). */
+export class CannedResponseInternalOnlyError extends DomainError {
+  readonly code = 'CANNED_RESPONSE_INTERNAL_ONLY';
+  constructor() {
+    super('The quick reply is for internal notes only');
+  }
+}
+
+/** What a list or a render of quick replies names when it refuses its query (ADR-0078 §6, §9). */
+export type CannedResponseQueryField = 'productId' | 'scope' | 'teamId' | 'composer';
+
+/** ADR-0078 §5, §6: a query of quick replies that cannot be answered: a composer that does not fit its target, a missing or foreign team. Never the value. */
+export class InvalidCannedResponseQueryError extends DomainError {
+  readonly code = 'INVALID_CANNED_RESPONSE_QUERY';
+  constructor(
+    readonly field: CannedResponseQueryField,
+    readonly reason: 'REQUIRED' | 'INVALID',
+  ) {
+    super(`Invalid quick reply query: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}

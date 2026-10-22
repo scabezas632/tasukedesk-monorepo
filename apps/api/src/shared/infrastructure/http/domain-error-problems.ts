@@ -5,7 +5,10 @@ import {
   CannedResponseNotAllowedError,
   CannedResponseNotArchivedError,
   CannedResponseNotFoundError,
+  CannedResponseInternalOnlyError,
+  CannedResponseTargetNotFoundError,
   InvalidCannedResponseError,
+  InvalidCannedResponseQueryError,
 } from '../../../canned-responses/domain/canned-response.errors.js';
 import {
   AssigneeNotInTeamError,
@@ -444,6 +447,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseLimitReachedError, 409, 'Canned response limit reached'],
   [CannedResponseNotArchivedError, 409, 'Canned response not archived'],
   [CannedResponseArchivedError, 409, 'Canned response archived'],
+  [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
+  [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
+  [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

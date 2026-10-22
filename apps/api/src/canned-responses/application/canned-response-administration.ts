@@ -46,7 +46,8 @@ export interface CannedResponseCommand {
   readonly correlationId?: string | undefined;
 }
 
-export type UpdateCannedResponseCommand = CannedResponseCommand & CannedResponseContent;
+/** ADR-0078 §6: only the fields named change; a missing one keeps its value (`shortcut: null` clears it). */
+export type UpdateCannedResponseCommand = CannedResponseCommand & Partial<CannedResponseContent>;
 
 type SaveError = ConcurrencyError | CannedResponseNameTakenError;
 type AccessError = CannedResponseNotFoundError | CannedResponseNotAllowedError;
@@ -145,10 +146,20 @@ abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
   }
 }
 
-/** ADR-0078 §6: replaces the content of an active reply. Its scope and owner never change: moving a reply is duplicating it (§2). */
+/** ADR-0078 §6: changes the content of an active reply, the fields the command names. Its scope and owner never change: moving a reply is duplicating it (§2). */
 export class UpdateCannedResponse extends CannedResponseChange<UpdateCannedResponseCommand, InvalidCannedResponseError | CannedResponseArchivedError | CannedResponseNameTakenError> {
   protected decide(reply: CannedResponse, command: UpdateCannedResponseCommand, ctx: DomainContext): Result<void, InvalidCannedResponseError | CannedResponseArchivedError> {
-    return reply.update({ usage: command.usage, title: command.title, shortcut: command.shortcut, topicIds: command.topicIds, text: command.text }, ctx);
+    const current = reply.toSnapshot();
+    return reply.update(
+      {
+        usage: command.usage ?? current.usage,
+        title: command.title ?? current.title,
+        shortcut: command.shortcut === undefined ? current.shortcut : command.shortcut,
+        topicIds: command.topicIds ?? current.topicIds,
+        text: command.text ?? current.text,
+      },
+      ctx,
+    );
   }
 
   protected check(reply: CannedResponse): Promise<Result<void, InvalidCannedResponseError | CannedResponseNameTakenError>> {

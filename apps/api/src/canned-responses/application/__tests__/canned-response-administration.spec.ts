@@ -170,6 +170,16 @@ describe('quick reply administration (ADR-0078 §2, §6, §8)', () => {
       expectOk(await new UpdateCannedResponse(deps).execute({ actor: helpDeskAgent, cannedResponseId: id, usage: 'ANY', title: 'Reembolso', shortcut: 'reembolso', topicIds: [TOPIC], text: 'Otro texto' }));
     });
 
+    it('changes only the fields the command names, and clears the shortcut with null', async () => {
+      const id = await create(helpDeskAgent);
+      expectOk(await new UpdateCannedResponse(deps).execute({ actor: helpDeskAgent, cannedResponseId: id, title: 'Reembolso total' }));
+      expect((await replies.findById(id)).unwrap().toSnapshot()).toMatchObject({ usage: 'ANY', title: 'Reembolso total', shortcut: 'reembolso', topicIds: [TOPIC], text: 'Hola {{contact.firstName}}' });
+      expectOk(await new UpdateCannedResponse(deps).execute({ actor: helpDeskAgent, cannedResponseId: id, shortcut: null }));
+      expect((await replies.findById(id)).unwrap().toSnapshot()).toMatchObject({ title: 'Reembolso total', shortcut: null });
+      expectOk(await new UpdateCannedResponse(deps).execute({ actor: helpDeskAgent, cannedResponseId: id }));
+      expect(replies.outbox.map((event) => event.type)).toEqual([CANNED_RESPONSE_CREATED, CANNED_RESPONSE_UPDATED, CANNED_RESPONSE_UPDATED]);
+    });
+
     it('refuses a title another active reply of the owner holds', async () => {
       await create(helpDeskAgent, { title: 'Otro', shortcut: null });
       const id = await create(helpDeskAgent);

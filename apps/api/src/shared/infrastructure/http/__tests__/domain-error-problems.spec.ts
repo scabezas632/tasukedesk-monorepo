@@ -79,7 +79,10 @@ import {
   CannedResponseNotAllowedError,
   CannedResponseNotArchivedError,
   CannedResponseNotFoundError,
+  CannedResponseInternalOnlyError,
+  CannedResponseTargetNotFoundError,
   InvalidCannedResponseError,
+  InvalidCannedResponseQueryError,
 } from '../../../../canned-responses/domain/canned-response.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
@@ -156,6 +159,9 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CannedResponseLimitReachedError(500), 409, 'Canned response limit reached', 'CANNED_RESPONSE_LIMIT_REACHED'],
     [new CannedResponseNotArchivedError(), 409, 'Canned response not archived', 'CANNED_RESPONSE_NOT_ARCHIVED'],
     [new CannedResponseArchivedError(), 409, 'Canned response archived', 'CANNED_RESPONSE_ARCHIVED'],
+    [new CannedResponseTargetNotFoundError(), 404, 'Canned response target not found', 'CANNED_RESPONSE_TARGET_NOT_FOUND'],
+    [new CannedResponseInternalOnlyError(), 409, 'Canned response internal only', 'CANNED_RESPONSE_INTERNAL_ONLY'],
+    [new InvalidCannedResponseQueryError('teamId', 'REQUIRED'), 422, 'Invalid canned response query', 'INVALID_CANNED_RESPONSE_QUERY'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],
