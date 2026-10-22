@@ -71,6 +71,8 @@ export class GetTriageTicket {
       discard: s.state.type === 'DISCARDED' ? { reason: s.state.reason, discardedAt: s.state.discardedAt } : null,
       messages: thread.map((message) => {
         const { id, visibility, author, body, createdAt } = message.toSnapshot();
+        // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.
+        if (author.type === 'IMPORTED') throw new Error(`The ticket ${s.id} in triage has an imported message`);
         return { id, visibility, author, body, createdAt };
       }),
     });

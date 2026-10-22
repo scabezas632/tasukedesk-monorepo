@@ -102,7 +102,11 @@ correcto y no abrir un duplicado.
 - Un caso de uso nuevo, `ImportHistoricalTicket`, crea el ticket con sus mensajes por fábricas nuevas del dominio
   (`Ticket.import`, `Message.import`) que **aceptan fechas históricas**: `createdAt` del ticket y de cada mensaje, y la
   fecha del último cambio de estado.
-- `source` suma el valor `IMPORT`, y `externalId` guarda el identificador de Zendesk. El índice único que ya existe hace
+- `source` es `EMAIL`, no un valor nuevo: Zendesk le responde al cliente por correo, y en Tasuke el origen decide el canal
+  de las respuestas (`deliver-reply.ts:137` solo envía correo a tickets `EMAIL`). La procedencia queda en un campo propio,
+  `importedFrom` (`ZENDESK`), y `externalId` guarda el identificador de Zendesk con prefijo (`zendesk:12345`). Un ticket
+  cuyo solicitante no tiene correo no se puede seguir atendiendo por correo: no se importa y figura en el informe. Así el
+  contrato público `/v1` no suma un valor de `source`. El índice único que ya existe hace
   idempotente la importación: volver a correrla actualiza lo que cambió y no duplica tickets. Cada mensaje importado
   guarda el identificador de su comentario de Zendesk, así una nueva pasada suma solo los comentarios nuevos y actualiza
   el estado, el asunto y la prioridad del ticket. Un ticket importado que ya se respondió en Tasuke no se vuelve a tocar:
@@ -142,6 +146,10 @@ correcto y no abrir un duplicado.
 ### 6. Los tickets abiertos se migran vivos
 - Un ticket importado en una categoría abierta es un ticket normal desde el momento en que termina la importación:
   responderle pasa por `ReplyToCustomer` con su ventana para deshacer y sus efectos en `ReplyDelivered`.
+- Para que esa respuesta salga por correo, la importación crea la conversación de correo del ticket con la casilla que el
+  mapeo asigna al producto (ADR-0048). La primera respuesta de Tasuke abre un hilo nuevo en esa casilla y lleva en
+  `In-Reply-To` y `References` los `Message-ID` importados de Zendesk, así el programa de correo del cliente la muestra en
+  la misma conversación.
 - Los relojes de SLA no son retroactivos: un ticket importado arranca sin relojes, y el siguiente evento que los arranca
   según ADR-0058 (por ejemplo, un mensaje nuevo del cliente) los arranca como en cualquier ticket.
 
@@ -208,7 +216,9 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 ## Consecuencias
 - Cambiarse desde Zendesk deja de ser empezar de cero: el historial se conserva y los tickets abiertos se siguen
   atendiendo en Tasuke.
-- El dominio suma fábricas que aceptan fechas históricas, el origen `IMPORT`, el autor `IMPORTED`, el evento
+- El autor `IMPORTED` suma una variante a la respuesta de los mensajes en `/v1`: el control de compatibilidad (oasdiff)
+  la marca como ruptura y va a la lista de rupturas aceptadas de la versión, como las demás altas aditivas en 0.x.
+- El dominio suma fábricas que aceptan fechas históricas, el campo `importedFrom`, el autor `IMPORTED`, el evento
   `ticketing.ticket-imported`, el identificador externo del mensaje y el campo `email.knownMessageIds`. Solo el caso de
   uso de importación puede usarlos.
 - Staging ya tiene datos del piloto: el índice de `email.knownMessageIds` y los valores nuevos de enums van con su migración

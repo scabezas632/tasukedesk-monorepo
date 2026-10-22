@@ -14,13 +14,19 @@ import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { MessageDoc } from './message.schema.js';
 
+/** ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact or an agent by id. */
+const authorOf = (doc: MessageDoc): MessageAuthor =>
+  doc.author.type === 'IMPORTED' || doc.author.id === undefined
+    ? { type: 'IMPORTED', displayName: doc.pii.authorName ?? '' }
+    : { type: doc.author.type as 'CONTACT' | 'AGENT', id: fromBinary(doc.author.id) };
+
 const toAggregate = (doc: MessageDoc): Message =>
   Message.fromSnapshot({
     id: fromBinary(doc._id),
     version: doc.version,
     ticketId: fromBinary(doc.ticketId),
     visibility: doc.visibility as MessageVisibility,
-    author: { type: doc.author.type as MessageAuthor['type'], id: fromBinary(doc.author.id) },
+    author: authorOf(doc),
     body: doc.pii.body,
     createdAt: doc.createdAt,
     reply:
@@ -71,7 +77,7 @@ export class MongoMessageRepository implements MessageRepository {
       _id: toBinary(s.id),
       ticketId: toBinary(s.ticketId),
       visibility: s.visibility,
-      author: { type: s.author.type, id: toBinary(s.author.id) },
+      author: s.author.type === 'IMPORTED' ? { type: s.author.type } : { type: s.author.type, id: toBinary(s.author.id) },
       createdAt: s.createdAt,
       reply:
         s.reply === null
@@ -94,6 +100,7 @@ export class MongoMessageRepository implements MessageRepository {
         body: s.body,
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
+        ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),
       },
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });

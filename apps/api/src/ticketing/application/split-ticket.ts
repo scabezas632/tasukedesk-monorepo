@@ -113,9 +113,10 @@ export class SplitTicket {
     const { type } = original.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
 
-    const message = await this.splittable(original, command.messageId);
-    if (message.isErr()) return message;
-    const { id: messageId, body, author } = message.unwrap().toSnapshot();
+    const splittable = await this.splittable(original, command.messageId);
+    if (splittable.isErr()) return splittable;
+    const { message, contactId: authorContactId } = splittable.unwrap();
+    const { id: messageId, body } = message.toSnapshot();
 
     const earlier = await this.tickets.findSplitOf(original.id, messageId);
     if (earlier.isSome()) return Ok({ ticketId: earlier.unwrap().id, number: earlier.unwrap().number, created: false });
@@ -149,7 +150,7 @@ export class SplitTicket {
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
     await this.sla.start(ticket, ctx); // its own clocks, from its own creation (ADR-0058 §8)
-    const copy = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: author.id, body }, ctx);
+    const copy = Message.openingMessage({ id: firstMessageId, ticketId: ticket.id, contactId: authorContactId, body }, ctx);
     if (copy.isErr()) return copy;
     const savedTicket = await this.tickets.save(ticket);
     if (savedTicket.isErr()) return savedTicket; // the key of the split refused it: the caller reads the winner in a new transaction
@@ -158,15 +159,15 @@ export class SplitTicket {
     return Ok({ ticketId: ticket.id, number: ticket.number, created: true });
   }
 
-  /** The message of THAT ticket that the customer wrote in public. A message of another ticket is "not found": it is named by the ticket it belongs to. */
-  private async splittable(ticket: Ticket, messageId: string): Promise<Result<Message, MessageNotFoundError | MessageNotSplittableError>> {
+  /** The message of THAT ticket that the customer wrote in public, with the contact who wrote it. A message of another ticket is "not found": it is named by the ticket it belongs to. */
+  private async splittable(ticket: Ticket, messageId: string): Promise<Result<{ readonly message: Message; readonly contactId: string }, MessageNotFoundError | MessageNotSplittableError>> {
     const id = canonicalUuid(messageId);
     const found = id === undefined ? undefined : await this.messages.findById(id);
     if (found === undefined || found.isNone() || found.unwrap().ticketId !== ticket.id) return Err(new MessageNotFoundError());
     const message = found.unwrap();
     const { visibility, author } = message.toSnapshot();
     if (visibility !== MessageVisibility.PUBLIC) return Err(new MessageNotSplittableError('NOT_PUBLIC'));
-    if (author.type !== 'CONTACT') return Err(new MessageNotSplittableError('NOT_FROM_CUSTOMER'));
-    return Ok(message);
+    if (author.type !== 'CONTACT') return Err(new MessageNotSplittableError('NOT_FROM_CUSTOMER')); // an agent's, or an imported author's (ADR-0078 §4)
+    return Ok({ message, contactId: author.id });
   }
 }

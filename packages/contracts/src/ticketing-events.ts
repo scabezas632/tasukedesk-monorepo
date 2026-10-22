@@ -25,6 +25,12 @@ const originKind = z.enum(['FOLLOW_UP', 'SPLIT']);
 const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 /** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */
 const slaTargetMinutes = z.number().int().min(1);
+/** The help desks a ticket can be imported from (ADR-0078 §1): a closed set. */
+const importSystem = z.enum(['ZENDESK']);
+/** A ticket number `{PREFIX}-{sequence}` (ADR-0018), as the panel shows it: a pattern, never free text. */
+const ticketNumber = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
+/** The key of an imported ticket (ADR-0078 §2): the source's id, namespaced by its help desk, of letters, digits, dots, dashes and underscores only. */
+const importedExternalId = z.string().regex(/^zendesk:[A-Za-z0-9._-]{1,192}$/);
 
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
@@ -87,6 +93,23 @@ export const ticketingEventSchemas = {
    * The company in the ticket's snapshot of its customer changed (ADR-0041): a PRODUCT_ADMIN linked or unlinked the customer from a ticket. `from` and `to` are companies by id, `null` for none.
    * Neither the name of the company nor anything of the customer travels.
    */
+  /**
+   * ADR-0078 §2: a ticket was brought from another help desk with its history. Its own event, never `ticket-opened`, so no handler of a new ticket reacts (no
+   * acknowledgement, SLA, Slack thread or notice). The number and the namespaced source id are patterns, never text somebody wrote; no subject, name or address.
+   */
+  'ticketing.ticket-imported': z.strictObject({
+    ticketId: id,
+    number: ticketNumber,
+    productId: id,
+    ownerTeamId: id,
+    statusId: id,
+    statusCategory,
+    workflowVersion,
+    contactId: id,
+    assigneeId: id.nullable(),
+    importedFrom: importSystem,
+    externalId: importedExternalId,
+  }),
   'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
   /**
