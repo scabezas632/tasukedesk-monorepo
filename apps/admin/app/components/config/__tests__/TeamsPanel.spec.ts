@@ -24,6 +24,13 @@ function make(props: { teams?: Team[]; submit?: (action: ConfigAction) => Promis
 }
 const rows = (wrapper: ReturnType<typeof make>['wrapper']) => wrapper.findAll('tbody tr');
 const dialogOf = (wrapper: ReturnType<typeof make>['wrapper'], title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title));
+type Row = ReturnType<typeof rows>[number];
+/** Opens the "more actions" menu of a row and chooses one of its items; the dialog it opens is there once the menu has given the focus back. */
+const choose = async (row: Row, part: string) => {
+  await row.get('[data-part="row-menu"]').trigger('click');
+  await row.get(`[data-part="${part}"]`).trigger('click');
+  await flushPromises();
+};
 
 describe('the teams of a product', () => {
   it('lists the help desk first, with its level, and the members by name', () => {
@@ -48,6 +55,18 @@ describe('the teams of a product', () => {
     const { wrapper } = make({ teams: [] });
     expect(wrapper.text()).toContain(es.config.teams.empty.title);
     expect(wrapper.find('table').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps adding a member in sight and puts the level and the name in a menu named for the team', async () => {
+    const { wrapper } = make();
+    const row = rows(wrapper)[1]!;
+    expect(row.findAll('[data-part="change-level"], [data-part="rename"]')).toHaveLength(0);
+    expect(row.get('[data-part="add-member"]').text()).toBe(es.config.teams.addMember);
+    const menu = row.get('[data-part="row-menu"]');
+    expect(menu.attributes('aria-label')).toBe('Más acciones de Facturación');
+    await menu.trigger('click');
+    expect(row.findAll('[data-part="menu-panel"] button').map((item) => item.attributes('data-part'))).toEqual(['change-level', 'rename']);
     wrapper.unmount();
   });
 
@@ -191,7 +210,7 @@ describe('the members of a team', () => {
 describe('the level of a team', () => {
   it('is changed in a dialog that starts with the current level', async () => {
     const { wrapper, submit } = make();
-    await rows(wrapper)[1]?.get('[data-part="change-level"]').trigger('click');
+    await choose(rows(wrapper)[1]!, 'change-level');
     const dialog = dialogOf(wrapper, 'Cambiar el nivel de Facturación')!;
     expect((dialog.get('input').element as HTMLInputElement).value).toBe('2');
     await dialog.get('input').setValue('3');
@@ -203,7 +222,7 @@ describe('the level of a team', () => {
 
   it('does not send a level that is not a whole number from 1', async () => {
     const { wrapper, submit } = make();
-    await rows(wrapper)[1]?.get('[data-part="change-level"]').trigger('click');
+    await choose(rows(wrapper)[1]!, 'change-level');
     const dialog = dialogOf(wrapper, 'Cambiar el nivel de Facturación')!;
     await dialog.get('input').setValue('uno');
     await dialog.get('form').trigger('submit');
@@ -216,9 +235,10 @@ describe('the level of a team', () => {
 describe('renaming a team', () => {
   it('starts from the current name, names the team in the button, and sends the new one trimmed', async () => {
     const { wrapper, submit } = make();
-    const button = rows(wrapper)[1]!.get('[data-part="rename"]');
-    expect(button.attributes('aria-label')).toBe('Renombrar el equipo Facturación');
-    await button.trigger('click');
+    await rows(wrapper)[1]!.get('[data-part="row-menu"]').trigger('click');
+    expect(rows(wrapper)[1]!.get('[data-part="rename"]').attributes('aria-label')).toBe('Renombrar el equipo Facturación');
+    await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');
+    await flushPromises();
     const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
     const input = dialog.get('input');
     expect((input.element as HTMLInputElement).value).toBe('Facturación');
@@ -232,12 +252,12 @@ describe('renaming a team', () => {
 
   it('asks for nothing when the name did not change, and says a blank name is not one', async () => {
     const { wrapper, submit } = make();
-    await rows(wrapper)[0]!.get('[data-part="rename"]').trigger('click');
+    await choose(rows(wrapper)[0]!, 'rename');
     const dialog = dialogOf(wrapper, 'Renombrar Mesa de ayuda')!;
     await dialog.get('form').trigger('submit');
     await flushPromises();
     expect(submit).not.toHaveBeenCalled();
-    await rows(wrapper)[0]!.get('[data-part="rename"]').trigger('click');
+    await choose(rows(wrapper)[0]!, 'rename');
     await dialog.get('input').setValue('   ');
     await dialog.get('form').trigger('submit');
     await flushPromises();
@@ -248,7 +268,7 @@ describe('renaming a team', () => {
 
   it('says a name over 100 characters is too long, and asks for nothing', async () => {
     const { wrapper, submit } = make();
-    await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');
+    await choose(rows(wrapper)[1]!, 'rename');
     const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
     await dialog.get('input').setValue('x'.repeat(101));
     await dialog.get('form').trigger('submit');
@@ -260,7 +280,7 @@ describe('renaming a team', () => {
 
   it('says a refusal of the API in words, in the dialog', async () => {
     const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'INVALID_TEAM_DATA' })) });
-    await rows(wrapper)[1]!.get('[data-part="rename"]').trigger('click');
+    await choose(rows(wrapper)[1]!, 'rename');
     const dialog = dialogOf(wrapper, 'Renombrar Facturación')!;
     await dialog.get('input').setValue('Soporte');
     await dialog.get('form').trigger('submit');

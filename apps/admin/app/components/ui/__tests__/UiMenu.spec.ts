@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { defineComponent, nextTick } from 'vue';
 import UiMenu from '../UiMenu.vue';
 
 /** Every wrapper is attached to the body, so each one is unmounted after its test: a menu left mounted keeps its listeners on the document and answers the next test's keys and presses. */
@@ -212,5 +212,23 @@ describe('the menu', () => {
 
   it('says no popup at all with `haspopup="false"`: a group of checkboxes is not a menu', () => {
     expect(trigger(menu({ haspopup: 'false' })).attributes()).not.toHaveProperty('aria-haspopup');
+  });
+
+  it('closes, gives the focus back to the button and only then runs a chosen action, so a dialog it opens hands the focus back to the button', async () => {
+    let focusedWhenRun: Element | null = null;
+    const act = vi.fn(() => void (focusedWhenRun = document.activeElement));
+    const Host = defineComponent({
+      components: { UiMenu },
+      setup: () => ({ act }),
+      template: `<UiMenu label="Más acciones de Barbara"><template #trigger>⋯</template><template #default="{ choose }"><button type="button" data-item="act" @click="choose(act)">Hacer</button></template></UiMenu>`,
+    });
+    const wrapper = mount(Host, { attachTo: document.body });
+    mounted.push(wrapper);
+    await wrapper.get('[data-part="menu-trigger"]').trigger('click');
+    await wrapper.get('[data-item="act"]').trigger('click');
+    await flushPromises();
+    expect(act).toHaveBeenCalledOnce();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+    expect(focusedWhenRun).toBe(wrapper.get('[data-part="menu-trigger"]').element);
   });
 });

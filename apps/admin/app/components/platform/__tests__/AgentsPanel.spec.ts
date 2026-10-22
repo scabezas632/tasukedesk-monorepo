@@ -32,6 +32,13 @@ function make(options: { list?: Agent[]; submit?: (action: ConfigAction) => Prom
 type W = ReturnType<typeof make>['wrapper'];
 const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.get('[data-part="name"]').text() === name)!;
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
+type Row = ReturnType<typeof row>;
+/** Presses an action of a row: the one in sight directly, any other through the row's "more actions" menu (opened first when it is closed). The dialog it opens is there once the menu gives the focus back. */
+const press = async (target: Row, part: string) => {
+  if (!target.find(`[data-part="${part}"]`).exists()) await target.get('[data-part="menu-trigger"]').trigger('click');
+  await target.get(`[data-part="${part}"]`).trigger('click');
+  await flushPromises();
+};
 const submitForm = async (dialog: ReturnType<typeof dialogOf>) => {
   await dialog.get('form').trigger('submit');
   await flushPromises();
@@ -114,21 +121,33 @@ describe('the agents of the platform', () => {
   });
 });
 
-// V6: four stacked links made each row ~215 px tall. The safe actions stay in the row; the rest are one press away in a menu, the destructive one apart.
+// V6: four stacked links made each row ~215 px tall. One action stays in the row, the one an agent in that state needs next; the rest are one press away in a menu, the destructive one apart.
 describe('the actions of a row', () => {
   const trigger = (wrapper: W, name: string) => row(wrapper, name).get('[data-part="menu-trigger"]');
   const panel = (wrapper: W, name: string) => row(wrapper, name).find('[data-part="menu-panel"]');
+  const inline = (wrapper: W, name: string) => row(wrapper, name).findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'));
 
-  it('keeps linking an identity, inviting to link one and giving a role in the row, and the platform mark and deactivation in a "more actions" menu named after the agent', async () => {
+  it('keeps giving a role in the row of an agent who can already sign in, and the rest in a "more actions" menu named after the agent, deactivating last', async () => {
     const { wrapper } = make();
-    const barbara = row(wrapper, 'Barbara');
-    const inline = barbara.findAll('[data-part="actions"] > button').map((b) => b.attributes('data-part'));
-    expect(inline).toEqual(['link-identity', 'invite', 'grant-role']);
-    expect(trigger(wrapper, 'Barbara').text()).toBe(es.platform.agents.moreActions);
+    expect(inline(wrapper, 'Barbara')).toEqual(['grant-role']);
     expect(trigger(wrapper, 'Barbara').attributes('aria-label')).toBe('Más acciones de Barbara');
     expect(panel(wrapper, 'Barbara').exists()).toBe(false); // closed until it is opened
     await trigger(wrapper, 'Barbara').trigger('click');
-    expect(panel(wrapper, 'Barbara').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['toggle-platform-admin', 'deactivate']);
+    expect(panel(wrapper, 'Barbara').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'invite', 'toggle-platform-admin', 'deactivate']);
+    wrapper.unmount();
+  });
+
+  it('keeps inviting in the row of an agent with no way to sign in yet, and giving a role in the menu', async () => {
+    const { wrapper } = make({ list: [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a4', displayName: 'Dora' })] });
+    expect(inline(wrapper, 'Dora')).toEqual(['invite']);
+    await trigger(wrapper, 'Dora').trigger('click');
+    expect(panel(wrapper, 'Dora').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'grant-role', 'toggle-platform-admin', 'deactivate']);
+    wrapper.unmount();
+  });
+
+  it('leaves the two actions of your own account in the row, with no menu', () => {
+    const { wrapper } = make();
+    expect(inline(wrapper, 'Ada Admin')).toEqual(['link-identity', 'invite']);
     wrapper.unmount();
   });
 
@@ -156,7 +175,7 @@ describe('the actions of a row', () => {
     await trigger(wrapper, 'Carlos').trigger('click');
     expect(panel(wrapper, 'Carlos').exists()).toBe(true);
     expect(panel(wrapper, 'Barbara').exists()).toBe(false);
-    await row(wrapper, 'Carlos').get('[data-part="deactivate"]').trigger('click');
+    await press(row(wrapper, 'Carlos'), 'deactivate');
     expect(panel(wrapper, 'Carlos').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -348,7 +367,7 @@ describe('changing a role', () => {
 
 describe('the providers of a link', () => {
   const openLink = async (wrapper: W) => {
-    await row(wrapper, 'Barbara').get('[data-part="link-identity"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'link-identity');
     return dialogOf(wrapper, 'Vincular una identidad a Barbara');
   };
 
@@ -388,7 +407,7 @@ describe('a list that could not be read again', () => {
 
 describe('giving a role', () => {
   const open = async (wrapper: W, name: string) => {
-    await row(wrapper, name).get('[data-part="grant-role"]').trigger('click');
+    await press(row(wrapper, name), 'grant-role');
     return dialogOf(wrapper, `Dar un rol a ${name}`);
   };
 
@@ -482,7 +501,7 @@ describe('removing a role', () => {
 
 describe('linking an identity', () => {
   const open = async (wrapper: W, name: string) => {
-    await row(wrapper, name).get('[data-part="link-identity"]').trigger('click');
+    await press(row(wrapper, name), 'link-identity');
     return dialogOf(wrapper, `Vincular una identidad a ${name}`);
   };
 
@@ -556,9 +575,8 @@ describe('the platform mark', () => {
   it('asks before making someone a platform administrator, and then does', async () => {
     const { wrapper, submit } = make();
     await openMore(wrapper, 'Barbara');
-    const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
-    expect(button.text()).toBe(es.platform.agents.makePlatformAdmin);
-    await button.trigger('click');
+    expect(row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').text()).toBe(es.platform.agents.makePlatformAdmin);
+    await press(row(wrapper, 'Barbara'), 'toggle-platform-admin');
     const dialog = dialogOf(wrapper, '¿Hacer a Barbara administrador de la organización?');
     expect(submit).not.toHaveBeenCalled();
     await submitForm(dialog);
@@ -570,9 +588,8 @@ describe('the platform mark', () => {
     const list = [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a2', displayName: 'Barbara', platformAdmin: true })];
     const { wrapper, submit } = make({ list, submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'LAST_PLATFORM_ADMIN' })) });
     await openMore(wrapper, 'Barbara');
-    const button = row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]');
-    expect(button.text()).toBe(es.platform.agents.removePlatformAdmin);
-    await button.trigger('click');
+    expect(row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').text()).toBe(es.platform.agents.removePlatformAdmin);
+    await press(row(wrapper, 'Barbara'), 'toggle-platform-admin');
     const dialog = dialogOf(wrapper, '¿Quitar la administración de la organización a Barbara?');
     await submitForm(dialog);
     expect(submit).toHaveBeenCalledWith({ kind: 'agent.platformAdmin', agentId: 'a2', platformAdmin: false });
@@ -585,7 +602,7 @@ describe('deactivating an agent', () => {
   it('says what it means first, and only then does it', async () => {
     const { wrapper, submit } = make();
     await openMore(wrapper, 'Barbara');
-    await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'deactivate');
     const dialog = dialogOf(wrapper, '¿Desactivar a Barbara?');
     expect(dialog.text()).toContain(es.platform.agents.deactivateText);
     expect(submit).not.toHaveBeenCalled();
@@ -598,11 +615,11 @@ describe('deactivating an agent', () => {
   it('does not carry a refusal into the next dialog', async () => {
     const { wrapper } = make({ submit: vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'AGENT_NOT_FOUND' })) });
     await openMore(wrapper, 'Barbara');
-    await row(wrapper, 'Barbara').get('[data-part="deactivate"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'deactivate');
     await submitForm(dialogOf(wrapper, '¿Desactivar a Barbara?'));
     await dialogOf(wrapper, '¿Desactivar a Barbara?').get('[data-part="cancel"]').trigger('click');
     await openMore(wrapper, 'Barbara');
-    await row(wrapper, 'Barbara').get('[data-part="toggle-platform-admin"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'toggle-platform-admin');
     expect(dialogOf(wrapper, '¿Hacer a Barbara administrador de la organización?').find('[data-part="error"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -653,7 +670,7 @@ describe('inviting an agent to link their account', () => {
   const inviteDialog = (wrapper: W) => dialogOf(wrapper, 'Invitar a Barbara a vincular su cuenta');
   async function openInvite(issueInvitation = vi.fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>(() => Promise.resolve(issued)), extra: Record<string, unknown> = {}) {
     const made = make({ props: { inviteProviders: codeFlow, issueInvitation, ...extra } });
-    await row(made.wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    await press(row(made.wrapper, 'Barbara'), 'invite');
     return { ...made, issueInvitation };
   }
   // The copy tests replace the browser's clipboard; it is put back after each one, so no other test sees the stub.
@@ -663,8 +680,9 @@ describe('inviting an agent to link their account', () => {
     else Object.defineProperty(navigator, 'clipboard', clipboard);
   });
 
-  it('offers it on every active agent, your own account included (ADR-0069 §1), named after them, and never on a deactivated one', () => {
+  it('offers it on every active agent, your own account included (ADR-0069 §1), named after them, and never on a deactivated one', async () => {
     const { wrapper } = make({ props: { inviteProviders: codeFlow } });
+    await openMore(wrapper, 'Barbara');
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').text()).toBe(es.platform.agents.invite);
     expect(row(wrapper, 'Barbara').get('[data-part="invite"]').attributes('aria-label')).toBe('Invitar a Barbara a vincular su cuenta');
     expect(row(wrapper, 'Ada Admin').find('[data-part="invite"]').exists()).toBe(true);
@@ -759,11 +777,11 @@ describe('inviting an agent to link their account', () => {
       .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
       .mockImplementation(() => Promise.resolve(issued));
     const { wrapper } = make({ list: [...agents, agent({ id: 'a4', displayName: 'Dora' })], props: { inviteProviders: codeFlow, issueInvitation } });
-    await row(wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'invite');
     await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
     await submitForm(inviteDialog(wrapper));
     await inviteDialog(wrapper).get('[data-part="cancel"]').trigger('click');
-    await row(wrapper, 'Dora').get('[data-part="invite"]').trigger('click');
+    await press(row(wrapper, 'Dora'), 'invite');
     const dora = dialogOf(wrapper, 'Invitar a Dora a vincular su cuenta');
     await dora.get('[data-part="invite-provider"] select').setValue('entra');
     await submitForm(dora);
@@ -780,11 +798,11 @@ describe('inviting an agent to link their account', () => {
     let answer: (answer: IssuedInvitation) => void = () => undefined;
     const issueInvitation = vi.fn<(agentId: string, provider: string) => Promise<IssuedInvitation>>(() => new Promise((resolve) => (answer = resolve)));
     const { wrapper } = make({ list: [...agents, agent({ id: 'a4', displayName: 'Dora' })], props: { inviteProviders: codeFlow, issueInvitation } });
-    await row(wrapper, 'Barbara').get('[data-part="invite"]').trigger('click');
+    await press(row(wrapper, 'Barbara'), 'invite');
     await inviteDialog(wrapper).get('[data-part="invite-provider"] select').setValue('google');
     await submitForm(inviteDialog(wrapper));
     await inviteDialog(wrapper).get('[data-part="cancel"]').trigger('click');
-    await row(wrapper, 'Dora').get('[data-part="invite"]').trigger('click');
+    await press(row(wrapper, 'Dora'), 'invite');
     answer({ ok: false, code: 'AGENT_INACTIVE' });
     await flushPromises();
     const dora = dialogOf(wrapper, 'Invitar a Dora a vincular su cuenta');

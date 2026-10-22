@@ -213,6 +213,8 @@ const confirming = ref<Confirmation>();
 const confirmAction = useDialogAction(props.submit);
 /** The row whose "more actions" menu is open: one at a time, and it closes when an action in it is chosen. */
 const openMenu = ref<string>();
+/** An agent with no identity and no pending invitation cannot sign in yet: inviting it is what it needs next, so that action stays in its row. */
+const needsInvitation = (row: AgentRow): boolean => row.providers.length === 0 && row.invitationExpiresAt === undefined;
 const menuToggled = (id: string, open: boolean): void => {
   if (open) openMenu.value = id;
   else if (openMenu.value === id) openMenu.value = undefined;
@@ -406,8 +408,9 @@ async function runConfirmed(): Promise<void> {
             >{{ t('platform.agents.noIdentities') }}</span>
           </td>
           <td role="cell" :data-label="t('config.actions')">
+            <!-- Your own account keeps its two actions in the row. Any other active agent keeps one in sight, the one it needs next: an invitation while it has no way to sign in, a role once it has one; the rest is in the menu, deactivating last and apart. -->
             <div
-              v-if="row.active"
+              v-if="row.active && !row.canAdminister"
               class="cfg-actions"
               data-part="actions"
             >
@@ -427,30 +430,77 @@ async function runConfirmed(): Promise<void> {
               >
                 {{ t('platform.agents.invite') }}
               </UiButton>
-              <template v-if="row.canAdminister">
-                <UiButton
-                  variant="quiet"
-                  data-part="grant-role"
-                  :aria-label="t('platform.agents.grantRoleOf', { name: row.name })"
-                  @click="openGrant(row)"
-                >
-                  {{ t('platform.agents.grantRole') }}
-                </UiButton>
-                <UiMenu
-                  :open="openMenu === row.id"
-                  :label="t('platform.agents.moreActionsOf', { name: row.name })"
-                  data-part="more-actions"
-                  @update:open="(open: boolean) => menuToggled(row.id, open)"
-                >
-                  <template #trigger>
-                    {{ t('platform.agents.moreActions') }}
-                  </template>
+            </div>
+            <div
+              v-else-if="row.active"
+              class="cfg-actions"
+              data-part="actions"
+            >
+              <UiButton
+                v-if="needsInvitation(row)"
+                variant="quiet"
+                data-part="invite"
+                :aria-label="t('platform.agents.inviteOf', { name: row.name })"
+                @click="openInvite(row)"
+              >
+                {{ t('platform.agents.invite') }}
+              </UiButton>
+              <UiButton
+                v-else
+                variant="quiet"
+                data-part="grant-role"
+                :aria-label="t('platform.agents.grantRoleOf', { name: row.name })"
+                @click="openGrant(row)"
+              >
+                {{ t('platform.agents.grantRole') }}
+              </UiButton>
+              <UiMenu
+                :open="openMenu === row.id"
+                :label="t('platform.agents.moreActionsOf', { name: row.name })"
+                data-part="more-actions"
+                floating
+                panel-class="more__panel"
+                @update:open="(open: boolean) => menuToggled(row.id, open)"
+              >
+                <template #trigger>
+                  <span
+                    class="more__dots"
+                    aria-hidden="true"
+                  >⋯</span>
+                </template>
+                <template #default="{ choose }">
                   <div class="more__list">
+                    <UiButton
+                      variant="quiet"
+                      data-part="link-identity"
+                      :aria-label="t('platform.agents.linkIdentityOf', { name: row.name })"
+                      @click="choose(() => openLink(row))"
+                    >
+                      {{ t('platform.agents.linkIdentity') }}
+                    </UiButton>
+                    <UiButton
+                      v-if="!needsInvitation(row)"
+                      variant="quiet"
+                      data-part="invite"
+                      :aria-label="t('platform.agents.inviteOf', { name: row.name })"
+                      @click="choose(() => openInvite(row))"
+                    >
+                      {{ t('platform.agents.invite') }}
+                    </UiButton>
+                    <UiButton
+                      v-else
+                      variant="quiet"
+                      data-part="grant-role"
+                      :aria-label="t('platform.agents.grantRoleOf', { name: row.name })"
+                      @click="choose(() => openGrant(row))"
+                    >
+                      {{ t('platform.agents.grantRole') }}
+                    </UiButton>
                     <UiButton
                       variant="quiet"
                       data-part="toggle-platform-admin"
                       :aria-label="t(row.platformAdmin ? 'platform.agents.removePlatformAdminOf' : 'platform.agents.makePlatformAdminOf', { name: row.name })"
-                      @click="askPlatformAdmin(row)"
+                      @click="choose(() => askPlatformAdmin(row))"
                     >
                       {{ t(row.platformAdmin ? 'platform.agents.removePlatformAdmin' : 'platform.agents.makePlatformAdmin') }}
                     </UiButton>
@@ -462,14 +512,14 @@ async function runConfirmed(): Promise<void> {
                         variant="quiet"
                         data-part="deactivate"
                         :aria-label="t('platform.agents.deactivateOf', { name: row.name })"
-                        @click="askDeactivate(row)"
+                        @click="choose(() => askDeactivate(row))"
                       >
                         {{ t('platform.agents.deactivate') }}
                       </UiButton>
                     </div>
                   </div>
-                </UiMenu>
-              </template>
+                </template>
+              </UiMenu>
             </div>
             <div
               v-else-if="row.canReactivate"
@@ -763,12 +813,28 @@ async function runConfirmed(): Promise<void> {
 </template>
 
 <style scoped>
-/* The menu opens inside the row (no floating layer to be clipped by the table): what it holds is one press away, and deactivating sits under a rule of its own. */
+/* «⋯» opens the rest of a row's actions in a panel that floats under it, aligned to the end of the row (the table does not clip it); deactivating sits under a rule of its own. */
+.more__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.panel :deep(.more__panel) {
+  inset-inline: auto 0;
+  min-width: 16rem;
+  padding: var(--space-1);
+  text-align: start;
+}
+
 .more__list {
   display: grid;
-  justify-items: end;
   gap: var(--space-1);
-  padding-top: var(--space-1);
+}
+
+.more__list :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 .more__danger {

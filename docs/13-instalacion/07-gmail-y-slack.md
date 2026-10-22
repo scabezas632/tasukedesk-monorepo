@@ -94,19 +94,19 @@ Slack (Socket Mode, [ADR-0054](../adr/0054-modelo-de-instalacion-de-slack-autoho
 ninguna URL pública, pero la API tiene que poder salir a `slack.com` y `wss-primary.slack.com` por HTTPS. Requiere la
 clave de sellado (`SECRET_SEALING_KEYS`): sin ella el panel no ofrece guardar los tokens.
 
-1. **Crear la app desde el manifiesto.** En la página **Instalación** del panel, sección **Slack**, copiar el
-   manifiesto. En [api.slack.com/apps](https://api.slack.com/apps), **Create New App › From a manifest**, elegir el
+1. **Crear la app desde el manifiesto.** En el panel, **Organización › Instalación › Slack**
+   (`/platform/installation/slack`), copiar el manifiesto. En [api.slack.com/apps](https://api.slack.com/apps), **Create New App › From a manifest**, elegir el
    workspace de la organización y pegarlo. El manifiesto ya activa **Socket Mode** y la interactividad, y pide solo los
    alcances del piloto.
 2. **Instalar la app** en el workspace (**Install to Workspace**) y copiar el **Bot User OAuth Token** (`xoxb-…`) de
    **OAuth & Permissions**.
 3. **Token de nivel de app:** en **Basic Information › App-Level Tokens**, generar uno con el alcance
    `connections:write` y copiarlo (`xapp-…`).
-4. **Pegar los dos tokens** en la página **Instalación** y guardar. Tasuke los valida con Slack (`auth.test` y una
+4. **Pegar los dos tokens** en **Instalación › Slack** y guardar. Tasuke los valida con Slack (`auth.test` y una
    apertura de conexión), muestra el workspace conectado y los guarda sellados: no se vuelven a mostrar, solo se
    reemplazan o se quitan (**Desconectar Slack**).
 5. **Invitar al bot** a cada canal que se va a usar (`/invite @Tasuke Desk`; el bot no escribe en canales a los que no
-   lo invitaron) y elegir los canales: el de triage en la página **Instalación**, el de cada producto y el de cada
+   lo invitaron) y elegir los canales: el de triage en **Instalación › Slack**, el de cada producto y el de cada
    equipo en **Producto › Slack** (su `PRODUCT_ADMIN`). Un canal compartido con otra organización (Slack Connect) se
    marca como externo y solo recibe el número, el estado, el enlace y el aviso de que el cliente escribió o recibió
    respuesta, nunca textos ni notas internas.
@@ -133,7 +133,7 @@ manifiesto. Se edita la **app existente**; nunca se crea una app nueva desde el 
 funcionar los botones de los mensajes ya publicados, obliga a invitar de nuevo al bot a cada canal y Tasuke no puede
 actualizar los hilos que publicó la app anterior.
 
-1. En la página **Instalación** del panel, sección **Slack**, copiar el manifiesto.
+1. En el panel, **Organización › Instalación › Slack** (`/platform/installation/slack`), copiar el manifiesto.
 2. En [api.slack.com/apps](https://api.slack.com/apps), abrir la app de Tasuke Desk que ya está instalada, entrar en
    **App Manifest**, reemplazar el contenido por el manifiesto copiado y guardar (**Save Changes**).
 3. Los alcances no cambian (`app_home_opened` y la publicación del Inicio no piden alcances), así que no se espera

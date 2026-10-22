@@ -41,8 +41,8 @@ test('the first administrator claims the installation with the setup code of the
   // SP-13d: after the claim the shell offers the first steps.
   await expect(page.locator('[data-part="first-steps-card"]')).toBeVisible();
 
-  // ADR-0052 §5: no GMAIL_OAUTH_* here, so the administrator saves the Gmail client from the «Instalación» page, its secret never shown back.
-  await page.goto(`${setupUrls.admin}/platform/installation`);
+  // ADR-0052 §5: no GMAIL_OAUTH_* here, so the administrator saves the Gmail client from the «Instalación › Gmail» page, its secret never shown back.
+  await page.goto(`${setupUrls.admin}/platform/installation/gmail`);
   const gmail = page.locator('[data-part="gmail"]');
   await expect(gmail).toContainText(message('installation.gmail.none'));
   await expect(gmail.locator('[data-part="redirect"] input')).toHaveValue(`${setupUrls.admin}/mailboxes/callback`);

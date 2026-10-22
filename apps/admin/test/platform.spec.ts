@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
 import { agent, oidcProvider } from './support/ports';
+import { pressRowAction } from './support/row-actions';
 import { signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -11,6 +12,8 @@ const tag = (): string => `${Date.now().toString(36)}${Math.random().toString(36
 const letters = (): string => Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
 const platformLink = (page: Page, entry: string): Locator => page.locator('[data-part="platform-section"]').getByRole('link', { name: message(`shell.platform.${entry}`) });
 const agentRow = (page: Page, name: string): Locator => page.getByRole('row').filter({ hasText: name });
+/** Presses an action of an agent's row, in sight or behind its «⋯» menu. */
+const pressAgentAction = (row: Locator, name: string, key: string): Promise<void> => pressRowAction(row, message(key, { name }), message('platform.agents.moreActionsOf', { name }));
 
 /** The list of agents is paged, newest first: an agent registered long ago (the seeded one, once the suite has registered more than a page) is reached by loading more pages. */
 async function agentRowOnAnyPage(page: Page, name: string): Promise<Locator> {
@@ -44,7 +47,9 @@ test.describe('the administration of the platform', () => {
     await signIn(page, agent);
 
     await test.step('the Platform section has agents, API keys, identity providers and the installation', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.installation'), message('shell.platform.retention')]); // single mode: the «Instalación» page (ADR-0052 §5) and «Retención de datos» (ADR-0072 §5)
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.retention')]); // single mode: «Retención de datos» (ADR-0072 §5)
+      // and «Instalación» (ADR-0052 §5), a disclosure of its pages, closed until pressed
+      await expect(page.locator('[data-part="platform-section"]').getByRole('button', { name: message('shell.platform.installation') })).toHaveAttribute('aria-expanded', 'false');
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });
@@ -76,7 +81,7 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('links the identity they sign in with', async () => {
-      await agentRow(page, name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name }) }).click();
+      await pressAgentAction(agentRow(page, name), name, 'platform.agents.linkIdentityOf');
       await dialog(page).getByLabel(message('platform.agents.providerLabel')).selectOption({ label: 'Development' });
       await dialog(page).getByLabel(message('platform.agents.subjectLabel')).fill(subject);
       await dialog(page).getByRole('button', { name: message('platform.agents.linkSubmit') }).click();
@@ -85,7 +90,7 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('the same identity cannot be linked to ANOTHER agent, and the API says so in words', async () => {
-      await agentRow(page, other.name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name: other.name }) }).click();
+      await pressAgentAction(agentRow(page, other.name), other.name, 'platform.agents.linkIdentityOf');
       await dialog(page).getByLabel(message('platform.agents.providerLabel')).selectOption({ label: 'Development' });
       await dialog(page).getByLabel(message('platform.agents.subjectLabel')).fill(subject);
       await dialog(page).getByRole('button', { name: message('platform.agents.linkSubmit') }).click();
@@ -94,7 +99,7 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('gives a role in a product, chosen by name', async () => {
-      await agentRow(page, name).getByRole('button', { name: message('platform.agents.grantRoleOf', { name }) }).click();
+      await pressAgentAction(agentRow(page, name), name, 'platform.agents.grantRoleOf');
       await dialog(page).getByLabel(message('platform.agents.productLabel')).selectOption({ label: product.name });
       await dialog(page).getByRole('button', { name: message('platform.agents.grantSubmit') }).click(); // the role it opens on: Agent
       await expect(toast(page, 'platform.toast.roleGranted')).toBeVisible();
@@ -130,9 +135,9 @@ test.describe('the administration of the platform', () => {
     });
 
     await test.step('deactivates the agent after saying what it means, from the menu of more actions', async () => {
-      await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.linkIdentityOf', { name }) })).toBeVisible(); // the safe actions are in the row
+      await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.grantRoleOf', { name }) })).toBeVisible(); // one action in sight: a role, for an agent who can sign in
       await expect(agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) })).toBeHidden(); // deactivating is not
-      await agentRow(page, name).getByText(message('platform.agents.moreActions')).click();
+      await agentRow(page, name).getByRole('button', { name: message('platform.agents.moreActionsOf', { name }) }).click();
       // A table must not clip what opens from its rows: no ancestor that hides its overflow may cut the item (a toast over it is not a clip).
       const item = agentRow(page, name).getByRole('button', { name: message('platform.agents.deactivateOf', { name }) });
       await expect(item).toBeVisible();
@@ -196,7 +201,7 @@ test.describe('the administration of the platform', () => {
 
     /** Issues an invitation for the agent through the panel and answers the link its dialog showed, once. */
     async function invite(): Promise<string> {
-      await row.getByRole('button', { name: message('platform.agents.inviteOf', { name }) }).click();
+      await pressAgentAction(row, name, 'platform.agents.inviteOf');
       await dialog(page).getByLabel(message('platform.agents.providerLabel')).selectOption({ label: oidcProvider.label });
       await dialog(page).getByRole('button', { name: message('platform.agents.inviteSubmit') }).click();
       const shown = page.getByRole('dialog', { name: message('platform.agents.invitationLink.title', { name }) });

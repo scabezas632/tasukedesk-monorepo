@@ -855,6 +855,11 @@
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
       "installation": "Installation",
+      "installationPages": {
+        "general": "General",
+        "slack": "Slack",
+        "gmail": "Gmail"
+      },
       "retention": "Data retention"
     },
     "directory": {
@@ -1179,6 +1184,7 @@
     },
     "archived": "Archived",
     "actions": "Actions",
+    "moreActionsOf": "More actions for {name}",
     "teams": {
       "title": "Teams",
       "description": "The help desk (level 1) serves the customer; teams of level 2 or more work the escalations. A product receives tickets once it has its help desk.",
@@ -2610,6 +2616,19 @@
   "installation": {
     "title": "Installation",
     "description": "The state of this Tasuke Desk installation, the addresses to authorize at Google and what is left to do. These are the same checks as the doctor command.",
+    "pages": {
+      "label": "Integrations of the installation",
+      "slack": {
+        "title": "Organization Slack",
+        "description": "The Slack app of this installation, whether its threads show message content, and the triage channel.",
+        "text": "Connect the Slack app, decide whether its threads show message content and choose the triage channel."
+      },
+      "gmail": {
+        "title": "Gmail client",
+        "description": "The Google OAuth client the organization's Gmail mailboxes connect with.",
+        "text": "Set up the Google OAuth client the Gmail mailboxes connect with."
+      }
+    },
     "checkedAt": "Checked: {time}",
     "refresh": "Check again",
     "summary": {

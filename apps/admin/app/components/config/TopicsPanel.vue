@@ -7,6 +7,7 @@ import { cleanName } from '../../utils/product-config';
 import { MAX_TOPIC_DEPTH, RECOMMENDED_TOPIC_DEPTH, moveTargets, topicPath, topicRows } from '../../utils/topic-tree';
 import type { TopicRow } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -164,7 +165,7 @@ async function restore(): Promise<void> {
           <th
             scope="col"
             role="columnheader"
-            class="cfg-table__actions cfg-table__actions--many"
+            class="cfg-table__actions"
           >
             {{ t('config.actions') }}
           </th>
@@ -211,6 +212,7 @@ async function restore(): Promise<void> {
           </td>
           <td role="cell" :data-label="t('config.actions')">
             <div class="cfg-actions">
+              <!-- Adding a subtopic is what builds the tree, so it stays in sight; a third-level topic, which takes none, keeps renaming in sight instead. Archiving goes last. -->
               <template v-if="!row.topic.archived">
                 <UiButton
                   v-if="row.depth < MAX_TOPIC_DEPTH"
@@ -221,26 +223,52 @@ async function restore(): Promise<void> {
                   {{ t('config.topics.addChild') }}
                 </UiButton>
                 <UiButton
+                  v-else
                   variant="quiet"
                   data-part="rename"
                   @click="openRename(row.topic)"
                 >
                   {{ t('config.topics.rename') }}
                 </UiButton>
-                <UiButton
-                  variant="quiet"
-                  data-part="move"
-                  @click="openMove(row.topic)"
+                <UiMenu
+                  :label="t('config.moreActionsOf', { name: row.topic.name })"
+                  part="row-menu"
+                  floating
+                  panel-class="row-menu__panel"
                 >
-                  {{ t('config.topics.move') }}
-                </UiButton>
-                <UiButton
-                  variant="quiet"
-                  data-part="archive"
-                  @click="openArchive(row)"
-                >
-                  {{ t('config.topics.archive') }}
-                </UiButton>
+                  <template #trigger>
+                    <span
+                      class="row-menu__dots"
+                      aria-hidden="true"
+                    >⋯</span>
+                  </template>
+                  <template #default="{ choose }">
+                    <div class="row-menu__items">
+                      <UiButton
+                        v-if="row.depth < MAX_TOPIC_DEPTH"
+                        variant="quiet"
+                        data-part="rename"
+                        @click="choose(() => openRename(row.topic))"
+                      >
+                        {{ t('config.topics.rename') }}
+                      </UiButton>
+                      <UiButton
+                        variant="quiet"
+                        data-part="move"
+                        @click="choose(() => openMove(row.topic))"
+                      >
+                        {{ t('config.topics.move') }}
+                      </UiButton>
+                      <UiButton
+                        variant="quiet"
+                        data-part="archive"
+                        @click="choose(() => openArchive(row))"
+                      >
+                        {{ t('config.topics.archive') }}
+                      </UiButton>
+                    </div>
+                  </template>
+                </UiMenu>
               </template>
               <UiButton
                 v-else
@@ -376,6 +404,30 @@ async function restore(): Promise<void> {
   flex: 1 1 18rem;
   margin: 0;
   font-size: var(--text-sm);
+}
+
+/* «⋯» opens the rest of a row's actions in a panel that floats under it, aligned to the end of the row. */
+.row-menu__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.panel :deep(.row-menu__panel) {
+  inset-inline: auto 0;
+  min-width: 14rem;
+  padding: var(--space-1);
+  text-align: start;
+}
+
+.row-menu__items {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.row-menu__items :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 /* A subtopic hangs from its parent: indented one step per level, with a short branch so the level is seen, not only spaced. */

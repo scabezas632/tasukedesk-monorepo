@@ -4,6 +4,7 @@ import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
 import { openProductGroups } from './support/rail';
 import { agent } from './support/ports';
+import { pressRowAction } from './support/row-actions';
 import { seedWorkspace, signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -118,7 +119,7 @@ test.describe('the configuration of a product', () => {
     });
 
     await test.step('renames the help desk; it stays the help desk, with its members', async () => {
-      await page.getByRole('row').filter({ hasText: 'Mesa de ayuda' }).getByRole('button', { name: message('config.teams.renameOf', { team: 'Mesa de ayuda' }) }).click();
+      await pressRowAction(page.getByRole('row').filter({ hasText: 'Mesa de ayuda' }), message('config.teams.renameOf', { team: 'Mesa de ayuda' }), message('config.moreActionsOf', { name: 'Mesa de ayuda' }));
       await dialog(page).getByLabel(message('config.name.label')).fill('Soporte N1');
       await dialog(page).getByRole('button', { name: message('common.save') }).click();
       await expect(toast(page, 'config.toast.teamRenamed')).toBeVisible();
@@ -151,13 +152,13 @@ test.describe('the configuration of a product', () => {
     await signIn(page, world.agent);
     await page.goto('/product/topics');
     const row = page.getByRole('row').filter({ hasText: 'Facturación' });
-    await row.getByRole('button', { name: message('config.topics.rename') }).click();
+    await pressRowAction(row, message('config.topics.rename'), message('config.moreActionsOf', { name: 'Facturación' }));
     await dialog(page).getByLabel(message('config.name.label')).fill('Acceso');
     await dialog(page).getByRole('button', { name: message('common.save') }).click();
     await expect(dialog(page).getByRole('alert')).toHaveText(message('errors.TOPIC_NAME_TAKEN'));
     await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
 
-    await row.getByRole('button', { name: message('config.topics.archive') }).click();
+    await pressRowAction(row, message('config.topics.archive'), message('config.moreActionsOf', { name: 'Facturación' }));
     await expect(dialog(page)).toContainText(message('config.topics.archiveText'));
     await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
     await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
@@ -194,14 +195,14 @@ test.describe('the configuration of a product', () => {
     });
 
     await test.step('does not archive a topic with active subtopics, and shows why', async () => {
-      await rowOf('Facturación').getByRole('button', { name: message('config.topics.archive') }).click();
+      await pressRowAction(rowOf('Facturación'), message('config.topics.archive'), message('config.moreActionsOf', { name: 'Facturación' }));
       await expect(dialog(page).getByRole('alert')).toHaveText(message('config.topics.activeChildren', { count: 1 }));
       await expect(dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') })).toBeDisabled();
       await dialog(page).getByRole('button', { name: message('common.cancel') }).click();
     });
 
     await test.step('moves a subtopic with its own subtopic under another topic', async () => {
-      await rowOf('Cobros duplicados').getByRole('button', { name: message('config.topics.move') }).click();
+      await pressRowAction(rowOf('Cobros duplicados'), message('config.topics.move'), message('config.moreActionsOf', { name: 'Cobros duplicados' }));
       await dialog(page).getByLabel(message('config.topics.moveLabel')).selectOption({ label: 'Acceso' });
       await dialog(page).getByRole('button', { name: message('config.topics.moveSubmit') }).click();
       await expect(toast(page, 'config.toast.topicMoved')).toBeVisible();
@@ -212,7 +213,7 @@ test.describe('the configuration of a product', () => {
     });
 
     await test.step('archives the leaf and restores it', async () => {
-      await rowOf('Tarjeta').getByRole('button', { name: message('config.topics.archive') }).click();
+      await pressRowAction(rowOf('Tarjeta'), message('config.topics.archive'), message('config.moreActionsOf', { name: 'Tarjeta' }));
       await dialog(page).getByRole('button', { name: message('config.topics.archiveSubmit') }).click();
       await expect(toast(page, 'config.toast.topicArchived')).toBeVisible();
       await expect(rowOf('Tarjeta')).toContainText(message('config.archived'));

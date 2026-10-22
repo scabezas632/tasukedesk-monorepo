@@ -54,7 +54,17 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the «Instalación» page to the organization admin of a self-hosted installation only (ADR-0052 §5)', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.find((item) => item.id === 'installation')).toEqual({ id: 'installation', labelKey: 'shell.platform.installation', to: '/platform/installation' });
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.find((item) => item.id === 'installation')).toEqual({
+      id: 'installation',
+      labelKey: 'shell.platform.installation',
+      to: '/platform/installation',
+      // One level of pages under it, each at its own address: the diagnosis, Slack and Gmail.
+      children: [
+        { id: 'installation-general', labelKey: 'shell.platform.installationPages.general', to: '/platform/installation' },
+        { id: 'installation-slack', labelKey: 'shell.platform.installationPages.slack', to: '/platform/installation/slack' },
+        { id: 'installation-gmail', labelKey: 'shell.platform.installationPages.gmail', to: '/platform/installation/gmail' },
+      ],
+    });
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('installation');
     expect(entitledEntries(me(), P1, { installation: true }).platform).toEqual([]);
     expect(navigation(me({ platformAdmin: true }), P1, undefined, { installation: true }).platform?.map((item) => item.id)).toContain('installation');

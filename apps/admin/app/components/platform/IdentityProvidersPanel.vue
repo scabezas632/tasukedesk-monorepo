@@ -7,6 +7,7 @@ import { providerRows } from '../../utils/identity-providers';
 import type { ProviderRow } from '../../utils/identity-providers';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import ConfigPageAction from '../config/ConfigPageAction.vue';
 import UiState from '../ui/UiState.vue';
 import ClientKeysDialog from './ClientKeysDialog.vue';
@@ -174,31 +175,48 @@ const keysProvider = computed(() => props.providers.find((provider) => provider.
               >
                 {{ t('platform.providers.edit') }}
               </UiButton>
-              <UiButton
-                v-if="row.provider.clientAuthMethod === 'private_key_jwt'"
-                variant="quiet"
-                data-part="keys"
-                :aria-label="t('platform.providers.keysOf', { name: row.provider.displayName })"
-                @click="keysOf = row.id"
+              <UiMenu
+                :label="t('config.moreActionsOf', { name: row.provider.displayName })"
+                part="row-menu"
+                floating
+                panel-class="row-menu__panel"
               >
-                {{ t('platform.providers.keys.open') }}
-              </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="toggle"
-                :aria-label="t(row.provider.enabled ? 'platform.providers.disableOf' : 'platform.providers.enableOf', { name: row.provider.displayName })"
-                @click="openToggle(row)"
-              >
-                {{ t(row.provider.enabled ? 'platform.providers.disable' : 'platform.providers.enable') }}
-              </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="remove"
-                :aria-label="t('platform.providers.removeOf', { name: row.provider.displayName })"
-                @click="openRemove(row)"
-              >
-                {{ t('platform.providers.remove') }}
-              </UiButton>
+                <template #trigger>
+                  <span
+                    class="row-menu__dots"
+                    aria-hidden="true"
+                  >⋯</span>
+                </template>
+                <template #default="{ choose }">
+                  <div class="row-menu__items">
+                    <UiButton
+                      v-if="row.provider.clientAuthMethod === 'private_key_jwt'"
+                      variant="quiet"
+                      data-part="keys"
+                      :aria-label="t('platform.providers.keysOf', { name: row.provider.displayName })"
+                      @click="choose(() => (keysOf = row.id))"
+                    >
+                      {{ t('platform.providers.keys.open') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      data-part="toggle"
+                      :aria-label="t(row.provider.enabled ? 'platform.providers.disableOf' : 'platform.providers.enableOf', { name: row.provider.displayName })"
+                      @click="choose(() => openToggle(row))"
+                    >
+                      {{ t(row.provider.enabled ? 'platform.providers.disable' : 'platform.providers.enable') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      data-part="remove"
+                      :aria-label="t('platform.providers.removeOf', { name: row.provider.displayName })"
+                      @click="choose(() => openRemove(row))"
+                    >
+                      {{ t('platform.providers.remove') }}
+                    </UiButton>
+                  </div>
+                </template>
+              </UiMenu>
             </div>
           </td>
         </tr>
@@ -255,6 +273,30 @@ const keysProvider = computed(() => props.providers.find((provider) => provider.
 .panel {
   display: grid;
   gap: var(--space-3);
+}
+
+/* A row keeps editing in sight; the rest waits behind «⋯», whose panel floats under it aligned to the end of the row. */
+.row-menu__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.panel :deep(.row-menu__panel) {
+  inset-inline: auto 0;
+  min-width: 14rem;
+  padding: var(--space-1);
+  text-align: start;
+}
+
+.row-menu__items {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.row-menu__items :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 .panel__bar {
