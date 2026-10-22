@@ -17,6 +17,7 @@ import { CannedResponse, CannedResponseScope, MAX_CANNED_RESPONSES } from '../do
 import type { CannedResponseContent, CannedResponseOwner } from '../domain/canned-response.js';
 import type { CannedResponseRepository } from '../domain/canned-response.repository.js';
 import type { CannedResponsePolicy } from './canned-response.policy.js';
+import type { CannedResponseProductDirectory } from './ports/canned-response-product.directory.js';
 import type { CannedResponseTeamDirectory } from './ports/canned-response-team.directory.js';
 import type { CannedResponseTopicDirectory } from './ports/canned-response-topic.directory.js';
 
@@ -24,6 +25,8 @@ export interface CannedResponseAdministrationDeps {
   readonly replies: CannedResponseRepository;
   readonly teams: CannedResponseTeamDirectory;
   readonly topics: CannedResponseTopicDirectory;
+  /** Whether the product exists in the organization: a role naming a product is not proof of it. */
+  readonly products: CannedResponseProductDirectory;
   readonly policy: CannedResponsePolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
@@ -73,9 +76,10 @@ function ownerOf(command: CreateCannedResponseCommand): Result<CannedResponseOwn
   }
 }
 
-/** The checks of a reply's content that need another context or the other replies: its team in its product, active topics, and names free for its owner. */
+/** The checks of a reply's content that need another context or the other replies: its product exists, its team is of it, active topics, and names free for its owner. */
 async function checkPlacement(deps: CannedResponseAdministrationDeps, reply: CannedResponse): Promise<Result<void, InvalidCannedResponseError | CannedResponseNameTakenError>> {
   const { productId, owner, topicIds } = reply.toSnapshot();
+  if ((await deps.products.nameOf(productId)).isNone()) return Err(new InvalidCannedResponseError('productId', 'INVALID'));
   if (owner.scope === 'TEAM') {
     const team = await deps.teams.find(owner.teamId);
     if (team.isNone() || team.unwrap().productId !== productId) return Err(new InvalidCannedResponseError('teamId', 'INVALID'));

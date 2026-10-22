@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeCannedResponseTeamDirectory, FakeCannedResponseTopicDirectory } from '../../../../test/fakes/fake-canned-response-directories.js';
+import { FakeCannedResponseProductDirectory, FakeCannedResponseTeamDirectory, FakeCannedResponseTopicDirectory } from '../../../../test/fakes/fake-canned-response-directories.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCannedResponseRepository } from '../../../../test/fakes/in-memory-canned-response.repository.js';
@@ -66,6 +66,7 @@ describe('quick reply administration (ADR-0078 §2, §6, §8)', () => {
         .add({ id: BILLING, productId: PRODUCT, level: 2 })
         .add({ id: FOREIGN_TEAM, productId: OTHER_PRODUCT, level: 1 }),
       topics: new FakeCannedResponseTopicDirectory().add(PRODUCT, TOPIC),
+      products: new FakeCannedResponseProductDirectory().add(PRODUCT, 'Acme').add(OTHER_PRODUCT, 'Otro'),
       policy: new CannedResponsePolicy(),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), new FakeIdGenerator()),
@@ -131,6 +132,14 @@ describe('quick reply administration (ADR-0078 §2, §6, §8)', () => {
     ])('refuses %s and writes nothing', async (_, overrides, field) => {
       const error = expectErr(await new CreateCannedResponse(deps).execute(command(admin, overrides)), InvalidCannedResponseError);
       expect(error.field).toBe(field);
+      expect(replies.outbox).toEqual([]);
+    });
+
+    it('refuses a product the organization does not have, even to whoever holds a role naming it', async () => {
+      const ghost = '00000000-0000-7000-8000-0000000000af';
+      const ghostAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: ghost, role: 'PRODUCT_ADMIN' }], teamIds: [] };
+      const error = expectErr(await new CreateCannedResponse(deps).execute(command(ghostAdmin, { productId: ghost, scope: 'PRODUCT', topicIds: [] })), InvalidCannedResponseError);
+      expect(error.field).toBe('productId');
       expect(replies.outbox).toEqual([]);
     });
 

@@ -7,7 +7,7 @@ import { twoTenantWorld } from './support/two-tenant-world.js';
 import type { WorldLocation } from './support/two-tenant-world.js';
 import type { Headers, Tenant } from './support/two-tenant-world.js';
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Who of tenant A sends a probe: the attacker (A's platform admin, with B's product and help desk forged into storage), A's service key, A's customer, or nobody. */
 type Caller = 'attacker' | 'service' | 'customer' | 'anonymous';
 
@@ -78,6 +78,25 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/auth/oidc/authorizations': () => [probe('anonymous', 'POST', '/v1/auth/oidc/authorizations', 401, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
   'POST /v1/auth/oidc/sessions': () => [probe('anonymous', 'POST', '/v1/auth/oidc/sessions', 401, { state: 'a-state-of-b', code: 'a-code-of-b' })],
   'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
+  // Quick replies (ADR-0078): B's reply, ticket and escalation name nothing in A; B's product in a body is a product A does not have.
+  'GET /v1/canned-responses': (_, b) => [
+    probe('attacker', 'GET', `/v1/canned-responses?ticketId=${b.ticketId}&composer=CUSTOMER_REPLY`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/canned-responses?escalationId=${b.escalationId}&composer=ESCALATION_NOTE`, NOT_FOUND),
+  ],
+  'GET /v1/canned-responses/managed': (_, b) => [
+    probe('attacker', 'GET', `/v1/canned-responses/managed?productId=${b.productId}&scope=PRODUCT&includeArchived=true`, 200),
+    probe('attacker', 'GET', `/v1/canned-responses/managed?productId=${b.productId}&scope=TEAM&teamId=${b.helpDeskId}`, UNKNOWN_REFERENCE),
+  ],
+  'POST /v1/canned-responses': (_, b) => [probe('attacker', 'POST', '/v1/canned-responses', UNKNOWN_REFERENCE, { productId: b.productId, scope: 'PRODUCT', usage: 'ANY', title: 'Hijack', text: 'Hijack' })],
+  'PATCH /v1/canned-responses/{id}': (_, b) => [probe('attacker', 'PATCH', `/v1/canned-responses/${b.cannedResponseId}`, NOT_FOUND, { title: 'Hijack' })],
+  'DELETE /v1/canned-responses/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/canned-responses/${b.cannedResponseId}`, NOT_FOUND)],
+  'POST /v1/canned-responses/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/archive`, NOT_FOUND)],
+  'POST /v1/canned-responses/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/restore`, NOT_FOUND)],
+  'POST /v1/canned-responses/{id}/render': (a, b) => [
+    probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/render`, NOT_FOUND, { ticketId: b.ticketId, composer: 'CUSTOMER_REPLY' }),
+    probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/render`, NOT_FOUND, { ticketId: a.ticketId, composer: 'INTERNAL_NOTE' }),
+  ],
+  'GET /v1/canned-responses/{id}/history': (_, b) => [probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/history`, NOT_FOUND)],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],
   'POST /v1/companies': () => [probe('attacker', 'POST', '/v1/companies', 201, { name: 'Alpha Newco' })],
@@ -399,7 +418,7 @@ describe.each<[string, WorldLocation]>([
   };
 
   const send = async (a: Tenant, p: Probe): Promise<request.Response> => {
-    const verb = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'delete' } as const;
+    const verb = { GET: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' } as const;
     let req = a.http[verb[p.method]](p.path).set(await headersOf(p.as, a));
     if (p.body !== undefined) req = req.send(p.body);
     return req;
@@ -468,7 +487,7 @@ describe.each<[string, WorldLocation]>([
     ])('%s is resolved to B: nothing of A is read or written', async (_, credential, method, path, body, status) => {
       const { a, b } = world;
       const beforeA = await world.snapshotOf(a.tenantId);
-      const verb = { GET: 'get', POST: 'post', PUT: 'put', DELETE: 'delete' } as const;
+      const verb = { GET: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' } as const;
       let req = a.http[verb[method]](path(a)).set(await credential(b));
       if (body !== undefined) req = req.send(body);
       const res = await req;

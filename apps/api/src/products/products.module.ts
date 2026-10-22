@@ -55,8 +55,8 @@ import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import { CustomerIdentityDirectory } from './infrastructure/customer-identity.directory.js';
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
 import { ProductsEscalationTeamDirectory } from './infrastructure/escalation-team.directory.js';
-import { ProductsCannedResponseTeamDirectory, ProductsCannedResponseTopicDirectory } from './infrastructure/canned-response-directories.js';
-import { CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
+import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirectory, ProductsCannedResponseTopicDirectory } from './infrastructure/canned-response-directories.js';
+import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
 import { TeamMembershipDirectory } from './infrastructure/team-membership.directory.js';
 import { SLA_POLICY_EXPORTS, SLA_POLICY_PROVIDERS } from './sla-policies.providers.js';
@@ -224,9 +224,10 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ESCALATION_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsEscalationTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
-    // ADR-0078: what the quick replies ask of products (a team's product and level, the active topics of a product).
+    // ADR-0078: what the quick replies ask of products (a team's product, level and name, the topics of a product, a product's name).
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
+    { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
     {
@@ -251,7 +252,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...PRODUCT_READ_EXPORTS,
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
-    CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY,
+    CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
   ],
 })
 export class ProductsModule {}

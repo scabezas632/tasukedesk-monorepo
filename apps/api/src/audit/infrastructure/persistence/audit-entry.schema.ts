@@ -43,3 +43,5 @@ export const AuditEntrySchema = new Schema<AuditEntryDoc>(
 AuditEntrySchema.index({ aggregateType: 1, aggregateId: 1, occurredAt: 1, _id: 1 });
 AuditEntrySchema.index({ productId: 1, occurredAt: 1 });
 AuditEntrySchema.index({ 'actor.type': 1, 'actor.id': 1, occurredAt: 1 });
+// ADR-0078 §10: the history of a quick reply, the first read that serves a request: it leads with the tenant (ADR-0030 §2), newest first.
+AuditEntrySchema.index({ tenantId: 1, aggregateType: 1, aggregateId: 1, occurredAt: -1, _id: -1 });

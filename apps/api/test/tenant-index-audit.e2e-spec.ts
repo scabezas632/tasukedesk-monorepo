@@ -41,7 +41,7 @@ const idIndexOf = (collection: string): AllowedIndex => ({ collection, key: ID_K
  * missing here fails the audit, and an entry whose index no longer exists fails it too, so the list never outlives the reasons.
  */
 const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
-  ...['agent_identity_providers', 'agent_notifications', 'agents', 'api_keys', 'attachments', 'common_replies', 'companies', 'company_sla_policies', 'contacts', 'email_conversations', 'email_intake_failures', 'escalations', 'email_sent_replies', 'installation_settings', 'integration_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'retention_settings', 'slack_channel_bindings', 'slack_home_views', 'slack_inbox', 'slack_note_echoes', 'slack_thread_cursors', 'slack_threads', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'teams', 'ticket_activity', 'ticket_event_counters', 'ticket_relations', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
+  ...['agent_identity_providers', 'agent_notifications', 'agents', 'api_keys', 'attachments', 'canned_responses', 'common_replies', 'companies', 'company_sla_policies', 'contacts', 'email_conversations', 'email_intake_failures', 'escalations', 'email_sent_replies', 'installation_settings', 'integration_settings', 'mailbox_connection_attempts', 'mailbox_sync', 'messages', 'products', 'retention_settings', 'slack_channel_bindings', 'slack_home_views', 'slack_inbox', 'slack_note_echoes', 'slack_thread_cursors', 'slack_threads', 'status_catalogs', 'support_mailboxes', 'system_notice_quotas', 'system_notices', 'teams', 'ticket_activity', 'ticket_event_counters', 'ticket_relations', 'tickets', 'topic_trees', 'workflows'].map(idIndexOf),
   // The GridFS content of the attachments (ADR-0049 §1): the driver creates these indexes itself; every file carries metadata.tenantId and the adapter (a listed
   // exception of the chokepoint) asks for it with the attachment id on every read and delete.
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
@@ -74,8 +74,8 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'scheduled_tasks', key: '{"purgeAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes completed and cancelled tasks after the retention.' },
   { collection: 'inbox', key: ID_KEY, reason: 'Keyed by consumer and event id, unique across tenants; written by the dispatcher inside the tenant of the event.' },
   { collection: 'inbox', key: '{"processedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets processed events after the retention.' },
-  // The audit projection is written by the dispatcher inside the tenant of each event. NO route reads it yet: the first read that serves a tenant goes through the
-  // chokepoint and leads its index with tenantId (then these entries go).
+  // The audit projection is written by the dispatcher inside the tenant of each event. The one route that reads it (a quick reply's history, ADR-0078 §10) goes
+  // through the chokepoint with an index that leads with tenantId; the reads below serve no route yet, and the first one that does must do the same.
   { collection: 'audit_entries', key: ID_KEY, reason: 'Keyed by the event id, unique across tenants; appended by the dispatcher inside the tenant of the event.' },
   {
     collection: 'audit_entries',

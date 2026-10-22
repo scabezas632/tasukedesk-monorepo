@@ -7,3 +7,11 @@ export const CANNED_RESPONSE_TEAM_DIRECTORY = Symbol('CannedResponseTeamDirector
 export const CANNED_RESPONSE_TOPIC_DIRECTORY = Symbol('CannedResponseTopicDirectory');
 /** The dependencies every administration use case of a quick reply shares (`CannedResponseAdministrationDeps`). */
 export const CANNED_RESPONSE_ADMINISTRATION_DEPS = Symbol('CannedResponseAdministrationDeps');
+/** `ProductsCannedResponseProductDirectory`, bound by `ProductsModule`: a product's name (`CannedResponseProductDirectory`). */
+export const CANNED_RESPONSE_PRODUCT_DIRECTORY = Symbol('CannedResponseProductDirectory');
+/** `TicketingCannedResponseTargets`, bound by `TicketingModule`: the ticket a composer writes on (`CannedResponseTargetDirectory`). */
+export const CANNED_RESPONSE_TARGET_DIRECTORY = Symbol('CannedResponseTargetDirectory');
+/** `AuditCannedResponseHistory`, bound by `AuditModule`: the audit entries of a quick reply (`CannedResponseHistory`). */
+export const CANNED_RESPONSE_HISTORY = Symbol('CannedResponseHistory');
+/** The dependencies the picker, the render and the reads of quick replies share (`CannedResponseReadingDeps`). */
+export const CANNED_RESPONSE_READING_DEPS = Symbol('CannedResponseReadingDeps');

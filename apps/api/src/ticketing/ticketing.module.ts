@@ -170,6 +170,9 @@ import { TicketRelationSchema } from './infrastructure/persistence/ticket-relati
 import type { TicketRelationDoc } from './infrastructure/persistence/ticket-relation.schema.js';
 import type { TicketActivityStore } from './application/ports/ticket-activity.store.js';
 import type { ReadableEscalations } from './application/ports/readable-escalations.js';
+import type { EscalationGroupReader } from './application/ports/escalation-group.reader.js';
+import { TicketingCannedResponseTargets } from './infrastructure/canned-response-targets.js';
+import { CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
@@ -698,6 +701,12 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
       ],
     },
+    // ADR-0078 §5: the ticket a quick reply composer writes on, for the canned-responses context.
+    {
+      provide: CANNED_RESPONSE_TARGET_DIRECTORY,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader) => new TicketingCannedResponseTargets(tickets, access, escalations, groups),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER],
+    },
     TicketingHandlerRegistration,
     ApiKeyGuard,
     ContactAuthGuard,
@@ -709,6 +718,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     ...COMMON_REPLY_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
-  exports: [TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
+  exports: [CANNED_RESPONSE_TARGET_DIRECTORY, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
 })
 export class TicketingModule {}

@@ -1,0 +1,175 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  cannedResponseCreatedSchema,
+  cannedResponseHistorySchema,
+  cannedResponseListSchema,
+  createCannedResponseRequestSchema,
+  listCannedResponsesQuerySchema,
+  listOfferedCannedResponsesQuerySchema,
+  offeredCannedResponseListSchema,
+  renderCannedResponseRequestSchema,
+  renderedCannedResponseSchema,
+  updateCannedResponseRequestSchema,
+} from '@tasuke/contracts';
+import type {
+  CannedResponseCreated,
+  CannedResponseHistory,
+  CannedResponseList,
+  CreateCannedResponseRequest,
+  ListCannedResponsesQuery,
+  ListOfferedCannedResponsesQuery,
+  OfferedCannedResponseList,
+  RenderCannedResponseRequest,
+  RenderedCannedResponse,
+  UpdateCannedResponseRequest,
+} from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from '../../application/canned-response-administration.js';
+import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from '../../application/canned-response-reading.js';
+import type { CannedResponseTarget } from '../../application/ports/canned-response-target.directory.js';
+
+/** The id of a quick reply in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
+const replyPath = z.object({ id: z.string().min(1).max(100) });
+type ReplyPath = z.infer<typeof replyPath>;
+
+/** The schemas guarantee exactly one of the two. */
+const targetOf = (value: { readonly ticketId?: string | undefined; readonly escalationId?: string | undefined }): CannedResponseTarget =>
+  value.escalationId === undefined ? { ticketId: value.ticketId as string } : { escalationId: value.escalationId };
+
+/**
+ * Quick replies over HTTP (ADR-0078 §9): an adapter that turns a request into a command with an identified actor (golden rule 3) and an `Err` into a problem. Agents
+ * only (a Tasuke access token): never a customer token nor a product API key. Who may do what is the use cases' (golden rule 9); a reply the caller may not see is a
+ * 404. A quick reply never sends anything: the picker and the render only hand text to the caller's composer.
+ */
+@Controller({ path: 'canned-responses', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class CannedResponsesController {
+  constructor(
+    private readonly createCannedResponse: CreateCannedResponse,
+    private readonly updateCannedResponse: UpdateCannedResponse,
+    private readonly archiveCannedResponse: ArchiveCannedResponse,
+    private readonly restoreCannedResponse: RestoreCannedResponse,
+    private readonly deleteCannedResponse: DeleteCannedResponse,
+    private readonly listOfferedCannedResponses: ListOfferedCannedResponses,
+    private readonly renderCannedResponse: RenderCannedResponse,
+    private readonly listCannedResponses: ListCannedResponses,
+    private readonly getCannedResponseHistory: GetCannedResponseHistory,
+  ) {}
+
+  /**
+   * The picker of a composer (ADR-0078 §6): the replies the caller uses on that ticket or escalation, its topic (or an ancestor) first, then personal, team and
+   * product. Never an INTERNAL_ONLY reply for `CUSTOMER_REPLY`. 404 `CANNED_RESPONSE_TARGET_NOT_FOUND` for a target the caller does not read; 422
+   * `INVALID_CANNED_RESPONSE_QUERY` for a composer that does not fit it (`ESCALATION_NOTE` goes with `escalationId`, the others with `ticketId`).
+   */
+  @Get()
+  @ApiOk(offeredCannedResponseListSchema)
+  @ApiProblems(401, 404, 422, 500)
+  async offered(@Query({ schema: listOfferedCannedResponsesQuerySchema }) query: ListOfferedCannedResponsesQuery, @CurrentActor() actor: AgentActorRef): Promise<OfferedCannedResponseList> {
+    const items = orProblem(
+      await this.listOfferedCannedResponses.execute({
+        actor,
+        target: targetOf(query),
+        composer: query.composer,
+        search: query.q,
+        scope: query.scope,
+        teamId: query.teamId,
+        topicId: query.topicId,
+        limit: query.limit,
+      }),
+    );
+    return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
+  }
+
+  /** The replies of one owner for its configuration page (ADR-0078 §9), archived ones on request. 403 to whoever does not see that scope. */
+  @Get('managed')
+  @ApiOk(cannedResponseListSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async managed(@Query({ schema: listCannedResponsesQuerySchema }) query: ListCannedResponsesQuery, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseList> {
+    const items = orProblem(await this.listCannedResponses.execute({ actor, productId: query.productId, scope: query.scope, teamId: query.teamId, includeArchived: query.includeArchived }));
+    return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds], createdAt: item.createdAt.toISOString(), updatedAt: item.updatedAt.toISOString() })) };
+  }
+
+  /**
+   * A new quick reply (ADR-0078 §2-§6): the PRODUCT_ADMIN for the product scope, a member of the team (or the PRODUCT_ADMIN) for a team, anyone with a role in the
+   * product for their own. 422 `INVALID_CANNED_RESPONSE` names the field; 409 `CANNED_RESPONSE_NAME_TAKEN` and `CANNED_RESPONSE_LIMIT_REACHED`.
+   */
+  @Post()
+  @ApiOk(cannedResponseCreatedSchema, { status: 201, description: 'The quick reply was created' })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async create(@Body({ schema: createCannedResponseRequestSchema }) body: CreateCannedResponseRequest, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseCreated> {
+    const { cannedResponseId } = orProblem(
+      await this.createCannedResponse.execute({ actor, productId: body.productId, scope: body.scope, teamId: body.teamId, usage: body.usage, title: body.title, shortcut: body.shortcut ?? null, topicIds: body.topicIds ?? [], text: body.text }),
+    );
+    return { id: cannedResponseId };
+  }
+
+  /** Changes the fields given (ADR-0078 §6); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`. Audited without the text, except for a personal reply. */
+  @Patch(':id')
+  @ApiNoContent({ description: 'The quick reply has that content' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async update(@Param({ schema: replyPath }) path: ReplyPath, @Body({ schema: updateCannedResponseRequestSchema }) body: UpdateCannedResponseRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(
+      await this.updateCannedResponse.execute({
+        actor,
+        cannedResponseId: path.id,
+        ...(body.usage === undefined ? {} : { usage: body.usage }),
+        ...(body.title === undefined ? {} : { title: body.title }),
+        ...(body.shortcut === undefined ? {} : { shortcut: body.shortcut }),
+        ...(body.topicIds === undefined ? {} : { topicIds: body.topicIds }),
+        ...(body.text === undefined ? {} : { text: body.text }),
+      }),
+    );
+  }
+
+  /** ADR-0078 §8: an archived reply is not offered and frees its title and shortcut. Idempotent. */
+  @Post(':id/archive')
+  @ApiNoContent({ description: 'The quick reply is archived' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async archive(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.archiveCannedResponse.execute({ actor, cannedResponseId: path.id }));
+  }
+
+  /** ADR-0078 §8: offered again, unless another active reply of its owner took its title or shortcut (409 `CANNED_RESPONSE_NAME_TAKEN`). Idempotent. */
+  @Post(':id/restore')
+  @ApiNoContent({ description: 'The quick reply is active' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async restore(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.restoreCannedResponse.execute({ actor, cannedResponseId: path.id }));
+  }
+
+  /** ADR-0078 §8: the definitive delete, of a personal reply or of an ARCHIVED product or team reply (409 `CANNED_RESPONSE_NOT_ARCHIVED` otherwise). */
+  @Delete(':id')
+  @ApiNoContent({ description: 'The quick reply is deleted' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async delete(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deleteCannedResponse.execute({ actor, cannedResponseId: path.id }));
+  }
+
+  /**
+   * ADR-0078 §5: the text with its fields resolved for that ticket (or the escalation's origin ticket) and the caller, for their composer only. 409
+   * `CANNED_RESPONSE_INTERNAL_ONLY` for an INTERNAL_ONLY reply (or a specialist team's) into `CUSTOMER_REPLY`; 409 `CANNED_RESPONSE_ARCHIVED`; 403 to a caller who sees
+   * it and does not use it (a PRODUCT_ADMIN outside its team).
+   */
+  @Post(':id/render')
+  @HttpCode(200)
+  @ApiOk(renderedCannedResponseSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async render(@Param({ schema: replyPath }) path: ReplyPath, @Body({ schema: renderCannedResponseRequestSchema }) body: RenderCannedResponseRequest, @CurrentActor() actor: AgentActorRef): Promise<RenderedCannedResponse> {
+    return orProblem(await this.renderCannedResponse.execute({ actor, cannedResponseId: path.id, target: targetOf(body), composer: body.composer }));
+  }
+
+  /** ADR-0078 §10: who changed a product or team reply and when, newest first, without the text; empty for a personal reply. Whoever manages it; 404 to whoever does not see it. */
+  @Get(':id/history')
+  @ApiOk(cannedResponseHistorySchema)
+  @ApiProblems(401, 403, 404, 500)
+  async history(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseHistory> {
+    const entries = orProblem(await this.getCannedResponseHistory.execute({ actor, cannedResponseId: path.id }));
+    return { items: entries.map((entry) => ({ change: entry.change, actor: entry.actor, occurredAt: entry.occurredAt.toISOString() })) };
+  }
+}
