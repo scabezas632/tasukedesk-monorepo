@@ -855,6 +855,11 @@
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
       "installation": "Installation",
+      "installationPages": {
+        "general": "General",
+        "slack": "Slack",
+        "gmail": "Gmail"
+      },
       "retention": "Data retention"
     },
     "directory": {
@@ -2611,6 +2616,19 @@
   "installation": {
     "title": "Installation",
     "description": "The state of this Tasuke Desk installation, the addresses to authorize at Google and what is left to do. These are the same checks as the doctor command.",
+    "pages": {
+      "label": "Integrations of the installation",
+      "slack": {
+        "title": "Organization Slack",
+        "description": "The Slack app of this installation, whether its threads show message content, and the triage channel.",
+        "text": "Connect the Slack app, decide whether its threads show message content and choose the triage channel."
+      },
+      "gmail": {
+        "title": "Gmail client",
+        "description": "The Google OAuth client the organization's Gmail mailboxes connect with.",
+        "text": "Set up the Google OAuth client the Gmail mailboxes connect with."
+      }
+    },
     "checkedAt": "Checked: {time}",
     "refresh": "Check again",
     "summary": {

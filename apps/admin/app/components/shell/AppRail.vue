@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import type { TriageSummary } from '@tasuke/sdk';
 import { groupProductEntries, holdsPath, VIEWS } from '../../utils/navigation';
-import type { NavGroup, Navigation, ProductGroupId, ProductRef, View } from '../../utils/navigation';
+import type { NavGroup, NavItem, Navigation, ProductGroupId, ProductRef, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
@@ -43,6 +43,22 @@ function toggle(group: NavGroup): void {
   if (next.has(group.id)) next.delete(group.id);
   else next.add(group.id);
   opened.value = next;
+}
+
+/**
+ * An entry of the other sections with pages under it («Instalación»: General, Slack, Gmail) is a disclosure like a product group: open on press, and always open while it holds the
+ * current page. A page under it is the current one only at its own address, or below it when it is not the entry's own address (General would otherwise hold Slack and Gmail too).
+ */
+const openedEntries = ref<ReadonlySet<string>>(new Set());
+const holdsCurrentChild = (entry: NavItem): boolean => (entry.children ?? []).some((child) => isCurrentChild(entry, child));
+const isCurrentChild = (entry: NavItem, child: NavItem): boolean => props.currentPath === child.to || (child.to !== entry.to && holdsPath([child], props.currentPath));
+const isEntryOpen = (entry: NavItem): boolean => holdsCurrentChild(entry) || openedEntries.value.has(entry.id);
+function toggleEntry(entry: NavItem): void {
+  if (holdsCurrentChild(entry)) return; // the entry of the page you are on stays open
+  const next = new Set(openedEntries.value);
+  if (next.has(entry.id)) next.delete(entry.id);
+  else next.add(entry.id);
+  openedEntries.value = next;
 }
 
 /** The other sections that depend on role, in the order they are read; one with no entry is not shown. */
@@ -200,10 +216,48 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           <li
             v-for="item in section.items"
             :key="item.id"
+            :data-part="item.children === undefined ? undefined : `entry-${item.id}`"
           >
+            <template v-if="item.children !== undefined">
+              <button
+                type="button"
+                class="rail__group-toggle"
+                :aria-expanded="isEntryOpen(item) ? 'true' : 'false'"
+                :aria-controls="`rail-entry-${item.id}`"
+                :data-current="holdsCurrentChild(item) ? 'true' : undefined"
+                @click="toggleEntry(item)"
+              >
+                <span class="rail__group-name">{{ t(item.labelKey) }}</span>
+                <UiIcon
+                  class="rail__group-chevron"
+                  name="chevron-down"
+                  :size="16"
+                />
+              </button>
+              <ul
+                :id="`rail-entry-${item.id}`"
+                class="rail__list rail__list--group"
+                :hidden="!isEntryOpen(item)"
+              >
+                <li
+                  v-for="child in item.children"
+                  :key="child.id"
+                >
+                  <NuxtLink
+                    class="rail__link"
+                    :to="child.to"
+                    :aria-current="isCurrentChild(item, child) ? 'page' : undefined"
+                  >
+                    <span>{{ t(child.labelKey) }}</span>
+                  </NuxtLink>
+                </li>
+              </ul>
+            </template>
             <NuxtLink
+              v-else
               class="rail__link"
               :to="item.to"
+              :aria-current="holdsPath([item], currentPath) ? 'page' : undefined"
             >
               <span>{{ t(item.labelKey) }}</span>
             </NuxtLink>
@@ -334,6 +388,11 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 
 .rail__group-toggle:hover {
   background: var(--color-rail-hover);
+}
+
+/* An entry of the organization whose page you are on (one of the pages under it): its words in bold, the page itself marked below. */
+.rail__group-toggle[data-current='true'] {
+  font-weight: 700;
 }
 
 .rail__group-name {

@@ -9,6 +9,8 @@ export interface NavItem {
   readonly id: string;
   readonly labelKey: string;
   readonly to: string;
+  /** The pages under the entry, one level only: the rail shows the entry as a disclosure of them. The first is usually the entry's own address. */
+  readonly children?: readonly NavItem[];
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
@@ -19,7 +21,15 @@ export interface NavigationOptions {
   readonly installation?: boolean;
 }
 
-const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] => ids.map((id) => ({ id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` }));
+/** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
+const CHILDREN: Readonly<Record<string, readonly string[]>> = { installation: ['general', 'slack', 'gmail'] };
+
+const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] =>
+  ids.map((id) => {
+    const item = { id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` };
+    const children = CHILDREN[id];
+    return children === undefined ? item : { ...item, children: children.map((child) => ({ id: `${id}-${child}`, labelKey: `shell.${section}.${id}Pages.${child}`, to: child === 'general' ? item.to : `${item.to}/${child}` })) };
+  });
 
 /** Whether the agent administers this product: the PRODUCT_ADMIN role in it. The platform flag alone configures no product (ADR-0017). */
 export const administersProduct = (me: AgentMe, productId: string | undefined): boolean =>

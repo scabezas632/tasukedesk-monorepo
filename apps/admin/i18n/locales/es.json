@@ -855,6 +855,11 @@
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
       "installation": "Instalación",
+      "installationPages": {
+        "general": "General",
+        "slack": "Slack",
+        "gmail": "Gmail"
+      },
       "retention": "Retención de datos"
     },
     "directory": {
@@ -2611,6 +2616,19 @@
   "installation": {
     "title": "Instalación",
     "description": "El estado de esta instalación de Tasuke Desk, las direcciones que hay que autorizar en Google y lo que falta. Son las mismas comprobaciones que el comando doctor.",
+    "pages": {
+      "label": "Integraciones de la instalación",
+      "slack": {
+        "title": "Slack de la organización",
+        "description": "La app de Slack de esta instalación, si sus hilos muestran el contenido de los mensajes y el canal de triage.",
+        "text": "Conecta la app de Slack, decide si sus hilos muestran el contenido de los mensajes y elige el canal de triage."
+      },
+      "gmail": {
+        "title": "Cliente de Gmail",
+        "description": "El cliente OAuth de Google con el que se conectan las casillas de Gmail de la organización.",
+        "text": "Configura el cliente OAuth de Google con el que se conectan las casillas de Gmail."
+      }
+    },
     "checkedAt": "Revisado: {time}",
     "refresh": "Revisar de nuevo",
     "summary": {

@@ -113,6 +113,56 @@ describe('the rail', () => {
     });
   });
 
+  describe('an organization entry with pages under it («Instalación»: General, Slack, Gmail)', () => {
+    const installation = {
+      ...item('installation', 'shell.platform.installation', '/platform/installation'),
+      children: [
+        item('installation-general', 'shell.platform.installationPages.general', '/platform/installation'),
+        item('installation-slack', 'shell.platform.installationPages.slack', '/platform/installation/slack'),
+        item('installation-gmail', 'shell.platform.installationPages.gmail', '/platform/installation/gmail'),
+      ],
+    };
+    const platform = { product: null, platform: [item('agents', 'shell.platform.agents', '/platform/agents'), installation], directory: null };
+    const toggle = (wrapper: ReturnType<typeof mountRail>) => wrapper.get('[data-part="entry-installation"] button');
+    const list = (wrapper: ReturnType<typeof mountRail>) => wrapper.get('[data-part="entry-installation"] ul');
+
+    it('is a disclosure named by the entry, closed until pressed, that holds a link to each page', async () => {
+      const wrapper = mountRail({ ...base, navigation: platform });
+      expect(toggle(wrapper).text()).toContain('Instalación');
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('false');
+      expect(toggle(wrapper).attributes('aria-controls')).toBe(list(wrapper).attributes('id'));
+      expect(list(wrapper).attributes('hidden')).toBeDefined();
+      await toggle(wrapper).trigger('click');
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
+      expect(list(wrapper).findAll('a').map((a) => [a.text(), a.attributes('href')])).toEqual([
+        ['General', '/platform/installation'],
+        ['Slack', '/platform/installation/slack'],
+        ['Gmail', '/platform/installation/gmail'],
+      ]);
+      expect(wrapper.get('[data-part="platform-section"] > ul > li > a').text()).toBe('Agentes'); // an entry without pages stays a plain link
+    });
+
+    it('stays open on a page under it and marks that page only, not the general one above it', async () => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath: '/platform/installation/slack', navigation: platform });
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
+      expect(toggle(wrapper).attributes('data-current')).toBe('true');
+      await toggle(wrapper).trigger('click');
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
+      expect(list(wrapper).findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['Slack']);
+    });
+
+    it('marks the general page on the address of the entry itself', () => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath: '/platform/installation', navigation: platform });
+      expect(list(wrapper).findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['General']);
+    });
+
+    it('marks a plain entry of the organization when it is the current page', () => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath: '/platform/agents', navigation: platform });
+      expect(wrapper.findAll('[data-part="platform-section"] a[aria-current="page"]').map((a) => a.text())).toEqual(['Agentes']);
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('false');
+    });
+  });
+
   it('is visibly a switcher when there is more than one product', () => {
     const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
     expect(wrapper.get('[data-part="trigger"]').text()).toContain('Cambiar');

@@ -15,7 +15,16 @@ Lo que el administrador encuentra en el panel una vez reclamada la instalación.
 
 Una vez reclamada, el administrador de la organización tiene **Organización › Instalación** en el panel (solo en la
 instalación propia, `TENANCY_MODE=single`; en el modo `hosted` la página y sus rutas no existen,
-[ADR-0052 §5](../adr/0052-instalacion-sin-friccion.md)):
+[ADR-0052 §5](../adr/0052-instalacion-sin-friccion.md)). En la barra lateral, «Instalación» se despliega en tres páginas,
+cada una con su dirección:
+
+- **General** (`/platform/installation`): las comprobaciones, las direcciones para copiar, el enlace a **Primeros
+  pasos** y el acceso a las otras dos páginas.
+- **Slack** (`/platform/installation/slack`): la app de Slack, el contenido de los mensajes en las integraciones y el
+  canal de triage ([Slack](07-gmail-y-slack.md#conectar-slack)).
+- **Gmail** (`/platform/installation/gmail`): el cliente OAuth de Gmail.
+
+Lo que muestran:
 
 - **Comprobaciones:** las mismas de `doctor` (configuración, MongoDB y su replica set, migraciones, reloj, almacén de
   adjuntos, proveedores de ingreso, `PUBLIC_URL`, cliente de Gmail y casillas), corridas por la propia API con su
@@ -25,7 +34,7 @@ instalación propia, `TENANCY_MODE=single`; en el modo `hosted` la página y sus
 - **Direcciones para copiar:** `PUBLIC_URL`, la de retorno del ingreso de agentes (`<PUBLIC_URL>/auth/oidc/callback`) y
   la de las casillas de Gmail (`GMAIL_OAUTH_REDIRECT_URI`, o `<PUBLIC_URL>/mailboxes/callback`), cada una con un botón
   para copiarla tal cual en el cliente OAuth. Las de cada proveedor del entorno aparecen en su comprobación.
-- **Cliente OAuth de Gmail:** de dónde viene, su ID (nunca su secreto), la dirección de retorno que hay que autorizar en
+- **Cliente OAuth de Gmail** (página **Gmail**): de dónde viene, su ID (nunca su secreto), la dirección de retorno que hay que autorizar en
   él y los pasos de Google Cloud. Si las variables `GMAIL_OAUTH_CLIENT_ID` y `GMAIL_OAUTH_CLIENT_SECRET` están puestas,
   mandan siempre y la sección es de solo lectura. Si no, el administrador escribe aquí el ID y el secreto y los guarda:
   el secreto queda sellado en la base del directorio (hace falta `SECRET_SEALING_KEYS`) y el cliente se usa desde ese

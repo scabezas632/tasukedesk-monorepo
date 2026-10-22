@@ -47,7 +47,9 @@ test.describe('the administration of the platform', () => {
     await signIn(page, agent);
 
     await test.step('the Platform section has agents, API keys, identity providers and the installation', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.installation'), message('shell.platform.retention')]); // single mode: the «Instalación» page (ADR-0052 §5) and «Retención de datos» (ADR-0072 §5)
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.retention')]); // single mode: «Retención de datos» (ADR-0072 §5)
+      // and «Instalación» (ADR-0052 §5), a disclosure of its pages, closed until pressed
+      await expect(page.locator('[data-part="platform-section"]').getByRole('button', { name: message('shell.platform.installation') })).toHaveAttribute('aria-expanded', 'false');
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });

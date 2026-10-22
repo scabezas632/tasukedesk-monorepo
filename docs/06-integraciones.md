@@ -20,7 +20,7 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
 ### Lo construido (SP-18: configuración e hilos salientes)
 
 - **Configuración.** El administrador de la organización pega el token del bot (`xoxb-`) y el de nivel de app
-  (`xapp-`) en la página «Instalación»; la API los valida (`auth.test` y `apps.connections.open`) y los guarda sellados
+  (`xapp-`) en la página «Instalación › Slack» del panel (`/platform/installation/slack`); la API los valida (`auth.test` y `apps.connections.open`) y los guarda sellados
   en la base del directorio. Nunca se devuelven ni se registran. El canal de triage se elige en la misma página; el del
   producto y el de cada equipo, en **Producto › Slack**, entre los canales públicos y privados donde está el bot
   (`conversations.list`). Un canal compartido con otra organización (`is_ext_shared`) se marca `external`.

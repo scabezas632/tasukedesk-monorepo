@@ -2,14 +2,19 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref, watch } from 'vue';
-import type { Ref } from 'vue';
+import type { Component, Ref } from 'vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import IntegrationContentPanel from '../../components/installation/IntegrationContentPanel.vue';
 import SlackAppPanel from '../../components/installation/SlackAppPanel.vue';
 import { toasts } from '../../utils/toasts';
-import InstallationPage from '../platform/installation.vue';
+import GmailPage from '../platform/installation/gmail.vue';
+import InstallationPage from '../platform/installation/index.vue';
+import SlackPage from '../platform/installation/slack.vue';
 
-/** The «Instalación» page outside Nuxt (ADR-0052 §5): what it asks of the BFF, and what it says when a read fails. */
+/**
+ * The «Instalación» pages outside Nuxt (ADR-0052 §5): the general one (the diagnosis), Slack and Gmail, each at its own address and reading only its own data; what each asks of
+ * the BFF, and what it says when a read fails.
+ */
 const STATUS = {
   checkedAt: '2026-10-12T12:00:00.000Z',
   summary: 'ok',
@@ -78,21 +83,38 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const mountPage = () => mount(InstallationPage, { attachTo: document.body, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } });
+const mountPage = (page: Component = SlackPage) => mount(page, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
+const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
 
-describe('the «Instalación» page', () => {
-  it('shows the diagnosis and the Gmail client section', async () => {
-    const wrapper = mountPage();
+describe('the general «Instalación» page', () => {
+  it('shows the diagnosis, the way to the first steps and the way to the Slack and Gmail pages, and reads neither of them', async () => {
+    const wrapper = mountPage(InstallationPage);
     await flushPromises();
 
     expect(wrapper.find('[data-part="summary"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-part="installation-pages"] a').map((link) => link.attributes('href'))).toEqual(['/platform/installation/slack', '/platform/installation/gmail']);
+    expect(wrapper.find('a[href="/platform/first-steps"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="gmail"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="slack"]').exists()).toBe(false);
+    expect(asked()).toEqual(['/api/installation/status']);
+    wrapper.unmount();
+  });
+});
+
+describe('the Gmail page of the installation', () => {
+  it('shows the Gmail client section and reads only the client', async () => {
+    const wrapper = mountPage(GmailPage);
+    await flushPromises();
+
     expect(wrapper.find('[data-part="gmail"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="summary"]').exists()).toBe(false);
+    expect(asked()).toEqual(['/api/installation/gmail-client']);
     wrapper.unmount();
   });
 
   it('says so when the Gmail client cannot be read, with a way to try again, instead of leaving the section out silently', async () => {
     gmailFails = true;
-    const wrapper = mountPage();
+    const wrapper = mountPage(GmailPage);
     await flushPromises();
 
     expect(wrapper.find('[data-part="gmail"]').exists()).toBe(false);
@@ -102,6 +124,18 @@ describe('the «Instalación» page', () => {
     await wrapper.get('[data-part="gmail-error"] button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="gmail"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+});
+
+describe('the Slack page of the installation', () => {
+  it('reads only what Slack needs: the app and the message content setting, never the diagnosis nor the Gmail client', async () => {
+    const wrapper = mountPage(SlackPage);
+    await flushPromises();
+    expect(wrapper.find('[data-part="slack"]').exists()).toBe(true);
+    expect(asked()).not.toContain('/api/installation/status');
+    expect(asked()).not.toContain('/api/installation/gmail-client');
     wrapper.unmount();
   });
 
