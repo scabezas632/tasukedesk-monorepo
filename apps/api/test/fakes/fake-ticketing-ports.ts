@@ -374,16 +374,31 @@ export class FakeContactDirectory implements ContactDirectory {
     this.failure = error;
   }
 
+  private readonly failures = new Map<string, ResolveRequesterError>();
+  private readonly hidden = new Set<string>();
+
+  /** Only this address fails to resolve, with this error. */
+  failFor(email: string, error: ResolveRequesterError): void {
+    this.failures.set(email.trim().toLowerCase(), error);
+  }
+
+  /** The contact of this id resolves but has no snapshot, as a contact deleted in between would. */
+  hideSnapshotOf(contactId: string): void {
+    this.hidden.add(contactId);
+  }
+
   resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly senderAuthenticated?: boolean }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
     this.resolveCalls.push({ actor: command.actor, requester: command.requester, senderAuthenticated: command.senderAuthenticated === true });
     if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
     const email = command.requester.email.trim().toLowerCase();
+    const failure = this.failures.get(email);
+    if (failure !== undefined) return Promise.resolve(Err(failure));
     const known = this.byEmail.get(email) ?? this.add({ contactId: this.ids.next(), email, displayName: command.requester.displayName ?? email.split('@')[0] ?? email });
     return Promise.resolve(Ok({ contactId: known.contactId }));
   }
 
   snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
-    const contact = this.byId.get(contactId);
+    const contact = this.hidden.has(contactId) ? undefined : this.byId.get(contactId);
     return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
   }
 

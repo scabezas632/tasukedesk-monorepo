@@ -5,6 +5,8 @@ import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeContactDirectory, FakeImportAgentDirectory, FakeImportMailboxDirectory, FakeProductIntakeDirectory, FakeProductTeamDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -18,7 +20,13 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import { AttachmentLimits, ScanStatus } from '../../../domain/attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from '../../../domain/attachment-type.js';
+import { AttachmentSchema } from '../attachment.schema.js';
+import type { AttachmentDoc } from '../attachment.schema.js';
+import { MongoAttachmentRepository } from '../mongo-attachment.repository.js';
 import { EmailConversationSchema } from '../email-conversation.schema.js';
 import type { EmailConversationDoc } from '../email-conversation.schema.js';
 import { MessageSchema } from '../message.schema.js';
@@ -29,7 +37,10 @@ import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
 import { ImportHistoricalTicket } from '../../../application/import-historical-ticket.js';
+import { ImportAttachmentUnavailableError } from '../../../application/ports/import-attachment.source.js';
 import type { ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
@@ -46,6 +57,7 @@ const comment = (sourceId: string, override: Partial<ImportedCommentRecord> = {}
   body: `Comment ${sourceId}`,
   createdAt: at(Number(sourceId)),
   notificationMessageIds: [],
+  attachments: [],
   ...override,
 });
 
@@ -74,6 +86,7 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
   let useCase: ImportHistoricalTicket;
   let messageRepository: MongoMessageRepository;
   let conversations: MongoEmailConversationRepository;
+  let attachments: MongoAttachmentRepository;
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -81,7 +94,9 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     messages = db.connection.model<MessageDoc>('Message', MessageSchema);
     const outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
     const conversationDocs = db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
-    await Promise.all([tickets.init(), messages.init(), outbox.init(), conversationDocs.init()]);
+    const attachmentDocs = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
+    await Promise.all([tickets.init(), messages.init(), outbox.init(), conversationDocs.init(), attachmentDocs.init()]);
+    attachments = new MongoAttachmentRepository(scoped(attachmentDocs));
     conversations = new MongoEmailConversationRepository(scoped(conversationDocs));
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
@@ -110,6 +125,8 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
       new FakeImportAgentDirectory(),
       mailboxes,
       conversations,
+      { attachments, store: new InMemoryAttachmentStore(), scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler: new InMemoryScheduler(ids) },
+      { open: (ref) => Promise.resolve(ref.sourceId === 'f3' ? Ok(PNG) : Err(new ImportAttachmentUnavailableError())) },
       runner,
       new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), ids),
       new FakeAppLogger(),
@@ -121,13 +138,17 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
 
   it('adds only the new comment on a second pass of the same ticket, and nothing on a third', async () => {
     const twoComments = [comment('1'), comment('2', { author: { kind: 'AGENT', email: 'former@acme.example.com', name: 'Former Agent' }, notificationMessageIds: ['zd-2@acme.zendesk.com'] })];
+    const withFile = comment('3', { body: '', attachments: [{ sourceId: 'f3', fileName: 'invoice.png', contentType: 'image/png', size: PNG.length }] });
     const first = expectOk(await useCase.execute({ actor: importer, record: record(twoComments), correlationId: 'pass-1' }));
     expect(first).toMatchObject({ outcome: 'imported', comments: 2 });
     if (first.outcome !== 'imported') return;
 
-    const second = expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, comment('3')]), correlationId: 'pass-2' }));
-    expect(second).toEqual({ outcome: 'updated', ticketId: first.ticketId, number: first.number, comments: 1 });
+    const second = expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, withFile]), correlationId: 'pass-2' }));
+    expect(second).toEqual({ outcome: 'updated', ticketId: first.ticketId, number: first.number, comments: 1, attachmentsSkipped: [] });
     const thread = await messageRepository.findByTicket(first.ticketId);
+    // ADR-0049: the file's row is written in the transaction of its message, linked at once.
+    expect((await attachments.findByMessages([thread[2]?.id as string])).map((file) => file.toSnapshot())).toEqual([expect.objectContaining({ state: 'LINKED', filename: 'invoice.png', type: 'png' })]);
+    expect(thread[2]?.attachmentIds).toHaveLength(1);
     expect(thread.map((message) => message.externalId)).toEqual(['zendesk:1', 'zendesk:2', 'zendesk:3']);
     expect(thread[1]?.toSnapshot()).toMatchObject({ author: { type: 'IMPORTED', displayName: 'Former Agent' }, knownMessageIds: ['zd-2@acme.zendesk.com'] });
     expect((await tickets.findOne({ externalId: 'zendesk:12345' }).lean())?.importedFrom).toBe('ZENDESK');
@@ -135,7 +156,7 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     expect((await conversations.findByTicket(first.ticketId)).unwrap().toSnapshot()).toMatchObject({ participants: [], threads: [] });
     expect((await messageRepository.findByEmailMessageId(['unknown@x', 'zd-2@acme.zendesk.com'])).unwrap().id).toBe(thread[1]?.id);
 
-    expect(expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, comment('3')]), correlationId: 'pass-3' }))).toMatchObject({ outcome: 'skipped', reason: 'unchanged' });
+    expect(expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, withFile]), correlationId: 'pass-3' }))).toMatchObject({ outcome: 'skipped', reason: 'unchanged' });
     expect(await messageRepository.findByTicket(first.ticketId)).toHaveLength(3);
   });
 });

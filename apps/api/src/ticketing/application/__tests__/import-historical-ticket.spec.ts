@@ -11,8 +11,11 @@ import {
   FakeStatusDirectory,
   FakeTeamDirectory,
 } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
+import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -20,11 +23,21 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { ScanStatus } from '../../domain/attachment.js';
+import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
-import { OpenTicketNotAllowedError } from '../../domain/ticketing.errors.js';
-import { ImportHistoricalTicket } from '../import-historical-ticket.js';
-import type { ImportedCommentRecord, ImportedTicketRecord } from '../ports/ticket-import.source.js';
+import { InvalidTicketDataError, OpenTicketNotAllowedError, RequesterConflictError } from '../../domain/ticketing.errors.js';
+import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
+import { ImportHistoricalTicket, IMPORTED_UPLOADER } from '../import-historical-ticket.js';
+import { ImportAttachmentUnavailableError } from '../ports/import-attachment.source.js';
+import type { ImportAttachmentSource } from '../ports/import-attachment.source.js';
+import type { ImportedAttachmentRef, ImportedCommentRecord, ImportedTicketRecord } from '../ports/ticket-import.source.js';
+import { NO_TEXT } from '../receive-email.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -50,6 +63,25 @@ const CREATED = new Date('2025-03-01T10:00:00.000Z');
 const NOW = new Date('2026-10-22T12:00:00.000Z');
 const at = (minutes: number): Date => new Date(CREATED.getTime() + minutes * 60_000);
 
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+const EXE = Uint8Array.from([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0]);
+const LIMITS: AttachmentLimitsConfig = { maxFileBytes: 64, maxInboundMessageBytes: 100, maxOutboundMessageBytes: 64, maxFilesPerMessage: 3 };
+const SECRET_FILE = 'card-statement-jane.png';
+
+/** The files of the source by their id there; one it has no bytes for is unavailable. Records what it was asked for. */
+class FakeImportAttachmentSource implements ImportAttachmentSource {
+  readonly files = new Map<string, Uint8Array>();
+  readonly asked: string[] = [];
+
+  open(ref: ImportedAttachmentRef): Promise<Result<Uint8Array, ImportAttachmentUnavailableError>> {
+    this.asked.push(ref.sourceId);
+    const bytes = this.files.get(ref.sourceId);
+    return Promise.resolve(bytes === undefined ? Err(new ImportAttachmentUnavailableError()) : Ok(bytes));
+  }
+}
+
+const file = (sourceId: string, override: Partial<ImportedAttachmentRef> = {}): ImportedAttachmentRef => ({ sourceId, fileName: SECRET_FILE, contentType: 'image/png', size: PNG.length, ...override });
+
 const importer: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' };
 
 const comment = (sourceId: string, override: Partial<ImportedCommentRecord> = {}): ImportedCommentRecord => ({
@@ -59,6 +91,7 @@ const comment = (sourceId: string, override: Partial<ImportedCommentRecord> = {}
   body: SECRET_BODY,
   createdAt: at(Number(sourceId)),
   notificationMessageIds: [],
+  attachments: [],
   ...override,
 });
 
@@ -98,6 +131,10 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let conversations: InMemoryEmailConversationRepository;
   let logger: FakeAppLogger;
   let clock: FakeClock;
+  let store: InMemoryAttachmentStore;
+  let attachments: InMemoryAttachmentRepository;
+  let scheduler: InMemoryScheduler;
+  let source: FakeImportAttachmentSource;
   let useCase: ImportHistoricalTicket;
   const ids = new FakeIdGenerator();
 
@@ -134,7 +171,12 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     agents.add('outsider@acme.example.com', OUTSIDER);
     teams.add(HELP_DESK, ADA);
     teams.add(HELP_DESK, GONE);
-    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), logger);
+    store = new InMemoryAttachmentStore();
+    attachments = new InMemoryAttachmentRepository();
+    scheduler = new InMemoryScheduler(ids);
+    source = new FakeImportAttachmentSource();
+    const files = { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
+    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), logger);
   });
 
   const run = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.execute({ actor, record: record(override), correlationId: 'import-run-1' });
@@ -145,7 +187,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   describe('a ticket imported for the first time', () => {
     it('creates it with a new number, its history, the default status of its category on the pinned workflow and the requester as its contact', async () => {
       const outcome = expectOk(await run());
-      expect(outcome).toEqual({ outcome: 'imported', ticketId: expect.any(String), number: 'IBU-1', comments: 4 });
+      expect(outcome).toEqual({ outcome: 'imported', ticketId: expect.any(String), number: 'IBU-1', comments: 4, attachmentsSkipped: [] });
       if (outcome.outcome !== 'imported') return;
       expect(await ticketOf(outcome.ticketId)).toMatchObject({
         number: 'IBU-1',
@@ -242,7 +284,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
 
     it('logs the Tasuke number and the source id only, never an address, a name, a subject or a body (golden rule 7)', async () => {
       expectOk(await run());
-      expect(logger.infos).toEqual([{ event: 'ticket_imported', fields: { number: 'IBU-1', externalId: 'zendesk:12345', comments: 4 } }]);
+      expect(logger.infos).toEqual([{ event: 'ticket_imported', fields: { number: 'IBU-1', externalId: 'zendesk:12345', comments: 4, files: 0, skippedFiles: 0 } }]);
       const logged = JSON.stringify(logger.lines());
       for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, SECRET_SUBJECT, 'ada@acme.example.com']) expect(logged).not.toContain(secret);
     });
@@ -299,7 +341,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       const { ticketId } = await first();
       const later = record().comments.concat(comment('90', { author: { kind: 'AGENT', email: 'ada@acme.example.com', name: 'Ada' } }));
       const outcome = expectOk(await run({ comments: later, statusCategory: StatusCategory.SOLVED, statusChangedAt: at(95), priority: 'LOW', subject: 'Solved' }));
-      expect(outcome).toEqual({ outcome: 'updated', ticketId, number: 'IBU-1', comments: 1 });
+      expect(outcome).toEqual({ outcome: 'updated', ticketId, number: 'IBU-1', comments: 1, attachmentsSkipped: [] });
       expect(await ticketOf(ticketId)).toMatchObject({ state: { statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 3 }, priority: 'LOW', subject: 'Solved', statusChangedAt: at(95), lastMessageAt: at(90), messageCount: 5, retentionStartsAt: NOW });
       expect((await threadOf(ticketId)).map((message) => message.externalId)).toEqual(['zendesk:1', 'zendesk:2', 'zendesk:3', 'zendesk:4', 'zendesk:90']);
       expect(tickets.outbox).toEqual([]);
@@ -324,5 +366,152 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(expectOk(await run({ statusCategory: StatusCategory.CLOSED, comments: record().comments.concat(comment('90')) }))).toEqual({ outcome: 'skipped', ticketId: outcome.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
       expect(await threadOf(outcome.ticketId)).toHaveLength(4);
     });
+  });
+
+  describe('the files of the comments (ADR-0078 §8, ADR-0049)', () => {
+    const imported = async (override: Partial<ImportedTicketRecord>) => {
+      const outcome = expectOk(await run(override));
+      if (outcome.outcome !== 'imported') throw new Error(`not imported: ${JSON.stringify(outcome)}`);
+      return outcome;
+    };
+    const filesOf = async (messageId: string) => (await attachments.findByMessages([messageId])).map((each) => each.toSnapshot());
+
+    it('stores each file through the attachment store, linked at once to its imported message, by the type its bytes show, and schedules their expiry', async () => {
+      source.files.set('f1', PNG);
+      const outcome = await imported({ comments: [comment('1', { attachments: [file('f1', { contentType: 'application/octet-stream' })] }), comment('2')] });
+      expect(outcome.attachmentsSkipped).toEqual([]);
+      const [first, second] = await threadOf(outcome.ticketId);
+      expect(first?.attachmentIds).toHaveLength(1);
+      expect(second?.attachmentIds).toEqual([]);
+      const jane = await contactOf(SECRET_EMAIL);
+      expect(await filesOf(first?.id as string)).toEqual([
+        expect.objectContaining({ id: first?.attachmentIds[0], ticketId: outcome.ticketId, messageId: first?.id, state: 'LINKED', filename: SECRET_FILE, type: 'png', size: PNG.length, uploadedBy: jane, uploadedAt: NOW }),
+      ]);
+      expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: first?.attachmentIds[0] as string })).toBe(true);
+      expect([...store.contentTypes.values()]).toEqual(['image/png']); // the type its bytes show, not the one the source declared
+      expect(scheduler.pending().map((task) => task.type)).toEqual([EXPIRE_ATTACHMENTS_TASK]);
+      expect(source.asked).toEqual(['f1']);
+    });
+
+    it('keeps the file of an IMPORTED author with nobody of this organization as its uploader', async () => {
+      source.files.set('f1', PNG);
+      const outcome = await imported({ comments: [comment('1'), comment('2', { author: { kind: 'AGENT', name: 'Zed Agent' }, attachments: [file('f1')] })] });
+      const second = (await threadOf(outcome.ticketId))[1];
+      expect((await filesOf(second?.id as string)).map((each) => each.uploadedBy)).toEqual([IMPORTED_UPLOADER]);
+    });
+
+    it('imports the ticket without a file it could not download, is too large, has a refused type or is empty, and reports each by comment and name', async () => {
+      source.files.set('ok', PNG);
+      source.files.set('exe', EXE);
+      source.files.set('big', new Uint8Array(65).fill(0x41));
+      source.files.set('empty', new Uint8Array(0));
+      const declaredBig = file('declared', { size: 1_000_000 });
+      const outcome = await imported({
+        comments: [comment('1', { attachments: [file('ok'), file('gone', { fileName: 'gone.pdf' }), file('exe', { fileName: 'tool.exe' }), declaredBig] }), comment('2', { attachments: [file('big', { fileName: 'big.txt', size: 10 }), file('empty', { fileName: 'empty.txt' })] })],
+      });
+      expect(outcome.attachmentsSkipped).toEqual([
+        { commentSourceId: '1', fileName: 'gone.pdf', reason: 'unavailable' },
+        { commentSourceId: '1', fileName: 'tool.exe', reason: 'type_not_allowed' },
+        { commentSourceId: '1', fileName: SECRET_FILE, reason: 'too_large' },
+        { commentSourceId: '2', fileName: 'big.txt', reason: 'too_large' },
+        { commentSourceId: '2', fileName: 'empty.txt', reason: 'empty' },
+      ]);
+      expect(source.asked).not.toContain('declared'); // larger than the limit by what the source says: never downloaded
+      const [first, second] = await threadOf(outcome.ticketId);
+      expect(first?.attachmentIds).toHaveLength(1);
+      expect(second?.attachmentIds).toEqual([]);
+      expect(store.deleted).toEqual([]);
+      expect(logger.infos).toEqual([{ event: 'ticket_imported', fields: { number: 'IBU-1', externalId: 'zendesk:12345', comments: 2, files: 1, skippedFiles: 5 } }]);
+      expect(JSON.stringify(logger.lines())).not.toMatch(/gone\.pdf|tool\.exe|card-statement|big\.txt/);
+    });
+
+    it('takes no more files per comment than the limit, and reports the others', async () => {
+      for (const id of ['a', 'b', 'c', 'd']) source.files.set(id, PNG);
+      const outcome = await imported({ comments: [comment('1', { attachments: ['a', 'b', 'c', 'd'].map((id) => file(id, { fileName: `${id}.png` })) })] });
+      expect(outcome.attachmentsSkipped).toEqual([{ commentSourceId: '1', fileName: 'd.png', reason: 'too_many' }]);
+      expect((await threadOf(outcome.ticketId))[0]?.attachmentIds).toHaveLength(3);
+    });
+
+    it('imports a comment with files and no text as a message with files only, and with the no-text placeholder when none of its files could be kept', async () => {
+      source.files.set('f1', PNG);
+      const outcome = await imported({ comments: [comment('1', { body: '', attachments: [file('f1')] }), comment('2', { body: '  ', attachments: [file('gone')] })] });
+      const [first, second] = await threadOf(outcome.ticketId);
+      expect({ body: first?.body, files: first?.attachmentIds.length }).toEqual({ body: '', files: 1 });
+      expect({ body: second?.body, files: second?.attachmentIds.length }).toEqual({ body: NO_TEXT, files: 0 });
+      expect((await ticketOf(outcome.ticketId)).excerpt).toBe(NO_TEXT);
+    });
+
+    it('deletes the bytes it stored when the ticket is not written after all', async () => {
+      source.files.set('f1', PNG);
+      expect(expectOk(await run({ createdAt: new Date(NOW.getTime() + 1), comments: [comment('1', { attachments: [file('f1')] })] }))).toMatchObject({ outcome: 'rejected', field: 'createdAt' });
+      expect(store.deleted).toHaveLength(1);
+      expect(store.has(store.deleted[0] as { tenantId: typeof TEST_TENANT_ID; attachmentId: string })).toBe(false);
+      expect(await attachments.findByIds([store.deleted[0]?.attachmentId as string])).toEqual([]);
+    });
+
+    it('downloads on a new pass only the files of the comments it adds', async () => {
+      source.files.set('f1', PNG);
+      source.files.set('f9', PNG);
+      await imported({ comments: [comment('1', { attachments: [file('f1')] })] });
+      const outcome = expectOk(await run({ comments: [comment('1', { attachments: [file('f1')] }), comment('9', { attachments: [file('f9'), file('gone', { fileName: 'gone.pdf' })] })] }));
+      expect(outcome).toMatchObject({ outcome: 'updated', comments: 1, attachmentsSkipped: [{ commentSourceId: '9', fileName: 'gone.pdf', reason: 'unavailable' }] });
+      expect(source.asked).toEqual(['f1', 'f9', 'gone']);
+      if (outcome.outcome !== 'updated') return;
+      const added = (await threadOf(outcome.ticketId))[1];
+      expect((await filesOf(added?.id as string)).map((each) => each.state)).toEqual(['LINKED']);
+    });
+  });
+
+  describe('the authors of the comments (ADR-0078 §4)', () => {
+    it('writes an end user\'s comment as a contact: the requester, or the contact of their address; without an address, an IMPORTED author with their name', async () => {
+      const outcome = expectOk(await run({ comments: [comment('1'), comment('2', { author: { kind: 'END_USER', email: 'Boss@ACME.example.com', name: 'The Boss' } }), comment('3', { author: { kind: 'END_USER', name: 'Walk-in Customer' } })] }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect((await threadOf(outcome.ticketId)).map((message) => message.author)).toEqual([
+        { type: 'CONTACT', id: await contactOf(SECRET_EMAIL) },
+        { type: 'CONTACT', id: await contactOf('boss@acme.example.com') },
+        { type: 'IMPORTED', displayName: 'Walk-in Customer' },
+      ]);
+    });
+
+    it('rejects the ticket when an end user\'s address cannot be a contact: an end user is never written as somebody without one', async () => {
+      contacts.failFor('boss@acme.example.com', new InvalidTicketDataError('contact'));
+      expect(expectOk(await run())).toEqual({ outcome: 'rejected', reason: 'invalid_data', field: 'contact' });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('hands back a lost race for an end user\'s contact, so the command can run the ticket again', async () => {
+      contacts.failFor('boss@acme.example.com', new RequesterConflictError());
+      expectErr(await run(), RequesterConflictError);
+      expect(tickets.outbox).toEqual([]);
+    });
+  });
+
+  describe('the requester\'s contact', () => {
+    it('rejects the ticket when the requester cannot be a contact', async () => {
+      contacts.failFor(SECRET_EMAIL, new InvalidTicketDataError('contact'));
+      expect(expectOk(await run())).toEqual({ outcome: 'rejected', reason: 'invalid_data', field: 'contact' });
+      expect(JSON.stringify(logger.lines())).not.toContain(SECRET_EMAIL);
+    });
+
+    it('hands back a lost race or a stale write of the requester\'s contact, downloading and writing nothing', async () => {
+      for (const error of [new RequesterConflictError(), new ConcurrencyError('Contact', '00000000-0000-7000-8000-0000000000f2')]) {
+        contacts.failWith(error);
+        const outcome = await run();
+        expect(outcome.isErr() && outcome.unwrapErr()).toBe(error);
+      }
+      expect(tickets.outbox).toEqual([]);
+      expect(source.asked).toEqual([]);
+    });
+
+    it('rejects the ticket when the resolved contact has no snapshot', async () => {
+      contacts.add({ contactId: '00000000-0000-7000-8000-0000000000f1', email: SECRET_EMAIL, displayName: SECRET_NAME });
+      contacts.hideSnapshotOf('00000000-0000-7000-8000-0000000000f1');
+      expect(expectOk(await run())).toEqual({ outcome: 'rejected', reason: 'invalid_data', field: 'contactId' });
+    });
+  });
+
+  it('rejects a ticket that repeats the source id of a comment, writing nothing: one comment is never two messages', async () => {
+    expect(expectOk(await run({ comments: [comment('1'), comment('2'), comment('2', { body: 'Edited' })] }))).toEqual({ outcome: 'rejected', reason: 'invalid_data', field: 'comments' });
+    expect(tickets.outbox).toEqual([]);
   });
 });
