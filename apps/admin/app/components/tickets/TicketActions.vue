@@ -119,7 +119,7 @@ function cancelDiscard(): void {
         >⋯</span>
       </template>
       <template #default="{ close }">
-        <div class="actions__list">
+        <div class="menu__items">
           <UiButton
             v-if="canLink"
             variant="quiet"
@@ -231,16 +231,6 @@ function cancelDiscard(): void {
   inset-inline: auto 0;
   min-width: 12rem;
   padding: var(--space-1);
-}
-
-.actions__list {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.actions__list :deep(.btn) {
-  justify-content: flex-start;
-  width: 100%;
 }
 
 .actions__why {

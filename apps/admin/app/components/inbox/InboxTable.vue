@@ -140,6 +140,13 @@ const productName = (id: string): string | undefined => (props.products === unde
     width: 10.5rem;
   }
 
+  /* 10.5 rem holds the stamp («Descartado», about 100px) but not its deadline beside it: the deadline goes under the stamp, at its start, instead of out of the cell. */
+  .inbox :deep(.row__deadline) {
+    display: block;
+    margin-inline-start: 0;
+    margin-block-start: var(--space-1);
+  }
+
   .inbox :deep(.row__contact--muted) {
     display: none;
   }

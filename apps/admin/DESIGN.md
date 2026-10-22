@@ -392,7 +392,7 @@ Gently rounded controls (12px `--radius-md`) for buttons, inputs, dialogs, rail 
 
 ### Navigation (`AppRail`, `ProductSwitcher`, `UiTabs`, `UiMenu`)
 - **Rail:** indigo, white 44 px items with 12px radius, hover at 12 % white. The current item is 700 weight on 14 % white with the coral inset edge. Section headings use label caps in rail lavender. Focus is white (`--color-focus-on-rail`). The foot holds the agent name, the locale select and sign-out.
-- **Menu / switcher:** white floating list with Pop.
+- **Menu / switcher:** white floating list with Pop. A list of actions in a `UiMenu` sits in `menu__items`: one column, each item as wide as the panel with its words at the start of the line, never centred. The switcher's trigger keeps a five-letter prefix whole; «Cambiar» is what gives way (an ellipsis) when the rail is short of room.
 
 ### Dialogs, toasts, states (`UiDialog`, `UiToastRegion`, `UiState`, `UiTasu`)
 - **Dialog:** `min(32rem, 100vw − 2rem)`, 12px radius, Pop, over the scrim.

@@ -155,7 +155,7 @@ async function revoke(): Promise<void> {
     >
       <thead role="rowgroup">
         <tr role="row">
-          <th scope="col" role="columnheader">
+          <th scope="col" role="columnheader" class="keys__col-key">
             {{ t('platform.keys.columns.key') }}
           </th>
           <th scope="col" role="columnheader">
@@ -170,7 +170,7 @@ async function revoke(): Promise<void> {
           <th
             scope="col"
             role="columnheader"
-            class="cfg-table__actions"
+            class="cfg-table__actions keys__col-actions"
           >
             {{ t('config.actions') }}
           </th>
@@ -183,15 +183,17 @@ async function revoke(): Promise<void> {
           role="row"
         >
           <td role="cell" :data-label="t('platform.keys.columns.key')">
-            <span
-              class="cfg-strong"
-              data-part="label"
-            >{{ row.label }}</span>
-            <span
-              class="cfg-tag"
-              :class="{ 'cfg-tag--archived': row.state === 'revoked' }"
-              data-part="state"
-            >{{ t(row.state === 'active' ? 'platform.keys.active' : 'platform.keys.revoked') }}</span>
+            <span class="key__title">
+              <span
+                class="cfg-strong"
+                data-part="label"
+              >{{ row.label }}</span>
+              <span
+                class="cfg-tag"
+                :class="{ 'cfg-tag--archived': row.state === 'revoked' }"
+                data-part="state"
+              >{{ t(row.state === 'active' ? 'platform.keys.active' : 'platform.keys.revoked') }}</span>
+            </span>
             <span
               class="cfg-muted prefix"
               data-part="prefix"
@@ -343,6 +345,27 @@ async function revoke(): Promise<void> {
 
 .panel__filter {
   flex: 0 1 18rem;
+}
+
+/* The key's name and its state: the tag never breaks, and when the name is too long for the column the whole tag goes to the next line, at its start. */
+.key__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.key__title .cfg-tag {
+  margin-inline-start: 0;
+}
+
+/* The key column takes the room the one action does not need: «Revocar» fits in 10rem, the name and «Activa» share 20rem. */
+.cfg-table th.keys__col-key {
+  width: 20rem;
+}
+
+.cfg-table th.keys__col-actions {
+  width: 10rem;
 }
 
 .prefix,

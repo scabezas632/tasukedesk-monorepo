@@ -243,7 +243,7 @@ async function restore(): Promise<void> {
                     >⋯</span>
                   </template>
                   <template #default="{ choose }">
-                    <div class="row-menu__items">
+                    <div class="menu__items">
                       <UiButton
                         v-if="row.depth < MAX_TOPIC_DEPTH"
                         variant="quiet"
@@ -418,16 +418,6 @@ async function restore(): Promise<void> {
   min-width: 14rem;
   padding: var(--space-1);
   text-align: start;
-}
-
-.row-menu__items {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.row-menu__items :deep(.btn) {
-  justify-content: flex-start;
-  width: 100%;
 }
 
 /* A subtopic hangs from its parent: indented one step per level, with a short branch so the level is seen, not only spaced. */

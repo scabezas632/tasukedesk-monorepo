@@ -8,6 +8,7 @@ import UiButton from './UiButton.vue';
  * panel is given. The arrows, Home and End move the focus between the things in it; ArrowDown on the button opens it and enters. `v-model:open` lets a screen keep one menu open at a time.
  * An action chosen in it goes through `choose`, also given to the panel: the menu closes and gives the focus back to the button first, so a dialog the action opens returns the focus there.
  * The trigger is a `UiButton` (`variant`), its content the `trigger` slot, its name `label`.
+ * A list of actions in the panel goes in an element with the class `menu__items`: one column, every item as wide as the panel with its text at the start of the line.
  */
 const props = withDefaults(
   defineProps<{
@@ -166,5 +167,18 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
+}
+
+/* The shared list of actions. A `.btn` is a column flexbox, so its text goes to the start with `align-items`; `justify-content` would only move it up. */
+.menu__panel :deep(.menu__items) {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.menu__panel :deep(.menu__items .btn) {
+  align-items: flex-start;
+  width: 100%;
+  padding-inline: var(--space-3);
+  text-align: start;
 }
 </style>

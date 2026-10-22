@@ -70,6 +70,14 @@ describe('the teams of a product', () => {
     wrapper.unmount();
   });
 
+  it('lays the menu items out as the shared menu list, which starts every item at the beginning of the line', async () => {
+    const { wrapper } = make();
+    const row = rows(wrapper)[1]!;
+    await row.get('[data-part="row-menu"]').trigger('click');
+    expect(row.findAll('[data-part="menu-panel"] .menu__items button').map((item) => item.attributes('data-part'))).toEqual(['change-level', 'rename']);
+    wrapper.unmount();
+  });
+
   it('labels every cell of a row for the phone layout, where the table reflows into blocks', () => {
     const { wrapper } = make();
     expect(rows(wrapper)[0]?.findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(['Equipo', 'Nivel', 'Miembros', 'Acciones']);

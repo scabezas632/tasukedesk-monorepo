@@ -188,7 +188,7 @@ const keysProvider = computed(() => props.providers.find((provider) => provider.
                   >⋯</span>
                 </template>
                 <template #default="{ choose }">
-                  <div class="row-menu__items">
+                  <div class="menu__items">
                     <UiButton
                       v-if="row.provider.clientAuthMethod === 'private_key_jwt'"
                       variant="quiet"
@@ -287,16 +287,6 @@ const keysProvider = computed(() => props.providers.find((provider) => provider.
   min-width: 14rem;
   padding: var(--space-1);
   text-align: start;
-}
-
-.row-menu__items {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.row-menu__items :deep(.btn) {
-  justify-content: flex-start;
-  width: 100%;
 }
 
 .panel__bar {

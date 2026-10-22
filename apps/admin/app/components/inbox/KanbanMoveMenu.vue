@@ -35,11 +35,13 @@ function pick(statusId: string, close: () => void): void {
       >
         {{ targets !== undefined ? t('inbox.kanban.move.none') : failed ? t('inbox.kanban.move.failed') : t('inbox.kanban.move.loading') }}
       </p>
-      <template v-else>
+      <div
+        v-else
+        class="menu__items"
+      >
         <UiButton
           v-for="target in targets"
           :key="target.statusId"
-          class="move__target"
           variant="quiet"
           data-part="move-target"
           :data-status-id="target.statusId"
@@ -47,7 +49,7 @@ function pick(statusId: string, close: () => void): void {
         >
           {{ target.name }}
         </UiButton>
-      </template>
+      </div>
     </template>
   </UiMenu>
 </template>
@@ -58,11 +60,6 @@ function pick(statusId: string, close: () => void): void {
   justify-items: stretch;
   gap: var(--space-1);
   padding-block-start: var(--space-1);
-}
-
-.move__target {
-  justify-content: flex-start;
-  text-align: start;
 }
 
 .move__note {

@@ -140,7 +140,13 @@ function choose(id: string, close: () => void): void {
   color: var(--color-rail-ink);
 }
 
+/*
+ * The trigger is the rail (12.5rem) less its padding: 142px inside a 16px padding, 150px inside this 12px one. A five-letter prefix (the domain's longest,
+ * `^[A-Z]{2,5}$`) is about 56px, «Cambiar» 46px, the two icons 32px and the three 4px gaps 12px: 146px. The prefix never shrinks; «Cambiar» is the
+ * one part that gives way, cut with an ellipsis, when a wide prefix (WMWMW) or a longer translation still does not fit.
+ */
 .switcher :deep(.switcher__trigger) {
+  padding-inline: var(--space-3);
   background: var(--color-rail-hover);
   border: 1px solid var(--color-rail-edge);
   font-weight: 600;
@@ -148,14 +154,25 @@ function choose(id: string, close: () => void): void {
 
 .switcher :deep(.switcher__trigger .btn__label) {
   justify-content: space-between;
+  gap: var(--space-1);
   width: 100%;
+  min-width: 0;
+}
+
+.switcher :deep(.switcher__trigger svg) {
+  flex-shrink: 0;
 }
 
 .switcher__change {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-inline-start: auto;
+  overflow: hidden;
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--color-rail-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .switcher__name {

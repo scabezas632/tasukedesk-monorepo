@@ -321,7 +321,7 @@ async function runConfirmed(): Promise<void> {
           <th
             scope="col"
             role="columnheader"
-            class="cfg-table__actions cfg-table__actions--many"
+            class="cfg-table__actions agents__col-actions"
           >
             {{ t('config.actions') }}
           </th>
@@ -469,7 +469,7 @@ async function runConfirmed(): Promise<void> {
                   >⋯</span>
                 </template>
                 <template #default="{ choose }">
-                  <div class="more__list">
+                  <div class="menu__items">
                     <UiButton
                       variant="quiet"
                       data-part="link-identity"
@@ -827,16 +827,6 @@ async function runConfirmed(): Promise<void> {
   text-align: start;
 }
 
-.more__list {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.more__list :deep(.btn) {
-  justify-content: flex-start;
-  width: 100%;
-}
-
 .more__danger {
   padding-top: var(--space-1);
   border-top: 1px solid var(--color-line);
@@ -863,6 +853,15 @@ async function runConfirmed(): Promise<void> {
 .chip__part {
   display: inline-block;
   white-space: nowrap;
+}
+
+/*
+ * The columns at 1440 px (a 69rem table): agent 14rem and identities 8rem (config.css), actions 19rem, so the roles keep 28rem and the longest role
+ * ("Portal Clientes · Administrador del producto" with its two buttons, about 25rem) stays on one line. The actions column fits the one action an
+ * agent keeps in the row and «⋯»; your own account's two actions stack there, on one row of the table only.
+ */
+.cfg-table th.agents__col-actions {
+  width: 19rem;
 }
 
 .self {

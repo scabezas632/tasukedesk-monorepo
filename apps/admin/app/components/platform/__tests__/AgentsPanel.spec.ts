@@ -160,6 +160,13 @@ describe('the actions of a row', () => {
     wrapper.unmount();
   });
 
+  it('lays the menu items out as the shared menu list, which starts every item at the beginning of the line', async () => {
+    const { wrapper } = make();
+    await trigger(wrapper, 'Barbara').trigger('click');
+    expect(panel(wrapper, 'Barbara').find('.menu__items [data-part="link-identity"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('has no menu on your own account nor on a deactivated agent', () => {
     const { wrapper } = make();
     expect(row(wrapper, 'Ada Admin').find('[data-part="more-actions"]').exists()).toBe(false);

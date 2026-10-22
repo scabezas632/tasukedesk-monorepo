@@ -228,7 +228,7 @@ async function archive(): Promise<void> {
                 >⋯</span>
               </template>
               <template #default="{ close }">
-                <div class="statuses__items">
+                <div class="menu__items">
                   <UiButton
                     v-if="actions(status).makeDefault"
                     variant="quiet"
@@ -385,16 +385,6 @@ async function archive(): Promise<void> {
   min-width: 14rem;
   padding: var(--space-1);
   text-align: start;
-}
-
-.statuses__items {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.statuses__items :deep(.btn) {
-  justify-content: flex-start;
-  width: 100%;
 }
 
 @media (max-width: 47.99rem) {
