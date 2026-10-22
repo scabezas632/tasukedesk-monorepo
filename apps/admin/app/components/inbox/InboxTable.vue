@@ -131,9 +131,15 @@ const productName = (id: string): string | undefined => (props.products === unde
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
    first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
 @container queue (max-width: 62rem) {
-  /* With the detail open the list is about 49 rem: the subject keeps 16 rem or more beside the number, the status takes what its longest word needs and the company is what gives way. */
+  /* With the detail open the list is about 47 rem at 1440px (no product column under 48 rem): tape 5 + client 8 + status 10.5 + assignee 6.5 leave the summary about 17 rem (275px). At 14px a short
+     subject reads whole beside its number: «OQGYJ-2» (62px), the gap (9px) and «Exportar obras a planilla» (160px) are 231px, with the cell padding (24px) 255px. The status takes what its longest word
+     needs; the company (it wraps anywhere) and the assignee are what give way. */
   .col-client {
-    width: 10rem;
+    width: 8rem;
+  }
+
+  .col-assignee {
+    width: 6.5rem; /* «Sin asignar» (68px at 14px; «Unassigned» 70px) and the cell padding; a name gives way with an ellipsis */
   }
 
   .col-seal {

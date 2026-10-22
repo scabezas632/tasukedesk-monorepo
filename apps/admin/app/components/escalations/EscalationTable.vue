@@ -144,7 +144,10 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 .col-standing {
-  width: 24rem; /* «Esperando información» (167px at 14px) and «En riesgo · vence en 40 min» (181px at 13px) on one line, with the gap and the cell padding: 380px */
+  /* The longest pair that can meet, on one line: «Pendiente» (84px at 14px) and «En riesgo · vence en 23 h 59 min» (208px at 13px), the gap (8px) and the cell padding (24px): 324px.
+     «Esperando información» (167px) always pauses its clock (ADR-0058), so it only meets «En pausa» (72px): 271px. English is shorter («In progress» and «At risk · due in 23 h 59 min»: 298px).
+     Breached ones are shorter («Pendiente» and «Vencido hace 123 d 23 h»: 278px). Anything longer (a new state, another language) wraps the badge under the state, never out of the cell. */
+  width: 20.5rem;
 }
 
 .col-age {
@@ -165,9 +168,7 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 
 @container queue (max-width: 40rem) {
   .col-level,
-  .escalation-table :deep(.row__level),
-  .col-age,
-  .escalation-table :deep(.row__age) {
+  .escalation-table :deep(.row__level) {
     display: none;
   }
 }
@@ -180,30 +181,30 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 /* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. Each goes when the summary would have less than 13 rem (team) or 7 rem (age) beside the band (5 rem) and the
-   other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 42.5 rem, closed 47 rem. */
-@container queue (max-width: 60.5rem) {
+   other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 39 rem, closed 43.5 rem. */
+@container queue (max-width: 57rem) {
   .col-team,
   .escalation-table :deep(.row__team) {
     display: none;
   }
 }
 
-@container queue (max-width: 65rem) {
+@container queue (max-width: 61.5rem) {
   .escalation-table--closed .col-team,
   .escalation-table--closed :deep(.row__team) {
     display: none;
   }
 }
 
-/* Without the team: state + age = 30.5 rem open, 35 rem closed; the age goes when the summary would have less than 7 rem. */
-@container queue (max-width: 42.5rem) {
+/* Without the team: state + age = 27 rem open, 31.5 rem closed; the age goes when the summary would have less than 7 rem. */
+@container queue (max-width: 39rem) {
   .escalation-table--mine .col-age,
   .escalation-table--mine :deep(.row__age) {
     display: none;
   }
 }
 
-@container queue (max-width: 47rem) {
+@container queue (max-width: 43.5rem) {
   .escalation-table--closed .col-age,
   .escalation-table--closed :deep(.row__age) {
     display: none;
