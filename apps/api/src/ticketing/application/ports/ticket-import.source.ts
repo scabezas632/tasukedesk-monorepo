@@ -1,0 +1,50 @@
+import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { ImportSystem } from '../../domain/ticket-vocabulary.js';
+
+/**
+ * Who wrote a comment in the source help desk (ADR-0078 §3-§4): one of its end users (the requester or anybody else) or one of its agents, by address when the
+ * source knows it and by the name it showed. PERSONAL DATA: the address and the name.
+ */
+export interface ImportedCommentAuthor {
+  readonly kind: 'END_USER' | 'AGENT';
+  readonly email?: string;
+  readonly name: string;
+}
+
+/**
+ * One comment of a ticket of the source help desk, normalized by its adapter: its id there, whether the customer saw it, its author, its text, when it was
+ * written and the `Message-ID`s of the e-mails the source sent with it (ADR-0078 §7; empty when there are none). PERSONAL DATA: the body. Attachments are not
+ * part of it yet.
+ */
+export interface ImportedCommentRecord {
+  readonly sourceId: string;
+  readonly public: boolean;
+  readonly author: ImportedCommentAuthor;
+  readonly body: string;
+  readonly createdAt: Date;
+  readonly notificationMessageIds: readonly string[];
+}
+
+/**
+ * A ticket of another help desk as its import adapter hands it over (ADR-0078 §1, §3), whatever the help desk: the source and the ticket's id there, the
+ * product and owner team the mapping file resolved it to, its status category (and the status the mapping chose, if any), subject and priority in Tasuke's
+ * vocabulary, its requester and assignee by address, its history (creation, last change of status, comments in the order they were written) and how many side
+ * conversations it had, which only the report counts (§ «Preguntas abiertas» 4). PERSONAL DATA: the subject, the addresses and the names.
+ */
+export interface ImportedTicketRecord {
+  readonly system: ImportSystem;
+  readonly sourceId: string;
+  readonly productId: string;
+  readonly ownerTeamId: string;
+  readonly statusCategory: StatusCategory;
+  readonly statusId?: string;
+  readonly subject: string | null;
+  readonly priority: string;
+  /** Without an address the ticket cannot be answered by e-mail, so it is not imported (§2). */
+  readonly requester: { readonly email?: string; readonly name: string };
+  readonly assigneeEmail?: string;
+  readonly createdAt: Date;
+  readonly statusChangedAt: Date;
+  readonly comments: readonly ImportedCommentRecord[];
+  readonly sideConversationCount: number;
+}

@@ -177,6 +177,19 @@ export interface ImportTicketInput {
   readonly lastMessageAt: Date;
 }
 
+/**
+ * What a new pass of the import brings for a ticket it imported before (ADR-0078 §2, §10): the status its source state maps to now, the priority and subject
+ * the source has now, when the source last changed its status, and how many comments it added since (with the instant of the newest).
+ */
+export interface ImportRefreshInput {
+  readonly status: StatusMove;
+  readonly priority: string;
+  readonly subject: string | null;
+  readonly statusChangedAt: Date;
+  readonly addedMessages: number;
+  readonly lastMessageAt: Date;
+}
+
 export const TICKET_OPENED = 'ticketing.ticket-opened';
 /** ADR-0078 §2: a ticket was imported with its history. Its own event, never `ticket-opened`, so that no handler of a new ticket reacts. Ids and facts only. */
 export const TICKET_IMPORTED = 'ticketing.ticket-imported';
@@ -530,6 +543,11 @@ export class Ticket extends AggregateRoot<string> {
     return new Ticket(copy(snapshot));
   }
 
+  /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
+  get importedFrom(): ImportSystem | undefined {
+    return this.state.importedFrom;
+  }
+
   /** `{PREFIX}-{sequence}`: for people, never a reference between aggregates. */
   get number(): string {
     return this.state.number;
@@ -563,6 +581,46 @@ export class Ticket extends AggregateRoot<string> {
   /** The ticket this one continues or was split from (ADR-0035), as a copy; `null` for a ticket opened by a request of its own. */
   get origin(): TicketOrigin | null {
     return this.state.origin === null ? null : { ...this.state.origin };
+  }
+
+  /**
+   * A new pass of the import over a ticket it brought before (ADR-0078 §2): the source's status (with its date of change), priority and subject, and the
+   * comments it added since. The ticket stays on the workflow version it was pinned to. It records no event: the source changed, nobody here did, so nothing
+   * that reacts to a change of status, priority or subject runs (no notice, no SLA, no Slack). The retention of its attachments follows the status as in any
+   * move (§8). `false` when nothing changed. A CLOSED ticket is immutable and a discarded one takes nothing. Whether the ticket was answered here since (then
+   * it is not refreshed at all) and whether the status is the product's are the use case's to check.
+   */
+  refreshImport(input: ImportRefreshInput, ctx: DomainContext): Result<boolean, InvalidTicketDataError | TicketNotModifiableError> {
+    if (this.state.importedFrom === undefined) return invalid('importedFrom');
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
+    if (current.type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    if (current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    if (!isCanonicalUuid(input.status.statusId)) return invalid('statusId');
+    if (!isStatusCategory(input.status.statusCategory)) return invalid('statusCategory');
+    if (!isTicketPriority(input.priority)) return invalid('priority');
+    let subject: string | null = null;
+    if (input.subject !== null) {
+      const cleaned = cleanSubject(input.subject);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
+    if (!Number.isSafeInteger(input.addedMessages) || input.addedMessages < 0) return invalid('messageCount');
+    const { createdAt } = this.state;
+    if (!isPastInstant(input.statusChangedAt, ctx.now) || input.statusChangedAt < createdAt) return invalid('statusChangedAt');
+    if (!isPastInstant(input.lastMessageAt, ctx.now) || input.lastMessageAt < createdAt) return invalid('lastMessageAt');
+
+    const moved = current.statusId !== input.status.statusId;
+    if (!moved && input.priority === this.state.priority && subject === this.state.subject && input.addedMessages === 0) return Ok(false);
+    let { state, statusChangedAt, retentionStartsAt, lastMessageAt } = this.state;
+    if (moved) {
+      state = { type: TicketStateType.PRODUCT, statusId: input.status.statusId, statusCategory: input.status.statusCategory, workflowVersion: current.workflowVersion };
+      statusChangedAt = new Date(input.statusChangedAt);
+      retentionStartsAt = isResolved(state) ? (isResolved(current) ? (retentionStartsAt ?? ctx.now) : ctx.now) : null;
+    }
+    if (input.lastMessageAt > lastMessageAt) lastMessageAt = new Date(input.lastMessageAt);
+    this.state = { ...this.state, state, statusChangedAt, retentionStartsAt, lastMessageAt, priority: input.priority, subject, messageCount: this.state.messageCount + input.addedMessages };
+    return Ok(true);
   }
 
   /**

@@ -10,6 +10,8 @@ import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRe
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import type { ImportAgentDirectory, ImportedAgentMatch } from '../../src/ticketing/application/ports/import-agent.directory.js';
+import type { ProductTeamDirectory } from '../../src/ticketing/application/ports/product-team.directory.js';
 import { SlaNoticeTasks } from '../../src/ticketing/application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
 import type { Scheduler } from '../../src/shared/application/scheduler.js';
@@ -193,6 +195,35 @@ export class FakeTeamDirectory implements TeamDirectory {
 
   nameOf(teamId: string): Promise<Option<string>> {
     const found = this.names.get(teamId);
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** The teams of each product, set by the test (ADR-0078 §3); any other pair is no team of that product. */
+export class FakeProductTeamDirectory implements ProductTeamDirectory {
+  private readonly teams = new Set<string>();
+
+  add(productId: string, teamId: string): void {
+    this.teams.add(`${productId}|${teamId}`);
+  }
+
+  isTeamOf(productId: string, teamId: string): Promise<boolean> {
+    return Promise.resolve(this.teams.has(`${productId}|${teamId}`));
+  }
+}
+
+/** The agents of the organization by address, active or not, set by the test (ADR-0078 §4); the lookup ignores letter case, as the identity context does. */
+export class FakeImportAgentDirectory implements ImportAgentDirectory {
+  private readonly byEmail = new Map<string, ImportedAgentMatch>();
+  readonly asked: string[] = [];
+
+  add(email: string, agentId: string, active = true): void {
+    this.byEmail.set(email.toLowerCase(), { agentId, active });
+  }
+
+  findByEmail(email: string): Promise<Option<ImportedAgentMatch>> {
+    this.asked.push(email);
+    const found = this.byEmail.get(email.trim().toLowerCase());
     return Promise.resolve(found === undefined ? None : Some(found));
   }
 }

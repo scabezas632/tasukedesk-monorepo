@@ -136,8 +136,9 @@ export class MongoMessageRepository implements MessageRepository {
   async hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return false; // BSON UUIDs would throw on it
-    // The tenant and the ticket are the prefix of the thread's index, so this reads the messages of one ticket only.
-    return (await this.messages.findOne({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': 'AGENT' }, { projection: { _id: 1 } })) !== null;
+    // The tenant and the ticket are the prefix of the thread's index, so this reads the messages of one ticket only. An IMPORTED author is an agent of the
+    // help desk the ticket came from who matched nobody here (ADR-0078 §4): a public comment of theirs answered the ticket there.
+    return (await this.messages.findOne({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': { $in: ['AGENT', 'IMPORTED'] } }, { projection: { _id: 1 } })) !== null;
   }
 
   async findCustomerVisibleByTicket(ticketId: string): Promise<readonly Message[]> {
