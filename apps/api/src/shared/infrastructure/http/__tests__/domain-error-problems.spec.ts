@@ -72,6 +72,14 @@ import {
 } from '../../../../identity/domain/identity-provider.errors.js';
 import { LastSigningInTenantAdminError } from '../../../../identity/domain/identity.errors.js';
 import { TicketNotLinkableError, TicketNotUnlinkableError } from '../../../../escalations/domain/escalation.errors.js';
+import {
+  CannedResponseArchivedError,
+  CannedResponseLimitReachedError,
+  CannedResponseNameTakenError,
+  CannedResponseNotArchivedError,
+  CannedResponseNotFoundError,
+  InvalidCannedResponseError,
+} from '../../../../canned-responses/domain/canned-response.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -140,6 +148,12 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
   // The ADR-0025 and ADR-0017 rules clients act on: each status is pinned by an explicit expectation, not only by presence.
   it.each([
     [new HelpDeskAlreadyExistsError('00000000-0000-7000-8000-0000000000aa'), 409, 'Help desk already exists', 'HELP_DESK_ALREADY_EXISTS'],
+    [new InvalidCannedResponseError('text', 'UNKNOWN_FIELD'), 422, 'Invalid canned response', 'INVALID_CANNED_RESPONSE'],
+    [new CannedResponseNotFoundError(), 404, 'Canned response not found', 'CANNED_RESPONSE_NOT_FOUND'],
+    [new CannedResponseNameTakenError('shortcut'), 409, 'Canned response name taken', 'CANNED_RESPONSE_NAME_TAKEN'],
+    [new CannedResponseLimitReachedError(500), 409, 'Canned response limit reached', 'CANNED_RESPONSE_LIMIT_REACHED'],
+    [new CannedResponseNotArchivedError(), 409, 'Canned response not archived', 'CANNED_RESPONSE_NOT_ARCHIVED'],
+    [new CannedResponseArchivedError(), 409, 'Canned response archived', 'CANNED_RESPONSE_ARCHIVED'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],

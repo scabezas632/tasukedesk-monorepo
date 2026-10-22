@@ -22,6 +22,8 @@ export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { escalationsEventSchemas } from './escalations-events.js';
 export type { EscalationsEventType } from './escalations-events.js';
+export { cannedResponsesEventSchemas } from './canned-responses-events.js';
+export type { CannedResponsesEventType } from './canned-responses-events.js';
 export { emailEventSchemas } from './email-events.js';
 export {
   accessTokenSchema,

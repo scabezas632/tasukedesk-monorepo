@@ -1,4 +1,12 @@
 import {
+  CannedResponseArchivedError,
+  CannedResponseLimitReachedError,
+  CannedResponseNameTakenError,
+  CannedResponseNotArchivedError,
+  CannedResponseNotFoundError,
+  InvalidCannedResponseError,
+} from '../../../canned-responses/domain/canned-response.errors.js';
+import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
@@ -427,6 +435,13 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CommonReplyTicketsRefusedError, 409, 'Common reply tickets refused'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
+  // ADR-0078: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
+  [InvalidCannedResponseError, 422, 'Invalid canned response'],
+  [CannedResponseNotFoundError, 404, 'Canned response not found'],
+  [CannedResponseNameTakenError, 409, 'Canned response name taken'],
+  [CannedResponseLimitReachedError, 409, 'Canned response limit reached'],
+  [CannedResponseNotArchivedError, 409, 'Canned response not archived'],
+  [CannedResponseArchivedError, 409, 'Canned response archived'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
