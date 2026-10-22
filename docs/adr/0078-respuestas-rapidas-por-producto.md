@@ -1,0 +1,244 @@
+# ADR-0078: Respuestas rápidas por producto, con alcance de producto, de equipo o personal
+
+- Estado: Aceptada
+- Decidida por: el dueño del producto (decisión de producto del 2026-10-22, que incluye la aceptación del ADR): los tres
+  alcances dentro de un producto y que una respuesta rápida pertenece siempre a un solo producto; los adjuntos dentro
+  del alcance (punto 7), que cualquier miembro activo de un equipo administra sus respuestas (punto 2), los topes y el
+  largo máximo (puntos 4 y 6), el nombre del equipo en el selector en lugar de un campo (puntos 4 y 6), el selector de
+  Slack en la misma entrega que el panel (punto 9) y el borrado definitivo de una respuesta de producto o de equipo ya
+  archivada (punto 8)
+- Fecha: 2026-10-22
+- Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles de producto; el `PRODUCT_ADMIN` configura las respuestas
+  rápidas), [ADR-0025](0025-una-mesa-de-ayuda-por-producto.md) (una mesa de ayuda por producto),
+  [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo
+  completo), [ADR-0039](0039-asunto-y-extracto-del-ticket.md) (el asunto reescrito es interno),
+  [ADR-0042](0042-temas-jerarquicos.md) (temas), [ADR-0048](0048-canal-de-correo.md) (§8 firma de la respuesta),
+  [ADR-0049](0049-adjuntos.md) (adjuntos: tipos, límites, escaneo),
+  [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacén y retención de adjuntos),
+  [ADR-0050](0050-acuse-de-recibo-configurable.md) y [ADR-0053](0053-aviso-al-cliente-al-derivar.md) (plantillas con
+  campos permitidos), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (notas de la derivación),
+  [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (contenido en las integraciones),
+  [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (respuesta común)
+
+## Contexto
+Las respuestas rápidas figuran en la Fase 2 de [08](../08-roadmap.md) y en el modelo de [03](../03-modelo-de-dominio.md)
+(contexto `canned-responses`, «personal o de equipo, filtrable por tema»), pero no hay código ni decisión. El caso de uso
+de [04](../04-casos-de-uso.md) dice «Variables resueltas al enviar», [ADR-0017](0017-roles-y-permisos.md) le da su
+configuración al `PRODUCT_ADMIN` y el modal de Slack de [06](../06-integraciones.md) promete elegir una respuesta rápida.
+
+El análisis competitivo ([10](../10-analisis-competitivo.md)) marca dos cosas: las macros fáciles de buscar ahorran
+tiempo, y en Zendesk las macros de todas las marcas aparecen mezcladas. [11](../11-oportunidades-y-paridad.md) pide que
+el producto sea una dimensión de primera clase también en las respuestas rápidas.
+
+Lo que ya existe y este ADR reutiliza:
+- `ReplyToCustomer` es el único camino de un agente al cliente (regla de oro 1): exige ser de la mesa de ayuda dueña del
+  ticket, crea la respuesta `PUBLIC` con su ventana para deshacer (regla de oro 4) y le agrega la firma del producto
+  (ADR-0048 §8). `AddInternalNote` y `AddEscalationNote` (ADR-0056 §1) crean contenido interno (regla de oro 2).
+- ADR-0050 y ADR-0053 ya definen plantillas del administrador con un **conjunto cerrado de campos**, rechazo al guardar
+  de un campo desconocido y una regla compartida en el núcleo. ADR-0053 fija `{{contact.firstName}}`.
+- Los temas del producto son un árbol (ADR-0042) y la pertenencia a un equipo decide si un agente es de la mesa de ayuda
+  o especialista (ADR-0017).
+- Los adjuntos se suben como **pendientes**, ligados a quien los subió y a un ticket, y el caso de uso que crea el
+  mensaje los vincula; los pendientes sin vincular se borran a las 24 horas (ADR-0049 §1). Tipos permitidos, límites y
+  estado del escaneo son de ADR-0049 §2, §3 y §5; el almacén (GridFS o S3) y la retención por ticket, de ADR-0072.
+
+## Decisión
+Los nombres marcados *(propuesto)* todavía no existen en el código.
+
+### 1. Una respuesta rápida es solo una ayuda para escribir
+- Una respuesta rápida (`CannedResponse` *(propuesto)*, contexto `canned-responses`) es un texto guardado, con adjuntos opcionales (punto 7), que el agente
+  **inserta en un compositor** del panel o del modal de Slack, y que puede editar antes de enviar. **Nunca envía nada por
+  sí misma**, no cambia el estado del ticket ni crea mensajes.
+- Lo que se envía sigue su camino de siempre: una respuesta al cliente por `ReplyToCustomer`, con su autorización, su
+  ventana para deshacer y sus efectos en `ReplyDelivered` (reglas de oro 1 y 4); una nota por `AddInternalNote` o
+  `AddEscalationNote`. Esos casos de uso no saben si el texto vino de una respuesta rápida y no cambian.
+- La firma no forma parte de la respuesta rápida: `ReplyToCustomer` la agrega como hoy (ADR-0048 §8).
+
+### 2. Siempre de un producto, con tres alcances
+- Cada respuesta rápida pertenece a **exactamente un producto** (`productId`) y solo se ofrece en tickets y derivaciones
+  de ese producto. No hay respuestas rápidas globales ni compartidas entre productos.
+- Dentro del producto tiene **un alcance** (`scope` *(propuesto)*):
+
+| Alcance | Quién la usa | Quién la crea, edita y archiva |
+|---|---|---|
+| `PRODUCT` | Todo agente con membresía en el producto | El `PRODUCT_ADMIN` del producto (ADR-0017) |
+| `TEAM` (`teamId`) | Los miembros activos de ese equipo: la mesa de ayuda o un equipo especialista | Cualquier miembro activo del equipo (`AGENT` incluido) y el `PRODUCT_ADMIN` |
+| `PERSONAL` (`ownerAgentId`) | Solo su dueño | Solo su dueño, que necesita una membresía en el producto |
+
+- Nadie más ve una respuesta rápida personal: ni el `PRODUCT_ADMIN` ni el administrador de plataforma. Si su dueño pierde
+  la membresía en el producto o se desactiva, sus respuestas personales quedan guardadas e inaccesibles; si la recupera,
+  vuelven.
+- Un agente que sale de un equipo deja de ver las respuestas de ese equipo. Si un equipo deja de existir, sus respuestas
+  rápidas quedan archivadas.
+- Pasar una respuesta personal a equipo o a producto es **duplicarla** en el otro alcance, por quien puede crear en él; no
+  hay «mover».
+
+### 3. Uso: respuesta al cliente o solo notas
+- Cada respuesta rápida declara su uso (`usage` *(propuesto)*), obligatorio al crearla:
+  - `ANY`: se ofrece en el compositor de respuesta al cliente y en los de notas.
+  - `INTERNAL_ONLY`: se ofrece **solo** en los compositores de notas internas del ticket y de notas de la derivación.
+- **Una respuesta `INTERNAL_ONLY` nunca se inserta en una respuesta al cliente** (regla de oro 2). Lo hace cumplir la
+  API, no la interfaz: la lista y la resolución (punto 5) reciben el compositor de destino y rechazan esa combinación.
+  Lo mismo vale para sus adjuntos (punto 7).
+- Las respuestas de equipo de un equipo especialista son siempre `INTERNAL_ONLY`: sus miembros nunca responden al cliente
+  (regla de oro 1, ADR-0003).
+- El compositor de respuesta al cliente solo existe para quien puede usar `ReplyToCustomer`, así que un especialista ve
+  las respuestas `ANY` del producto únicamente en sus notas.
+
+### 4. Campos permitidos
+- Texto plano, de hasta 5.000 caracteres contados como en ADR-0050 (puntos de código del texto recortado y en NFC).
+  Puede estar vacío si la respuesta rápida tiene al menos un adjunto, como un mensaje (ADR-0049 §7).
+- Un **conjunto cerrado de campos** *(propuesto)*:
+  - `{{contact.firstName}}`: la regla de ADR-0053 (primera palabra del nombre del contacto, hasta 40 caracteres, vacío si
+    no hay nombre).
+  - `{{ticket.number}}`: el número del ticket (`IBU-1042`).
+  - `{{product.name}}`: el nombre del producto.
+  - `{{agent.displayName}}`: el nombre visible del agente que inserta, como en la firma (ADR-0048 §8).
+- Quedan fuera, explícitamente: el correo y el teléfono del contacto y su nombre completo (regla de oro 7), el asunto del
+  ticket, que puede ser interno (ADR-0039), el contenido de cualquier mensaje y todo dato de una derivación. Tampoco
+  `{{team.name}}`: de dónde viene una respuesta rápida lo dice el selector (punto 6), no el texto.
+- Un campo desconocido se rechaza **al guardar** (422 `INVALID_CANNED_RESPONSE` *(propuesto)*). La regla vive en el mismo
+  núcleo compartido que la del acuse y el aviso de derivación, con su propio conjunto de campos.
+
+### 5. Los campos se resuelven al insertar, no al enviar
+- Al elegir una respuesta rápida, el cliente pide su texto resuelto para un ticket o una derivación y un compositor
+  (`RenderCannedResponse` *(propuesto)*). La API comprueba que el agente puede usarla (alcance, producto del ticket o la
+  derivación, uso según el compositor) y devuelve el texto con los campos reemplazados. El agente ve el texto final y lo
+  edita libremente.
+- Reemplaza el «Variables resueltas al enviar» de [04](../04-casos-de-uso.md). Razones: el agente ve exactamente lo que
+  enviará (un `{{contact.firstName}}` vacío se nota y se corrige antes); `ReplyToCustomer` y las notas reciben solo texto y
+  no cambian; el deshacer y la vista previa muestran lo mismo que llega al cliente.
+- El texto resuelto viaja solo al compositor de quien lo pidió. Lo que se publique después en Slack es el mensaje enviado,
+  con las reglas de siempre (ADR-0070, regla de oro 7).
+
+### 6. Búsqueda, orden y nombres
+- Cada respuesta rápida tiene un **título** obligatorio (hasta 80 caracteres), un **atajo** opcional (`reembolso`,
+  minúsculas, dígitos y guiones, hasta 30) y **temas** opcionales del producto (ADR-0042). No hay etiquetas libres.
+- El selector busca por título, atajo y texto, y filtra por tema, por alcance (personal, equipo, producto) y por equipo,
+  entre los equipos del agente. En el compositor del panel, escribir `/` y el atajo la propone directamente.
+- Orden: primero las que tienen el tema del ticket o uno de sus ancestros; dentro de eso, agrupadas por alcance
+  (personal, equipo, producto) y por título.
+- **Cada resultado muestra de dónde viene:** su alcance y, en las de equipo, el nombre del equipo dueño, para que el
+  agente distinga dos respuestas con el mismo título. Si tiene adjuntos, muestra cuántos.
+- **Título y atajo únicos por dueño del alcance** (el producto, el equipo o el agente), sin distinguir mayúsculas y entre
+  las no archivadas (409 `CANNED_RESPONSE_NAME_TAKEN` *(propuesto)*). Entre alcances distintos pueden repetirse: el
+  selector muestra las dos, ninguna oculta a la otra.
+- Topes: 500 de producto, 200 por equipo y 100 personales por agente y producto (`CANNED_RESPONSE_LIMIT_REACHED`
+  *(propuesto)*), aceptados por el dueño del producto para el piloto junto con el largo del punto 4.
+
+### 7. Adjuntos
+- **Una respuesta rápida puede llevar adjuntos**, con las reglas de ADR-0049 sin cambios: los tipos permitidos y
+  prohibidos detectados por el contenido (§3) y el límite por archivo (§2). Por respuesta rápida: **hasta 10 archivos y
+  18 MB en total**, los límites de una respuesta saliente, para que quepa entera en una.
+- **Guardado:** los archivos son de la respuesta rápida, no de un ticket. Se guardan en el mismo almacén configurado
+  (`AttachmentStore`, GridFS o S3 por ADR-0072 §1, claves sin nombres de archivo) y sus metadatos en el contexto
+  `canned-responses` (`canned_response_attachments` *(propuesto)*), con el nombre bajo `pii`. Se escanean al subirlos
+  como cualquier adjunto (ADR-0049 §5). Su vista previa y su descarga pasan por la API y el BFF, autorizadas como leer la
+  respuesta rápida (ADR-0049 §4).
+- **Al insertar se copian, no se referencian:** por cada archivo, la resolución (punto 5) crea una **copia pendiente**
+  del ticket, ligada al agente que inserta (ADR-0049 §1), y devuelve sus ids. El compositor la muestra como un adjunto
+  más del borrador, que el agente puede quitar. Nada sale hasta que `ReplyToCustomer` o `AddInternalNote` vinculan las
+  copias en su transacción; una copia que no se usa se borra a las 24 horas como cualquier pendiente.
+- **Retención:** la copia vinculada es un adjunto del ticket como cualquier otro y sigue la retención de ADR-0072 (§5 a
+  §8). Los archivos de la respuesta rápida no dependen de ningún ticket: se conservan mientras ella exista, también
+  archivada, y se borran del almacén al borrarla (punto 8). Archivar o borrar una respuesta rápida no toca las copias ya enviadas.
+- **Escaneo:** solo se inserta un archivo `CLEAN` o `NOT_SCANNED` (este último, como hoy, solo cuando la instalación no
+  tiene escáner). Uno `PENDING` o `INFECTED` no se copia: la resolución lo informa y el panel lo muestra bloqueado en la
+  respuesta rápida, como en un mensaje. La copia lleva el resultado del original, porque tiene los mismos bytes (se
+  comprueba el SHA-256).
+- **Uso:** los adjuntos de una respuesta `INTERNAL_ONLY` solo se copian a notas internas, nunca a una respuesta al
+  cliente (regla de oro 2, ADR-0049 §6). El compositor de notas de la derivación no admite adjuntos: allí se inserta solo
+  el texto y el panel avisa que los archivos no se agregaron.
+
+### 8. Archivar y borrar
+- Las de producto y de equipo se **archivan** y se pueden restaurar; una archivada no se ofrece.
+- Una de producto o de equipo **ya archivada** se puede **borrar definitivamente** (decisión del dueño del producto del
+  2026-10-22). Solo desde el estado archivado: primero se archiva, después se borra (409
+  `CANNED_RESPONSE_NOT_ARCHIVED` *(propuesto)* si no lo está). La borran las mismas personas que administran su
+  alcance: el `PRODUCT_ADMIN` las de producto; cualquier miembro activo del equipo o el `PRODUCT_ADMIN` las de equipo.
+- Las personales se archivan o se borran directamente, solo por su dueño.
+- Borrar quita del almacén los archivos propios de la respuesta rápida (punto 7). Las copias ya enviadas en tickets no
+  se tocan: siguen la retención de ADR-0072.
+- Ningún mensaje guarda una referencia a la respuesta rápida usada, así que archivar o borrar no toca el historial.
+
+### 9. Superficies
+- **Panel:** el selector está en el compositor de respuesta al cliente, en el de notas internas y en el de notas de la
+  derivación. La configuración vive en Producto › Respuestas rápidas (alcance producto), en la página de cada equipo
+  (alcance equipo) y en «Mis respuestas rápidas» del agente (alcance personal), con vista previa de los campos con datos
+  de ejemplo, como el editor de ADR-0053. Todos los textos de la interfaz van por claves i18n; el texto de una respuesta
+  rápida es del producto y no se traduce.
+- **Slack:** el modal «Responder al cliente» ([06](../06-integraciones.md)) suma un selector con búsqueda de las
+  respuestas `ANY` que el agente puede usar en ese ticket; elegir una pide el texto resuelto (punto 5) y lo pone en el
+  campo del modal, que el agente edita antes de enviar. El agente se identifica como en toda acción de Slack (regla de
+  oro 3). Slack es opcional: el panel cubre todo (ADR-0037). **Sale en la misma entrega que el panel.**
+- **Adjuntos en Slack:** los archivos **nunca se suben a Slack** (regla de oro 7). El modal muestra solo sus nombres, con
+  un enlace al ticket en el panel, y una casilla por archivo para quitarlo. **Se puede enviar desde el modal** una
+  respuesta con los adjuntos de la respuesta rápida: el envío es el `ReplyToCustomer` de siempre con las copias
+  pendientes del punto 7, y los archivos llegan al cliente por el canal del ticket (el correo), nunca por Slack. Lo que se
+  refleje después en el hilo sigue las reglas de ADR-0070 y de la regla de oro 7.
+- **API** *(propuesto)*: `GET /v1/canned-responses` (producto, ticket o derivación, compositor, búsqueda, tema),
+  `POST /v1/canned-responses`, `PATCH /v1/canned-responses/:id`, `POST /v1/canned-responses/:id/archive` y `/restore`,
+  `DELETE` para las personales y para las de producto o de equipo archivadas, `POST` y `DELETE /v1/canned-responses/:id/attachments` para sus archivos y
+  `POST /v1/canned-responses/:id/render`, que devuelve el texto y los ids de las copias pendientes. Solo agentes, nunca
+  un token de cliente ni una API key de producto. Errores en Problem Details (RFC 9457); quien no puede ver una respuesta
+  rápida recibe 404.
+
+### 10. Eventos y auditoría
+- Eventos con **ids solamente**: `canned-responses.canned-response-created`, `-updated`, `-archived`, `-restored` y
+  `-deleted` *(propuestos)*, con producto, alcance, equipo y actor. Nunca el título, el texto ni nombres de archivo; de
+  los adjuntos, como mucho cantidad, tipo y tamaño (ADR-0049 §6).
+- Crear, editar (incluidos sus adjuntos), archivar, restaurar y borrar las de producto y de equipo se audita con el
+  actor y sin el texto (ADR-0021). Como cualquier miembro de un equipo cambia las respuestas del equipo, el historial de
+  cada una muestra quién hizo cada cambio y cuándo, para el equipo y el `PRODUCT_ADMIN`. El borrado
+  definitivo se audita con el actor y el id, sin texto ni nombres de archivo. Las personales no se auditan.
+  Usar una respuesta rápida no se registra en este ADR.
+
+## Fuera de alcance
+- **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
+  acción pasa por el flujo y sus validadores (regla de oro 6) y por la autorización de cada caso de uso.
+- Versiones por idioma, formato enriquecido, estadísticas de uso y ordenar por frecuencia.
+- Respuestas rápidas en el widget o para el cliente.
+
+## Consecuencias
+- Cada producto tiene sus respuestas rápidas aisladas: ningún agente ve las de otro producto en un ticket, que es la queja
+  de Zendesk que [10](../10-analisis-competitivo.md) recoge.
+- Las reglas de oro 1, 2, 4 y 7 no cambian: la respuesta rápida solo produce texto y copias pendientes de adjuntos en un
+  borrador, y el uso `INTERNAL_ONLY` impide desde la API llevarlos a una respuesta al cliente.
+- Resolver al insertar cambia la descripción del caso de uso de [04](../04-casos-de-uso.md); el texto enviado ya no
+  depende de datos del momento del envío (por ejemplo, un nombre del contacto corregido durante la ventana para deshacer).
+- **Costo de espacio aceptado:** cada inserción con adjuntos copia los archivos al ticket (hasta 18 MB por respuesta).
+  A cambio, la retención y la purga de ADR-0072 no cambian, como en ADR-0076.
+- Los archivos propios de una respuesta rápida ocupan espacio hasta que se borra; borrar una archivada lo libera sin
+  afectar lo enviado. Exigir archivar antes de borrar evita perder por error una respuesta compartida en uso.
+- Aparecen el contexto `canned-responses` con su agregado, las colecciones `canned_responses` y
+  `canned_response_attachments`, los casos de uso de
+  administración y `RenderCannedResponse`, cinco eventos y un conjunto más de campos en el núcleo de plantillas, todos
+  *(propuestos)*. El contexto lee de `products` los equipos, las membresías y los temas por puertos, no por imports.
+- Al aceptarse se actualizan [03](../03-modelo-de-dominio.md), [04](../04-casos-de-uso.md), [06](../06-integraciones.md)
+  (selector del modal) y las filas de [11](../11-oportunidades-y-paridad.md).
+- **Aditivo:** colección nueva, sin migración de datos del piloto.
+
+## Alternativas consideradas
+- **Respuestas rápidas globales con etiquetas de producto:** es el modelo de Zendesk que mezcla marcas; un olvido de la
+  etiqueta muestra el texto de un producto en otro. Descartada.
+- **Resolver los campos al enviar:** el agente no vería el texto final, `ReplyToCustomer` tendría que conocer las
+  plantillas y un campo vacío se descubriría tarde. Descartada.
+- **Un solo alcance (producto) o dos (personal y de equipo, como dice hoy [03](../03-modelo-de-dominio.md)):** descartado
+  por la decisión del dueño del producto de tener los tres.
+- **Insertar las `INTERNAL_ONLY` en cualquier compositor y advertir:** una advertencia se ignora; la regla de oro 2 pide
+  que la API lo impida.
+- **Etiquetas libres para filtrar:** duplican los temas del producto y crecen sin control; los temas ya ordenan los
+  tickets.
+- **Macros en este ADR:** mezcla una ayuda de texto sin riesgo con acciones que cambian tickets.
+- **Que el mensaje referencie el archivo de la respuesta rápida en lugar de copiarlo:** la retención de ADR-0072 cuenta
+  por ticket y borra el contenido al vencer; un archivo compartido exigiría contar referencias antes de purgar, y
+  archivar o editar la respuesta rápida cambiaría mensajes ya enviados. Descartada, como en ADR-0076.
+- **Subir los adjuntos a Slack en el modal:** contradice la regla de oro 7. Descartada.
+- **`{{team.name}}` como campo:** el nombre del equipo sirve para que el agente sepa de dónde viene la respuesta, no para
+  el cliente; se muestra en el selector (punto 6). Descartado por el dueño del producto.
+
+## Preguntas abiertas
+El dueño del producto decidió el 2026-10-22 las cuatro preguntas de la primera versión: quién administra las respuestas
+de equipo (punto 2), el selector de Slack en la misma entrega (punto 9), los topes y el largo (puntos 4 y 6) y el nombre
+del equipo en el selector en lugar de un campo (puntos 4 y 6), y después el borrado definitivo de una respuesta de
+producto o de equipo archivada (punto 8). No quedan preguntas abiertas.
