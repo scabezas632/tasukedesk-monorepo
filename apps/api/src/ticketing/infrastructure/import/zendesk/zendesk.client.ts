@@ -76,26 +76,34 @@ async function discard(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-/** The body, or `undefined` when it announces or carries more than `maxBytes`: reading stops there. */
-async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array | undefined> {
+/** Why a body could not be read whole: more than allowed, or the connection broke while it was read (a reset, the timeout). */
+type ReadFault = 'too_large' | 'broken';
+
+/** The body, or why not: `too_large` when it announces or carries more than `maxBytes` (reading stops there), `broken` when the stream fails mid-way. */
+async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array | ReadFault> {
   const announced = Number(response.headers.get('content-length') ?? '0');
   if (Number.isFinite(announced) && announced > maxBytes) {
     await discard(response);
-    return undefined;
+    return 'too_large';
   }
   if (response.body === null) return new Uint8Array();
   const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
+    let chunk: Awaited<ReturnType<typeof reader.read>>;
+    try {
+      chunk = await reader.read();
+    } catch {
+      return 'broken';
+    }
+    if (chunk.done) break;
+    total += chunk.value.byteLength;
     if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
-      return undefined;
+      return 'too_large';
     }
-    chunks.push(value);
+    chunks.push(chunk.value);
   }
   const content = new Uint8Array(total);
   let offset = 0;
@@ -209,7 +217,8 @@ export class ZendeskClient {
         continue;
       }
       const content = await readCapped(response, maxBytes);
-      return content === undefined ? Err({ kind: 'TOO_LARGE', endpoint: 'attachment' }) : Ok(content);
+      if (content === 'too_large') return Err({ kind: 'TOO_LARGE', endpoint: 'attachment' });
+      return content === 'broken' ? Err({ kind: 'UNAVAILABLE', endpoint: 'attachment' }) : Ok(content);
     }
     return Err({ kind: 'REJECTED', endpoint: 'attachment', status: 310 });
   }
@@ -242,18 +251,32 @@ export class ZendeskClient {
     return Ok(items);
   }
 
+  /**
+   * One GET read as JSON and checked against its schema. A body that breaks while it is read (a reset, the timeout) is a transient fault, tried again with
+   * the same backoff as a 5xx and reported UNAVAILABLE; only a body that arrived whole and is not JSON, or not of the schema, is MALFORMED.
+   */
   private async getJson<S extends z.ZodType>(endpoint: ZendeskEndpoint, url: URL, schema: S, windows: readonly RequestWindow[]): Promise<Result<z.infer<S>, ZendeskFailure>> {
-    const answer = await this.request(endpoint, url, { windows, authorize: true, redirect: 'error', timeoutMs: API_TIMEOUT_MS });
-    if (answer.isErr()) return answer;
-    let body: unknown;
-    try {
-      body = await answer.unwrap().json();
-    } catch {
-      return Err({ kind: 'MALFORMED', endpoint, issues: ['body: invalid_json'] });
+    for (let broken = 0; ; broken += 1) {
+      const answer = await this.request(endpoint, url, { windows, authorize: true, redirect: 'error', timeoutMs: API_TIMEOUT_MS });
+      if (answer.isErr()) return answer;
+      let text: string;
+      try {
+        text = await answer.unwrap().text();
+      } catch {
+        if (broken >= MAX_TRANSIENT_RETRIES) return Err({ kind: 'UNAVAILABLE', endpoint });
+        await this.sleep(BACKOFF_MS * 2 ** broken);
+        continue;
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return Err({ kind: 'MALFORMED', endpoint, issues: ['body: invalid_json'] });
+      }
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) return Err({ kind: 'MALFORMED', endpoint, issues: parsed.error.issues.map((issue) => `${issue.path.join('/')}: ${issue.code}`) });
+      return Ok(parsed.data);
     }
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) return Err({ kind: 'MALFORMED', endpoint, issues: parsed.error.issues.map((issue) => `${issue.path.join('/')}: ${issue.code}`) });
-    return Ok(parsed.data);
   }
 
   /** One GET with the budget, the retries and the status mapping; a response below 400 (a redirect included) is handed back unread. */

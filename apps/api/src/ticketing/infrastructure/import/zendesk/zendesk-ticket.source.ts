@@ -75,7 +75,11 @@ export class ZendeskTicketSource {
         yield item;
         if (item.isErr()) return;
       }
-      if (afterCursor === null) return;
+      if (afterCursor === null) {
+        // The last page may carry no cursor; a page that says more follows must name where: stopping there would look like a finished export.
+        if (!endOfStream) yield Err({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+        return;
+      }
       yield Ok({ kind: 'CURSOR', cursor: afterCursor, endOfStream });
       if (endOfStream) return;
       position = { cursor: afterCursor };

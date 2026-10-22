@@ -18,6 +18,17 @@ export const at =
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Respond => () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 export const bytes = (content: Uint8Array, status = 200, headers: Record<string, string> = {}): Respond => () => new Response(content, { status, headers });
 export const redirect = (location: string): Respond => () => new Response(null, { status: 302, headers: { location } });
+/** A response whose body breaks after its first bytes, as a reset connection or a timeout while reading does. */
+export const brokenBody = (status = 200): Respond => () =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"tick'));
+        controller.error(new TypeError('terminated'));
+      },
+    }),
+    { status, headers: { 'content-type': 'application/json' } },
+  );
 
 /**
  * A fake Zendesk (and anything else on the network) behind `fetch`: each route answers its responses in order, the last one again for later calls. A

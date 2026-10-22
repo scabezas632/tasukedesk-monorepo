@@ -274,6 +274,23 @@ describe('ZendeskTicketSource', () => {
     expect(skipped(await read({ start: { cursor: 'c0' }, includeClosed: false }))).toEqual([['1', 'gone']]);
   });
 
+  it('fails when the export says it has more but gives no cursor to go on from, instead of stopping as if it were done', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], null, false)));
+    quietTicket(1);
+
+    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    expect(tickets(outcome).map((record) => record.sourceId)).toEqual(['1']);
+    expect(outcome.failure).toEqual({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+    expect(outcome.items.some((item) => item.kind === 'CURSOR')).toBe(false);
+  });
+
+  it('ends quietly when the last page of the export carries no cursor', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([], null, true)));
+
+    expect(await read({ start: { cursor: 'c0' }, includeClosed: false })).toEqual({ items: [] });
+  });
+
   it('stops with the failure when Zendesk stays unavailable, before handing out the cursor of that page', async () => {
     zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
     quietTicket(1);

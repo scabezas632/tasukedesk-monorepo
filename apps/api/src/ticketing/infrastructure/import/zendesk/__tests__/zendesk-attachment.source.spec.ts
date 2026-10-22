@@ -3,7 +3,7 @@ import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { ImportAttachmentUnavailableError } from '../../../../application/ports/import-attachment.source.js';
 import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
-import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, bytes, fakeSleeper, json, redirect } from './fake-zendesk.js';
+import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, bytes, fakeSleeper, json, redirect } from './fake-zendesk.js';
 
 const OWN_URL = 'https://acme.zendesk.com/attachments/token/abc/?name=screen.png';
 const CDN_URL = 'https://cdn.zdusercontent.example/files/abc';
@@ -93,6 +93,15 @@ describe('ZendeskAttachmentSource', () => {
     source.remember('77', OWN_URL);
 
     expect((await source.open(ref())).unwrapErr()).toBeInstanceOf(ImportAttachmentUnavailableError);
+  });
+
+  it('answers unavailable when the connection breaks while the file is read', async () => {
+    zendesk.on(at('/attachments/token/abc/'), brokenBody());
+    source.remember('77', OWN_URL);
+
+    const result = await source.open(ref());
+
+    expect(result.isErr() && result.unwrapErr()).toBeInstanceOf(ImportAttachmentUnavailableError);
   });
 
   it('stops following a chain of redirects', async () => {
