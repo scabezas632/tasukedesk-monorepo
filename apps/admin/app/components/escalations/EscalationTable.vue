@@ -33,7 +33,7 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 <template>
   <QueueTable
     class="escalation-table"
-    :class="`escalation-table--${variant}`"
+    :class="[`escalation-table--${variant}`, { 'escalation-table--closed': closed }]"
     :label="label ?? t('escalations.queue.table.label')"
   >
     <template #head>
@@ -118,6 +118,11 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 </template>
 
 <style scoped>
+/* The sheet sits on the page's own edge, as the configuration tables do: its outer border lines up with the title and the filters (the inbox keeps the inset `QueueTable` gives it). */
+.escalation-table.queue-sheet {
+  margin-inline: 0;
+}
+
 .col-state {
   width: 12.5rem; /* «Esperando información» in its box at 14px (167px) plus the cell padding (24px) fits 12rem by one pixel only */
 }
@@ -135,7 +140,7 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 .col-team {
-  width: 10rem;
+  width: 12rem; /* «Datos e integraciones» (about 145px at 14px) and the cell padding, with room for a longer name */
 }
 
 .col-standing {
@@ -143,6 +148,10 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 .col-age {
+  width: 6.5rem; /* the head «Antigüedad» (about 70px at 13px; «Age» is shorter) above «59 min» or «365 d», and the cell padding: 94px */
+}
+
+.escalation-table--closed .col-age {
   width: 11rem; /* «Cerrada el 30 sept 2026» (148px at 14px; «Closed on Sep 30, 2026» is 144px) and the cell padding */
 }
 
@@ -170,18 +179,33 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
   }
 }
 
-/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. */
-@container queue (max-width: 63rem) {
+/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. Each goes when the summary would have less than 13 rem (team) or 7 rem (age) beside the band (5 rem) and the
+   other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 42.5 rem, closed 47 rem. */
+@container queue (max-width: 60.5rem) {
   .col-team,
   .escalation-table :deep(.row__team) {
     display: none;
   }
 }
 
-/* The wide state and age columns of «Mis derivaciones» take 7 rem more than the queue's: the age goes earlier, so the summary keeps the room it had beside them. */
-@container queue (max-width: 47rem) {
+@container queue (max-width: 65rem) {
+  .escalation-table--closed .col-team,
+  .escalation-table--closed :deep(.row__team) {
+    display: none;
+  }
+}
+
+/* Without the team: state + age = 30.5 rem open, 35 rem closed; the age goes when the summary would have less than 7 rem. */
+@container queue (max-width: 42.5rem) {
   .escalation-table--mine .col-age,
   .escalation-table--mine :deep(.row__age) {
+    display: none;
+  }
+}
+
+@container queue (max-width: 47rem) {
+  .escalation-table--closed .col-age,
+  .escalation-table--closed :deep(.row__age) {
     display: none;
   }
 }

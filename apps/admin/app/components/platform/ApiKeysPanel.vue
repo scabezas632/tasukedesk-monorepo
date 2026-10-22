@@ -294,7 +294,7 @@ async function revoke(): Promise<void> {
           :key="scope"
           :data-scope="scope"
           :model-value="scopeChecked(scope)"
-          :label="t(`platform.keys.scope.${scope}`)"
+          :label="t(`platform.keys.scopeChoice.${scope}`)"
           @update:model-value="(checked) => toggleScope(scope, checked)"
         />
         <p

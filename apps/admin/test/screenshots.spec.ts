@@ -277,7 +277,7 @@ test.describe('screenshots of the workflow, the companies and the platform', () 
     await page.getByRole('button', { name: message('platform.keys.create') }).click();
     await page.getByRole('dialog').getByLabel(message('platform.keys.labelLabel')).fill('Nueva integración');
     await page.getByRole('dialog').getByLabel(message('platform.keys.productLabel')).selectOption({ label: `Producto ${world.prefix}` });
-    await page.getByRole('dialog').getByLabel(message('platform.keys.scope.tickets:create')).check();
+    await page.getByRole('dialog').getByLabel(message('platform.keys.scopeChoice.tickets:create')).check();
     await page.screenshot({ path: `${directory}platform-keys-create.png` });
     await page.getByRole('dialog').getByRole('button', { name: message('platform.keys.createSubmit') }).click();
     await expect(page.getByRole('dialog', { name: message('platform.keys.secret.title') })).toBeVisible();

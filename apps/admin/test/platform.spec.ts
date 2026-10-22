@@ -304,8 +304,8 @@ test.describe('the administration of the platform', () => {
       await expect(dialog(page)).toContainText(message('platform.keys.scopesRequired'));
       await dialog(page).getByLabel(message('platform.keys.labelLabel')).fill(label);
       await dialog(page).getByLabel(message('platform.keys.productLabel')).selectOption({ label: product.name });
-      await dialog(page).getByLabel(message('platform.keys.scope.tickets:create')).check();
-      await dialog(page).getByLabel(message('platform.keys.scope.tickets:read')).check();
+      await dialog(page).getByLabel(message('platform.keys.scopeChoice.tickets:create')).check();
+      await dialog(page).getByLabel(message('platform.keys.scopeChoice.tickets:read')).check();
       await dialog(page).getByRole('button', { name: message('platform.keys.createSubmit') }).click();
     });
 

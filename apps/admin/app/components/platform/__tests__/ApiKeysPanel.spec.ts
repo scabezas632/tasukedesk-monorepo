@@ -47,6 +47,8 @@ describe('the API keys', () => {
     expect(wrapper.findAll('tbody [data-part="label"]').map((n) => n.text())).toEqual(['Backoffice', 'Métricas', 'Vieja']);
     expect(row(wrapper, 'Backoffice').get('[data-part="product"]').text()).toBe('iBuilder');
     expect(row(wrapper, 'Backoffice').findAll('[data-part="scope"]').map((s) => s.text())).toEqual(['Crear tickets', 'Leer tickets']);
+    // The chip names the permission; what it leaves out («sin contenido de tickets») is said where it is chosen.
+    expect(row(wrapper, 'Métricas').findAll('[data-part="scope"]').map((s) => s.text())).toEqual(['Leer métricas']);
     expect(row(wrapper, 'Backoffice').get('[data-part="prefix"]').text()).toBe('Prefijo abc123');
     expect(wrapper.text()).not.toContain('tsk_');
     wrapper.unmount();

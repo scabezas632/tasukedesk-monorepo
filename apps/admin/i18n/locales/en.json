@@ -2064,6 +2064,11 @@
       "scope": {
         "tickets:create": "Create tickets",
         "tickets:read": "Read tickets",
+        "analytics:read": "Read metrics"
+      },
+      "scopeChoice": {
+        "tickets:create": "Create tickets",
+        "tickets:read": "Read tickets",
         "analytics:read": "Read metrics (no ticket content)"
       },
       "filter": "Product",
