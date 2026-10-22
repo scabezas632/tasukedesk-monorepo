@@ -40,6 +40,8 @@ export interface ImportedTicketRecord {
   readonly statusId?: string;
   readonly subject: string | null;
   readonly priority: string;
+  /** The product's support mailbox the mapping file chose (its address or an alias): the one the ticket's replies leave from (§6). Never a customer's address. */
+  readonly mailboxAddress: string;
   /** Without an address the ticket cannot be answered by e-mail, so it is not imported (§2). */
   readonly requester: { readonly email?: string; readonly name: string };
   readonly assigneeEmail?: string;

@@ -7,6 +7,8 @@ import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { EmailConversation } from '../domain/email-conversation.js';
+import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import { Message } from '../domain/message.js';
 import type { MessageAuthor } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
@@ -19,6 +21,7 @@ import { InvalidMessageDataError, InvalidTicketDataError, OpenTicketNotAllowedEr
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ImportAgentDirectory } from './ports/import-agent.directory.js';
+import type { ImportMailboxDirectory } from './ports/import-mailbox.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -37,7 +40,7 @@ export interface ImportHistoricalTicketCommand {
 }
 
 /** Why a ticket of the source is not imported (ADR-0078 §2-§3); the report lists it by its source id. */
-export type ImportRejectionReason = 'requester_without_email' | 'unknown_product' | 'unknown_team' | 'unmapped_status' | 'no_comments' | 'invalid_data';
+export type ImportRejectionReason = 'requester_without_email' | 'unknown_product' | 'unknown_team' | 'unknown_mailbox' | 'unmapped_status' | 'no_comments' | 'invalid_data';
 /** Why a new pass leaves an imported ticket as it is: answered here since (Tasuke is its source of truth), CLOSED or discarded here, or unchanged in the source. */
 export type ImportSkipReason = 'answered_in_tasuke' | 'not_modifiable' | 'unchanged';
 
@@ -69,7 +72,8 @@ const byCreation = (a: ImportedCommentRecord, b: ImportedCommentRecord): number 
  *
  * 1. Only the import command's `SYSTEM` actor may run it.
  * 2. Refuses, as a `rejected` outcome that writes nothing, a ticket without a requester address (it could not be answered by e-mail), without comments, for a
- *    product that takes no tickets or a team that is not the product's, in a category the product has no status for, or whose data the model refuses.
+ *    product that takes no tickets, a team that is not the product's or a mailbox that is not the product's connected one, in a category the product has no
+ *    status for, or whose data the model refuses.
  * 3. The status: the one the mapping chose when it is an active status of the product in that category, else the product's default for the category (the
  *    `NEW` of intake, or its first active status of the category in the catalog's order). The ticket pins the product's workflow version in force.
  * 4. A ticket imported before (product, source `EMAIL` and `zendesk:<id>`) is refreshed instead: left alone when a message was written in Tasuke since
@@ -78,7 +82,8 @@ const byCreation = (a: ImportedCommentRecord, b: ImportedCommentRecord): number 
  * 5. Contacts (the requester and any other end user, by address) are resolved by the contacts context BEFORE the transaction (its own unit of work, ADR-0032);
  *    an agent's comment is the agent's with that address (active or not) or an `IMPORTED` author with the name only; the assignee is kept only when it is an
  *    active agent of the owner team (§4). The number is reserved before the transaction too (ADR-0018: a gap is expected).
- * 6. The ticket and its messages are written in one transaction.
+ * 6. The ticket, its messages and its e-mail conversation (nobody in copy, no thread yet: §6) are written in one transaction, so its replies leave by e-mail
+ *    from the product's mailbox, the first one answering the imported notifications (`DeliverReply`).
  */
 export class ImportHistoricalTicket {
   constructor(
@@ -91,6 +96,8 @@ export class ImportHistoricalTicket {
     private readonly statuses: StatusDirectory,
     private readonly contacts: ContactDirectory,
     private readonly agents: ImportAgentDirectory,
+    private readonly mailboxes: ImportMailboxDirectory,
+    private readonly conversations: EmailConversationRepository,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly logger: AppLogger,
@@ -110,6 +117,7 @@ export class ImportHistoricalTicket {
     if (product.isNone()) return this.rejected(externalId, 'unknown_product');
     const ownerTeamId = canonicalUuid(record.ownerTeamId);
     if (ownerTeamId === undefined || !(await this.productTeams.isTeamOf(product.unwrap().productId, ownerTeamId))) return this.rejected(externalId, 'unknown_team');
+    if (!(await this.mailboxes.isConnectedMailboxOf(product.unwrap().productId, record.mailboxAddress.trim()))) return this.rejected(externalId, 'unknown_mailbox');
     const status = await this.statusFor(product.unwrap(), record);
     if (status.isNone()) return this.rejected(externalId, 'unmapped_status');
     const comments: Array<{ record: ImportedCommentRecord; externalId: string }> = [];
@@ -172,6 +180,8 @@ export class ImportHistoricalTicket {
         const savedMessage = await this.messages.save(message);
         if (savedMessage.isErr()) return savedMessage;
       }
+      const conversation = await this.conversations.save(EmailConversation.imported({ ticketId: ticket.id }));
+      if (conversation.isErr()) return conversation;
       return Ok({ ticketId: ticket.id, number: ticket.number });
     });
     if (saved.isErr()) return this.invalidOr(target.externalId, saved.unwrapErr());

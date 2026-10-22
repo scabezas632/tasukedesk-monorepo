@@ -368,6 +368,26 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect((await world.repository.findByEmailMessageId([])).isNone()).toBe(true);
     });
 
+    // ADR-0078 §7: a customer who answers an old notification of the other help desk names one of the Message-IDs imported with the message.
+    it('finds an imported message by any Message-ID imported with it, the first match in the order asked, exactly and in the organization only', async () => {
+      const first = emailed('a@mail.example.org');
+      expectOk(await world.repository.saveReceived(first));
+      const imported = expectOk(
+        Message.import(
+          { ticketId: OTHER_TICKET, visibility: 'PUBLIC', author: { type: 'IMPORTED', displayName: 'Ada (Zendesk)' }, body: 'Answered there', createdAt: new Date('2025-03-02T09:30:00.000Z'), externalId: 'zendesk:901', knownMessageIds: ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com'] },
+          ctx(),
+        ),
+      );
+      expectOk(await world.repository.save(imported));
+      expect((await world.repository.findByEmailMessageId(['zzz@x', 'zd-2@acme.zendesk.com'])).unwrap().id).toBe(imported.id);
+      expect((await world.repository.findByEmailMessageId(['zd-1@acme.zendesk.com', 'a@mail.example.org'])).unwrap().id).toBe(imported.id);
+      expect((await world.repository.findByEmailMessageId(['a@mail.example.org', 'zd-1@acme.zendesk.com'])).unwrap().id).toBe(first.id);
+      expect((await world.repository.findByEmailMessageId(['<zd-1@acme.zendesk.com>', 'ZD-1@acme.zendesk.com'])).isNone()).toBe(true); // stored without brackets, compared exactly
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findByEmailMessageId(['zd-1@acme.zendesk.com'])).isNone()).toBe(true);
+      });
+    });
+
     it('refuses a second message with the same Message-ID in the organization, on any ticket, and writes nothing for it', async () => {
       expectOk(await world.repository.saveReceived(emailed('dup@mail.example.org')));
       const rows = await world.outboxRows();

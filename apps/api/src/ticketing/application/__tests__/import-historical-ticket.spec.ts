@@ -5,11 +5,13 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import {
   FakeContactDirectory,
   FakeImportAgentDirectory,
+  FakeImportMailboxDirectory,
   FakeProductIntakeDirectory,
   FakeProductTeamDirectory,
   FakeStatusDirectory,
   FakeTeamDirectory,
 } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryEmailConversationRepository } from '../../../../test/in-memory/in-memory-email-conversation.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -42,6 +44,7 @@ const SECRET_EMAIL = 'jane.doe@acme.example.com';
 const SECRET_NAME = 'Jane Doe';
 const SECRET_BODY = 'My card 4111 1111 1111 1111 was charged twice';
 const SECRET_SUBJECT = 'Double charge on my card';
+const SUPPORT = 'support@acme.example.com';
 
 const CREATED = new Date('2025-03-01T10:00:00.000Z');
 const NOW = new Date('2026-10-22T12:00:00.000Z');
@@ -67,6 +70,7 @@ const record = (override: Partial<ImportedTicketRecord> = {}): ImportedTicketRec
   statusCategory: StatusCategory.WAITING_CUSTOMER,
   subject: SECRET_SUBJECT,
   priority: 'HIGH',
+  mailboxAddress: SUPPORT,
   requester: { email: SECRET_EMAIL, name: SECRET_NAME },
   createdAt: CREATED,
   statusChangedAt: at(30),
@@ -90,6 +94,8 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let statuses: FakeStatusDirectory;
   let contacts: FakeContactDirectory;
   let agents: FakeImportAgentDirectory;
+  let mailboxes: FakeImportMailboxDirectory;
+  let conversations: InMemoryEmailConversationRepository;
   let logger: FakeAppLogger;
   let clock: FakeClock;
   let useCase: ImportHistoricalTicket;
@@ -105,6 +111,11 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     statuses = new FakeStatusDirectory();
     contacts = new FakeContactDirectory(ids);
     agents = new FakeImportAgentDirectory();
+    mailboxes = new FakeImportMailboxDirectory();
+    mailboxes.connect(PRODUCT, SUPPORT);
+    mailboxes.connect(OTHER_PRODUCT, 'billing@acme.example.com');
+    mailboxes.connect(PRODUCT, 'paused@acme.example.com', false);
+    conversations = new InMemoryEmailConversationRepository();
     logger = new FakeAppLogger();
     clock = new FakeClock(NOW);
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: HELP_DESK, statusId: NEW_STATUS, workflowVersion: 3 });
@@ -123,7 +134,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     agents.add('outsider@acme.example.com', OUTSIDER);
     teams.add(HELP_DESK, ADA);
     teams.add(HELP_DESK, GONE);
-    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), logger);
+    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), logger);
   });
 
   const run = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.execute({ actor, record: record(override), correlationId: 'import-run-1' });
@@ -157,6 +168,14 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
         sla: null,
       });
       expect(contacts.resolveCalls[0]).toMatchObject({ actor: importer, requester: { email: SECRET_EMAIL, displayName: SECRET_NAME } });
+    });
+
+    // ADR-0078 §6, ADR-0048 §8: answerable by e-mail from the product's mailbox the mapping chose; no thread there yet, so the first reply starts one.
+    it('starts the ticket\'s e-mail conversation, without participants in copy nor a thread, once the mapped mailbox is a connected one of the product', async () => {
+      const outcome = expectOk(await run({ mailboxAddress: ' Support@ACME.example.com ' }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect(mailboxes.asked).toEqual([{ productId: PRODUCT, address: 'Support@ACME.example.com' }]);
+      expect((await conversations.findByTicket(outcome.ticketId)).unwrap().toSnapshot()).toEqual({ id: outcome.ticketId, version: 1, participants: [], senderAuthenticated: true, threads: [] });
     });
 
     it('imports the comments in order with their dates, visibility, authors, source ids and notification Message-IDs', async () => {
@@ -235,6 +254,9 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       ['a blank requester address', { requester: { email: '  ', name: SECRET_NAME } }, { reason: 'requester_without_email' }],
       ['a product that does not take tickets', { productId: OTHER_PRODUCT }, { reason: 'unknown_product' }],
       ['a team that is not the product\'s', { ownerTeamId: '00000000-0000-7000-8000-0000000000b9' }, { reason: 'unknown_team' }],
+      ['a mailbox the organization does not have', { mailboxAddress: 'nobody@acme.example.com' }, { reason: 'unknown_mailbox' }],
+      ['the mailbox of another product', { mailboxAddress: 'billing@acme.example.com' }, { reason: 'unknown_mailbox' }],
+      ['a mailbox of the product that is not connected', { mailboxAddress: 'paused@acme.example.com' }, { reason: 'unknown_mailbox' }],
       ['a category the product has no status for', { statusCategory: StatusCategory.ON_HOLD }, { reason: 'unmapped_status' }],
       ['no comments', { comments: [] }, { reason: 'no_comments' }],
       ['a source id that is not one', { sourceId: 'jane@acme.example.com' }, { reason: 'invalid_data', field: 'externalId' }],

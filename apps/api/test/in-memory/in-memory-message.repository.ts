@@ -32,7 +32,7 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
     for (const messageId of messageIds) {
-      const row = this.rows.values().find((candidate) => candidate.email?.messageId === messageId);
+      const row = this.rows.values().find((candidate) => candidate.email?.messageId === messageId || (candidate.knownMessageIds ?? []).includes(messageId));
       if (row !== undefined) return Promise.resolve(Some(Message.fromSnapshot(row)));
     }
     return Promise.resolve(None);

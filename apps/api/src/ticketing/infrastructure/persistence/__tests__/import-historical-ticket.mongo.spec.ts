@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeImportAgentDirectory, FakeProductIntakeDirectory, FakeProductTeamDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeImportAgentDirectory, FakeImportMailboxDirectory, FakeProductIntakeDirectory, FakeProductTeamDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketNumberSequence } from '../../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -19,8 +19,11 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import { EmailConversationSchema } from '../email-conversation.schema.js';
+import type { EmailConversationDoc } from '../email-conversation.schema.js';
 import { MessageSchema } from '../message.schema.js';
 import type { MessageDoc } from '../message.schema.js';
+import { MongoEmailConversationRepository } from '../mongo-email-conversation.repository.js';
 import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TicketSchema } from '../ticket.schema.js';
@@ -54,6 +57,7 @@ const record = (comments: ImportedCommentRecord[]): ImportedTicketRecord => ({
   statusCategory: StatusCategory.OPEN,
   subject: 'Wrong invoice',
   priority: 'NORMAL',
+  mailboxAddress: 'support@acme.example.com',
   requester: { email: 'jane@acme.example.com', name: 'Jane Doe' },
   createdAt: CREATED,
   statusChangedAt: at(30),
@@ -69,13 +73,16 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
   let messages: Model<MessageDoc>;
   let useCase: ImportHistoricalTicket;
   let messageRepository: MongoMessageRepository;
+  let conversations: MongoEmailConversationRepository;
 
   beforeAll(async () => {
     db = await openTestDatabase();
     tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
     messages = db.connection.model<MessageDoc>('Message', MessageSchema);
     const outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([tickets.init(), messages.init(), outbox.init()]);
+    const conversationDocs = db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
+    await Promise.all([tickets.init(), messages.init(), outbox.init(), conversationDocs.init()]);
+    conversations = new MongoEmailConversationRepository(scoped(conversationDocs));
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
     const runner = new MongoTransactionRunner(db.connection);
@@ -89,6 +96,8 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, NEW_STATUS, StatusCategory.NEW);
     statuses.set(PRODUCT, OPEN_STATUS, StatusCategory.OPEN);
+    const mailboxes = new FakeImportMailboxDirectory();
+    mailboxes.connect(PRODUCT, 'support@acme.example.com');
     useCase = new ImportHistoricalTicket(
       new MongoTicketRepository(scoped(tickets), writer),
       messageRepository,
@@ -99,6 +108,8 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
       statuses,
       new FakeContactDirectory(ids),
       new FakeImportAgentDirectory(),
+      mailboxes,
+      conversations,
       runner,
       new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), ids),
       new FakeAppLogger(),
@@ -120,6 +131,9 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     expect(thread.map((message) => message.externalId)).toEqual(['zendesk:1', 'zendesk:2', 'zendesk:3']);
     expect(thread[1]?.toSnapshot()).toMatchObject({ author: { type: 'IMPORTED', displayName: 'Former Agent' }, knownMessageIds: ['zd-2@acme.zendesk.com'] });
     expect((await tickets.findOne({ externalId: 'zendesk:12345' }).lean())?.importedFrom).toBe('ZENDESK');
+    // ADR-0078 §6-§7: answerable by e-mail, and an answer to the notification of comment 2 finds its message on the real store.
+    expect((await conversations.findByTicket(first.ticketId)).unwrap().toSnapshot()).toMatchObject({ participants: [], threads: [] });
+    expect((await messageRepository.findByEmailMessageId(['unknown@x', 'zd-2@acme.zendesk.com'])).unwrap().id).toBe(thread[1]?.id);
 
     expect(expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, comment('3')]), correlationId: 'pass-3' }))).toMatchObject({ outcome: 'skipped', reason: 'unchanged' });
     expect(await messageRepository.findByTicket(first.ticketId)).toHaveLength(3);

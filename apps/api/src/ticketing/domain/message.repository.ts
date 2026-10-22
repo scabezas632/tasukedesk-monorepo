@@ -15,7 +15,10 @@ export interface MessageRepository {
    * any ticket (the key is unique in the organization). Inside a larger unit of work the duplicate aborts that transaction, so the caller answers it as a replay.
    */
   saveReceived(message: Message): Promise<Result<void, ConcurrencyError | EmailAlreadyReceivedError>>;
-  /** The message of the organization whose `Message-ID` is the first of `messageIds` that one has (compared exactly), or `None`. */
+  /**
+   * The message of the organization whose `Message-ID` is the first of `messageIds` that one has (compared exactly), or `None`. A message imported from another
+   * help desk has the `Message-ID`s of the notifications sent with it there (`knownMessageIds`, ADR-0078 §7): each counts as one of its own.
+   */
   findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>>;
   /**
    * One message of either visibility, by its id (ADR-0035 section 5: an agent splits one message out of a thread). Any spelling of a valid id finds it; a value

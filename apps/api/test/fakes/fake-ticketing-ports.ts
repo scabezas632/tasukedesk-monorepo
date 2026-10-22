@@ -11,6 +11,7 @@ import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
 import type { ImportAgentDirectory, ImportedAgentMatch } from '../../src/ticketing/application/ports/import-agent.directory.js';
+import type { ImportMailboxDirectory } from '../../src/ticketing/application/ports/import-mailbox.directory.js';
 import type { ProductTeamDirectory } from '../../src/ticketing/application/ports/product-team.directory.js';
 import { SlaNoticeTasks } from '../../src/ticketing/application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
@@ -225,6 +226,21 @@ export class FakeImportAgentDirectory implements ImportAgentDirectory {
     this.asked.push(email);
     const found = this.byEmail.get(email.trim().toLowerCase());
     return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** The support mailboxes per product, by address, set by the test; records what it was asked. */
+export class FakeImportMailboxDirectory implements ImportMailboxDirectory {
+  private readonly mailboxes = new Map<string, boolean>();
+  readonly asked: Array<{ productId: string; address: string }> = [];
+
+  connect(productId: string, address: string, connected = true): void {
+    this.mailboxes.set(`${productId}|${address.toLowerCase()}`, connected);
+  }
+
+  isConnectedMailboxOf(productId: string, address: string): Promise<boolean> {
+    this.asked.push({ productId, address });
+    return Promise.resolve(this.mailboxes.get(`${productId}|${address.trim().toLowerCase()}`) === true);
   }
 }
 

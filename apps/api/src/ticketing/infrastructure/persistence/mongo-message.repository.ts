@@ -125,9 +125,10 @@ export class MongoMessageRepository implements MessageRepository {
 
   async findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
     if (messageIds.length === 0) return None;
-    const docs = await this.messages.find({ 'email.messageId': { $in: [...messageIds] } });
+    // Each branch has its index: the unique `email.messageId` one and the partial `knownMessageIds` one (ADR-0078 §7).
+    const docs = await this.messages.find({ $or: [{ 'email.messageId': { $in: [...messageIds] } }, { knownMessageIds: { $in: [...messageIds] } }] });
     for (const messageId of messageIds) {
-      const doc = docs.find((candidate) => candidate.email?.messageId === messageId);
+      const doc = docs.find((candidate) => candidate.email?.messageId === messageId || (candidate.knownMessageIds ?? []).includes(messageId));
       if (doc !== undefined) return Some(toAggregate(doc));
     }
     return None;
