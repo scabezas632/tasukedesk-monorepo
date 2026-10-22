@@ -68,8 +68,10 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 - Nadie más ve una respuesta rápida personal: ni el `PRODUCT_ADMIN` ni el administrador de plataforma. Si su dueño pierde
   la membresía en el producto o se desactiva, sus respuestas personales quedan guardadas e inaccesibles; si la recupera,
   vuelven.
-- Un agente que sale de un equipo deja de ver las respuestas de ese equipo. Si un equipo deja de existir, sus respuestas
-  rápidas quedan archivadas.
+- Un agente que sale de un equipo deja de ver las respuestas de ese equipo. Hoy un equipo no se borra ni se desactiva
+  (solo cambian su nombre, su nivel y sus miembros): un equipo que se queda sin miembros conserva sus respuestas rápidas,
+  que el `PRODUCT_ADMIN` sigue administrando. Si más adelante se agrega borrar o desactivar un equipo, ese cambio decide
+  qué pasa con ellas (lo esperado es archivarlas).
 - Pasar una respuesta personal a equipo o a producto es **duplicarla** en el otro alcance, por quien puede crear en él; no
   hay «mover».
 
@@ -81,7 +83,10 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   API, no la interfaz: la lista y la resolución (punto 5) reciben el compositor de destino y rechazan esa combinación.
   Lo mismo vale para sus adjuntos (punto 7).
 - Las respuestas de equipo de un equipo especialista son siempre `INTERNAL_ONLY`: sus miembros nunca responden al cliente
-  (regla de oro 1, ADR-0003).
+  (regla de oro 1, ADR-0003). Ese uso **se deriva del nivel actual del equipo** al listar y al resolver (punto 5), no se
+  guarda: el nivel de un equipo puede cambiar (ADR-0019), así que una respuesta de equipo guardada como `ANY` se trata
+  como `INTERNAL_ONLY` mientras su equipo no sea la mesa de ayuda, y vuelve a ofrecerse al cliente si el equipo pasa al
+  nivel 1.
 - El compositor de respuesta al cliente solo existe para quien puede usar `ReplyToCustomer`, así que un especialista ve
   las respuestas `ANY` del producto únicamente en sus notas.
 
@@ -146,6 +151,9 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   tiene escáner). Uno `PENDING` o `INFECTED` no se copia: la resolución lo informa y el panel lo muestra bloqueado en la
   respuesta rápida, como en un mensaje. La copia lleva el resultado del original, porque tiene los mismos bytes (se
   comprueba el SHA-256).
+- **Cambio de almacén:** el comando `attachments copy-store` de ADR-0072 copia también los archivos de las respuestas
+  rápidas (`canned_response_attachments`), con la misma verificación, para que cambiar de GridFS a S3 no deje ninguno
+  atrás.
 - **Uso:** los adjuntos de una respuesta `INTERNAL_ONLY` solo se copian a notas internas, nunca a una respuesta al
   cliente (regla de oro 2, ADR-0049 §6). El compositor de notas de la derivación no admite adjuntos: allí se inserta solo
   el texto y el panel avisa que los archivos no se agregaron.
@@ -179,7 +187,8 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 - **API** *(propuesto)*: `GET /v1/canned-responses` (producto, ticket o derivación, compositor, búsqueda, tema),
   `POST /v1/canned-responses`, `PATCH /v1/canned-responses/:id`, `POST /v1/canned-responses/:id/archive` y `/restore`,
   `DELETE` para las personales y para las de producto o de equipo archivadas, `POST` y `DELETE /v1/canned-responses/:id/attachments` para sus archivos y
-  `POST /v1/canned-responses/:id/render`, que devuelve el texto y los ids de las copias pendientes. Solo agentes, nunca
+  `POST /v1/canned-responses/:id/render`, que devuelve el texto y los ids de las copias pendientes, y
+  `GET /v1/canned-responses/:id/history` para el historial de una de producto o de equipo (punto 10). Solo agentes, nunca
   un token de cliente ni una API key de producto. Errores en Problem Details (RFC 9457); quien no puede ver una respuesta
   rápida recibe 404.
 
@@ -190,8 +199,29 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 - Crear, editar (incluidos sus adjuntos), archivar, restaurar y borrar las de producto y de equipo se audita con el
   actor y sin el texto (ADR-0021). Como cualquier miembro de un equipo cambia las respuestas del equipo, el historial de
   cada una muestra quién hizo cada cambio y cuándo, para el equipo y el `PRODUCT_ADMIN`. El borrado
-  definitivo se audita con el actor y el id, sin texto ni nombres de archivo. Las personales no se auditan.
+  definitivo se audita con el actor y el id, sin texto ni nombres de archivo. Las personales no se auditan: sus eventos
+  existen igual (con alcance `PERSONAL`), pero la proyección de auditoría los descarta, así que ninguna entrada de
+  auditoría las nombra.
+- El historial de una respuesta de producto o de equipo es una **lectura de sus entradas de auditoría** (por agregado,
+  la más reciente primero): quién, qué cambio y cuándo, sin texto. La autoriza la misma regla que administrarla (punto 2);
+  quien no puede verla recibe 404.
   Usar una respuesta rápida no se registra en este ADR.
+
+## Puntos resueltos al implementar (2026-10-22)
+Al mapear el código antes de construirlo aparecieron cinco diferencias entre este ADR y lo que existe. Se resuelven así,
+sin cambiar ninguna decisión del dueño del producto:
+1. **Auditoría de las personales (punto 10):** la proyección de auditoría registra todo evento del outbox. Los eventos de
+   una respuesta personal se emiten igual y la proyección los filtra por su alcance `PERSONAL`.
+2. **Historial (punto 10):** se sirve con un endpoint de lectura sobre las entradas de auditoría de una respuesta rápida,
+   que ya existen por agregado; no hay otra colección.
+3. **Equipos que dejan de existir (punto 2):** no hay borrado ni desactivación de equipos; el texto describe el ciclo de
+   vida actual.
+4. **Equipos especialistas (punto 3):** el `INTERNAL_ONLY` de sus respuestas se deriva del nivel actual del equipo al
+   listar y al resolver, porque el nivel puede cambiar.
+5. **Cambio de almacén (punto 7):** `attachments copy-store` también recorre los archivos de las respuestas rápidas.
+
+El límite del modal de Slack (largo del campo, selector con búsqueda) queda pendiente de una decisión del dueño del
+producto y no se resuelve aquí.
 
 ## Fuera de alcance
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
