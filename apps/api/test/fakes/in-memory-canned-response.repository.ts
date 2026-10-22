@@ -50,6 +50,16 @@ export class InMemoryCannedResponseRepository implements CannedResponseRepositor
     return Promise.resolve(None);
   }
 
+  listByOwners(productId: string, owners: readonly CannedResponseOwner[], options: { readonly includeArchived: boolean }): Promise<CannedResponse[]> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(
+      this.rows
+        .values()
+        .filter((row) => row.productId === product && (options.includeArchived || row.status === 'ACTIVE') && owners.some((owner) => sameOwner(row, { productId: row.productId, owner })))
+        .map((row) => CannedResponse.fromSnapshot(row)),
+    );
+  }
+
   /** What the unique partial indexes of the Mongo repository refuse. */
   private conflictOf(snapshot: CannedResponseSnapshot): 'title' | 'shortcut' | undefined {
     if (snapshot.status !== 'ACTIVE') return undefined;

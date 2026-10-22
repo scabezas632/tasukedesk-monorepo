@@ -120,6 +120,15 @@ export class MongoCannedResponseRepository implements CannedResponseRepository {
     return None;
   }
 
+  async listByOwners(productId: string, owners: readonly CannedResponseOwner[], options: { readonly includeArchived: boolean }): Promise<CannedResponse[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined || owners.length === 0) return [];
+    // One branch per owner, each served by the owner index (tenant, product, scope, owner).
+    const anyOwner = owners.map((owner) => ({ scope: owner.scope, ownerId: toBinary(ownerIdOf(product, owner)) }));
+    const docs = await this.replies.find({ productId: toBinary(product), $or: anyOwner, ...(options.includeArchived ? {} : { status: 'ACTIVE' }) });
+    return docs.map(toAggregate);
+  }
+
   /** The definitive delete (ADR-0078 §8): the record goes, conditional on the version it was loaded with, and its event is written in the same transaction. */
   private async remove(reply: CannedResponse): Promise<Result<void, ConcurrencyError>> {
     const events = reply.peekEvents();

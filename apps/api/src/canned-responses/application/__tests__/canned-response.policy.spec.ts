@@ -47,6 +47,20 @@ describe('CannedResponsePolicy', () => {
     expect(policy.canManage(actor, PRODUCT, owner)).toBe(manages);
   });
 
+  // ADR-0078 §2, §6: who is OFFERED a reply in a composer. Managing a team's replies is not using them: the PRODUCT_ADMIN outside the team is not offered them.
+  it.each<[string, ActorRef, CannedResponseOwner, boolean]>([
+    ['an AGENT, a product reply', agent('AGENT'), PRODUCT_SCOPE, true],
+    ['an agent of another product, a product reply', agent('PRODUCT_ADMIN', [], OTHER_PRODUCT), PRODUCT_SCOPE, false],
+    ['an AGENT member of the team, a team reply', agent('AGENT', [TEAM]), TEAM_SCOPE, true],
+    ['a PRODUCT_ADMIN outside the team, a team reply', agent('PRODUCT_ADMIN'), TEAM_SCOPE, false],
+    ['a team member with a role in another product only, a team reply', agent('AGENT', [TEAM], OTHER_PRODUCT), TEAM_SCOPE, false],
+    ['the owner, a personal reply', agent('AGENT'), ADA_SCOPE, true],
+    ['the owner without a role in the product any more, a personal reply', agent(null), ADA_SCOPE, false],
+    ['a PRODUCT_ADMIN, someone else\'s personal reply', agent('PRODUCT_ADMIN', [TEAM], PRODUCT, GRACE), ADA_SCOPE, false],
+  ])('%s: uses it %s', (_, actor, owner, uses) => {
+    expect(policy.canUse(actor, PRODUCT, owner)).toBe(uses);
+  });
+
   it.each<[string, ActorRef]>([
     ['a customer', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ADA, productId: PRODUCT, companyScope: false }],
     ['a product API key', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: ADA, scopes: ['tickets:create'] }],
@@ -55,6 +69,7 @@ describe('CannedResponsePolicy', () => {
     for (const owner of [PRODUCT_SCOPE, TEAM_SCOPE, ADA_SCOPE]) {
       expect(policy.canSee(actor, PRODUCT, owner)).toBe(false);
       expect(policy.canManage(actor, PRODUCT, owner)).toBe(false);
+      expect(policy.canUse(actor, PRODUCT, owner)).toBe(false);
     }
   });
 });

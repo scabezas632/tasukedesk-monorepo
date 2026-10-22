@@ -19,10 +19,25 @@ const adminOf = (actor: ActorRef, productId: string): boolean => isAgent(actor) 
  * - PRODUCT: every agent with a role in the product uses it; its PRODUCT_ADMIN manages it.
  * - TEAM: the members of the team (with a role in the product) use and manage it, and so does the PRODUCT_ADMIN.
  * - PERSONAL: only its owner, while they hold a role in the product. Nobody else, not even the PRODUCT_ADMIN or the tenant admin.
+ *
+ * Using a reply (it is offered in a composer, `canUse`) is narrower than seeing it: a TEAM reply is used by the members of its team only, so the PRODUCT_ADMIN
+ * outside the team manages it and is not offered it.
  */
 export class CannedResponsePolicy {
   canSee(actor: ActorRef, productId: string, owner: CannedResponseOwner): boolean {
     return owner.scope === 'PRODUCT' ? memberOf(actor, productId) : this.canManage(actor, productId, owner);
+  }
+
+  canUse(actor: ActorRef, productId: string, owner: CannedResponseOwner): boolean {
+    if (!memberOf(actor, productId)) return false;
+    switch (owner.scope) {
+      case 'PRODUCT':
+        return true;
+      case 'TEAM':
+        return actor.teamIds.includes(owner.teamId);
+      case 'PERSONAL':
+        return actor.agentId === owner.agentId;
+    }
   }
 
   canManage(actor: ActorRef, productId: string, owner: CannedResponseOwner): boolean {

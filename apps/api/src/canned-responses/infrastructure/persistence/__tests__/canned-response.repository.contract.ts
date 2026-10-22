@@ -168,11 +168,31 @@ export function cannedResponseRepositoryContract(make: () => Promise<CannedRespo
     expect((await world.repository.findById(loaded.id)).isSome()).toBe(true);
   });
 
+  it('lists the replies of the owners asked for in one product, archived ones only on request', async () => {
+    const team = await stored({ title: 'Equipo', shortcut: null });
+    const archived = await stored({ title: 'Archivada', shortcut: null });
+    expectOk(archived.archive(ctx()));
+    expectOk(await world.repository.save(archived));
+    const product = await stored({ title: 'Producto', shortcut: null, owner: { scope: 'PRODUCT' } });
+    const mine = await stored({ title: 'Mía', shortcut: null, owner: { scope: 'PERSONAL', agentId: ADA } });
+    await stored({ title: 'Ajena', shortcut: null, owner: { scope: 'PERSONAL', agentId: GRACE } });
+    await stored({ title: 'Otro equipo', shortcut: null, owner: { scope: 'TEAM', teamId: OTHER_TEAM } });
+    await stored({ title: 'Otro producto', shortcut: null, productId: OTHER_PRODUCT, owner: { scope: 'PRODUCT' } });
+    const owners: CannedResponseOwner[] = [{ scope: 'PRODUCT' }, TEAM_OWNER, { scope: 'PERSONAL', agentId: ADA }];
+    const ids = async (includeArchived: boolean) => (await world.repository.listByOwners(PRODUCT, owners, { includeArchived })).map((r) => r.id).sort();
+    expect(await ids(false)).toEqual([team.id, product.id, mine.id].sort());
+    expect(await ids(true)).toEqual([team.id, archived.id, product.id, mine.id].sort());
+    expect((await world.repository.listByOwners(PRODUCT, [TEAM_OWNER], { includeArchived: false }))[0]?.toSnapshot()).toEqual(team.toSnapshot());
+    expect(await world.repository.listByOwners(PRODUCT, [], { includeArchived: true })).toEqual([]);
+    expect(await world.repository.listByOwners('not-an-id', owners, { includeArchived: true })).toEqual([]);
+  });
+
   it('never reads, counts or deletes the replies of another organization', async () => {
     const loaded = await stored();
     await inTenant(OTHER_TENANT_ID, async () => {
       expect((await world.repository.findById(loaded.id)).isNone()).toBe(true);
       expect(await world.repository.countByOwner({ productId: PRODUCT, owner: TEAM_OWNER })).toBe(0);
+      expect(await world.repository.listByOwners(PRODUCT, [TEAM_OWNER], { includeArchived: true })).toEqual([]);
       expect((await world.repository.findNameConflict({ productId: PRODUCT, owner: TEAM_OWNER }, { titleKey: 'reembolso', shortcut: 'reembolso' })).isNone()).toBe(true);
       expectOk(await world.repository.save(reply()));
     });

@@ -30,4 +30,9 @@ export interface CannedResponseRepository {
   countByOwner(key: CannedResponseOwnerKey): Promise<number>;
   /** Which name, if any, an ACTIVE reply of the owner already holds: the title first, then the shortcut (ADR-0078 §6). */
   findNameConflict(key: CannedResponseOwnerKey, names: CannedResponseNames): Promise<Option<'title' | 'shortcut'>>;
+  /**
+   * The replies of the owners named, in one product, in no particular order: the ACTIVE ones, and the archived ones too with `includeArchived`. Each owner keeps at
+   * most 500 (ADR-0078 §6), so a list is bounded by the owners asked for and needs no pages. Empty for no owner and for a product that is not an id.
+   */
+  listByOwners(productId: string, owners: readonly CannedResponseOwner[], options: { readonly includeArchived: boolean }): Promise<CannedResponse[]>;
 }
