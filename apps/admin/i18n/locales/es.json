@@ -2327,7 +2327,7 @@
       },
       "ui-state-tag": {
         "title": "UiStateTag",
-        "text": "El estado de una tarjeta de configuración: una marca y la palabra, nunca solo el color. Solo «Encendido» es verde; apagado y configurado son neutros."
+        "text": "El estado de una tarjeta de configuración: una marca y la palabra, nunca solo el color. «Encendido» y «Configurado» son verdes (los distingue la marca: el punto y el check); «Apagado» es neutro."
       },
       "ui-menu": {
         "title": "UiMenu",

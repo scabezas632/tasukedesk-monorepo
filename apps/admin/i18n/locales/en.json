@@ -2327,7 +2327,7 @@
       },
       "ui-state-tag": {
         "title": "UiStateTag",
-        "text": "The state of a configuration card: a mark and the word, never colour alone. Only «On» is green; off and configured stay neutral."
+        "text": "The state of a configuration card: a mark and the word, never colour alone. «On» and «Configured» are green (the dot and the check tell them apart); «Off» is neutral."
       },
       "ui-menu": {
         "title": "UiMenu",

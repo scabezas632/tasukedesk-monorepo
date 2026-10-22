@@ -44,6 +44,9 @@ colors:
   state-on-line: "#1f7a3a"
   state-off-bg: "#ffffff"
   state-off-ink: "#4b5563"
+  state-configured-bg: "#e8f5ec"
+  state-configured-ink: "#17602d"
+  state-configured-line: "#1f7a3a"
   state-configured-mark: "#1f7a3a"
 typography:
   headline:
@@ -274,7 +277,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 ### State tags (configuration state only)
 - **On Green** (state-on-bg / state-on-ink / state-on-line): «Encendido». A pale green fill, a green edge, a filled green dot and the word in deep green (6.8:1 on the fill).
 - **Off Neutral** (state-off-*): «Apagado». White, the line edge, a hollow dot and the word in muted ink.
-- **Configured** (state-configured-*): «Configurado». White, the line edge, a green check and the word in slate ink.
+- **Configured** (state-configured-*): «Configurado». The On Green fill, edge and word, with a green check instead of the dot (decided 2026-10-22: done and on read alike as good; the mark tells them apart).
 
 ### Note amber (internal notes only)
 - **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
@@ -297,7 +300,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 **The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo.
 
-**The Word-And-Mark State Rule.** A configuration card says its state with a tag: a mark (a dot or a check) plus the word, «Configurado», «Encendido» or «Apagado». Only «Encendido» is green; off is neutral (or, where something needs attention, the warning amber with its words). A state is never colour alone, never a seal (seals are ticket statuses) and never a tape.
+**The Word-And-Mark State Rule.** A configuration card says its state with a tag: a mark (a dot or a check) plus the word, «Configurado», «Encendido» or «Apagado». «Encendido» and «Configurado» are green (the dot and the check tell them apart); «Apagado» is neutral (or, where something needs attention, the warning amber with its words). A state is never colour alone, never a seal (seals are ticket statuses) and never a tape.
 
 **The One Palette Rule.** Every colour is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or colour function elsewhere under `app/`. A new colour needs a new token, not a literal.
 
@@ -433,7 +436,7 @@ Two versions are shown on the same grid so only what changed moves. A changed ro
 - **Do** keep keyboard focus and selection distinct: the selected row is a wash, and the focused row is the ring.
 - **Do** use Tasu only at the key moments: login (hello) and session ended (resting); empty inbox (inbox-zero); no results or not found (searching); errors such as an unreachable API (fixing); any empty state (resting by default, inside its white card); first use and missing configuration (at-work): a product with nothing set up, a configuration card that is off or not configured yet, a step the installation still lacks; and notifications: the round avatar beside the unread-notices count (`NotificationBell`) and at the head of the notices it opens (with nothing unread the button is the plain bell). A screen with two cards that are off brings Tasu into the first one only (`ConfigFirstUse`, `tasu: false` on the other). The art is `alt=""` when the copy beside it says the moment.
 - **Do** give every raised surface the raised shadow, the faint indigo edge and 14px corners, and the open ticket pane the pane shadow.
-- **Do** say a configuration state with a mark and its word (Configurado / Encendido / Apagado); only «Encendido» is green.
+- **Do** say a configuration state with a mark and its word (Configurado / Encendido / Apagado); «Encendido» and «Configurado» are green, «Apagado» is neutral.
 - **Do** drop columns through the `queue` container queries in the order contact → company → assignee, and keep the panel usable at 390 and 320 px.
 - **Do** let `prefers-reduced-motion: reduce` turn off every transition and animation (`base.css`).
 

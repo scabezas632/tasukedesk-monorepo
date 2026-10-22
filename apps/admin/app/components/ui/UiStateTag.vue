@@ -3,7 +3,7 @@ import UiIcon from './UiIcon.vue';
 
 /**
  * The state of a configuration card, at the trailing edge of its head (DESIGN.md, the Word-And-Mark State Rule): a mark and the word, «Encendido», «Apagado» or «Configurado», never colour alone.
- * Only «Encendido» is green (a filled dot); off is neutral with a hollow dot, configured is neutral with a green check. A state is never a seal or a tape.
+ * «Encendido» and «Configurado» are green, told apart by their mark (a filled dot, a check); «Apagado» is neutral with a hollow dot. A state is never a seal or a tape.
  */
 export type ConfigState = 'on' | 'off' | 'configured';
 defineProps<{ state: ConfigState }>();

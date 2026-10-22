@@ -80,7 +80,7 @@
   --color-success-line: #1f7a3a;
   --blocked-bg: #f3f4f6;
 
-  /* State tags of a configuration summary card: the word plus a mark (a dot or a check), never color alone. On is green; off and configured stay neutral, configured carries a green check.
+  /* State tags of a configuration summary card: the word plus a mark (a dot or a check), never color alone. On and configured are green (a filled dot and a check); off stays neutral with a hollow dot.
      The word is 4.5:1 or more on its fill and the mark 3:1 or more (tests: layers.spec.ts). */
   --color-state-on-bg: var(--color-success-bg);
   --color-state-on-ink: #17602d; /* 6.8:1 on the green fill */
@@ -90,9 +90,9 @@
   --color-state-off-ink: var(--color-ink-muted);
   --color-state-off-line: var(--color-line);
   --color-state-off-mark: var(--color-ink-muted); /* the hollow dot */
-  --color-state-configured-bg: var(--color-surface);
-  --color-state-configured-ink: var(--color-ink);
-  --color-state-configured-line: var(--color-line);
+  --color-state-configured-bg: var(--color-state-on-bg);
+  --color-state-configured-ink: var(--color-state-on-ink);
+  --color-state-configured-line: var(--color-state-on-line);
   --color-state-configured-mark: var(--color-success-line); /* the check */
 
   /* Type */

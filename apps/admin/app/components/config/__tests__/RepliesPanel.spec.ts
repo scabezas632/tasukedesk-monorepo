@@ -7,7 +7,7 @@ import RepliesPanel from '../RepliesPanel.vue';
 
 const settings = { undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'es' } as unknown as ReplySettings;
 
-// DESIGN.md, Target layout: the reply settings are always configured, and say so with the neutral tag and its check.
+// DESIGN.md, Target layout: the reply settings are always configured, and say so with the green tag and its check.
 describe('the card of the replies to the customer', () => {
   it('is a raised card with its title, purpose and the «Configurado» tag, and its save in the foot', () => {
     const wrapper = mount(RepliesPanel, { props: { productId: 'p', productName: 'Acme', settings, submit: vi.fn() } });

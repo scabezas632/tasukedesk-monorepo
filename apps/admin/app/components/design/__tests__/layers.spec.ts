@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 /** The layered direction (DESIGN.md, 2026-10-20): a tinted canvas, white surfaces on indigo-tinted shadows, and state tags that say their state in words. */
 const css = readFileSync(new URL('../../../assets/css/tokens.css', import.meta.url), 'utf8');
 const raw = (name: string): string => new RegExp(`${name}:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? '';
-/** The hex value of a token, following one `var(--other)` alias. */
+/** The hex value of a token, following its `var(--other)` aliases (a few hops at most). */
 const hex = (name: string): string => {
-  const value = raw(name);
-  const alias = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
-  const resolved = alias ? raw(alias) : value;
+  let resolved = raw(name);
+  for (let hop = 0; hop < 4; hop += 1) {
+    const alias = /^var\((--[\w-]+)\)$/.exec(resolved)?.[1];
+    if (alias === undefined) break;
+    resolved = raw(alias);
+  }
   return /^#[0-9a-fA-F]{6}$/.test(resolved) ? resolved : '';
 };
 
@@ -96,6 +99,10 @@ describe('the state tags of a configuration card', () => {
     expect(g).toBeGreaterThan(b);
     expect(ratio(hex('--color-state-on-line'), hex('--color-state-on-bg'))).toBeGreaterThanOrEqual(3);
     expect(ratio(hex('--color-state-on-line'), hex('--color-surface'))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('fills the configured tag with the same green as the on tag, told apart by its check', () => {
+    for (const part of ['bg', 'ink', 'line'] as const) expect(hex(`--color-state-configured-${part}`), part).toBe(hex(`--color-state-on-${part}`));
   });
 
   it('leaves the off tag neutral, never a second shade of the on green', () => {
