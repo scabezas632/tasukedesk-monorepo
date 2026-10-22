@@ -77,6 +77,15 @@ export type ImportHistoricalTicketOutcome =
   | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: ImportSkipReason }
   | { readonly outcome: 'rejected'; readonly reason: ImportRejectionReason; readonly field?: string };
 
+/** What a dry run says would become of one ticket of the source (ADR-0078 §1): only the checks that write nothing, so a contact the import would refuse is not seen. */
+export type ImportHistoricalTicketPreview =
+  | { readonly outcome: 'would_import'; readonly comments: number }
+  | { readonly outcome: 'would_update'; readonly ticketId: string; readonly number: string; readonly comments: number }
+  | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: 'answered_in_tasuke' }
+  | ImportRejection;
+
+type ImportRejection = Extract<ImportHistoricalTicketOutcome, { outcome: 'rejected' }>;
+
 /** A lost race for a contact or for the ticket's key, and a stale write: the command may run the ticket again. */
 export type ImportHistoricalTicketError = OpenTicketNotAllowedError | RequesterConflictError | TicketAlreadyExistsError | ConcurrencyError;
 
@@ -121,7 +130,8 @@ const byCreation = (a: ImportedCommentRecord, b: ImportedCommentRecord): number 
  * 1. Only the import command's `SYSTEM` actor may run it.
  * 2. Refuses, as a `rejected` outcome that writes nothing, a ticket without a requester address (it could not be answered by e-mail), without comments, for a
  *    product that takes no tickets, a team that is not the product's or a mailbox that is not the product's connected one, in a category the product has no
- *    status for, or whose data the model refuses.
+ *    status for, or whose data the model refuses. A ticket the mapping gave no team goes to the product's help desk (ADR-0025). `preview` runs these checks
+ *    alone, for a dry run.
  * 3. The status: the one the mapping chose when it is an active status of the product in that category, else the product's default for the category (the
  *    `NEW` of intake, or its first active status of the category in the catalog's order). The ticket pins the product's workflow version in force.
  * 4. A ticket imported before (product, source `EMAIL` and `zendesk:<id>`) is refreshed instead: left alone when a message was written in Tasuke since
@@ -160,31 +170,69 @@ export class ImportHistoricalTicket {
   async execute(command: ImportHistoricalTicketCommand): Promise<ImportResult> {
     const { actor, record } = command;
     if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
+    const target = await this.check(record);
+    if ('outcome' in target) return this.rejected(target.externalId, target.outcome.reason, target.outcome.field);
+    const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
+    return earlier.isSome() ? this.refresh(command, earlier.unwrap(), target) : this.create(command, target);
+  }
 
+  /**
+   * The dry run of `execute` (ADR-0078 §1): the same checks of the record, through the same ports, and whether the ticket would be created or refreshed, with
+   * how many comments it would get. It resolves no contact, reserves no number, downloads no file and writes nothing; it logs nothing either (the command's
+   * report says what it found).
+   */
+  async preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>> {
+    const { actor, record } = command;
+    if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
+    const target = await this.check(record);
+    if ('outcome' in target) return Ok(target.outcome);
+    const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
+    if (earlier.isNone()) return Ok({ outcome: 'would_import', comments: target.comments.length });
+    const ticket = earlier.unwrap();
+    const fresh = await this.freshComments(ticket, target);
+    if (fresh === 'answered_in_tasuke') return Ok({ outcome: 'skipped', ticketId: ticket.id, number: ticket.number, reason: fresh });
+    return Ok({ outcome: 'would_update', ticketId: ticket.id, number: ticket.number, comments: fresh.length });
+  }
+
+  /** The checks of a record that need no write (ADR-0078 §2-§3): what it would be imported as, or why it would be rejected. Logs nothing. */
+  private async check(record: ImportedTicketRecord): Promise<ImportTarget | { readonly externalId?: string; readonly outcome: ImportRejection }> {
+    const refuse = (externalId: string | undefined, reason: ImportRejectionReason, field?: string) => ({ ...(externalId === undefined ? {} : { externalId }), outcome: { outcome: 'rejected' as const, reason, ...(field === undefined ? {} : { field }) } });
     const externalId = importedExternalId(record.system, record.sourceId);
-    if (externalId === undefined) return this.rejected(undefined, 'invalid_data', 'externalId');
+    if (externalId === undefined) return refuse(undefined, 'invalid_data', 'externalId');
     const requesterEmail = record.requester.email?.trim() ?? '';
-    if (requesterEmail === '') return this.rejected(externalId, 'requester_without_email');
-    if (record.comments.length === 0) return this.rejected(externalId, 'no_comments');
+    if (requesterEmail === '') return refuse(externalId, 'requester_without_email');
+    if (record.comments.length === 0) return refuse(externalId, 'no_comments');
     const productId = canonicalUuid(record.productId);
     const product = productId === undefined ? None : await this.intake.intakeFor(productId);
-    if (product.isNone()) return this.rejected(externalId, 'unknown_product');
-    const ownerTeamId = canonicalUuid(record.ownerTeamId);
-    if (ownerTeamId === undefined || !(await this.productTeams.isTeamOf(product.unwrap().productId, ownerTeamId))) return this.rejected(externalId, 'unknown_team');
-    if (!(await this.mailboxes.isConnectedMailboxOf(product.unwrap().productId, record.mailboxAddress.trim()))) return this.rejected(externalId, 'unknown_mailbox');
+    if (product.isNone()) return refuse(externalId, 'unknown_product');
+    const ownerTeamId = await this.ownerTeamOf(product.unwrap(), record.ownerTeamId);
+    if (ownerTeamId === undefined) return refuse(externalId, 'unknown_team');
+    if (!(await this.mailboxes.isConnectedMailboxOf(product.unwrap().productId, record.mailboxAddress.trim()))) return refuse(externalId, 'unknown_mailbox');
     const status = await this.statusFor(product.unwrap(), record);
-    if (status.isNone()) return this.rejected(externalId, 'unmapped_status');
+    if (status.isNone()) return refuse(externalId, 'unmapped_status');
     const comments: Array<{ record: ImportedCommentRecord; externalId: string }> = [];
     for (const comment of [...record.comments].sort(byCreation)) {
       const commentId = importedExternalId(record.system, comment.sourceId);
-      if (commentId === undefined) return this.rejected(externalId, 'invalid_data', 'externalId');
-      if (comments.some((each) => each.externalId === commentId)) return this.rejected(externalId, 'invalid_data', 'comments'); // one comment is never two messages
+      if (commentId === undefined) return refuse(externalId, 'invalid_data', 'externalId');
+      if (comments.some((each) => each.externalId === commentId)) return refuse(externalId, 'invalid_data', 'comments'); // one comment is never two messages
       comments.push({ record: comment, externalId: commentId });
     }
+    return { product: product.unwrap(), ownerTeamId, status: status.unwrap(), externalId, comments, requesterEmail };
+  }
 
-    const target = { product: product.unwrap(), ownerTeamId, status: status.unwrap(), externalId, comments, requesterEmail };
-    const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId });
-    return earlier.isSome() ? this.refresh(command, earlier.unwrap(), target) : this.create(command, target);
+  /** The team the mapping chose when it is one of the product's; without one, the product's help desk (ADR-0025: the help desk owns the ticket). */
+  private async ownerTeamOf(product: ProductIntake, mapped: string | undefined): Promise<string | undefined> {
+    if (mapped === undefined) return product.ownerTeamId;
+    const teamId = canonicalUuid(mapped);
+    return teamId !== undefined && (await this.productTeams.isTeamOf(product.productId, teamId)) ? teamId : undefined;
+  }
+
+  /** The comments of the source the imported ticket does not have yet, or `answered_in_tasuke` when a message was written here since (Tasuke rules it now). */
+  private async freshComments(earlier: Ticket, target: ImportTarget): Promise<ImportTarget['comments'] | 'answered_in_tasuke'> {
+    const thread = await this.messages.findByTicket(earlier.id);
+    if (thread.some((message) => message.externalId === undefined)) return 'answered_in_tasuke';
+    const known = new Set(thread.map((message) => message.externalId));
+    return target.comments.filter((comment) => !known.has(comment.externalId));
   }
 
   private async create(command: ImportHistoricalTicketCommand, target: ImportTarget): Promise<ImportResult> {
@@ -250,10 +298,8 @@ export class ImportHistoricalTicket {
 
   private async refresh(command: ImportHistoricalTicketCommand, earlier: Ticket, target: ImportTarget): Promise<ImportResult> {
     const { actor, record, correlationId } = command;
-    const thread = await this.messages.findByTicket(earlier.id);
-    if (thread.some((message) => message.externalId === undefined)) return this.skipped(earlier, target.externalId, 'answered_in_tasuke');
-    const known = new Set(thread.map((message) => message.externalId));
-    const fresh = target.comments.filter((comment) => !known.has(comment.externalId));
+    const fresh = await this.freshComments(earlier, target);
+    if (fresh === 'answered_in_tasuke') return this.skipped(earlier, target.externalId, fresh);
     const prepared = await this.prepare(command, fresh, { email: target.requesterEmail, contactId: earlier.contactId });
     if (prepared.isErr()) return this.contactFailure(target.externalId, prepared.unwrapErr());
 

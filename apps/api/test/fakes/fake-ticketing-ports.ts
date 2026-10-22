@@ -203,12 +203,15 @@ export class FakeTeamDirectory implements TeamDirectory {
 /** The teams of each product, set by the test (ADR-0078 §3); any other pair is no team of that product. */
 export class FakeProductTeamDirectory implements ProductTeamDirectory {
   private readonly teams = new Set<string>();
+  /** Every question, in order. */
+  readonly asked: Array<{ productId: string; teamId: string }> = [];
 
   add(productId: string, teamId: string): void {
     this.teams.add(`${productId}|${teamId}`);
   }
 
   isTeamOf(productId: string, teamId: string): Promise<boolean> {
+    this.asked.push({ productId, teamId });
     return Promise.resolve(this.teams.has(`${productId}|${teamId}`));
   }
 }

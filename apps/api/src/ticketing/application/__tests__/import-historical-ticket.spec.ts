@@ -294,6 +294,73 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     });
   });
 
+  // ADR-0025: the help desk owns the ticket; the mapping's groups are optional (parent decision, T6).
+  describe('the owner team', () => {
+    const withoutTeam = (): ImportedTicketRecord => {
+      const copy: { -readonly [K in keyof ImportedTicketRecord]: ImportedTicketRecord[K] } = { ...record() };
+      delete copy.ownerTeamId;
+      return copy;
+    };
+
+    it('gives a ticket the mapping named no team for to the product\'s help desk team', async () => {
+      const outcome = expectOk(await useCase.execute({ actor: importer, record: withoutTeam() }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect((await ticketOf(outcome.ticketId)).ownerTeamId).toBe(HELP_DESK);
+      expect(productTeams.asked).toEqual([]); // the product's own help desk needs no question
+    });
+
+    it('keeps the team the mapping named when it is a team of the product', async () => {
+      const outcome = expectOk(await run({ ownerTeamId: BILLING }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect((await ticketOf(outcome.ticketId)).ownerTeamId).toBe(BILLING);
+    });
+  });
+
+  describe('a dry run (preview): the checks that need no writes', () => {
+    const preview = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.preview({ actor, record: record(override) });
+    const nothingWritten = () => {
+      expect(tickets.outbox).toEqual([]);
+      expect(contacts.resolveCalls).toEqual([]);
+      expect(source.asked).toEqual([]);
+      expect(store.deleted).toEqual([]);
+      expect(scheduler.pending()).toEqual([]);
+    };
+
+    it('answers that a new ticket would be imported with its comments, writing, resolving and downloading nothing, and spending no number', async () => {
+      source.files.set('f1', PNG);
+      expect(expectOk(await preview({ comments: [comment('1', { attachments: [file('f1')] }), comment('2')] }))).toEqual({ outcome: 'would_import', comments: 2 });
+      nothingWritten();
+      expect(expectOk(await run())).toMatchObject({ number: 'IBU-1' });
+    });
+
+    it.each([
+      ['a requester without an address', { requester: { name: SECRET_NAME } }, { reason: 'requester_without_email' }],
+      ['a product that does not take tickets', { productId: OTHER_PRODUCT }, { reason: 'unknown_product' }],
+      ['a team that is not the product\'s', { ownerTeamId: '00000000-0000-7000-8000-0000000000b9' }, { reason: 'unknown_team' }],
+      ['a mailbox of the product that is not connected', { mailboxAddress: 'paused@acme.example.com' }, { reason: 'unknown_mailbox' }],
+      ['a category the product has no status for', { statusCategory: StatusCategory.ON_HOLD }, { reason: 'unmapped_status' }],
+      ['a repeated comment id', { comments: [comment('1'), comment('1')] }, { reason: 'invalid_data', field: 'comments' }],
+    ] as const)('answers that %s would be rejected, through the same ports', async (_, override, expected) => {
+      expect(expectOk(await preview(override as Partial<ImportedTicketRecord>))).toEqual({ outcome: 'rejected', ...expected });
+      nothingWritten();
+    });
+
+    it('answers how many comments a new pass would add to a ticket imported before, and that one answered here would be left alone', async () => {
+      const first = expectOk(await run());
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      expect(expectOk(await preview({ comments: record().comments.concat(comment('90')) }))).toEqual({ outcome: 'would_update', ticketId: first.ticketId, number: 'IBU-1', comments: 1 });
+      const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: importer });
+      expectOk(await messages.save(expectOk(Message.internalNote({ ticketId: first.ticketId, productId: PRODUCT, agentId: ADA, body: 'Picked up here' }, ctx))));
+      expect(expectOk(await preview())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'answered_in_tasuke' });
+      expect(await threadOf(first.ticketId)).toHaveLength(5);
+    });
+
+    it('refuses any actor but the importer', async () => {
+      expectErr(await preview({}, { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }), OpenTicketNotAllowedError);
+    });
+  });
+
   describe('a ticket that cannot be imported', () => {
     it.each([
       ['a requester without an address: it could not be answered by e-mail', { requester: { name: SECRET_NAME } }, { reason: 'requester_without_email' }],

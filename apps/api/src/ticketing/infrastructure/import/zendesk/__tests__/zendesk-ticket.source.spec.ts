@@ -193,18 +193,33 @@ describe('ZendeskTicketSource', () => {
     expect(skipped(await read({ start: { cursor: 'c0' }, includeClosed: true }))).toEqual([['4', 'deleted']]);
   });
 
-  it('reports a ticket whose brand or group the mapping does not know, and goes on', async () => {
-    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 5, brand_id: 999 }), zdTicket({ id: 6, group_id: 999 }), zdTicket({ id: 7, group_id: null }), zdTicket({ id: 8 })], 'c1', true)));
+  it('reports a ticket whose brand the mapping does not know, and goes on', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 5, brand_id: 999 }), zdTicket({ id: 6, brand_id: null }), zdTicket({ id: 8 })], 'c1', true)));
     quietTicket(8);
 
     const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
 
     expect(skipped(outcome)).toEqual([
       ['5', 'unmapped_brand'],
-      ['6', 'unmapped_group'],
-      ['7', 'unmapped_group'],
+      ['6', 'unmapped_brand'],
     ]);
     expect(tickets(outcome).map((record) => record.sourceId)).toEqual(['8']);
+  });
+
+  // ADR-0025, parent decision (T6): the help desk owns a ticket the mapping gives no team, so the import resolves it instead of leaving the ticket out.
+  it('hands out a ticket without a group, or with a group the mapping does not name, with no owner team: the product\'s help desk takes it', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 6, group_id: 999 }), zdTicket({ id: 7, group_id: null }), zdTicket({ id: 8 })], 'c1', true)));
+    for (const id of [6, 7, 8]) quietTicket(id);
+
+    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    expect(skipped(outcome)).toEqual([]);
+    expect(tickets(outcome).map((record) => [record.sourceId, record.ownerTeamId])).toEqual([
+      ['6', undefined],
+      ['7', undefined],
+      ['8', TEAM_ID],
+    ]);
+    expect(tickets(outcome)[0]).not.toHaveProperty('ownerTeamId');
   });
 
   it('walks every export page, handing out the cursor after each one, and resumes from a saved cursor', async () => {
