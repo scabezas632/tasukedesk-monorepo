@@ -1,6 +1,8 @@
 # ADR-0078: Importador de tickets desde Zendesk
 
-- Estado: Propuesta
+- Estado: Aceptada
+- Decidida por: el dueño del producto (decisión del 2026-10-22: las cuatro preguntas abiertas, que por ahora solo se
+  migran tickets abiertos y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-22
 - Origen: [08](../08-roadmap.md) (Fase 6, «Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un
   ADR») y [11](../11-oportunidades-y-paridad.md) (importadores, estado Nuevo: «el historial importado no pasa por
@@ -92,13 +94,19 @@ correcto y no abrir un duplicado.
   actor de un caso de uso.
 - Tiene modo de prueba (`--dry-run`): valida el mapeo, cuenta y lista lo que se importaría y lo que se rechazaría, sin
   escribir nada.
+- **Por defecto solo importa tickets abiertos** (`new`, `open`, `pending`, `hold`): es lo que decidió migrar la primera
+  organización. Los resueltos y cerrados entran solo con `--include-closed`, que queda disponible por si esa decisión
+  cambia; las reglas de este ADR valen igual para ellos (retención en el punto 8).
 
 ### 2. El historial no pasa por `ReplyToCustomer` ni dispara efectos
 - Un caso de uso nuevo, `ImportHistoricalTicket`, crea el ticket con sus mensajes por fábricas nuevas del dominio
   (`Ticket.import`, `Message.import`) que **aceptan fechas históricas**: `createdAt` del ticket y de cada mensaje, y la
   fecha del último cambio de estado.
 - `source` suma el valor `IMPORT`, y `externalId` guarda el identificador de Zendesk. El índice único que ya existe hace
-  idempotente la importación: volver a correrla actualiza lo que cambió y no duplica tickets.
+  idempotente la importación: volver a correrla actualiza lo que cambió y no duplica tickets. Cada mensaje importado
+  guarda el identificador de su comentario de Zendesk, así una nueva pasada suma solo los comentarios nuevos y actualiza
+  el estado, el asunto y la prioridad del ticket. Un ticket importado que ya se respondió en Tasuke no se vuelve a tocar:
+  desde ese momento Tasuke es la fuente de verdad.
 - El ticket registra **un evento propio, `ticketing.ticket-imported`**, no `ticketing.ticket-opened`, y sus mensajes no
   registran eventos de mensaje. Así ningún manejador actual reacciona: no hay acuse de recibo (ADR-0050), ni relojes de
   SLA, ni hilo de Slack, ni avisos a agentes, ni correo al cliente. Los dos manejadores que sí deben reaccionar se suman de
@@ -160,7 +168,8 @@ correcto y no abrir un duplicado.
 - Los adjuntos se descargan con la credencial de Zendesk y se guardan en el almacén de adjuntos (ADR-0049, ADR-0072), con
   los mismos límites de tamaño y tipo. Un adjunto que no se pudo descargar queda como nombre de archivo marcado como no
   importado, y figura en el informe.
-- `retentionStartsAt` de un ticket importado ya resuelto o cerrado es **el momento de la importación**, no su fecha
+- Solo aplica con `--include-closed` (punto 1). `retentionStartsAt` de un ticket importado ya resuelto o cerrado es
+  **el momento de la importación**, no su fecha
   original: la organización recibe la ventana de retención configurada desde que trae los datos, en lugar de perder los
   adjuntos en la primera pasada.
 
@@ -175,16 +184,17 @@ correcto y no abrir un duplicado.
   Recién entonces se cambia la casilla.
 - Estimación con los límites verificados: la exportación incremental trae hasta 10 000 tickets por minuto, pero cada
   ticket pide además sus comentarios y sus notificaciones, así que el cuello de botella es el límite general del plan.
-  Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas. El importador respeta
-  `Retry-After` y se puede reanudar.
+  Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas. Con solo los abiertos (punto 1),
+  el volumen es una fracción de eso. El importador respeta `Retry-After` y se puede reanudar.
 
 ## Preguntas abiertas
-Las decide el dueño del producto antes de aceptar este ADR:
+Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 
-1. ¿Números nuevos de Tasuke (punto 5) o hace falta conservar el número de Zendesk como número visible?
-2. ¿Los tickets abiertos se migran vivos (punto 6) o solo se importa el historial de los cerrados?
-3. ¿La retención arranca al importar (punto 8) o con la fecha original del ticket?
-4. ¿Las conversaciones laterales de Zendesk se importan como notas internas o quedan fuera?
+1. Numeración: números nuevos de Tasuke, con el de Zendesk visible y buscable (punto 5).
+2. Los tickets abiertos se migran vivos (punto 6).
+3. La retención de adjuntos arranca al importar (punto 8). Por ahora no se migran cerrados, pero la regla queda decidida
+   para `--include-closed`.
+4. Las conversaciones laterales quedan fuera de esta versión; el informe cuenta cuántos tickets las tenían.
 
 ## Verificación pendiente (spike antes de implementar)
 - Si la retención de `email_notifications` permite recuperar los `message_id` de tickets viejos (no está documentada).
@@ -199,7 +209,8 @@ Las decide el dueño del producto antes de aceptar este ADR:
 - Cambiarse desde Zendesk deja de ser empezar de cero: el historial se conserva y los tickets abiertos se siguen
   atendiendo en Tasuke.
 - El dominio suma fábricas que aceptan fechas históricas, el origen `IMPORT`, el autor `IMPORTED`, el evento
-  `ticketing.ticket-imported` y el campo `email.knownMessageIds`. Solo el caso de uso de importación puede usarlos.
+  `ticketing.ticket-imported`, el identificador externo del mensaje y el campo `email.knownMessageIds`. Solo el caso de
+  uso de importación puede usarlos.
 - Staging ya tiene datos del piloto: el índice de `email.knownMessageIds` y los valores nuevos de enums van con su migración
   hacia adelante.
 - El hilado deja de depender solo de lo que Tasuke envió: los identificadores importados también enganchan respuestas.
