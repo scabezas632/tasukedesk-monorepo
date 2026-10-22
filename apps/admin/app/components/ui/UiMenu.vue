@@ -6,6 +6,7 @@ import UiButton from './UiButton.vue';
  * The disclosure of "more actions": a button and, under it, what it opens. The panel opens in the flow of the page (no floating layer for a table to clip) unless it is asked to `floating`
  * under the button. It closes with Escape (the focus goes back to the button), with a press outside (the focus stays where the user put it) and when what is inside calls `close`, which the
  * panel is given. The arrows, Home and End move the focus between the things in it; ArrowDown on the button opens it and enters. `v-model:open` lets a screen keep one menu open at a time.
+ * An action chosen in it goes through `choose`, also given to the panel: the menu closes and gives the focus back to the button first, so a dialog the action opens returns the focus there.
  * The trigger is a `UiButton` (`variant`), its content the `trigger` slot, its name `label`.
  */
 const props = withDefaults(
@@ -54,6 +55,13 @@ function close(returnFocus = true): void {
   if (!isOpen.value) return;
   set(false);
   if (returnFocus) void nextTick(() => triggerElement()?.focus());
+}
+
+/** Runs an action chosen in the panel once the menu is closed and the button has the focus again (the item that was pressed is gone by then). */
+async function choose(act: () => unknown): Promise<void> {
+  close();
+  await nextTick();
+  await act();
 }
 
 async function toggle(): Promise<void> {
@@ -135,7 +143,10 @@ onBeforeUnmount(() => {
       data-part="menu-panel"
       @keydown="onPanelKey"
     >
-      <slot :close="close" />
+      <slot
+        :close="close"
+        :choose="choose"
+      />
     </div>
   </div>
 </template>

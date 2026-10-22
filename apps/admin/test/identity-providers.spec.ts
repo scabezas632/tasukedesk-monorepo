@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
+import { pressRowAction } from './support/row-actions';
 import { agent, oidcProvider, urls } from './support/ports';
 import { signIn } from './support/seed';
 
@@ -60,17 +61,17 @@ test.describe('the identity providers of the organization (ADR-0046)', () => {
     });
 
     await test.step('disables it after saying its sessions close, and enables it again', async () => {
-      await providerRow(page, slug).getByRole('button', { name: message('platform.providers.disableOf', { name: `${name} 2` }) }).click();
+      await pressRowAction(providerRow(page, slug), message('platform.providers.disableOf', { name: `${name} 2` }), message('config.moreActionsOf', { name: `${name} 2` }));
       await expect(dialog(page).getByText(message('platform.providers.disableText'))).toBeVisible();
       await dialog(page).getByRole('button', { name: message('platform.providers.disableSubmit') }).click();
       await expect(providerRow(page, slug).locator('[data-part="state"]')).toHaveText(message('platform.providers.disabled'));
-      await providerRow(page, slug).getByRole('button', { name: message('platform.providers.enableOf', { name: `${name} 2` }) }).click();
+      await pressRowAction(providerRow(page, slug), message('platform.providers.enableOf', { name: `${name} 2` }), message('config.moreActionsOf', { name: `${name} 2` }));
       await dialog(page).getByRole('button', { name: message('platform.providers.enableSubmit') }).click();
       await expect(providerRow(page, slug).locator('[data-part="state"]')).toHaveText(message('platform.providers.enabled'));
     });
 
     await test.step('deletes it', async () => {
-      await providerRow(page, slug).getByRole('button', { name: message('platform.providers.removeOf', { name: `${name} 2` }) }).click();
+      await pressRowAction(providerRow(page, slug), message('platform.providers.removeOf', { name: `${name} 2` }), message('config.moreActionsOf', { name: `${name} 2` }));
       await dialog(page).getByRole('button', { name: message('platform.providers.removeSubmit') }).click();
       await expect(toast(page, 'platform.toast.providerRemoved')).toBeVisible();
       await expect(providerRow(page, slug)).toHaveCount(0);

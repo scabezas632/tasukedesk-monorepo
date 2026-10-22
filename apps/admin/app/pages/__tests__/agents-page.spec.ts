@@ -53,8 +53,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+/** Barbara cannot sign in yet, so inviting her is in her row and linking an identity is in its "more actions" menu. */
 const openLink = async (wrapper: ReturnType<typeof mount>) => {
+  await wrapper.get('[data-part="menu-trigger"]').trigger('click');
   await wrapper.get('[data-part="link-identity"]').trigger('click');
+  await flushPromises();
   return wrapper.findAll('dialog').find((d) => d.text().includes('Vincular una identidad a Barbara'))!;
 };
 

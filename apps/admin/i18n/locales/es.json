@@ -1179,6 +1179,7 @@
     },
     "archived": "Archivado",
     "actions": "Acciones",
+    "moreActionsOf": "Más acciones de {name}",
     "teams": {
       "title": "Equipos",
       "description": "La mesa de ayuda (nivel 1) atiende al cliente; los equipos de nivel 2 o más trabajan las derivaciones. Un producto recibe tickets cuando tiene su mesa de ayuda.",

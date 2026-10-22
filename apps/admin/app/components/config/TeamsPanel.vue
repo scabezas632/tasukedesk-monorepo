@@ -8,6 +8,7 @@ import { UNKNOWN } from '../../utils/directory';
 import { cleanName, levelValue, memberCandidates, memberViews, teamRows } from '../../utils/product-config';
 import UiChip from '../ui/UiChip.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -233,21 +234,38 @@ async function addMember(): Promise<void> {
               >
                 {{ t('config.teams.addMember') }}
               </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="change-level"
-                @click="openLevel(team)"
+              <UiMenu
+                :label="t('config.moreActionsOf', { name: team.name })"
+                part="row-menu"
+                floating
+                panel-class="row-menu__panel"
               >
-                {{ t('config.teams.changeLevel') }}
-              </UiButton>
-              <UiButton
-                variant="quiet"
-                data-part="rename"
-                :aria-label="t('config.teams.renameOf', { team: team.name })"
-                @click="openRename(team)"
-              >
-                {{ t('config.teams.rename') }}
-              </UiButton>
+                <template #trigger>
+                  <span
+                    class="row-menu__dots"
+                    aria-hidden="true"
+                  >⋯</span>
+                </template>
+                <template #default="{ choose }">
+                  <div class="row-menu__items">
+                    <UiButton
+                      variant="quiet"
+                      data-part="change-level"
+                      @click="choose(() => openLevel(team))"
+                    >
+                      {{ t('config.teams.changeLevel') }}
+                    </UiButton>
+                    <UiButton
+                      variant="quiet"
+                      data-part="rename"
+                      :aria-label="t('config.teams.renameOf', { team: team.name })"
+                      @click="choose(() => openRename(team))"
+                    >
+                      {{ t('config.teams.rename') }}
+                    </UiButton>
+                  </div>
+                </template>
+              </UiMenu>
             </div>
           </td>
         </tr>
@@ -346,6 +364,30 @@ async function addMember(): Promise<void> {
 .panel {
   display: grid;
   gap: var(--space-3);
+}
+
+/* A row keeps adding a member in sight; the rest waits behind «⋯», whose panel floats under it aligned to the end of the row. */
+.row-menu__dots {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.panel :deep(.row-menu__panel) {
+  inset-inline: auto 0;
+  min-width: 14rem;
+  padding: var(--space-1);
+  text-align: start;
+}
+
+.row-menu__items {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.row-menu__items :deep(.btn) {
+  justify-content: flex-start;
+  width: 100%;
 }
 
 

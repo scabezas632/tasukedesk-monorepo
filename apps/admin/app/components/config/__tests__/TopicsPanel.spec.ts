@@ -20,6 +20,17 @@ function make(list: Topic[] = topics, submit: (action: ConfigAction) => Promise<
 type W = ReturnType<typeof make>['wrapper'];
 const row = (wrapper: W, name: string) => wrapper.findAll('tbody tr').find((r) => r.get('[data-part="name"]').text() === name)!;
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.text().includes(title))!;
+type Row = ReturnType<typeof row>;
+/** Presses an action of a row: the one in sight directly, any other through the row's "more actions" menu. The dialog it opens is there once the menu gives the focus back. */
+const act = async (target: Row, part: string) => {
+  if (!target.find(`[data-part="${part}"]`).exists()) await target.get('[data-part="row-menu"]').trigger('click');
+  await target.get(`[data-part="${part}"]`).trigger('click');
+  await flushPromises();
+};
+const menuItems = async (target: Row) => {
+  await target.get('[data-part="row-menu"]').trigger('click');
+  return target.findAll('[data-part="menu-panel"] button').map((button) => button.attributes('data-part'));
+};
 
 describe('the topics of a product', () => {
   it('lists the active ones by name and the archived ones last, marked in words', () => {
@@ -30,10 +41,12 @@ describe('the topics of a product', () => {
     wrapper.unmount();
   });
 
-  it('offers subtopic, rename, move and archive on active topics; an archived one only comes back (restore)', () => {
+  it('keeps adding a subtopic in sight on an active topic and puts rename, move and archive (last) in a menu named for it; an archived one only comes back (restore)', async () => {
     const { wrapper } = make();
     const parts = (name: string) => row(wrapper, name).findAll('button').map((button) => button.attributes('data-part'));
-    expect(parts('Acceso')).toEqual(['add-child', 'rename', 'move', 'archive']);
+    expect(parts('Acceso')).toEqual(['add-child', 'row-menu']);
+    expect(row(wrapper, 'Acceso').get('[data-part="row-menu"]').attributes('aria-label')).toBe('Más acciones de Acceso');
+    expect(await menuItems(row(wrapper, 'Acceso'))).toEqual(['rename', 'move', 'archive']);
     expect(parts('Antiguo')).toEqual(['restore']);
     wrapper.unmount();
   });
@@ -96,7 +109,7 @@ describe('adding a topic', () => {
 describe('renaming and archiving a topic', () => {
   it('renames from the current name', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'Acceso').get('[data-part="rename"]').trigger('click');
+    await act(row(wrapper, 'Acceso'), 'rename');
     const dialog = dialogOf(wrapper, 'Renombrar Acceso');
     expect((dialog.get('input').element as HTMLInputElement).value).toBe('Acceso');
     await dialog.get('input').setValue('Ingreso');
@@ -108,7 +121,7 @@ describe('renaming and archiving a topic', () => {
 
   it('archives only after saying what it means', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'Acceso').get('[data-part="archive"]').trigger('click');
+    await act(row(wrapper, 'Acceso'), 'archive');
     const dialog = dialogOf(wrapper, 'Archivar Acceso');
     expect(dialog.text()).toContain(es.config.topics.archiveText);
     expect(submit).not.toHaveBeenCalled();
@@ -122,7 +135,7 @@ describe('renaming and archiving a topic', () => {
 // F75: the refusal paths of renaming and archiving.
 describe('renaming a topic that cannot be renamed', () => {
   const openRename = async (wrapper: W, name = 'Acceso') => {
-    await row(wrapper, name).get('[data-part="rename"]').trigger('click');
+    await act(row(wrapper, name), 'rename');
     return dialogOf(wrapper, `Renombrar ${name}`);
   };
 
@@ -193,7 +206,7 @@ describe('renaming a topic that cannot be renamed', () => {
 describe('archiving a topic that cannot be archived', () => {
   it('stays open and says why when the API refuses, and closes when it accepts', async () => {
     const refusing = make(topics, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_NOT_FOUND' })));
-    await row(refusing.wrapper, 'Acceso').get('[data-part="archive"]').trigger('click');
+    await act(row(refusing.wrapper, 'Acceso'), 'archive');
     const dialog = dialogOf(refusing.wrapper, 'Archivar Acceso');
     await dialog.get('form').trigger('submit');
     await flushPromises();
@@ -202,7 +215,7 @@ describe('archiving a topic that cannot be archived', () => {
     refusing.wrapper.unmount();
 
     const accepting = make();
-    await row(accepting.wrapper, 'Acceso').get('[data-part="archive"]').trigger('click');
+    await act(row(accepting.wrapper, 'Acceso'), 'archive');
     const done = dialogOf(accepting.wrapper, 'Archivar Acceso');
     await done.get('form').trigger('submit');
     await flushPromises();
@@ -244,9 +257,16 @@ describe('the tree of topics', () => {
     wrapper.unmount();
   });
 
+  it('keeps renaming in sight on a third-level topic, where there is no subtopic to add', async () => {
+    const { wrapper } = make(tree);
+    expect(row(wrapper, 'Android').findAll('button').map((button) => button.attributes('data-part'))).toEqual(['rename', 'row-menu']);
+    expect(await menuItems(row(wrapper, 'Android'))).toEqual(['move', 'archive']);
+    wrapper.unmount();
+  });
+
   it('adds a subtopic under its parent, and warns that a third level is beyond the recommendation', async () => {
     const { wrapper, submit } = make(tree);
-    await row(wrapper, 'Aplicación Mobile').get('[data-part="add-child"]').trigger('click');
+    await act(row(wrapper, 'Aplicación Mobile'), 'add-child');
     let dialog = dialogOf(wrapper, 'Nuevo subtema de Aplicación Mobile');
     expect(dialog.find('[data-part="third-level"]').exists()).toBe(false);
     await dialog.get('input').setValue(' Pagos con tarjeta ');
@@ -254,7 +274,7 @@ describe('the tree of topics', () => {
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'topic.add', productId: 'p', name: 'Pagos con tarjeta', parentTopicId: 'mobile' });
 
-    await row(wrapper, 'Problema de Login').get('[data-part="add-child"]').trigger('click');
+    await act(row(wrapper, 'Problema de Login'), 'add-child');
     dialog = dialogOf(wrapper, 'Nuevo subtema de Problema de Login');
     expect(dialog.get('[data-part="third-level"]').text()).toBe(es.config.topics.thirdLevel);
     wrapper.unmount();
@@ -262,7 +282,7 @@ describe('the tree of topics', () => {
 
   it('moves a topic under one of the parents that keep three levels, or to the root', async () => {
     const { wrapper, submit } = make(tree);
-    await row(wrapper, 'Problema de Login').get('[data-part="move"]').trigger('click');
+    await act(row(wrapper, 'Problema de Login'), 'move');
     const dialog = dialogOf(wrapper, 'Mover Problema de Login');
     const options = dialog.findAll('option').map((option) => [option.attributes('value'), option.text()]);
     expect(options).toEqual([['', es.config.topics.moveRoot], ['web', 'Portal Web']]);
@@ -271,7 +291,7 @@ describe('the tree of topics', () => {
     await flushPromises();
     expect(submit).toHaveBeenCalledWith({ kind: 'topic.move', topicId: 'login', parentTopicId: 'web' });
 
-    await row(wrapper, 'Android').get('[data-part="move"]').trigger('click');
+    await act(row(wrapper, 'Android'), 'move');
     const toRoot = dialogOf(wrapper, 'Mover Android');
     await toRoot.get('select').setValue('');
     await toRoot.get('form').trigger('submit');
@@ -282,7 +302,7 @@ describe('the tree of topics', () => {
 
   it('does not offer the root to a topic that is already one, and says when there is nowhere to go', async () => {
     const { wrapper, submit } = make(tree);
-    await row(wrapper, 'Aplicación Mobile').get('[data-part="move"]').trigger('click');
+    await act(row(wrapper, 'Aplicación Mobile'), 'move');
     const dialog = dialogOf(wrapper, 'Mover Aplicación Mobile');
     expect(dialog.find('select').exists()).toBe(false);
     expect(dialog.text()).toContain(es.config.topics.moveNowhere);
@@ -294,7 +314,7 @@ describe('the tree of topics', () => {
 
   it('shows the impact before archiving a topic with active subtopics, and does not send it', async () => {
     const { wrapper, submit } = make(tree);
-    await row(wrapper, 'Problema de Login').get('[data-part="archive"]').trigger('click');
+    await act(row(wrapper, 'Problema de Login'), 'archive');
     const dialog = dialogOf(wrapper, 'Archivar Problema de Login');
     expect(dialog.get('[data-part="active-children"]').text()).toBe(es.config.topics.activeChildren.replace('{count}', '1'));
     expect(dialog.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
@@ -305,7 +325,7 @@ describe('the tree of topics', () => {
 
   it('says why the API refused to archive (a subtopic became active meanwhile)', async () => {
     const { wrapper } = make(tree, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_HAS_ACTIVE_CHILDREN' })));
-    await row(wrapper, 'Android').get('[data-part="archive"]').trigger('click');
+    await act(row(wrapper, 'Android'), 'archive');
     const dialog = dialogOf(wrapper, 'Archivar Android');
     await dialog.get('form').trigger('submit');
     await flushPromises();
@@ -315,7 +335,7 @@ describe('the tree of topics', () => {
 
   it('restores an archived topic after asking, and says why when its parent is archived', async () => {
     const { wrapper, submit } = make(tree, vi.fn(() => Promise.resolve<ConfigOutcome>({ ok: false, code: 'TOPIC_PARENT_ARCHIVED' })));
-    await row(wrapper, 'Pagos').get('[data-part="restore"]').trigger('click');
+    await act(row(wrapper, 'Pagos'), 'restore');
     const dialog = dialogOf(wrapper, 'Restaurar Pagos');
     expect(dialog.text()).toContain(es.config.topics.restoreText);
     await dialog.get('form').trigger('submit');

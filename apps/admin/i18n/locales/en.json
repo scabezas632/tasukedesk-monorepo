@@ -1179,6 +1179,7 @@
     },
     "archived": "Archived",
     "actions": "Actions",
+    "moreActionsOf": "More actions for {name}",
     "teams": {
       "title": "Teams",
       "description": "The help desk (level 1) serves the customer; teams of level 2 or more work the escalations. A product receives tickets once it has its help desk.",

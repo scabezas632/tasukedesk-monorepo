@@ -54,6 +54,17 @@ function make(options: { list?: IdentityProvider[]; submit?: (action: ConfigActi
 }
 type W = ReturnType<typeof make>['wrapper'];
 const row = (wrapper: W, slug: string) => wrapper.get(`tbody tr[data-slug="${slug}"]`);
+type Row = ReturnType<typeof row>;
+/** Presses an action of a row: editing is in sight, every other one is in the row's "more actions" menu. The dialog it opens is there once the menu gives the focus back. */
+const act = async (target: Row, part: string) => {
+  if (!target.find(`[data-part="${part}"]`).exists()) await target.get('[data-part="row-menu"]').trigger('click');
+  await target.get(`[data-part="${part}"]`).trigger('click');
+  await flushPromises();
+};
+const menuItems = async (target: Row) => {
+  await target.get('[data-part="row-menu"]').trigger('click');
+  return target.findAll('[data-part="menu-panel"] button').map((button) => button.attributes('data-part'));
+};
 const dialogOf = (wrapper: W, title: string) => wrapper.findAll('dialog').find((d) => d.find('h2').text() === title)!;
 const submitForm = async (dialog: ReturnType<typeof dialogOf>) => {
   await dialog.get('form').trigger('submit');
@@ -91,6 +102,15 @@ describe('the identity providers of the organization', () => {
     wrapper.unmount();
   });
 
+  it('keeps editing in sight and puts the rest in a menu named for the provider, removing last', async () => {
+    const { wrapper } = make();
+    expect(row(wrapper, 'okta').findAll('button').map((button) => button.attributes('data-part'))).toEqual(['edit', 'row-menu']);
+    expect(row(wrapper, 'okta').get('[data-part="row-menu"]').attributes('aria-label')).toBe('Más acciones de Okta');
+    expect(await menuItems(row(wrapper, 'okta'))).toEqual(['keys', 'toggle', 'remove']);
+    expect(await menuItems(row(wrapper, 'entra'))).toEqual(['toggle', 'remove']);
+    wrapper.unmount();
+  });
+
   it('warns on the row when the certificate of the newest client key expires within 30 days', () => {
     const { wrapper } = make();
     expect(row(wrapper, 'okta').get('[data-part="certificate-warning"]').text()).toBe(es.platform.providers.keys.certificate.expiring);
@@ -114,7 +134,7 @@ describe('the identity providers of the organization', () => {
 describe('disabling, enabling and deleting', () => {
   it('says that disabling closes the sessions opened through the provider before it does', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'entra').get('[data-part="toggle"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'toggle');
     const dialog = dialogOf(wrapper, '¿Deshabilitar Entra ID?');
     expect(dialog.get('[data-part="toggle-text"]').text()).toBe(es.platform.providers.disableText);
     await submitForm(dialog);
@@ -124,7 +144,7 @@ describe('disabling, enabling and deleting', () => {
 
   it('says in words why the last way in of an administrator cannot be disabled, and stays open', async () => {
     const { wrapper } = make({ submit: () => Promise.resolve({ ok: false, code: 'LAST_ADMIN_SIGN_IN_PROVIDER' }) });
-    await row(wrapper, 'entra').get('[data-part="toggle"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'toggle');
     const dialog = dialogOf(wrapper, '¿Deshabilitar Entra ID?');
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.LAST_ADMIN_SIGN_IN_PROVIDER);
@@ -134,7 +154,7 @@ describe('disabling, enabling and deleting', () => {
 
   it('enables a disabled provider', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'gmail').get('[data-part="toggle"]').trigger('click');
+    await act(row(wrapper, 'gmail'), 'toggle');
     await submitForm(dialogOf(wrapper, '¿Habilitar Gmail?'));
     expect(submit).toHaveBeenCalledWith({ kind: 'provider.enabled', providerId: 'p-off', enabled: true });
     wrapper.unmount();
@@ -142,7 +162,7 @@ describe('disabling, enabling and deleting', () => {
 
   it('deletes after saying the sessions close and the identifier stays reserved', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'entra').get('[data-part="remove"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'remove');
     const dialog = dialogOf(wrapper, '¿Borrar Entra ID?');
     expect(dialog.get('[data-part="remove-text"]').text()).toContain('entra');
     await submitForm(dialog);
@@ -199,7 +219,7 @@ describe('creating and editing', () => {
 
   it('edits without showing the stored secret: an empty field keeps it, and the issuer is shown, not editable', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'entra').get('[data-part="edit"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'edit');
     const dialog = dialogOf(wrapper, 'Editar Entra ID');
     expect(dialog.find('[data-part="issuer"]').exists()).toBe(false);
     expect(dialog.get('[data-part="issuer-fixed"]').text()).toContain('https://login.example.com/v2.0');
@@ -216,7 +236,7 @@ describe('creating and editing', () => {
 
   it('asks for a secret, at its field, when an edit moves from private_key_jwt to a secret method', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'okta').get('[data-part="edit"]').trigger('click');
+    await act(row(wrapper, 'okta'), 'edit');
     const dialog = dialogOf(wrapper, 'Editar Okta');
     await field(dialog, 'clientAuthMethod').setValue('client_secret_post');
     await submitForm(dialog);
@@ -227,7 +247,7 @@ describe('creating and editing', () => {
 
   it('replaces the secret when a new one is typed on an edit', async () => {
     const { wrapper, submit } = make();
-    await row(wrapper, 'entra').get('[data-part="edit"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'edit');
     const dialog = dialogOf(wrapper, 'Editar Entra ID');
     await field(dialog, 'clientSecret').setValue('n3w');
     await submitForm(dialog);
@@ -237,7 +257,7 @@ describe('creating and editing', () => {
 
   it('says why the API refused the provider (the installation has no master key)', async () => {
     const { wrapper } = make({ submit: () => Promise.resolve({ ok: false, code: 'SECRET_SEALING_NOT_CONFIGURED' }) });
-    await row(wrapper, 'entra').get('[data-part="edit"]').trigger('click');
+    await act(row(wrapper, 'entra'), 'edit');
     const dialog = dialogOf(wrapper, 'Editar Entra ID');
     await submitForm(dialog);
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.SECRET_SEALING_NOT_CONFIGURED);
@@ -246,15 +266,15 @@ describe('creating and editing', () => {
 });
 
 describe('the client keys of private_key_jwt', () => {
-  it('are offered only for a provider that signs with them', () => {
+  it('are offered only for a provider that signs with them', async () => {
     const { wrapper } = make();
-    expect(row(wrapper, 'okta').find('[data-part="keys"]').exists()).toBe(true);
-    expect(row(wrapper, 'entra').find('[data-part="keys"]').exists()).toBe(false);
+    expect(await menuItems(row(wrapper, 'okta'))).toContain('keys');
+    expect(await menuItems(row(wrapper, 'entra'))).not.toContain('keys');
     wrapper.unmount();
   });
 
   const openKeys = async (wrapper: W) => {
-    await row(wrapper, 'okta').get('[data-part="keys"]').trigger('click');
+    await act(row(wrapper, 'okta'), 'keys');
     return dialogOf(wrapper, 'Claves de cliente de Okta');
   };
 
