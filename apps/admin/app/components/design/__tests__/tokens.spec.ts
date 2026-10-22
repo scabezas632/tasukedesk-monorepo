@@ -16,6 +16,13 @@ describe('the scales of the component catalog', () => {
     expect(scaleOf('--paper-grid')).toBe('other');
   });
 
+  it('keeps the type scale readable all day: 13px at the smallest, 14px for labels, a 15px body', () => {
+    const size = (name: string): string => new RegExp(`${name}:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? '';
+    expect(size('--text-xs')).toBe('0.8125rem');
+    expect(size('--text-sm')).toBe('0.875rem');
+    expect(size('--text-base')).toBe('0.9375rem');
+  });
+
   it('sends a name of an unknown family to other', () => {
     expect(scaleOf('--chip-radius')).toBe('other');
   });

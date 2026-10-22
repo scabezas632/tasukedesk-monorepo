@@ -77,12 +77,12 @@ typography:
     fontFeature: "tnum"
   label:
     fontFamily: "'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.875rem"
     fontWeight: 600
     lineHeight: 1.5
   label-caps:
     fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.8125rem"
     fontWeight: 700
     letterSpacing: "0.04em"
   tape-code:
@@ -319,8 +319,8 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **State title** (800, 1.25rem): the title of an empty, error or stage state.
 - **Title** (800, 1.0625rem): section, dialog and h2 titles. h1–h3 use `text-wrap: balance`.
 - **Body** (400, 0.9375rem, 1.5): all running text, tabular figures app-wide. Message and note bodies are capped at 70ch.
-- **Label** (600, 0.8125rem): field labels, the seal word, chips, compact selects.
-- **Label caps** (700, 0.75rem, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, the fact labels of the ticket header, and the PÚBLICO visibility tag.
+- **Label** (600, 0.875rem, `--text-sm`): field labels, the seal word, chips, compact selects.
+- **Label caps** (700, 0.8125rem, `--text-xs`, 0.04–0.08em, uppercase): functional term labels only. These are config table heads, rail section headings, the fact labels of the ticket header, and the PÚBLICO visibility tag.
 - **Tape code** (M PLUS 800, 0.75rem; the wait in 700 at 0.85 opacity): URG / ALTA / NORM / BAJA plus the wait, with tabular lining figures. It is 0.8125rem in the ticket header.
 
 ### Named Rules
@@ -380,14 +380,14 @@ Gently rounded controls (12px `--radius-md`) for buttons, inputs, dialogs, rail 
 - **blocked:** a move the API refused. It has the hatch over blocked-bg, a dashed control edge, and the reason as a sentence under the label. It is not pressable. Disabled is 0.6 opacity. Busy is `aria-busy`.
 
 ### Inputs / Fields (`UiInput`, `UiSelect`, `UiMultiSelect`, `UiCheckbox`, `UiFieldHelp`)
-- **Input:** label above (0.8125rem, 600), white, 1 px control edge, 12px radius, 44 px min-height. Hint in muted ink.
+- **Input:** label above (0.875rem, 600), white, 1 px control edge, 12px radius, 44 px min-height. Hint in muted ink.
 - **Error:** a 2 px edge, the hatch behind the text, and a 600-weight sentence. Never colour alone.
 - **Select:** always a native `<select>` with `appearance: none`. It uses the icon set's chevron drawn as `--chevron-down` (`--chevron-down-on-rail` on the rail), 2.25rem high, 6px radius, and `field-sizing: content`.
 - **Help:** `UiFieldHelp` is a click/keyboard toggletip beside the label. It never opens on hover.
 - **Multi-select:** `UiMultiSelect` picks several values of one list (the inbox filters). Its button looks like a select (same height, edge, radius and chevron) and says what it filters and what is chosen: the short name, `Name: value` for one, `Name (n)` for several. It opens a white floating group of `UiCheckbox` rows with Pop, named in full, at least 14rem wide and scrolling past 18rem, with a «Quitar selección» row under a line when something is chosen. It is a `UiMenu`: arrows/Home/End move, Space checks, Escape closes and returns the focus, a press outside closes. A group of checkboxes, never a listbox. Every chosen value is also a removable chip.
 
 ### Chips (`UiChip`)
-- **Style:** sunken background, 1 px line edge, 6px radius, 1.75rem high, 0.8125rem text.
+- **Style:** sunken background, 1 px line edge, 6px radius, 1.75rem high, 0.875rem text.
 - **Variants:** with a remove action (a 28 px icon button named for what it removes) or `plain`.
 
 ### Navigation (`AppRail`, `ProductSwitcher`, `UiTabs`, `UiMenu`)
@@ -455,6 +455,7 @@ Two versions are shown on the same grid so only what changed moves. A changed ro
 
 ## Recorded adaptations
 
+- **2026-10-22: the small sizes grow one step.** `--text-xs` goes from 12 to 13px and `--text-sm` from 13 to 14px; the body stays 15px. Most text sat at 12–13px, at the edge of the usual floors (Material 3 body 14–16px; 12px as the floor for secondary text). The priority tape keeps its own 0.75rem.
 - **2026-10-20: the layered direction («A · Capas») replaces the flat one.** The Pop-Only Rule and "no shadows on rows, cards or panes" are replaced by the three heights (raised, pane, pop) and the Flat Row Rule; the canvas moves from neutral `#f3f4f7` to indigo-tinted `#eceff6` (sunken `#f4f6fa`, selected `#e4eaf9`, line `#e2e6ee`); `--radius-md` goes from 10 to 12px with 14px cards. Two elements come from direction «C»: Tasu in notifications and missing-configuration states, and the green «Encendido» state tag. Typography, hierarchy, the accent and the tape, seal and hanko red rules are unchanged. The token values land first; components adopt the shadows, the grouped rail and the summary cards in later steps.
 
 - **URG tape is a deep vermilion (`#c8391f`), not solid brand coral `#ff7d61`.** White ink on coral fails AA. The ramp still reads as one coral family (solid → light coral), then amber, then blue.
