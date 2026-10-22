@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
+import ConfigPage from '../../components/config/ConfigPage.vue';
 import EscalationTable from '../../components/escalations/EscalationTable.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
@@ -12,14 +13,16 @@ import { createTicketListStore } from '../../utils/ticket-list-store';
 
 /**
  * The escalations of the agent's teams (ADR-0055 §1): one team at a time (the API reads one queue per request), its open escalations by default or those of one state, a page at a time.
- * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). The page is the
- * `queue` container its table's columns give way to.
+ * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). It sits in the
+ * frame of the configuration screens (`ConfigPage`: the context line, the title, the same width); its content is the `queue` container its table's columns give way to.
  */
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
-const { agent, productId } = useWorkspace();
+const { agent, productId, productList } = useWorkspace();
+/** The queue is of the teams of the product in use: its name says where the screen is, above the title, as on the configuration screens. */
+const contextName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
 const { directory, lookup, ready } = useDirectory();
 /** The time every SLA badge of the queue reads, so they all age together (ADR-0058 §6). */
 const now = useNow();
@@ -72,107 +75,108 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 </script>
 
 <template>
-  <section class="escalation-queue">
-    <header class="escalation-queue__head">
-      <h1>{{ t('escalations.queue.title') }}</h1>
-      <p class="escalation-queue__description">
-        {{ t('escalations.queue.description') }}
-      </p>
-    </header>
-    <UiState
-      v-if="!ready || agent === undefined"
-      kind="loading"
-      :title="t('common.loading')"
-    />
-    <UiState
-      v-else-if="teams.length === 0"
-      kind="empty"
-      pose="at-work"
-      :title="t('escalations.queue.noTeams.title')"
-      :description="t('escalations.queue.noTeams.text')"
-    />
-    <template v-else>
-      <div
-        class="escalation-queue__filters"
-        data-part="queue-filters"
-      >
-        <UiSelect
-          id="queue-team"
-          :label="t('escalations.queue.team')"
-          :model-value="teamId"
-          :options="teamOptions"
-          compact
-          @update:model-value="choose({ teamId: $event })"
-        />
-        <UiSelect
-          id="queue-state"
-          :label="t('escalations.queue.state')"
-          :model-value="state"
-          :options="stateOptions"
-          :placeholder="t('escalations.queue.open')"
-          compact
-          @update:model-value="choose({ state: $event })"
-        />
-      </div>
+  <ConfigPage
+    :title="t('escalations.queue.title')"
+    :description="t('escalations.queue.description')"
+    :product-name="contextName"
+    state="ready"
+  >
+    <div class="escalation-queue">
       <UiState
-        v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+        v-if="!ready || agent === undefined"
         kind="loading"
-        :title="t('escalations.queue.loading')"
+        :title="t('common.loading')"
       />
       <UiState
-        v-else-if="code !== undefined"
-        kind="error"
-        :code="code"
-      >
-        <template #actions>
-          <UiButton
-            variant="secondary"
-            @click="store.load()"
-          >
-            {{ t('common.retry') }}
-          </UiButton>
-        </template>
-      </UiState>
-      <UiState
-        v-else-if="store.state.items.length === 0"
+        v-else-if="teams.length === 0"
         kind="empty"
-        pose="inbox-zero"
-        :title="t('escalations.queue.empty.title')"
-        :description="t('escalations.queue.empty.text')"
+        pose="at-work"
+        :title="t('escalations.queue.noTeams.title')"
+        :description="t('escalations.queue.noTeams.text')"
       />
       <template v-else>
-        <p
-          v-if="store.state.refreshFailed"
-          class="escalation-queue__stale"
-          role="status"
+        <div
+          class="escalation-queue__filters"
+          data-part="queue-filters"
         >
-          {{ t('inbox.stale') }}
-        </p>
-        <EscalationTable
-          data-part="escalation-queue"
-          :items="store.state.items"
-          :tickets="tickets"
-          :lookup="lookup"
-          :now="now"
-        />
-        <UiButton
-          v-if="store.state.hasMore"
-          class="escalation-queue__more"
-          variant="secondary"
-          data-part="load-more"
-          :busy="store.state.loadingMore"
-          @click="store.loadMore()"
-        >
-          {{ t('escalations.queue.loadMore') }}
-        </UiButton>
+          <UiSelect
+            id="queue-team"
+            :label="t('escalations.queue.team')"
+            :model-value="teamId"
+            :options="teamOptions"
+            compact
+            @update:model-value="choose({ teamId: $event })"
+          />
+          <UiSelect
+            id="queue-state"
+            :label="t('escalations.queue.state')"
+            :model-value="state"
+            :options="stateOptions"
+            :placeholder="t('escalations.queue.open')"
+            compact
+            @update:model-value="choose({ state: $event })"
+          />
+        </div>
         <UiState
-          v-if="store.state.loadMoreError"
-          kind="error"
-          :code="problemCode(store.state.loadMoreError)"
+          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+          kind="loading"
+          :title="t('escalations.queue.loading')"
         />
+        <UiState
+          v-else-if="code !== undefined"
+          kind="error"
+          :code="code"
+        >
+          <template #actions>
+            <UiButton
+              variant="secondary"
+              @click="store.load()"
+            >
+              {{ t('common.retry') }}
+            </UiButton>
+          </template>
+        </UiState>
+        <UiState
+          v-else-if="store.state.items.length === 0"
+          kind="empty"
+          pose="inbox-zero"
+          :title="t('escalations.queue.empty.title')"
+          :description="t('escalations.queue.empty.text')"
+        />
+        <template v-else>
+          <p
+            v-if="store.state.refreshFailed"
+            class="escalation-queue__stale"
+            role="status"
+          >
+            {{ t('inbox.stale') }}
+          </p>
+          <EscalationTable
+            data-part="escalation-queue"
+            :items="store.state.items"
+            :tickets="tickets"
+            :lookup="lookup"
+            :now="now"
+          />
+          <UiButton
+            v-if="store.state.hasMore"
+            class="escalation-queue__more"
+            variant="secondary"
+            data-part="load-more"
+            :busy="store.state.loadingMore"
+            @click="store.loadMore()"
+          >
+            {{ t('escalations.queue.loadMore') }}
+          </UiButton>
+          <UiState
+            v-if="store.state.loadMoreError"
+            kind="error"
+            :code="problemCode(store.state.loadMoreError)"
+          />
+        </template>
       </template>
-    </template>
-  </section>
+    </div>
+  </ConfigPage>
 </template>
 
 <style scoped>
@@ -181,22 +185,11 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
-  padding-block: var(--space-3);
   container: queue / inline-size;
 }
 
 .escalation-queue__more {
   justify-self: center;
-}
-
-.escalation-queue__head,
-.escalation-queue__filters,
-.escalation-queue__stale {
-  margin-inline: var(--space-4);
-}
-
-.escalation-queue__description {
-  color: var(--color-ink-muted);
 }
 
 .escalation-queue__filters {
@@ -211,9 +204,5 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
   background: var(--color-warning-bg);
   border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
-}
-
-.escalation-queue :deep(.state) {
-  margin: var(--space-4);
 }
 </style>

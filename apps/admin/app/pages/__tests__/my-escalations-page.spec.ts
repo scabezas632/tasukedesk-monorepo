@@ -84,6 +84,14 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const mountPage = () => mount(MyEscalationsPage, { attachTo: document.body, global: { stubs } });
 
 describe('«Mis derivaciones»', () => {
+  it('says where the screen is, every product of the agent, in the frame and width of the configuration screens', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('section.cfg [data-part="context"]').text()).toBe(es.escalations.mine.context);
+    expect(wrapper.get('section.cfg h1').text()).toBe(es.escalations.mine.title);
+    wrapper.unmount();
+  });
+
   it('opens on every ticket of the help desk, as the API orders them, each opening its ticket at its escalations', async () => {
     const wrapper = mountPage();
     await flushPromises();

@@ -1840,7 +1840,7 @@
         "shown": "{shown} of {total} companies",
         "more": "Show more companies",
         "empty": {
-          "title": "No companies",
+          "title": "No companies yet",
           "text": "The company registry of the organization is empty. An organization administrator creates them in «Companies»."
         },
         "noMatch": {
@@ -1960,7 +1960,7 @@
       "noIdentities": "No identity linked",
       "selfNote": "You cannot administer your own account.",
       "empty": {
-        "title": "There are no agents",
+        "title": "No agents yet",
         "text": "Register the first one with “Register agent”."
       },
       "emptyFiltered": {
@@ -2083,7 +2083,7 @@
       "usedOn": "Last used on {date}",
       "revokedOn": "Revoked on {date}",
       "empty": {
-        "title": "There are no API keys",
+        "title": "No API keys yet",
         "text": "Create the first one with “New key”."
       },
       "emptyFiltered": {
@@ -2549,7 +2549,7 @@
     "register": "Register mailbox",
     "table": "Mailboxes",
     "empty": {
-      "title": "No mailboxes",
+      "title": "No mailboxes yet",
       "text": "Register the support mailbox to receive mail and reply from the panel."
     },
     "columns": {
@@ -3110,6 +3110,7 @@
     },
     "mine": {
       "title": "My escalations",
+      "context": "All your products",
       "description": "The escalations of the tickets of your help desk teams. Open ones go first those waiting for an answer from the help desk, then the others, by due time; closed ones, most recent first.",
       "scope": "View",
       "scopes": {

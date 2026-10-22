@@ -62,10 +62,8 @@ useHead({ title: () => t('config.replies.title') });
       :settings="acknowledgement"
       :submit="submit"
     />
-    <!-- Tasu shows once per view: the escalation notice brings it only when the acknowledgement above does not. -->
     <EscalationNoticePanel
       v-if="productId && escalationNotice"
-      :tasu="acknowledgement?.enabled === true"
       :product-id="productId"
       :product-name="productName"
       :settings="escalationNotice"

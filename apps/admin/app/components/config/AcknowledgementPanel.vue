@@ -17,7 +17,7 @@ import UiInput from '../ui/UiInput.vue';
  * The acknowledgement of new e-mail tickets (ADR-0050 §1-3): off by default, a guided editor (the default text in the customer's language to start from, a field picker so
  * nobody types the braces, a preview with the sender and the subject as the customer will see them) and what keeps it from being sent. The API decides.
  */
-const props = withDefaults(defineProps<{ productId: string; productName: string; settings: AcknowledgementSettings; submit: SubmitAction; /** Tasu in the first use: off when the screen already shows Tasu in another card (once per view). */ tasu?: boolean }>(), { tasu: true });
+const props = defineProps<{ productId: string; productName: string; settings: AcknowledgementSettings; submit: SubmitAction }>();
 const { t, te } = useI18n();
 const action = useDialogAction(props.submit);
 const root = ref<HTMLElement>();
@@ -87,10 +87,7 @@ async function save(): Promise<void> {
     ref="root"
     class="ack"
   >
-    <ConfigFirstUse
-      v-if="!showEditor"
-      :tasu="tasu"
-    >
+    <ConfigFirstUse v-if="!showEditor">
       <UiButton
         variant="secondary"
         data-part="ack-start"

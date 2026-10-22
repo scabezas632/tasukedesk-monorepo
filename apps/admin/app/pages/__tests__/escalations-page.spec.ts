@@ -82,6 +82,15 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const refusal = (code: string) => () => Promise.reject(Object.assign(new Error(code), { data: { data: { code } } }));
 
 describe('the queue of escalations', () => {
+  it('says where the screen is, the product above the title, in the frame and width of the configuration screens', async () => {
+    answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
+    const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    expect(wrapper.get('section.cfg [data-part="context"]').text()).toBe('Portal de obras');
+    expect(wrapper.get('section.cfg h1').text()).toBe(es.escalations.queue.title);
+    wrapper.unmount();
+  });
+
   it('reads the open escalations of the first team of the agent, and names their tickets', async () => {
     answers['GET /api/escalations'] = () => ({ items: [summary('e1')], nextCursor: null, tickets: { tk1: { number: 'IBU-7', subject: 'Exportar obras', excerpt: 'No puedo exportar', priority: 'HIGH' } } });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });

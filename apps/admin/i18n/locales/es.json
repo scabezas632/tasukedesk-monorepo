@@ -1840,7 +1840,7 @@
         "shown": "{shown} de {total} empresas",
         "more": "Mostrar más empresas",
         "empty": {
-          "title": "No hay empresas",
+          "title": "Aún no hay empresas",
           "text": "El registro de empresas de la organización está vacío. Un administrador de la organización las crea en «Empresas»."
         },
         "noMatch": {
@@ -1960,7 +1960,7 @@
       "noIdentities": "Sin identidad vinculada",
       "selfNote": "No puedes administrar tu propia cuenta.",
       "empty": {
-        "title": "No hay agentes",
+        "title": "Aún no hay agentes",
         "text": "Registra el primero con «Registrar agente»."
       },
       "emptyFiltered": {
@@ -2083,7 +2083,7 @@
       "usedOn": "Último uso el {date}",
       "revokedOn": "Revocada el {date}",
       "empty": {
-        "title": "No hay claves de API",
+        "title": "Aún no hay claves de API",
         "text": "Crea la primera con «Nueva clave»."
       },
       "emptyFiltered": {
@@ -2549,7 +2549,7 @@
     "register": "Registrar casilla",
     "table": "Casillas de correo",
     "empty": {
-      "title": "No hay casillas",
+      "title": "Aún no hay casillas",
       "text": "Registra la casilla de soporte para recibir correo y responder desde el panel."
     },
     "columns": {
@@ -3110,6 +3110,7 @@
     },
     "mine": {
       "title": "Mis derivaciones",
+      "context": "Todos tus productos",
       "description": "Las derivaciones de los tickets de tus equipos de mesa de ayuda. Las abiertas van primero las que esperan una respuesta de la mesa de ayuda y después las demás, por vencimiento; las cerradas, de la más reciente a la más antigua.",
       "scope": "Vista",
       "scopes": {

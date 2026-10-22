@@ -157,12 +157,11 @@ describe('the card of the escalationNotice on the replies screen', () => {
     on.unmount();
   });
 
-  it('brings Tasu at work into the first use, unless the screen already shows Tasu elsewhere', () => {
+  it('brings Tasu at work into the first use, as every card that is off does: the same state wears the same art', () => {
     const { wrapper } = make();
     expect(wrapper.get('[data-part="first-use"] [data-part="tasu"]').classes()).toContain('tasu--at-work');
     wrapper.unmount();
-    const quiet = mount(Panel, { props: { productId: 'p', productName: 'Acme', settings: { enabled: false, template: null, defaultTemplate: DEFAULT }, submit: vi.fn(), tasu: false } });
-    expect(quiet.find('[data-part="tasu"]').exists()).toBe(false);
+    expect(Object.keys((Panel as { props?: Record<string, unknown> }).props ?? {})).not.toContain('tasu');
   });
 });
 

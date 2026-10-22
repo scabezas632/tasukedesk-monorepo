@@ -32,4 +32,13 @@ describe('the catalogs of words', () => {
     expect(spanish.filter(([, text]) => /plataforma/i.test(text)).map(([key]) => key)).toEqual([]);
     expect(english.filter(([, text]) => /platform/i.test(text)).map(([key]) => key)).toEqual([]);
   });
+
+  /** The lists an administrator fills (registries): empty means nothing was created yet, said one way everywhere. A filter or a search with no match keeps its own words. */
+  it('say that nothing was created yet in one way, «Aún no hay …» and «No … yet»', () => {
+    const registries = ['config.teams', 'config.topics', 'config.companies', 'config.sla.companies', 'platform.products', 'platform.agents', 'platform.keys', 'platform.providers', 'mailboxes', 'contacts'];
+    const spanishByKey = new Map(spanish);
+    const englishByKey = new Map(english);
+    expect(registries.filter((key) => !(spanishByKey.get(`${key}.empty.title`) ?? '').startsWith('Aún no hay '))).toEqual([]);
+    expect(registries.filter((key) => !/^No .+ yet$/.test(englishByKey.get(`${key}.empty.title`) ?? ''))).toEqual([]);
+  });
 });
