@@ -3,9 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import type { ApiKey } from '@tasuke/sdk';
+import en from '../../../../i18n/locales/en.json';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import type { CreatedApiKey, NewApiKey } from '../../../utils/api-keys';
+import { scopeChoices } from '../../../utils/platform-admin';
 import ApiKeysPanel from '../ApiKeysPanel.vue';
 
 const products = [
@@ -124,6 +126,8 @@ describe('creating a key', () => {
     const dialog = await open(wrapper);
     expect(dialog.findAll('[data-part="product"] option').map((o) => o.text())).toEqual([es.platform.keys.productChoose, 'Alfa', 'iBuilder']);
     expect(dialog.findAll('[data-scope]').map((s) => s.text())).toEqual(['Crear tickets', 'Leer tickets', 'Leer métricas (sin contenido de tickets)']);
+    // The form names each permission with its choice label, which may say more than the chip of the list.
+    expect(dialog.findAll('[data-scope]').map((s) => s.text())).toEqual(scopeChoices.map((scope) => es.platform.keys.scopeChoice[scope]));
     expect(dialog.findAll('[data-scope] input').every((box) => !(box.element as HTMLInputElement).checked)).toBe(true);
     wrapper.unmount();
   });
@@ -256,5 +260,16 @@ describe('revoking a key', () => {
     expect(dialog.get('[data-part="error"]').text()).toBe(es.errors.API_KEY_NOT_FOUND);
     expect((dialog.element as HTMLDialogElement).open).toBe(true);
     wrapper.unmount();
+  });
+});
+
+describe('the words of the permissions of a key', () => {
+  // A permission the form offers needs a chip in the list and a label in the form, in both languages; a missing key would show the key itself.
+  it.each([['es', es], ['en', en]] as const)('name every permission in the list and in the form (%s)', (_language, catalog) => {
+    const chips: Record<string, string> = catalog.platform.keys.scope;
+    const choices: Record<string, string> = catalog.platform.keys.scopeChoice;
+    expect(scopeChoices.filter((scope) => !chips[scope]?.trim() || !choices[scope]?.trim())).toEqual([]);
+    expect(Object.keys(chips).sort()).toEqual([...scopeChoices].sort());
+    expect(Object.keys(choices).sort()).toEqual([...scopeChoices].sort());
   });
 });

@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mount } from '@vue/test-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EscalationSummary } from '@tasuke/sdk';
@@ -155,5 +158,34 @@ describe('the table of «Mis derivaciones»', () => {
     const wrapper = mine([summary('e1'), summary('e2', { state: 'RESOLVED', closedAt: '2026-10-14T12:00:00.000Z' })]);
     expect(wrapper.get('[data-escalation-id="e1"] [data-part="age"]').text()).toBe('2 d');
     expect(wrapper.get('[data-escalation-id="e2"] [data-part="age"]').text()).toBe(es.escalations.mine.closedOn.replace('{date}', '14 oct 2026'));
+  });
+});
+
+// The widths of the columns and the container queries that hide them hang from the modifiers of the sheet (the age is short while open, a date once closed). happy-dom measures nothing, so the spec checks
+// the hooks the stylesheet relies on: each view wears its modifiers, and the stylesheet names no modifier that no view wears.
+describe('the hooks of the column widths', () => {
+  const views = [
+    { name: 'a team queue', props: { variant: 'queue' }, modifiers: ['escalation-table--queue'] },
+    { name: 'the open «Mis derivaciones»', props: { variant: 'mine' }, modifiers: ['escalation-table--mine'] },
+    { name: 'the closed «Mis derivaciones»', props: { variant: 'mine', closed: true }, modifiers: ['escalation-table--mine', 'escalation-table--closed'] },
+  ] as const;
+  const modifiersOf = (classes: string[]): string[] => classes.filter((name) => name.startsWith('escalation-table--')).sort();
+
+  it.each(views)('marks the sheet of $name with its modifiers, so its widths and breakpoints apply', ({ props, modifiers }) => {
+    const wrapper = table([summary('e1', { closedAt: '2026-10-14T12:00:00.000Z' })], props);
+    const sheet = wrapper.get('.queue-sheet');
+    expect(sheet.classes()).toContain('escalation-table');
+    expect(modifiersOf(sheet.classes())).toEqual([...modifiers].sort());
+    // The age the modifiers size is in the head and in each row of «Mis derivaciones» only.
+    const mine = props.variant === 'mine';
+    expect(sheet.find('th.col-age').exists()).toBe(mine);
+    expect(sheet.find('td.row__age').exists()).toBe(mine);
+  });
+
+  it('styles no modifier that no view wears', () => {
+    const style = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../EscalationTable.vue'), 'utf8').split('<style')[1] ?? '';
+    const styled = [...new Set([...style.matchAll(/\.(escalation-table--[\w-]+)/g)].map((match) => match[1] ?? ''))].sort();
+    expect(styled.length).toBeGreaterThan(0);
+    expect(styled.filter((name) => !views.some((view) => (view.modifiers as readonly string[]).includes(name)))).toEqual([]);
   });
 });

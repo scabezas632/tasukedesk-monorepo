@@ -156,6 +156,18 @@ describe('the rail', () => {
       expect(list(wrapper).findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['General']);
     });
 
+    // General is the entry's own address, so only that page is it: with a trailing slash, a query or a fragment it still is, and Slack and Gmail below it never are.
+    it.each(['/platform/installation/', '/platform/installation?tab=1', '/platform/installation/#top'])('marks only the general page on %s, its own address written another way', (currentPath) => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath, navigation: platform });
+      expect(list(wrapper).findAll('a[aria-current="page"]').map((a) => a.text())).toEqual(['General']);
+      expect(toggle(wrapper).attributes('aria-expanded')).toBe('true');
+    });
+
+    it.each(['/platform/installation/slack/', '/platform/installation/gmail?step=2'])('marks the page below the general one on %s, never General', (currentPath) => {
+      const wrapper = mountRail({ ...base, view: undefined, currentPath, navigation: platform });
+      expect(list(wrapper).findAll('a[aria-current="page"]').map((a) => a.text())).toEqual([currentPath.includes('slack') ? 'Slack' : 'Gmail']);
+    });
+
     it('marks a plain entry of the organization when it is the current page', () => {
       const wrapper = mountRail({ ...base, view: undefined, currentPath: '/platform/agents', navigation: platform });
       expect(wrapper.findAll('[data-part="platform-section"] a[aria-current="page"]').map((a) => a.text())).toEqual(['Agentes']);

@@ -107,6 +107,9 @@ export function groupProductEntries(items: readonly NavItem[]): NavGroup[] {
 }
 
 /** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
+/** The page an address is on, the way the entries name it: no query, no fragment and no trailing slash (`/platform/installation/?tab=1` is `/platform/installation`). */
+export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1');
+
 export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
 
 export interface ProductRef {

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
+import AcknowledgementPanel from '../AcknowledgementPanel.vue';
 import EscalationNoticePanel from '../EscalationNoticePanel.vue';
 
 const Panel = EscalationNoticePanel;
@@ -163,5 +165,22 @@ describe('the card of the escalationNotice on the replies screen', () => {
     wrapper.unmount();
     expect(Object.keys((Panel as { props?: Record<string, unknown> }).props ?? {})).not.toContain('tasu');
   });
-});
 
+  // The replies screen shows the acknowledgement and then this card; both off, each shows Tasu, so the art says the state and never which card came first.
+  it('shows Tasu on both off cards of the replies screen, the acknowledgement and this one', () => {
+    const settings = { enabled: false, template: null, defaultTemplate: DEFAULT };
+    const submit = vi.fn<(action: ConfigAction) => Promise<ConfigOutcome>>(() => Promise.resolve(ok));
+    const screen = defineComponent({
+      render: () => [
+        h(AcknowledgementPanel, { productId: 'p', productName: 'Acme', settings, submit }),
+        h(EscalationNoticePanel, { productId: 'p', productName: 'Acme', settings, submit }),
+      ],
+    });
+    const wrapper = mount(screen, { attachTo: document.body });
+    const cards = wrapper.findAll('section.cfg-card');
+    expect(cards.map((card) => card.get('h2').text())).toEqual([es.config.acknowledgement.title, es.config.escalationNotice.title]);
+    expect(cards.map((card) => card.findAll('[data-part="first-use"] [data-part="tasu"]').length)).toEqual([1, 1]);
+    expect(cards.every((card) => card.get('[data-part="tasu"]').classes().includes('tasu--at-work'))).toBe(true);
+    wrapper.unmount();
+  });
+});

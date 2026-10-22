@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { TriageSummary } from '@tasuke/sdk';
-import { groupProductEntries, holdsPath, VIEWS } from '../../utils/navigation';
+import { groupProductEntries, holdsPath, pagePath, VIEWS } from '../../utils/navigation';
 import type { NavGroup, NavItem, Navigation, ProductGroupId, ProductRef, View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -35,7 +35,9 @@ const { t, locale, locales } = useI18n();
  */
 const productGroups = computed(() => (props.navigation.product === null ? [] : groupProductEntries(props.navigation.product)));
 const opened = ref<ReadonlySet<ProductGroupId>>(new Set());
-const holdsCurrent = (group: NavGroup): boolean => holdsPath(group.items, props.currentPath);
+/** The page the agent is on, as the entries name it (a trailing slash, a query or a fragment does not move it). */
+const page = computed(() => pagePath(props.currentPath));
+const holdsCurrent = (group: NavGroup): boolean => holdsPath(group.items, page.value);
 const isOpen = (group: NavGroup): boolean => productGroups.value.length === 1 || holdsCurrent(group) || opened.value.has(group.id);
 function toggle(group: NavGroup): void {
   if (productGroups.value.length === 1 || holdsCurrent(group)) return; // the group of the page you are on stays open
@@ -51,7 +53,7 @@ function toggle(group: NavGroup): void {
  */
 const openedEntries = ref<ReadonlySet<string>>(new Set());
 const holdsCurrentChild = (entry: NavItem): boolean => (entry.children ?? []).some((child) => isCurrentChild(entry, child));
-const isCurrentChild = (entry: NavItem, child: NavItem): boolean => props.currentPath === child.to || (child.to !== entry.to && holdsPath([child], props.currentPath));
+const isCurrentChild = (entry: NavItem, child: NavItem): boolean => page.value === child.to || (child.to !== entry.to && holdsPath([child], page.value));
 const isEntryOpen = (entry: NavItem): boolean => holdsCurrentChild(entry) || openedEntries.value.has(entry.id);
 function toggleEntry(entry: NavItem): void {
   if (holdsCurrentChild(entry)) return; // the entry of the page you are on stays open
@@ -196,7 +198,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
               <NuxtLink
                 class="rail__link"
                 :to="item.to"
-                :aria-current="holdsPath([item], currentPath) ? 'page' : undefined"
+                :aria-current="holdsPath([item], page) ? 'page' : undefined"
               >
                 <span>{{ t(item.labelKey) }}</span>
               </NuxtLink>
@@ -257,7 +259,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
               v-else
               class="rail__link"
               :to="item.to"
-              :aria-current="holdsPath([item], currentPath) ? 'page' : undefined"
+              :aria-current="holdsPath([item], page) ? 'page' : undefined"
             >
               <span>{{ t(item.labelKey) }}</span>
             </NuxtLink>
