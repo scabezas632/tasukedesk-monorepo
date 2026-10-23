@@ -308,6 +308,7 @@ const submitAction = (action: EscalationAction): void => {
       :kind="runner.state.dialog !== undefined && isTextActionKind(runner.state.dialog.kind) ? runner.state.dialog.kind : undefined"
       :teams="redirectTargets"
       :question="acting === undefined ? undefined : pendingQuestion(acting)?.question"
+      :escalation-id="acting?.id"
       :busy="runner.state.busy"
       :error="runner.state.error"
       @submit="submitAction"

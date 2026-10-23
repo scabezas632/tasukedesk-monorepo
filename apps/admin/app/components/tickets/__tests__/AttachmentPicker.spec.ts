@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AttachmentPicker from '../AttachmentPicker.vue';
 
-type Picker = { attachmentIds: () => string[]; uploading: boolean; clear: () => void };
+type Picker = { attachmentIds: () => string[]; uploading: boolean; clear: () => void; seed: (files: ReadonlyArray<{ id: string; fileName: string; size: number; scanStatus: string }>) => void };
 const uploaded = (id: string, filename: string) => ({ id, filename, contentType: 'image/png', size: 4, scanStatus: 'NOT_SCANNED' });
 
 function pick(wrapper: ReturnType<typeof mount>, files: File[]): Promise<void> {
@@ -57,5 +57,32 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect((wrapper.vm as unknown as Picker).attachmentIds()).toEqual(['a3']);
     await wrapper.get('button[aria-label="Quitar c.png"]').trigger('click');
     expect((wrapper.vm as unknown as Picker).attachmentIds()).toEqual([]);
+  });
+
+  // ADR-0078 §7: the files of a quick reply arrive as pending copies the API already made; they go with the message like any other, and can be taken out of the draft.
+  it('takes the pending copies of a quick reply as files that arrived, which can be removed', async () => {
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker;
+    picker.seed([
+      { id: 'c1', fileName: 'guia.pdf', size: 2048, scanStatus: 'CLEAN' },
+      { id: 'c2', fileName: 'logo.png', size: 10, scanStatus: 'NOT_SCANNED' },
+    ]);
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(picker.attachmentIds()).toEqual(['c1', 'c2']);
+    expect(wrapper.emitted('change')?.at(-1)).toEqual([{ ids: ['c1', 'c2'], uploading: false }]);
+    expect(wrapper.text()).toContain('guia.pdf');
+    expect(wrapper.text()).toContain('Sin analizar');
+    await wrapper.get('button[aria-label="Quitar guia.pdf"]').trigger('click');
+    expect(picker.attachmentIds()).toEqual(['c2']);
+  });
+
+  it('says before sending that a copy does not fit in the message, and does not send it', async () => {
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker;
+    picker.seed(Array.from({ length: 11 }, (_, index) => ({ id: `c${index}`, fileName: `f${index}.pdf`, size: 1, scanStatus: 'CLEAN' })));
+    await flushPromises();
+    expect(picker.attachmentIds()).toHaveLength(10);
+    expect(wrapper.get('[role="alert"]').text()).toContain('10');
   });
 });

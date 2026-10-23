@@ -96,4 +96,50 @@ test.describe('the quick replies of a product', () => {
       expect((await world.asAgent.cannedResponsesManaged({ productId: world.productId, scope: 'PRODUCT', includeArchived: 'true' })).items).toEqual([]);
     });
   });
+
+  /**
+   * ADR-0078 §5-§7 in the reply composer: `/` and the shortcut propose the reply, Enter puts its text (fields resolved for this ticket) in place of the shortcut and its file
+   * among the draft's as a pending copy, and the reply leaves with both. Nothing is sent before the agent sends it.
+   */
+  test('an agent types /shortcut in a reply, inserts the quick reply with its file and sends it @critical', async ({ page }) => {
+    test.setTimeout(90_000);
+    const world = await seedWorkspace();
+    const { id } = await world.asAgent.cannedResponsesCreate({ productId: world.productId, scope: 'PRODUCT', usage: 'ANY', title: 'Guía de reembolso', shortcut: 'reembolso', text: 'Hola {{contact.firstName}}, te dejamos la guía de {{product.name}}.' });
+    await world.asAgent.cannedResponsesAddAttachment(id, { file: new File([PNG], 'guia.png', { type: 'image/png' }) });
+    const { number } = await world.openTicket({ body: 'Quiero un reembolso', requesterName: 'Jane Customer' });
+    await signIn(page, world.agent);
+    await page.goto('/inbox');
+    await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+    const detail = page.getByRole('region', { name: message('tickets.detail.label') });
+    const composer = detail.locator('[data-part="reply-composer"]');
+    const field = detail.getByRole('textbox', { name: message('tickets.replyComposer.heading') });
+
+    await test.step('/ and the shortcut propose the reply, saying where it comes from and that it has a file', async () => {
+      await detail.locator('[data-part="open-reply"]').click();
+      await field.pressSequentially('Gracias. /reemb');
+      const option = composer.getByRole('option', { name: /Guía de reembolso/ });
+      await expect(option).toHaveAttribute('aria-selected', 'true');
+      await expect(option).toContainText(message('tickets.quickReplies.origin.PRODUCT'));
+      await expect(option).toContainText(message('tickets.quickReplies.files', { n: 1 }, 1));
+      await expect(field).toHaveAttribute('aria-activedescendant', (await option.getAttribute('id')) ?? '');
+    });
+
+    await test.step('Enter puts the text with its fields in place of the shortcut, and the file in the draft; nothing is sent yet', async () => {
+      await field.press('Enter');
+      await expect(field).toHaveValue(`Gracias. Hola Jane, te dejamos la guía de Producto ${world.prefix}.`);
+      await expect(composer.getByRole('listbox')).toHaveCount(0);
+      await expect(composer.locator('[data-part="attachment-item"]').filter({ hasText: 'guia.png' })).toHaveAttribute('data-state', 'ready');
+      await expect(detail.getByRole('article', { name: message('tickets.message.replyOf', { author: world.agent.displayName }) })).toHaveCount(0);
+    });
+
+    await test.step('the agent edits it and sends it, with the copy of the file', async () => {
+      await field.press('End');
+      await field.pressSequentially(' Saludos.');
+      await detail.getByRole('button', { name: message('tickets.replyComposer.submit') }).click();
+      const reply = detail.getByRole('article', { name: message('tickets.message.replyOf', { author: world.agent.displayName }) });
+      await expect(reply).toContainText(`te dejamos la guía de Producto ${world.prefix}. Saludos.`);
+      await expect(reply.locator('[data-part="attachment-download"]')).toHaveText('guia.png');
+    });
+  });
 });
+
