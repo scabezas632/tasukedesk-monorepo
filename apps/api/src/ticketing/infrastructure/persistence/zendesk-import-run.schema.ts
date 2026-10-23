@@ -90,6 +90,6 @@ export const ZendeskImportRunSchema = new Schema<ZendeskImportRunDoc>(
 ZendeskImportRunSchema.index(ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY, { unique: true, partialFilterExpression: { active: true }, name: 'zendesk_import_runs_one_active' });
 // The panel's list of the runs of the organization, newest first (keyset on `_id`), and the newest complete import.
 ZendeskImportRunSchema.index({ tenantId: 1, _id: -1 });
-// The stale-run sweep and the item cleanup across organizations: the active runs, and the runs finished long ago.
-ZendeskImportRunSchema.index({ active: 1, lastProgressAt: 1 });
-ZendeskImportRunSchema.index({ finishedAt: 1 }, { partialFilterExpression: { finishedAt: { $type: 'date' } } });
+// The item cleanup of the organization (ADR-0079 §4): its runs finished long ago, under the tenant like every read (ADR-0030 §2). The stale-run sweep reads
+// its run by id.
+ZendeskImportRunSchema.index({ tenantId: 1, finishedAt: 1 }, { partialFilterExpression: { finishedAt: { $type: 'date' } } });
