@@ -1139,6 +1139,10 @@
         "discarded": "A discarded ticket does not change assignee.",
         "closed": "A closed ticket does not change assignee."
       }
+    },
+    "picker": {
+      "status": "Change the status of {number} ({status})",
+      "assignee": "Change the assignee of {number} ({name})"
     }
   },
   "triageQueue": {

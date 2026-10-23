@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLookup } from '../../../utils/directory';
-import type { TicketListItem } from '@tasuke/sdk';
+import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import es from '../../../../i18n/locales/es.json';
+import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { createTicketAssignments } from '../../../utils/ticket-assignments';
+import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import TicketRow from '../TicketRow.vue';
 
 // The dates of a row are written in the browser's time zone. The spec pins one, so it reads the same on a runner anywhere in the world.
@@ -271,3 +275,120 @@ describe('the menu of a row of the inbox', () => {
   });
 });
 
+
+/**
+ * In the inbox the status seal and the assignee of a row are pickers too (the decision of 2026-10-23, «Celda + menú»): a press opens, right there, the same destinations as «Cambiar estado ›»
+ * and the same people as «Asignar a ›» of the ticket's menu, through the same moves and assignments. A ticket that takes no change (discarded, closed) keeps them as plain text.
+ */
+describe('the pickers of a row of the inbox', () => {
+  const pickerLookup = createLookup({
+    defaultNewStatusId: 's1',
+    statuses: [
+      { id: 's1', name: 'En progreso', category: 'OPEN', archived: false, syncRole: null },
+      { id: 's2', name: 'Resuelto', category: 'SOLVED', archived: false, syncRole: null },
+    ],
+    topics: [],
+    teams: [],
+    agents: [
+      { id: 'me', displayName: 'Ada Agent', active: true },
+      { id: 'bo', displayName: 'Bruno Baja', active: true },
+    ],
+    companies: [],
+  });
+  const viewer = { kind: 'AGENT', id: 'me', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team'], tenant: { id: 'x', slug: 'default', name: 'Default' } } as unknown as AgentMe;
+  const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [{ fromStatusId: 's1', toStatusId: 's2', conditions: {}, validators: [] }] } as unknown as WorkflowVersion;
+  const mounted: Array<ReturnType<typeof mount>> = [];
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+  function inInbox(overrides: Partial<TicketListItem> = {}, props: Record<string, unknown> = {}) {
+    const transition = vi.fn(() => Promise.resolve(undefined));
+    const assign = vi.fn(() => Promise.resolve(undefined));
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => pickerLookup, transition, refresh: () => Promise.resolve() });
+    const assignments = createTicketAssignments({ me: () => viewer, lookup: () => pickerLookup, assign, refresh: () => Promise.resolve() });
+    const table = document.createElement('table');
+    const body = document.createElement('tbody');
+    table.append(body);
+    document.body.append(table);
+    const wrapper = mount(TicketRow, {
+      props: { item: item({ assigneeId: null, ...overrides }), lookup: pickerLookup, now: NOW, selected: false, to: '/inbox/tk1', menu: true, moves, assignments, ...props },
+      global: { stubs: { NuxtLink } },
+      attachTo: body,
+    });
+    mounted.push(wrapper);
+    return { wrapper, transition, assign };
+  }
+  const statusPicker = (wrapper: ReturnType<typeof inInbox>['wrapper']) => wrapper.get('.row__seal [data-part="status-picker"]');
+  const assigneePicker = (wrapper: ReturnType<typeof inInbox>['wrapper']) => wrapper.get('.row__assignee [data-part="assignee-picker"]');
+
+  it('makes the seal a button named for the ticket and its status, that opens a menu of its destinations with the focus on the first', async () => {
+    const { wrapper, transition } = inInbox();
+    expect(statusPicker(wrapper).attributes('aria-label')).toBe('Cambiar el estado de IBU-1042 (En progreso)');
+    expect(statusPicker(wrapper).attributes('aria-haspopup')).toBe('menu');
+    expect(statusPicker(wrapper).get('[data-part="status"]').text()).toBe('En progreso'); // the seal and its word stay what the cell shows
+    await statusPicker(wrapper).trigger('click');
+    await flushPromises();
+    const targets = wrapper.findAll('[data-part="picker-status-target"]');
+    expect(targets.map((target) => target.text())).toEqual(['Resuelto']);
+    expect(document.activeElement).toBe(targets[0]?.element);
+    await targets[0]?.trigger('click');
+    await flushPromises();
+    expect(transition).toHaveBeenCalledWith('tk1', 's2');
+    expect(wrapper.find('[data-part="picker-status-target"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(statusPicker(wrapper).element); // the focus goes back to the seal
+  });
+
+  it('makes the assignee a button that lists «Asignarme», the others and «Sin asignar», the current one checked, and gives the ticket to the one pressed', async () => {
+    const { wrapper, assign } = inInbox();
+    expect(assigneePicker(wrapper).attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Sin asignar)');
+    expect(assigneePicker(wrapper).get('[data-part="assignee"]').text()).toBe('Sin asignar');
+    await assigneePicker(wrapper).trigger('click');
+    await flushPromises();
+    const choices = wrapper.findAll('[data-part="picker-assign-target"]');
+    expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno Baja', es.inbox.row.unassigned]);
+    expect(choices.map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(document.activeElement).toBe(choices[0]?.element);
+    await choices[0]?.trigger('keydown', { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(choices[1]?.element);
+    await choices[1]?.trigger('click');
+    await flushPromises();
+    expect(assign).toHaveBeenCalledWith('tk1', 'bo');
+  });
+
+  it('closes on Escape with the focus back on its button, and asks nothing', async () => {
+    const { wrapper, assign } = inInbox();
+    await assigneePicker(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('[data-part="picker-assign-target"]')[0]?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(wrapper.find('[data-part="picker-assign-target"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(assigneePicker(wrapper).element);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('leaves the ticket menu of the row alone: a right click on a picker still opens it', async () => {
+    const { wrapper } = inInbox();
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 20 });
+    assigneePicker(wrapper).element.dispatchEvent(event);
+    await flushPromises();
+    expect(event.defaultPrevented).toBe(true);
+    expect(wrapper.find('[data-part="menu-assign"]').exists()).toBe(true);
+  });
+
+  it.each([
+    ['discarded', { discard: { reason: 'SPAM' as const, discardedAt: '2026-10-08T08:00:00.000Z' } }],
+    ['closed', { statusCategory: 'CLOSED' as const }],
+  ])('keeps the status and the assignee as text for a %s ticket, which takes no change', (_, overrides) => {
+    const { wrapper } = inInbox(overrides);
+    expect(wrapper.find('[data-part="status-picker"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="assignee"]').text()).toBe('Sin asignar');
+  });
+
+  it('has no pickers outside the inbox, where a row has no menu', () => {
+    const { wrapper } = inInbox({}, { menu: false });
+    expect(wrapper.find('[data-part="status-picker"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
+  });
+});

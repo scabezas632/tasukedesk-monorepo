@@ -1139,6 +1139,10 @@
         "discarded": "Un ticket descartado no cambia de asignado.",
         "closed": "Un ticket cerrado no cambia de asignado."
       }
+    },
+    "picker": {
+      "status": "Cambiar el estado de {number} ({status})",
+      "assignee": "Cambiar el asignado de {number} ({name})"
     }
   },
   "triageQueue": {

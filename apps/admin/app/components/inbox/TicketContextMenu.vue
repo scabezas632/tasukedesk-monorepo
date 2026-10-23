@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import type { LayerMenuHandle } from '../../utils/context-menu';
+import { moveNoteKey } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { assignChoiceText } from '../../utils/ticket-assignments';
 import type { AssignChoice, TicketAssignments } from '../../utils/ticket-assignments';
@@ -64,13 +65,8 @@ const targets = computed(() => props.moves?.targets(props.item));
 const moving = computed(() => props.moves?.state.moving[props.item.id] !== undefined);
 /** The words of a submenu with nothing to press, or none when it lists destinations. */
 const statusNote = computed(() => {
-  const moves = props.moves;
-  if (moves === undefined) return undefined;
-  const still = moves.still(props.item);
-  if (still !== undefined) return t(`inbox.menu.still.${still}`);
-  const found = targets.value;
-  if (found === undefined) return moves.targetsFailed(props.item) ? t('inbox.kanban.move.failed') : t('inbox.kanban.move.loading');
-  return found.length === 0 ? t('inbox.kanban.move.none') : undefined;
+  const key = props.moves === undefined ? undefined : moveNoteKey(props.moves, props.item);
+  return key === undefined ? undefined : t(key);
 });
 
 const choices = computed(() => props.assignments?.choices(props.item) ?? []);
