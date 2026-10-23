@@ -85,7 +85,9 @@ watch(
 
 const hasCompletedImport = computed(() => [run.value, ...runs.state.items].some((candidate) => candidate !== null && !candidate.dryRun && candidate.state === 'COMPLETED'));
 const facts = computed<WizardFacts>(() => ({ connection: connection.value, setup: setup.value, run: run.value, hasCompletedImport: hasCompletedImport.value }));
-const loaded = computed(() => connectionRead.status.value === 'success' && setupRead.status.value === 'success' && runRead.value === 'ready');
+// Loaded once every read has answered; a read again after a change keeps what is on screen meanwhile (the data stays while it is on its way).
+const answered = (value: unknown): boolean => value !== null && value !== undefined;
+const loaded = computed(() => answered(connectionRead.data.value) && answered(setupRead.data.value) && runRead.value === 'ready');
 const available = computed(() => availableSteps(facts.value));
 const finished = computed(() => isMigrationFinished(facts.value));
 const chosen = ref<WizardStep | undefined>();
@@ -109,7 +111,7 @@ const screen = computed(() =>
     dataReady: loaded.value,
   }),
 );
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), connectionRead.refresh(), setupRead.refresh(), watcher.refresh()]);
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), ...(entitled.value ? [connectionRead.refresh(), setupRead.refresh(), watcher.refresh()] : [])]);
 
 // A change: the busy flag, the toast of its outcome by the code of the problem (never its text), and the reads that follow it.
 const busy = ref(false);
