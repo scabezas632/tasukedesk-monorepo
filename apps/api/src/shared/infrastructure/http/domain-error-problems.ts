@@ -212,6 +212,9 @@ import {
   TopicNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
+  TicketsOfSeveralProductsError,
+  NoTransitionToCategoryError,
+  SeveralTransitionsToCategoryError,
 } from '../../../ticketing/domain/ticketing.errors.js';
 import {
   InvalidMailboxDataError,
@@ -453,6 +456,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CommonReplyCancelNotAllowedError, 403, 'Common reply cancel not allowed'],
   [CommonReplyTicketsRefusedError, 409, 'Common reply tickets refused'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
+  // ADR-0084: a bulk action over tickets of several products is refused whole; the status by category refuses one ticket (reported in its result, as its code).
+  [TicketsOfSeveralProductsError, 422, 'Tickets of several products'],
+  [NoTransitionToCategoryError, 409, 'No transition to category'],
+  [SeveralTransitionsToCategoryError, 409, 'Several transitions to category'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
   // ADR-0079 §4: a run of the Zendesk import; one active run per organization, and a finished run changes no more.
   [InvalidZendeskImportRunError, 400, 'Invalid Zendesk import run'],

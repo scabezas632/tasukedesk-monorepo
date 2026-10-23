@@ -59,6 +59,9 @@ import {
   CommonReplyTicketsRefusedError,
   RelationLimitReachedError,
   TicketRelationNotAllowedError,
+  TicketsOfSeveralProductsError,
+  NoTransitionToCategoryError,
+  SeveralTransitionsToCategoryError,
 } from '../../../../ticketing/domain/ticketing.errors.js';
 import {
   IdentityProviderIssuerImmutableError,
@@ -227,6 +230,9 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TicketNotRelatableError('OTHER_PRODUCT'), 409, 'Ticket not relatable', 'TICKET_NOT_RELATABLE'],
     [new RelationLimitReachedError(), 409, 'Relation limit reached', 'RELATION_LIMIT_REACHED'],
     [new TicketRelationNotAllowedError(), 403, 'Ticket relation not allowed', 'TICKET_RELATION_NOT_ALLOWED'],
+    [new TicketsOfSeveralProductsError(), 422, 'Tickets of several products', 'TICKETS_OF_SEVERAL_PRODUCTS'],
+    [new NoTransitionToCategoryError(), 409, 'No transition to category', 'NO_TRANSITION_TO_CATEGORY'],
+    [new SeveralTransitionsToCategoryError(), 409, 'Several transitions to category', 'SEVERAL_TRANSITIONS_TO_CATEGORY'],
     [new CommonReplyNotFoundError(), 404, 'Common reply not found', 'COMMON_REPLY_NOT_FOUND'],
     [new CommonReplyGroupNotFoundError(), 404, 'Common reply group not found', 'COMMON_REPLY_GROUP_NOT_FOUND'],
     [new CommonReplyNotAllowedError(), 403, 'Common reply not allowed', 'COMMON_REPLY_NOT_ALLOWED'],
