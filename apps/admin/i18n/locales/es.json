@@ -3321,6 +3321,99 @@
         "saved": "Mapeo guardado.",
         "imported": "Mapeo importado desde el archivo."
       }
+    },
+    "run": {
+      "kind": {
+        "preview": "Vista previa",
+        "import": "Importación",
+        "cutover": "Pasada de corte"
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "Recorre la exportación sin crear nada y cuenta qué se importaría, qué se actualizaría y qué quedaría fuera.",
+        "start": "Iniciar vista previa"
+      },
+      "import": {
+        "title": "Primera pasada",
+        "purpose": "Importa los tickets de Zendesk en orden de creación. Puedes salir de la página: la corrida sigue en el servidor.",
+        "start": "Iniciar importación"
+      },
+      "cutover": {
+        "title": "Corte",
+        "purpose": "Con el correo ya entrando por Tasuke Desk, una pasada incremental trae lo que cambió en Zendesk desde la última importación completa.",
+        "start": "Iniciar pasada de corte",
+        "needsImport": "Primero completa una importación: la pasada de corte sigue desde su cursor.",
+        "routing": {
+          "title": "Antes del corte: el correo",
+          "customDomain": "Si los clientes escriben a una dirección de tu dominio (por ejemplo soporte{'@'}tuempresa.com), cambia su reenvío o sus registros MX para que llegue a la casilla conectada en Tasuke Desk.",
+          "hosted": "Si escriben a la dirección de Zendesk (por ejemplo soporte{'@'}tuempresa.zendesk.com), configura en Zendesk el reenvío de esa dirección a la casilla conectada en Tasuke Desk.",
+          "then": "Cuando el correo nuevo ya llegue a Tasuke Desk, inicia la pasada de corte."
+        }
+      },
+      "advanced": "Opciones avanzadas",
+      "includeClosed": "Incluir tickets cerrados",
+      "includeClosedHint": "Por defecto solo se importan los tickets que no están cerrados. Con los cerrados, una cuenta grande tarda bastante más.",
+      "busy": "Hay una corrida en curso: espera a que termine o cancélala para iniciar otra.",
+      "none": "Todavía no hay una corrida de este paso.",
+      "resumed": "Sigue desde el cursor de la corrida anterior ({run}).",
+      "start": {
+        "cursor": "Sigue desde el cursor de la última importación completa.",
+        "beginning": "Desde el primer ticket de la cuenta.",
+        "time": "Desde los tickets creados el {date}."
+      },
+      "includesClosed": "Incluye los tickets cerrados.",
+      "state": {
+        "QUEUED": "En cola",
+        "RUNNING": "En curso",
+        "COMPLETED": "Completada",
+        "FAILED": "Falló",
+        "CANCELLED": "Cancelada"
+      },
+      "phase": {
+        "COLLECTING": "Recolectando tickets",
+        "IMPORTING": "Importando tickets"
+      },
+      "cancelling": "Cancelación pedida: se detiene al terminar el lote en curso.",
+      "counters": {
+        "collected": "Recolectados",
+        "imported": "Importados",
+        "updated": "Actualizados",
+        "wouldImport": "Se importarían",
+        "wouldUpdate": "Se actualizarían",
+        "skipped": "Salteados",
+        "rejected": "Rechazados",
+        "leftOut": "Fuera de la importación",
+        "failed": "Con error",
+        "attachmentsSkipped": "Adjuntos sin importar",
+        "sideConversations": "Conversaciones laterales"
+      },
+      "lastProgress": "Último avance: {date}",
+      "polling": "Se actualiza cada pocos segundos.",
+      "failure": {
+        "ZENDESK_UNAUTHORIZED": "Zendesk dejó de aceptar el token.",
+        "ZENDESK_FORBIDDEN": "Zendesk negó el acceso.",
+        "ZENDESK_NOT_FOUND": "Zendesk no encontró la cuenta.",
+        "ZENDESK_REJECTED": "Zendesk rechazó un pedido.",
+        "ZENDESK_MALFORMED": "Zendesk respondió algo que no se pudo leer.",
+        "ZENDESK_TOO_LARGE": "Zendesk respondió algo demasiado grande.",
+        "ZENDESK_UNAVAILABLE": "Zendesk no estuvo disponible.",
+        "CONNECTION_UNAVAILABLE": "La conexión con Zendesk ya no estaba disponible.",
+        "RETRIES_EXHAUSTED": "Se agotaron los reintentos.",
+        "WRITE_REFUSED": "Tasuke Desk no pudo guardar el avance.",
+        "ABANDONED": "La corrida dejó de avanzar y se dio por abandonada.",
+        "default": "La corrida falló."
+      },
+      "cancel": "Cancelar corrida",
+      "confirmCancel": {
+        "title": "Cancelar la corrida",
+        "text": "La corrida se detiene al terminar el lote en curso. Lo ya importado se conserva.",
+        "submit": "Cancelar corrida",
+        "keep": "Seguir corriendo"
+      },
+      "toast": {
+        "started": "Corrida iniciada. Puedes salir de la página: sigue en el servidor.",
+        "cancelRequested": "Cancelación pedida: la corrida se detiene al terminar el lote en curso."
+      }
     }
   }
 }

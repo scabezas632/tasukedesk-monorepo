@@ -3321,6 +3321,99 @@
         "saved": "Mapping saved.",
         "imported": "Mapping imported from the file."
       }
+    },
+    "run": {
+      "kind": {
+        "preview": "Preview",
+        "import": "Import",
+        "cutover": "Cutover pass"
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "Goes through the export without creating anything and counts what would be imported, what would be updated and what would be left out.",
+        "start": "Start preview"
+      },
+      "import": {
+        "title": "First pass",
+        "purpose": "Imports the Zendesk tickets in creation order. You can leave the page: the run goes on on the server.",
+        "start": "Start import"
+      },
+      "cutover": {
+        "title": "Cutover",
+        "purpose": "Once email arrives through Tasuke Desk, an incremental pass brings what changed in Zendesk since the last complete import.",
+        "start": "Start cutover pass",
+        "needsImport": "Complete an import first: the cutover pass resumes from its cursor.",
+        "routing": {
+          "title": "Before the cutover: email",
+          "customDomain": "If customers write to an address of your domain (for example support{'@'}yourcompany.com), change its forwarding or its MX records so that it reaches the mailbox connected in Tasuke Desk.",
+          "hosted": "If they write to the Zendesk address (for example support{'@'}yourcompany.zendesk.com), set up forwarding of that address in Zendesk to the mailbox connected in Tasuke Desk.",
+          "then": "Once new email reaches Tasuke Desk, start the cutover pass."
+        }
+      },
+      "advanced": "Advanced options",
+      "includeClosed": "Include closed tickets",
+      "includeClosedHint": "By default only tickets that are not closed are imported. With the closed ones, a large account takes much longer.",
+      "busy": "A run is in progress: wait for it to end or cancel it to start another.",
+      "none": "There is no run of this step yet.",
+      "resumed": "Resumes from the cursor of the previous run ({run}).",
+      "start": {
+        "cursor": "Resumes from the cursor of the last complete import.",
+        "beginning": "From the first ticket of the account.",
+        "time": "From the tickets created on {date}."
+      },
+      "includesClosed": "Includes the closed tickets.",
+      "state": {
+        "QUEUED": "Queued",
+        "RUNNING": "Running",
+        "COMPLETED": "Completed",
+        "FAILED": "Failed",
+        "CANCELLED": "Cancelled"
+      },
+      "phase": {
+        "COLLECTING": "Collecting tickets",
+        "IMPORTING": "Importing tickets"
+      },
+      "cancelling": "Cancellation requested: it stops when the current batch ends.",
+      "counters": {
+        "collected": "Collected",
+        "imported": "Imported",
+        "updated": "Updated",
+        "wouldImport": "Would import",
+        "wouldUpdate": "Would update",
+        "skipped": "Skipped",
+        "rejected": "Rejected",
+        "leftOut": "Left out of the import",
+        "failed": "Failed",
+        "attachmentsSkipped": "Attachments not imported",
+        "sideConversations": "Side conversations"
+      },
+      "lastProgress": "Last progress: {date}",
+      "polling": "Refreshes every few seconds.",
+      "failure": {
+        "ZENDESK_UNAUTHORIZED": "Zendesk stopped accepting the token.",
+        "ZENDESK_FORBIDDEN": "Zendesk denied access.",
+        "ZENDESK_NOT_FOUND": "Zendesk did not find the account.",
+        "ZENDESK_REJECTED": "Zendesk rejected a request.",
+        "ZENDESK_MALFORMED": "Zendesk answered something that could not be read.",
+        "ZENDESK_TOO_LARGE": "Zendesk answered something too large.",
+        "ZENDESK_UNAVAILABLE": "Zendesk was not available.",
+        "CONNECTION_UNAVAILABLE": "The connection to Zendesk was no longer available.",
+        "RETRIES_EXHAUSTED": "The retries ran out.",
+        "WRITE_REFUSED": "Tasuke Desk could not save the progress.",
+        "ABANDONED": "The run stopped making progress and was given up.",
+        "default": "The run failed."
+      },
+      "cancel": "Cancel run",
+      "confirmCancel": {
+        "title": "Cancel the run",
+        "text": "The run stops when the current batch ends. What was imported is kept.",
+        "submit": "Cancel run",
+        "keep": "Keep running"
+      },
+      "toast": {
+        "started": "Run started. You can leave the page: it goes on on the server.",
+        "cancelRequested": "Cancellation requested: the run stops when the current batch ends."
+      }
     }
   }
 }
