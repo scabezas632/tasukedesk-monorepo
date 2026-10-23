@@ -1,0 +1,287 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
+import { StatusCategory } from '../../../../../shared/kernel/status-category.js';
+import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
+import { parseZendeskMapping } from '../zendesk-mapping.js';
+import { ZendeskTicketSource } from '../zendesk-ticket.source.js';
+import type { ZendeskReadOptions, ZendeskSourceItem } from '../zendesk-ticket.source.js';
+import { ZendeskClient } from '../zendesk.client.js';
+import type { ZendeskFailure } from '../zendesk.client.js';
+import {
+  AGENT,
+  BRAND_ID,
+  CONNECTION,
+  FakeZendesk,
+  GROUP_ID,
+  PRODUCT_ID,
+  REQUESTER,
+  STATUS_ID,
+  TEAM_ID,
+  at,
+  commentsPage,
+  fakeSleeper,
+  incrementalPage,
+  json,
+  notificationsPage,
+  zdComment,
+  zdTicket,
+} from './fake-zendesk.js';
+
+const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
+const USERS = '/api/v2/users/show_many.json';
+const NOTIFICATIONS = '/api/v2/email_notifications.json';
+
+type Outcome = { readonly items: ZendeskSourceItem[]; readonly failure?: ZendeskFailure };
+
+describe('ZendeskTicketSource', () => {
+  let zendesk: FakeZendesk;
+  let source: ZendeskTicketSource;
+  let attachments: ZendeskAttachmentSource;
+
+  const mapping = parseZendeskMapping({
+    brands: { [BRAND_ID]: { productId: PRODUCT_ID, mailboxAddress: 'support@acme.example' } },
+    groups: { [GROUP_ID]: TEAM_ID },
+    customStatuses: { '9001': STATUS_ID },
+  }).unwrap();
+
+  async function read(options: ZendeskReadOptions): Promise<Outcome> {
+    const items: ZendeskSourceItem[] = [];
+    for await (const result of source.read(options)) {
+      if (result.isErr()) return { items, failure: result.unwrapErr() };
+      items.push(result.unwrap());
+    }
+    return { items };
+  }
+  const tickets = (outcome: Outcome) => outcome.items.flatMap((item) => (item.kind === 'TICKET' ? [item.record] : []));
+  const skipped = (outcome: Outcome) => outcome.items.flatMap((item) => (item.kind === 'SKIPPED' ? [[item.sourceId, item.reason]] : []));
+
+  /** A ticket with no comments, notifications or side conversations, so a test only arranges what it is about. */
+  function quietTicket(id: number): void {
+    zendesk
+      .on(at(`/api/v2/tickets/${id}/comments.json`), json(commentsPage([])))
+      .on(at(NOTIFICATIONS, { 'filter[ticket_id]': String(id) }), json(notificationsPage([])))
+      .on(at(`/api/v2/tickets/${id}/side_conversations.json`), json({ side_conversations: [] }));
+  }
+
+  beforeEach(() => {
+    const clock = new FakeClock();
+    zendesk = new FakeZendesk();
+    const client = new ZendeskClient(CONNECTION, { clock, sleep: fakeSleeper(clock).sleep, fetchImpl: zendesk.fetch });
+    attachments = new ZendeskAttachmentSource(client);
+    source = new ZendeskTicketSource({ client, mapping, attachments });
+    zendesk.on(at(USERS), json({ users: [REQUESTER, AGENT] }));
+  });
+
+  it('normalizes an open ticket with its comments, authors, notification ids, files and side conversations', async () => {
+    zendesk
+      .on(at(INCREMENTAL), json(incrementalPage([zdTicket({ custom_status_id: 9001 })], 'c1', true)))
+      .on(
+        at('/api/v2/tickets/101/comments.json'),
+        json(
+          commentsPage([
+            zdComment({
+              id: 5001,
+              author_id: 1,
+              attachments: [{ id: 77, file_name: 'screen.png', content_type: 'image/png', size: 2048, content_url: 'https://acme.zendesk.com/attachments/token/abc/?name=screen.png' }],
+            }),
+            zdComment({ id: 5002, author_id: 2, public: true, plain_body: null, body: 'We are on it', created_at: '2026-09-01T12:00:00Z' }),
+            zdComment({ id: 5003, author_id: 2, public: false, plain_body: 'Internal note', created_at: '2026-09-01T13:00:00Z' }),
+          ]),
+        ),
+      )
+      .on(
+        at(NOTIFICATIONS, { 'filter[ticket_id]': '101' }),
+        json(
+          notificationsPage([
+            { ticket_id: 101, comment_id: 5002, message_id: '<abc@zendesk.com>' },
+            { ticket_id: 101, comment_id: 5002, message_id: 'def@zendesk.com' },
+            { ticket_id: 101, comment_id: 5003, message_id: '<internal@zendesk.com>' },
+            { ticket_id: 101, comment_id: null, message_id: '<orphan@zendesk.com>' },
+          ]),
+        ),
+      )
+      .on(at('/api/v2/tickets/101/side_conversations.json'), json({ side_conversations: [{ id: 'a' }, { id: 'b' }] }));
+
+    const outcome = await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false });
+
+    expect(outcome.failure).toBeUndefined();
+    expect(tickets(outcome)).toEqual([
+      {
+        system: 'ZENDESK',
+        sourceId: '101',
+        productId: PRODUCT_ID,
+        ownerTeamId: TEAM_ID,
+        statusCategory: StatusCategory.OPEN,
+        statusId: STATUS_ID,
+        subject: 'Cannot log in',
+        priority: 'HIGH',
+        mailboxAddress: 'support@acme.example',
+        requester: { email: 'ana@customer.example', name: 'Ana Customer' },
+        assigneeEmail: 'bruno@acme.example',
+        createdAt: new Date('2026-09-01T10:00:00Z'),
+        statusChangedAt: new Date('2026-09-02T11:00:00Z'),
+        sideConversationCount: 2,
+        comments: [
+          {
+            sourceId: '5001',
+            public: true,
+            author: { kind: 'END_USER', email: 'ana@customer.example', name: 'Ana Customer' },
+            body: 'Hello there',
+            createdAt: new Date('2026-09-01T10:00:00Z'),
+            notificationMessageIds: [],
+            attachments: [{ sourceId: '77', fileName: 'screen.png', contentType: 'image/png', size: 2048 }],
+          },
+          {
+            sourceId: '5002',
+            public: true,
+            author: { kind: 'AGENT', email: 'bruno@acme.example', name: 'Bruno Agent' },
+            body: 'We are on it',
+            createdAt: new Date('2026-09-01T12:00:00Z'),
+            notificationMessageIds: ['abc@zendesk.com', 'def@zendesk.com'],
+            attachments: [],
+          },
+          {
+            sourceId: '5003',
+            public: false,
+            author: { kind: 'AGENT', email: 'bruno@acme.example', name: 'Bruno Agent' },
+            body: 'Internal note',
+            createdAt: new Date('2026-09-01T13:00:00Z'),
+            notificationMessageIds: [],
+            attachments: [],
+          },
+        ],
+      },
+    ]);
+    expect(outcome.items.at(-1)).toEqual({ kind: 'CURSOR', cursor: 'c1', endOfStream: true });
+    expect(attachments.knows('77')).toBe(true);
+  });
+
+  it.each([
+    ['new', StatusCategory.NEW],
+    ['open', StatusCategory.OPEN],
+    ['pending', StatusCategory.WAITING_CUSTOMER],
+    ['hold', StatusCategory.ON_HOLD],
+    ['solved', StatusCategory.SOLVED],
+    ['closed', StatusCategory.CLOSED],
+  ])('maps the Zendesk status %s to the %s category', async (status, category) => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ status })], 'c1', true)));
+    quietTicket(101);
+
+    const [record] = tickets(await read({ start: { cursor: 'c0' }, includeClosed: true }));
+
+    expect(record?.statusCategory).toBe(category);
+    expect(record).not.toHaveProperty('statusId');
+  });
+
+  it('leaves solved and closed tickets out unless closed ones are included', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1, status: 'pending' }), zdTicket({ id: 2, status: 'solved' }), zdTicket({ id: 3, status: 'closed' })], 'c1', true)));
+    for (const id of [1, 2, 3]) quietTicket(id);
+
+    const openOnly = await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    expect(tickets(openOnly).map((record) => record.sourceId)).toEqual(['1']);
+    expect(skipped(openOnly)).toEqual([
+      ['2', 'not_open'],
+      ['3', 'not_open'],
+    ]);
+    expect(zendesk.requestsTo('/api/v2/tickets/2/comments.json')).toHaveLength(0);
+  });
+
+  it('skips a deleted ticket', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 4, status: 'deleted' })], 'c1', true)));
+
+    expect(skipped(await read({ start: { cursor: 'c0' }, includeClosed: true }))).toEqual([['4', 'deleted']]);
+  });
+
+  it('reports a ticket whose brand or group the mapping does not know, and goes on', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 5, brand_id: 999 }), zdTicket({ id: 6, group_id: 999 }), zdTicket({ id: 7, group_id: null }), zdTicket({ id: 8 })], 'c1', true)));
+    quietTicket(8);
+
+    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    expect(skipped(outcome)).toEqual([
+      ['5', 'unmapped_brand'],
+      ['6', 'unmapped_group'],
+      ['7', 'unmapped_group'],
+    ]);
+    expect(tickets(outcome).map((record) => record.sourceId)).toEqual(['8']);
+  });
+
+  it('walks every export page, handing out the cursor after each one, and resumes from a saved cursor', async () => {
+    zendesk
+      .on(at(INCREMENTAL, { start_time: '1767225600' }), json(incrementalPage([zdTicket({ id: 1 })], 'c1', false)))
+      .on(at(INCREMENTAL, { cursor: 'c1' }), json(incrementalPage([zdTicket({ id: 2 })], 'c2', true)));
+    quietTicket(1);
+    quietTicket(2);
+
+    const outcome = await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false });
+
+    expect(outcome.items.map((item) => (item.kind === 'TICKET' ? item.record.sourceId : item.kind === 'CURSOR' ? `cursor:${item.cursor}` : item.kind))).toEqual(['1', 'cursor:c1', '2', 'cursor:c2']);
+
+    zendesk.requests.length = 0;
+    const resumed = await read({ start: { cursor: 'c1' }, includeClosed: false });
+    expect(tickets(resumed).map((record) => record.sourceId)).toEqual(['2']);
+    expect(zendesk.requestsTo(INCREMENTAL).map((request) => request.url.searchParams.get('cursor'))).toEqual(['c1']);
+  });
+
+  it('asks for each user once per run, in one batch per ticket', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 }), zdTicket({ id: 2 })], 'c1', true)));
+    quietTicket(1);
+    quietTicket(2);
+    zendesk.on(at('/api/v2/tickets/1/comments.json'), json(commentsPage([zdComment({ author_id: 1 }), zdComment({ id: 5002, author_id: 2 })])));
+
+    await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    const asked = zendesk.requestsTo(USERS).map((request) => request.url.searchParams.get('ids'));
+    expect(asked).toEqual(['1,2']);
+  });
+
+  it('names an author Zendesk no longer knows by its id only, as an agent', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
+    quietTicket(1);
+    zendesk.on(at('/api/v2/tickets/1/comments.json'), json(commentsPage([zdComment({ author_id: 404 })])));
+
+    const [record] = tickets(await read({ start: { cursor: 'c0' }, includeClosed: false }));
+
+    expect(record?.comments[0]?.author).toEqual({ kind: 'AGENT', name: 'Zendesk user 404' });
+  });
+
+  it('counts no side conversations when the account lacks the add-on, and stops asking after a 403', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 }), zdTicket({ id: 2 })], 'c1', true)));
+    quietTicket(1);
+    quietTicket(2);
+    zendesk.on((url) => url.pathname.endsWith('/side_conversations.json'), json({ error: 'Forbidden' }, 403));
+
+    const records = tickets(await read({ start: { cursor: 'c0' }, includeClosed: false }));
+
+    expect(records.map((record) => record.sideConversationCount)).toEqual([0, 0]);
+    expect(zendesk.requests.filter((request) => request.url.pathname.endsWith('/side_conversations.json'))).toHaveLength(1);
+  });
+
+  it('counts no side conversations when the endpoint answers 404', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
+    quietTicket(1);
+    zendesk.on(at('/api/v2/tickets/1/side_conversations.json'), json({}, 404));
+
+    expect(tickets(await read({ start: { cursor: 'c0' }, includeClosed: false }))[0]?.sideConversationCount).toBe(0);
+  });
+
+  it('reports a ticket that disappeared between the export and its comments', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
+    quietTicket(1);
+    zendesk.on(at('/api/v2/tickets/1/comments.json'), json({}, 404));
+
+    expect(skipped(await read({ start: { cursor: 'c0' }, includeClosed: false }))).toEqual([['1', 'gone']]);
+  });
+
+  it('stops with the failure when Zendesk stays unavailable, before handing out the cursor of that page', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
+    quietTicket(1);
+    zendesk.on(at('/api/v2/tickets/1/comments.json'), json({}, 500));
+
+    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
+
+    expect(outcome.failure).toMatchObject({ kind: 'UNAVAILABLE', endpoint: 'ticket_comments' });
+    expect(outcome.items.some((item) => item.kind === 'CURSOR')).toBe(false);
+  });
+});

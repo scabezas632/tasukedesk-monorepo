@@ -1,0 +1,300 @@
+import { z } from 'zod';
+import type { Clock } from '../../../../shared/kernel/clock.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import { RequestWindow } from './request-window.js';
+import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, sideConversationsSchema, usersSchema } from './zendesk.schemas.js';
+import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
+
+/**
+ * How the importer reaches one Zendesk account (ADR-0078 §1): its subdomain, an administrator's address and API token (Basic auth `{email}/token:{token}`),
+ * and the requests per minute of the account's plan (200 to 2500). The incremental export has its own budget: 10 per minute, 30 with High Volume. The
+ * command reads these from the environment and they are never logged or stored.
+ */
+export const zendeskConnectionSchema = z.object({
+  subdomain: z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i, { error: 'zendesk.subdomain.invalid' }),
+  email: z.email({ error: 'zendesk.email.invalid' }),
+  apiToken: z.string().min(1, { error: 'zendesk.api_token.required' }),
+  requestsPerMinute: z.number().int().positive(),
+  incrementalRequestsPerMinute: z.number().int().positive().optional(),
+});
+export type ZendeskConnection = z.infer<typeof zendeskConnectionSchema>;
+
+export interface ZendeskClientDeps {
+  readonly clock: Clock;
+  /** Waits that long; tests move a fake clock instead. */
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly fetchImpl?: typeof fetch;
+}
+
+/** What a failure was asking for, for the report and the logs: a label, never a URL (they carry ids only, but the label is enough). */
+export type ZendeskEndpoint = 'incremental_tickets' | 'ticket_comments' | 'email_notifications' | 'users' | 'side_conversations' | 'attachment';
+
+/**
+ * Why a call to Zendesk did not answer, after the client's own retries. Carries no credential, address or content: only the endpoint, the status and, for
+ * a response of an unexpected shape, the paths and codes of the fields that did not match.
+ */
+export type ZendeskFailure =
+  | { readonly kind: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'REJECTED'; readonly endpoint: ZendeskEndpoint; readonly status: number }
+  | { readonly kind: 'UNAVAILABLE'; readonly endpoint: ZendeskEndpoint; readonly status?: number }
+  | { readonly kind: 'MALFORMED'; readonly endpoint: ZendeskEndpoint; readonly issues: readonly string[] }
+  | { readonly kind: 'TOO_LARGE'; readonly endpoint: ZendeskEndpoint };
+
+export type ExportPosition = { readonly startTime: Date } | { readonly cursor: string };
+export interface ExportPage {
+  readonly tickets: readonly ZendeskTicket[];
+  readonly afterCursor: string | null;
+  readonly endOfStream: boolean;
+}
+
+const API_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+/** A transient failure (5xx, network) is tried again after 1 s, 2 s and 4 s, then reported. */
+const MAX_TRANSIENT_RETRIES = 3;
+const BACKOFF_MS = 1000;
+/** A 429 is waited out as `Retry-After` asks, a bounded number of times (the client-side budget should keep them rare). */
+const MAX_RATE_LIMITED_RETRIES = 8;
+const DEFAULT_RETRY_AFTER_MS = 60_000;
+const DEFAULT_INCREMENTAL_PER_MINUTE = 10;
+const CURSOR_PAGE_SIZE = 100;
+/** `show_many` takes at most 100 ids (unverified: the documented limit of the endpoint family). */
+const USERS_PER_REQUEST = 100;
+const MAX_PAGES = 10_000;
+const MAX_REDIRECTS = 5;
+
+const sleepFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** RFC 9110 `Retry-After`: seconds or an HTTP date; a minute when absent or unreadable. */
+function retryAfterMs(value: string | null, now: Date): number {
+  const text = value?.trim() ?? '';
+  if (/^\d+$/.test(text)) return Number(text) * 1000;
+  const date = Date.parse(text);
+  return Number.isNaN(date) ? DEFAULT_RETRY_AFTER_MS : Math.max(0, date - now.getTime());
+}
+
+async function discard(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
+}
+
+/** The body, or `undefined` when it announces or carries more than `maxBytes`: reading stops there. */
+async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array | undefined> {
+  const announced = Number(response.headers.get('content-length') ?? '0');
+  if (Number.isFinite(announced) && announced > maxBytes) {
+    await discard(response);
+    return undefined;
+  }
+  if (response.body === null) return new Uint8Array();
+  const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const content = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    content.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return content;
+}
+
+/**
+ * The Zendesk Support API as the importer reads it, over the platform `fetch` (ADR-0078). Every response is checked against its schema at this boundary.
+ * It keeps to a client-side budget of requests per minute (and the export's smaller one), waits out a `429` as `Retry-After` asks, tries a transient 5xx or
+ * network fault again with a bounded backoff, and answers every failure as a `ZendeskFailure`. The credentials go only to the account's own host,
+ * `<subdomain>.zendesk.com`, over https: never to a next page or a redirect elsewhere. Nothing is logged here.
+ */
+export class ZendeskClient {
+  private readonly host: string;
+  private readonly authorization: string;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly fetchImpl: typeof fetch;
+  private readonly general: RequestWindow;
+  private readonly incremental: RequestWindow;
+
+  constructor(
+    connection: ZendeskConnection,
+    private readonly deps: ZendeskClientDeps,
+  ) {
+    if (!zendeskConnectionSchema.shape.subdomain.safeParse(connection.subdomain).success) throw new Error('Invalid Zendesk subdomain');
+    this.host = `${connection.subdomain.toLowerCase()}.zendesk.com`;
+    this.authorization = `Basic ${Buffer.from(`${connection.email}/token:${connection.apiToken}`).toString('base64')}`;
+    this.sleep = deps.sleep ?? sleepFor;
+    this.fetchImpl = deps.fetchImpl ?? fetch;
+    this.general = new RequestWindow(connection.requestsPerMinute, deps.clock, this.sleep);
+    this.incremental = new RequestWindow(connection.incrementalRequestsPerMinute ?? DEFAULT_INCREMENTAL_PER_MINUTE, deps.clock, this.sleep);
+  }
+
+  /** Whether a URL is the account's own API host over https: the only place the credentials are sent. */
+  isAccountUrl(url: URL): boolean {
+    return url.protocol === 'https:' && url.host === this.host;
+  }
+
+  /** One page of the incremental cursor export (`exclude_deleted=true`), from a start time on the first call and from the saved cursor afterwards. */
+  async incrementalTickets(position: ExportPosition, pageSize: number): Promise<Result<ExportPage, ZendeskFailure>> {
+    const url = this.url('/api/v2/incremental/tickets/cursor.json', {
+      ...('cursor' in position ? { cursor: position.cursor } : { start_time: String(Math.floor(position.startTime.getTime() / 1000)) }),
+      per_page: String(pageSize),
+      exclude_deleted: 'true',
+    });
+    const page = await this.getJson('incremental_tickets', url, incrementalTicketsSchema, [this.incremental, this.general]);
+    return page.map((body) => ({ tickets: body.tickets, afterCursor: body.after_cursor ?? null, endOfStream: body.end_of_stream }));
+  }
+
+  async comments(ticketId: number): Promise<Result<ZendeskComment[], ZendeskFailure>> {
+    const first = this.url(`/api/v2/tickets/${ticketId}/comments.json`, { 'page[size]': String(CURSOR_PAGE_SIZE) });
+    return this.allPages('ticket_comments', first, commentsPageSchema, (page) => page.comments);
+  }
+
+  /** The e-mails Zendesk sent for a ticket: each `message_id` with the comment it carried. */
+  async emailNotifications(ticketId: number): Promise<Result<{ messageId: string; commentId: number }[], ZendeskFailure>> {
+    const first = this.url('/api/v2/email_notifications.json', { 'filter[ticket_id]': String(ticketId), 'page[size]': String(CURSOR_PAGE_SIZE) });
+    return this.allPages('email_notifications', first, emailNotificationsPageSchema, (page) =>
+      page.email_notifications.flatMap((item) => (item.message_id && item.comment_id !== null && item.comment_id !== undefined ? [{ messageId: item.message_id, commentId: item.comment_id }] : [])),
+    );
+  }
+
+  /** The users with these ids, in batches of `show_many`. A user Zendesk no longer has is simply missing from the answer. */
+  async users(ids: readonly number[]): Promise<Result<ZendeskUser[], ZendeskFailure>> {
+    const found: ZendeskUser[] = [];
+    for (let start = 0; start < ids.length; start += USERS_PER_REQUEST) {
+      const batch = ids.slice(start, start + USERS_PER_REQUEST);
+      const page = await this.getJson('users', this.url('/api/v2/users/show_many.json', { ids: batch.join(',') }), usersSchema, [this.general]);
+      if (page.isErr()) return page;
+      found.push(...page.unwrap().users);
+    }
+    return Ok(found);
+  }
+
+  /** How many side conversations a ticket has. Without the Collaboration add-on Zendesk answers 403 or 404, which the caller decides about. */
+  async sideConversationCount(ticketId: number): Promise<Result<number, ZendeskFailure>> {
+    const page = await this.getJson('side_conversations', this.url(`/api/v2/tickets/${ticketId}/side_conversations.json`), sideConversationsSchema, [this.general]);
+    return page.map((body) => body.count ?? body.side_conversations?.length ?? 0);
+  }
+
+  /**
+   * The bytes of a file, at most `maxBytes`. Redirects are followed by hand: each hop gets the credentials only if it is the account's own host, so a
+   * redirect to a CDN never carries them; a URL that is not https is refused.
+   */
+  async download(location: string, maxBytes: number): Promise<Result<Uint8Array, ZendeskFailure>> {
+    let target: URL;
+    try {
+      target = new URL(location);
+    } catch {
+      return Err({ kind: 'MALFORMED', endpoint: 'attachment', issues: ['content_url'] });
+    }
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (target.protocol !== 'https:') return Err({ kind: 'REJECTED', endpoint: 'attachment', status: 0 });
+      const own = this.isAccountUrl(target);
+      const answer = await this.request('attachment', target, { windows: own ? [this.general] : [], authorize: own, redirect: 'manual', timeoutMs: DOWNLOAD_TIMEOUT_MS });
+      if (answer.isErr()) return answer;
+      const response = answer.unwrap();
+      if (response.status >= 300 && response.status < 400) {
+        const next = response.headers.get('location');
+        await discard(response);
+        if (next === null) return Err({ kind: 'REJECTED', endpoint: 'attachment', status: response.status });
+        try {
+          target = new URL(next, target);
+        } catch {
+          return Err({ kind: 'MALFORMED', endpoint: 'attachment', issues: ['location'] });
+        }
+        continue;
+      }
+      const content = await readCapped(response, maxBytes);
+      return content === undefined ? Err({ kind: 'TOO_LARGE', endpoint: 'attachment' }) : Ok(content);
+    }
+    return Err({ kind: 'REJECTED', endpoint: 'attachment', status: 310 });
+  }
+
+  private url(pathname: string, params: Record<string, string> = {}): URL {
+    const url = new URL(pathname, `https://${this.host}`);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    return url;
+  }
+
+  private async allPages<S extends z.ZodType<{ meta?: { has_more?: boolean | undefined } | undefined; links?: { next?: string | null | undefined } | undefined }>, T>(
+    endpoint: ZendeskEndpoint,
+    first: URL,
+    schema: S,
+    pick: (page: z.infer<S>) => T[],
+  ): Promise<Result<T[], ZendeskFailure>> {
+    const items: T[] = [];
+    let url: URL | undefined = first;
+    for (let count = 0; url !== undefined; count += 1) {
+      if (count >= MAX_PAGES) return Err({ kind: 'MALFORMED', endpoint, issues: ['links/next'] });
+      const page: Result<z.infer<S>, ZendeskFailure> = await this.getJson(endpoint, url, schema, [this.general]);
+      if (page.isErr()) return page;
+      const body = page.unwrap();
+      items.push(...pick(body));
+      const next: string | null | undefined = body.links?.next;
+      if (next === null || next === undefined || next === '' || body.meta?.has_more === false) break;
+      url = URL.canParse(next) ? new URL(next) : undefined;
+      if (url === undefined || !this.isAccountUrl(url)) return Err({ kind: 'MALFORMED', endpoint, issues: ['links/next'] });
+    }
+    return Ok(items);
+  }
+
+  private async getJson<S extends z.ZodType>(endpoint: ZendeskEndpoint, url: URL, schema: S, windows: readonly RequestWindow[]): Promise<Result<z.infer<S>, ZendeskFailure>> {
+    const answer = await this.request(endpoint, url, { windows, authorize: true, redirect: 'error', timeoutMs: API_TIMEOUT_MS });
+    if (answer.isErr()) return answer;
+    let body: unknown;
+    try {
+      body = await answer.unwrap().json();
+    } catch {
+      return Err({ kind: 'MALFORMED', endpoint, issues: ['body: invalid_json'] });
+    }
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) return Err({ kind: 'MALFORMED', endpoint, issues: parsed.error.issues.map((issue) => `${issue.path.join('/')}: ${issue.code}`) });
+    return Ok(parsed.data);
+  }
+
+  /** One GET with the budget, the retries and the status mapping; a response below 400 (a redirect included) is handed back unread. */
+  private async request(
+    endpoint: ZendeskEndpoint,
+    url: URL,
+    options: { readonly windows: readonly RequestWindow[]; readonly authorize: boolean; readonly redirect: 'error' | 'manual'; readonly timeoutMs: number },
+  ): Promise<Result<Response, ZendeskFailure>> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (options.authorize && this.isAccountUrl(url)) headers['authorization'] = this.authorization;
+    let transient = 0;
+    let rateLimited = 0;
+    for (;;) {
+      for (const window of options.windows) await window.take();
+      let response: Response | undefined;
+      try {
+        response = await this.fetchImpl(url.href, { method: 'GET', headers, redirect: options.redirect, signal: AbortSignal.timeout(options.timeoutMs) });
+      } catch {
+        response = undefined;
+      }
+      if (response === undefined || response.status >= 500) {
+        if (response !== undefined) await discard(response);
+        transient += 1;
+        if (transient > MAX_TRANSIENT_RETRIES) return Err(response === undefined ? { kind: 'UNAVAILABLE', endpoint } : { kind: 'UNAVAILABLE', endpoint, status: response.status });
+        await this.sleep(BACKOFF_MS * 2 ** (transient - 1));
+        continue;
+      }
+      if (response.status === 429) {
+        await discard(response);
+        rateLimited += 1;
+        if (rateLimited > MAX_RATE_LIMITED_RETRIES) return Err({ kind: 'UNAVAILABLE', endpoint, status: 429 });
+        await this.sleep(retryAfterMs(response.headers.get('retry-after'), this.deps.clock.now()));
+        continue;
+      }
+      if (response.status < 400) return Ok(response);
+      await discard(response);
+      const status = response.status;
+      if (status === 401) return Err({ kind: 'UNAUTHORIZED', endpoint, status });
+      if (status === 403) return Err({ kind: 'FORBIDDEN', endpoint, status });
+      if (status === 404) return Err({ kind: 'NOT_FOUND', endpoint, status });
+      return Err({ kind: 'REJECTED', endpoint, status });
+    }
+  }
+}
