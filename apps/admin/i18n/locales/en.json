@@ -1976,7 +1976,11 @@
           "PENDING": "Being checked by the antivirus: not inserted yet",
           "CLEAN": "Checked",
           "INFECTED": "Blocked by the antivirus: never inserted"
-        }
+        },
+        "preview": "View",
+        "previewOf": "View {name} in another tab",
+        "download": "Download",
+        "downloadOf": "Download {name}"
       },
       "toast": {
         "created": "Quick reply created.",

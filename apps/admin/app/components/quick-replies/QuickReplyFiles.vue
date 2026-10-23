@@ -2,14 +2,14 @@
 import { ref, useId } from 'vue';
 import type { CannedResponse, CannedResponseAttachment } from '@tasuke/sdk';
 import type { QuickReplyActions } from '../../composables/useQuickReplies';
-import { formatBytes } from '../../utils/attachments';
+import { downloadAttachment, formatBytes } from '../../utils/attachments';
 import { problemMessageKey } from '../../utils/problem';
-import { fileRefusalOf, MAX_QUICK_REPLY_FILES } from '../../utils/quick-replies';
+import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFileUrl } from '../../utils/quick-replies';
 import UiButton from '../ui/UiButton.vue';
 
 /**
  * The own files of a saved quick reply (ADR-0078 §7): each with its size and what the scanner said (a pending or infected one is never inserted in a ticket), removed one
- * at a time, and one more added from the agent's device. What the API would refuse (10 files, 10 MB each, 18 MB together) is said before uploading; the API still judges
+ * at a time, and one more added from the agent's device. One the scanner let through is downloaded through the BFF, and an image previewed. What the API would refuse (10 files, 10 MB each, 18 MB together) is said before uploading; the API still judges
  * the type, the size and the scanner, and its refusal is said here.
  */
 const props = defineProps<{ reply: CannedResponse; actions: QuickReplyActions }>();
@@ -36,6 +36,13 @@ async function add(event: Event): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+/** The download through the BFF: fetched first and saved only when it arrived, so a refusal (a file held back meanwhile) is said in words. */
+async function download(file: CannedResponseAttachment): Promise<void> {
+  error.value = undefined;
+  const outcome = await downloadAttachment(quickReplyFileUrl(props.reply.id, file.id), file.fileName);
+  if (!outcome.ok) error.value = outcome.code;
 }
 
 async function remove(file: CannedResponseAttachment): Promise<void> {
@@ -83,6 +90,24 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
           class="cfg-tag"
           :data-scan="file.scanStatus"
         >{{ t(`config.quickReplies.files.scan.${file.scanStatus}`) }}</span>
+        <a
+          v-if="isPreviewableFile(file)"
+          class="qr-files__link"
+          :href="quickReplyFileUrl(reply.id, file.id, true)"
+          target="_blank"
+          rel="noopener"
+          :aria-label="t('config.quickReplies.files.previewOf', { name: file.fileName })"
+          data-part="quick-reply-file-preview"
+        >{{ t('config.quickReplies.files.preview') }}</a>
+        <UiButton
+          v-if="!blocked(file)"
+          variant="quiet"
+          :aria-label="t('config.quickReplies.files.downloadOf', { name: file.fileName })"
+          data-part="quick-reply-file-download"
+          @click="download(file)"
+        >
+          {{ t('config.quickReplies.files.download') }}
+        </UiButton>
         <UiButton
           variant="quiet"
           :busy="busy"
@@ -174,6 +199,14 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
 .qr-files__meta {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
+}
+
+.qr-files__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 600;
+  color: var(--color-ink);
 }
 
 .qr-files__add {

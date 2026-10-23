@@ -10,6 +10,7 @@ import {
   fileRefusalOf,
   forcedInternal,
   historyRows,
+  isPreviewableFile,
   managedUrl,
   memberScreenState,
   previewQuickReply,
@@ -151,6 +152,13 @@ describe('the files of a quick reply (ADR-0078 §7)', () => {
     expect(fileRefusalOf({ size: 10 * MB + 1 }, [])).toBe('ATTACHMENT_TOO_LARGE');
     expect(fileRefusalOf({ size: 9 * MB }, [file(9 * MB), file(1)])).toBe('ATTACHMENT_TOO_LARGE');
     expect(fileRefusalOf({ size: MB }, [file(MB)])).toBeUndefined();
+  });
+
+  it('previews only a raster image the scanner let through, by its name; the API still decides', () => {
+    expect(isPreviewableFile({ fileName: 'Captura.PNG', scanStatus: 'CLEAN' })).toBe(true);
+    expect(isPreviewableFile({ fileName: 'foto.jpeg', scanStatus: 'NOT_SCANNED' })).toBe(true);
+    expect(isPreviewableFile({ fileName: 'foto.jpeg', scanStatus: 'PENDING' })).toBe(false);
+    expect(isPreviewableFile({ fileName: 'cotizacion.pdf', scanStatus: 'CLEAN' })).toBe(false);
   });
 
   it('downloads and previews through the BFF only', () => {

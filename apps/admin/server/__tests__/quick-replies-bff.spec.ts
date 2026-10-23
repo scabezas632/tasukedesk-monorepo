@@ -77,6 +77,27 @@ describe('the quick replies of a configuration page (ADR-0078)', () => {
     expect((await mutate(jar, 'DELETE', `/api/canned-responses/${REPLY}/attachments/${FILE}`)).status).toBe(204);
   });
 
+  it('streams one of a reply\'s files through with its headers, asking for the preview when the panel does', async () => {
+    api.stub('GET', `/v1/canned-responses/${REPLY}/attachments/${FILE}?disposition=inline`, { status: 200, body: 'PNG-BYTES', contentType: 'image/png' });
+    const response = await send(jar, `/api/canned-responses/${REPLY}/attachments/${FILE}?disposition=inline`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(await response.text()).toBe('PNG-BYTES');
+    expect(callTo('GET', `/v1/canned-responses/${REPLY}/attachments/${FILE}?disposition=inline`)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('forwards a file the scanner holds back as a problem, with no file headers, and refuses what is not an id', async () => {
+    api.stub('GET', `/v1/canned-responses/${REPLY}/attachments/${FILE}`, { status: 409, code: 'ATTACHMENT_NOT_AVAILABLE' });
+    const held = await send(jar, `/api/canned-responses/${REPLY}/attachments/${FILE}`);
+    expect(held.status).toBe(409);
+    expect(held.headers.get('content-disposition')).toBeNull();
+    expect(await held.json()).toMatchObject({ data: { code: 'ATTACHMENT_NOT_AVAILABLE' } });
+    api.clearCalls();
+    expect((await send(jar, `/api/canned-responses/${REPLY}/attachments/file`)).status).toBe(422);
+    expect((await send(jar, `/api/canned-responses/${REPLY}/attachments/${FILE}?disposition=raw`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it.each([
     ['a field it does not know', { ...reply, extra: true }],
     ['a scope it does not know', { ...reply, scope: 'GLOBAL' }],

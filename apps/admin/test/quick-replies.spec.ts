@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
 
+/** The smallest PNG: its signature and an IHDR chunk, enough for the type the API sniffs. */
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201fe0b2f6a0000000049454e44ae426082', 'hex');
 const toast = (page: Page, key: string): Locator => page.getByRole('status').filter({ hasText: message(key) });
 const replyRow = (page: Page, title: string): Locator => page.locator('[data-part="quick-reply"]').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 const action = (page: Page, key: string, title: string): Locator => page.getByRole('button', { name: message(`config.quickReplies.${key}`, { title }), exact: true });
@@ -32,6 +34,19 @@ test.describe('the quick replies of a product', () => {
       await expect(page.locator('[data-part="quick-reply-files"]')).toBeVisible();
       const listed = await world.asAgent.cannedResponsesManaged({ productId: world.productId, scope: 'PRODUCT' });
       expect(listed.items.map((item) => [item.title, item.shortcut, item.topicIds])).toEqual([['Reembolso', 'reembolso', [world.topics.billing]]]);
+    });
+
+    await test.step('adds an image, previews it and downloads it through the panel', async () => {
+      await page.getByLabel(message('config.quickReplies.files.add'), { exact: true }).setInputFiles({ name: 'captura.png', mimeType: 'image/png', buffer: PNG });
+      await expect(toast(page, 'config.quickReplies.toast.fileAdded')).toBeVisible();
+      const file = page.locator('[data-part="quick-reply-file"]').filter({ hasText: 'captura.png' });
+      const preview = await page.request.get((await file.getByRole('link', { name: message('config.quickReplies.files.previewOf', { name: 'captura.png' }) }).getAttribute('href')) ?? '');
+      expect(preview.status()).toBe(200);
+      expect(preview.headers()['content-type']).toBe('image/png');
+      expect(Buffer.from(await preview.body())).toEqual(PNG);
+      const downloading = page.waitForEvent('download');
+      await file.getByRole('button', { name: message('config.quickReplies.files.downloadOf', { name: 'captura.png' }) }).click();
+      expect((await downloading).suggestedFilename()).toBe('captura.png');
       await page.getByRole('button', { name: message('config.quickReplies.close') }).click();
     });
 

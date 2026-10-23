@@ -1976,7 +1976,11 @@
           "PENDING": "En revisión del antivirus: todavía no se inserta",
           "CLEAN": "Revisado",
           "INFECTED": "Bloqueado por el antivirus: nunca se inserta"
-        }
+        },
+        "preview": "Ver",
+        "previewOf": "Ver {name} en otra pestaña",
+        "download": "Descargar",
+        "downloadOf": "Descargar {name}"
       },
       "toast": {
         "created": "Respuesta rápida creada.",

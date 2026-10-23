@@ -142,6 +142,26 @@ describe('the form of a quick reply (ADR-0078 §4, §6)', () => {
     expect(calls.save).toHaveBeenCalledWith(undefined, expect.objectContaining({ usage: 'INTERNAL_ONLY' }));
   });
 
+  it('downloads a file the scanner let through, previews an image, and offers neither for a held-back one', async () => {
+    const files = [
+      { id: 'f1', fileName: 'Cotización.pdf', size: 2048, scanStatus: 'CLEAN' as const },
+      { id: 'f2', fileName: 'captura.png', size: 10, scanStatus: 'NOT_SCANNED' as const },
+      { id: 'f3', fileName: 'virus.pdf', size: 10, scanStatus: 'INFECTED' as const },
+    ];
+    const { wrapper } = make({ reply: { ...REPLY, attachments: files } });
+    const [pdf, png, infected] = wrapper.findAll('[data-part="quick-reply-file"]');
+    expect(pdf?.find('[data-part="quick-reply-file-preview"]').exists()).toBe(false);
+    expect(png?.get('[data-part="quick-reply-file-preview"]').attributes('href')).toBe('/api/canned-responses/r1/attachments/f2?disposition=inline');
+    expect(infected?.find('[data-part="quick-reply-file-download"]').exists()).toBe(false);
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: { code: 'ATTACHMENT_NOT_AVAILABLE' } }), { status: 409 })));
+    vi.stubGlobal('fetch', fetchMock);
+    await pdf?.get('[data-part="quick-reply-file-download"]').trigger('click');
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses/r1/attachments/f1', { credentials: 'same-origin' });
+    expect(wrapper.get('[data-part="quick-reply-files-error"]').text()).toBe(es.errors.ATTACHMENT_NOT_AVAILABLE);
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the usage a specialist team\'s reply was saved with: it is derived from the team\'s level, which can change (ADR-0078 §3)', async () => {
     const save = vi.fn(() => Promise.resolve({ ok: true as const }));
     const { wrapper } = make({ reply: { ...REPLY, scope: 'TEAM', teamId: 'tech', usage: 'ANY', effectiveUsage: 'INTERNAL_ONLY' }, forcedInternal: true, calls: actions(save) });

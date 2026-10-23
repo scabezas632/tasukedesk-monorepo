@@ -141,6 +141,11 @@ export function fileRefusalOf(file: { readonly size: number }, files: ReadonlyAr
   return undefined;
 }
 
+/** ADR-0049 §4-§5: a file the scanner let through and named as a raster image is offered as a preview; the API decides whether it shows inline. */
+const RASTER = /\.(png|jpe?g|gif|webp)$/i;
+export const isPreviewableFile = (file: Pick<CannedResponseAttachment, 'fileName' | 'scanStatus'>): boolean =>
+  file.scanStatus !== 'PENDING' && file.scanStatus !== 'INFECTED' && RASTER.test(file.fileName);
+
 /** The BFF route of one of a reply's files: the panel never sees the API, its token or the store. `inline` asks for the preview of a raster image. */
 export const quickReplyFileUrl = (replyId: string, fileId: string, inline = false): string =>
   `/api/canned-responses/${encodeURIComponent(replyId)}/attachments/${encodeURIComponent(fileId)}${inline ? '?disposition=inline' : ''}`;
