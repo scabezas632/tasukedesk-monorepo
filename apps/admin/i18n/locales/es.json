@@ -3261,6 +3261,66 @@
         "text": "Se borra el token guardado. El mapeo y las corridas se conservan; para importar de nuevo tendrás que conectar la cuenta otra vez.",
         "submit": "Desconectar"
       }
+    },
+    "map": {
+      "title": "Mapeo",
+      "purpose": "A qué producto, casilla, equipo y estado de Tasuke Desk va cada cosa de Zendesk.",
+      "loading": "Leyendo la cuenta de Zendesk…",
+      "catalogError": "No pudimos leer las marcas, los grupos y los estados de Zendesk.",
+      "inactive": "{name} (inactiva)",
+      "option": "{product} · {name}",
+      "brands": {
+        "title": "Marcas",
+        "text": "Cada marca va a un producto y a una casilla conectada de ese producto. Los tickets de una marca sin producto quedan fuera de la importación.",
+        "product": "Producto de {brand}",
+        "mailbox": "Casilla de {brand}",
+        "noProduct": "Sin producto: fuera de la importación",
+        "chooseMailbox": "Elige una casilla",
+        "noMailbox": "El producto no tiene casillas conectadas.",
+        "incomplete": "Sin mapear",
+        "incompleteCount": "{count} marca sin mapear: sus tickets quedan fuera. | {count} marcas sin mapear: sus tickets quedan fuera.",
+        "none": "La cuenta de Zendesk no tiene marcas."
+      },
+      "groups": {
+        "title": "Grupos (opcional)",
+        "text": "Un grupo sin equipo va a la mesa de ayuda del producto del ticket.",
+        "team": "Equipo para {group}",
+        "noTeam": "Mesa de ayuda del producto",
+        "none": "La cuenta de Zendesk no tiene grupos."
+      },
+      "statuses": {
+        "title": "Estados personalizados (opcional)",
+        "text": "Un estado sin mapear toma el estado de Tasuke Desk de su misma categoría.",
+        "status": "Estado para {status}",
+        "noStatus": "El de su misma categoría",
+        "none": "La cuenta de Zendesk no tiene estados personalizados."
+      },
+      "targetsForbidden": "Para elegir equipos y estados de {product} necesitas un rol en ese producto; mientras tanto se usan los valores por defecto.",
+      "targetsUnavailable": "No pudimos leer los equipos y los estados de {product}.",
+      "priorities": {
+        "title": "Prioridades",
+        "text": "Cómo se traduce la prioridad de un ticket de Zendesk. Un ticket sin prioridad queda en Normal.",
+        "zendesk": {
+          "low": "Baja",
+          "normal": "Normal",
+          "high": "Alta",
+          "urgent": "Urgente"
+        },
+        "label": "Prioridad {priority} de Zendesk"
+      },
+      "save": "Guardar mapeo",
+      "savedAt": "Guardado el {date}.",
+      "notSaved": "Todavía no hay un mapeo guardado.",
+      "file": {
+        "title": "Archivo del comando",
+        "text": "El mapeo se exporta e importa como el archivo JSON del comando import zendesk, así una prueba con el comando y una corrida desde el panel usan lo mismo.",
+        "export": "Exportar JSON",
+        "import": "Importar JSON"
+      },
+      "toast": {
+        "saved": "Mapeo guardado.",
+        "imported": "Mapeo importado desde el archivo."
+      }
     }
   }
 }

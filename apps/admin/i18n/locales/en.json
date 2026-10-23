@@ -3261,6 +3261,66 @@
         "text": "The stored token is deleted. The mapping and the runs are kept; to import again you will have to connect the account again.",
         "submit": "Disconnect"
       }
+    },
+    "map": {
+      "title": "Mapping",
+      "purpose": "Which Tasuke Desk product, mailbox, team and status each part of Zendesk goes to.",
+      "loading": "Reading the Zendesk account…",
+      "catalogError": "We could not read the Zendesk brands, groups and statuses.",
+      "inactive": "{name} (inactive)",
+      "option": "{product} · {name}",
+      "brands": {
+        "title": "Brands",
+        "text": "Each brand goes to a product and to a connected mailbox of that product. The tickets of a brand without a product are left out of the import.",
+        "product": "Product for {brand}",
+        "mailbox": "Mailbox for {brand}",
+        "noProduct": "No product: left out of the import",
+        "chooseMailbox": "Choose a mailbox",
+        "noMailbox": "The product has no connected mailboxes.",
+        "incomplete": "Not mapped",
+        "incompleteCount": "{count} brand not mapped: its tickets are left out. | {count} brands not mapped: their tickets are left out.",
+        "none": "The Zendesk account has no brands."
+      },
+      "groups": {
+        "title": "Groups (optional)",
+        "text": "A group without a team goes to the help desk of the ticket’s product.",
+        "team": "Team for {group}",
+        "noTeam": "The product’s help desk",
+        "none": "The Zendesk account has no groups."
+      },
+      "statuses": {
+        "title": "Custom statuses (optional)",
+        "text": "A status that is not mapped takes the Tasuke Desk status of its own category.",
+        "status": "Status for {status}",
+        "noStatus": "The one of its category",
+        "none": "The Zendesk account has no custom statuses."
+      },
+      "targetsForbidden": "To choose teams and statuses of {product} you need a role in that product; meanwhile the defaults are used.",
+      "targetsUnavailable": "We could not read the teams and statuses of {product}.",
+      "priorities": {
+        "title": "Priorities",
+        "text": "How the priority of a Zendesk ticket is translated. A ticket without one stays Normal.",
+        "zendesk": {
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "urgent": "Urgent"
+        },
+        "label": "Zendesk priority {priority}"
+      },
+      "save": "Save mapping",
+      "savedAt": "Saved on {date}.",
+      "notSaved": "No mapping saved yet.",
+      "file": {
+        "title": "Command file",
+        "text": "The mapping is exported and imported as the JSON file of the import zendesk command, so a test with the command and a run from the panel use the same.",
+        "export": "Export JSON",
+        "import": "Import JSON"
+      },
+      "toast": {
+        "saved": "Mapping saved.",
+        "imported": "Mapping imported from the file."
+      }
     }
   }
 }
