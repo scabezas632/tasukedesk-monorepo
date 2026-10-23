@@ -4,6 +4,8 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 export const ZENDESK_IMPORT_ITEMS_COLLECTION = 'zendesk_import_items';
 /** The pending items of a run in order of creation (ADR-0079 §4), and the report filtered by outcome (§5): one index ends in the order of both. */
 export const ZENDESK_IMPORT_ITEM_ORDER_INDEX_KEY = { tenantId: 1, runId: 1, outcome: 1, createdAt: 1, zendeskId: 1 } as const;
+/** Every item of a run in order of creation (the report, the panel's table without a filter). */
+export const ZENDESK_IMPORT_ITEM_LIST_INDEX_KEY = { tenantId: 1, runId: 1, createdAt: 1, zendeskId: 1 } as const;
 /** One item per run and Zendesk id: a page read again stores nothing twice. */
 export const ZENDESK_IMPORT_ITEM_UNIQUE_INDEX_KEY = { tenantId: 1, runId: 1, zendeskId: 1 } as const;
 
@@ -55,4 +57,5 @@ export const ZendeskImportItemSchema = new Schema<ZendeskImportItemDoc>(
   { collection: ZENDESK_IMPORT_ITEMS_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );
 ZendeskImportItemSchema.index(ZENDESK_IMPORT_ITEM_ORDER_INDEX_KEY);
+ZendeskImportItemSchema.index(ZENDESK_IMPORT_ITEM_LIST_INDEX_KEY);
 ZendeskImportItemSchema.index(ZENDESK_IMPORT_ITEM_UNIQUE_INDEX_KEY, { unique: true });

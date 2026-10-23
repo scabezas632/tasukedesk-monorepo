@@ -32,6 +32,7 @@ import { ZendeskImportSetupSchema } from '../zendesk-import-setup.schema.js';
 import type { ZendeskImportSetupDoc } from '../zendesk-import-setup.schema.js';
 import { zendeskImportConnectionRepositoryContract } from './zendesk-import-connection.repository.contract.js';
 import { zendeskImportItemRepositoryContract } from './zendesk-import-item.repository.contract.js';
+import { zendeskImportRunReaderContract } from './zendesk-import-run.reader.contract.js';
 import { zendeskImportRunRepositoryContract } from './zendesk-import-run.repository.contract.js';
 import { zendeskImportSetupRepositoryContract } from './zendesk-import-setup.repository.contract.js';
 
@@ -74,6 +75,10 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
 
   describe('MongoZendeskImportSetupRepository', () => {
     zendeskImportSetupRepositoryContract(() => Promise.resolve({ repository: setupRepository, reset, events }));
+  });
+
+  describe('MongoZendeskImportRunRepository as the reader of the runs', () => {
+    zendeskImportRunReaderContract(() => Promise.resolve({ repository: runRepository, reader: runRepository, reset }));
   });
 
   describe('MongoZendeskImportRunRepository', () => {

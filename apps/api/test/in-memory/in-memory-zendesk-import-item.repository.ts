@@ -2,6 +2,7 @@ import { compareZendeskIds, zendeskIdsRefusal } from '../../src/ticketing/applic
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
+  ZendeskImportItemFilter,
   ZendeskImportItemPosition,
   ZendeskImportItemReader,
   ZendeskImportItemRepository,
@@ -63,13 +64,14 @@ export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRep
     return Promise.resolve(item === undefined ? undefined : copy(item));
   }
 
-  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]> {
+  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number, filter: ZendeskImportItemFilter = {}): Promise<readonly ZendeskImportItem[]> {
+    const matches = (item: ZendeskImportItem): boolean => (filter.outcome === undefined || item.outcome === filter.outcome) && (filter.reason === undefined || item.reason === filter.reason);
     const isAfter = (item: ZendeskImportItem): boolean =>
       after === undefined || item.createdAt.getTime() > after.createdAt.getTime() || (item.createdAt.getTime() === after.createdAt.getTime() && compareZendeskIds(item.zendeskId, after.zendeskId) > 0);
     return Promise.resolve(
       this.rows
         .values()
-        .filter((item) => item.runId === runId && isAfter(item))
+        .filter((item) => item.runId === runId && isAfter(item) && matches(item))
         .sort(byCreation)
         .slice(0, limit)
         .map(copy),

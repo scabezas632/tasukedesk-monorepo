@@ -49,6 +49,18 @@ export function zendeskImportItemReaderContract(make: () => Promise<ZendeskImpor
     expect((await world.reader.listAfter(RUN, { createdAt: new Date('2026-09-04T10:00:00Z'), zendeskId: low }, 5)).map((item) => item.zendeskId)).toEqual([high]);
   });
 
+  it('lists only the items of one outcome, and of one reason within it, in the same order and pages', async () => {
+    await world.repository.addCollected(RUN, [open('12', '2026-09-04T10:00:00Z', { leftOut: 'unmapped_brand' }), open('13', '2026-09-05T10:00:00Z', { leftOut: 'deleted' })]);
+
+    expect((await world.reader.listAfter(RUN, undefined, 10, { outcome: 'pending' })).map((item) => item.zendeskId)).toEqual(['10', '7']);
+    const leftOut = await world.reader.listAfter(RUN, undefined, 1, { outcome: 'left_out' });
+    expect(leftOut.map((item) => item.zendeskId)).toEqual(['9']);
+    const next = leftOut[0] as (typeof leftOut)[number];
+    expect((await world.reader.listAfter(RUN, { createdAt: next.createdAt, zendeskId: next.zendeskId }, 10, { outcome: 'left_out' })).map((item) => item.zendeskId)).toEqual(['12', '13']);
+    expect((await world.reader.listAfter(RUN, undefined, 10, { outcome: 'left_out', reason: 'deleted' })).map((item) => item.zendeskId)).toEqual(['9', '13']);
+    expect(await world.reader.listAfter(RUN, undefined, 10, { outcome: 'failed' })).toEqual([]);
+  });
+
   it('lists nothing of another organization', async () => {
     expect(await inTenant(OTHER_TENANT_ID, () => world.reader.listAfter(RUN, undefined, 10))).toEqual([]);
   });

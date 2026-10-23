@@ -1,5 +1,6 @@
 import { ZendeskImportRun } from '../../src/ticketing/domain/zendesk-import-run.js';
 import type { ZendeskImportRunSnapshot } from '../../src/ticketing/domain/zendesk-import-run.js';
+import type { ZendeskImportRunReader } from '../../src/ticketing/application/ports/zendesk-import-run.reader.js';
 import type { ZendeskImportRunRepository } from '../../src/ticketing/domain/zendesk-import-run.repository.js';
 import { ZendeskImportRunAlreadyActiveError } from '../../src/ticketing/domain/zendesk-import.errors.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
@@ -11,8 +12,8 @@ import { TenantRows } from './tenant-rows.js';
 
 const isActive = (row: ZendeskImportRunSnapshot): boolean => row.state === 'QUEUED' || row.state === 'RUNNING';
 
-/** Same contract as the Mongo repository: a write conditional on the version, and one active run per organization. */
-export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepository {
+/** Same contract as the Mongo repository and reader: a write conditional on the version, and one active run per organization. */
+export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepository, ZendeskImportRunReader {
   private readonly rows = new TenantRows<ZendeskImportRunSnapshot>();
   readonly outbox: DomainEvent[] = [];
 
@@ -35,6 +36,27 @@ export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepos
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...run.pullEvents());
     return Promise.resolve(Ok(undefined));
+  }
+
+  list(before: string | undefined, limit: number): Promise<readonly ZendeskImportRunSnapshot[]> {
+    return Promise.resolve(this.newestFirst().filter((row) => before === undefined || row.id < before).slice(0, limit));
+  }
+
+  latest(): Promise<Option<ZendeskImportRunSnapshot>> {
+    const row = this.newestFirst()[0];
+    return Promise.resolve(row === undefined ? None : Some(row));
+  }
+
+  lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>> {
+    const row = this.newestFirst().find((run) => run.state === 'COMPLETED' && !run.dryRun && run.counters.failed === 0 && run.cursor !== null);
+    return Promise.resolve(row === undefined ? None : Some(row));
+  }
+
+  private newestFirst(): ZendeskImportRunSnapshot[] {
+    return this.rows
+      .values()
+      .map((row) => ZendeskImportRun.fromSnapshot(row).toSnapshot())
+      .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   }
 
   /** The stored run, as it is (for tests). */

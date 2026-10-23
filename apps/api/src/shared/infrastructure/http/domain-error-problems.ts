@@ -5,6 +5,7 @@ import {
   ZendeskConnectionRefusedError,
   ZendeskImportFinishedError,
   ZendeskImportRunAlreadyActiveError,
+  ZendeskImportRunNotFoundError,
   ZendeskImportRunStateError,
   ZendeskImportSetupIncompleteError,
   ZendeskImportSetupRefusedError,
@@ -455,6 +456,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ZendeskImportSetupRefusedError, 422, 'Zendesk import setup refused'],
   [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
   [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
+  [ZendeskImportRunNotFoundError, 404, 'Zendesk import run not found'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

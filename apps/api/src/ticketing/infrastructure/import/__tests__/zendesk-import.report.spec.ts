@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { InMemoryZendeskImportItemRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-item.repository.js';
 import { EMPTY_ZENDESK_IMPORT_RUN_COUNTERS } from '../../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunSnapshot } from '../../../domain/zendesk-import-run.js';
-import { buildZendeskImportReport } from '../zendesk-import.report.js';
+import type { ZendeskImportItemReader } from '../../../application/ports/zendesk-import-item.repository.js';
+import { buildZendeskImportReport, streamZendeskImportReportCsv, streamZendeskImportReportJson } from '../zendesk-import.report.js';
 
 const RUN = '00000000-0000-7000-8000-0000000000c1';
 const run = (overrides: Partial<ZendeskImportRunSnapshot> = {}): ZendeskImportRunSnapshot => ({
@@ -55,5 +56,61 @@ describe('buildZendeskImportReport', () => {
     const repository = new InMemoryZendeskImportItemRepository();
     expect(await buildZendeskImportReport(run(), repository)).toMatchObject({ complete: true, cursor: 'c3' });
     expect(await buildZendeskImportReport(run({ counters: { ...EMPTY_ZENDESK_IMPORT_RUN_COUNTERS, failed: 1 } }), repository)).not.toHaveProperty('cursor');
+  });
+});
+
+/** ADR-0079 §5: the report downloaded from the panel, streamed a page at a time: the JSON of the command, or a CSV. */
+describe('the streamed report', () => {
+  const sourceOf = (snapshot: ZendeskImportRunSnapshot, reader: ZendeskImportItemReader) => ({
+    run: snapshot,
+    async *pages(pageSize: number) {
+      for (let page = await reader.listAfter(RUN, undefined, pageSize); page.length > 0; ) {
+        yield page;
+        const last = page.at(-1);
+        page = last === undefined || page.length < pageSize ? [] : await reader.listAfter(RUN, last, pageSize);
+      }
+    },
+  });
+  const collect = async (chunks: AsyncIterable<string>): Promise<string> => {
+    let text = '';
+    for await (const chunk of chunks) text += chunk;
+    return text;
+  };
+  const items = async (): Promise<InMemoryZendeskImportItemRepository> => {
+    const repository = new InMemoryZendeskImportItemRepository();
+    const open = { zendeskStatus: 'open', onlyIfImported: false };
+    await repository.addCollected(RUN, [
+      { zendeskId: '1', createdAt: new Date('2026-09-01T10:00:00Z'), ...open },
+      { zendeskId: '2', createdAt: new Date('2026-09-02T10:00:00Z'), ...open },
+      { zendeskId: '3', createdAt: new Date('2026-09-03T10:00:00Z'), ...open },
+    ]);
+    await repository.recordResult(RUN, '1', { outcome: 'imported', number: 'IBU-1', comments: 2, sideConversations: 3, attachmentsSkipped: [{ commentId: '51', fileName: '=cmd|"x",1.png', reason: 'too_large' }, { commentId: '52', fileName: 'b.pdf', reason: 'type_not_allowed' }] });
+    await repository.recordResult(RUN, '2', { outcome: 'rejected', reason: 'invalid_ticket', field: 'subject' });
+    return repository;
+  };
+
+  it.each([
+    ['a complete run', run({ counters: { ...EMPTY_ZENDESK_IMPORT_RUN_COUNTERS, collected: 3, imported: 1, rejected: { invalid_ticket: 1 } } })],
+    ['a failed run', run({ state: 'FAILED', failureReason: 'ZENDESK_UNAVAILABLE' })],
+  ])('streams the JSON of %s with the same content as the command\'s report', async (_, snapshot) => {
+    const repository = await items();
+
+    const streamed: unknown = JSON.parse(await collect(streamZendeskImportReportJson(sourceOf(snapshot, repository), 1)));
+
+    expect(streamed).toEqual(JSON.parse(JSON.stringify(await buildZendeskImportReport(snapshot, repository))));
+  });
+
+  it('streams a CSV with one row per ticket and one per file that was not imported right after it, quoted, never running as a formula', async () => {
+    const csv = await collect(streamZendeskImportReportCsv(sourceOf(run(), await items()), 2));
+
+    expect(csv.split('\r\n')).toEqual([
+      'zendeskId,number,outcome,reason,field,comments,commentId,fileName',
+      '1,IBU-1,imported,,,2,,',
+      `1,,attachment_skipped,too_large,,,51,"'=cmd|""x"",1.png"`,
+      '1,,attachment_skipped,type_not_allowed,,,52,b.pdf',
+      '2,,rejected,invalid_ticket,subject,,,',
+      '3,,not_attempted,,,,,',
+      '',
+    ]);
   });
 });

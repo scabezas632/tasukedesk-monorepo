@@ -85,3 +85,5 @@ export const ZendeskImportRunSchema = new Schema<ZendeskImportRunDoc>(
 );
 // Read by id (the task, the panel) and the active run of the organization: the partial unique index serves the latter.
 ZendeskImportRunSchema.index(ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY, { unique: true, partialFilterExpression: { active: true }, name: 'zendesk_import_runs_one_active' });
+// The panel's list of the runs of the organization, newest first (keyset on `_id`), and the newest complete import.
+ZendeskImportRunSchema.index({ tenantId: 1, _id: -1 });

@@ -97,8 +97,14 @@ export interface ZendeskImportItemPosition {
   readonly zendeskId: string;
 }
 
+/** The items of a listing that matter: one outcome, and within it one reason code. */
+export interface ZendeskImportItemFilter {
+  readonly outcome?: ZendeskImportItemOutcome;
+  readonly reason?: string;
+}
+
 /** The items of a run in the order of the import (Zendesk creation time, then Zendesk id numerically), a page at a time: the report of a run (ADR-0079 §5). */
 export interface ZendeskImportItemReader {
-  /** Up to `limit` items of the run after `after` (from the first when absent). */
-  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]>;
+  /** Up to `limit` items of the run after `after` (from the first when absent), only the ones `filter` names when given. */
+  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number, filter?: ZendeskImportItemFilter): Promise<readonly ZendeskImportItem[]>;
 }

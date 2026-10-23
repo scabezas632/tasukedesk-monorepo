@@ -5,6 +5,7 @@ import { isZendeskId, ZENDESK_ID_MAX_DIGITS, zendeskIdsRefusal } from '../../app
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
+  ZendeskImportItemFilter,
   ZendeskImportItemPosition,
   ZendeskImportItemReader,
   ZendeskImportItemRepository,
@@ -87,14 +88,14 @@ export class MongoZendeskImportItemRepository implements ZendeskImportItemReposi
     return doc === null ? undefined : toItem(doc);
   }
 
-  /** Keyset paging on (creation time, Zendesk id), so the report never needs the whole run in one query. */
-  async listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]> {
-    const run = { runId: toBinary(runId) };
-    const filter =
+  /** Keyset paging on (creation time, Zendesk id), so the report never needs the whole run in one query; an outcome (and reason) narrows it on the order index. */
+  async listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number, filter: ZendeskImportItemFilter = {}): Promise<readonly ZendeskImportItem[]> {
+    const run = { runId: toBinary(runId), ...(filter.outcome === undefined ? {} : { outcome: filter.outcome }), ...(filter.reason === undefined ? {} : { reason: filter.reason }) };
+    const query =
       after === undefined
         ? run
         : { ...run, $or: [{ createdAt: { $gt: after.createdAt } }, { createdAt: after.createdAt, zendeskId: { $gt: storedId(after.zendeskId) } }] };
-    const docs = await this.items.find(filter, { sort: { createdAt: 1, zendeskId: 1 }, limit });
+    const docs = await this.items.find(query, { sort: { createdAt: 1, zendeskId: 1 }, limit });
     return docs.map(toItem);
   }
 }

@@ -110,3 +110,89 @@ export async function buildZendeskImportReport(run: ZendeskImportRunSnapshot, it
     sideConversations: { tickets: c.sideConversations, total: sideTotal },
   };
 }
+
+/** A run and its items a page at a time (`OpenZendeskImportReport`): what the streamed reports read. */
+export interface ZendeskImportReportPages {
+  readonly run: ZendeskImportRunSnapshot;
+  pages(pageSize: number): AsyncIterable<readonly ZendeskImportItem[]>;
+}
+
+/**
+ * The report of a run as JSON text, streamed (ADR-0079 §5): the same content as the command's `--report` (`buildZendeskImportReport`), with the keys that
+ * need every item (`counts`, `sideConversations`) after the tickets, so only the files that were not imported are held while it is written.
+ */
+export async function* streamZendeskImportReportJson(source: ZendeskImportReportPages, pageSize = REPORT_PAGE): AsyncGenerator<string> {
+  const { run } = source;
+  const complete = isCompleteRun(run);
+  const head = {
+    runId: run.id,
+    state: run.state,
+    dryRun: run.dryRun,
+    complete,
+    ...(run.failureReason === null ? {} : { failureReason: run.failureReason }),
+    ...(complete && run.cursor !== null ? { cursor: run.cursor } : {}),
+  };
+  yield `${JSON.stringify(head).slice(0, -1)},"tickets":[`;
+  const attachmentsSkipped: Array<ZendeskImportReport['attachmentsSkipped'][number]> = [];
+  let notAttempted = 0;
+  let sideTotal = 0;
+  let first = true;
+  for await (const page of source.pages(pageSize)) {
+    let chunk = '';
+    for (const item of page) {
+      const line = lineOf(item);
+      if (line.outcome === 'not_attempted') notAttempted += 1;
+      sideTotal += item.sideConversations ?? 0;
+      for (const file of item.attachmentsSkipped) attachmentsSkipped.push({ zendeskId: item.zendeskId, commentId: file.commentId, fileName: file.fileName, reason: file.reason });
+      chunk += `${first ? '' : ','}${JSON.stringify(line)}`;
+      first = false;
+    }
+    yield chunk;
+  }
+  const c = run.counters;
+  const counts: ZendeskImportReport['counts'] = {
+    read: c.collected,
+    imported: c.imported,
+    updated: c.updated,
+    skipped: c.skipped,
+    rejected: c.rejected,
+    leftOut: c.leftOut,
+    failed: c.failed + notAttempted,
+    wouldImport: c.wouldImport,
+    wouldUpdate: c.wouldUpdate,
+  };
+  yield `],"attachmentsSkipped":${JSON.stringify(attachmentsSkipped)},"sideConversations":${JSON.stringify({ tickets: c.sideConversations, total: sideTotal })},"counts":${JSON.stringify(counts)}}`;
+}
+
+/** The columns of the CSV report: a ticket per row; each file that was not imported is a row of its own (`attachment_skipped`) right after its ticket. */
+export const ZENDESK_IMPORT_REPORT_CSV_COLUMNS = ['zendeskId', 'number', 'outcome', 'reason', 'field', 'comments', 'commentId', 'fileName'] as const;
+
+/**
+ * A CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line break, its quotes doubled. A value a spreadsheet would run as a formula (it starts with
+ * `=`, `+`, `-`, `@`, a tab or a carriage return: a file name is someone's text) is prefixed with `'` so it stays text.
+ */
+function cell(value: string | number | undefined): string {
+  if (value === undefined) return '';
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+const row = (cells: ReadonlyArray<string | number | undefined>): string => `${cells.map(cell).join(',')}\r\n`;
+
+/**
+ * The report of a run as CSV, streamed (ADR-0079 §5): one row per Zendesk ticket in the order of the import (`zendeskId, number, outcome, reason, field,
+ * comments`), and after it one row per file of that ticket that was not imported, with the outcome `attachment_skipped`, the skip reason, the comment and the
+ * file name. Ids, codes, counts and file names only (golden rule 7).
+ */
+export async function* streamZendeskImportReportCsv(source: ZendeskImportReportPages, pageSize = REPORT_PAGE): AsyncGenerator<string> {
+  yield row(ZENDESK_IMPORT_REPORT_CSV_COLUMNS);
+  for await (const page of source.pages(pageSize)) {
+    let chunk = '';
+    for (const item of page) {
+      const line = lineOf(item);
+      chunk += row([line.zendeskId, line.number, line.outcome, line.reason, line.field, line.comments, undefined, undefined]);
+      for (const file of item.attachmentsSkipped) chunk += row([item.zendeskId, undefined, 'attachment_skipped', file.reason, undefined, undefined, file.commentId, file.fileName]);
+    }
+    yield chunk;
+  }
+}

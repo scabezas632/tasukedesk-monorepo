@@ -9,6 +9,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ZendeskImportRunAlreadyActiveError } from '../../domain/zendesk-import.errors.js';
 import { ACTIVE_ZENDESK_IMPORT_RUN_STATES, ZENDESK_IMPORT_RUN_FAILURE_REASONS, ZendeskImportRun } from '../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunFailureReason, ZendeskImportRunSnapshot, ZendeskImportRunStart } from '../../domain/zendesk-import-run.js';
+import type { ZendeskImportRunReader } from '../../application/ports/zendesk-import-run.reader.js';
 import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
 import { ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY } from './zendesk-import-run.schema.js';
 import type { ZendeskImportRunDoc } from './zendesk-import-run.schema.js';
@@ -75,9 +76,10 @@ function toDocument(s: ZendeskImportRunSnapshot): Omit<ZendeskImportRunDoc, 'ver
 
 /**
  * `zendesk_import_runs` (ADR-0079 §4) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the
- * version. The unique partial index on the tenant of the active runs is the one-active-run rule: its violation is `ZendeskImportRunAlreadyActiveError`.
+ * version. The unique partial index on the tenant of the active runs is the one-active-run rule: its violation is `ZendeskImportRunAlreadyActiveError`. It is
+ * also the reader of the runs (the panel's list, newest first by id, and the cutover's last complete import).
  */
-export class MongoZendeskImportRunRepository implements ZendeskImportRunRepository {
+export class MongoZendeskImportRunRepository implements ZendeskImportRunRepository, ZendeskImportRunReader {
   constructor(
     private readonly runs: TenantScopedCollection<ZendeskImportRunDoc>,
     private readonly writer: AggregateWriter,
@@ -103,5 +105,23 @@ export class MongoZendeskImportRunRepository implements ZendeskImportRunReposito
       if (isDuplicateKeyOn(error, ...(Object.keys(ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY) as [string]))) return Err(new ZendeskImportRunAlreadyActiveError());
       throw error;
     }
+  }
+
+  async list(before: string | undefined, limit: number): Promise<readonly ZendeskImportRunSnapshot[]> {
+    const canonical = before === undefined ? undefined : canonicalUuid(before);
+    if (before !== undefined && canonical === undefined) return [];
+    // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
+    const docs = await this.runs.driver.find(canonical === undefined ? {} : { _id: { $lt: toBinary(canonical) } }, { sort: { _id: -1 }, limit });
+    return docs.map((doc) => toAggregate(doc).toSnapshot());
+  }
+
+  async latest(): Promise<Option<ZendeskImportRunSnapshot>> {
+    const [doc] = await this.runs.driver.find({}, { sort: { _id: -1 }, limit: 1 });
+    return doc === undefined ? None : Some(toAggregate(doc).toSnapshot());
+  }
+
+  async lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>> {
+    const [doc] = await this.runs.driver.find({ state: 'COMPLETED', dryRun: false, 'counters.failed': 0, cursor: { $type: 'string' } }, { sort: { _id: -1 }, limit: 1 });
+    return doc === undefined ? None : Some(toAggregate(doc).toSnapshot());
   }
 }

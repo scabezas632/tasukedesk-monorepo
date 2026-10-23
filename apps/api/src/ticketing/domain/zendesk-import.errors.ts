@@ -111,3 +111,11 @@ export class ZendeskImportFinishedError extends DomainError {
     super('The Zendesk migration of the organization is finished');
   }
 }
+
+/** No run of the organization has that id (or the id is not one): the same answer, never telling another organization's runs apart. */
+export class ZendeskImportRunNotFoundError extends DomainError {
+  readonly code = 'ZENDESK_IMPORT_RUN_NOT_FOUND';
+  constructor() {
+    super('Zendesk import run not found');
+  }
+}
