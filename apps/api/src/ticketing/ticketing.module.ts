@@ -163,7 +163,16 @@ import { TicketStoreModule } from './ticket-store.module.js';
 import { EscalationStoreModule } from '../escalations/escalation-store.module.js';
 import { ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER } from '../escalations/escalations.tokens.js';
 import { SyncTicketWithEscalations } from './application/sync-ticket-with-escalations.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS } from './ticketing.tokens.js';
+import { ChooseTicketSearchEngine } from './application/choose-ticket-search-engine.js';
+import { GetTicketSearchEngine } from './application/get-ticket-search-engine.js';
+import type { SearchIndexCatalog } from './application/ports/search-index-catalog.js';
+import type { TicketSearchSettings } from './application/ports/ticket-search-settings.js';
+import { MongoSearchIndexCatalog } from './infrastructure/persistence/mongo-search-index-catalog.js';
+import { MongoTicketSearchSettings } from './infrastructure/persistence/mongo-ticket-search-settings.js';
+import { TICKETS_SEARCH_INDEX } from './infrastructure/persistence/ticket-search-index.js';
+import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
+import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -484,6 +493,25 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       useFactory: (tickets: TicketRepository, reader: TicketListReader, policy: TicketAccessPolicy) => new CountCustomerOpenTickets(tickets, reader, policy),
       inject: [TICKET_REPOSITORY, TICKET_LIST_READER, TicketAccessPolicy],
     },
+    // ADR-0082 §2: the organization's search engine and the Atlas Search index of the tickets (HTTP is the engine setting controller's).
+    { provide: TICKET_SEARCH_SETTINGS_MODEL, useFactory: (models: TenantModels) => models.model<TicketSearchSettingDoc>('TicketSearchSetting', TicketSearchSettingSchema), inject: [TENANT_MODELS] },
+    {
+      provide: TICKET_SEARCH_SETTINGS,
+      useFactory: (model: Model<TicketSearchSettingDoc>, tenants: TenantContext): TicketSearchSettings => new MongoTicketSearchSettings(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_SEARCH_SETTINGS_MODEL, TENANT_CONTEXT],
+    },
+    { provide: SEARCH_INDEX_CATALOG, useFactory: (model: Model<TicketDoc>): SearchIndexCatalog => new MongoSearchIndexCatalog(model), inject: [TICKET_MODEL] },
+    {
+      provide: GetTicketSearchEngine,
+      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog) => new GetTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX),
+      inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG],
+    },
+    {
+      provide: ChooseTicketSearchEngine,
+      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ChooseTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX, events, uow, contexts),
+      inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     {
       provide: TICKET_LIST_READER,
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoTicketListReader(new TenantScopedCollection(model, tenants)),
@@ -741,6 +769,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   // TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER: the import command builds `ImportHistoricalTicket` with them (ADR-0078, ZendeskImportModule).
-  exports: [TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
+  exports: [TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket, GetTicketSearchEngine, ChooseTicketSearchEngine],
 })
 export class TicketingModule {}

@@ -133,6 +133,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'GridFS needs the raw database of the location (ADR-0049 §1); every file carries metadata.tenantId and every read and delete filters on it.',
   },
   {
+    file: 'ticketing/infrastructure/persistence/mongo-search-index-catalog.ts',
+    classes: ['MongoSearchIndexCatalog'],
+    reason: 'Atlas Search index DDL (ADR-0082 §2) on the tickets collection of the tenant location: lists, creates and updates search indexes; reads and writes no document.',
+  },
+  {
     file: 'audit/infrastructure/persistence/mongo-audit-entry.repository.ts',
     classes: ['MongoAuditEntryRepository'],
     reason: 'Appended by the dispatcher inside the tenant of each event; no route reads it yet. The first read for a tenant moves it behind the chokepoint.',
