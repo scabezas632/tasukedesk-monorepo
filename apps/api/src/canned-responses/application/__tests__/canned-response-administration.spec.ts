@@ -56,7 +56,7 @@ const helpDeskAgent = agent('AGENT', [HELP_DESK]);
 const billingAgent = agent('AGENT', [BILLING], GRACE);
 const foreignAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: false, memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
-describe('quick reply administration (ADR-0078 §2, §6, §8)', () => {
+describe('quick reply administration (ADR-0080 §2, §6, §8)', () => {
   let replies: InMemoryCannedResponseRepository;
   let deps: CannedResponseAdministrationDeps;
 

@@ -3,11 +3,11 @@ import type { EventHandler } from '../../shared/application/event-handler.js';
 import { factsOf } from '../domain/audit-entry.js';
 import type { AuditEntryAppender } from './ports/audit-entry-appender.js';
 
-/** ADR-0078 §10: a personal quick reply is seen by its owner only, and its changes are not audited. Its events exist (they carry the scope); the trail skips them. */
+/** ADR-0080 §10: a personal quick reply is seen by its owner only, and its changes are not audited. Its events exist (they carry the scope); the trail skips them. */
 const isUnaudited = (event: EventEnvelope): boolean => event.type.startsWith('canned-responses.') && event.payload['scope'] === 'PERSONAL';
 
 /**
- * Feeds `audit_entries` from every outbox event (ADR-0021), except the changes of a personal quick reply (ADR-0078 §10). Generic on purpose: it knows event envelopes,
+ * Feeds `audit_entries` from every outbox event (ADR-0021), except the changes of a personal quick reply (ADR-0080 §10). Generic on purpose: it knows event envelopes,
  * not tickets. In Phase 2 this body becomes one more RabbitMQ consumer without changes.
  *
  * OPEN POINT: rebuilding the projection (drop `audit_entries` and replay the retained outbox) needs the inbox

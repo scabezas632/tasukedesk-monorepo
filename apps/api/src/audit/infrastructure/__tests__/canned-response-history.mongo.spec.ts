@@ -12,7 +12,7 @@ const REPLY = '00000000-0000-7000-8000-0000000000a1';
 const OTHER_REPLY = '00000000-0000-7000-8000-0000000000a2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 
-/** ADR-0078 §10 as amended: the history of a quick reply is a read of its audit entries in the caller's organization (ADR-0030), newest first, without any text. */
+/** ADR-0080 §10 as amended: the history of a quick reply is a read of its audit entries in the caller's organization (ADR-0030), newest first, without any text. */
 describe('AuditCannedResponseHistory', () => {
   let db: TestDatabase;
   let model: Model<AuditEntryDoc>;

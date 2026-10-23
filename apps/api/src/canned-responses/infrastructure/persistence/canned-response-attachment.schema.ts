@@ -4,7 +4,7 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 export const CANNED_RESPONSE_ATTACHMENTS_COLLECTION = 'canned_response_attachments';
 
 /**
- * One of a quick reply's own files (ADR-0078 §7); the bytes live in the `AttachmentStore` under its id, like a message's. A new collection: nothing existing
+ * One of a quick reply's own files (ADR-0080 §7); the bytes live in the `AttachmentStore` under its id, like a message's. A new collection: nothing existing
  * changes shape. RETENTION (ADR-0021): the name a person gave the file is the only personal field and lives under `pii`; the row goes with its reply.
  */
 export interface CannedResponseAttachmentDoc {

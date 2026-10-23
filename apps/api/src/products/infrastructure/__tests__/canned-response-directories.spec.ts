@@ -17,7 +17,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
-/** What the canned-responses context asks of products (ADR-0078 §2, §3, §6), answered from the real aggregates over in-memory stores. */
+/** What the canned-responses context asks of products (ADR-0080 §2, §3, §6), answered from the real aggregates over in-memory stores. */
 describe('what the products context offers quick replies', () => {
   let teams: InMemoryTeamRepository;
   let topics: InMemoryTopicTreeRepository;

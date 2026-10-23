@@ -14,7 +14,7 @@ const CHANGES: Readonly<Record<string, CannedResponseHistoryEntry['change']>> = 
 };
 
 /**
- * Implements the canned-responses port (ADR-0078 §10 as amended): the history of a quick reply is a read of its audit entries (aggregate `CannedResponse`), newest
+ * Implements the canned-responses port (ADR-0080 §10 as amended): the history of a quick reply is a read of its audit entries (aggregate `CannedResponse`), newest
  * first: the kind of change, the actor and the instant. The first read of the audit trail that serves a request, so it goes through the tenant chokepoint and an
  * index that leads with the tenant (ADR-0030 §2). The entries hold ids only (ADR-0021), so no title or text can leave; a personal reply has none.
  */

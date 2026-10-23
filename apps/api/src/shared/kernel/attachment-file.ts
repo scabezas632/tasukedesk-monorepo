@@ -2,7 +2,7 @@ import { DomainError } from './domain-error.js';
 
 /**
  * What every stored file of an organization shares, whatever owns it: a message's attachment (ticketing, ADR-0049) or a quick reply's own file
- * (canned-responses, ADR-0078 §7). The bytes are the `AttachmentStore`'s, keyed by id; these are the facts and refusals both contexts speak.
+ * (canned-responses, ADR-0080 §7). The bytes are the `AttachmentStore`'s, keyed by id; these are the facts and refusals both contexts speak.
  */
 
 /** ADR-0049 §5: what the scanner said. Without a scanner every file is `NOT_SCANNED` (the panel says so); `PENDING` and `INFECTED` are never served nor sent. */

@@ -11,7 +11,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 const isAttachmentType = (type: string): type is AttachmentType => (ATTACHMENT_TYPES as readonly string[]).includes(type);
 
 /**
- * Implements the canned-responses port (ADR-0078 §7): a quick reply's files become PENDING uploads of the ticket, tied to the agent who inserts them, through
+ * Implements the canned-responses port (ADR-0080 §7): a quick reply's files become PENDING uploads of the ticket, tied to the agent who inserts them, through
  * `CopyIntoPendingAttachment` (the copy the common reply makes too). Only whoever may upload on the ticket gets copies, the rule of an upload (ADR-0063 §7: the
  * owner team, a supervisor of the product, the current assignee); anybody else, and a ticket that is not there, gets none. A file whose bytes are gone (or whose
  * type ticketing no longer knows) is reported not available; the others are still copied.

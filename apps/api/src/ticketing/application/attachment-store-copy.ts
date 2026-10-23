@@ -127,7 +127,7 @@ async function release(content: AsyncIterable<Uint8Array>): Promise<void> {
 const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentType] ?? 'application/octet-stream';
 
 /**
- * `attachments copy-store` (ADR-0072 §4 step 2): copies the content of every pending and linked attachment, and of every quick reply's own file (ADR-0078 §7),\n * from the previous store to the current one,
+ * `attachments copy-store` (ADR-0072 §4 step 2): copies the content of every pending and linked attachment, and of every quick reply's own file (ADR-0080 §7),\n * from the previous store to the current one,
  * organization by organization and in `_id` order, and `--verify` counts what the current store still lacks.
  *
  * - A copy is checked with the SHA-256 the current store measured while it wrote, against the row's: a mismatch is not counted as copied and is reported by

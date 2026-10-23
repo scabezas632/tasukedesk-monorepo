@@ -23,7 +23,7 @@ export interface OpenedCannedResponseFile {
 export type CannedResponseFileRefusal = InvalidAttachmentError | AttachmentTooLargeError | AttachmentTypeNotAllowedError;
 
 /**
- * The bytes of a quick reply's own files (ADR-0078 §7): the same attachment store as the messages' (GridFS or S3, ADR-0072 §1), keyed by the file's id in its
+ * The bytes of a quick reply's own files (ADR-0080 §7): the same attachment store as the messages' (GridFS or S3, ADR-0072 §1), keyed by the file's id in its
  * organization, never by its name. Ticketing implements it with the rules of ADR-0049 unchanged: the type is sniffed from the content and checked against the
  * name and the allowlist, the per-file limit holds, and the optional scanner runs before the bytes are kept.
  */

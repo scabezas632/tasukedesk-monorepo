@@ -86,7 +86,7 @@ export const changeStatusModal = (copy: SlackInboundCopy, context: ViewContext, 
 const replyContext = (context: ViewContext & { readonly contactName?: string }) => (context.contactName === undefined ? context : { ...context, contactName: cut(context.contactName, CONTACT_NAME_MAX) });
 
 /**
- * "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. ADR-0078 §9: no quick reply picker here, a link to
+ * "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. ADR-0080 §9: no quick reply picker here, a link to
  * the ticket in the panel (`ticketUrl`, only its id) to use them there; without the panel's address, the same words without a link.
  */
 export const replyComposeModal = (

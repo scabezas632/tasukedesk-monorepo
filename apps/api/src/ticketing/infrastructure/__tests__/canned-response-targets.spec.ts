@@ -32,7 +32,7 @@ const agent = (role: ProductRole | null, productId = PRODUCT): ActorRef => ({
   teamIds: [HELP_DESK],
 });
 
-/** What ticketing answers canned-responses about the target of a composer (ADR-0078 §5): the reading rule of the ticket or the escalation, and no contact data. */
+/** What ticketing answers canned-responses about the target of a composer (ADR-0080 §5): the reading rule of the ticket or the escalation, and no contact data. */
 describe('TicketingCannedResponseTargets', () => {
   let tickets: InMemoryTicketRepository;
   let ticketId: string;

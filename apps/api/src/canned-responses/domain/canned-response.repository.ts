@@ -3,7 +3,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { CannedResponseNameTakenError } from './canned-response.errors.js';
 import type { CannedResponse, CannedResponseOwner } from './canned-response.js';
 
-/** The owner of a scope inside its product (ADR-0078 §6): the key of the uniqueness of titles and shortcuts, and of the limits. */
+/** The owner of a scope inside its product (ADR-0080 §6): the key of the uniqueness of titles and shortcuts, and of the limits. */
 export interface CannedResponseOwnerKey {
   readonly productId: string;
   readonly owner: CannedResponseOwner;
@@ -16,7 +16,7 @@ export interface CannedResponseNames {
   readonly exceptId?: string | undefined;
 }
 
-/** The `canned_responses` collection (ADR-0078), in the organization of the context. */
+/** The `canned_responses` collection (ADR-0080), in the organization of the context. */
 export interface CannedResponseRepository {
   /** Any letter case of the id finds it; a value that is not an id finds nothing. */
   findById(id: string): Promise<Option<CannedResponse>>;
@@ -26,13 +26,13 @@ export interface CannedResponseRepository {
    * `Err(CannedResponseNameTakenError)`: the unique indexes decide the race the use case's check cannot.
    */
   save(reply: CannedResponse): Promise<Result<void, ConcurrencyError | CannedResponseNameTakenError>>;
-  /** How many replies the owner keeps, archived ones included (ADR-0078 §6). */
+  /** How many replies the owner keeps, archived ones included (ADR-0080 §6). */
   countByOwner(key: CannedResponseOwnerKey): Promise<number>;
-  /** Which name, if any, an ACTIVE reply of the owner already holds: the title first, then the shortcut (ADR-0078 §6). */
+  /** Which name, if any, an ACTIVE reply of the owner already holds: the title first, then the shortcut (ADR-0080 §6). */
   findNameConflict(key: CannedResponseOwnerKey, names: CannedResponseNames): Promise<Option<'title' | 'shortcut'>>;
   /**
    * The replies of the owners named, in one product, in no particular order: the ACTIVE ones, and the archived ones too with `includeArchived`. Each owner keeps at
-   * most 500 (ADR-0078 §6), so a list is bounded by the owners asked for and needs no pages. Empty for no owner and for a product that is not an id.
+   * most 500 (ADR-0080 §6), so a list is bounded by the owners asked for and needs no pages. Empty for no owner and for a product that is not an id.
    */
   listByOwners(productId: string, owners: readonly CannedResponseOwner[], options: { readonly includeArchived: boolean }): Promise<CannedResponse[]>;
 }

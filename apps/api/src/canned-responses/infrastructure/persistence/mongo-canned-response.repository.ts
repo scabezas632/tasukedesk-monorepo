@@ -82,7 +82,7 @@ function takenName(error: unknown): 'title' | 'shortcut' | undefined {
   return undefined;
 }
 
-/** `canned_responses` (ADR-0078) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. */
+/** `canned_responses` (ADR-0080) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. */
 export class MongoCannedResponseRepository implements CannedResponseRepository {
   constructor(
     private readonly replies: TenantScopedCollection<CannedResponseDoc>,
@@ -129,7 +129,7 @@ export class MongoCannedResponseRepository implements CannedResponseRepository {
     return docs.map(toAggregate);
   }
 
-  /** The definitive delete (ADR-0078 §8): the record goes, conditional on the version it was loaded with, and its event is written in the same transaction. */
+  /** The definitive delete (ADR-0080 §8): the record goes, conditional on the version it was loaded with, and its event is written in the same transaction. */
   private async remove(reply: CannedResponse): Promise<Result<void, ConcurrencyError>> {
     const events = reply.peekEvents();
     const outcome = await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {

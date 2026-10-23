@@ -71,7 +71,7 @@ export interface SlackInboundDeps {
   readonly logger: AppLogger;
   /** ADR-0074: what happens in the Home tab, the agent's own view (`SlackHomeInteractions`). */
   readonly home: { handle(inbound: HomeInbound): Promise<void> };
-  /** `PUBLIC_URL`: the panel, for the reply modal's link to the ticket (ADR-0078 §9). Without it the modal names the panel without a link. */
+  /** `PUBLIC_URL`: the panel, for the reply modal's link to the ticket (ADR-0080 §9). Without it the modal names the panel without a link. */
   readonly panelUrl?: string | undefined;
 }
 

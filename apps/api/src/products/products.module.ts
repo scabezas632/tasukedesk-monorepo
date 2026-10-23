@@ -224,7 +224,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: TICKET_STATUS_DIRECTORY, useFactory: (catalogs: StatusCatalogRepository) => new ProductsStatusDirectory(catalogs), inject: [STATUS_CATALOG_REPOSITORY] },
     { provide: TICKET_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: ESCALATION_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsEscalationTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
-    // ADR-0078: what the quick replies ask of products (a team's product, level and name, the topics of a product, a product's name).
+    // ADR-0080: what the quick replies ask of products (a team's product, level and name, the topics of a product, a product's name).
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },

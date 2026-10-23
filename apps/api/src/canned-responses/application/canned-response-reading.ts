@@ -34,13 +34,13 @@ export interface CannedResponseReadingDeps {
   readonly targets: CannedResponseTargetDirectory;
   readonly history: CannedResponseHistory;
   readonly policy: CannedResponsePolicy;
-  /** The rows of the replies' own files (ADR-0078 §7). */
+  /** The rows of the replies' own files (ADR-0080 §7). */
   readonly files: CannedResponseAttachmentRepository;
-  /** Ticketing's copy of those files into pending uploads of a ticket (ADR-0078 §7). */
+  /** Ticketing's copy of those files into pending uploads of a ticket (ADR-0080 §7). */
   readonly copier: CannedResponseAttachmentCopier;
 }
 
-/** One of a reply's own files as its configuration page shows it (ADR-0078 §7): never its bytes, which the store keeps. */
+/** One of a reply's own files as its configuration page shows it (ADR-0080 §7): never its bytes, which the store keeps. */
 export interface ListedCannedResponseAttachment {
   readonly id: string;
   readonly fileName: string;
@@ -48,14 +48,14 @@ export interface ListedCannedResponseAttachment {
   readonly scanStatus: ScanStatus;
 }
 
-/** ADR-0078 §6: how many replies the picker answers by default, and at most. */
+/** ADR-0080 §6: how many replies the picker answers by default, and at most. */
 export const DEFAULT_OFFERED_CANNED_RESPONSES = 50;
 export const MAX_OFFERED_CANNED_RESPONSES = 100;
 
-/** ADR-0078 §6: personal first, then team, then product. */
+/** ADR-0080 §6: personal first, then team, then product. */
 const SCOPE_ORDER: Readonly<Record<CannedResponseScope, number>> = { PERSONAL: 0, TEAM: 1, PRODUCT: 2 };
 
-/** ADR-0078 §3, §9: the reply to the customer and the internal notes write on a ticket; the escalation's notes on an escalation. */
+/** ADR-0080 §3, §9: the reply to the customer and the internal notes write on a ticket; the escalation's notes on an escalation. */
 const fitsTarget = (composer: CannedResponseComposer, target: CannedResponseTarget): boolean =>
   (composer === CannedResponseComposer.ESCALATION_NOTE) === 'escalationId' in target && Object.values(CannedResponseComposer).includes(composer);
 
@@ -67,7 +67,7 @@ async function targetTicket(deps: CannedResponseReadingDeps, actor: ActorRef, ta
 }
 
 /**
- * ADR-0078 §3 as amended: the usage a reply has NOW. A team reply of a team that is not the help desk (level 1) is INTERNAL_ONLY whatever was stored, since a
+ * ADR-0080 §3 as amended: the usage a reply has NOW. A team reply of a team that is not the help desk (level 1) is INTERNAL_ONLY whatever was stored, since a
  * team's level can change (ADR-0019); a team that cannot be found is treated the same way (it fails closed).
  */
 function effectiveUsageOf(reply: Pick<CannedResponseSnapshot, 'owner' | 'usage'>, teams: ReadonlyMap<string, CannedResponseTeam>): CannedResponseUsage {
@@ -98,7 +98,7 @@ export interface ListOfferedCannedResponsesCommand {
   readonly limit?: number | undefined;
 }
 
-/** One reply the picker offers (ADR-0078 §6): where it comes from (its scope and its team's name), its usage NOW and whether it has the ticket's topic. */
+/** One reply the picker offers (ADR-0080 §6): where it comes from (its scope and its team's name), its usage NOW and whether it has the ticket's topic. */
 export interface OfferedCannedResponse {
   readonly id: string;
   readonly scope: CannedResponseScope;
@@ -117,7 +117,7 @@ export interface OfferedCannedResponse {
 export type ListOfferedCannedResponsesError = InvalidCannedResponseQueryError | CannedResponseTargetNotFoundError;
 
 /**
- * ADR-0078 §2, §3, §6: the picker of a composer. Only the replies of the target's product the agent USES: the product's, those of the teams of the product the agent
+ * ADR-0080 §2, §3, §6: the picker of a composer. Only the replies of the target's product the agent USES: the product's, those of the teams of the product the agent
  * belongs to, and their own; ACTIVE only; never an INTERNAL_ONLY one (stored, or derived from a team that is not the help desk) for the reply to the customer. The
  * replies with the ticket's topic or one of its ancestors come first, then by scope (personal, team, product) and title. Each owner keeps at most 500 replies, so
  * the replies are read whole and filtered here; the picker gets the first `limit`.
@@ -189,7 +189,7 @@ export interface RenderedCannedResponseAttachment {
 }
 
 /**
- * Why a file of the reply was not inserted (ADR-0078 §7): the scanner is still at it or found something; the composer takes no files (the escalation's notes);
+ * Why a file of the reply was not inserted (ADR-0080 §7): the scanner is still at it or found something; the composer takes no files (the escalation's notes);
  * the caller may not upload on the ticket; or it could not be copied now.
  */
 export type CannedResponseSkipReason = 'SCAN_PENDING' | 'INFECTED' | 'COMPOSER_WITHOUT_FILES' | CannedResponseCopyRefusal;
@@ -215,7 +215,7 @@ export type RenderCannedResponseError =
   | CannedResponseInternalOnlyError;
 
 /**
- * ADR-0078 §5: the text of a reply with its fields resolved at insert time, for the ticket (or the escalation's origin ticket) and the agent who inserts it. It
+ * ADR-0080 §5: the text of a reply with its fields resolved at insert time, for the ticket (or the escalation's origin ticket) and the agent who inserts it. It
  * sends nothing and records nothing: the text goes only to the caller's composer. Who may not see the reply, or the reply of another product, is 404; who sees it
  * and does not use it (a PRODUCT_ADMIN outside its team) is 403; an archived reply is 409; an INTERNAL_ONLY reply (stored, or of a team that is not the help desk
  * NOW) is refused for the reply to the customer at the API (golden rule 2).
@@ -250,7 +250,7 @@ export class RenderCannedResponse {
   }
 
   /**
-   * ADR-0078 §7: each `CLEAN` or `NOT_SCANNED` file of the reply becomes a pending upload of the ticket for the caller (ticketing copies it); a `PENDING` or
+   * ADR-0080 §7: each `CLEAN` or `NOT_SCANNED` file of the reply becomes a pending upload of the ticket for the caller (ticketing copies it); a `PENDING` or
    * `INFECTED` one is held back with its reason. The escalation's notes take no files: only the text goes in, and every file is reported left out. The limits of
    * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2).
    */
@@ -297,7 +297,7 @@ export interface ListCannedResponsesCommand {
   readonly includeArchived?: boolean | undefined;
 }
 
-/** One reply as its configuration page lists it: its stored usage and the one it has now (a team reply of a specialist team is INTERNAL_ONLY, ADR-0078 §3). */
+/** One reply as its configuration page lists it: its stored usage and the one it has now (a team reply of a specialist team is INTERNAL_ONLY, ADR-0080 §3). */
 export interface ListedCannedResponse {
   readonly id: string;
   readonly productId: string;
@@ -320,7 +320,7 @@ export interface ListedCannedResponse {
 export type ListCannedResponsesError = InvalidCannedResponseQueryError | CannedResponseNotAllowedError;
 
 /**
- * ADR-0078 §2, §9: the replies of ONE owner for its configuration page (Producto › Respuestas rápidas, the team's page, «Mis respuestas rápidas»): who sees the
+ * ADR-0080 §2, §9: the replies of ONE owner for its configuration page (Producto › Respuestas rápidas, the team's page, «Mis respuestas rápidas»): who sees the
  * scope reads it (`CannedResponsePolicy.canSee`); the personal scope is always the caller's own. ACTIVE first, then archived (on request), each by title.
  */
 export class ListCannedResponses {
@@ -385,7 +385,7 @@ export class ListCannedResponses {
 export type GetCannedResponseHistoryError = CannedResponseNotFoundError | CannedResponseNotAllowedError;
 
 /**
- * ADR-0078 §10 as amended: who changed a product or team reply, what kind of change and when, newest first, from its audit entries; never the text. Allowed by the
+ * ADR-0080 §10 as amended: who changed a product or team reply, what kind of change and when, newest first, from its audit entries; never the text. Allowed by the
  * rule that manages it (404 to who does not see it, 403 to who sees it without managing it). A personal reply is never audited, so its history is empty.
  */
 export class GetCannedResponseHistory {

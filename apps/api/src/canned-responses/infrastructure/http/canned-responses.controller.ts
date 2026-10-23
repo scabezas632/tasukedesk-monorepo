@@ -61,7 +61,7 @@ const targetOf = (value: { readonly ticketId?: string | undefined; readonly esca
   value.escalationId === undefined ? { ticketId: value.ticketId as string } : { escalationId: value.escalationId };
 
 /**
- * Quick replies over HTTP (ADR-0078 §9): an adapter that turns a request into a command with an identified actor (golden rule 3) and an `Err` into a problem. Agents
+ * Quick replies over HTTP (ADR-0080 §9): an adapter that turns a request into a command with an identified actor (golden rule 3) and an `Err` into a problem. Agents
  * only (a Tasuke access token): never a customer token nor a product API key. Who may do what is the use cases' (golden rule 9); a reply the caller may not see is a
  * 404. A quick reply never sends anything: the picker and the render only hand text to the caller's composer.
  */
@@ -84,7 +84,7 @@ export class CannedResponsesController {
   ) {}
 
   /**
-   * The picker of a composer (ADR-0078 §6): the replies the caller uses on that ticket or escalation, its topic (or an ancestor) first, then personal, team and
+   * The picker of a composer (ADR-0080 §6): the replies the caller uses on that ticket or escalation, its topic (or an ancestor) first, then personal, team and
    * product. Never an INTERNAL_ONLY reply for `CUSTOMER_REPLY`. 404 `CANNED_RESPONSE_TARGET_NOT_FOUND` for a target the caller does not read; 422
    * `INVALID_CANNED_RESPONSE_QUERY` for a composer that does not fit it (`ESCALATION_NOTE` goes with `escalationId`, the others with `ticketId`).
    */
@@ -107,7 +107,7 @@ export class CannedResponsesController {
     return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds] })) };
   }
 
-  /** The replies of one owner for its configuration page (ADR-0078 §9), archived ones on request. 403 to whoever does not see that scope. */
+  /** The replies of one owner for its configuration page (ADR-0080 §9), archived ones on request. 403 to whoever does not see that scope. */
   @Get('managed')
   @ApiOk(cannedResponseListSchema)
   @ApiProblems(401, 403, 422, 500)
@@ -117,7 +117,7 @@ export class CannedResponsesController {
   }
 
   /**
-   * A new quick reply (ADR-0078 §2-§6): the PRODUCT_ADMIN for the product scope, a member of the team (or the PRODUCT_ADMIN) for a team, anyone with a role in the
+   * A new quick reply (ADR-0080 §2-§6): the PRODUCT_ADMIN for the product scope, a member of the team (or the PRODUCT_ADMIN) for a team, anyone with a role in the
    * product for their own. 422 `INVALID_CANNED_RESPONSE` names the field; 409 `CANNED_RESPONSE_NAME_TAKEN` and `CANNED_RESPONSE_LIMIT_REACHED`.
    */
   @Post()
@@ -130,7 +130,7 @@ export class CannedResponsesController {
     return { id: cannedResponseId };
   }
 
-  /** Changes the fields given (ADR-0078 §6); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`. Audited without the text, except for a personal reply. */
+  /** Changes the fields given (ADR-0080 §6); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`. Audited without the text, except for a personal reply. */
   @Patch(':id')
   @ApiNoContent({ description: 'The quick reply has that content' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
@@ -148,7 +148,7 @@ export class CannedResponsesController {
     );
   }
 
-  /** ADR-0078 §8: an archived reply is not offered and frees its title and shortcut. Idempotent. */
+  /** ADR-0080 §8: an archived reply is not offered and frees its title and shortcut. Idempotent. */
   @Post(':id/archive')
   @ApiNoContent({ description: 'The quick reply is archived' })
   @ApiProblems(401, 403, 404, 409, 500)
@@ -156,7 +156,7 @@ export class CannedResponsesController {
     orProblem(await this.archiveCannedResponse.execute({ actor, cannedResponseId: path.id }));
   }
 
-  /** ADR-0078 §8: offered again, unless another active reply of its owner took its title or shortcut (409 `CANNED_RESPONSE_NAME_TAKEN`). Idempotent. */
+  /** ADR-0080 §8: offered again, unless another active reply of its owner took its title or shortcut (409 `CANNED_RESPONSE_NAME_TAKEN`). Idempotent. */
   @Post(':id/restore')
   @ApiNoContent({ description: 'The quick reply is active' })
   @ApiProblems(401, 403, 404, 409, 500)
@@ -164,7 +164,7 @@ export class CannedResponsesController {
     orProblem(await this.restoreCannedResponse.execute({ actor, cannedResponseId: path.id }));
   }
 
-  /** ADR-0078 §8: the definitive delete, of a personal reply or of an ARCHIVED product or team reply (409 `CANNED_RESPONSE_NOT_ARCHIVED` otherwise), with its own files. */
+  /** ADR-0080 §8: the definitive delete, of a personal reply or of an ARCHIVED product or team reply (409 `CANNED_RESPONSE_NOT_ARCHIVED` otherwise), with its own files. */
   @Delete(':id')
   @ApiNoContent({ description: 'The quick reply is deleted' })
   @ApiProblems(401, 403, 404, 409, 500)
@@ -173,7 +173,7 @@ export class CannedResponsesController {
   }
 
   /**
-   * ADR-0078 §7: one more file of the reply (`multipart/form-data`, field `file`), by whoever manages it, with the rules of an attachment (ADR-0049): the per-file
+   * ADR-0080 §7: one more file of the reply (`multipart/form-data`, field `file`), by whoever manages it, with the rules of an attachment (ADR-0049): the per-file
    * limit (413 `ATTACHMENT_TOO_LARGE`), the type read from the content (415 `ATTACHMENT_TYPE_NOT_ALLOWED`), the scanner. At most 10 files and 18 MB together, those
    * of one reply that goes out (422 `TOO_MANY_ATTACHMENTS`, 413 `ATTACHMENT_TOO_LARGE`); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`.
    */
@@ -192,7 +192,7 @@ export class CannedResponsesController {
   }
 
   /**
-   * ADR-0078 §7: the preview or the download of one of the reply's own files, for whoever reads the reply (uses or manages it; archived ones too). Served like a
+   * ADR-0080 §7: the preview or the download of one of the reply's own files, for whoever reads the reply (uses or manages it; archived ones too). Served like a
    * ticket's file (ADR-0049 §4): streamed, `Content-Disposition: attachment` (`inline` only for a raster image asked for with `disposition=inline`), `nosniff`,
    * `CSP: sandbox` and `Cache-Control: private, no-store`. 409 `ATTACHMENT_NOT_AVAILABLE` while the scanner holds it back (`PENDING`, `INFECTED`, ADR-0049 §5).
    * 404 to whoever does not see the reply, and for a file that is not its own.
@@ -212,7 +212,7 @@ export class CannedResponsesController {
     return new StreamableFile(Readable.from(file.content));
   }
 
-  /** ADR-0078 §7: removes one of the reply's files, by whoever manages it; its bytes leave the store. Copies already inserted in tickets stay. 404 `ATTACHMENT_NOT_FOUND`. */
+  /** ADR-0080 §7: removes one of the reply's files, by whoever manages it; its bytes leave the store. Copies already inserted in tickets stay. 404 `ATTACHMENT_NOT_FOUND`. */
   @Delete(':id/attachments/:attachmentId')
   @ApiNoContent({ description: 'The file is no longer the quick reply\'s' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
@@ -221,7 +221,7 @@ export class CannedResponsesController {
   }
 
   /**
-   * ADR-0078 §5, §7: the text with its fields resolved for that ticket (or the escalation's origin ticket) and the caller, for their composer only, and each clean
+   * ADR-0080 §5, §7: the text with its fields resolved for that ticket (or the escalation's origin ticket) and the caller, for their composer only, and each clean
    * or unscanned file of the reply copied into a pending upload of the ticket for the caller (`attachments`, to send as `attachmentIds`); a pending or infected
    * file, and every file for the escalation's notes, comes back in `skipped` with its reason. 409
    * `CANNED_RESPONSE_INTERNAL_ONLY` for an INTERNAL_ONLY reply (or a specialist team's) into `CUSTOMER_REPLY`; 409 `CANNED_RESPONSE_ARCHIVED`; 403 to a caller who sees
@@ -236,7 +236,7 @@ export class CannedResponsesController {
     return { ...rendered, attachments: rendered.attachments.map((file) => ({ ...file })), skipped: rendered.skipped.map((file) => ({ ...file })) };
   }
 
-  /** ADR-0078 §10: who changed a product or team reply and when, newest first, without the text; empty for a personal reply. Whoever manages it; 404 to whoever does not see it. */
+  /** ADR-0080 §10: who changed a product or team reply and when, newest first, without the text; empty for a personal reply. Whoever manages it; 404 to whoever does not see it. */
   @Get(':id/history')
   @ApiOk(cannedResponseHistorySchema)
   @ApiProblems(401, 403, 404, 500)

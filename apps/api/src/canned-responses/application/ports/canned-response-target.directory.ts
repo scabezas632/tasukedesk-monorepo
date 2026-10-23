@@ -1,15 +1,15 @@
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 
-/** What a composer writes on (ADR-0078 §5): a ticket (its reply to the customer or its internal notes) or an escalation (its notes). The caller's text. */
+/** What a composer writes on (ADR-0080 §5): a ticket (its reply to the customer or its internal notes) or an escalation (its notes). The caller's text. */
 export type CannedResponseTarget = { readonly ticketId: string } | { readonly escalationId: string };
 
 /**
- * The ticket a composer writes on, as a quick reply needs it (ADR-0078 §4-§6): its product, its number and topic, and the contact's first name already cut by the
+ * The ticket a composer writes on, as a quick reply needs it (ADR-0080 §4-§6): its product, its number and topic, and the contact's first name already cut by the
  * ADR-0053 rule. Never the contact's e-mail, phone or full name (golden rule 7), nor the subject (ADR-0039). For an escalation, its origin ticket.
  */
 export interface CannedResponseTargetTicket {
-  /** The ticket itself (for an escalation, its origin ticket): where the files of a reply are copied (ADR-0078 §7). */
+  /** The ticket itself (for an escalation, its origin ticket): where the files of a reply are copied (ADR-0080 §7). */
   readonly ticketId: string;
   readonly productId: string;
   readonly ticketNumber: string;

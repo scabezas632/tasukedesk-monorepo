@@ -31,7 +31,7 @@ const source = (overrides: Partial<PendingCopySource> = {}): PendingCopySource =
   ...overrides,
 });
 
-/** The copy of a stored file into a pending upload of a ticket (ADR-0076 §4, ADR-0078 §7): a row first, then its bytes, verified against the source. */
+/** The copy of a stored file into a pending upload of a ticket (ADR-0076 §4, ADR-0080 §7): a row first, then its bytes, verified against the source. */
 describe('CopyIntoPendingAttachment', () => {
   const make = async () => {
     const attachments = new InMemoryAttachmentRepository();

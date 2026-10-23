@@ -34,7 +34,7 @@ export interface CannedResponseAdministrationDeps {
   readonly policy: CannedResponsePolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
-  /** The rows of the replies' own files (ADR-0078 §7). */
+  /** The rows of the replies' own files (ADR-0080 §7). */
   readonly files: CannedResponseAttachmentRepository;
   /** Their bytes, in the attachment store (ticketing's, with the rules of ADR-0049). */
   readonly fileStore: CannedResponseFileStore;
@@ -75,7 +75,7 @@ export interface CannedResponseCommand {
   readonly correlationId?: string | undefined;
 }
 
-/** ADR-0078 §6: only the fields named change; a missing one keeps its value (`shortcut: null` clears it). */
+/** ADR-0080 §6: only the fields named change; a missing one keeps its value (`shortcut: null` clears it). */
 export type UpdateCannedResponseCommand = CannedResponseCommand & Partial<CannedResponseContent>;
 
 export type SaveError = ConcurrencyError | CannedResponseNameTakenError;
@@ -114,14 +114,14 @@ async function checkPlacement(deps: CannedResponseAdministrationDeps, reply: Can
   return checkNames(deps, reply);
 }
 
-/** ADR-0078 §6: the title and shortcut free among the ACTIVE replies of the owner. The unique indexes decide a race this read cannot. */
+/** ADR-0080 §6: the title and shortcut free among the ACTIVE replies of the owner. The unique indexes decide a race this read cannot. */
 async function checkNames(deps: CannedResponseAdministrationDeps, reply: CannedResponse): Promise<Result<void, CannedResponseNameTakenError>> {
   const taken = await deps.replies.findNameConflict({ productId: reply.productId, owner: reply.owner }, { titleKey: reply.titleKey, shortcut: reply.shortcut, exceptId: reply.id });
   return taken.isSome() ? Err(new CannedResponseNameTakenError(taken.unwrap())) : Ok(undefined);
 }
 
 /**
- * ADR-0078 §2, §6: a new quick reply of a product in one scope. Who may create comes first (the policy), then the content (the aggregate), then what needs a
+ * ADR-0080 §2, §6: a new quick reply of a product in one scope. Who may create comes first (the policy), then the content (the aggregate), then what needs a
  * read: the team of a TEAM reply belongs to the product, the topics are active topics of it, the owner is under its limit and the names are free. Answers the id.
  */
 export class CreateCannedResponse {
@@ -148,7 +148,7 @@ export class CreateCannedResponse {
 }
 
 /**
- * The one shape of every change to an existing reply: load it, hide it from whoever may not see it (404: nobody learns it exists, ADR-0078 §9), refuse whoever
+ * The one shape of every change to an existing reply: load it, hide it from whoever may not see it (404: nobody learns it exists, ADR-0080 §9), refuse whoever
  * sees it and may not manage it (403), let the aggregate decide, check what needs a read, and save it with its events. A change that records nothing saves nothing.
  */
 export abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
@@ -183,7 +183,7 @@ export abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
   }
 }
 
-/** ADR-0078 §6: changes the content of an active reply, the fields the command names. Its scope and owner never change: moving a reply is duplicating it (§2). */
+/** ADR-0080 §6: changes the content of an active reply, the fields the command names. Its scope and owner never change: moving a reply is duplicating it (§2). */
 export class UpdateCannedResponse extends CannedResponseChange<UpdateCannedResponseCommand, InvalidCannedResponseError | CannedResponseArchivedError | CannedResponseNameTakenError> {
   protected decide(reply: CannedResponse, command: UpdateCannedResponseCommand, ctx: DomainContext): Result<void, InvalidCannedResponseError | CannedResponseArchivedError> {
     const current = reply.toSnapshot();
@@ -204,7 +204,7 @@ export class UpdateCannedResponse extends CannedResponseChange<UpdateCannedRespo
   }
 }
 
-/** ADR-0078 §8: an archived reply is not offered; it keeps its files and frees its title and shortcut. */
+/** ADR-0080 §8: an archived reply is not offered; it keeps its files and frees its title and shortcut. */
 export class ArchiveCannedResponse extends CannedResponseChange<CannedResponseCommand, never> {
   protected decide(reply: CannedResponse, _command: CannedResponseCommand, ctx: DomainContext): Result<void, never> {
     return reply.archive(ctx);
@@ -215,7 +215,7 @@ export class ArchiveCannedResponse extends CannedResponseChange<CannedResponseCo
   }
 }
 
-/** ADR-0078 §8: offered again, as long as no other active reply of its owner took its title or shortcut meanwhile. */
+/** ADR-0080 §8: offered again, as long as no other active reply of its owner took its title or shortcut meanwhile. */
 export class RestoreCannedResponse extends CannedResponseChange<CannedResponseCommand, CannedResponseNameTakenError> {
   protected decide(reply: CannedResponse, _command: CannedResponseCommand, ctx: DomainContext): Result<void, never> {
     return reply.restore(ctx);
@@ -227,7 +227,7 @@ export class RestoreCannedResponse extends CannedResponseChange<CannedResponseCo
 }
 
 /**
- * ADR-0078 §7-§8: the definitive delete, of an archived product or team reply, or of a personal reply. Its own files go with it: their rows in the delete's unit of
+ * ADR-0080 §7-§8: the definitive delete, of an archived product or team reply, or of a personal reply. Its own files go with it: their rows in the delete's unit of
  * work, their bytes once it committed. Copies already sent on tickets are attachments of those tickets and are not touched (ADR-0072 retention).
  */
 export class DeleteCannedResponse extends CannedResponseChange<CannedResponseCommand, CannedResponseNotArchivedError> {

@@ -48,7 +48,7 @@ const created = (overrides: Partial<CreateCannedResponseInput> = {}): CannedResp
   return reply;
 };
 
-/** ADR-0078: a quick reply is saved text of one product, in one scope, that an agent inserts in a composer. */
+/** ADR-0080: a quick reply is saved text of one product, in one scope, that an agent inserts in a composer. */
 describe('CannedResponse', () => {
   describe('create', () => {
     it.each<[string, CannedResponseOwner]>([
@@ -185,7 +185,7 @@ describe('CannedResponse', () => {
     });
   });
 
-  describe('delete (ADR-0078 §8)', () => {
+  describe('delete (ADR-0080 §8)', () => {
     it.each<[string, CannedResponseOwner]>([
       ['a product reply', { scope: 'PRODUCT' }],
       ['a team reply', { scope: 'TEAM', teamId: TEAM }],
@@ -221,7 +221,7 @@ describe('CannedResponse', () => {
     });
   });
 
-  describe('files (ADR-0078 §7)', () => {
+  describe('files (ADR-0080 §7)', () => {
     const MIB = 1024 * 1024;
     const limits = { maxFiles: 10, maxTotalBytes: 18 * MIB };
     const file = (n: number, size = MIB) => ({ id: `00000000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`, size });

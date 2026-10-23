@@ -42,7 +42,7 @@ const stranger = agent(null, [], GRACE);
 
 const pdf = (size = 10): Uint8Array => new Uint8Array(size).fill(37);
 
-describe('the files of a quick reply (ADR-0078 §7, §8)', () => {
+describe('the files of a quick reply (ADR-0080 §7, §8)', () => {
   let replies: InMemoryCannedResponseRepository;
   let files: InMemoryCannedResponseAttachmentRepository;
   let store: FakeCannedResponseFileStore;

@@ -40,7 +40,7 @@ const file = (overrides: Partial<CannedResponseFileToCopy> = {}): CannedResponse
   ...overrides,
 });
 
-/** Ticketing's side of inserting a quick reply's files (ADR-0078 §7): pending uploads of the ticket for whoever may upload on it. */
+/** Ticketing's side of inserting a quick reply's files (ADR-0080 §7): pending uploads of the ticket for whoever may upload on it. */
 describe('TicketingCannedResponseAttachmentCopier', () => {
   let tickets: InMemoryTicketRepository;
   let attachments: InMemoryAttachmentRepository;

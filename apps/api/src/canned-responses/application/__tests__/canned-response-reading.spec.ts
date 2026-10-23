@@ -63,7 +63,7 @@ const outsider = agent('PRODUCT_ADMIN', [FOREIGN_TEAM], '00000000-0000-7000-8000
 const ticket = { ticketId: TICKET, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: CHILD_TOPIC, contactFirstName: 'Jane' };
 const readsProduct = (actor: ActorRef): boolean => actor.type === 'AGENT' && roleIn(actor, PRODUCT).isSome();
 
-describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
+describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
   let replies: InMemoryCannedResponseRepository;
   let teams: FakeCannedResponseTeamDirectory;
   let history: FakeCannedResponseHistory;
@@ -203,7 +203,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       expect(copier.calls).toEqual([]); // a reply without files copies nothing
     });
 
-    it('copies each clean or unscanned file into a pending upload of the ticket for the agent, and holds back the pending and infected ones (ADR-0078 §7)', async () => {
+    it('copies each clean or unscanned file into a pending upload of the ticket for the agent, and holds back the pending and infected ones (ADR-0080 §7)', async () => {
       const id = await seed({ scope: 'PRODUCT' });
       const clean = await attach(id, 1, ScanStatus.CLEAN, 10);
       const pending = await attach(id, 2, ScanStatus.PENDING, 20);

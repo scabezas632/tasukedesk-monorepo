@@ -705,19 +705,19 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         AddCustomerMessage, AddInternalNote, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
       ],
     },
-    // ADR-0078 §5: the ticket a quick reply composer writes on, for the canned-responses context.
+    // ADR-0080 §5: the ticket a quick reply composer writes on, for the canned-responses context.
     {
       provide: CANNED_RESPONSE_TARGET_DIRECTORY,
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader) => new TicketingCannedResponseTargets(tickets, access, escalations, groups),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER],
     },
-    // ADR-0078 §7: a quick reply's own files, checked by the rules of ADR-0049 and kept in the same attachment store.
+    // ADR-0080 §7: a quick reply's own files, checked by the rules of ADR-0049 and kept in the same attachment store.
     {
       provide: CANNED_RESPONSE_FILE_STORE,
       useFactory: (store: AttachmentStore, scanner: MalwareScanner, config: AttachmentsConfig) => new TicketingCannedResponseFiles(store, scanner, config.limits, [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes]),
       inject: [ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY],
     },
-    // ADR-0078 §7: inserting a quick reply copies its files into pending uploads of the ticket, the copy the common reply makes too (ADR-0076 §4).
+    // ADR-0080 §7: inserting a quick reply copies its files into pending uploads of the ticket, the copy the common reply makes too (ADR-0076 §4).
     {
       provide: CopyIntoPendingAttachment,
       useFactory: (attachments: AttachmentRepository, store: AttachmentStore, scheduler: Scheduler, config: AttachmentsConfig, clock: Clock, unitOfWork: UnitOfWork) =>

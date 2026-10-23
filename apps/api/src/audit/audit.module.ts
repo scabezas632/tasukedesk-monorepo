@@ -32,7 +32,7 @@ class AuditProjectionRegistration implements OnModuleInit {
   }
 }
 
-/** Audit context (ADR-0021): append-only projection of outbox events. No HTTP endpoints of its own: a quick reply's history reads it through a port (ADR-0078 §10). */
+/** Audit context (ADR-0021): append-only projection of outbox events. No HTTP endpoints of its own: a quick reply's history reads it through a port (ADR-0080 §10). */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -47,7 +47,7 @@ class AuditProjectionRegistration implements OnModuleInit {
       inject: [AUDIT_ENTRY_MODEL],
     },
     { provide: AUDIT_ENTRY_APPENDER, useExisting: AUDIT_ENTRY_REPOSITORY },
-    // ADR-0078 §10: the history of a quick reply is a read of its audit entries.
+    // ADR-0080 §10: the history of a quick reply is a read of its audit entries.
     {
       provide: CANNED_RESPONSE_HISTORY,
       useFactory: (model: Model<AuditEntryDoc>, tenants: TenantContext) => new AuditCannedResponseHistory(new TenantScopedCollection(model, tenants)),

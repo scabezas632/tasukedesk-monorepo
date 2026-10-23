@@ -42,7 +42,7 @@ describe('the Slack modals', () => {
     expect(modal.blocks.some((block) => block.block_id === 'status')).toBe(false);
   });
 
-  // ADR-0078 §9: the quick replies are used in the panel; the modal only links to the ticket there, and carries nothing of a quick reply.
+  // ADR-0080 §9: the quick replies are used in the panel; the modal only links to the ticket there, and carries nothing of a quick reply.
   it('links the reply modal to the ticket in the panel to use quick replies there, keeping its metadata as it was', () => {
     const url = `https://panel.example.test/inbox/${TICKET}`;
     const modal = replyComposeModal(copy, { ...context, contactName: 'Jane Customer' }, [], undefined, url) as ContextModal;

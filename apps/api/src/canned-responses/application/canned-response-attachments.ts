@@ -33,7 +33,7 @@ export interface UploadedCannedResponseAttachment {
 export type AddCannedResponseAttachmentError = AccessError | CannedResponseArchivedError | TooManyAttachmentsError | AttachmentTooLargeError | CannedResponseFileRefusal | SaveError;
 
 /**
- * ADR-0078 §7: a file of a quick reply, uploaded by whoever manages the reply (the same rule as editing it). The access, the archive and the limits (10 files and
+ * ADR-0080 §7: a file of a quick reply, uploaded by whoever manages the reply (the same rule as editing it). The access, the archive and the limits (10 files and
  * 18 MB together, those of one reply that goes out) are checked before any byte is kept; then the store checks the file with the rules of ADR-0049 and keeps it;
  * then the reply takes it and its row is written in one unit of work. A unit of work that fails (a lost race on the reply, the limits reached meanwhile) deletes
  * the bytes it kept, so no bytes stay that no row names.
@@ -64,7 +64,7 @@ export class AddCannedResponseAttachment {
     return Ok({ attachmentId: id, filename: file.filename, contentType: file.contentType, size: file.size, scanStatus: file.scanStatus });
   }
 
-  /** The reply, for whoever manages it: 404 to whoever does not see it, 403 to whoever sees it without managing it (ADR-0078 §2, §9). */
+  /** The reply, for whoever manages it: 404 to whoever does not see it, 403 to whoever sees it without managing it (ADR-0080 §2, §9). */
   private async manageable(command: CannedResponseCommand): Promise<Result<CannedResponse, AccessError | CannedResponseArchivedError>> {
     const found = await this.deps.replies.findById(command.cannedResponseId);
     if (found.isNone()) return Err(new CannedResponseNotFoundError());
@@ -92,7 +92,7 @@ export class AddCannedResponseAttachment {
   }
 }
 
-/** Who uploaded: an agent (the only one who manages a reply, ADR-0078 §2). */
+/** Who uploaded: an agent (the only one who manages a reply, ADR-0080 §2). */
 function uploaderOf(command: CannedResponseCommand): string {
   if (command.actor.type !== 'AGENT') throw new Error('Only an agent manages a quick reply'); // the policy refused anybody else already
   return command.actor.agentId;
@@ -106,7 +106,7 @@ export interface RemoveCannedResponseAttachmentCommand extends CannedResponseCom
 export type RemoveCannedResponseAttachmentError = AccessError | CannedResponseArchivedError | AttachmentNotFoundError | InvalidCannedResponseError | SaveError;
 
 /**
- * ADR-0078 §7: removes one of a quick reply's files, by whoever manages the reply. Its row goes in the reply's unit of work, its bytes once that committed (a store
+ * ADR-0080 §7: removes one of a quick reply's files, by whoever manages the reply. Its row goes in the reply's unit of work, its bytes once that committed (a store
  * that fails then is logged by id). A file of another reply is "not found". Copies already inserted in tickets are theirs and stay.
  */
 export class RemoveCannedResponseAttachment extends CannedResponseChange<RemoveCannedResponseAttachmentCommand, CannedResponseArchivedError | AttachmentNotFoundError | InvalidCannedResponseError> {
@@ -152,7 +152,7 @@ export interface CannedResponseAttachmentDownload {
 export type OpenCannedResponseAttachmentError = CannedResponseNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError;
 
 /**
- * ADR-0078 §7: the preview and the download of a quick reply's own file, for whoever reads the reply (the same rule as seeing it, which covers whoever uses it and
+ * ADR-0080 §7: the preview and the download of a quick reply's own file, for whoever reads the reply (the same rule as seeing it, which covers whoever uses it and
  * whoever manages it; archived replies included, their page still lists them). 404 to whoever does not see the reply, and for a file that is not one of its
  * own; 409 for a file the scanner holds back (`PENDING`, `INFECTED`: ADR-0049 §5), never served. The bytes come from the store of the organization, never from a
  * URL; a row whose bytes are gone is a fault (500), not an outcome.

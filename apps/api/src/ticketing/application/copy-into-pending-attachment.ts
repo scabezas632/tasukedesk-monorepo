@@ -52,7 +52,7 @@ export type CopyIntoPendingAttachmentError = InvalidAttachmentError | Attachment
 /**
  * Copies a stored file into a PENDING upload of `agentId` on `ticketId` (ADR-0049 §1), which a note or a reply then links in its own transaction; a copy nobody
  * links is deleted after a day like any upload. Used by the common reply (each ticket's own copies, ADR-0076 §4) and by the insertion of a quick reply's files
- * (ADR-0078 §7). Retry-safe in any order of failure: the copy's row and the cleanup that deletes a copy nobody linked are written first, in one unit of work, so
+ * (ADR-0080 §7). Retry-safe in any order of failure: the copy's row and the cleanup that deletes a copy nobody linked are written first, in one unit of work, so
  * bytes never exist that no row names; then the bytes, which a store replaces when an id is written again. The row takes the size, hash and scan result of its
  * source, and the bytes kept must match them (else it throws: a broken store, retried by the caller).
  */

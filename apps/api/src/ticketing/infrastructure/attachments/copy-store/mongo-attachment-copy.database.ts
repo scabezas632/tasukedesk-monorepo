@@ -36,12 +36,12 @@ interface StoreCopyDoc {
 
 /** A copyable row (`PENDING` or `LINKED`) always has its SHA-256: only an `EXPIRED` one lost it (ADR-0072 §8), and it has no content to copy. */
 type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
-/** A quick reply's own file always has its SHA-256 (ADR-0078 §7). */
+/** A quick reply's own file always has its SHA-256 (ADR-0080 §7). */
 type CopyableCannedFile = Pick<CannedResponseAttachmentDoc, '_id' | 'type' | 'size' | 'sha256'>;
 
 /**
  * What `attachments copy-store` reads and writes in MongoDB, outside any tenant (like `migrate` and `doctor`, it serves the whole installation): the
- * organizations of the directory, the `attachments` rows and the quick replies' files (`canned_response_attachments`, ADR-0078 §7) of each one in its location,
+ * organizations of the directory, the `attachments` rows and the quick replies' files (`canned_response_attachments`, ADR-0080 §7) of each one in its location,
  * and the checkpoints. Every read of rows asks for the organization's
  * `tenantId`, so an organization of a shared database never sees another one's rows. It writes only its checkpoints.
  *
@@ -75,7 +75,7 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
   }
 
   /**
-   * The copyable `attachments` rows and the files of the quick replies (ADR-0078 §7, which have no state: a row exists while its reply keeps the file), merged in
+   * The copyable `attachments` rows and the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file), merged in
    * ONE `_id` order (UUIDv7, unique across both), so one checkpoint per organization covers both collections. Each is asked for its first `limit` after `after`,
    * and the merge keeps the first `limit` of both: nothing is skipped.
    */

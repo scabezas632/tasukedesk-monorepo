@@ -8,7 +8,7 @@ import type { ProductRepository } from '../domain/product.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 
-/** Implements the canned-responses port (ADR-0078 §2-3, §6): a team's product, its level and its name (shown in the picker). */
+/** Implements the canned-responses port (ADR-0080 §2-3, §6): a team's product, its level and its name (shown in the picker). */
 export class ProductsCannedResponseTeamDirectory implements CannedResponseTeamDirectory {
   constructor(private readonly teams: TeamRepository) {}
 
@@ -22,7 +22,7 @@ export class ProductsCannedResponseTeamDirectory implements CannedResponseTeamDi
   }
 }
 
-/** Implements the canned-responses port (ADR-0042, ADR-0078 §6): the topics of a quick reply are ACTIVE topics of its product, at any level of its tree. */
+/** Implements the canned-responses port (ADR-0042, ADR-0080 §6): the topics of a quick reply are ACTIVE topics of its product, at any level of its tree. */
 export class ProductsCannedResponseTopicDirectory implements CannedResponseTopicDirectory {
   constructor(private readonly trees: TopicTreeRepository) {}
 
@@ -50,7 +50,7 @@ export class ProductsCannedResponseTopicDirectory implements CannedResponseTopic
   }
 }
 
-/** Implements the canned-responses port (ADR-0078 §4): the name of a product, the `{{product.name}}` field. */
+/** Implements the canned-responses port (ADR-0080 §4): the name of a product, the `{{product.name}}` field. */
 export class ProductsCannedResponseProductDirectory implements CannedResponseProductDirectory {
   constructor(private readonly products: ProductRepository) {}
 

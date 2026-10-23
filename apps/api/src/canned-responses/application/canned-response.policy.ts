@@ -12,7 +12,7 @@ const memberOf = (actor: ActorRef, productId: string): actor is Agent => isAgent
 const adminOf = (actor: ActorRef, productId: string): boolean => isAgent(actor) && roleIn(actor, productId).map((role) => hasAtLeast(role, 'PRODUCT_ADMIN')).unwrapOr(false);
 
 /**
- * Who uses and who manages a quick reply of each scope (ADR-0078 §2). Pure: roles and team memberships come from the `ActorRef` the guards built from Tasuke
+ * Who uses and who manages a quick reply of each scope (ADR-0080 §2). Pure: roles and team memberships come from the `ActorRef` the guards built from Tasuke
  * (golden rule 9). `teamIds` spans products, so a team check also asks for a role in THIS product (as `EscalationPolicy` does); that the team belongs to the
  * product is the use case's to check. Agents only: never a customer, a product API key or the system.
  *

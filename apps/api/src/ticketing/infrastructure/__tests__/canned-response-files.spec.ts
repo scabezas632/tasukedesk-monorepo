@@ -12,7 +12,7 @@ import { TicketingCannedResponseFiles } from '../canned-response-files.js';
 const ID = '00000000-0000-7000-8000-000000000101';
 const key = { tenantId: TEST_TENANT_ID, attachmentId: ID };
 
-describe('TicketingCannedResponseFiles (ADR-0078 §7, the rules of ADR-0049)', () => {
+describe('TicketingCannedResponseFiles (ADR-0080 §7, the rules of ADR-0049)', () => {
   const make = (scanStatus: ScanStatus = ScanStatus.NOT_SCANNED) => {
     const store = new InMemoryAttachmentStore();
     const files = new TicketingCannedResponseFiles(store, { scan: () => Promise.resolve(scanStatus) }, { ...AttachmentLimits.DEFAULTS, maxFileBytes: 1024 }, DEFAULT_ATTACHMENT_TYPES);

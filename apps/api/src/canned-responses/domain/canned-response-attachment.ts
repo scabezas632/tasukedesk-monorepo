@@ -1,7 +1,7 @@
 import { isServableScan } from '../../shared/kernel/attachment-file.js';
 import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 
-/** One of a quick reply's own files (ADR-0078 §7): what it is; its bytes are in the attachment store under its id. */
+/** One of a quick reply's own files (ADR-0080 §7): what it is; its bytes are in the attachment store under its id. */
 export interface CannedResponseAttachmentSnapshot {
   readonly id: string;
   readonly cannedResponseId: string;
@@ -20,7 +20,7 @@ export interface CannedResponseAttachmentSnapshot {
 const copied = (s: CannedResponseAttachmentSnapshot): CannedResponseAttachmentSnapshot => ({ ...s, uploadedAt: new Date(s.uploadedAt) });
 
 /**
- * A file of a quick reply, not of a ticket (ADR-0078 §7): sniffed and scanned when it was uploaded, kept while the reply exists (archived too) and deleted with
+ * A file of a quick reply, not of a ticket (ADR-0080 §7): sniffed and scanned when it was uploaded, kept while the reply exists (archived too) and deleted with
  * it. Inserting the reply copies it into a pending upload of the ticket; it is never linked to a message itself. Not an event source: the reply announces the
  * change, with ids only.
  */
@@ -39,7 +39,7 @@ export class CannedResponseAttachment {
     return this.state.cannedResponseId;
   }
 
-  /** ADR-0078 §7: only a `CLEAN` or `NOT_SCANNED` file is copied into a ticket; a `PENDING` or `INFECTED` one is held back. */
+  /** ADR-0080 §7: only a `CLEAN` or `NOT_SCANNED` file is copied into a ticket; a `PENDING` or `INFECTED` one is held back. */
   get isCopyable(): boolean {
     return isServableScan(this.state.scanStatus);
   }

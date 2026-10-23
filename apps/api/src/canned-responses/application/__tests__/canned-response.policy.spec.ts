@@ -25,7 +25,7 @@ const ADA_SCOPE: CannedResponseOwner = { scope: 'PERSONAL', agentId: ADA };
 
 const policy = new CannedResponsePolicy();
 
-/** ADR-0078 §2: who uses and who manages each scope. Roles and teams come from Tasuke (golden rule 9). */
+/** ADR-0080 §2: who uses and who manages each scope. Roles and teams come from Tasuke (golden rule 9). */
 describe('CannedResponsePolicy', () => {
   it.each<[string, ActorRef, CannedResponseOwner, boolean, boolean]>([
     ['a PRODUCT_ADMIN, a product reply', agent('PRODUCT_ADMIN'), PRODUCT_SCOPE, true, true],
@@ -47,7 +47,7 @@ describe('CannedResponsePolicy', () => {
     expect(policy.canManage(actor, PRODUCT, owner)).toBe(manages);
   });
 
-  // ADR-0078 §2, §6: who is OFFERED a reply in a composer. Managing a team's replies is not using them: the PRODUCT_ADMIN outside the team is not offered them.
+  // ADR-0080 §2, §6: who is OFFERED a reply in a composer. Managing a team's replies is not using them: the PRODUCT_ADMIN outside the team is not offered them.
   it.each<[string, ActorRef, CannedResponseOwner, boolean]>([
     ['an AGENT, a product reply', agent('AGENT'), PRODUCT_SCOPE, true],
     ['an agent of another product, a product reply', agent('PRODUCT_ADMIN', [], OTHER_PRODUCT), PRODUCT_SCOPE, false],

@@ -439,7 +439,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CommonReplyTicketsRefusedError, 409, 'Common reply tickets refused'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
-  // ADR-0078: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
+  // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],
   [CannedResponseNotAllowedError, 403, 'Canned response not allowed'],

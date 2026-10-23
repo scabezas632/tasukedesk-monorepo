@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CANNED_RESPONSE_FIELDS, MAX_CANNED_RESPONSE_LENGTH, parseCannedResponseTemplate, renderCannedResponse } from '../canned-response-template.js';
 
-describe('the text of a quick reply (ADR-0078 §4)', () => {
+describe('the text of a quick reply (ADR-0080 §4)', () => {
   it('allows only the first name of the contact, the ticket number, the product name and the display name of the agent', () => {
     expect([...CANNED_RESPONSE_FIELDS].sort()).toEqual(['agent.displayName', 'contact.firstName', 'product.name', 'ticket.number']);
   });

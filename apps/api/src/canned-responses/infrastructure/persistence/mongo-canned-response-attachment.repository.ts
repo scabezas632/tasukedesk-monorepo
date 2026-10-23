@@ -21,7 +21,7 @@ const toEntity = (doc: CannedResponseAttachmentDoc): CannedResponseAttachment =>
     uploadedAt: doc.uploadedAt,
   });
 
-/** `canned_response_attachments` (ADR-0078 §7) behind the tenant chokepoint (ADR-0030). */
+/** `canned_response_attachments` (ADR-0080 §7) behind the tenant chokepoint (ADR-0030). */
 export class MongoCannedResponseAttachmentRepository implements CannedResponseAttachmentRepository {
   constructor(private readonly files: TenantScopedCollection<CannedResponseAttachmentDoc>) {}
 
@@ -49,7 +49,7 @@ export class MongoCannedResponseAttachmentRepository implements CannedResponseAt
     return docs.map(toEntity);
   }
 
-  /** One delete per file: a reply keeps at most ten (ADR-0078 §7). */
+  /** One delete per file: a reply keeps at most ten (ADR-0080 §7). */
   async remove(ids: readonly string[]): Promise<void> {
     for (const id of idsOf(ids)) await this.files.deleteOne({ _id: toBinary(id) });
   }

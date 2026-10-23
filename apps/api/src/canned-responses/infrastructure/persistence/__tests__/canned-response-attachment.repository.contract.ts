@@ -29,7 +29,7 @@ const file = (n: number, overrides: Partial<CannedResponseAttachmentSnapshot> = 
     ...overrides,
   });
 
-/** The suite both the in-memory and the Mongo store of a quick reply's own files must pass (ADR-0078 §7). */
+/** The suite both the in-memory and the Mongo store of a quick reply's own files must pass (ADR-0080 §7). */
 export function cannedResponseAttachmentRepositoryContract(make: () => Promise<CannedResponseAttachmentRepositoryWorld>): void {
   let world: CannedResponseAttachmentRepositoryWorld;
   beforeEach(async () => {

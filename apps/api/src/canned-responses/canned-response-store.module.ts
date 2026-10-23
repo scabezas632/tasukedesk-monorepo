@@ -30,7 +30,7 @@ class CannedResponseEventRegistration implements OnModuleInit {
   }
 }
 
-/** The quick replies store (ADR-0078): a module of its own, like the other stores, so a later reader (the composer's picker) imports it without a cycle. */
+/** The quick replies store (ADR-0080): a module of its own, like the other stores, so a later reader (the composer's picker) imports it without a cycle. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -40,7 +40,7 @@ class CannedResponseEventRegistration implements OnModuleInit {
       useFactory: (model: Model<CannedResponseDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCannedResponseRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [CANNED_RESPONSE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
-    // ADR-0078 §7: the rows of the replies' own files; their bytes are in the attachment store.
+    // ADR-0080 §7: the rows of the replies' own files; their bytes are in the attachment store.
     {
       provide: CANNED_RESPONSE_ATTACHMENT_MODEL,
       useFactory: (models: TenantModels) => models.model<CannedResponseAttachmentDoc>('CannedResponseAttachment', CannedResponseAttachmentSchema),

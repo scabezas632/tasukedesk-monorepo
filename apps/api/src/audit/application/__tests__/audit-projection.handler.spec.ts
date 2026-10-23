@@ -55,7 +55,7 @@ describe('AuditProjectionHandler', () => {
     expect(entries.entries[0]).toMatchObject({ actor: { type: 'AGENT', id: 'agent-1' }, facts: payload });
   });
 
-  // ADR-0078 §10: personal quick replies are not audited; product and team ones are, with ids only.
+  // ADR-0080 §10: personal quick replies are not audited; product and team ones are, with ids only.
   it('skips the events of a personal quick reply and keeps those of a product or team one', async () => {
     const entries = new InMemoryAuditEntries();
     const handler = new AuditProjectionHandler(entries);

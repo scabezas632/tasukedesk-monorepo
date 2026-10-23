@@ -12,7 +12,7 @@ import { ATTACHMENT_TYPES, classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TY
 import type { AttachmentType } from '../domain/attachment-type.js';
 
 /**
- * Implements the canned-responses port (ADR-0078 §7): a quick reply's own files go through the same checks as a message's upload (ADR-0049, unchanged) and into
+ * Implements the canned-responses port (ADR-0080 §7): a quick reply's own files go through the same checks as a message's upload (ADR-0049, unchanged) and into
  * the same attachment store, keyed by id. The name, the bytes, the per-file limit, the type sniffed from the content against the name and the allowlist (no
  * executables, scripts, macros, HTML or SVG whatever they are called), then the optional scanner, then the store. What it refuses keeps nothing.
  */

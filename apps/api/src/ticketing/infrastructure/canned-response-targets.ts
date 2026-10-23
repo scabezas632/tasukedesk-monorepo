@@ -11,7 +11,7 @@ import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 
 /**
- * Implements the canned-responses port (ADR-0078 §5): the ticket a composer writes on. A ticket is answered to whoever READS it (`TicketAccessPolicy.canRead`,
+ * Implements the canned-responses port (ADR-0080 §5): the ticket a composer writes on. A ticket is answered to whoever READS it (`TicketAccessPolicy.canRead`,
  * ADR-0063); an escalation to whoever reads the escalation (the escalations context's rule, through `ReadableEscalations`), with its ORIGIN ticket. Only the
  * product, the number, the topic and the contact's first name by the ADR-0053 rule leave: never the contact's address, phone or full name (golden rule 7).
  */

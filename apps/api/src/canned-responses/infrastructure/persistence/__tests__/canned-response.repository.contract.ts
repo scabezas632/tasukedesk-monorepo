@@ -28,7 +28,7 @@ const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 
 const TEAM_OWNER: CannedResponseOwner = { scope: 'TEAM', teamId: TEAM };
 
-/** The suite both the in-memory and the Mongo quick reply repository must pass (ADR-0078 §6, §8). */
+/** The suite both the in-memory and the Mongo quick reply repository must pass (ADR-0080 §6, §8). */
 export function cannedResponseRepositoryContract(make: () => Promise<CannedResponseRepositoryWorld>): void {
   let world: CannedResponseRepositoryWorld;
   const clock = new FakeClock(new Date('2026-10-22T12:00:00.000Z'));
@@ -63,7 +63,7 @@ export function cannedResponseRepositoryContract(make: () => Promise<CannedRespo
     expect(loaded.owner).toEqual(owner);
   });
 
-  it('keeps the ids and sizes of its own files in the order they were added (ADR-0078 §7)', async () => {
+  it('keeps the ids and sizes of its own files in the order they were added (ADR-0080 §7)', async () => {
     const loaded = await stored();
     const files = [{ id: '00000000-0000-7000-8000-000000000102', size: 2048 }, { id: '00000000-0000-7000-8000-000000000101', size: 10 }];
     for (const file of files) expectOk(loaded.attach(file, { maxFiles: 10, maxTotalBytes: 18 * 1024 * 1024 }, ctx()));

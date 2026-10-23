@@ -9,7 +9,7 @@ import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { CannedResponseArchivedError, CannedResponseNotArchivedError, InvalidCannedResponseError } from './canned-response.errors.js';
 
-/** ADR-0078 §2: who a quick reply belongs to inside its product. */
+/** ADR-0080 §2: who a quick reply belongs to inside its product. */
 export const CannedResponseScope = {
   PRODUCT: 'PRODUCT',
   TEAM: 'TEAM',
@@ -17,14 +17,14 @@ export const CannedResponseScope = {
 } as const;
 export type CannedResponseScope = (typeof CannedResponseScope)[keyof typeof CannedResponseScope];
 
-/** ADR-0078 §3: the composers a quick reply is offered in. `INTERNAL_ONLY` never reaches a reply to the customer (golden rule 2). */
+/** ADR-0080 §3: the composers a quick reply is offered in. `INTERNAL_ONLY` never reaches a reply to the customer (golden rule 2). */
 export const CannedResponseUsage = {
   ANY: 'ANY',
   INTERNAL_ONLY: 'INTERNAL_ONLY',
 } as const;
 export type CannedResponseUsage = (typeof CannedResponseUsage)[keyof typeof CannedResponseUsage];
 
-/** ADR-0078 §3, §9: the composers of the panel a quick reply is inserted in: the reply to the customer, the ticket's internal notes and the escalation's notes. */
+/** ADR-0080 §3, §9: the composers of the panel a quick reply is inserted in: the reply to the customer, the ticket's internal notes and the escalation's notes. */
 export const CannedResponseComposer = {
   CUSTOMER_REPLY: 'CUSTOMER_REPLY',
   INTERNAL_NOTE: 'INTERNAL_NOTE',
@@ -32,7 +32,7 @@ export const CannedResponseComposer = {
 } as const;
 export type CannedResponseComposer = (typeof CannedResponseComposer)[keyof typeof CannedResponseComposer];
 
-/** ADR-0078 §3: an `INTERNAL_ONLY` reply goes to the note composers only, never to a reply to the customer (golden rule 2). */
+/** ADR-0080 §3: an `INTERNAL_ONLY` reply goes to the note composers only, never to a reply to the customer (golden rule 2). */
 export const isOfferedIn = (usage: CannedResponseUsage, composer: CannedResponseComposer): boolean => usage === CannedResponseUsage.ANY || composer !== CannedResponseComposer.CUSTOMER_REPLY;
 
 export const CannedResponseStatus = {
@@ -41,19 +41,19 @@ export const CannedResponseStatus = {
 } as const;
 export type CannedResponseStatus = (typeof CannedResponseStatus)[keyof typeof CannedResponseStatus];
 
-/** ADR-0078 §2: the owner of the scope. A product reply is owned by its product; a team reply by its team; a personal reply by its agent. */
+/** ADR-0080 §2: the owner of the scope. A product reply is owned by its product; a team reply by its team; a personal reply by its agent. */
 export type CannedResponseOwner =
   | { readonly scope: 'PRODUCT' }
   | { readonly scope: 'TEAM'; readonly teamId: string }
   | { readonly scope: 'PERSONAL'; readonly agentId: string };
 
-/** ADR-0078 §6: a title of 1 to 80 characters. */
+/** ADR-0080 §6: a title of 1 to 80 characters. */
 export const MAX_CANNED_RESPONSE_TITLE = 80;
-/** ADR-0078 §6: a shortcut of lowercase letters, digits and hyphens, up to 30. */
+/** ADR-0080 §6: a shortcut of lowercase letters, digits and hyphens, up to 30. */
 export const MAX_CANNED_RESPONSE_SHORTCUT = 30;
-/** Not fixed by ADR-0078: a bound so that a request cannot grow a document without limit. A topic tree has few nodes (ADR-0042). */
+/** Not fixed by ADR-0080: a bound so that a request cannot grow a document without limit. A topic tree has few nodes (ADR-0042). */
 export const MAX_CANNED_RESPONSE_TOPICS = 20;
-/** ADR-0078 §6: how many quick replies each owner keeps (archived ones count: they still hold their files). */
+/** ADR-0080 §6: how many quick replies each owner keeps (archived ones count: they still hold their files). */
 export const MAX_CANNED_RESPONSES = { PRODUCT: 500, TEAM: 200, PERSONAL: 100 } as const satisfies Record<CannedResponseScope, number>;
 
 export const CANNED_RESPONSE_CREATED = 'canned-responses.canned-response-created';
@@ -62,13 +62,13 @@ export const CANNED_RESPONSE_ARCHIVED = 'canned-responses.canned-response-archiv
 export const CANNED_RESPONSE_RESTORED = 'canned-responses.canned-response-restored';
 export const CANNED_RESPONSE_DELETED = 'canned-responses.canned-response-deleted';
 
-/** One of a quick reply's own files as the reply keeps it (ADR-0078 §7): its id and its size; its name, type and scan result are its row's. */
+/** One of a quick reply's own files as the reply keeps it (ADR-0080 §7): its id and its size; its name, type and scan result are its row's. */
 export interface CannedResponseFileRef {
   readonly id: string;
   readonly size: number;
 }
 
-/** ADR-0078 §7: a quick reply carries at most what one reply that goes out may carry (ADR-0049 §2), so that it fits in one whole. The installation's limits. */
+/** ADR-0080 §7: a quick reply carries at most what one reply that goes out may carry (ADR-0049 §2), so that it fits in one whole. The installation's limits. */
 export interface CannedResponseFileLimits {
   readonly maxFiles: number;
   readonly maxTotalBytes: number;
@@ -99,9 +99,9 @@ export interface CannedResponseSnapshot {
   title: string;
   shortcut: string | null;
   topicIds: string[];
-  /** A template of `CANNED_RESPONSE_FIELDS` (ADR-0078 §4); empty only when the reply carries files. Never in an event, a log or the audit trail. */
+  /** A template of `CANNED_RESPONSE_FIELDS` (ADR-0080 §4); empty only when the reply carries files. Never in an event, a log or the audit trail. */
   text: string;
-  /** Its own files (ADR-0078 §7), in the order they were added: their ids and sizes, what its limits need. Their names and bytes are elsewhere. */
+  /** Its own files (ADR-0080 §7), in the order they were added: their ids and sizes, what its limits need. Their names and bytes are elsewhere. */
   attachments: CannedResponseFileRef[];
   status: CannedResponseStatus;
   createdAt: Date;
@@ -111,7 +111,7 @@ export interface CannedResponseSnapshot {
 /** Trimmed and in one Unicode form (NFC), as it is stored. */
 const cleanTitle = (title: string): string => title.trim().normalize('NFC');
 
-/** ADR-0078 §6: what makes two titles "the same title" for one owner: letter case, surrounding blanks and the Unicode form do not count. */
+/** ADR-0080 §6: what makes two titles "the same title" for one owner: letter case, surrounding blanks and the Unicode form do not count. */
 export const cannedResponseTitleKey = (title: string): string => cleanTitle(title).toLowerCase();
 
 const SHORTCUT = /^[a-z0-9-]+$/;
@@ -155,7 +155,7 @@ function parseTopicIds(raw: readonly string[]): Result<string[], InvalidCannedRe
 
 type ParsedContent = Pick<CannedResponseSnapshot, 'usage' | 'title' | 'shortcut' | 'topicIds' | 'text'>;
 
-/** ADR-0078 §3, §4, §6: the content as it is stored, or the first rule it breaks. The text may be empty only when the reply carries files (ADR-0049 §7). */
+/** ADR-0080 §3, §4, §6: the content as it is stored, or the first rule it breaks. The text may be empty only when the reply carries files (ADR-0049 §7). */
 function parseContent(content: CannedResponseContent, attachmentCount: number): Result<ParsedContent, InvalidCannedResponseError> {
   if (!Object.values(CannedResponseUsage).includes(content.usage)) return invalid('usage', 'INVALID');
   const title = cleanTitle(content.title);
@@ -179,7 +179,7 @@ const copyOwner = (owner: CannedResponseOwner): CannedResponseOwner => ({ ...own
 const copyFile = (file: CannedResponseFileRef): CannedResponseFileRef => ({ id: file.id, size: file.size });
 
 /**
- * ADR-0078: a quick reply, saved text (and its own files) of ONE product that an agent inserts in a composer and edits before sending. It never sends anything
+ * ADR-0080: a quick reply, saved text (and its own files) of ONE product that an agent inserts in a composer and edits before sending. It never sends anything
  * by itself. Its own aggregate: the rules that span replies (a title or shortcut unique per owner among the active ones, the limits per owner) are decided by
  * the use cases and backed by unique indexes. Events carry ids, the scope and the team only: never the title, the shortcut or the text (golden rule 7).
  */
@@ -228,7 +228,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return this.state.owner.scope;
   }
 
-  /** The owner of the scope, the key of its uniqueness and its limit (ADR-0078 §6): the product, the team or the agent. */
+  /** The owner of the scope, the key of its uniqueness and its limit (ADR-0080 §6): the product, the team or the agent. */
   get ownerId(): string {
     const owner = this.state.owner;
     switch (owner.scope) {
@@ -258,7 +258,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return this.deleted;
   }
 
-  /** ADR-0078 §6, §8: replaces the whole content. An archived reply is restored first. Changes nothing, and records nothing, when the content is the same. */
+  /** ADR-0080 §6, §8: replaces the whole content. An archived reply is restored first. Changes nothing, and records nothing, when the content is the same. */
   update(content: CannedResponseContent, ctx: DomainContext): Result<void, InvalidCannedResponseError | CannedResponseArchivedError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
     const parsed = parseContent(content, this.state.attachments.length);
@@ -276,8 +276,8 @@ export class CannedResponse extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0078 §7: one more of its own files, already stored and scanned. Together they keep within what one reply that goes out may carry (ADR-0049 §2): at most
-   * `maxFiles` files and `maxTotalBytes` bytes. An archived reply is restored first. Records the updated event: editing its files is editing it (ADR-0078 §10).
+   * ADR-0080 §7: one more of its own files, already stored and scanned. Together they keep within what one reply that goes out may carry (ADR-0049 §2): at most
+   * `maxFiles` files and `maxTotalBytes` bytes. An archived reply is restored first. Records the updated event: editing its files is editing it (ADR-0080 §10).
    */
   attach(file: CannedResponseFileRef, limits: CannedResponseFileLimits, ctx: DomainContext): Result<void, CannedResponseArchivedError | TooManyAttachmentsError | AttachmentTooLargeError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
@@ -289,7 +289,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0078 §7: removes one of its own files (any letter case of its id). The last file of a reply without text stays: the reply would be empty. */
+  /** ADR-0080 §7: removes one of its own files (any letter case of its id). The last file of a reply without text stays: the reply would be empty. */
   detach(fileId: string, ctx: DomainContext): Result<void, CannedResponseArchivedError | AttachmentNotFoundError | InvalidCannedResponseError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
     const id = canonicalUuid(fileId);
@@ -301,7 +301,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0078 §8: an archived reply is not offered. Idempotent. */
+  /** ADR-0080 §8: an archived reply is not offered. Idempotent. */
   archive(ctx: DomainContext): Result<void, never> {
     if (this.isArchived) return Ok(undefined);
     this.state = { ...this.state, status: CannedResponseStatus.ARCHIVED, updatedAt: ctx.now };
@@ -309,7 +309,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0078 §8: offered again. Idempotent. Whether its title and shortcut are still free among the active ones is the use case's (and the index's) call. */
+  /** ADR-0080 §8: offered again. Idempotent. Whether its title and shortcut are still free among the active ones is the use case's (and the index's) call. */
   restore(ctx: DomainContext): Result<void, never> {
     if (!this.isArchived) return Ok(undefined);
     this.state = { ...this.state, status: CannedResponseStatus.ACTIVE, updatedAt: ctx.now };
@@ -317,7 +317,7 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0078 §8: a product or team reply is deleted only once archived; a personal one directly. Idempotent once deleted. */
+  /** ADR-0080 §8: a product or team reply is deleted only once archived; a personal one directly. Idempotent once deleted. */
   delete(ctx: DomainContext): Result<void, CannedResponseNotArchivedError> {
     if (this.deleted) return Ok(undefined);
     if (this.scope !== CannedResponseScope.PERSONAL && !this.isArchived) return Err(new CannedResponseNotArchivedError());

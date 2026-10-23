@@ -41,7 +41,7 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
 
   const cannedFilesOf = (tenantId: TenantId) => (tenantId === GLOBEX ? db.connection.useDb(globexDatabase, { useCache: true }) : db.connection).collection(CANNED_RESPONSE_ATTACHMENTS_COLLECTION);
 
-  /** A quick reply's own file (ADR-0078 §7): no state, kept as long as its row exists. */
+  /** A quick reply's own file (ADR-0080 §7): no state, kept as long as its row exists. */
   async function cannedFile(tenantId: TenantId, n: number, content = `content ${n}`): Promise<void> {
     const bytes = Buffer.from(content);
     await cannedFilesOf(tenantId).insertOne({
@@ -94,7 +94,7 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
     ]);
   });
 
-  it('reads the files of the quick replies too, merged with the attachments in one _id order, so one checkpoint covers both (ADR-0078 §7)', async () => {
+  it('reads the files of the quick replies too, merged with the attachments in one _id order, so one checkpoint covers both (ADR-0080 §7)', async () => {
     await row(ACME, 1, 'LINKED');
     await cannedFile(ACME, 2);
     await row(ACME, 3, 'DELETING');

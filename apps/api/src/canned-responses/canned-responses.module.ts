@@ -51,12 +51,12 @@ const useCase = <T>(type: new (deps: CannedResponseAdministrationDeps) => T) => 
 const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ provide: type, useFactory: (deps: CannedResponseReadingDeps) => new type(deps), inject: [CANNED_RESPONSE_READING_DEPS] });
 
 /**
- * The quick replies of ADR-0078: Nest wiring only. The application classes are plain TypeScript built here. What they ask of other contexts comes through ports
+ * The quick replies of ADR-0080: Nest wiring only. The application classes are plain TypeScript built here. What they ask of other contexts comes through ports
  * those contexts bind: products (teams, topics, a product's name), ticketing (the ticket a composer writes on), identity (the agent's name, and the agent guard) and
  * audit (a reply's history).
  */
 @Module({
-  // attachmentsConfig: the limits of an outbound reply (ADR-0049 §2) are a quick reply's too (ADR-0078 §7), and the upload interceptor reads the per-file one.
+  // attachmentsConfig: the limits of an outbound reply (ADR-0049 §2) are a quick reply's too (ADR-0080 §7), and the upload interceptor reads the per-file one.
   imports: [SharedModule, MongoModule, CannedResponseStoreModule, ProductsModule, TicketingModule, IdentityModule, AuditModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [CannedResponsesController],
   providers: [

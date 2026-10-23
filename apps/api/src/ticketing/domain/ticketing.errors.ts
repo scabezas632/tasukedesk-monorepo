@@ -394,7 +394,7 @@ export class ReplyDeliveryInProgressError extends DomainError {
 
 // Attachments (ADR-0049). Messages say what was refused, never the file's name (golden rule 7).
 
-// The errors of a stored file are shared with the files of quick replies (ADR-0078 §7): one class, one code, one row of the Problem Details table.
+// The errors of a stored file are shared with the files of quick replies (ADR-0080 §7): one class, one code, one row of the Problem Details table.
 export { AttachmentNotFoundError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
 
 /**
