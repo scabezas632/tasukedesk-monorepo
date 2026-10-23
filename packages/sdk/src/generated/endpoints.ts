@@ -56,6 +56,7 @@ import type {
   ConfigureIntegrationContentRequest,
   ConfigureReplySettingsRequest,
   ConnectSlackAppRequest,
+  ConnectZendeskRequest,
   Contact,
   ContactDirectoryListParams,
   ContactList,
@@ -197,7 +198,10 @@ import type {
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
-  WorkflowsListParams
+  WorkflowsListParams,
+  ZendeskCatalog,
+  ZendeskConnection,
+  ZendeskConnectionStatus
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -1888,6 +1892,125 @@ export const identityProvidersEnable = async (id: string, options?: Parameters<t
   {
     ...options,
     method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportCatalogUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/catalog`
+}
+
+export const zendeskImportCatalog = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskCatalog> => {
+
+  return tasukeFetch<ZendeskCatalog>(getZendeskImportCatalogUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportDisconnectUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/connection`
+}
+
+export const zendeskImportDisconnect = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getZendeskImportDisconnectUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportStatusUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/connection`
+}
+
+export const zendeskImportStatus = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskConnectionStatus> => {
+
+  return tasukeFetch<ZendeskConnectionStatus>(getZendeskImportStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportConnectUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/connection`
+}
+
+export const zendeskImportConnect = async (connectZendeskRequest: ConnectZendeskRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskConnection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ZendeskConnection>(getZendeskImportConnectUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(connectZendeskRequest)
+  }
+);}
+
+
+
+export const getZendeskImportTestConnectionUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/connection/test`
+}
+
+export const zendeskImportTestConnection = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskConnection> => {
+
+  return tasukeFetch<ZendeskConnection>(getZendeskImportTestConnectionUrl(),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

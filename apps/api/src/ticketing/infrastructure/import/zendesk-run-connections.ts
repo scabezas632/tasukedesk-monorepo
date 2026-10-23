@@ -2,7 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
+import type { SecretSealer } from '../../../shared/application/secret-sealer.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { zendeskImportTokenContext } from '../../application/zendesk-import-connection.js';
+import { DEFAULT_ZENDESK_REQUESTS_PER_MINUTE } from '../../domain/zendesk-import-connection.js';
+import type { ZendeskImportConnectionRepository } from '../../domain/zendesk-import-connection.repository.js';
 import { parseZendeskMapping } from './zendesk/zendesk-mapping.js';
 import type { ZendeskMapping } from './zendesk/zendesk-mapping.js';
 import { zendeskConnectionSchema } from './zendesk/zendesk.client.js';
@@ -25,8 +29,21 @@ export interface ZendeskRunConnections {
 /** The one connection the `import zendesk` command was given (its `ZENDESK_*` variables and `--mapping` file), for the run it drives in the foreground. */
 export const fixedZendeskRunConnections = (connection: ZendeskRunConnection): ZendeskRunConnections => ({ connectionFor: () => Promise.resolve(Some(connection)) });
 
-/** The lowest request rate of a Zendesk plan (Team): the default of the command and of a connection (ADR-0079 §9). */
-const DEFAULT_REQUESTS_PER_MINUTE = 200;
+const readUtf8 = (path: string): Promise<string> => readFile(path, 'utf8');
+
+/** The mapping of the file `ZENDESK_MAPPING_FILE` names (the command's format), or None when it is unset, unreadable or not a valid mapping. */
+async function mappingFromFile(env: NodeJS.ProcessEnv, read: (path: string) => Promise<string>): Promise<Option<ZendeskMapping>> {
+  const path = env['ZENDESK_MAPPING_FILE'];
+  if (path === undefined || path.trim() === '') return None;
+  let json: unknown;
+  try {
+    json = JSON.parse(await read(path));
+  } catch {
+    return None;
+  }
+  const mapping = parseZendeskMapping(json);
+  return mapping.isErr() ? None : Some(mapping.unwrap());
+}
 
 const envSchema = z.object({
   ZENDESK_SUBDOMAIN: zendeskConnectionSchema.shape.subdomain,
@@ -37,35 +54,54 @@ const envSchema = z.object({
 });
 
 /**
- * Until the sealed connection and the mapping of each organization exist (ADR-0079 §2-3, a later slice), the installation's own environment: the
- * `ZENDESK_*` variables of the command and `ZENDESK_MAPPING_FILE`, the path of a mapping file in the command's format, for every organization. None when a
- * variable is missing or invalid, or the file cannot be read or is not a valid mapping.
+ * The installation's own environment for every organization: the `ZENDESK_*` variables of the command and `ZENDESK_MAPPING_FILE`, the path of a mapping file
+ * in the command's format. None when a variable is missing or invalid, or the file cannot be read or is not a valid mapping. The API's runs use the
+ * organization's sealed connection instead (`StoredZendeskRunConnections`).
  */
 export class EnvZendeskRunConnections implements ZendeskRunConnections {
   constructor(
     private readonly env: NodeJS.ProcessEnv,
-    private readonly read: (path: string) => Promise<string> = (path) => readFile(path, 'utf8'),
+    private readonly read: (path: string) => Promise<string> = readUtf8,
   ) {}
 
   async connectionFor(): Promise<Option<ZendeskRunConnection>> {
     const parsed = envSchema.safeParse(this.env);
     if (!parsed.success) return None;
-    let json: unknown;
-    try {
-      json = JSON.parse(await this.read(parsed.data.ZENDESK_MAPPING_FILE));
-    } catch {
-      return None;
-    }
-    const mapping = parseZendeskMapping(json);
-    if (mapping.isErr()) return None;
+    const mapping = await mappingFromFile(this.env, this.read);
+    if (mapping.isNone()) return None;
     return Some({
       connection: {
         subdomain: parsed.data.ZENDESK_SUBDOMAIN,
         email: parsed.data.ZENDESK_EMAIL,
         apiToken: parsed.data.ZENDESK_API_TOKEN,
-        requestsPerMinute: parsed.data.ZENDESK_REQUESTS_PER_MINUTE ?? DEFAULT_REQUESTS_PER_MINUTE,
+        requestsPerMinute: parsed.data.ZENDESK_REQUESTS_PER_MINUTE ?? DEFAULT_ZENDESK_REQUESTS_PER_MINUTE,
       },
       mapping: mapping.unwrap(),
     });
+  }
+}
+
+/**
+ * The runs the API drives (ADR-0079 §2): the organization's own connection, its token unsealed for this run only (`zendesk-import:<organization>`), never
+ * kept or logged. Until the setup of each organization exists (ADR-0079 §3, a later slice), the mapping is the file `ZENDESK_MAPPING_FILE` names. None when
+ * the organization has no connection (never connected, disconnected, migration finished) or there is no valid mapping: the run fails with
+ * `CONNECTION_UNAVAILABLE`. It reads the connection of the organization of the context, which the scheduler sets to the run's.
+ */
+export class StoredZendeskRunConnections implements ZendeskRunConnections {
+  constructor(
+    private readonly connections: ZendeskImportConnectionRepository,
+    private readonly sealer: SecretSealer,
+    private readonly env: NodeJS.ProcessEnv,
+    private readonly read: (path: string) => Promise<string> = readUtf8,
+  ) {}
+
+  async connectionFor(tenantId: TenantId): Promise<Option<ZendeskRunConnection>> {
+    const found = await this.connections.find();
+    const stored = found.isSome() ? found.unwrap().credentials : undefined;
+    if (stored === undefined) return None;
+    const mapping = await mappingFromFile(this.env, this.read);
+    if (mapping.isNone()) return None;
+    const apiToken = await this.sealer.unseal(stored.token, zendeskImportTokenContext(tenantId));
+    return Some({ connection: { subdomain: stored.subdomain, email: stored.email, apiToken, requestsPerMinute: stored.requestsPerMinute }, mapping: mapping.unwrap() });
   }
 }

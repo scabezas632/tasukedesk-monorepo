@@ -65,3 +65,10 @@ export const ZENDESK_IMPORT_RUN_REPOSITORY = Symbol('ZendeskImportRunRepository'
 export const ZENDESK_IMPORT_ITEM_REPOSITORY = Symbol('ZendeskImportItemRepository');
 /** `ZendeskRunConnections`: where a run finds the Zendesk account of its organization (ADR-0079 §2). */
 export const ZENDESK_RUN_CONNECTIONS = Symbol('ZendeskRunConnections');
+export const ZENDESK_IMPORT_CONNECTION_MODEL = Symbol('ZendeskImportConnectionModel');
+/** ZendeskImportConnectionRepository (ADR-0079 §2): the organization's sealed Zendesk connection. */
+export const ZENDESK_IMPORT_CONNECTION_REPOSITORY = Symbol('ZendeskImportConnectionRepository');
+/** ZendeskAccount: the read-only calls of the connection (test, catalog). */
+export const ZENDESK_ACCOUNT = Symbol('ZendeskAccount');
+/** The `fetch` the Zendesk connection reaches Zendesk with (tests answer it locally, no network). */
+export const ZENDESK_FETCH = Symbol('ZendeskFetch');

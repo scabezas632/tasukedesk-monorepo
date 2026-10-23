@@ -3,8 +3,19 @@ import type { Clock } from '../../../../shared/kernel/clock.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { RequestWindow } from './request-window.js';
-import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, meSchema, sideConversationsSchema, ticketSchema, usersSchema } from './zendesk.schemas.js';
-import type { ZendeskComment, ZendeskMe, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
+import {
+  brandsPageSchema,
+  commentsPageSchema,
+  customStatusesPageSchema,
+  emailNotificationsPageSchema,
+  groupsPageSchema,
+  incrementalTicketsSchema,
+  meSchema,
+  sideConversationsSchema,
+  ticketSchema,
+  usersSchema,
+} from './zendesk.schemas.js';
+import type { ZendeskBrand, ZendeskComment, ZendeskCustomStatus, ZendeskGroup, ZendeskMe, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /**
  * How the importer reaches one Zendesk account (ADR-0078 §1): its subdomain, an administrator's address and API token (Basic auth `{email}/token:{token}`),
@@ -41,7 +52,10 @@ export type ZendeskEndpoint =
   | 'users'
   | 'side_conversations'
   | 'attachment'
-  | 'users_me';
+  | 'users_me'
+  | 'brands'
+  | 'groups'
+  | 'custom_statuses';
 
 /**
  * Why a call to Zendesk did not answer, after the client's own retries. Carries no credential, address or content: only the endpoint, the status and, for
@@ -73,6 +87,8 @@ const CURSOR_PAGE_SIZE = 100;
 /** `show_many` takes at most 100 ids (unverified: the documented limit of the endpoint family). */
 const USERS_PER_REQUEST = 100;
 const MAX_PAGES = 10_000;
+/** A catalog (brands, groups, custom statuses) of more pages than this is not one the mapping editor can show: refused as malformed. */
+const MAX_CATALOG_PAGES = 100;
 const MAX_REDIRECTS = 5;
 
 const sleepFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -213,6 +229,21 @@ export class ZendeskClient {
     return answer.map((body) => body.user);
   }
 
+  /** The brands of the account, every page (ADR-0079 §3; unverified). */
+  async brands(): Promise<Result<ZendeskBrand[], ZendeskFailure>> {
+    return this.catalogPages('brands', this.url('/api/v2/brands.json', { 'page[size]': String(CURSOR_PAGE_SIZE) }), brandsPageSchema, (page) => page.brands);
+  }
+
+  /** The groups of the account, every page (ADR-0079 §3; unverified). */
+  async groups(): Promise<Result<ZendeskGroup[], ZendeskFailure>> {
+    return this.catalogPages('groups', this.url('/api/v2/groups.json', { 'page[size]': String(CURSOR_PAGE_SIZE) }), groupsPageSchema, (page) => page.groups);
+  }
+
+  /** The custom statuses of the account (ADR-0079 §3; unverified: documented without pagination, a next page is still followed). */
+  async customStatuses(): Promise<Result<ZendeskCustomStatus[], ZendeskFailure>> {
+    return this.catalogPages('custom_statuses', this.url('/api/v2/custom_statuses.json'), customStatusesPageSchema, (page) => page.custom_statuses);
+  }
+
   /**
    * The bytes of a file, at most `maxBytes`. Redirects are followed by hand: each hop gets the credentials only if it is the account's own host, so a
    * redirect to a CDN never carries them; a URL that is not https is refused.
@@ -274,6 +305,32 @@ export class ZendeskClient {
       if (url === undefined || !this.isAccountUrl(url)) return Err({ kind: 'MALFORMED', endpoint, issues: ['links/next'] });
     }
     return Ok(items);
+  }
+
+  /**
+   * Every page of a catalog, whichever pagination Zendesk answers with: cursor (`links.next` while `meta.has_more` is not false) or offset (`next_page`). A
+   * next page is followed only on the account's own host; more than `MAX_CATALOG_PAGES` is refused as malformed.
+   */
+  private async catalogPages<S extends z.ZodType<{ meta?: { has_more?: boolean | undefined } | undefined; links?: { next?: string | null | undefined } | undefined; next_page?: string | null | undefined }>, T>(
+    endpoint: ZendeskEndpoint,
+    first: URL,
+    schema: S,
+    pick: (page: z.infer<S>) => T[],
+  ): Promise<Result<T[], ZendeskFailure>> {
+    const items: T[] = [];
+    let url: URL = first;
+    for (let count = 0; ; count += 1) {
+      if (count >= MAX_CATALOG_PAGES) return Err({ kind: 'MALFORMED', endpoint, issues: ['next_page'] });
+      const page: Result<z.infer<S>, ZendeskFailure> = await this.getJson(endpoint, url, schema, [this.general]);
+      if (page.isErr()) return page;
+      const body = page.unwrap();
+      items.push(...pick(body));
+      const next = body.links?.next ?? body.next_page ?? null;
+      if (next === null || next === '' || body.meta?.has_more === false) return Ok(items);
+      const parsed = URL.canParse(next) ? new URL(next) : undefined;
+      if (parsed === undefined || !this.isAccountUrl(parsed)) return Err({ kind: 'MALFORMED', endpoint, issues: ['next_page'] });
+      url = parsed;
+    }
   }
 
   /**

@@ -29,6 +29,9 @@ import { MongoModule } from '../../../shared/infrastructure/persistence/mongo.mo
 import { TENANT_MODELS, UNIT_OF_WORK } from '../../../shared/infrastructure/persistence/persistence.tokens.js';
 import { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SchedulingModule } from '../../../shared/infrastructure/scheduling/scheduling.module.js';
+import type { SecretSealer } from '../../../shared/application/secret-sealer.js';
+import { SecretSealingModule } from '../../../shared/infrastructure/secrets/secret-sealing.module.js';
+import { SECRET_SEALER } from '../../../shared/infrastructure/secrets/secrets.tokens.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { TENANT_CONTEXT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../../shared/infrastructure/tenancy/tenant-context.js';
@@ -66,6 +69,10 @@ import {
   OPEN_ESCALATIONS_READER,
   TICKET_NUMBER_SEQUENCE,
   TICKET_REPOSITORY,
+  ZENDESK_ACCOUNT,
+  ZENDESK_FETCH,
+  ZENDESK_IMPORT_CONNECTION_MODEL,
+  ZENDESK_IMPORT_CONNECTION_REPOSITORY,
   ZENDESK_IMPORT_ITEM_MODEL,
   ZENDESK_IMPORT_ITEM_REPOSITORY,
   ZENDESK_IMPORT_RUN_MODEL,
@@ -75,6 +82,14 @@ import {
 } from '../../ticketing.tokens.js';
 import type { ZendeskImportItemReader, ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
 import { QueueZendeskImportRun } from '../../application/queue-zendesk-import-run.js';
+import type { ZendeskAccount } from '../../application/ports/zendesk-account.js';
+import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection } from '../../application/zendesk-import-connection.js';
+import type { ZendeskImportConnectionDeps } from '../../application/zendesk-import-connection.js';
+import type { ZendeskImportConnectionRepository } from '../../domain/zendesk-import-connection.repository.js';
+import { MongoZendeskImportConnectionRepository } from '../persistence/mongo-zendesk-import-connection.repository.js';
+import { ZendeskImportConnectionSchema } from '../persistence/zendesk-import-connection.schema.js';
+import type { ZendeskImportConnectionDoc } from '../persistence/zendesk-import-connection.schema.js';
+import { ZendeskClientAccount } from './zendesk/zendesk-account.js';
 import type { ZendeskImportRun } from '../../domain/zendesk-import-run.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -88,7 +103,7 @@ import type { ZendeskImportRunDoc } from '../persistence/zendesk-import-run.sche
 import { ZendeskImportRunBatch } from './zendesk-import-run.batch.js';
 import type { HistoricalTicketImporter } from './zendesk-import-run.batch.js';
 import { ZendeskImportRunTaskHandler } from './zendesk-import-run.task-handler.js';
-import { EnvZendeskRunConnections, fixedZendeskRunConnections } from './zendesk-run-connections.js';
+import { fixedZendeskRunConnections, StoredZendeskRunConnections } from './zendesk-run-connections.js';
 import type { ZendeskRunConnection, ZendeskRunConnections } from './zendesk-run-connections.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
@@ -119,6 +134,27 @@ export interface ZendeskImportServices {
   readonly items: ZendeskImportItemReader;
 }
 
+const CONNECTION_USE_CASES = [ConnectZendesk, GetZendeskConnection, TestZendeskConnection, DisconnectZendesk, GetZendeskCatalog] as const;
+
+/** The use cases of the organization's Zendesk connection (ADR-0079 §2-3), built over the same dependencies. */
+function connectionUseCases() {
+  const inject = [ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_ACCOUNT, SECRET_SEALER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY];
+  const depsOf = (connections: ZendeskImportConnectionRepository, account: ZendeskAccount, sealer: SecretSealer, unitOfWork: UnitOfWork, contexts: DomainContextFactory): ZendeskImportConnectionDeps => ({
+    connections,
+    account,
+    sealer,
+    unitOfWork,
+    contexts,
+  });
+  return [
+    { provide: ConnectZendesk, useFactory: (...deps: Parameters<typeof depsOf>) => new ConnectZendesk(depsOf(...deps)), inject },
+    { provide: GetZendeskConnection, useFactory: (connections: ZendeskImportConnectionRepository) => new GetZendeskConnection(connections), inject: [ZENDESK_IMPORT_CONNECTION_REPOSITORY] },
+    { provide: TestZendeskConnection, useFactory: (...deps: Parameters<typeof depsOf>) => new TestZendeskConnection(depsOf(...deps)), inject },
+    { provide: DisconnectZendesk, useFactory: (...deps: Parameters<typeof depsOf>) => new DisconnectZendesk(depsOf(...deps)), inject },
+    { provide: GetZendeskCatalog, useFactory: (...deps: Parameters<typeof depsOf>) => new GetZendeskCatalog(depsOf(...deps)), inject },
+  ];
+}
+
 /** Registers the batches of the Zendesk import runs (ADR-0079 §4) before the runner starts. */
 @Injectable()
 class ZendeskImportRunRegistration implements OnModuleInit {
@@ -139,7 +175,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
  * (ADR-0079 §4): their repositories, the connection of each organization and the handler of `ticketing.zendesk-import-run`.
  */
 @Module({
-  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     { provide: ZENDESK_IMPORT_RUN_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema), inject: [TENANT_MODELS] },
     { provide: ZENDESK_IMPORT_ITEM_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema), inject: [TENANT_MODELS] },
@@ -154,8 +190,26 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       useFactory: (model: Model<ZendeskImportItemDoc>, tenantContext: TenantContext): ZendeskImportItemRepository => new MongoZendeskImportItemRepository(new TenantScopedCollection(model, tenantContext)),
       inject: [ZENDESK_IMPORT_ITEM_MODEL, TENANT_CONTEXT],
     },
-    // Until the sealed connection of each organization exists (ADR-0079 §2, a later slice): the installation's ZENDESK_* variables and mapping file.
-    { provide: ZENDESK_RUN_CONNECTIONS, useFactory: (): ZendeskRunConnections => new EnvZendeskRunConnections(process.env) },
+    {
+      provide: ZENDESK_IMPORT_CONNECTION_MODEL,
+      useFactory: (models: TenantModels) => models.model<ZendeskImportConnectionDoc>('ZendeskImportConnection', ZendeskImportConnectionSchema),
+      inject: [TENANT_MODELS],
+    },
+    {
+      provide: ZENDESK_IMPORT_CONNECTION_REPOSITORY,
+      useFactory: (model: Model<ZendeskImportConnectionDoc>, tenantContext: TenantContext, writer: AggregateWriter): ZendeskImportConnectionRepository =>
+        new MongoZendeskImportConnectionRepository(new TenantScopedCollection(model, tenantContext), writer),
+      inject: [ZENDESK_IMPORT_CONNECTION_MODEL, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    { provide: ZENDESK_FETCH, useValue: fetch },
+    { provide: ZENDESK_ACCOUNT, useFactory: (clock: Clock, fetchImpl: typeof fetch): ZendeskAccount => new ZendeskClientAccount({ clock, fetchImpl }), inject: [CLOCK, ZENDESK_FETCH] },
+    ...connectionUseCases(),
+    // ADR-0079 §2: the organization's sealed connection. The mapping still comes from ZENDESK_MAPPING_FILE until the setup of each organization exists (§3).
+    {
+      provide: ZENDESK_RUN_CONNECTIONS,
+      useFactory: (connections: ZendeskImportConnectionRepository, sealer: SecretSealer): ZendeskRunConnections => new StoredZendeskRunConnections(connections, sealer, process.env),
+      inject: [ZENDESK_IMPORT_CONNECTION_REPOSITORY, SECRET_SEALER],
+    },
     {
       provide: ZendeskImportRunBatch,
       useFactory: (
@@ -239,6 +293,6 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       ],
     },
   ],
-  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZendeskImportRunBatch],
+  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZendeskImportRunBatch, ...CONNECTION_USE_CASES],
 })
 export class ZendeskImportModule {}

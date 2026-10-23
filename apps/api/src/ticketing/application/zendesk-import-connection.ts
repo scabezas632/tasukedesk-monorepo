@@ -14,7 +14,7 @@ import type { ZendeskConnectionTest } from '../domain/zendesk-import-connection.
 import type { ZendeskImportConnectionRepository } from '../domain/zendesk-import-connection.repository.js';
 import { ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError } from '../domain/zendesk-import.errors.js';
 import type { InvalidZendeskConnectionError } from '../domain/zendesk-import.errors.js';
-import type { ZendeskAccount, ZendeskCredentials } from './ports/zendesk-account.js';
+import type { ZendeskAccount, ZendeskAccountCatalog, ZendeskCredentials } from './ports/zendesk-account.js';
 
 /** ADR-0079 §2: the context the token of an organization is sealed for. A sealed token copied to another organization, or another purpose, does not open. */
 export const zendeskImportTokenContext = (tenantId: TenantId | string): string => `zendesk-import:${tenantId}`;
@@ -176,5 +176,23 @@ export class DisconnectZendesk {
       if (!connection.disconnect(ctx)) return Ok(undefined);
       return this.deps.connections.save(connection);
     });
+  }
+}
+
+export type GetZendeskCatalogError = InsufficientRoleError | ZendeskNotConnectedError | ZendeskConnectionRefusedError | ZendeskUnavailableError;
+
+/** ADR-0079 §3: the brands, groups and custom statuses of the connected account, read with its stored credentials for the mapping editor. */
+export class GetZendeskCatalog {
+  constructor(private readonly deps: Pick<ZendeskImportConnectionDeps, 'connections' | 'account' | 'sealer'>) {}
+
+  async execute(query: { readonly actor: ActorRef }): Promise<Result<ZendeskAccountCatalog, GetZendeskCatalogError>> {
+    const permitted = allowed(query.actor);
+    if (permitted.isErr()) return permitted;
+    const loaded = await loadConnected(this.deps, query.actor.tenantId);
+    if (loaded.isErr()) return loaded;
+    const catalog = await this.deps.account.catalog(loaded.unwrap().credentials);
+    if (catalog.isOk()) return Ok(catalog.unwrap());
+    const failure = catalog.unwrapErr();
+    return Err(failure === 'UNAVAILABLE' ? new ZendeskUnavailableError() : new ZendeskConnectionRefusedError(failure));
   }
 }

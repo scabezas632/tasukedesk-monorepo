@@ -10,11 +10,13 @@ import { InsufficientRoleError } from '../../../identity/domain/identity.errors.
 import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
 import { ZENDESK_IMPORT_CONNECTED, ZENDESK_IMPORT_DISCONNECTED } from '../../domain/zendesk-import-connection.js';
 import type { ZendeskConnectionTestOutcome } from '../../domain/zendesk-import-connection.js';
 import { InvalidZendeskConnectionError, ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError } from '../../domain/zendesk-import.errors.js';
-import type { ZendeskAccount, ZendeskCredentials } from '../ports/zendesk-account.js';
-import { ConnectZendesk, DisconnectZendesk, GetZendeskConnection, TestZendeskConnection, zendeskImportTokenContext } from '../zendesk-import-connection.js';
+import type { ZendeskAccount, ZendeskAccountCatalog, ZendeskAccountFailure, ZendeskCredentials } from '../ports/zendesk-account.js';
+import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection, zendeskImportTokenContext } from '../zendesk-import-connection.js';
 import type { ConnectZendeskCommand, ZendeskImportConnectionDeps } from '../zendesk-import-connection.js';
 
 const ADMIN_ID = '00000000-0000-7000-8000-0000000000e1';
@@ -22,19 +24,26 @@ const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMI
 const productAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e2', tenantAdmin: false, memberships: [{ productId: '00000000-0000-7000-8000-0000000000aa', role: 'PRODUCT_ADMIN' }], teamIds: [] };
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: '00000000-0000-7000-8000-0000000000aa', apiKeyId: '00000000-0000-7000-8000-0000000000ab', scopes: [] } as unknown as ActorRef;
 const SECRET = 'zd-token-very-secret';
+const CATALOG: ZendeskAccountCatalog = { brands: [{ id: '1', name: 'Acme', active: true }], groups: [{ id: '2', name: 'Tier 2' }], customStatuses: [{ id: '3', name: 'Waiting', active: true, category: 'hold' }] };
 
 /** A Zendesk account that answers what the test says, and remembers the credentials it was given. */
 class FakeZendeskAccount implements ZendeskAccount {
   outcome: ZendeskConnectionTestOutcome = 'OK';
+  catalogAnswer: Result<ZendeskAccountCatalog, ZendeskAccountFailure> = Ok(CATALOG);
   readonly seen: ZendeskCredentials[] = [];
 
   test(credentials: ZendeskCredentials): Promise<ZendeskConnectionTestOutcome> {
     this.seen.push(credentials);
     return Promise.resolve(this.outcome);
   }
+
+  catalog(credentials: ZendeskCredentials): Promise<Result<ZendeskAccountCatalog, ZendeskAccountFailure>> {
+    this.seen.push(credentials);
+    return Promise.resolve(this.catalogAnswer);
+  }
 }
 
-/** ADR-0079 §1-2: the organization's administrator connects its Zendesk account, tests it and disconnects it, in both modes. */
+/** ADR-0079 §1-3: the organization's administrator connects its Zendesk account, tests it, reads its catalog and disconnects it, in both modes. */
 describe('the Zendesk connection of an organization', () => {
   let clock: FakeClock;
   let connections: InMemoryZendeskImportConnectionRepository;
@@ -181,6 +190,36 @@ describe('the Zendesk connection of an organization', () => {
       expectOk(await connect());
       expectErr(await new DisconnectZendesk(deps).execute({ actor: productAdmin }), InsufficientRoleError);
       expect(connections.stored()?.token).not.toBeNull();
+    });
+  });
+
+  describe('GetZendeskCatalog', () => {
+    it('reads the brands, groups and custom statuses with the stored credentials', async () => {
+      expectOk(await connect());
+      account.seen.length = 0;
+
+      expect(expectOk(await new GetZendeskCatalog(deps).execute({ actor: admin }))).toEqual(CATALOG);
+      expect(account.seen).toEqual([{ subdomain: 'acme', email: 'admin@acme.example.com', apiToken: SECRET, requestsPerMinute: 200 }]);
+    });
+
+    it('refuses without a connection and anybody but the administrator', async () => {
+      expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskNotConnectedError);
+      expectOk(await connect());
+      expectErr(await new GetZendeskCatalog(deps).execute({ actor: productAdmin }), InsufficientRoleError);
+    });
+
+    it('answers Zendesk unreachable as unavailable', async () => {
+      expectOk(await connect());
+      account.catalogAnswer = Err('UNAVAILABLE');
+
+      expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskUnavailableError);
+    });
+
+    it.each(['UNAUTHORIZED', 'NOT_FOUND', 'UNEXPECTED_RESPONSE'] as const)('answers a %s failure of Zendesk as refused credentials with that reason', async (failure) => {
+      expectOk(await connect());
+      account.catalogAnswer = Err(failure);
+
+      expect(expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskConnectionRefusedError).reason).toBe(failure);
     });
   });
 });

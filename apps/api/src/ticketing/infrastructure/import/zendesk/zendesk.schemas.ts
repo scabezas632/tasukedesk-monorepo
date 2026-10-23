@@ -67,9 +67,27 @@ export const usersSchema = z.object({ users: z.array(zendeskUserSchema) });
 /** Only the count matters (the report, ADR-0078 «Preguntas abiertas» 4); `count` when Zendesk gives it, the listed items otherwise. */
 export const sideConversationsSchema = z.object({ side_conversations: z.array(z.unknown()).optional(), count: z.number().int().nonnegative().optional() });
 
-// ADR-0079 §2, unverified (ADR-0079 «Verificación pendiente»): a loose object, so whatever Zendesk adds is tolerated; only what the connection reads is
+// ADR-0079 §2-3, all unverified (ADR-0079 «Verificación pendiente»): loose objects, so whatever Zendesk adds is tolerated; only what the connection reads is
 // declared, and what the documentation does not promise is optional.
 
 /** `GET /api/v2/users/me.json`: the user of the token. Without authentication Zendesk is documented to answer an anonymous user (`id: null`). */
 export const meSchema = z.looseObject({ user: z.looseObject({ id: id.nullish(), role: z.string().nullish() }) });
 export type ZendeskMe = z.infer<typeof meSchema>['user'];
+
+/** An id of a catalog entry as the mapping file writes it (digits), whether Zendesk sends it as a number or a string. */
+const catalogId = z.union([id.nonnegative(), z.string().regex(/^\d{1,20}$/)]).transform(String);
+/** Either pagination of the Support API: cursor (`links.next`, `meta.has_more`) or offset (`next_page`, an absolute URL or null). */
+const anyPage = { ...cursorPage, next_page: z.string().nullish() };
+
+export const brandsPageSchema = z.looseObject({ brands: z.array(z.looseObject({ id: catalogId, name: z.string(), active: z.boolean().nullish() })), ...anyPage });
+export const groupsPageSchema = z.looseObject({ groups: z.array(z.looseObject({ id: catalogId, name: z.string(), deleted: z.boolean().nullish() })), ...anyPage });
+/** A custom status has labels instead of a name: the agent's label is the one the mapping editor shows. */
+export const customStatusesPageSchema = z.looseObject({
+  custom_statuses: z.array(
+    z.looseObject({ id: catalogId, agent_label: z.string().nullish(), name: z.string().nullish(), active: z.boolean().nullish(), status_category: z.string().nullish() }),
+  ),
+  ...anyPage,
+});
+export type ZendeskBrand = z.infer<typeof brandsPageSchema>['brands'][number];
+export type ZendeskGroup = z.infer<typeof groupsPageSchema>['groups'][number];
+export type ZendeskCustomStatus = z.infer<typeof customStatusesPageSchema>['custom_statuses'][number];
