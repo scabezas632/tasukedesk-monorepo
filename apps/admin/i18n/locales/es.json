@@ -3414,6 +3414,69 @@
         "started": "Corrida iniciada. Puedes salir de la página: sigue en el servidor.",
         "cancelRequested": "Cancelación pedida: la corrida se detiene al terminar el lote en curso."
       }
+    },
+    "report": {
+      "title": "Informe",
+      "purpose": "Una fila por ticket: número de Zendesk, número de Tasuke Desk, resultado y motivo. Sin correos, teléfonos ni textos.",
+      "outcomeFilter": "Resultado",
+      "allOutcomes": "Todos",
+      "reasonFilter": "Motivo (código)",
+      "reasonHint": "Un código como no_requester.",
+      "filter": "Filtrar",
+      "outcome": {
+        "pending": "Pendiente",
+        "imported": "Importado",
+        "updated": "Actualizado",
+        "skipped": "Salteado",
+        "rejected": "Rechazado",
+        "left_out": "Fuera de la importación",
+        "failed": "Con error",
+        "would_import": "Se importaría",
+        "would_update": "Se actualizaría"
+      },
+      "columns": {
+        "zendeskId": "Zendesk",
+        "number": "Tasuke Desk",
+        "outcome": "Resultado",
+        "reason": "Motivo",
+        "attachments": "Adjuntos sin importar"
+      },
+      "noMatch": "Ningún ticket con estos filtros.",
+      "noItems": "La corrida todavía no tiene tickets.",
+      "loading": "Leyendo los tickets de la corrida…",
+      "loadError": "No pudimos leer los tickets de la corrida.",
+      "more": "Ver más tickets",
+      "moreError": "No pudimos leer más tickets.",
+      "downloadJson": "Descargar JSON",
+      "downloadCsv": "Descargar CSV",
+      "history": {
+        "title": "Corridas",
+        "purpose": "Las corridas de la organización, la más reciente primero.",
+        "row": "{kind} · {state}",
+        "queuedAt": "Iniciada el {date}",
+        "show": "Ver informe",
+        "shown": "En pantalla",
+        "more": "Ver más corridas",
+        "none": "Todavía no hay corridas.",
+        "loadError": "No pudimos leer las corridas."
+      }
+    },
+    "finish": {
+      "title": "Terminar la migración",
+      "purpose": "Cuando ya no haga falta importar más, termina la migración: se borra el token de Zendesk y el mapeo y las corridas quedan como historia de solo lectura.",
+      "submit": "Terminar migración",
+      "busy": "Hay una corrida en curso: espera a que termine o cancélala para terminar la migración.",
+      "confirm": {
+        "title": "Terminar la migración",
+        "text": "Se borra el token de Zendesk guardado y el asistente queda de solo lectura. Para volver a importar tendrás que conectar la cuenta de nuevo.",
+        "submit": "Terminar migración"
+      },
+      "done": {
+        "title": "Migración terminada",
+        "text": "Terminó el {date}. El token de Zendesk se borró; el mapeo y las corridas quedan como historia.",
+        "brands": "Marcas mapeadas: {count}"
+      },
+      "toast": "Migración terminada. El token de Zendesk se borró."
     }
   }
 }

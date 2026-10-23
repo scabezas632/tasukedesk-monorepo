@@ -3414,6 +3414,69 @@
         "started": "Run started. You can leave the page: it goes on on the server.",
         "cancelRequested": "Cancellation requested: the run stops when the current batch ends."
       }
+    },
+    "report": {
+      "title": "Report",
+      "purpose": "One row per ticket: Zendesk number, Tasuke Desk number, outcome and reason. No emails, phones or texts.",
+      "outcomeFilter": "Outcome",
+      "allOutcomes": "All",
+      "reasonFilter": "Reason (code)",
+      "reasonHint": "A code such as no_requester.",
+      "filter": "Filter",
+      "outcome": {
+        "pending": "Pending",
+        "imported": "Imported",
+        "updated": "Updated",
+        "skipped": "Skipped",
+        "rejected": "Rejected",
+        "left_out": "Left out of the import",
+        "failed": "Failed",
+        "would_import": "Would import",
+        "would_update": "Would update"
+      },
+      "columns": {
+        "zendeskId": "Zendesk",
+        "number": "Tasuke Desk",
+        "outcome": "Outcome",
+        "reason": "Reason",
+        "attachments": "Attachments not imported"
+      },
+      "noMatch": "No ticket matches these filters.",
+      "noItems": "The run has no tickets yet.",
+      "loading": "Reading the tickets of the run…",
+      "loadError": "We could not read the tickets of the run.",
+      "more": "Show more tickets",
+      "moreError": "We could not read more tickets.",
+      "downloadJson": "Download JSON",
+      "downloadCsv": "Download CSV",
+      "history": {
+        "title": "Runs",
+        "purpose": "The runs of the organization, newest first.",
+        "row": "{kind} · {state}",
+        "queuedAt": "Started on {date}",
+        "show": "Show report",
+        "shown": "On screen",
+        "more": "Show more runs",
+        "none": "There are no runs yet.",
+        "loadError": "We could not read the runs."
+      }
+    },
+    "finish": {
+      "title": "Finish the migration",
+      "purpose": "When nothing more needs importing, finish the migration: the Zendesk token is deleted and the mapping and the runs are kept as read-only history.",
+      "submit": "Finish migration",
+      "busy": "A run is in progress: wait for it to end or cancel it to finish the migration.",
+      "confirm": {
+        "title": "Finish the migration",
+        "text": "The stored Zendesk token is deleted and the wizard becomes read-only. To import again you will have to connect the account again.",
+        "submit": "Finish migration"
+      },
+      "done": {
+        "title": "Migration finished",
+        "text": "Finished on {date}. The Zendesk token was deleted; the mapping and the runs are kept as history.",
+        "brands": "Brands mapped: {count}"
+      },
+      "toast": "Migration finished. The Zendesk token was deleted."
     }
   }
 }
