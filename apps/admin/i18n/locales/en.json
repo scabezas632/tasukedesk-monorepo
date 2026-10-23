@@ -3250,7 +3250,7 @@
         "subdomainHint": "What comes before .zendesk.com: for acme.zendesk.com, type acme.",
         "email": "Email of the Zendesk administrator",
         "token": "API token",
-        "tokenHint": "Created in Zendesk, under Admin Center › Apps and integrations › Zendesk API. It is sent once and never shown again.",
+        "tokenHint": "Created in Zendesk, under Admin Center › Apps and integrations › APIs › API tokens, with «Allow API token access» turned on in the API configuration. It is sent once and never shown again.",
         "advanced": "Advanced options",
         "requestsPerMinute": "Requests per minute to Zendesk",
         "requestsPerMinuteHint": "Between 1 and 2500; 200 by default. Lower it if other integrations share the account’s limit.",

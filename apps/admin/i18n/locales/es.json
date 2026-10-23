@@ -3250,7 +3250,7 @@
         "subdomainHint": "Lo que va antes de .zendesk.com: para acme.zendesk.com, escribe acme.",
         "email": "Correo del administrador de Zendesk",
         "token": "Token de API",
-        "tokenHint": "Se crea en Zendesk, en Centro de administración › Apps e integraciones › API de Zendesk. Se envía una sola vez y no se vuelve a mostrar.",
+        "tokenHint": "Se crea en Zendesk, en Admin Center › Apps e integraciones › APIs › API tokens, con «Allow API token access» activado en la configuración de la API. Se envía una sola vez y no se vuelve a mostrar.",
         "advanced": "Opciones avanzadas",
         "requestsPerMinute": "Pedidos por minuto a Zendesk",
         "requestsPerMinuteHint": "Entre 1 y 2500; por defecto, 200. Bájalo si otras integraciones comparten el límite de la cuenta.",

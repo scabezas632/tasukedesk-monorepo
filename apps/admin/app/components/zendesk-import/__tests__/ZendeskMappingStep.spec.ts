@@ -69,6 +69,21 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
     wrapper.unmount();
   });
 
+  // Review advisory: the parent reading the setup again hands over a new object of the same saved mapping; unsaved edits must survive it.
+  it('keeps unsaved edits when the same saved mapping is read again, and reloads on a new one', async () => {
+    const savedAt = '2026-10-23T11:00:00.000Z';
+    const wrapper = make({ mapping: SAVED, savedAt });
+    await select(wrapper, 'group-200').setValue(TEAM_ID);
+
+    await wrapper.setProps({ mapping: structuredClone(SAVED), savedAt });
+    expect((select(wrapper, 'group-200').element as HTMLSelectElement).value).toBe(TEAM_ID);
+
+    await wrapper.setProps({ mapping: { ...SAVED, priorities: { urgent: 'HIGH' } }, savedAt: '2026-10-23T12:00:00.000Z' });
+    expect((select(wrapper, 'group-200').element as HTMLSelectElement).value).toBe('');
+    expect((select(wrapper, 'priority-urgent').element as HTMLSelectElement).value).toBe('HIGH');
+    wrapper.unmount();
+  });
+
   // P5 review: a group or status left pointing at a product no brand maps any more is dropped before saving (the API would refuse it).
   it('drops the groups and statuses of a product no brand maps any more before saving', async () => {
     const wrapper = make({ mapping: { ...SAVED, groups: { '200': TEAM_ID }, customStatuses: { '300': STATUS_ID } } });

@@ -43,7 +43,7 @@ const replace = <V,>(target: Record<string, V>, entries: Record<string, V>): voi
   for (const key of Object.keys(target)) delete target[key];
   Object.assign(target, entries);
 };
-/** The form starts over from a saved mapping, as the other configuration panels do: a new reading (the setup saved again, a file imported) replaces what is shown. */
+/** The form starts over from a saved mapping, as the other configuration panels do: a new revision (the setup saved again, a file imported) replaces what is shown. */
 const load = (saved: ZendeskMapping | null): void => {
   replace(brands, Object.fromEntries(Object.entries(saved?.brands ?? {}).map(([id, brand]) => [id, { productId: brand.productId, mailboxAddress: brand.mailboxAddress }])));
   replace(groups, { ...(saved?.groups ?? {}) });
@@ -51,7 +51,12 @@ const load = (saved: ZendeskMapping | null): void => {
   Object.assign(priorities, { ...DEFAULT_PRIORITY, ...(saved?.priorities ?? {}) });
   tried.value = false;
 };
-watch(() => props.mapping, load, { immediate: true });
+/**
+ * The saved revision (when it was saved, and what it holds): the parent reading the setup again hands over a new object of the same revision, which must not discard
+ * unsaved edits; a new revision (saved again, a file imported) reloads the form.
+ */
+const revision = computed(() => JSON.stringify([props.savedAt, props.mapping]));
+watch(revision, () => load(props.mapping), { immediate: true });
 
 /** The brands of the account, and those of the mapping the account no longer lists (a file may name one), by their id. */
 const brandRows = computed(() => [

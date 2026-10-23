@@ -194,6 +194,16 @@ describe('the mapping of the import', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // Review advisory: a body that is not JSON, or no body at all, is refused as unreadable without asking the API.
+  it('refuses a mapping file that is not JSON, or an empty body, as unreadable without asking the API', async () => {
+    for (const body of ['not json', '{"brands":', '']) {
+      const response = await send(jar, '/api/imports/zendesk/setup/import', { method: 'POST', body, headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': 'application/json' } });
+      expect(response.status, JSON.stringify(body)).toBe(400);
+      expect(await response.json()).toMatchObject({ data: { code: 'ZENDESK_MAPPING_UNREADABLE' } });
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('answers the export of the mapping as a download with fixed headers', async () => {
     api.stub('GET', '/v1/imports/zendesk/setup/export', { status: 200, body: MAPPING });
 
