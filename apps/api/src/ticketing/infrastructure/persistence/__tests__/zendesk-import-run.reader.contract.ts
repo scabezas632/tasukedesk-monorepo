@@ -51,6 +51,15 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
     expect((await world.reader.latest()).unwrap()).toMatchObject({ id: ids[2], state: 'QUEUED' });
   });
 
+  // P4 review: the cursor is the caller's text; any letter case is the same position, and a value that is not an id is no page.
+  it('reads the cursor of a page in any letter case, and answers no page for one that is not an id', async () => {
+    const ids = [await stored('COMPLETED'), await stored('FAILED')];
+    const before = ids[1] ?? '';
+
+    expect((await world.reader.list(before.toUpperCase(), 10)).map((run) => run.id)).toEqual([ids[0]]);
+    expect(await world.reader.list('not-an-id', 10)).toEqual([]);
+  });
+
   it('answers the newest complete import for the cutover: not a preview, not one with failed tickets, not one without a cursor', async () => {
     expect((await world.reader.lastCompleteImport(false)).isNone()).toBe(true);
     const complete = await stored('COMPLETED', { cursor: 'c-7' });

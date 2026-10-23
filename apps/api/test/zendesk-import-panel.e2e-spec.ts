@@ -63,12 +63,14 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
 
       const saved = zendeskImportSetupSchema.parse((await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: mapping() }).expect(200)).body);
       expect(saved).toMatchObject({ mapping: { ...mapping(), customStatuses: {}, priorities: {} }, finishedAt: null, complete: true });
+      expect(zendeskImportSetupStatusSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/setup'), world.owner).expect(200)).body)).toEqual({ setup: saved });
 
       const exported = await w.as(w.http.get('/v1/imports/zendesk/setup/export'), world.owner).expect(200);
       expect(exported.headers['content-disposition']).toBe('attachment; filename="zendesk-mapping.json"');
       expect(exported.headers['cache-control']).toBe('no-store');
       expect(zendeskMappingSchema.parse(exported.body)).toEqual(mapping());
 
+      w.clock.advance({ seconds: 1 }); // the two changes at distinct instants: their order below never rests on a tie
       const imported = zendeskImportSetupSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/setup/import'), world.owner).send({ brands: mapping().brands }).expect(200)).body);
       expect(imported.mapping.groups).toEqual({});
       const events = await w.connection.collection('outbox').find({ type: 'ticketing.zendesk-import-setup-changed' }).sort({ occurredAt: 1 }).toArray();
@@ -84,6 +86,19 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       const malformed = await w.as(w.http.post('/v1/imports/zendesk/setup/import'), world.owner).send({ brand: {} }).expect(422);
       expect(problemDetailsSchema.parse(malformed.body).code).toBe('VALIDATION_FAILED');
       expect(problemDetailsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/setup/export'), world.owner).expect(409)).body).code).toBe('ZENDESK_IMPORT_SETUP_INCOMPLETE');
+    });
+
+    it('refuses to change a finished migration from the editor or a file (409), and still reads it back', async () => {
+      await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: mapping() }).expect(200);
+      await w.as(w.http.post('/v1/imports/zendesk/finish'), world.owner).expect(204);
+
+      const edited = await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: mapping() }).expect(409);
+      const filed = await w.as(w.http.post('/v1/imports/zendesk/setup/import'), world.owner).send(mapping()).expect(409);
+
+      expect([problemDetailsSchema.parse(edited.body).code, problemDetailsSchema.parse(filed.body).code]).toEqual(['ZENDESK_IMPORT_FINISHED', 'ZENDESK_IMPORT_FINISHED']);
+      const read = zendeskImportSetupStatusSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/setup'), world.owner).expect(200)).body).setup;
+      expect(read).toMatchObject({ mapping: { brands: mapping().brands, groups: mapping().groups }, complete: true });
+      expect(read?.finishedAt).not.toBeNull();
     });
 
     it.each([
@@ -124,7 +139,8 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
     it('previews in the background, lists the items and downloads the report; then imports, resumes from the cursor and finishes the migration', async () => {
       zendeskHas({ cursor: 'c1' });
       const preview = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: true }).expect(201)).body);
-      expect(preview).toMatchObject({ run: { state: 'QUEUED', dryRun: true, includeClosed: false, start: { kind: 'START_TIME' }, startedBy: { kind: 'AGENT' } }, resumedFromRunId: null });
+      expect(preview).toMatchObject({ run: { state: 'QUEUED', dryRun: true, includeClosed: false, start: { kind: 'START_TIME', startTime: '1970-01-01T00:00:00.000Z' }, startedBy: { kind: 'AGENT' } }, resumedFromRunId: null });
+      expect(preview.run).toMatchObject({ queuedAt: w.clock.now().toISOString(), lastProgressAt: w.clock.now().toISOString(), startedAt: null, finishedAt: null, failureReason: null, cancelRequested: false });
       expect((await current())?.id).toBe(preview.run.id);
       expect(problemDetailsSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }).expect(409)).body).code).toBe('ZENDESK_IMPORT_RUN_ALREADY_ACTIVE');
 
@@ -135,6 +151,15 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       expect(await w.connection.collection('tickets').countDocuments({ externalId: 'zendesk:101' })).toBe(0);
       const listed = zendeskImportItemListSchema.parse((await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/items?outcome=would_import`), world.owner).expect(200)).body);
       expect(listed).toEqual({ items: [{ zendeskId: '101', outcome: 'would_import', comments: 1, attachmentsSkipped: [] }], nextCursor: null });
+      const items = (query: string) => w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/items${query}`), world.owner);
+      const first = zendeskImportItemListSchema.parse((await items('?limit=1').expect(200)).body);
+      expect(first.items.map((item) => item.zendeskId)).toEqual(['101']);
+      expect(first.nextCursor).not.toBeNull();
+      expect(zendeskImportItemListSchema.parse((await items(`?limit=1&cursor=${first.nextCursor ?? ''}`).expect(200)).body)).toEqual({ items: [{ zendeskId: '102', outcome: 'left_out', reason: 'deleted', attachmentsSkipped: [] }], nextCursor: null });
+      expect(zendeskImportItemListSchema.parse((await items('?outcome=left_out&reason=deleted').expect(200)).body).items.map((item) => item.zendeskId)).toEqual(['102']);
+      expect(zendeskImportItemListSchema.parse((await items('?reason=unmapped_brand').expect(200)).body).items).toEqual([]);
+      expect(problemDetailsSchema.parse((await items('?outcome=exploded').expect(422)).body).code).toBe('VALIDATION_FAILED');
+      expect(problemDetailsSchema.parse((await items('?cursor=bm90LWEtY3Vyc29y').expect(422)).body)).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
 
       const json = await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/report`), world.owner).expect(200);
       expect(json.headers['cache-control']).toBe('no-store');
@@ -156,6 +181,9 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       zendeskHas({ cursor: 'c2', from: { cursor: 'c1' } }, [zdComment({ id: 5001, author_id: 1, plain_body: 'My invoice is wrong', created_at: '2026-09-01T10:00:00Z' }), zdComment({ id: 5002, author_id: 1, plain_body: 'Any news?', created_at: '2026-09-02T10:00:00Z' })]);
       const cutover = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }).expect(201)).body);
       expect(cutover).toMatchObject({ run: { start: { kind: 'CURSOR' } }, resumedFromRunId: imported.run.id });
+      const raw = (await w.as(w.http.get('/v1/imports/zendesk/runs/current'), world.owner).expect(200)).body as { run: { start: unknown } };
+      expect(raw.run.start).toEqual({ kind: 'CURSOR' }); // the saved cursor never leaves the server
+      expect(JSON.stringify(raw)).not.toContain('c1');
       await advance();
       expect((await current())).toMatchObject({ id: cutover.run.id, state: 'COMPLETED', counters: { updated: 1 } });
       const runs = zendeskImportRunListSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs?limit=2'), world.owner).expect(200)).body);
@@ -226,6 +254,11 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       ['post', '/v1/imports/zendesk/runs'],
       ['get', '/v1/imports/zendesk/runs'],
       ['get', '/v1/imports/zendesk/runs/current'],
+      ['get', '/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff'],
+      ['post', '/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff/cancel'],
+      ['get', '/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff/items'],
+      ['get', '/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff/report'],
+      ['get', '/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff/report?format=csv'],
       ['post', '/v1/imports/zendesk/finish'],
     ] as const)('answers 403 to a product administrator: %s %s', async (method, path) => {
       const res = await w.as(w.http[method](path), await world.productAdminOf(w.productA)).send(method === 'post' ? { dryRun: true } : undefined).expect(403);

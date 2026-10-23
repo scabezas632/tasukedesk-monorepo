@@ -39,7 +39,9 @@ export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepos
   }
 
   list(before: string | undefined, limit: number): Promise<readonly ZendeskImportRunSnapshot[]> {
-    return Promise.resolve(this.newestFirst().filter((row) => before === undefined || row.id < before).slice(0, limit));
+    const canonical = before === undefined ? undefined : canonicalUuid(before);
+    if (before !== undefined && canonical === undefined) return Promise.resolve([]); // as Mongo: no page for a value that is not an id
+    return Promise.resolve(this.newestFirst().filter((row) => canonical === undefined || row.id < canonical).slice(0, limit));
   }
 
   latest(): Promise<Option<ZendeskImportRunSnapshot>> {

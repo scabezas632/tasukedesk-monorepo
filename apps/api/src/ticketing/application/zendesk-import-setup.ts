@@ -167,7 +167,10 @@ export class SaveZendeskImportSetup {
   }
 }
 
-/** ADR-0079 §3: the saved mapping in the command's file format, to try it with `import zendesk`. `ZENDESK_IMPORT_SETUP_INCOMPLETE` while none was saved. */
+/**
+ * ADR-0079 §3: the saved mapping in the command's file format, to try it with `import zendesk`. `ZENDESK_IMPORT_SETUP_INCOMPLETE` while none with a brand was
+ * saved (also the empty setup a finish leaves when none was).
+ */
 export class ExportZendeskImportSetup {
   constructor(private readonly setups: ZendeskImportSetupRepository) {}
 
@@ -175,7 +178,7 @@ export class ExportZendeskImportSetup {
     const permitted = allowedToImportFromZendesk(query.actor);
     if (permitted.isErr()) return permitted;
     const found = await this.setups.find();
-    if (found.isNone()) return Err(new ZendeskImportSetupIncompleteError());
+    if (found.isNone() || !found.unwrap().isComplete) return Err(new ZendeskImportSetupIncompleteError());
     return Ok(zendeskMappingFileOf(found.unwrap().mapping));
   }
 }

@@ -161,6 +161,14 @@ describe('the setup of the Zendesk import', () => {
     expect(zendeskMappingFileOf(mapping())).toEqual({ brands: mapping().brands, groups: { '3701': TEAM }, customStatuses: { '3801': STATUS } });
   });
 
+  // P4 review: a setup without a brand (the empty one a finish leaves when none was saved) is no file a run can start from.
+  it('refuses to export a setup without a brand as incomplete', async () => {
+    const empty = expectOk(ZendeskImportSetup.define(mapping({ brands: {}, groups: {}, customStatuses: {} }), 'EDITOR', deps.contexts.create({ actor: admin })));
+    expectOk(await setups.save(empty));
+
+    expectErr(await new ExportZendeskImportSetup(setups).execute({ actor: admin }), ZendeskImportSetupIncompleteError);
+  });
+
   describe('once the migration finished (ADR-0079 §7)', () => {
     const contexts = () => deps.contexts.create({ actor: admin });
     const finished = async (): Promise<void> => {
@@ -174,6 +182,20 @@ describe('the setup of the Zendesk import', () => {
 
       expectErr(await save(), ZendeskImportFinishedError);
       expect(expectOk(await new GetZendeskImportSetup(setups).execute({ actor: admin }))?.finishedAt).toEqual(clock.now());
+    });
+
+    // P4 review: the boundary. A connection made at the very instant the migration finished is the one the finish deleted, not a new one.
+    it.each([
+      ['at the instant it finished', 0, 'finished'],
+      ['a millisecond after it finished', 1, 'open'],
+    ] as const)('treats a connection made %s as %s', async (_, afterMs, expected) => {
+      await finished();
+      clock.advance({ milliseconds: afterMs });
+      const connection = expectOk(ZendeskImportConnection.connect({ subdomain: 'acme', email: 'admin@acme.example', token: 'sealed' as SealedSecret, requestsPerMinute: undefined, testedAt: clock.now() }, contexts()));
+      expectOk(await connections.save(connection));
+
+      if (expected === 'finished') expectErr(await save(), ZendeskImportFinishedError);
+      else expect(expectOk(await save()).finishedAt).toBeNull();
     });
 
     it('opens it again when the organization connected after it finished', async () => {
