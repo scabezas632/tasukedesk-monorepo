@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { CannedResponseFileRefusal, CannedResponseFileStore, StoredCannedResponseFile } from '../../src/canned-responses/application/ports/canned-response-file.store.js';
+import type { CannedResponseFileRefusal, CannedResponseFileStore, OpenedCannedResponseFile, StoredCannedResponseFile } from '../../src/canned-responses/application/ports/canned-response-file.store.js';
 import { InvalidAttachmentError, ScanStatus } from '../../src/shared/kernel/attachment-file.js';
-import { Err, Ok } from '../../src/shared/kernel/result.js';
-import type { Result } from '../../src/shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
+import type { Option, Result } from '../../src/shared/kernel/result.js';
 import type { TenantId } from '../../src/shared/kernel/tenant-id.js';
 
 /** Keeps the bytes in memory, by organization and id; every file is a PDF unless told otherwise, scanned with `scanStatus`. */
@@ -23,6 +23,16 @@ export class FakeCannedResponseFileStore implements CannedResponseFileStore {
     this.bytes.set(`${tenantId}/${id}`, content);
     const sha256 = createHash('sha256').update(content).digest('hex');
     return Promise.resolve(Ok({ filename: filename.trim(), type: 'pdf', contentType: 'application/pdf', size: content.length, sha256, scanStatus: this.scanStatus }));
+  }
+
+  /** A PNG is the only inline type it knows; anything else is a PDF. */
+  open(tenantId: TenantId, id: string, type: string): Promise<Option<OpenedCannedResponseFile>> {
+    const bytes = this.bytes.get(`${tenantId}/${id}`);
+    if (bytes === undefined) return Promise.resolve(None);
+    const content = (async function* () {
+      yield await Promise.resolve(bytes);
+    })();
+    return Promise.resolve(Some({ contentType: type === 'png' ? 'image/png' : 'application/pdf', inlinable: type === 'png', content }));
   }
 
   delete(tenantId: TenantId, id: string): Promise<void> {

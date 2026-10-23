@@ -101,6 +101,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'DELETE', `/v1/canned-responses/${b.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
     probe('attacker', 'DELETE', `/v1/canned-responses/${a.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
   ],
+  'GET /v1/canned-responses/{id}/attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/canned-responses/${a.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
+  ],
   'GET /v1/canned-responses/{id}/history': (_, b) => [probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/history`, NOT_FOUND)],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],

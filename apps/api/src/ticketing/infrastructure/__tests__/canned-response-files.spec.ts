@@ -46,4 +46,26 @@ describe('TicketingCannedResponseFiles (ADR-0078 §7, the rules of ADR-0049)', (
     await files.delete(TEST_TENANT_ID, ID);
     expect((await store.open(key)).isNone()).toBe(true);
   });
+
+  it('opens the bytes kept, with the media type of the detected type; only a raster image is inline', async () => {
+    const { files } = make();
+    expectOk(await files.put(TEST_TENANT_ID, ID, 'a.pdf', FILES.pdf));
+    const pdf = (await files.open(TEST_TENANT_ID, ID, 'pdf')).unwrap();
+    expect(pdf).toMatchObject({ contentType: 'application/pdf', inlinable: false });
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of pdf.content) chunks.push(chunk);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(FILES.pdf));
+    expect((await files.open(TEST_TENANT_ID, ID, 'png')).unwrap()).toMatchObject({ contentType: 'image/png', inlinable: true });
+  });
+
+  it('opens nothing when the store has no bytes', async () => {
+    const { files } = make();
+    expect((await files.open(TEST_TENANT_ID, ID, 'pdf')).isNone()).toBe(true);
+  });
+
+  it('opens a file of a type it no longer knows as plain bytes, never inline', async () => {
+    const { files } = make();
+    expectOk(await files.put(TEST_TENANT_ID, ID, 'a.pdf', FILES.pdf));
+    expect((await files.open(TEST_TENANT_ID, ID, 'gone')).unwrap()).toMatchObject({ contentType: 'application/octet-stream', inlinable: false });
+  });
 });

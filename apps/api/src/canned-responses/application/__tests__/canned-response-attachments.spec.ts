@@ -15,7 +15,8 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { CannedResponseArchivedError, CannedResponseNotAllowedError, CannedResponseNotArchivedError, CannedResponseNotFoundError, InvalidCannedResponseError } from '../../domain/canned-response.errors.js';
 import { CANNED_RESPONSE_UPDATED } from '../../domain/canned-response.js';
-import { AddCannedResponseAttachment, RemoveCannedResponseAttachment } from '../canned-response-attachments.js';
+import { AttachmentNotAvailableError } from '../../../ticketing/domain/ticketing.errors.js';
+import { AddCannedResponseAttachment, OpenCannedResponseAttachment, RemoveCannedResponseAttachment } from '../canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, UpdateCannedResponse } from '../canned-response-administration.js';
 import type { CannedResponseAdministrationDeps } from '../canned-response-administration.js';
 import { CannedResponsePolicy } from '../canned-response.policy.js';
@@ -205,6 +206,69 @@ describe('the files of a quick reply (ADR-0078 §7, §8)', () => {
       expectErr(await new DeleteCannedResponse(deps).execute({ actor: member, cannedResponseId: id }), CannedResponseNotArchivedError);
       expect(files.all()).toHaveLength(1);
       expect(store.deleted).toEqual([]);
+    });
+  });
+
+  describe('OpenCannedResponseAttachment', () => {
+    const open = (cannedResponseId: string, attachmentId: string, actor: ActorRef = member) => new OpenCannedResponseAttachment(deps).execute({ actor, cannedResponseId, attachmentId });
+    const read = async (content: AsyncIterable<Uint8Array>): Promise<number[]> => {
+      const bytes: number[] = [];
+      for await (const chunk of content) bytes.push(...chunk);
+      return bytes;
+    };
+
+    it('hands the file to whoever manages the reply: its name, type and bytes', async () => {
+      const id = await createReply();
+      store.scanStatus = ScanStatus.CLEAN;
+      const { attachmentId } = expectOk(await upload(id));
+      const file = expectOk(await open(id, attachmentId));
+      expect(file).toMatchObject({ filename: 'Cotización.pdf', contentType: 'application/pdf', size: 10, inlinable: false });
+      expect(await read(file.content)).toEqual([...pdf()]);
+    });
+
+    it('hands a product reply\'s file to an agent who uses it without managing it', async () => {
+      const id = await createProductReply();
+      const { attachmentId } = expectOk(await upload(id, admin));
+      expect(expectOk(await open(id, attachmentId, member)).size).toBe(10);
+    });
+
+    it('hands the file of an archived reply too: its page still shows it', async () => {
+      const id = await createReply();
+      const { attachmentId } = expectOk(await upload(id));
+      expectOk(await new ArchiveCannedResponse(deps).execute({ actor: member, cannedResponseId: id }));
+      expectOk(await open(id, attachmentId));
+    });
+
+    it.each<[string, ActorRef]>([
+      ['an agent outside the team', outsider],
+      ['an agent without a role in the product', stranger],
+    ])('answers not found to %s', async (_, actor) => {
+      const id = await createReply();
+      const { attachmentId } = expectOk(await upload(id));
+      expectErr(await open(id, attachmentId, actor), CannedResponseNotFoundError);
+    });
+
+    it('answers not found for a file of another reply, and for one that does not exist', async () => {
+      const id = await createReply();
+      const other = await createProductReply();
+      const { attachmentId } = expectOk(await upload(other, admin));
+      expectErr(await open(id, attachmentId), AttachmentNotFoundError);
+      expectErr(await open(id, '00000000-0000-7000-8000-0000000000ff'), AttachmentNotFoundError);
+      expectErr(await open(id, 'not-an-id'), AttachmentNotFoundError);
+    });
+
+    it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('never serves a %s file (ADR-0049 §5)', async (scanStatus) => {
+      const id = await createReply();
+      store.scanStatus = scanStatus;
+      const { attachmentId } = expectOk(await upload(id));
+      expectErr(await open(id, attachmentId), AttachmentNotAvailableError);
+    });
+
+    it('fails, rather than answers, when the store lost the bytes of a file it should hold', async () => {
+      const id = await createReply();
+      const { attachmentId } = expectOk(await upload(id));
+      store.bytes.clear();
+      await expect(open(id, attachmentId)).rejects.toThrow();
     });
   });
 });

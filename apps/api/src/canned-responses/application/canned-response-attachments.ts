@@ -1,8 +1,12 @@
-import type { AttachmentNotFoundError, AttachmentTooLargeError, ScanStatus, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
+import { AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
+import type { AttachmentTooLargeError, ScanStatus, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+// The 409 a held-back file is for a ticket's too (ADR-0049 §5): one code, one row of the Problem Details table.
+import { AttachmentNotAvailableError } from '../../ticketing/domain/ticketing.errors.js';
 import { CannedResponseArchivedError, CannedResponseNotAllowedError, CannedResponseNotFoundError } from '../domain/canned-response.errors.js';
 import type { InvalidCannedResponseError } from '../domain/canned-response.errors.js';
 import { CannedResponseAttachment } from '../domain/canned-response-attachment.js';
@@ -123,5 +127,53 @@ export class RemoveCannedResponseAttachment extends CannedResponseChange<RemoveC
 
   protected check(): Promise<Result<void, never>> {
     return Promise.resolve(Ok(undefined));
+  }
+}
+
+export interface OpenCannedResponseAttachmentQuery {
+  readonly actor: ActorRef;
+  /** The caller's text: it arrives in a path. */
+  readonly cannedResponseId: string;
+  /** The caller's text: it arrives in a path. */
+  readonly attachmentId: string;
+}
+
+/** A quick reply's file to send to whoever may read the reply: its facts and its bytes, as a stream. */
+export interface CannedResponseAttachmentDownload {
+  /** PERSONAL DATA: the name the person gave it, for the `Content-Disposition` of the answer only. */
+  readonly filename: string;
+  readonly contentType: string;
+  readonly size: number;
+  /** A raster image a browser shows: the only kind the panel may preview inline (ADR-0049 §4). */
+  readonly inlinable: boolean;
+  readonly content: AsyncIterable<Uint8Array>;
+}
+
+export type OpenCannedResponseAttachmentError = CannedResponseNotFoundError | AttachmentNotFoundError | AttachmentNotAvailableError;
+
+/**
+ * ADR-0078 §7: the preview and the download of a quick reply's own file, for whoever reads the reply (the same rule as seeing it, which covers whoever uses it and
+ * whoever manages it; archived replies included, their page still lists them). 404 to whoever does not see the reply, and for a file that is not one of its
+ * own; 409 for a file the scanner holds back (`PENDING`, `INFECTED`: ADR-0049 §5), never served. The bytes come from the store of the organization, never from a
+ * URL; a row whose bytes are gone is a fault (500), not an outcome.
+ */
+export class OpenCannedResponseAttachment {
+  constructor(private readonly deps: Pick<CannedResponseAdministrationDeps, 'replies' | 'policy' | 'files' | 'fileStore'>) {}
+
+  async execute(query: OpenCannedResponseAttachmentQuery): Promise<Result<CannedResponseAttachmentDownload, OpenCannedResponseAttachmentError>> {
+    const found = await this.deps.replies.findById(query.cannedResponseId);
+    if (found.isNone()) return Err(new CannedResponseNotFoundError());
+    const reply = found.unwrap();
+    if (!this.deps.policy.canSee(query.actor, reply.productId, reply.owner)) return Err(new CannedResponseNotFoundError());
+    const attachmentId = canonicalUuid(query.attachmentId);
+    if (attachmentId === undefined) return Err(new AttachmentNotFoundError());
+    const file = (await this.deps.files.listOf([reply.id])).find((candidate) => candidate.id === attachmentId);
+    if (file === undefined) return Err(new AttachmentNotFoundError());
+    const facts = file.toSnapshot();
+    if (!isServableScan(facts.scanStatus)) return Err(new AttachmentNotAvailableError());
+    const opened = await this.deps.fileStore.open(query.actor.tenantId, facts.id, facts.type);
+    if (opened.isNone()) throw new Error('The store has no content for a quick reply file it should hold'); // a lost object, not an outcome: 500
+    const { contentType, inlinable, content } = opened.unwrap();
+    return Ok({ filename: facts.filename, contentType, size: facts.size, inlinable, content });
   }
 }

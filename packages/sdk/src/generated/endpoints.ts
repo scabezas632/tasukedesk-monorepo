@@ -35,6 +35,7 @@ import type {
   CannedResponseHistory,
   CannedResponseList,
   CannedResponsesAddAttachmentBody,
+  CannedResponsesDownloadAttachmentParams,
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
   ChangeTeamLevelRequest,
@@ -1089,6 +1090,38 @@ export const cannedResponsesRemoveAttachment = async (id: string,
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesDownloadAttachmentUrl = (id: string,
+    attachmentId: string,
+    params?: CannedResponsesDownloadAttachmentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}?${stringifiedParams}` : `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const cannedResponsesDownloadAttachment = async (id: string,
+    attachmentId: string,
+    params?: CannedResponsesDownloadAttachmentParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getCannedResponsesDownloadAttachmentUrl(id,attachmentId,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

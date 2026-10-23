@@ -144,6 +144,49 @@ describe('quick replies through the app (ADR-0078)', () => {
     expect(await w.count('canned_response_attachments')).toBe(0);
   });
 
+  it('serves the own files of a reply to whoever reads it, like a ticket\'s, and never one the scanner holds back (ADR-0078 §7, ADR-0049 §4-§5)', async () => {
+    const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Descargas', text: 'Adjunto la cotización' });
+    const pdf = await uploadedId(id);
+    const png = await uploadedId(id, FILES.png, 'captura.png');
+    const download = (fileId: string, who = w.agent(w.ada), query: Record<string, string> = {}): request.Test =>
+      w.as(w.http.get(`/v1/canned-responses/${id}/attachments/${fileId}`).query(query), who).buffer(true).parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+
+    const file = await download(pdf).expect(200);
+    expect(file.body).toEqual(FILES.pdf);
+    expect(file.headers).toMatchObject({
+      'content-type': 'application/octet-stream',
+      'content-length': String(FILES.pdf.length),
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': 'sandbox',
+      'cache-control': 'private, no-store',
+    });
+    expect(file.headers['content-disposition']).toMatch(/^attachment; .*filename\*=UTF-8''Cotizaci%C3%B3n\.pdf/);
+    // A raster image asked for inline is a preview; a PDF asked for inline is still a download.
+    const preview = await download(png, w.agent(w.ada), { disposition: 'inline' }).expect(200);
+    expect(preview.headers['content-type']).toBe('image/png');
+    expect(preview.headers['content-disposition']).toMatch(/^inline; /);
+    expect((await download(pdf, w.agent(w.ada), { disposition: 'inline' }).expect(200)).headers['content-disposition']).toMatch(/^attachment; /);
+
+    // Whoever does not see the reply, and a file of another reply, are "not found"; an archived reply's page still shows its files.
+    expect(w.problem(await w.as(w.http.get(`/v1/canned-responses/${id}/attachments/${pdf}`), w.agent(w.grace)).expect(404))).toMatchObject({ code: 'CANNED_RESPONSE_NOT_FOUND' });
+    const other = await productReply({ title: 'Otra' });
+    expect(w.problem(await w.as(w.http.get(`/v1/canned-responses/${other}/attachments/${pdf}`), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' });
+    await w.as(w.http.post(`/v1/canned-responses/${id}/archive`), w.agent(w.ada)).expect(204);
+    await download(pdf).expect(200);
+
+    await w.connection.collection('canned_response_attachments').updateOne({ _id: toBinary(png) }, { $set: { scanStatus: 'INFECTED' } }); // as a scanner would have said
+    const held = await w.as(w.http.get(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(409);
+    expect(w.problem(held)).toMatchObject({ code: 'ATTACHMENT_NOT_AVAILABLE' });
+    expect(held.headers['content-disposition']).toBeUndefined();
+    expect(JSON.stringify(held.body)).not.toContain('captura');
+    await w.connection.collection('canned_response_attachments').updateOne({ _id: toBinary(png) }, { $set: { scanStatus: 'PENDING' } });
+    await w.as(w.http.get(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(409);
+  });
+
   it('inserts the clean files of a reply as pending uploads of the ticket, holds back an infected one, and sends the copy with the reply (ADR-0078 §7)', async () => {
     const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con archivos', text: 'Adjunto la cotización' });
     const pdf = await uploadedId(id);

@@ -15,7 +15,7 @@ import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attac
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { AttachmentUploadInterceptor } from '../ticketing/infrastructure/http/attachment-upload.interceptor.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { AddCannedResponseAttachment, RemoveCannedResponseAttachment } from './application/canned-response-attachments.js';
+import { AddCannedResponseAttachment, OpenCannedResponseAttachment, RemoveCannedResponseAttachment } from './application/canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from './application/canned-response-administration.js';
 import type { CannedResponseAdministrationDeps } from './application/canned-response-administration.js';
 import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from './application/canned-response-reading.js';
@@ -113,12 +113,13 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
     useCase(DeleteCannedResponse),
     useCase(AddCannedResponseAttachment),
     useCase(RemoveCannedResponseAttachment),
+    useCase(OpenCannedResponseAttachment),
     AttachmentUploadInterceptor,
     readCase(ListOfferedCannedResponses),
     readCase(RenderCannedResponse),
     readCase(ListCannedResponses),
     readCase(GetCannedResponseHistory),
   ],
-  exports: [AddCannedResponseAttachment, RemoveCannedResponseAttachment, CreateCannedResponse, UpdateCannedResponse, ArchiveCannedResponse, RestoreCannedResponse, DeleteCannedResponse, ListOfferedCannedResponses, RenderCannedResponse, ListCannedResponses, GetCannedResponseHistory],
+  exports: [AddCannedResponseAttachment, RemoveCannedResponseAttachment, OpenCannedResponseAttachment, CreateCannedResponse, UpdateCannedResponse, ArchiveCannedResponse, RestoreCannedResponse, DeleteCannedResponse, ListOfferedCannedResponses, RenderCannedResponse, ListCannedResponses, GetCannedResponseHistory],
 })
 export class CannedResponsesModule {}

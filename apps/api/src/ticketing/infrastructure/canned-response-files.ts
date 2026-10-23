@@ -1,14 +1,14 @@
-import type { CannedResponseFileRefusal, CannedResponseFileStore, StoredCannedResponseFile } from '../../canned-responses/application/ports/canned-response-file.store.js';
+import type { CannedResponseFileRefusal, CannedResponseFileStore, OpenedCannedResponseFile, StoredCannedResponseFile } from '../../canned-responses/application/ports/canned-response-file.store.js';
 import { AttachmentTooLargeError, InvalidAttachmentError } from '../../shared/kernel/attachment-file.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
-import type { Result } from '../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { AttachmentStore } from '../application/ports/attachment.store.js';
 import type { MalwareScanner } from '../application/ports/malware.scanner.js';
 import { sniffAttachment } from '../application/sniff-attachment.js';
 import { attachmentNameOf } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
-import { classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
+import { ATTACHMENT_TYPES, classifyAttachment, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 
 /**
@@ -36,6 +36,18 @@ export class TicketingCannedResponseFiles implements CannedResponseFileStore {
     const contentType = MEDIA_TYPE_OF[type.unwrap()];
     const stored = await this.store.put({ tenantId, attachmentId: id }, [content], { contentType });
     return Ok({ filename: name, type: type.unwrap(), contentType, size: stored.size, sha256: stored.sha256, scanStatus });
+  }
+
+  /** The bytes under `id`, typed as detected at upload; a type ticketing no longer knows is plain bytes, never inline (ADR-0049 §4). */
+  async open(tenantId: TenantId, id: string, type: string): Promise<Option<OpenedCannedResponseFile>> {
+    const content = await this.store.open({ tenantId, attachmentId: id });
+    if (content.isNone()) return None;
+    const known = (ATTACHMENT_TYPES as readonly string[]).includes(type) ? (type as AttachmentType) : undefined;
+    return Some({
+      contentType: known === undefined ? 'application/octet-stream' : MEDIA_TYPE_OF[known],
+      inlinable: known !== undefined && INLINE_ATTACHMENT_TYPES.includes(known),
+      content: content.unwrap(),
+    });
   }
 
   delete(tenantId: TenantId, id: string): Promise<void> {

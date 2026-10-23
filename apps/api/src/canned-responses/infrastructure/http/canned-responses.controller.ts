@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ApiBody, ApiConsumes } from '@nestjs/swagger';
+import { Readable } from 'node:stream';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBody, ApiConsumes, ApiResponse } from '@nestjs/swagger';
 import {
   cannedResponseAttachmentSchema,
   cannedResponseCreatedSchema,
@@ -35,7 +36,8 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { AttachmentUploadInterceptor, UPLOAD_FIELD } from '../../../ticketing/infrastructure/http/attachment-upload.interceptor.js';
 import type { UploadedFilePart } from '../../../ticketing/infrastructure/http/attachment-upload.interceptor.js';
-import { AddCannedResponseAttachment, RemoveCannedResponseAttachment } from '../../application/canned-response-attachments.js';
+import { contentDisposition } from '../../../ticketing/infrastructure/http/content-disposition.js';
+import { AddCannedResponseAttachment, OpenCannedResponseAttachment, RemoveCannedResponseAttachment } from '../../application/canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from '../../application/canned-response-administration.js';
 import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from '../../application/canned-response-reading.js';
 import type { CannedResponseTarget } from '../../application/ports/canned-response-target.directory.js';
@@ -45,6 +47,14 @@ const replyPath = z.object({ id: z.string().min(1).max(100) });
 type ReplyPath = z.infer<typeof replyPath>;
 const filePath = z.object({ id: z.string().min(1).max(100), attachmentId: z.string().min(1).max(100) });
 type FilePath = z.infer<typeof filePath>;
+/** `inline` asks to show a raster image (the preview of the panel); anything else, and any other file, is a download. STRICT: nothing else rides along. */
+const downloadQuery = z.strictObject({ disposition: z.enum(['attachment', 'inline']).optional() });
+type DownloadQuery = z.infer<typeof downloadQuery>;
+
+/** The part of the platform's response a download writes its headers to; the body is the stream. */
+interface HeaderSink {
+  setHeader(name: string, value: string): unknown;
+}
 
 /** The schemas guarantee exactly one of the two. */
 const targetOf = (value: { readonly ticketId?: string | undefined; readonly escalationId?: string | undefined }): CannedResponseTarget =>
@@ -70,6 +80,7 @@ export class CannedResponsesController {
     private readonly getCannedResponseHistory: GetCannedResponseHistory,
     private readonly addCannedResponseAttachment: AddCannedResponseAttachment,
     private readonly removeCannedResponseAttachment: RemoveCannedResponseAttachment,
+    private readonly openCannedResponseAttachment: OpenCannedResponseAttachment,
   ) {}
 
   /**
@@ -178,6 +189,27 @@ export class CannedResponsesController {
   async addAttachment(@Param({ schema: replyPath }) path: ReplyPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseAttachment> {
     const uploaded = orProblem(await this.addCannedResponseAttachment.execute({ actor, cannedResponseId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
     return { id: uploaded.attachmentId, fileName: uploaded.filename, size: uploaded.size, scanStatus: uploaded.scanStatus };
+  }
+
+  /**
+   * ADR-0078 §7: the preview or the download of one of the reply's own files, for whoever reads the reply (uses or manages it; archived ones too). Served like a
+   * ticket's file (ADR-0049 §4): streamed, `Content-Disposition: attachment` (`inline` only for a raster image asked for with `disposition=inline`), `nosniff`,
+   * `CSP: sandbox` and `Cache-Control: private, no-store`. 409 `ATTACHMENT_NOT_AVAILABLE` while the scanner holds it back (`PENDING`, `INFECTED`, ADR-0049 §5).
+   * 404 to whoever does not see the reply, and for a file that is not its own.
+   */
+  @Get(':id/attachments/:attachmentId')
+  @ApiResponse({ status: 200, description: 'The bytes of the file', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiProblems(401, 404, 409, 422, 500)
+  async downloadAttachment(@Param({ schema: filePath }) path: FilePath, @Query({ schema: downloadQuery }) query: DownloadQuery, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
+    const file = orProblem(await this.openCannedResponseAttachment.execute({ actor, cannedResponseId: path.id, attachmentId: path.attachmentId }));
+    const inline = query.disposition === 'inline' && file.inlinable;
+    response.setHeader('Content-Type', inline ? file.contentType : 'application/octet-stream');
+    response.setHeader('Content-Length', String(file.size));
+    response.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', file.filename));
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Content-Security-Policy', 'sandbox');
+    response.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(Readable.from(file.content));
   }
 
   /** ADR-0078 §7: removes one of the reply's files, by whoever manages it; its bytes leave the store. Copies already inserted in tickets stay. 404 `ATTACHMENT_NOT_FOUND`. */

@@ -5521,6 +5521,18 @@ export type CannedResponsesAddAttachmentBody = {
   file: Blob | File;
 };
 
+export type CannedResponsesDownloadAttachmentParams = {
+disposition?: CannedResponsesDownloadAttachmentDisposition;
+};
+
+export type CannedResponsesDownloadAttachmentDisposition = typeof CannedResponsesDownloadAttachmentDisposition[keyof typeof CannedResponsesDownloadAttachmentDisposition];
+
+
+export const CannedResponsesDownloadAttachmentDisposition = {
+  attachment: 'attachment',
+  inline: 'inline',
+} as const;
+
 export type CompaniesListParams = {
 /**
  * @minimum 1
