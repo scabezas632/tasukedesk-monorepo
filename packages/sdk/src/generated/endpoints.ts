@@ -66,6 +66,7 @@ import type {
   CreateProductRequest,
   CreateSlaPolicyRequest,
   CreateTeamRequest,
+  CurrentZendeskImportRun,
   CustomerMessageCreated,
   CustomerOpenTickets,
   CustomerTicketList,
@@ -159,6 +160,8 @@ import type {
   SlackAppConnected,
   SlackChannelList,
   StartOidcSignInRequest,
+  StartZendeskImportRunRequest,
+  StartedZendeskImportRun,
   StatusCatalog,
   StatusCreated,
   Team,
@@ -203,6 +206,9 @@ import type {
   ZendeskCatalog,
   ZendeskConnection,
   ZendeskConnectionStatus,
+  ZendeskImportRun,
+  ZendeskImportRunList,
+  ZendeskImportRunsParams,
   ZendeskImportSetup,
   ZendeskImportSetupStatus,
   ZendeskMapping
@@ -2012,6 +2018,153 @@ export const getZendeskImportTestConnectionUrl = () => {
 export const zendeskImportTestConnection = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskConnection> => {
 
   return tasukeFetch<ZendeskConnection>(getZendeskImportTestConnectionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportFinishUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/finish`
+}
+
+export const zendeskImportFinish = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getZendeskImportFinishUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportRunsUrl = (params?: ZendeskImportRunsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/imports/zendesk/runs?${stringifiedParams}` : `/v1/imports/zendesk/runs`
+}
+
+export const zendeskImportRuns = async (params?: ZendeskImportRunsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportRunList> => {
+
+  return tasukeFetch<ZendeskImportRunList>(getZendeskImportRunsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportStartUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/runs`
+}
+
+export const zendeskImportStart = async (startZendeskImportRunRequest: StartZendeskImportRunRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<StartedZendeskImportRun> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<StartedZendeskImportRun>(getZendeskImportStartUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startZendeskImportRunRequest)
+  }
+);}
+
+
+
+export const getZendeskImportCurrentUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/runs/current`
+}
+
+export const zendeskImportCurrent = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<CurrentZendeskImportRun> => {
+
+  return tasukeFetch<CurrentZendeskImportRun>(getZendeskImportCurrentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportRunUrl = (id: string,) => {
+
+
+
+
+  return `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}`
+}
+
+export const zendeskImportRun = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportRun> => {
+
+  return tasukeFetch<ZendeskImportRun>(getZendeskImportRunUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportCancelUrl = (id: string,) => {
+
+
+
+
+  return `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}/cancel`
+}
+
+export const zendeskImportCancel = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportRun> => {
+
+  return tasukeFetch<ZendeskImportRun>(getZendeskImportCancelUrl(id),
   {
     ...options,
     method: 'POST'

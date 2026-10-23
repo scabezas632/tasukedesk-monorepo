@@ -78,10 +78,24 @@ import {
   ZENDESK_IMPORT_RUN_MODEL,
   ZENDESK_IMPORT_RUN_REPOSITORY,
   ZENDESK_IMPORT_SERVICES,
+  ZENDESK_IMPORT_ITEM_READER,
+  ZENDESK_IMPORT_RUN_READER,
   ZENDESK_IMPORT_SETUP_MODEL,
   ZENDESK_IMPORT_SETUP_REPOSITORY,
   ZENDESK_RUN_CONNECTIONS,
 } from '../../ticketing.tokens.js';
+import {
+  FinishZendeskImport,
+  GetCurrentZendeskImportRun,
+  GetZendeskImportRun,
+  ListZendeskImportItems,
+  ListZendeskImportRuns,
+  OpenZendeskImportReport,
+  RequestZendeskImportRunCancel,
+  StartZendeskImportRun,
+} from '../../application/zendesk-import-runs.js';
+import type { ZendeskImportRunsDeps } from '../../application/zendesk-import-runs.js';
+import type { ZendeskImportRunReader } from '../../application/ports/zendesk-import-run.reader.js';
 import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportSetupRepository } from '../../domain/zendesk-import-setup.repository.js';
 import { MongoZendeskImportSetupRepository } from '../persistence/mongo-zendesk-import-setup.repository.js';
@@ -143,6 +157,43 @@ export interface ZendeskImportServices {
 
 const CONNECTION_USE_CASES = [ConnectZendesk, GetZendeskConnection, TestZendeskConnection, DisconnectZendesk, GetZendeskCatalog] as const;
 const SETUP_USE_CASES = [GetZendeskImportSetup, SaveZendeskImportSetup, ExportZendeskImportSetup] as const;
+const RUN_USE_CASES = [StartZendeskImportRun, GetCurrentZendeskImportRun, GetZendeskImportRun, ListZendeskImportRuns, RequestZendeskImportRunCancel, ListZendeskImportItems, OpenZendeskImportReport, FinishZendeskImport] as const;
+
+/** The use cases of the runs of the import and of its end (ADR-0079 §4-7), built over the same dependencies. */
+function runUseCases() {
+  const inject = [
+    ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_RUN_READER, ZENDESK_IMPORT_ITEM_READER, ZENDESK_IMPORT_SETUP_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, SCHEDULER,
+    TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, SUPPORT_MAILBOX_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
+  ];
+  const depsOf = (
+    runs: ZendeskImportRunRepository,
+    runReader: ZendeskImportRunReader,
+    items: ZendeskImportItemReader,
+    setups: ZendeskImportSetupRepository,
+    connections: ZendeskImportConnectionRepository,
+    scheduler: Scheduler,
+    products: ProductIntakeDirectory,
+    teamRepository: TeamRepository,
+    mailboxRepository: SupportMailboxRepository,
+    statuses: StatusDirectory,
+    unitOfWork: UnitOfWork,
+    contexts: DomainContextFactory,
+  ): ZendeskImportRunsDeps => ({
+    runs,
+    runReader,
+    items,
+    setups,
+    connections,
+    scheduler,
+    products,
+    teams: new ProductsImportTeamDirectory(teamRepository),
+    mailboxes: new SupportMailboxImportDirectory(mailboxRepository),
+    statuses,
+    unitOfWork,
+    contexts,
+  });
+  return RUN_USE_CASES.map((UseCase) => ({ provide: UseCase, useFactory: (...deps: Parameters<typeof depsOf>) => new UseCase(depsOf(...deps)), inject }));
+}
 
 /** The use cases of the setup of the import (ADR-0079 §3), with the questions they ask the other contexts about what a mapping names. */
 function setupUseCases() {
@@ -230,6 +281,8 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       useFactory: (model: Model<ZendeskImportItemDoc>, tenantContext: TenantContext): ZendeskImportItemRepository => new MongoZendeskImportItemRepository(new TenantScopedCollection(model, tenantContext)),
       inject: [ZENDESK_IMPORT_ITEM_MODEL, TENANT_CONTEXT],
     },
+    { provide: ZENDESK_IMPORT_RUN_READER, useExisting: ZENDESK_IMPORT_RUN_REPOSITORY },
+    { provide: ZENDESK_IMPORT_ITEM_READER, useExisting: ZENDESK_IMPORT_ITEM_REPOSITORY },
     {
       provide: ZENDESK_IMPORT_CONNECTION_MODEL,
       useFactory: (models: TenantModels) => models.model<ZendeskImportConnectionDoc>('ZendeskImportConnection', ZendeskImportConnectionSchema),
@@ -252,6 +305,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       inject: [ZENDESK_IMPORT_SETUP_MODEL, TENANT_CONTEXT, AGGREGATE_WRITER],
     },
     ...setupUseCases(),
+    ...runUseCases(),
     // ADR-0079 §2, §3: the organization's sealed connection and the mapping of its setup.
     {
       provide: ZENDESK_RUN_CONNECTIONS,
@@ -268,8 +322,9 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         clock: Clock,
-      ) => new ZendeskImportRunBatch({ runs, items, connections, importerFor: (source) => services.importerFor(source), unitOfWork, contexts, clock, logger: new NestAppLogger(ZendeskImportRunBatch.name) }),
-      inject: [ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_RUN_CONNECTIONS, ZENDESK_IMPORT_SERVICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+        fetchImpl: typeof fetch,
+      ) => new ZendeskImportRunBatch({ runs, items, connections, importerFor: (source) => services.importerFor(source), unitOfWork, contexts, clock, logger: new NestAppLogger(ZendeskImportRunBatch.name), fetchImpl }),
+      inject: [ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_RUN_CONNECTIONS, ZENDESK_IMPORT_SERVICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK, ZENDESK_FETCH],
     },
     ZendeskImportRunRegistration,
     {
@@ -341,6 +396,6 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       ],
     },
   ],
-  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY, ZendeskImportRunBatch, ...CONNECTION_USE_CASES, ...SETUP_USE_CASES],
+  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY, ZendeskImportRunBatch, ...CONNECTION_USE_CASES, ...SETUP_USE_CASES, ...RUN_USE_CASES],
 })
 export class ZendeskImportModule {}

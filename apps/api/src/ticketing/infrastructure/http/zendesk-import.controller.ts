@@ -1,20 +1,33 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
 import {
   connectZendeskRequestSchema,
+  currentZendeskImportRunSchema,
+  listZendeskImportRunsQuerySchema,
   saveZendeskImportSetupRequestSchema,
+  startedZendeskImportRunSchema,
+  startZendeskImportRunRequestSchema,
   zendeskCatalogSchema,
   zendeskConnectionSchema,
   zendeskConnectionStatusSchema,
+  zendeskImportRunListSchema,
+  zendeskImportRunSchema,
   zendeskImportSetupSchema,
   zendeskImportSetupStatusSchema,
   zendeskMappingSchema,
 } from '@tasuke/contracts';
 import type {
   ConnectZendeskRequest,
+  CurrentZendeskImportRun,
+  ListZendeskImportRunsQuery,
   SaveZendeskImportSetupRequest,
+  StartedZendeskImportRun,
+  StartZendeskImportRunRequest,
   ZendeskCatalog,
   ZendeskConnectionStatus,
   ZendeskConnectionView,
+  ZendeskImportRunList,
+  ZendeskImportRunView as ZendeskImportRunWire,
   ZendeskImportSetupStatus,
   ZendeskImportSetupView as ZendeskImportSetupWire,
   ZendeskMapping,
@@ -30,6 +43,34 @@ import type { ZendeskImportConnectionView } from '../../application/zendesk-impo
 import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportSetupView } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportMapping } from '../../domain/zendesk-import-setup.js';
+import {
+  FinishZendeskImport,
+  GetCurrentZendeskImportRun,
+  GetZendeskImportRun,
+  ListZendeskImportRuns,
+  RequestZendeskImportRunCancel,
+  StartZendeskImportRun,
+} from '../../application/zendesk-import-runs.js';
+import type { ZendeskImportRunView } from '../../application/zendesk-import-runs.js';
+
+const runPath = z.strictObject({ id: z.string().min(1).max(64) });
+type RunPath = z.infer<typeof runPath>;
+
+const runWire = (view: ZendeskImportRunView): ZendeskImportRunWire => ({
+  id: view.id,
+  state: view.state,
+  phase: view.phase,
+  dryRun: view.dryRun,
+  includeClosed: view.includeClosed,
+  start: view.start.kind === 'CURSOR' ? { kind: 'CURSOR' } : { kind: 'START_TIME', startTime: view.start.startTime.toISOString() },
+  startedBy: view.startedBy.kind === 'AGENT' ? { kind: 'AGENT', agentId: view.startedBy.agentId } : { kind: 'SYSTEM' },
+  cancelRequested: view.cancelRequested,
+  queuedAt: view.queuedAt.toISOString(),
+  startedAt: view.startedAt === null ? null : view.startedAt.toISOString(),
+  finishedAt: view.finishedAt === null ? null : view.finishedAt.toISOString(),
+  failureReason: view.failureReason,
+  counters: { ...view.counters, skipped: { ...view.counters.skipped }, rejected: { ...view.counters.rejected }, leftOut: { ...view.counters.leftOut } },
+});
 
 const wire = (view: ZendeskImportConnectionView): ZendeskConnectionView => ({
   subdomain: view.subdomain,
@@ -65,6 +106,12 @@ export class ZendeskImportController {
     private readonly getSetup: GetZendeskImportSetup,
     private readonly saveSetup: SaveZendeskImportSetup,
     private readonly exportSetup: ExportZendeskImportSetup,
+    private readonly startRun: StartZendeskImportRun,
+    private readonly currentRun: GetCurrentZendeskImportRun,
+    private readonly getRun: GetZendeskImportRun,
+    private readonly listRuns: ListZendeskImportRuns,
+    private readonly cancelRun: RequestZendeskImportRunCancel,
+    private readonly finishImport: FinishZendeskImport,
   ) {}
 
   /** The connection of the organization (subdomain, address, request budget, when it was connected and how its last test went), or null. Never the token. */
@@ -168,5 +215,69 @@ export class ZendeskImportController {
       ...(file.customStatuses === undefined ? {} : { customStatuses: { ...file.customStatuses } }),
       ...(file.priorities === undefined ? {} : { priorities: { ...file.priorities } }),
     };
+  }
+
+  /**
+   * Starts «Vista previa» (`dryRun: true`) or «Importar» (ADR-0079 §4): it progresses in the background through the scheduler. An import after a complete one
+   * resumes from that run's saved cursor (the cutover pass, §6), named in `resumedFromRunId`. 409 `ZENDESK_NOT_CONNECTED`, `ZENDESK_IMPORT_SETUP_INCOMPLETE`,
+   * `ZENDESK_IMPORT_FINISHED` or `ZENDESK_IMPORT_RUN_ALREADY_ACTIVE`; 422 `ZENDESK_IMPORT_SETUP_REFUSED` when Tasuke no longer accepts the mapping.
+   */
+  @Post('runs')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(startedZendeskImportRunSchema, { status: 201 })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async start(@Body({ schema: startZendeskImportRunRequestSchema }) body: StartZendeskImportRunRequest, @CurrentActor() actor: AgentActorRef): Promise<StartedZendeskImportRun> {
+    const started = orProblem(await this.startRun.execute({ actor, dryRun: body.dryRun, ...(body.includeClosed === undefined ? {} : { includeClosed: body.includeClosed }) }));
+    return { run: runWire(started.run), resumedFromRunId: started.resumedFromRunId };
+  }
+
+  /** The runs of the organization, newest first (25 a page by default, 1 to 100). 422 `INVALID_LIST_QUERY` for a page that cannot exist. */
+  @Get('runs')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportRunListSchema)
+  @ApiProblems(401, 403, 422, 500)
+  async runs(@Query({ schema: listZendeskImportRunsQuerySchema }) query: ListZendeskImportRunsQuery, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportRunList> {
+    const page = orProblem(await this.listRuns.execute({ actor, limit: query.limit, cursor: query.cursor }));
+    return { items: page.items.map(runWire), nextCursor: page.nextCursor };
+  }
+
+  /** The run the panel opens on (ADR-0079 §5): the active one, else the newest, else null. The panel polls it while the run is active. */
+  @Get('runs/current')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(currentZendeskImportRunSchema)
+  @ApiProblems(401, 403, 500)
+  async current(@CurrentActor() actor: AgentActorRef): Promise<CurrentZendeskImportRun> {
+    const view = orProblem(await this.currentRun.execute({ actor }));
+    return { run: view === null ? null : runWire(view) };
+  }
+
+  /** One run of the organization. 404 `ZENDESK_IMPORT_RUN_NOT_FOUND`. */
+  @Get('runs/:id')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportRunSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async run(@Param({ schema: runPath }) path: RunPath, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportRunWire> {
+    return runWire(orProblem(await this.getRun.execute({ actor, runId: path.id })));
+  }
+
+  /** Asks an active run to cancel: the next batch closes it as CANCELLED, keeping what was imported. 409 `ZENDESK_IMPORT_RUN_STATE_CONFLICT` for a finished run. */
+  @Post('runs/:id/cancel')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportRunSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async cancel(@Param({ schema: runPath }) path: RunPath, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportRunWire> {
+    return runWire(orProblem(await this.cancelRun.execute({ actor, runId: path.id })));
+  }
+
+  /**
+   * «Terminar migración» (ADR-0079 §7): the sealed token is deleted and the setup is marked finished; the mapping and the runs stay as read-only history. 409
+   * `ZENDESK_IMPORT_RUN_ALREADY_ACTIVE` while a run is active. Finishing again changes nothing.
+   */
+  @Post('finish')
+  @ApiNoContent({ description: 'The migration is finished' })
+  @ApiProblems(401, 403, 409, 500)
+  async finish(@CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.finishImport.execute({ actor }));
   }
 }

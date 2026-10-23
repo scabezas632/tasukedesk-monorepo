@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const instant = z.iso.datetime();
 /** ADR-0079 §9: the requests per minute of the account's plan, 200 (Team) by default and at most 2500 (Enterprise Plus, High Volume). */
@@ -99,3 +100,120 @@ export type ZendeskImportSetupView = z.infer<typeof zendeskImportSetupSchema>;
 /** `GET /v1/imports/zendesk/setup`: the setup, or `null` while the organization saved none. */
 export const zendeskImportSetupStatusSchema = z.strictObject({ setup: zendeskImportSetupSchema.nullable() }).meta({ id: 'ZendeskImportSetupStatus' });
 export type ZendeskImportSetupStatus = z.infer<typeof zendeskImportSetupStatusSchema>;
+
+/** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes, never a provider message. The events say it too. */
+export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
+  'ZENDESK_UNAUTHORIZED',
+  'ZENDESK_FORBIDDEN',
+  'ZENDESK_NOT_FOUND',
+  'ZENDESK_REJECTED',
+  'ZENDESK_MALFORMED',
+  'ZENDESK_TOO_LARGE',
+  'ZENDESK_UNAVAILABLE',
+  'CONNECTION_UNAVAILABLE',
+  'RETRIES_EXHAUSTED',
+  'WRITE_REFUSED',
+] as const;
+export const zendeskImportRunFailureReasonSchema = z.enum(ZENDESK_IMPORT_RUN_FAILURE_REASONS);
+
+/** The outcome of one item of a run (ADR-0078 §1): `pending` until the import phase reaches it. */
+export const ZENDESK_IMPORT_ITEM_OUTCOMES = ['pending', 'imported', 'updated', 'skipped', 'rejected', 'left_out', 'failed', 'would_import', 'would_update'] as const;
+const count = z.number().int().min(0);
+/** Counts by a reason code (`already_imported`, `unmapped_brand`, ...). */
+const countsByReason = z.record(z.string(), count);
+const reasonCode = z.string().regex(/^[a-z][a-z0-9_]*$/).max(64);
+
+/**
+ * `POST /v1/imports/zendesk/runs` (ADR-0079 §4): «Vista previa» (`dryRun: true`) or «Importar». `includeClosed` is the advanced option «incluir cerrados», off
+ * when left out. Strict: a misspelt option is refused rather than ignored.
+ */
+export const startZendeskImportRunRequestSchema = z.strictObject({ dryRun: z.boolean(), includeClosed: z.boolean().optional() }).meta({ id: 'StartZendeskImportRunRequest' });
+export type StartZendeskImportRunRequest = z.infer<typeof startZendeskImportRunRequestSchema>;
+
+/**
+ * A run of the import as the panel follows it (ADR-0079 §5): its state and phase, its options, where it started (a time, or the saved cursor of an earlier
+ * run, never the cursor itself), who started it, whether a cancel was asked, its instants, why it failed and its counters (`collected` every ticket of the
+ * export; `skipped`, `rejected` and `leftOut` by reason code). Never a ticket, a subject or an address.
+ */
+export const zendeskImportRunSchema = z
+  .strictObject({
+    id: z.uuid(),
+    state: z.enum(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED']),
+    phase: z.enum(['COLLECTING', 'IMPORTING']),
+    dryRun: z.boolean(),
+    includeClosed: z.boolean(),
+    start: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('START_TIME'), startTime: instant }), z.strictObject({ kind: z.literal('CURSOR') })]),
+    startedBy: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('AGENT'), agentId: z.uuid() }), z.strictObject({ kind: z.literal('SYSTEM') })]),
+    cancelRequested: z.boolean(),
+    queuedAt: instant,
+    startedAt: instant.nullable(),
+    finishedAt: instant.nullable(),
+    failureReason: zendeskImportRunFailureReasonSchema.nullable(),
+    counters: z.strictObject({
+      collected: count,
+      imported: count,
+      updated: count,
+      skipped: countsByReason,
+      rejected: countsByReason,
+      leftOut: countsByReason,
+      failed: count,
+      wouldImport: count,
+      wouldUpdate: count,
+      attachmentsSkipped: count,
+      sideConversations: count,
+    }),
+  })
+  .meta({ id: 'ZendeskImportRun' });
+export type ZendeskImportRunView = z.infer<typeof zendeskImportRunSchema>;
+
+/**
+ * The answer of a start: the run, and the run whose saved cursor it resumes from (the cutover pass of ADR-0079 §6: an import after a complete one), null
+ * when it reads the export from the beginning (a first import, every preview).
+ */
+export const startedZendeskImportRunSchema = z.strictObject({ run: zendeskImportRunSchema, resumedFromRunId: z.uuid().nullable() }).meta({ id: 'StartedZendeskImportRun' });
+export type StartedZendeskImportRun = z.infer<typeof startedZendeskImportRunSchema>;
+
+/** `GET /v1/imports/zendesk/runs/current`: the active run, else the newest one, else null (ADR-0079 §5: the panel opens on it after a reload). */
+export const currentZendeskImportRunSchema = z.strictObject({ run: zendeskImportRunSchema.nullable() }).meta({ id: 'CurrentZendeskImportRun' });
+export type CurrentZendeskImportRun = z.infer<typeof currentZendeskImportRunSchema>;
+
+/** `GET /v1/imports/zendesk/runs`: the runs of the organization, newest first. */
+/** The query of `GET /v1/imports/zendesk/runs`: a page (1 to 100, 25 by default). */
+export const listZendeskImportRunsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListZendeskImportRunsQuery = z.infer<typeof listZendeskImportRunsQuerySchema>;
+
+export const zendeskImportRunListSchema = z.strictObject({ items: z.array(zendeskImportRunSchema), nextCursor: z.string().nullable() }).meta({ id: 'ZendeskImportRunList' });
+export type ZendeskImportRunList = z.infer<typeof zendeskImportRunListSchema>;
+
+/**
+ * One item of a run, as the run's table shows it (ADR-0079 §5): the Zendesk id, the Tasuke number, the outcome with its reason (and the field of a
+ * rejection, the code of a failure), the comments written and the files that were not imported, by name. Never a subject, a body or an address.
+ */
+export const zendeskImportItemSchema = z
+  .strictObject({
+    zendeskId: z.string().regex(/^\d{1,20}$/),
+    outcome: z.enum(ZENDESK_IMPORT_ITEM_OUTCOMES),
+    number: z.string().optional(),
+    comments: count.optional(),
+    reason: z.string().optional(),
+    field: z.string().optional(),
+    error: z.string().optional(),
+    sideConversations: count.optional(),
+    attachmentsSkipped: z.array(z.strictObject({ commentId: z.string(), fileName: z.string(), reason: z.string() })),
+  })
+  .meta({ id: 'ZendeskImportItem' });
+export const zendeskImportItemListSchema = z.strictObject({ items: z.array(zendeskImportItemSchema), nextCursor: z.string().nullable() }).meta({ id: 'ZendeskImportItemList' });
+export type ZendeskImportItemList = z.infer<typeof zendeskImportItemListSchema>;
+
+/** The query of `GET /v1/imports/zendesk/runs/{id}/items`: a page (1 to 100, 25 by default), and optionally one outcome and one reason code within it. */
+export const zendeskImportItemListQuerySchema = z.strictObject({
+  limit: pageLimitSchema,
+  cursor: pageCursorSchema,
+  outcome: z.enum(ZENDESK_IMPORT_ITEM_OUTCOMES).optional(),
+  reason: reasonCode.optional(),
+});
+export type ZendeskImportItemListQuery = z.infer<typeof zendeskImportItemListQuerySchema>;
+
+/** The query of `GET /v1/imports/zendesk/runs/{id}/report`: JSON (the format of the command's `--report`, the default) or CSV. */
+export const zendeskImportReportQuerySchema = z.strictObject({ format: z.enum(['json', 'csv']).optional() });
+export type ZendeskImportReportQuery = z.infer<typeof zendeskImportReportQuerySchema>;

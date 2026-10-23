@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zendeskImportRunFailureReasonSchema } from './zendesk-import.js';
 
 const id = z.uuid();
 /** The fixed priorities (ADR-0020): not configurable per product, because SLA targets are set per priority (ADR-0019). */
@@ -31,18 +32,7 @@ const importSystem = importSystemSchema;
 /** A Zendesk subdomain (ADR-0079 §2): one lowercase DNS label, the account at `https://<subdomain>.zendesk.com`. */
 const zendeskSubdomain = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
 /** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes. */
-const zendeskImportRunFailureReason = z.enum([
-  'ZENDESK_UNAUTHORIZED',
-  'ZENDESK_FORBIDDEN',
-  'ZENDESK_NOT_FOUND',
-  'ZENDESK_REJECTED',
-  'ZENDESK_MALFORMED',
-  'ZENDESK_TOO_LARGE',
-  'ZENDESK_UNAVAILABLE',
-  'CONNECTION_UNAVAILABLE',
-  'RETRIES_EXHAUSTED',
-  'WRITE_REFUSED',
-]);
+const zendeskImportRunFailureReason = zendeskImportRunFailureReasonSchema;
 /** A count of a run (tickets or files): a whole number, zero or more. */
 const count = z.number().int().min(0);
 /**

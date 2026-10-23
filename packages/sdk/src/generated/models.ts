@@ -1534,6 +1534,143 @@ export interface CreateTeamRequest {
   name: string;
 }
 
+/**
+ * @nullable
+ */
+export type ZendeskImportRunFailureReason = typeof ZendeskImportRunFailureReason[keyof typeof ZendeskImportRunFailureReason] | null;
+
+
+export const ZendeskImportRunFailureReason = {
+  ZENDESK_UNAUTHORIZED: 'ZENDESK_UNAUTHORIZED',
+  ZENDESK_FORBIDDEN: 'ZENDESK_FORBIDDEN',
+  ZENDESK_NOT_FOUND: 'ZENDESK_NOT_FOUND',
+  ZENDESK_REJECTED: 'ZENDESK_REJECTED',
+  ZENDESK_MALFORMED: 'ZENDESK_MALFORMED',
+  ZENDESK_TOO_LARGE: 'ZENDESK_TOO_LARGE',
+  ZENDESK_UNAVAILABLE: 'ZENDESK_UNAVAILABLE',
+  CONNECTION_UNAVAILABLE: 'CONNECTION_UNAVAILABLE',
+  RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
+  WRITE_REFUSED: 'WRITE_REFUSED',
+} as const;
+
+export type ZendeskImportRunPhase = typeof ZendeskImportRunPhase[keyof typeof ZendeskImportRunPhase];
+
+
+export const ZendeskImportRunPhase = {
+  COLLECTING: 'COLLECTING',
+  IMPORTING: 'IMPORTING',
+} as const;
+
+export type ZendeskImportRunState = typeof ZendeskImportRunState[keyof typeof ZendeskImportRunState];
+
+
+export const ZendeskImportRunState = {
+  QUEUED: 'QUEUED',
+  RUNNING: 'RUNNING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type ZendeskImportRunCountersLeftOut = {[key: string]: number};
+
+export type ZendeskImportRunCountersRejected = {[key: string]: number};
+
+export type ZendeskImportRunCountersSkipped = {[key: string]: number};
+
+export type ZendeskImportRunCounters = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  attachmentsSkipped: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  collected: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  failed: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  imported: number;
+  leftOut: ZendeskImportRunCountersLeftOut;
+  rejected: ZendeskImportRunCountersRejected;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sideConversations: number;
+  skipped: ZendeskImportRunCountersSkipped;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  updated: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  wouldImport: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  wouldUpdate: number;
+};
+
+export type ZendeskImportRunStart = {
+  kind: 'START_TIME';
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startTime: string;
+} | {
+  kind: 'CURSOR';
+};
+
+export type ZendeskImportRunStartedBy = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  kind: 'AGENT';
+} | {
+  kind: 'SYSTEM';
+};
+
+export interface ZendeskImportRun {
+  cancelRequested: boolean;
+  counters: ZendeskImportRunCounters;
+  dryRun: boolean;
+  /** @nullable */
+  failureReason: ZendeskImportRunFailureReason;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  includeClosed: boolean;
+  phase: ZendeskImportRunPhase;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  queuedAt: string;
+  start: ZendeskImportRunStart;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startedAt: string | null;
+  startedBy: ZendeskImportRunStartedBy;
+  state: ZendeskImportRunState;
+}
+
+export interface CurrentZendeskImportRun {
+  run: ZendeskImportRun | null;
+}
+
 export interface CustomerMessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -3545,6 +3682,20 @@ export interface StartOidcSignInRequest {
   tenant?: string;
 }
 
+export interface StartZendeskImportRunRequest {
+  dryRun: boolean;
+  includeClosed?: boolean;
+}
+
+export interface StartedZendeskImportRun {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  resumedFromRunId: string | null;
+  run: ZendeskImportRun;
+}
+
 export type StatusCategory = typeof StatusCategory[keyof typeof StatusCategory];
 
 
@@ -5263,6 +5414,12 @@ export interface ZendeskConnectionStatus {
   connection: ZendeskConnection | null;
 }
 
+export interface ZendeskImportRunList {
+  items: ZendeskImportRun[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export interface ZendeskImportSetup {
   complete: boolean;
   /**
@@ -5363,6 +5520,19 @@ export type EscalationsListParams = {
  */
 teamId: string;
 state?: EscalationState;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ZendeskImportRunsParams = {
 /**
  * @minimum 1
  * @maximum 100

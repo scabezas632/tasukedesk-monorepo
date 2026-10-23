@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectZendeskRequestSchema, saveZendeskImportSetupRequestSchema, zendeskCatalogSchema, zendeskConnectionStatusSchema, zendeskImportSetupStatusSchema, zendeskMappingSchema } from '../index.js';
+import { connectZendeskRequestSchema, saveZendeskImportSetupRequestSchema, startZendeskImportRunRequestSchema, zendeskImportItemListQuerySchema, zendeskImportItemSchema, zendeskImportRunSchema, zendeskCatalogSchema, zendeskConnectionStatusSchema, zendeskImportSetupStatusSchema, zendeskMappingSchema } from '../index.js';
 
 const request = { subdomain: 'acme', email: 'admin@acme.example.com', apiToken: 'token-123' };
 
@@ -62,6 +62,44 @@ describe('the Zendesk import contracts', () => {
       expect(zendeskImportSetupStatusSchema.parse({ setup })).toEqual({ setup });
       expect(zendeskImportSetupStatusSchema.parse({ setup: null })).toEqual({ setup: null });
       expect(zendeskImportSetupStatusSchema.safeParse({ setup: { ...setup, apiToken: 'x' } }).success).toBe(false);
+    });
+  });
+
+  describe('the runs and their items (ADR-0079 §4-5)', () => {
+    const run = {
+      id: '0192f0a0-0000-7000-8000-0000000000a9',
+      state: 'RUNNING',
+      phase: 'IMPORTING',
+      dryRun: false,
+      includeClosed: false,
+      start: { kind: 'CURSOR' },
+      startedBy: { kind: 'AGENT', agentId: '0192f0a0-0000-7000-8000-0000000000e1' },
+      cancelRequested: false,
+      queuedAt: '2026-10-23T12:00:00.000Z',
+      startedAt: '2026-10-23T12:00:01.000Z',
+      finishedAt: null,
+      failureReason: null,
+      counters: { collected: 3, imported: 1, updated: 0, skipped: {}, rejected: { invalid_ticket: 1 }, leftOut: {}, failed: 0, wouldImport: 0, wouldUpdate: 0, attachmentsSkipped: 1, sideConversations: 0 },
+    };
+
+    it('starts a preview or an import, closed tickets optional, and refuses a misspelt option', () => {
+      expect(startZendeskImportRunRequestSchema.parse({ dryRun: true })).toEqual({ dryRun: true });
+      expect(startZendeskImportRunRequestSchema.safeParse({ dryRun: false, includeClosd: true }).success).toBe(false);
+    });
+
+    it('answers a run without its cursor, and refuses one that carries it or a provider message', () => {
+      expect(zendeskImportRunSchema.parse(run)).toEqual(run);
+      expect(zendeskImportRunSchema.safeParse({ ...run, start: { kind: 'CURSOR', cursor: 'c-1' } }).success).toBe(false);
+      expect(zendeskImportRunSchema.safeParse({ ...run, state: 'FAILED', failureReason: '401 Unauthorized' }).success).toBe(false);
+    });
+
+    it('answers an item with the names of its skipped files only, and takes filters of a closed outcome and a reason code', () => {
+      const item = { zendeskId: '101', outcome: 'imported', number: 'IBU-1', comments: 2, attachmentsSkipped: [{ commentId: '5', fileName: 'invoice.png', reason: 'too_large' }] };
+      expect(zendeskImportItemSchema.parse(item)).toEqual(item);
+      expect(zendeskImportItemSchema.safeParse({ ...item, subject: 'Wrong invoice' }).success).toBe(false);
+      expect(zendeskImportItemListQuerySchema.parse({ limit: '10', outcome: 'left_out', reason: 'unmapped_brand' })).toEqual({ limit: 10, outcome: 'left_out', reason: 'unmapped_brand' });
+      expect(zendeskImportItemListQuerySchema.safeParse({ outcome: 'lost' }).success).toBe(false);
+      expect(zendeskImportItemListQuerySchema.safeParse({ reason: 'a@b.example' }).success).toBe(false);
     });
   });
 });

@@ -75,3 +75,7 @@ export const ZENDESK_FETCH = Symbol('ZendeskFetch');
 export const ZENDESK_IMPORT_SETUP_MODEL = Symbol('ZendeskImportSetupModel');
 /** ADR-0079 §3: the setup (mapping) of the Zendesk import of the organization of the context. */
 export const ZENDESK_IMPORT_SETUP_REPOSITORY = Symbol('ZendeskImportSetupRepository');
+/** ADR-0079 §5: the runs of the organization as the panel lists them (the run repository's own reader). */
+export const ZENDESK_IMPORT_RUN_READER = Symbol('ZendeskImportRunReader');
+/** ADR-0079 §5: the items of a run a page at a time (the item repository's own reader). */
+export const ZENDESK_IMPORT_ITEM_READER = Symbol('ZendeskImportItemReader');
