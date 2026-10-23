@@ -28,6 +28,8 @@ const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
 const TEAM = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a02';
 const REPLY = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
 const FILE = '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
+const TICKET = '4e1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
+const ESCALATION = '5f1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06';
 
 let jar: Jar;
 beforeEach(async () => {
@@ -147,6 +149,41 @@ describe('the quick replies of a configuration page (ADR-0078)', () => {
     const response = await fetch(`/api${path}`, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: '{}' }) });
     expect(response.status).toBe(401);
     expect(api.calls).toHaveLength(0);
+  });
+
+  it('offers the replies of a composer with the filters of the picker, and refuses an unknown composer or filter', async () => {
+    const offered = { items: [] };
+    api.stub('GET', `/v1/canned-responses?composer=CUSTOMER_REPLY&ticketId=${TICKET}&q=reem&scope=TEAM&teamId=${TEAM}`, { status: 200, body: offered });
+    const response = await send(jar, `/api/canned-responses?composer=CUSTOMER_REPLY&ticketId=${TICKET}&q=reem&scope=TEAM&teamId=${TEAM}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(offered);
+    api.stub('GET', `/v1/canned-responses?composer=ESCALATION_NOTE&escalationId=${ESCALATION}`, { status: 200, body: offered });
+    expect((await send(jar, `/api/canned-responses?composer=ESCALATION_NOTE&escalationId=${ESCALATION}`)).status).toBe(200);
+    api.clearCalls();
+    expect((await send(jar, `/api/canned-responses?composer=MACRO&ticketId=${TICKET}`)).status).toBe(422);
+    expect((await send(jar, `/api/canned-responses?composer=INTERNAL_NOTE&ticketId=${TICKET}&secret=1`)).status).toBe(422);
+    expect((await send(jar, `/api/canned-responses?composer=INTERNAL_NOTE&ticketId=${TICKET}&q=${'x'.repeat(201)}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('renders a reply for a composer, answering its text and the pending copies of its files', async () => {
+    const rendered = { cannedResponseId: REPLY, text: 'Hola Jane', attachments: [{ id: FILE, fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }], skipped: [] };
+    api.stub('POST', `/v1/canned-responses/${REPLY}/render`, { status: 200, body: rendered });
+    const response = await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/render`, { composer: 'CUSTOMER_REPLY', ticketId: TICKET });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(rendered);
+    expect(callTo('POST', `/v1/canned-responses/${REPLY}/render`)?.body).toEqual({ composer: 'CUSTOMER_REPLY', ticketId: TICKET });
+    api.clearCalls();
+    expect((await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/render`, { composer: 'CUSTOMER_REPLY', ticketId: TICKET, text: 'x' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/canned-responses/reembolso/render', { composer: 'CUSTOMER_REPLY', ticketId: TICKET })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards a refused render with its code', async () => {
+    api.stub('POST', `/v1/canned-responses/${REPLY}/render`, { status: 409, code: 'CANNED_RESPONSE_INTERNAL_ONLY' });
+    const response = await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/render`, { composer: 'CUSTOMER_REPLY', ticketId: TICKET });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ data: { code: 'CANNED_RESPONSE_INTERNAL_ONLY' } });
   });
 
   it('refuses a write without the CSRF header', async () => {

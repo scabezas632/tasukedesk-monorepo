@@ -808,6 +808,45 @@
         "loading": "Leyendo los tickets de la derivación…",
         "empty": "Esta derivación no tiene tickets vinculados: no hay a quién responder."
       }
+    },
+    "quickReplies": {
+      "open": "Respuestas rápidas",
+      "openHint": "o escribe / y el atajo",
+      "label": "Respuestas rápidas",
+      "search": "Buscar por título, atajo o texto",
+      "scope": "Alcance",
+      "scopeAll": "Todas",
+      "scopes": {
+        "PERSONAL": "Personales",
+        "TEAM": "De equipo",
+        "PRODUCT": "Del producto"
+      },
+      "team": "Equipo",
+      "teamAll": "Todos mis equipos",
+      "results": "Respuestas rápidas que se pueden insertar",
+      "loading": "Buscando…",
+      "empty": "Ninguna respuesta rápida coincide.",
+      "inserting": "Insertando…",
+      "origin": {
+        "PERSONAL": "Personal",
+        "TEAM": "Equipo {team}",
+        "PRODUCT": "Producto"
+      },
+      "files": "{n} archivo | {n} archivos",
+      "topic": "Tema del ticket",
+      "keys": "↑ ↓ para elegir, Enter para insertar, Esc para cerrar.",
+      "close": "Cerrar respuestas rápidas",
+      "skipped": {
+        "title": "Estos archivos de la respuesta rápida no se agregaron:",
+        "item": "{name}: {reason}",
+        "dismiss": "Entendido",
+        "SCAN_PENDING": "el antivirus todavía lo está revisando",
+        "INFECTED": "el antivirus lo bloqueó",
+        "COMPOSER_WITHOUT_FILES": "las notas de la derivación no llevan archivos",
+        "UPLOAD_NOT_ALLOWED": "no puedes adjuntar archivos en este ticket",
+        "NOT_AVAILABLE": "el archivo ya no está disponible",
+        "UNKNOWN": "no se pudo agregar"
+      }
     }
   },
   "common": {

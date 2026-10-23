@@ -808,6 +808,45 @@
         "loading": "Reading the tickets of the escalation…",
         "empty": "This escalation has no linked tickets: there is nobody to reply to."
       }
+    },
+    "quickReplies": {
+      "open": "Quick replies",
+      "openHint": "or type / and the shortcut",
+      "label": "Quick replies",
+      "search": "Search by title, shortcut or text",
+      "scope": "Scope",
+      "scopeAll": "All",
+      "scopes": {
+        "PERSONAL": "Personal",
+        "TEAM": "Team",
+        "PRODUCT": "Product"
+      },
+      "team": "Team",
+      "teamAll": "All my teams",
+      "results": "Quick replies you can insert",
+      "loading": "Searching…",
+      "empty": "No quick reply matches.",
+      "inserting": "Inserting…",
+      "origin": {
+        "PERSONAL": "Personal",
+        "TEAM": "Team {team}",
+        "PRODUCT": "Product"
+      },
+      "files": "{n} file | {n} files",
+      "topic": "Ticket topic",
+      "keys": "↑ ↓ to choose, Enter to insert, Esc to close.",
+      "close": "Close quick replies",
+      "skipped": {
+        "title": "These files of the quick reply were not added:",
+        "item": "{name}: {reason}",
+        "dismiss": "Got it",
+        "SCAN_PENDING": "the antivirus is still checking it",
+        "INFECTED": "the antivirus blocked it",
+        "COMPOSER_WITHOUT_FILES": "escalation notes do not carry files",
+        "UPLOAD_NOT_ALLOWED": "you cannot attach files to this ticket",
+        "NOT_AVAILABLE": "the file is no longer available",
+        "UNKNOWN": "it could not be added"
+      }
     }
   },
   "common": {

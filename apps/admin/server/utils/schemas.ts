@@ -309,6 +309,14 @@ export const updateCannedResponseBody = z
   .object({ usage: cannedResponseUsage.optional(), title: cannedResponseTitle.optional(), shortcut: cannedResponseShortcut.optional(), topicIds: cannedResponseTopics.optional(), text: cannedResponseText.optional() })
   .strict();
 
+const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
+/** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0078 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
+export const cannedResponseOfferedQuery = z
+  .object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional(), q: z.string().max(200).optional(), scope: cannedResponseScope.optional(), teamId: uuid.optional() })
+  .strict();
+/** `POST /api/canned-responses/:id/render`: the composer and the ticket or escalation the text is for (ADR-0078 §5). */
+export const renderCannedResponseBody = z.object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional() }).strict();
+
 /** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. A strict object names its unknown fields in one issue; each gets its own pointer. */
 export function validationProblem(error: ZodError): { readonly statusCode: 422; readonly data: { readonly code: 'VALIDATION_FAILED'; readonly errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }> } } {
   const pointer = (path: readonly PropertyKey[]): string => `/${path.map(String).join('/')}`;
