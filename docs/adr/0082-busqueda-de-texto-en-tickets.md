@@ -224,16 +224,19 @@ Pendiente: este ADR todavía no se implementó.
   fuera haría que un agente no encuentre lo que su equipo escribió. Descartada por el dueño del producto.
 
 ## Preguntas abiertas
-Decididas en este ADR sin el dueño del producto, para confirmar al aceptarlo:
 1. **Dónde vive la opción en el panel** (punto 2): el dueño del producto decidió que se elige desde el panel en los
    dos modos; este ADR la pone en la configuración de la organización y no en Plataforma › Instalación, que en el modo
    alojado responde 404 (ADR-0052 §5). Confirmar la pantalla exacta al implementarla.
+
+Confirmadas por el dueño del producto el 2026-10-23:
 2. **Valores** (punto 5): largo mínimo de 3 y máximo de 200 caracteres, tope de 200 tickets por búsqueda, páginas de 25
-   (hasta 50), 1.000 candidatos en Atlas, orden solo por relevancia y sin recuento total.
+   (hasta 50), 1.000 candidatos en Atlas, orden solo por relevancia y sin recuento total. El tope es un techo de
+   coincidencias, no lo que se muestra de una vez; queda por debajo de otras herramientas del mercado (Zendesk, 1.000;
+   Freshdesk, 300). Una búsqueda mientras se escribe (desplegable con pocos resultados) queda fuera de alcance.
 3. **El extracto** (`pii.excerpt`) entra en la fase A junto con el asunto, porque ya está en el ticket y suele decir más
    que el asunto.
-4. **Mensajes que no cuentan** (punto 6): se propone que una respuesta cuyo envío se deshizo en la ventana para deshacer
-   (regla de oro 4) no haga coincidir el ticket.
-5. **El texto no sobrevive a una recarga** (punto 5): se propone no guardarlo ni en `sessionStorage`, como la búsqueda
-   de contactos.
-6. **Aviso de modo reducido** (punto 3): se propone mostrarlo a quien busca, no solo al administrador.
+4. **Mensajes que no cuentan** (punto 6): una respuesta cuyo envío se deshizo en la ventana para deshacer (regla de
+   oro 4) no hace coincidir el ticket.
+5. **El texto no sobrevive a una recarga** (punto 5): no se guarda ni en `sessionStorage`, como la búsqueda de
+   contactos.
+6. **Aviso de modo reducido** (punto 3): se muestra a quien busca, no solo al administrador.
