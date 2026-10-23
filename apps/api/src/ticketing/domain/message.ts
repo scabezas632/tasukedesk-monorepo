@@ -461,6 +461,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.email?.messageId;
   }
 
+  /** ADR-0078 §7: the `Message-ID`s of the e-mails the source help desk sent with an imported message, oldest first; empty for a message written here. */
+  get knownMessageIds(): readonly string[] {
+    return this.state.knownMessageIds ?? [];
+  }
+
   /**
    * ADR-0073 §2: the text the customer wrote, without the signature: the body cut where the detected signature starts (the quote after it goes too), with the
    * blanks before the cut. The whole body, as it is, when no signature was detected (a message of another channel never has one).

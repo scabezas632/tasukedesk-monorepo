@@ -12,9 +12,20 @@ export interface ImportedCommentAuthor {
 }
 
 /**
+ * A file of a comment as the source describes it (ADR-0078 §8): its id there (what `ImportAttachmentSource` downloads it by), its name, the type and size the
+ * source declares. Data only: the type stored is the one its bytes show (ADR-0049 §3). PERSONAL DATA: the file name.
+ */
+export interface ImportedAttachmentRef {
+  readonly sourceId: string;
+  readonly fileName: string;
+  readonly contentType: string;
+  readonly size: number;
+}
+
+/**
  * One comment of a ticket of the source help desk, normalized by its adapter: its id there, whether the customer saw it, its author, its text, when it was
- * written and the `Message-ID`s of the e-mails the source sent with it (ADR-0078 §7; empty when there are none). PERSONAL DATA: the body. Attachments are not
- * part of it yet.
+ * written, the `Message-ID`s of the e-mails the source sent with it (ADR-0078 §7; empty when there are none) and its files (empty when none). A comment with
+ * files may have no text. PERSONAL DATA: the body and the file names.
  */
 export interface ImportedCommentRecord {
   readonly sourceId: string;
@@ -23,6 +34,7 @@ export interface ImportedCommentRecord {
   readonly body: string;
   readonly createdAt: Date;
   readonly notificationMessageIds: readonly string[];
+  readonly attachments: readonly ImportedAttachmentRef[];
 }
 
 /**
@@ -40,6 +52,8 @@ export interface ImportedTicketRecord {
   readonly statusId?: string;
   readonly subject: string | null;
   readonly priority: string;
+  /** The product's support mailbox the mapping file chose (its address or an alias): the one the ticket's replies leave from (§6). Never a customer's address. */
+  readonly mailboxAddress: string;
   /** Without an address the ticket cannot be answered by e-mail, so it is not imported (§2). */
   readonly requester: { readonly email?: string; readonly name: string };
   readonly assigneeEmail?: string;

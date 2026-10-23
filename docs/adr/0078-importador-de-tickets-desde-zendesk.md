@@ -122,6 +122,10 @@ correcto y no abrir un duplicado.
 ### 3. Mapeo explícito
 - Un archivo de mapeo, obligatorio, dice a qué producto va cada marca o formulario de Zendesk y a qué equipo cada grupo.
   Un ticket sin producto mapeado no se importa y figura en el informe.
+- El mapeo también dice, por producto, la dirección de su casilla de soporte en Tasuke (la dirección o un alias). Tiene
+  que ser la casilla conectada de ese producto, porque es la casilla desde la que salen sus respuestas (§6). Si no lo es
+  (no existe, es de otro producto o la predeterminada, o no está conectada), el ticket no se importa y el informe lo
+  lista con el motivo `unknown_mailbox`.
 - Estados, por categoría (regla de oro 5): `new` → `NEW`, `open` → `OPEN`, `pending` → `WAITING_CUSTOMER`, `hold` →
   `ON_HOLD`, `solved` → `SOLVED`, `closed` → `CLOSED`. Cada categoría va al estado por defecto de esa categoría en el
   producto, salvo que el mapeo asocie un estado personalizado de Zendesk (`custom_status_id`) a un estado concreto.
@@ -146,18 +150,23 @@ correcto y no abrir un duplicado.
 ### 6. Los tickets abiertos se migran vivos
 - Un ticket importado en una categoría abierta es un ticket normal desde el momento en que termina la importación:
   responderle pasa por `ReplyToCustomer` con su ventana para deshacer y sus efectos en `ReplyDelivered`.
-- Para que esa respuesta salga por correo, la importación crea la conversación de correo del ticket con la casilla que el
-  mapeo asigna al producto (ADR-0048). La primera respuesta de Tasuke abre un hilo nuevo en esa casilla y lleva en
-  `In-Reply-To` y `References` los `Message-ID` importados de Zendesk, así el programa de correo del cliente la muestra en
-  la misma conversación.
+- Para que esa respuesta salga por correo, la importación crea la conversación de correo del ticket, sin participantes en
+  copia y sin hilo en ninguna casilla, una vez comprobado que la casilla que el mapeo asigna al producto es su casilla
+  conectada (§3, ADR-0048). La primera respuesta de Tasuke abre un hilo nuevo en esa casilla y lleva en `In-Reply-To` el
+  `Message-ID` importado más reciente y en `References` los importados, del más antiguo al más reciente y con el mismo
+  límite de 20 de cualquier respuesta, así el programa de correo del cliente la muestra en la misma conversación. Las
+  respuestas siguientes responden a la anterior de Tasuke, como en cualquier ticket.
 - Los relojes de SLA no son retroactivos: un ticket importado arranca sin relojes, y el siguiente evento que los arranca
   según ADR-0058 (por ejemplo, un mensaje nuevo del cliente) los arranca como en cualquier ticket.
 
 ### 7. Hilado del correo después del cambio
 - **Se importan los `Message-ID` de las notificaciones de Zendesk.** Por cada comentario público se consultan sus
   notificaciones (`email_notifications` por `comment_id`) y sus `message_id` se guardan en el mensaje importado. Un
-  comentario puede tener varias notificaciones (una por destinatario), así que el mensaje suma un campo
-  `email.knownMessageIds`, indexado, que la búsqueda de `threadTarget` consulta junto con `email.messageId`. Como Tasuke
+  comentario puede tener varias notificaciones (una por destinatario), así que el mensaje suma un campo de primer nivel
+  `knownMessageIds`, indexado, que la búsqueda de `threadTarget` consulta junto con `email.messageId`, con la misma regla:
+  gana el primer identificador de `In-Reply-To`/`References` que coincida, comparado exacto y sin corchetes angulares.
+  Un correo entrante cuyo propio `Message-ID` es uno importado (por ejemplo, una copia reenviada de esa notificación) se
+  trata como ya recibido. Como Tasuke
   conserva esos identificadores sin vencimiento, una respuesta a un correo viejo de Zendesk se hila aunque Zendesk ya
   hubiera olvidado sus cabeceras a los 30 días.
 - **La casilla:** la dirección de soporte tiene que llegar a la casilla de Tasuke (ADR-0048) antes del corte. Con una
@@ -207,7 +216,7 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 ## Verificación pendiente (spike antes de implementar)
 - Si la retención de `email_notifications` permite recuperar los `message_id` de tickets viejos (no está documentada).
 - Si `metadata` de comentarios o auditorías de un ticket real creado por correo trae el `Message-ID` entrante; si lo
-  trae, se suma a `email.knownMessageIds`.
+  trae, se suma a `knownMessageIds`.
 - Si `content_url` de los adjuntos exige autenticación.
 - Si los comentarios de un ticket archivado se leen completos por `GET /api/v2/tickets/{id}/comments`.
 - La forma exacta del `Message-ID` que pone Zendesk, para confirmar que un cliente que responde lo devuelve en
@@ -219,10 +228,11 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 - El autor `IMPORTED` suma una variante a la respuesta de los mensajes en `/v1`: el control de compatibilidad (oasdiff)
   la marca como ruptura y va a la lista de rupturas aceptadas de la versión, como las demás altas aditivas en 0.x.
 - El dominio suma fábricas que aceptan fechas históricas, el campo `importedFrom`, el autor `IMPORTED`, el evento
-  `ticketing.ticket-imported`, el identificador externo del mensaje y el campo `email.knownMessageIds`. Solo el caso de
+  `ticketing.ticket-imported`, el identificador externo del mensaje y el campo `knownMessageIds`. Solo el caso de
   uso de importación puede usarlos.
-- Staging ya tiene datos del piloto: el índice de `email.knownMessageIds` y los valores nuevos de enums van con su migración
-  hacia adelante.
+- Staging ya tiene datos del piloto: los valores nuevos de enums van con su migración hacia adelante. El índice de
+  `knownMessageIds` no necesita migración: lo construye el esquema al arrancar (`model.init()` de Mongoose al inicio y al
+  preparar la base de cada organización), y como ningún mensaje guardado tiene el campo, el índice parcial nace vacío.
 - El hilado deja de depender solo de lo que Tasuke envió: los identificadores importados también enganchan respuestas.
   Una respuesta que no se pueda hilar abre un ticket nuevo, que es el comportamiento actual.
 - Los manejadores que reaccionan a la apertura de tickets no cambian; uno nuevo que deba enterarse de una importación se
@@ -232,7 +242,7 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 1. Spike de la verificación pendiente contra una cuenta de prueba de Zendesk.
 2. Dominio y caso de uso (`ImportHistoricalTicket`) con pruebas, sin adaptador.
 3. Adaptador de Zendesk, comando `import zendesk` con `--dry-run` e informe.
-4. Hilado con `email.knownMessageIds` y su migración.
+4. Hilado con `knownMessageIds`, cuyo índice crea el esquema al arrancar.
 5. Prueba de punta a punta en staging con una cuenta de prueba, y guía de corte en
    [13-instalacion](../13-instalacion/).
 

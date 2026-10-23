@@ -142,6 +142,62 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
     expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'MAILBOX_READ_ONLY' });
   });
 
+  // ADR-0078 §6: the first reply to an imported ticket answers the other help desk's notifications, so the customer's mail program keeps one conversation.
+  describe('a ticket imported from another help desk', () => {
+    let importedId: string;
+    const importCtx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } });
+    const zendesk = (n: number): string => `zd-${String(n)}@acme.zendesk.com`;
+
+    beforeEach(async () => {
+      const ticket = expectOk(
+        Ticket.import(
+          {
+            number: expectOk(TicketNumber.of('IBU', 2001)), productId: PRODUCT, ownerTeamId: TEAM, status: { statusId: STATUS, statusCategory: 'OPEN' }, workflowVersion: 1, importedFrom: 'ZENDESK', externalId: '12345',
+            contactId: JANE, contact: { displayName: 'Jane Doe', email: 'jane@example.org', companyId: null }, firstMessageBody: 'Wrong invoice', messageCount: 3,
+            createdAt: new Date('2025-03-01T10:00:00.000Z'), statusChangedAt: new Date('2025-03-01T12:00:00.000Z'), lastMessageAt: new Date('2025-03-01T12:00:00.000Z'),
+          },
+          importCtx(),
+        ),
+      );
+      expectOk(await tickets.save(ticket));
+      importedId = ticket.id;
+      const old = (minutes: number): Date => new Date(new Date('2025-03-01T10:00:00.000Z').getTime() + minutes * 60_000);
+      const imported = (input: { visibility: 'PUBLIC' | 'INTERNAL'; minutes: number; knownMessageIds: string[]; author?: 'CONTACT' | 'AGENT' }) =>
+        expectOk(Message.import({ ticketId: importedId, visibility: input.visibility, author: input.author === 'AGENT' ? { type: 'AGENT', id: ADA } : { type: 'CONTACT', id: JANE }, body: input.author === 'AGENT' ? 'Answered there' : 'Wrong invoice', createdAt: old(input.minutes), knownMessageIds: input.knownMessageIds }, importCtx()));
+      expectOk(await messages.save(imported({ visibility: 'PUBLIC', minutes: 0, knownMessageIds: [] })));
+      expectOk(await messages.save(imported({ visibility: 'PUBLIC', minutes: 30, author: 'AGENT', knownMessageIds: Array.from({ length: 12 }, (_, i) => zendesk(i + 1)) })));
+      expectOk(await messages.save(imported({ visibility: 'INTERNAL', minutes: 60, author: 'AGENT', knownMessageIds: ['internal@acme.zendesk.com'] })));
+      expectOk(await messages.save(imported({ visibility: 'PUBLIC', minutes: 120, author: 'AGENT', knownMessageIds: Array.from({ length: 12 }, (_, i) => zendesk(i + 13)) })));
+      expectOk(await conversations.save(EmailConversation.imported({ ticketId: importedId })));
+    });
+
+    const replyToImported = async (): Promise<string> => {
+      clock.advance({ minutes: 1 });
+      const scheduled = expectOk(Message.scheduleReply({ ticketId: importedId, productId: PRODUCT, agentId: ADA, body: 'Fixed', signature: null, senderName: 'Ada', sendAt: clock.now() }, ada()));
+      expectOk(await messages.save(scheduled));
+      return scheduled.id;
+    };
+
+    it('answers the latest imported Message-ID and refers to the last 20 imported ones, oldest first, in a new thread and never with a note\'s', async () => {
+      await deliver.execute({ tenantId: TEST_TENANT_ID, messageId: await replyToImported(), attempt: 1 });
+      expect(channel.handed[0]?.conversation).toEqual({
+        cc: [],
+        threads: [],
+        inReplyTo: zendesk(24),
+        references: Array.from({ length: 20 }, (_, i) => zendesk(i + 5)),
+        quote: { body: 'Wrong invoice', at: new Date('2025-03-01T10:00:00.000Z') }, // the customer's, never a later comment of an agent there
+      });
+      expect(JSON.stringify(channel.handed)).not.toContain('internal@acme.zendesk.com');
+    });
+
+    it('answers Tasuke\'s own reply from the second reply on, as on any ticket', async () => {
+      channel.answer({ kind: 'SENT', emailMessageId: 'IBU-2001.abc@acme.example.com' });
+      await deliver.execute({ tenantId: TEST_TENANT_ID, messageId: await replyToImported(), attempt: 1 });
+      await deliver.execute({ tenantId: TEST_TENANT_ID, messageId: await replyToImported(), attempt: 1 });
+      expect(channel.handed[1]?.conversation).toMatchObject({ inReplyTo: 'IBU-2001.abc@acme.example.com', references: [...Array.from({ length: 19 }, (_, i) => zendesk(i + 6)), 'IBU-2001.abc@acme.example.com'] });
+    });
+  });
+
   it('delivers a reply whose channel names a Message-ID the message cannot keep, and says so in the log instead of dropping it silently', async () => {
     const logger = new FakeAppLogger();
     const watched = new DeliverReply({ tickets, messages, channel, contexts, logger, conversations });

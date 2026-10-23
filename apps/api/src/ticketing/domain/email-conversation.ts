@@ -40,6 +40,15 @@ export class EmailConversation {
     return conversation;
   }
 
+  /**
+   * The conversation of a ticket imported from another help desk (ADR-0078 §6): nobody in copy and no thread in any mailbox yet, so the first reply starts one
+   * in the product's mailbox. Its sender counts as authenticated: the import is the operator's, never an e-mail Tasuke received.
+   */
+  static imported(input: { readonly ticketId: string }): EmailConversation {
+    if (!isCanonicalUuid(input.ticketId)) throw new Error('A conversation belongs to a ticket'); // a bug of the caller
+    return new EmailConversation({ id: input.ticketId, version: 0, participants: [], senderAuthenticated: true, threads: [] });
+  }
+
   static fromSnapshot(snapshot: EmailConversationSnapshot): EmailConversation {
     return new EmailConversation({ ...snapshot, participants: [...snapshot.participants], threads: snapshot.threads.map((thread) => ({ ...thread })) });
   }
