@@ -28,7 +28,7 @@ export interface ZendeskReadOptions {
 }
 
 /** Why a ticket of the export was left out; the report counts these by Zendesk id, never by content. */
-export type ZendeskSkipReason = 'deleted' | 'not_open' | 'unknown_status' | 'unmapped_brand' | 'unmapped_group' | 'gone';
+export type ZendeskSkipReason = 'deleted' | 'not_open' | 'unknown_status' | 'unmapped_brand' | 'gone';
 
 /**
  * What the source hands out, in the order of the export: a ticket ready for `ImportHistoricalTicket`, a ticket it left out, and after each page the
@@ -51,7 +51,7 @@ const stripAngles = (messageId: string): string => messageId.trim().replace(/^<+
 
 /**
  * Reads the tickets of a Zendesk account for the importer (ADR-0078): walks the incremental cursor export, keeps the open ones (or every one with
- * `includeClosed`) whose brand and group the mapping knows, and normalizes each into an `ImportedTicketRecord` with its comments, their authors, the
+ * `includeClosed`) whose brand the mapping knows, and normalizes each into an `ImportedTicketRecord` with its comments, their authors, the
  * Message-IDs of the e-mails Zendesk sent with them (§7), their files (§8) and the count of side conversations. Users are asked in batches and kept for the
  * run. A failure that the client's retries could not overcome ends the reading with that failure, before the cursor of its page: a new run resumes there.
  */
@@ -75,7 +75,11 @@ export class ZendeskTicketSource {
         yield item;
         if (item.isErr()) return;
       }
-      if (afterCursor === null) return;
+      if (afterCursor === null) {
+        // The last page may carry no cursor; a page that says more follows must name where: stopping there would look like a finished export.
+        if (!endOfStream) yield Err({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+        return;
+      }
       yield Ok({ kind: 'CURSOR', cursor: afterCursor, endOfStream });
       if (endOfStream) return;
       position = { cursor: afterCursor };
@@ -91,8 +95,8 @@ export class ZendeskTicketSource {
     if (!includeClosed && !OPEN_CATEGORIES.has(category)) return skip('not_open');
     const brand = ticket.brand_id === null || ticket.brand_id === undefined ? undefined : this.deps.mapping.brands.get(ticket.brand_id);
     if (brand === undefined) return skip('unmapped_brand');
+    // No group, or one the mapping does not name: no team, so the import gives the ticket to the product's help desk (ADR-0025).
     const ownerTeamId = ticket.group_id === null || ticket.group_id === undefined ? undefined : this.deps.mapping.groups.get(ticket.group_id);
-    if (ownerTeamId === undefined) return skip('unmapped_group');
 
     const comments = await this.deps.client.comments(ticket.id);
     if (comments.isErr()) return comments.unwrapErr().kind === 'NOT_FOUND' ? skip('gone') : (comments);
@@ -118,7 +122,7 @@ export class ZendeskTicketSource {
       system: ImportSystem.ZENDESK,
       sourceId,
       productId: brand.productId,
-      ownerTeamId,
+      ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
       statusCategory: category,
       ...(statusId === undefined ? {} : { statusId }),
       subject: ticket.subject ?? null,

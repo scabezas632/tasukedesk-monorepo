@@ -39,7 +39,7 @@ export interface ImportedCommentRecord {
 
 /**
  * A ticket of another help desk as its import adapter hands it over (ADR-0078 §1, §3), whatever the help desk: the source and the ticket's id there, the
- * product and owner team the mapping file resolved it to, its status category (and the status the mapping chose, if any), subject and priority in Tasuke's
+ * product and owner team the mapping file resolved it to (the product's help desk when none), its status category (and the status the mapping chose, if any), subject and priority in Tasuke's
  * vocabulary, its requester and assignee by address, its history (creation, last change of status, comments in the order they were written) and how many side
  * conversations it had, which only the report counts (§ «Preguntas abiertas» 4). PERSONAL DATA: the subject, the addresses and the names.
  */
@@ -47,7 +47,8 @@ export interface ImportedTicketRecord {
   readonly system: ImportSystem;
   readonly sourceId: string;
   readonly productId: string;
-  readonly ownerTeamId: string;
+  /** The team the mapping file chose; absent when it chose none, and then the product's help desk owns the ticket (ADR-0025). */
+  readonly ownerTeamId?: string;
   readonly statusCategory: StatusCategory;
   readonly statusId?: string;
   readonly subject: string | null;

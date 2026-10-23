@@ -17,6 +17,12 @@ describe('parseZendeskMapping', () => {
     expect(mapping.priorities).toEqual({ low: 'LOW', normal: 'NORMAL', high: 'HIGH', urgent: 'URGENT' });
   });
 
+  it('takes a mapping without groups: every ticket then goes to its product\'s help desk', () => {
+    const mapping = parseZendeskMapping({ brands: valid.brands }).unwrap();
+
+    expect(mapping.groups.size).toBe(0);
+  });
+
   it('lets the operator remap a priority to another Tasuke priority', () => {
     const mapping = parseZendeskMapping({ ...valid, priorities: { urgent: 'HIGH' } }).unwrap();
 

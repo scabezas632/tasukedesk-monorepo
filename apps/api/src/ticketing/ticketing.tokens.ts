@@ -55,3 +55,5 @@ export const COMMON_REPLY_MODEL = Symbol('CommonReplyModel');
 export const COMMON_REPLY_REPOSITORY = Symbol('CommonReplyRepository');
 /** `EscalationGroupReader`: the tickets an escalation links, for a common reply (ADR-0076 §3), bound to the escalations context's reader. */
 export const ESCALATION_GROUP_READER = Symbol('EscalationGroupReader');
+/** `ZendeskImportServices`: what the `import zendesk` command needs from the application (ADR-0078 §1). */
+export const ZENDESK_IMPORT_SERVICES = Symbol('ZendeskImportServices');

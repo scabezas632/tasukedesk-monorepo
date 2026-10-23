@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -135,6 +135,8 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let attachments: InMemoryAttachmentRepository;
   let scheduler: InMemoryScheduler;
   let source: FakeImportAttachmentSource;
+  let scanner: { scan: (content: Uint8Array) => Promise<ScanStatus> };
+  let unitOfWork: InMemoryUnitOfWork;
   let useCase: ImportHistoricalTicket;
   const ids = new FakeIdGenerator();
 
@@ -175,8 +177,10 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     attachments = new InMemoryAttachmentRepository();
     scheduler = new InMemoryScheduler(ids);
     source = new FakeImportAttachmentSource();
-    const files = { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
-    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), logger);
+    scanner = { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) };
+    unitOfWork = new InMemoryUnitOfWork();
+    const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
+    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger);
   });
 
   const run = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.execute({ actor, record: record(override), correlationId: 'import-run-1' });
@@ -287,6 +291,73 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(logger.infos).toEqual([{ event: 'ticket_imported', fields: { number: 'IBU-1', externalId: 'zendesk:12345', comments: 4, files: 0, skippedFiles: 0 } }]);
       const logged = JSON.stringify(logger.lines());
       for (const secret of [SECRET_EMAIL, SECRET_NAME, SECRET_BODY, SECRET_SUBJECT, 'ada@acme.example.com']) expect(logged).not.toContain(secret);
+    });
+  });
+
+  // ADR-0025: the help desk owns the ticket; the mapping's groups are optional (parent decision, T6).
+  describe('the owner team', () => {
+    const withoutTeam = (): ImportedTicketRecord => {
+      const copy: { -readonly [K in keyof ImportedTicketRecord]: ImportedTicketRecord[K] } = { ...record() };
+      delete copy.ownerTeamId;
+      return copy;
+    };
+
+    it('gives a ticket the mapping named no team for to the product\'s help desk team', async () => {
+      const outcome = expectOk(await useCase.execute({ actor: importer, record: withoutTeam() }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect((await ticketOf(outcome.ticketId)).ownerTeamId).toBe(HELP_DESK);
+      expect(productTeams.asked).toEqual([]); // the product's own help desk needs no question
+    });
+
+    it('keeps the team the mapping named when it is a team of the product', async () => {
+      const outcome = expectOk(await run({ ownerTeamId: BILLING }));
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      expect((await ticketOf(outcome.ticketId)).ownerTeamId).toBe(BILLING);
+    });
+  });
+
+  describe('a dry run (preview): the checks that need no writes', () => {
+    const preview = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.preview({ actor, record: record(override) });
+    const nothingWritten = () => {
+      expect(tickets.outbox).toEqual([]);
+      expect(contacts.resolveCalls).toEqual([]);
+      expect(source.asked).toEqual([]);
+      expect(store.deleted).toEqual([]);
+      expect(scheduler.pending()).toEqual([]);
+    };
+
+    it('answers that a new ticket would be imported with its comments, writing, resolving and downloading nothing, and spending no number', async () => {
+      source.files.set('f1', PNG);
+      expect(expectOk(await preview({ comments: [comment('1', { attachments: [file('f1')] }), comment('2')] }))).toEqual({ outcome: 'would_import', comments: 2 });
+      nothingWritten();
+      expect(expectOk(await run())).toMatchObject({ number: 'IBU-1' });
+    });
+
+    it.each([
+      ['a requester without an address', { requester: { name: SECRET_NAME } }, { reason: 'requester_without_email' }],
+      ['a product that does not take tickets', { productId: OTHER_PRODUCT }, { reason: 'unknown_product' }],
+      ['a team that is not the product\'s', { ownerTeamId: '00000000-0000-7000-8000-0000000000b9' }, { reason: 'unknown_team' }],
+      ['a mailbox of the product that is not connected', { mailboxAddress: 'paused@acme.example.com' }, { reason: 'unknown_mailbox' }],
+      ['a category the product has no status for', { statusCategory: StatusCategory.ON_HOLD }, { reason: 'unmapped_status' }],
+      ['a repeated comment id', { comments: [comment('1'), comment('1')] }, { reason: 'invalid_data', field: 'comments' }],
+    ] as const)('answers that %s would be rejected, through the same ports', async (_, override, expected) => {
+      expect(expectOk(await preview(override as Partial<ImportedTicketRecord>))).toEqual({ outcome: 'rejected', ...expected });
+      nothingWritten();
+    });
+
+    it('answers how many comments a new pass would add to a ticket imported before, and that one answered here would be left alone', async () => {
+      const first = expectOk(await run());
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      expect(expectOk(await preview({ comments: record().comments.concat(comment('90')) }))).toEqual({ outcome: 'would_update', ticketId: first.ticketId, number: 'IBU-1', comments: 1 });
+      const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: importer });
+      expectOk(await messages.save(expectOk(Message.internalNote({ ticketId: first.ticketId, productId: PRODUCT, agentId: ADA, body: 'Picked up here' }, ctx))));
+      expect(expectOk(await preview())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'answered_in_tasuke' });
+      expect(await threadOf(first.ticketId)).toHaveLength(5);
+    });
+
+    it('refuses any actor but the importer', async () => {
+      expectErr(await preview({}, { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }), OpenTicketNotAllowedError);
     });
   });
 
@@ -447,6 +518,78 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(store.deleted).toHaveLength(1);
       expect(store.has(store.deleted[0] as { tenantId: typeof TEST_TENANT_ID; attachmentId: string })).toBe(false);
       expect(await attachments.findByIds([store.deleted[0]?.attachmentId as string])).toEqual([]);
+    });
+
+    // R3-003: ADR-0049 caps the total of an inbound message, not only each file.
+    it('keeps the files of a comment while their total fits the inbound message limit, and reports the one that would pass it', async () => {
+      const forty = (fill: number) => Uint8Array.from([...PNG, ...new Array<number>(24).fill(fill)]);
+      source.files.set('a', forty(1));
+      source.files.set('b', forty(2));
+      source.files.set('c', forty(3));
+      const outcome = await imported({ comments: [comment('1', { attachments: ['a', 'b', 'c'].map((id) => file(id, { fileName: `${id}.png`, size: 40 })) })] });
+      expect(outcome.attachmentsSkipped).toEqual([{ commentSourceId: '1', fileName: 'c.png', reason: 'too_large' }]);
+      expect((await threadOf(outcome.ticketId))[0]?.attachmentIds).toHaveLength(2);
+      expect(source.asked).toEqual(['a', 'b', 'c']);
+    });
+
+    it('counts the total per comment: a later comment starts again from zero', async () => {
+      const forty = Uint8Array.from([...PNG, ...new Array<number>(24).fill(7)]);
+      for (const id of ['a', 'b', 'c']) source.files.set(id, forty);
+      const outcome = await imported({ comments: [comment('1', { attachments: [file('a', { size: 40 }), file('b', { size: 40 })] }), comment('2', { attachments: [file('c', { size: 40 })] })] });
+      expect(outcome.attachmentsSkipped).toEqual([]);
+      expect((await threadOf(outcome.ticketId)).map((message) => message.attachmentIds.length)).toEqual([2, 1]);
+    });
+
+    // R3-002: a fault (not a business outcome) still leaves no orphaned bytes behind.
+    describe('a fault while the files are stored or the ticket is written', () => {
+      const twoFiles = () => ({ comments: [comment('1', { attachments: [file('f1'), file('f2')] })] });
+      const forgotten = () => store.deleted.map((key) => key.attachmentId);
+      beforeEach(() => {
+        source.files.set('f1', PNG);
+        source.files.set('f2', PNG);
+      });
+
+      it('deletes the bytes it stored when the source throws on a later file, and writes nothing', async () => {
+        const open = source.open.bind(source);
+        vi.spyOn(source, 'open').mockImplementation((ref) => (ref.sourceId === 'f2' ? Promise.reject(new Error('socket hang up')) : open(ref)));
+        await expect(run(twoFiles())).rejects.toThrow('socket hang up');
+        expect(forgotten()).toHaveLength(1);
+        expect(store.has(store.deleted[0] as { tenantId: typeof TEST_TENANT_ID; attachmentId: string })).toBe(false);
+        expect(tickets.outbox).toEqual([]);
+      });
+
+      it('deletes the bytes it stored when the scanner throws on a later file', async () => {
+        let scans = 0;
+        scanner = { scan: () => (++scans === 2 ? Promise.reject(new Error('scanner down')) : Promise.resolve(ScanStatus.NOT_SCANNED)) };
+        await expect(run(twoFiles())).rejects.toThrow('scanner down');
+        expect(forgotten()).toHaveLength(1);
+        expect(tickets.outbox).toEqual([]);
+      });
+
+      it('deletes the bytes of every file, the one being written included, when the store throws mid-way', async () => {
+        const put = store.put.bind(store);
+        let puts = 0;
+        vi.spyOn(store, 'put').mockImplementation((...args) => (++puts === 2 ? Promise.reject(new Error('store down')) : put(...args)));
+        await expect(run(twoFiles())).rejects.toThrow('store down');
+        expect(forgotten()).toHaveLength(2);
+        expect(tickets.outbox).toEqual([]);
+      });
+
+      it('deletes the bytes it stored when the unit of work throws, and writes nothing', async () => {
+        vi.spyOn(unitOfWork, 'run').mockRejectedValue(new Error('transaction aborted'));
+        await expect(run(twoFiles())).rejects.toThrow('transaction aborted');
+        expect(forgotten()).toHaveLength(2);
+        expect(store.deleted.every((key) => !store.has(key))).toBe(true);
+        expect(await messages.findByTicket('any')).toEqual([]);
+        expect(tickets.outbox).toEqual([]);
+      });
+
+      it('deletes the bytes of the comments it was adding when the unit of work throws on a new pass', async () => {
+        await imported({ comments: [comment('1')] });
+        vi.spyOn(unitOfWork, 'run').mockRejectedValue(new Error('transaction aborted'));
+        await expect(run({ comments: [comment('1'), comment('2', { attachments: [file('f1')] })] })).rejects.toThrow('transaction aborted');
+        expect(forgotten()).toHaveLength(1);
+      });
     });
 
     it('downloads on a new pass only the files of the comments it adds', async () => {

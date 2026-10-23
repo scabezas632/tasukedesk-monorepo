@@ -19,12 +19,13 @@ const tasukeId = z.uuid({ error: 'zendesk_mapping.id.not_uuid' });
 
 /**
  * The operator's mapping file (ADR-0078 §3), strict so a misspelt section is refused instead of silently ignored: each Zendesk brand → the Tasuke product
- * and its support mailbox (the address or an alias its replies leave from, §6), each group → the owner team, optionally each custom status → a Tasuke status
+ * and its support mailbox (the address or an alias its replies leave from, §6), optionally each group → the owner team (a ticket of a group not named here, or of
+ * none, goes to its product's help desk: ADR-0025), each custom status → a Tasuke status
  * of the same category, and the priorities when they differ from the default (low → LOW ... urgent → URGENT). Keys are Zendesk ids, as JSON object keys.
  */
 export const zendeskMappingFileSchema = z.strictObject({
   brands: z.record(zendeskId, z.strictObject({ productId: tasukeId, mailboxAddress: z.email({ error: 'zendesk_mapping.mailbox.not_email' }) })),
-  groups: z.record(zendeskId, tasukeId),
+  groups: z.record(zendeskId, tasukeId).optional(),
   customStatuses: z.record(zendeskId, tasukeId).optional(),
   priorities: z.partialRecord(z.enum(ZENDESK_PRIORITIES), z.enum(TicketPriority)).optional(),
 });
@@ -61,7 +62,7 @@ export function parseZendeskMapping(input: unknown): Result<ZendeskMapping, Inva
   const file = parsed.data;
   return Ok({
     brands: numericKeys(file.brands),
-    groups: numericKeys(file.groups),
+    groups: numericKeys(file.groups ?? {}),
     customStatuses: numericKeys(file.customStatuses ?? {}),
     priorities: { ...DEFAULT_PRIORITIES, ...file.priorities },
   });

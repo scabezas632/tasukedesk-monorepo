@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { ZendeskClient } from '../zendesk.client.js';
 import type { ZendeskFailure } from '../zendesk.client.js';
-import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, fakeSleeper, incrementalPage, json, zdTicket } from './fake-zendesk.js';
+import { CONNECTION, EXPECTED_AUTHORIZATION, FakeZendesk, at, brokenBody, fakeSleeper, incrementalPage, json, zdTicket } from './fake-zendesk.js';
 
 const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
 
@@ -52,6 +52,65 @@ describe('ZendeskClient', () => {
     expect(page.isOk()).toBe(true);
     expect(sleeper.waits).toEqual([17_000]);
     expect(zendesk.requests).toHaveLength(2);
+  });
+
+  it('waits until the HTTP date a 429 names in Retry-After, then retries', async () => {
+    const in30s = new Date(clock.now().getTime() + 30_000).toUTCString();
+    zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': in30s }), json(incrementalPage([], 'c1', true)));
+
+    expect((await client().incrementalTickets({ cursor: 'c0' }, 100)).isOk()).toBe(true);
+    expect(sleeper.waits).toEqual([30_000]);
+  });
+
+  it.each([
+    ['without Retry-After', {}],
+    ['with a Retry-After it cannot read', { 'retry-after': 'soon' }],
+  ])('waits a minute after a 429 %s', async (_, headers: Record<string, string>) => {
+    zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, headers), json(incrementalPage([], 'c1', true)));
+
+    expect((await client().incrementalTickets({ cursor: 'c0' }, 100)).isOk()).toBe(true);
+    expect(sleeper.waits).toEqual([60_000]);
+  });
+
+  it('reports the endpoint unavailable once its 429 retries are spent', async () => {
+    zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': '1' }));
+
+    const failure = failureOf(await client().incrementalTickets({ cursor: 'c0' }, 100));
+
+    expect(failure).toEqual({ kind: 'UNAVAILABLE', endpoint: 'incremental_tickets', status: 429 });
+    expect(zendesk.requests).toHaveLength(9);
+    expect(sleeper.waits).toEqual(Array.from({ length: 8 }, () => 1000));
+  });
+
+  it('retries a response whose body breaks while it is read, as a transient fault, not as a malformed answer', async () => {
+    zendesk.on(at(INCREMENTAL), brokenBody(), json(incrementalPage([], 'c1', true)));
+
+    expect((await client().incrementalTickets({ cursor: 'c0' }, 100)).isOk()).toBe(true);
+    expect(sleeper.waits).toEqual([1000]);
+  });
+
+  it('reports the endpoint unavailable when every body breaks while it is read', async () => {
+    zendesk.on(at(INCREMENTAL), brokenBody());
+
+    const failure = failureOf(await client().incrementalTickets({ cursor: 'c0' }, 100));
+
+    expect(failure).toEqual({ kind: 'UNAVAILABLE', endpoint: 'incremental_tickets' });
+    expect(zendesk.requests).toHaveLength(4);
+  });
+
+  it('still reports a body that is not JSON as malformed, without retrying it', async () => {
+    zendesk.on(at(INCREMENTAL), () => new Response('<html>maintenance</html>', { status: 200 }));
+
+    expect(failureOf(await client().incrementalTickets({ cursor: 'c0' }, 100))).toMatchObject({ kind: 'MALFORMED', issues: ['body: invalid_json'] });
+    expect(zendesk.requests).toHaveLength(1);
+  });
+
+  it('answers a download whose body breaks while it is read as unavailable, never as a thrown fault', async () => {
+    zendesk.on(at('/attachments/token/abc/'), brokenBody());
+
+    const result = await client().download('https://acme.zendesk.com/attachments/token/abc/', 1000);
+
+    expect(failureOf(result)).toEqual({ kind: 'UNAVAILABLE', endpoint: 'attachment' });
   });
 
   it('retries a transient 5xx with a growing backoff and gives up after its attempts', async () => {
