@@ -3296,8 +3296,6 @@
         "noStatus": "The one of its category",
         "none": "The Zendesk account has no custom statuses."
       },
-      "targetsForbidden": "To choose teams and statuses of {product} you need a role in that product; meanwhile the defaults are used.",
-      "targetsUnavailable": "We could not read the teams and statuses of {product}.",
       "priorities": {
         "title": "Priorities",
         "text": "How the priority of a Zendesk ticket is translated. A ticket without one stays Normal.",

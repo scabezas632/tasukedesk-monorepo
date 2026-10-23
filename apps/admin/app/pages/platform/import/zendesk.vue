@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import type {
   ConnectZendeskRequest,
   CurrentZendeskImportRun,
-  MailboxList,
   StartedZendeskImportRun,
   ZendeskCatalog,
   ZendeskConnection,
@@ -12,6 +11,7 @@ import type {
   ZendeskImportRun,
   ZendeskImportSetup,
   ZendeskImportSetupStatus,
+  ZendeskImportTargets,
   ZendeskMapping,
 } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
@@ -30,7 +30,7 @@ import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode } from '../../../utils/problem';
 import { pushToast } from '../../../utils/toasts';
 import { availableSteps, initialStep, isMigrationFinished, isRunActive, RUN_POLL_MS, runKind, WIZARD_STEPS, zendeskProblemText } from '../../../utils/zendesk-import';
-import type { MappingTargets, RunKind, WizardFacts, WizardStep, ZendeskItemRow } from '../../../utils/zendesk-import';
+import type { RunKind, WizardFacts, WizardStep, ZendeskItemRow } from '../../../utils/zendesk-import';
 
 const { t, te } = useI18n();
 const api = useApi();
@@ -142,24 +142,13 @@ const test = (): Promise<boolean> =>
   );
 const disconnect = (): Promise<boolean> => act(() => api('/api/imports/zendesk/connection', { method: 'DELETE' }), () => t('zendeskImport.toast.disconnected'), () => connectionRead.refresh());
 
-// §3: the mapping editor reads the Zendesk catalog, the products and the mailboxes only when it is open.
+// §3: the mapping editor reads the Zendesk catalog and the targets (products with their connected mailboxes, teams and statuses) only when it is open.
 const onMap = computed(() => step.value === 'map' && loaded.value);
 const catalog = useAsyncData('zendesk-catalog', () => (onMap.value ? api<ZendeskCatalog>('/api/imports/zendesk/catalog') : Promise.resolve(null)), { watch: [onMap], immediate: false });
-const products = useAsyncData('zendesk-products', () => (onMap.value ? api<{ items: Array<{ id: string; name: string }> }>('/api/platform/products') : Promise.resolve(null)), { watch: [onMap], immediate: false });
-const mailboxes = useAsyncData('zendesk-mailboxes', () => (onMap.value ? api<MailboxList>('/api/mailboxes') : Promise.resolve(null)), { watch: [onMap], immediate: false });
-const mapReady = computed(() => catalog.data.value !== null && catalog.data.value !== undefined && products.data.value !== null && products.data.value !== undefined && mailboxes.data.value !== null && mailboxes.data.value !== undefined);
-const mapError = computed(() => failure(catalog.error.value) ?? failure(products.error.value) ?? failure(mailboxes.error.value));
-const retryMap = (): Promise<unknown> => Promise.all([catalog.refresh(), products.refresh(), mailboxes.refresh()]);
-const targets = reactive<Record<string, MappingTargets | undefined>>({});
-async function loadTargets(productId: string): Promise<void> {
-  if (targets[productId]?.kind === 'ready' || targets[productId]?.kind === 'forbidden') return;
-  try {
-    const answer = await api<{ teams: Array<{ id: string; name: string }>; statuses: Array<{ id: string; name: string; category: string }> }>(`/api/imports/zendesk/products/${encodeURIComponent(productId)}/targets`);
-    targets[productId] = { kind: 'ready', teams: answer.teams, statuses: answer.statuses };
-  } catch (error) {
-    targets[productId] = { kind: problemCode(error) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' ? 'forbidden' : 'unavailable' };
-  }
-}
+const targets = useAsyncData('zendesk-targets', () => (onMap.value ? api<ZendeskImportTargets>('/api/imports/zendesk/targets') : Promise.resolve(null)), { watch: [onMap], immediate: false });
+const mapReady = computed(() => answered(catalog.data.value) && answered(targets.data.value));
+const mapError = computed(() => failure(catalog.error.value) ?? failure(targets.error.value));
+const retryMap = (): Promise<unknown> => Promise.all([catalog.refresh(), targets.refresh()]);
 const saveMapping = (mapping: ZendeskMapping): Promise<boolean> =>
   act(() => api('/api/imports/zendesk/setup', { method: 'PUT', body: { mapping } }), () => t('zendeskImport.map.toast.saved'), () => setupRead.refresh());
 const importMapping = (file: unknown): Promise<boolean> =>
@@ -298,16 +287,13 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
           :title="t('zendeskImport.map.loading')"
         />
         <ZendeskMappingStep
-          v-else-if="catalog.data.value && products.data.value && mailboxes.data.value"
+          v-else-if="catalog.data.value && targets.data.value"
           :key="setup?.updatedAt ?? 'none'"
           :catalog="catalog.data.value"
           :mapping="setup?.mapping ?? null"
           :saved-at="setup?.updatedAt ?? null"
-          :products="products.data.value.items"
-          :mailboxes="mailboxes.data.value.items"
-          :targets="targets"
+          :targets="targets.data.value.products"
           :busy="busy"
-          @need-targets="loadTargets"
           @save="saveMapping"
           @import-file="importMapping"
         />

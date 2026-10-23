@@ -43,9 +43,7 @@ function answer(url: string, method: string, body: unknown): unknown {
   }
   if (url.startsWith(`/api/imports/zendesk/runs/${RUN_ID}/items`)) return { items: [{ zendeskId: '41', number: 'ACM-1', outcome: 'imported', attachmentsSkipped: [] }], nextCursor: null };
   if (url === '/api/imports/zendesk/catalog') return CATALOG;
-  if (url === '/api/platform/products') return { items: [{ id: PRODUCT_ID, name: 'Acme Desk', prefix: 'ACM', active: true }] };
-  if (url === '/api/mailboxes') return { items: [{ address: 'support@acme.test', productId: PRODUCT_ID, status: 'CONNECTED' }] };
-  if (url === `/api/imports/zendesk/products/${PRODUCT_ID}/targets`) return { teams: [], statuses: [] };
+  if (url === '/api/imports/zendesk/targets') return { products: [{ id: PRODUCT_ID, name: 'Acme Desk', prefix: 'ACM', mailboxes: [{ address: 'support@acme.test' }], teams: [], statuses: [] }] };
   if (url === '/api/imports/zendesk/finish') {
     setup = aSetup({ finishedAt: '2026-10-24T09:00:00.000Z' });
     connection = null;
@@ -204,7 +202,7 @@ describe('the «Importar desde Zendesk» page', () => {
     wrapper.unmount();
   });
 
-  it('loads the Zendesk catalog, the products and the mailboxes only on the mapping step', async () => {
+  it('loads the Zendesk catalog and the targets of the mapping (one read, no product read) only on the mapping step', async () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(asked('/api/imports/zendesk/catalog')).toBe(0);
@@ -213,9 +211,9 @@ describe('the «Importar desde Zendesk» page', () => {
     await flushPromises();
 
     expect(asked('/api/imports/zendesk/catalog')).toBe(1);
-    expect(asked('/api/platform/products')).toBe(1);
-    expect(asked('/api/mailboxes')).toBe(1);
-    expect(asked(`/api/imports/zendesk/products/${PRODUCT_ID}/targets`)).toBe(1);
+    expect(asked('/api/imports/zendesk/targets')).toBe(1);
+    expect(asked('/api/platform/products')).toBe(0);
+    expect(asked('/api/mailboxes')).toBe(0);
     expect(wrapper.find('[data-part="zendesk-mapping"]').exists()).toBe(true);
     wrapper.unmount();
   });

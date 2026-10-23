@@ -101,6 +101,32 @@ export type ZendeskImportSetupView = z.infer<typeof zendeskImportSetupSchema>;
 export const zendeskImportSetupStatusSchema = z.strictObject({ setup: zendeskImportSetupSchema.nullable() }).meta({ id: 'ZendeskImportSetupStatus' });
 export type ZendeskImportSetupStatus = z.infer<typeof zendeskImportSetupStatusSchema>;
 
+const targetId = z.uuid();
+/** The fixed categories of a status (ADR-0002), as in `statuses.ts`. */
+const targetStatusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+
+/**
+ * One product a mapping may name (ADR-0079 §3): one that takes tickets, with the addresses of its connected support mailbox, its teams and its active statuses (by id,
+ * name and category). Configuration of the organization only: no member, no customer, no ticket.
+ */
+export const zendeskImportTargetProductSchema = z
+  .strictObject({
+    id: targetId,
+    name: z.string(),
+    prefix: z.string(),
+    mailboxes: z.array(z.strictObject({ address: z.string() })),
+    teams: z.array(z.strictObject({ id: targetId, name: z.string() })),
+    statuses: z.array(z.strictObject({ id: targetId, name: z.string(), category: targetStatusCategory })),
+  })
+  .meta({ id: 'ZendeskImportTargetProduct' });
+
+/**
+ * `GET /v1/imports/zendesk/targets` (ADR-0079 §3): what the mapping editor maps brands, groups and custom statuses to, for the organization administrator (TENANT_ADMIN), who
+ * may hold no role in any product (the product reads are its members', ADR-0038). Products sorted by name.
+ */
+export const zendeskImportTargetsSchema = z.strictObject({ products: z.array(zendeskImportTargetProductSchema) }).meta({ id: 'ZendeskImportTargets' });
+export type ZendeskImportTargets = z.infer<typeof zendeskImportTargetsSchema>;
+
 /** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes, never a provider message. The events say it too. */
 export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
   'ZENDESK_UNAUTHORIZED',

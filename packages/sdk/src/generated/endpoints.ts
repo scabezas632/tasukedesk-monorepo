@@ -215,6 +215,7 @@ import type {
   ZendeskImportRunsParams,
   ZendeskImportSetup,
   ZendeskImportSetupStatus,
+  ZendeskImportTargets,
   ZendeskMapping
 } from './models.js';
 
@@ -2346,6 +2347,27 @@ return tasukeFetch<ZendeskImportSetup>(getZendeskImportImportSetupUrl(),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(zendeskMapping)
+  }
+);}
+
+
+
+export const getZendeskImportTargetsUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/targets`
+}
+
+export const zendeskImportTargets = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportTargets> => {
+
+  return tasukeFetch<ZendeskImportTargets>(getZendeskImportTargetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

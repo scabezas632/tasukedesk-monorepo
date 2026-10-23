@@ -12,6 +12,11 @@ export interface AttachmentsOpenParams {
   readonly disposition?: 'attachment' | 'inline';
 }
 
+export interface ZendeskImportReportOpenParams {
+  /** `csv`, or JSON (the format of the command's `--report`) when left out. */
+  readonly format?: 'json' | 'csv';
+}
+
 /** Hand-written beside the generated calls: what a generated function cannot do because it reads the whole body. */
 export interface StreamingCalls {
   /**
@@ -20,6 +25,11 @@ export interface StreamingCalls {
    * holding the file. Refusals are a `TasukeApiError` like any call. `attachmentsDownload` reads the same file as a `Blob`.
    */
   attachmentsOpen(ticketId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
+  /**
+   * `GET /v1/imports/zendesk/runs/{id}/report` (ADR-0079 §5), answered as the raw `Response`, unread: a server (the panel's BFF) streams the report through without
+   * holding it. Refusals are a `TasukeApiError` like any call. `zendeskImportReport` reads the same report whole.
+   */
+  zendeskImportReportOpen(runId: string, params?: ZendeskImportReportOpenParams, options?: RequestInit): Promise<Response>;
 }
 
 export type TasukeClient = GeneratedClient & StreamingCalls;
@@ -49,6 +59,10 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
     const query = params.disposition === undefined ? '' : `?disposition=${encodeURIComponent(params.disposition)}`;
     const path = `/v1/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
     return runWithClient(context, () => tasukeResponse(path, { ...options, method: 'GET' }));
+  };
+  client['zendeskImportReportOpen'] = (runId: string, params: ZendeskImportReportOpenParams = {}, options: RequestInit = {}) => {
+    const query = params.format === undefined ? '' : `?format=${encodeURIComponent(params.format)}`;
+    return runWithClient(context, () => tasukeResponse(`/v1/imports/zendesk/runs/${encodeURIComponent(runId)}/report${query}`, { ...options, method: 'GET' }));
   };
   return client as unknown as TasukeClient;
 }

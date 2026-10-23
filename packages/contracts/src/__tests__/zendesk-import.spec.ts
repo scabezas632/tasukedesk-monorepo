@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectZendeskRequestSchema, saveZendeskImportSetupRequestSchema, startZendeskImportRunRequestSchema, zendeskImportItemListQuerySchema, zendeskImportItemSchema, zendeskImportRunSchema, zendeskCatalogSchema, zendeskConnectionStatusSchema, zendeskImportSetupStatusSchema, zendeskMappingSchema } from '../index.js';
+import { connectZendeskRequestSchema, saveZendeskImportSetupRequestSchema, startZendeskImportRunRequestSchema, zendeskImportItemListQuerySchema, zendeskImportItemSchema, zendeskImportRunSchema, zendeskCatalogSchema, zendeskConnectionStatusSchema, zendeskImportSetupStatusSchema, zendeskImportTargetsSchema, zendeskMappingSchema } from '../index.js';
 
 const request = { subdomain: 'acme', email: 'admin@acme.example.com', apiToken: 'token-123' };
 
@@ -33,6 +33,21 @@ describe('the Zendesk import contracts', () => {
     const catalog = { brands: [{ id: '360001', name: 'Acme', active: true }], groups: [{ id: '2', name: 'Tier 2' }], customStatuses: [{ id: '9', name: 'Waiting on vendor', active: false, category: 'hold' }] };
     expect(zendeskCatalogSchema.parse(catalog)).toEqual(catalog);
     expect(zendeskCatalogSchema.safeParse({ ...catalog, brands: [{ id: 'acme', name: 'Acme' }] }).success).toBe(false);
+  });
+
+  // P5 review: what an organization administrator maps to, without a role in any product (ADR-0038 keeps the product reads to its members).
+  it('lists the targets of the mapping: products with their connected mailboxes, teams and statuses, by id, name and category only', () => {
+    const product = {
+      id: '0192f0a0-0000-7000-8000-000000000001',
+      name: 'iBuilder',
+      prefix: 'IBU',
+      mailboxes: [{ address: 'support@acme.example' }],
+      teams: [{ id: '0192f0a0-0000-7000-8000-000000000002', name: 'Help desk' }],
+      statuses: [{ id: '0192f0a0-0000-7000-8000-000000000003', name: 'Waiting on vendor', category: 'ON_HOLD' }],
+    };
+    expect(zendeskImportTargetsSchema.parse({ products: [product] })).toEqual({ products: [product] });
+    expect(zendeskImportTargetsSchema.safeParse({ products: [{ ...product, statuses: [{ ...product.statuses[0], category: 'hold' }] }] }).success).toBe(false);
+    expect(zendeskImportTargetsSchema.safeParse({ products: [{ ...product, teams: [{ ...product.teams[0], memberIds: [] }] }] }).success).toBe(false);
   });
 
   describe('the mapping, in the format of the command\'s file (ADR-0079 §3)', () => {

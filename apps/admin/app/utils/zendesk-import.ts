@@ -6,12 +6,6 @@ export const WIZARD_STEPS = ['connect', 'map', 'preview', 'import', 'cutover', '
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 export const isWizardStep = (value: unknown): value is WizardStep => typeof value === 'string' && (WIZARD_STEPS as readonly string[]).includes(value);
 
-/** What a product offers to the mapping: its teams and statuses, or why they cannot be read (ADR-0038 reads them to its members only). */
-export type MappingTargets =
-  | { readonly kind: 'ready'; readonly teams: ReadonlyArray<{ id: string; name: string }>; readonly statuses: ReadonlyArray<{ id: string; name: string; category: string }> }
-  | { readonly kind: 'forbidden' }
-  | { readonly kind: 'unavailable' };
-
 /** An item of a run's report keyed by its Zendesk id, so the paged list can tell rows apart. */
 export type ZendeskItemRow = ZendeskImportItem & { readonly id: string };
 

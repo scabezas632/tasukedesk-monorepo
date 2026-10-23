@@ -298,6 +298,8 @@ export {
   zendeskImportRunSchema,
   zendeskImportSetupSchema,
   zendeskImportSetupStatusSchema,
+  zendeskImportTargetProductSchema,
+  zendeskImportTargetsSchema,
   zendeskMappingSchema,
 } from './zendesk-import.js';
 export type {
@@ -316,6 +318,7 @@ export type {
   ZendeskImportRunList,
   ZendeskImportRunView,
   ZendeskImportSetupStatus,
+  ZendeskImportTargets,
   ZendeskImportSetupView,
   ZendeskMapping,
 } from './zendesk-import.js';

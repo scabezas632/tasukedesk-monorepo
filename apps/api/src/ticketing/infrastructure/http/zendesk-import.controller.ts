@@ -19,6 +19,7 @@ import {
   zendeskImportRunSchema,
   zendeskImportSetupSchema,
   zendeskImportSetupStatusSchema,
+  zendeskImportTargetsSchema,
   zendeskMappingSchema,
 } from '@tasuke/contracts';
 import type {
@@ -38,6 +39,7 @@ import type {
   ZendeskImportRunView as ZendeskImportRunWire,
   ZendeskImportSetupStatus,
   ZendeskImportSetupView as ZendeskImportSetupWire,
+  ZendeskImportTargets,
   ZendeskMapping,
 } from '@tasuke/contracts';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -48,7 +50,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection } from '../../application/zendesk-import-connection.js';
 import type { ZendeskImportConnectionView } from '../../application/zendesk-import-connection.js';
-import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
+import { ExportZendeskImportSetup, GetZendeskImportSetup, GetZendeskImportTargets, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportSetupView } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportMapping } from '../../domain/zendesk-import-setup.js';
 import {
@@ -133,6 +135,7 @@ export class ZendeskImportController {
     private readonly listItems: ListZendeskImportItems,
     private readonly openReport: OpenZendeskImportReport,
     private readonly finishImport: FinishZendeskImport,
+    private readonly getTargets: GetZendeskImportTargets,
   ) {}
 
   /** The connection of the organization (subdomain, address, request budget, when it was connected and how its last test went), or null. Never the token. */
@@ -222,6 +225,28 @@ export class ZendeskImportController {
   @ApiProblems(401, 403, 409, 422, 500)
   async importSetup(@Body({ schema: zendeskMappingSchema }) body: ZendeskMapping, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportSetupWire> {
     return setupWire(orProblem(await this.saveSetup.execute({ actor, mapping: mappingOf(body), source: 'FILE' })));
+  }
+
+  /**
+   * What the mapping editor maps to (ADR-0079 §3): the products that take tickets, sorted by name, with the addresses of their connected mailbox, their teams and their
+   * active statuses (ids, names, categories). For the organization administrator, who may hold no role in any product. Configuration only: no member, no customer.
+   */
+  @Get('targets')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportTargetsSchema)
+  @ApiProblems(401, 403, 500)
+  async targets(@CurrentActor() actor: AgentActorRef): Promise<ZendeskImportTargets> {
+    const targets = orProblem(await this.getTargets.execute({ actor }));
+    return {
+      products: targets.map((product) => ({
+        id: product.productId,
+        name: product.name,
+        prefix: product.prefix,
+        mailboxes: product.mailboxes.map((address) => ({ address })),
+        teams: product.teams.map(({ id, name }) => ({ id, name })),
+        statuses: product.statuses.map(({ id, name, category }) => ({ id, name, category })),
+      })),
+    };
   }
 
   /** The saved mapping as a file of the `import zendesk` command (`--mapping`), to try it with the command. 409 `ZENDESK_IMPORT_SETUP_INCOMPLETE` while none was saved. */

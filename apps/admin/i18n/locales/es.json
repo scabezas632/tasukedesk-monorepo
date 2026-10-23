@@ -3296,8 +3296,6 @@
         "noStatus": "El de su misma categoría",
         "none": "La cuenta de Zendesk no tiene estados personalizados."
       },
-      "targetsForbidden": "Para elegir equipos y estados de {product} necesitas un rol en ese producto; mientras tanto se usan los valores por defecto.",
-      "targetsUnavailable": "No pudimos leer los equipos y los estados de {product}.",
       "priorities": {
         "title": "Prioridades",
         "text": "Cómo se traduce la prioridad de un ticket de Zendesk. Un ticket sin prioridad queda en Normal.",

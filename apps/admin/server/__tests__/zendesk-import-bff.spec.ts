@@ -182,22 +182,20 @@ describe('the mapping of the import', () => {
     expect(JSON.parse(await response.text())).toEqual(MAPPING);
   });
 
-  it('reads the teams and statuses a product offers to the mapping, the archived statuses left out, and forwards a refusal', async () => {
-    api.stub('GET', `/v1/products/${PRODUCT}/teams?limit=100`, { status: 200, body: { items: [{ id: TEAM, name: 'Tier 2', helpDesk: false, level: 2, memberIds: ['a'], productId: PRODUCT }], nextCursor: null } });
-    api.stub('GET', `/v1/products/${PRODUCT}/statuses`, {
-      status: 200,
-      body: { productId: PRODUCT, defaultNewStatusId: STATUS, statuses: [{ id: STATUS, name: 'Waiting', category: 'ON_HOLD', archived: false, syncRole: null }, { id: TEAM, name: 'Old', category: 'OPEN', archived: true, syncRole: null }] },
-    });
+  // P5 review: one read of the organization's targets, which the organization administrator may make without a role in any product (ADR-0038).
+  it('reads the targets of the mapping field by field, and forwards a refusal', async () => {
+    const product = { id: PRODUCT, name: 'Acme', prefix: 'ACM', mailboxes: [{ address: 'support@acme.test' }], teams: [{ id: TEAM, name: 'Tier 2' }], statuses: [{ id: STATUS, name: 'Waiting', category: 'ON_HOLD' }] };
+    api.stub('GET', '/v1/imports/zendesk/targets', { status: 200, body: { products: [{ ...product, teams: [{ id: TEAM, name: 'Tier 2', memberIds: ['agent-1'] }], extra: 'x' }] } });
 
-    const response = await send(jar, `/api/imports/zendesk/products/${PRODUCT}/targets`);
+    const response = await send(jar, '/api/imports/zendesk/targets');
 
-    expect(await response.json()).toEqual({ teams: [{ id: TEAM, name: 'Tier 2' }], statuses: [{ id: STATUS, name: 'Waiting', category: 'ON_HOLD' }] });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ products: [product] });
 
-    api.stub('GET', `/v1/products/${PRODUCT}/statuses`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
-    const refused = await send(jar, `/api/imports/zendesk/products/${PRODUCT}/targets`);
+    api.stub('GET', '/v1/imports/zendesk/targets', { status: 403, code: 'INSUFFICIENT_ROLE' });
+    const refused = await send(jar, '/api/imports/zendesk/targets');
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
-    expect((await send(jar, '/api/imports/zendesk/products/acme/targets')).status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'INSUFFICIENT_ROLE' } });
   });
 });
 
@@ -263,8 +261,18 @@ describe('the runs of the import', () => {
     const json = await send(jar, `/api/imports/zendesk/runs/${RUN}/report?format=json`);
     expect(json.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect(json.headers.get('content-disposition')).toBe(`attachment; filename="zendesk-import-${RUN}.json"`);
-    expect(JSON.parse(await json.text())).toEqual({ tickets: [{ zendeskId: '42' }] });
+    // P5 review: streamed through as the API wrote it (the SDK's raw response), never parsed and written again in memory.
+    expect(await json.text()).toBe(JSON.stringify({ tickets: [{ zendeskId: '42' }] }));
     expect((await send(jar, `/api/imports/zendesk/runs/${RUN}/report?format=xlsx`)).status).toBe(422);
+  });
+
+  it('forwards the refusal of a report as the API answers it', async () => {
+    api.stub('GET', `/v1/imports/zendesk/runs/${RUN}/report?format=json`, { status: 404, code: 'ZENDESK_IMPORT_RUN_NOT_FOUND' });
+
+    const refused = await send(jar, `/api/imports/zendesk/runs/${RUN}/report?format=json`);
+
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toMatchObject({ data: { code: 'ZENDESK_IMPORT_RUN_NOT_FOUND' } });
   });
 
   it('finishes the migration through the API and forwards a run still active', async () => {

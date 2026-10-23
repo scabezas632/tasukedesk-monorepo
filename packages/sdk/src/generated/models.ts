@@ -5488,6 +5488,49 @@ export interface ZendeskImportSetupStatus {
   setup: ZendeskImportSetup | null;
 }
 
+export type ZendeskImportTargetProductMailboxesItem = {
+  address: string;
+};
+
+export type ZendeskImportTargetProductStatusesItemCategory = typeof ZendeskImportTargetProductStatusesItemCategory[keyof typeof ZendeskImportTargetProductStatusesItemCategory];
+
+
+export const ZendeskImportTargetProductStatusesItemCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type ZendeskImportTargetProductStatusesItem = {
+  category: ZendeskImportTargetProductStatusesItemCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type ZendeskImportTargetProductTeamsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export interface ZendeskImportTargetProduct {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  mailboxes: ZendeskImportTargetProductMailboxesItem[];
+  name: string;
+  prefix: string;
+  statuses: ZendeskImportTargetProductStatusesItem[];
+  teams: ZendeskImportTargetProductTeamsItem[];
+}
+
+export interface ZendeskImportTargets {
+  products: ZendeskImportTargetProduct[];
+}
+
 export type AgentsListParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$

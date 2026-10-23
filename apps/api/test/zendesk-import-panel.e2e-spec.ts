@@ -8,6 +8,7 @@ import {
   zendeskImportRunSchema,
   zendeskImportSetupSchema,
   zendeskImportSetupStatusSchema,
+  zendeskImportTargetsSchema,
   zendeskMappingSchema,
 } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
@@ -88,6 +89,18 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       expect(problemDetailsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/setup/export'), world.owner).expect(409)).body).code).toBe('ZENDESK_IMPORT_SETUP_INCOMPLETE');
     });
 
+    // P5 review: the organization administrator (no role in any product: ADR-0038 refuses them the product reads) maps to the products' teams and statuses.
+    it('answers the targets of the mapping to the organization administrator without a role in any product', async () => {
+      const targets = zendeskImportTargetsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/targets'), world.owner).expect(200)).body);
+
+      const productA = targets.products.find((product) => product.id === w.productA);
+      expect(productA?.mailboxes).toEqual([{ address: SUPPORT }]);
+      expect(productA?.teams.map((team) => team.id)).toContain(w.helpDeskA);
+      expect(productA?.statuses.length).toBeGreaterThan(0);
+      expect(productA?.statuses.every((status) => ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].includes(status.category))).toBe(true);
+      expect(targets.products.map((product) => product.name)).toEqual([...targets.products.map((product) => product.name)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+    });
+
     it('refuses to change a finished migration from the editor or a file (409), and still reads it back', async () => {
       await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: mapping() }).expect(200);
       await w.as(w.http.post('/v1/imports/zendesk/finish'), world.owner).expect(204);
@@ -106,6 +119,7 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       ['put', '/v1/imports/zendesk/setup'],
       ['post', '/v1/imports/zendesk/setup/import'],
       ['get', '/v1/imports/zendesk/setup/export'],
+      ['get', '/v1/imports/zendesk/targets'],
     ] as const)('answers 403 to a product administrator: %s %s', async (method, path) => {
       const body = method === 'put' ? { mapping: mapping() } : mapping();
       const res = await w.as(w.http[method](path), await world.productAdminOf(w.productA)).send(method === 'get' ? undefined : body).expect(403);

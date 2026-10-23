@@ -19,6 +19,7 @@ import type { ProductIntakeDirectory } from './ports/product-intake.directory.js
 import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { ZendeskMappingShape } from './ports/zendesk-mapping.shape.js';
+import type { ZendeskImportTarget, ZendeskImportTargetDirectory } from './ports/zendesk-import-target.directory.js';
 
 /** What the panel shows of the setup (ADR-0079 §3). */
 export interface ZendeskImportSetupView {
@@ -180,5 +181,20 @@ export class ExportZendeskImportSetup {
     const found = await this.setups.find();
     if (found.isNone() || !found.unwrap().isComplete) return Err(new ZendeskImportSetupIncompleteError());
     return Ok(zendeskMappingFileOf(found.unwrap().mapping));
+  }
+}
+
+/**
+ * ADR-0079 §3: what the mapping editor maps to (products that take tickets with their connected mailboxes, teams and active statuses), for the organization administrator
+ * only, who may hold no role in any product: the product reads are its members' (ADR-0038), and the import is the organization's. Sorted by name for people.
+ */
+export class GetZendeskImportTargets {
+  constructor(private readonly directory: ZendeskImportTargetDirectory) {}
+
+  async execute(query: { readonly actor: ActorRef }): Promise<Result<readonly ZendeskImportTarget[], InsufficientRoleError>> {
+    const permitted = allowedToImportFromZendesk(query.actor);
+    if (permitted.isErr()) return permitted;
+    const targets = await this.directory.targets();
+    return Ok([...targets].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
   }
 }

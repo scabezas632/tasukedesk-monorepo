@@ -17,10 +17,19 @@ export const noStore = (event: H3Event): void => setResponseHeader(event, 'cache
  * A file of the import (the mapping, a run's report), answered with headers the BFF fixes itself, never copied from the API: a download, never cached, never sniffed into
  * something else. `filename` is built by the caller from a fixed name or a UUID, so it needs no escaping.
  */
-export function zendeskDownload(event: H3Event, body: string, file: { readonly contentType: 'application/json' | 'text/csv'; readonly filename: string }): string {
+export interface ZendeskFile {
+  readonly contentType: 'application/json' | 'text/csv';
+  readonly filename: string;
+}
+
+export function zendeskDownloadHeaders(event: H3Event, file: ZendeskFile): void {
   setResponseHeader(event, 'content-type', `${file.contentType}; charset=utf-8`);
   setResponseHeader(event, 'content-disposition', `attachment; filename="${file.filename}"`);
   setResponseHeader(event, 'cache-control', 'no-store');
   setResponseHeader(event, 'x-content-type-options', 'nosniff');
+}
+
+export function zendeskDownload(event: H3Event, body: string, file: ZendeskFile): string {
+  zendeskDownloadHeaders(event, file);
   return body;
 }

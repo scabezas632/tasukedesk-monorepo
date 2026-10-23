@@ -1,29 +1,21 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import type { ZendeskMapping } from '@tasuke/sdk';
+import type { ZendeskImportTargetProduct, ZendeskMapping } from '@tasuke/sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { CATALOG, OTHER_PRODUCT_ID, PRODUCT_ID, STATUS_ID, TEAM_ID } from '../../../test-support/zendesk';
 import ZendeskMappingStep from '../ZendeskMappingStep.vue';
-import type { MappingTargets } from '../../../utils/zendesk-import';
 
-const PRODUCTS = [
-  { id: PRODUCT_ID, name: 'Acme Desk' },
-  { id: OTHER_PRODUCT_ID, name: 'Labs' },
+const LABS_TEAM_ID = '9a5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a19';
+/** What `GET /v1/imports/zendesk/targets` answers: every product that takes tickets, its connected mailbox addresses, teams and active statuses. */
+const TARGETS: ZendeskImportTargetProduct[] = [
+  { id: PRODUCT_ID, name: 'Acme Desk', prefix: 'ACM', mailboxes: [{ address: 'support@acme.test' }], teams: [{ id: TEAM_ID, name: 'Tier 2' }], statuses: [{ id: STATUS_ID, name: 'On vendor', category: 'ON_HOLD' }] },
+  { id: OTHER_PRODUCT_ID, name: 'Labs', prefix: 'LAB', mailboxes: [{ address: 'labs@acme.test' }, { address: 'labs2@acme.test' }], teams: [{ id: LABS_TEAM_ID, name: 'Research' }], statuses: [] },
 ];
-const MAILBOXES = [
-  { address: 'support@acme.test', productId: PRODUCT_ID, status: 'CONNECTED' as const },
-  { address: 'old@acme.test', productId: PRODUCT_ID, status: 'DISCONNECTED' as const },
-  { address: 'labs@acme.test', productId: OTHER_PRODUCT_ID, status: 'CONNECTED' as const },
-  { address: 'labs2@acme.test', productId: OTHER_PRODUCT_ID, status: 'CONNECTED' as const },
-];
-const TARGETS: Record<string, MappingTargets> = {
-  [PRODUCT_ID]: { kind: 'ready', teams: [{ id: TEAM_ID, name: 'Tier 2' }], statuses: [{ id: STATUS_ID, name: 'On vendor', category: 'ON_HOLD' }] },
-};
 const SAVED: ZendeskMapping = { brands: { '360001': { productId: PRODUCT_ID, mailboxAddress: 'support@acme.test' } } };
 
 const make = (props: Record<string, unknown> = {}) =>
-  mount(ZendeskMappingStep, { props: { catalog: CATALOG, mapping: null, savedAt: null, products: PRODUCTS, mailboxes: MAILBOXES, targets: {}, ...props }, attachTo: document.body });
+  mount(ZendeskMappingStep, { props: { catalog: CATALOG, mapping: null, savedAt: null, targets: TARGETS, ...props }, attachTo: document.body });
 afterEach(() => {
   document.body.innerHTML = '';
 });
@@ -31,13 +23,13 @@ const select = (wrapper: ReturnType<typeof make>, part: string) => wrapper.get(`
 const optionTexts = (wrapper: ReturnType<typeof make>, part: string): string[] => select(wrapper, part).findAll('option').map((option) => option.text());
 
 describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
-  it('offers each brand the products, then only the connected mailboxes of the chosen product, and asks for its teams and statuses', async () => {
+  it('offers each brand the products, then only the connected mailboxes of the chosen product, and its teams to the groups', async () => {
     const wrapper = make();
 
     await select(wrapper, 'brand-product-360002').setValue(OTHER_PRODUCT_ID);
 
     expect(optionTexts(wrapper, 'brand-mailbox-360002')).toEqual([es.zendeskImport.map.brands.chooseMailbox, 'labs@acme.test', 'labs2@acme.test']);
-    expect(wrapper.emitted('needTargets')).toEqual([[OTHER_PRODUCT_ID]]);
+    expect(optionTexts(wrapper, 'group-200')).toEqual([es.zendeskImport.map.groups.noTeam, 'Labs · Research']);
     await select(wrapper, 'brand-product-360001').setValue(PRODUCT_ID);
     expect((select(wrapper, 'brand-mailbox-360001').element as HTMLSelectElement).value).toBe('support@acme.test'); // the only connected one
     wrapper.unmount();
@@ -53,7 +45,7 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
   });
 
   it('saves the mapped brands, the groups and statuses with a choice, and the priorities that differ from the default', async () => {
-    const wrapper = make({ mapping: SAVED, targets: TARGETS });
+    const wrapper = make({ mapping: SAVED });
 
     expect(optionTexts(wrapper, 'group-200')).toEqual([es.zendeskImport.map.groups.noTeam, 'Acme Desk · Tier 2']);
     await select(wrapper, 'group-200').setValue(TEAM_ID);
@@ -66,7 +58,7 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
   });
 
   it('does not save a brand with a product and no mailbox', async () => {
-    const wrapper = make({ mailboxes: MAILBOXES.filter((mailbox) => mailbox.productId !== OTHER_PRODUCT_ID) });
+    const wrapper = make({ targets: TARGETS.map((product) => (product.id === OTHER_PRODUCT_ID ? { ...product, mailboxes: [] } : product)) });
 
     await select(wrapper, 'brand-product-360002').setValue(OTHER_PRODUCT_ID);
     await wrapper.get('[data-part="zendesk-save-mapping"]').trigger('click');
@@ -76,10 +68,13 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
     wrapper.unmount();
   });
 
-  it('says when the teams and statuses of a product cannot be read by this administrator', () => {
-    const wrapper = make({ mapping: SAVED, targets: { [PRODUCT_ID]: { kind: 'forbidden' } } });
-    expect(wrapper.text()).toContain('Para elegir equipos y estados de Acme Desk necesitas un rol en ese producto');
-    expect(optionTexts(wrapper, 'group-200')).toEqual([es.zendeskImport.map.groups.noTeam]);
+  // P5 review: the organization administrator needs no role in a product to map to its teams and statuses, so there is nothing to warn about.
+  it('offers the teams and statuses of the mapped products only, with no note about roles', () => {
+    const wrapper = make({ mapping: SAVED });
+
+    expect(optionTexts(wrapper, 'group-200')).toEqual([es.zendeskImport.map.groups.noTeam, 'Acme Desk · Tier 2']);
+    expect(optionTexts(wrapper, 'status-300')).toEqual([es.zendeskImport.map.statuses.noStatus, 'Acme Desk · On vendor']);
+    expect(wrapper.find('[data-part="targets-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

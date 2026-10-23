@@ -1,38 +1,31 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
-import type { ZendeskCatalog, ZendeskMapping } from '@tasuke/sdk';
+import type { ZendeskCatalog, ZendeskImportTargetProduct, ZendeskMapping } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
-import type { MappingTargets } from '../../utils/zendesk-import';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-export interface MappingMailbox {
-  readonly address: string;
-  readonly productId: string | null;
-  readonly status: 'NOT_CONNECTED' | 'CONNECTED' | 'DISCONNECTED';
-}
 type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 type ZendeskPriority = 'low' | 'normal' | 'high' | 'urgent';
 
 /**
  * ADR-0079 §3, «Mapear» (presentational): each Zendesk brand → a product and a connected mailbox of that product, optional groups → teams and custom statuses → statuses of the
  * mapped products, and the priorities. A brand without a product is flagged: its tickets are left out. The mapping is emitted whole (`save`), or read from a file of the
- * `import zendesk` command and handed over as it is (`importFile`); the API checks it either way. `needTargets` asks the parent for the teams and statuses of a product.
+ * `import zendesk` command and handed over as it is (`importFile`); the API checks it either way. `targets` are the products that take tickets with their connected
+ * mailbox addresses, teams and statuses, which the organization administrator reads without a role in any product.
  */
 const props = withDefaults(
   defineProps<{
     catalog: ZendeskCatalog;
     mapping: ZendeskMapping | null;
     savedAt: string | null;
-    products: ReadonlyArray<{ id: string; name: string }>;
-    mailboxes: readonly MappingMailbox[];
-    targets: Readonly<Record<string, MappingTargets | undefined>>;
+    targets: readonly ZendeskImportTargetProduct[];
     busy?: boolean;
   }>(),
   { busy: false },
 );
-const emit = defineEmits<{ save: [mapping: ZendeskMapping]; importFile: [file: unknown]; needTargets: [productId: string] }>();
+const emit = defineEmits<{ save: [mapping: ZendeskMapping]; importFile: [file: unknown] }>();
 const { t, locale } = useI18n();
 
 const MAX_FILE_BYTES = 256 * 1024;
@@ -49,7 +42,6 @@ const statuses = reactive<Record<string, string>>({ ...(saved?.customStatuses ??
 const priorities = reactive<Record<ZendeskPriority, Priority>>({ ...DEFAULT_PRIORITY, ...(saved?.priorities ?? {}) });
 const tried = ref(false);
 const fileError = ref<string | undefined>();
-for (const productId of new Set(Object.values(brands).map((brand) => brand.productId))) emit('needTargets', productId);
 
 /** The brands of the account, and those of the mapping the account no longer lists (a file may name one), by their id. */
 const brandRows = computed(() => [
@@ -59,9 +51,9 @@ const brandRows = computed(() => [
     .map((id) => ({ id, name: `#${id}` })),
 ]);
 const brandOf = (id: string): { productId: string; mailboxAddress: string } => brands[id] ?? { productId: '', mailboxAddress: '' };
-const productOptions = computed(() => props.products.map((product) => ({ value: product.id, label: product.name })));
+const productOptions = computed(() => props.targets.map((product) => ({ value: product.id, label: product.name })));
 const mailboxOptions = (productId: string): Array<{ value: string; label: string }> =>
-  props.mailboxes.filter((mailbox) => mailbox.productId === productId && mailbox.status === 'CONNECTED').map((mailbox) => ({ value: mailbox.address, label: mailbox.address }));
+  (props.targets.find((product) => product.id === productId)?.mailboxes ?? []).map(({ address }) => ({ value: address, label: address }));
 
 function chooseProduct(brandId: string, productId: string): void {
   if (productId === '') {
@@ -70,7 +62,6 @@ function chooseProduct(brandId: string, productId: string): void {
   }
   const only = mailboxOptions(productId);
   brands[brandId] = { productId, mailboxAddress: only.length === 1 ? (only[0]?.value ?? '') : '' };
-  emit('needTargets', productId);
 }
 function chooseMailbox(brandId: string, address: string): void {
   const brand = brands[brandId];
@@ -80,22 +71,10 @@ const isMapped = (id: string): boolean => brandOf(id).productId !== '' && brandO
 const incomplete = computed(() => props.catalog.brands.filter((brand) => !isMapped(brand.id)).length);
 const missingMailbox = (id: string): boolean => brandOf(id).productId !== '' && brandOf(id).mailboxAddress === '';
 
-/** The products the brands go to, in the order of the products list: the teams and statuses of those are what groups and statuses may go to. */
-const mappedProducts = computed(() => props.products.filter((product) => Object.values(brands).some((brand) => brand.productId === product.id)));
-const readyTargets = computed(() => mappedProducts.value.flatMap((product) => {
-  const targets = props.targets[product.id];
-  return targets?.kind === 'ready' ? [{ product, targets }] : [];
-}));
-const teamOptions = computed(() => readyTargets.value.flatMap(({ product, targets }) => targets.teams.map((team) => ({ value: team.id, label: t('zendeskImport.map.option', { product: product.name, name: team.name }) }))));
-const statusOptions = computed(() => readyTargets.value.flatMap(({ product, targets }) => targets.statuses.map((status) => ({ value: status.id, label: t('zendeskImport.map.option', { product: product.name, name: status.name }) }))));
-const targetNotices = computed(() =>
-  mappedProducts.value.flatMap((product) => {
-    const kind = props.targets[product.id]?.kind;
-    if (kind === 'forbidden') return [t('zendeskImport.map.targetsForbidden', { product: product.name })];
-    if (kind === 'unavailable') return [t('zendeskImport.map.targetsUnavailable', { product: product.name })];
-    return [];
-  }),
-);
+/** The products the brands go to, in the order of the targets: their teams and statuses are what groups and statuses may go to. */
+const mappedProducts = computed(() => props.targets.filter((product) => Object.values(brands).some((brand) => brand.productId === product.id)));
+const teamOptions = computed(() => mappedProducts.value.flatMap((product) => product.teams.map((team) => ({ value: team.id, label: t('zendeskImport.map.option', { product: product.name, name: team.name }) }))));
+const statusOptions = computed(() => mappedProducts.value.flatMap((product) => product.statuses.map((status) => ({ value: status.id, label: t('zendeskImport.map.option', { product: product.name, name: status.name }) }))));
 const priorityOptions = computed(() => PRIORITIES.map((priority) => ({ value: priority, label: t(`tickets.priority.${priority}`) })));
 const setChoice = (section: Record<string, string>, id: string, value: string): void => {
   if (value === '') delete section[id];
@@ -219,15 +198,6 @@ async function readFile(event: Event): Promise<void> {
         </li>
       </ul>
     </section>
-
-    <p
-      v-for="notice in targetNotices"
-      :key="notice"
-      class="zd-map__warning"
-      data-part="targets-notice"
-    >
-      {{ notice }}
-    </p>
 
     <section class="zd-map__section">
       <h3>{{ t('zendeskImport.map.groups.title') }}</h3>

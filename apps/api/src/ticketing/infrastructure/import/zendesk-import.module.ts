@@ -16,7 +16,13 @@ import type { AgentDoc } from '../../../identity/infrastructure/persistence/agen
 import type { TeamRepository } from '../../../products/domain/team.repository.js';
 import { ProductsImportTeamDirectory } from '../../../products/infrastructure/ticketing-directories.js';
 import { ProductsModule } from '../../../products/products.module.js';
-import { TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY } from '../../../products/products.tokens.js';
+import { STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TRIAGE_DIRECTORY } from '../../../products/products.tokens.js';
+import { MongoTeamReader } from '../../../products/infrastructure/persistence/mongo-team.reader.js';
+import { TeamSchema } from '../../../products/infrastructure/persistence/team.schema.js';
+import type { TeamDoc } from '../../../products/infrastructure/persistence/team.schema.js';
+import type { StatusCatalogRepository } from '../../../products/domain/status-catalog.repository.js';
+import type { TriageDirectory } from '../../application/ports/triage.directory.js';
+import { ConfiguredZendeskImportTargets } from './zendesk-import-targets.directory.js';
 import type { ScheduledTaskLookup, Scheduler } from '../../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { EventingModule } from '../../../shared/infrastructure/eventing.module.js';
@@ -96,7 +102,7 @@ import {
 } from '../../application/zendesk-import-runs.js';
 import type { ZendeskImportRunsDeps } from '../../application/zendesk-import-runs.js';
 import type { ZendeskImportRunReader } from '../../application/ports/zendesk-import-run.reader.js';
-import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
+import { ExportZendeskImportSetup, GetZendeskImportSetup, GetZendeskImportTargets, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
 import type { ZendeskImportSetupRepository } from '../../domain/zendesk-import-setup.repository.js';
 import { MongoZendeskImportSetupRepository } from '../persistence/mongo-zendesk-import-setup.repository.js';
 import { ZendeskImportSetupSchema } from '../persistence/zendesk-import-setup.schema.js';
@@ -159,7 +165,7 @@ export interface ZendeskImportServices {
 }
 
 const CONNECTION_USE_CASES = [ConnectZendesk, GetZendeskConnection, TestZendeskConnection, DisconnectZendesk, GetZendeskCatalog] as const;
-const SETUP_USE_CASES = [GetZendeskImportSetup, SaveZendeskImportSetup, ExportZendeskImportSetup] as const;
+const SETUP_USE_CASES = [GetZendeskImportSetup, SaveZendeskImportSetup, ExportZendeskImportSetup, GetZendeskImportTargets] as const;
 const RUN_USE_CASES = [StartZendeskImportRun, GetCurrentZendeskImportRun, GetZendeskImportRun, ListZendeskImportRuns, RequestZendeskImportRunCancel, ListZendeskImportItems, OpenZendeskImportReport, FinishZendeskImport] as const;
 
 /** The use cases of the runs of the import and of its end (ADR-0079 §4-7), built over the same dependencies. */
@@ -203,6 +209,16 @@ function setupUseCases() {
   return [
     { provide: GetZendeskImportSetup, useFactory: (setups: ZendeskImportSetupRepository) => new GetZendeskImportSetup(setups), inject: [ZENDESK_IMPORT_SETUP_REPOSITORY] },
     { provide: ExportZendeskImportSetup, useFactory: (setups: ZendeskImportSetupRepository) => new ExportZendeskImportSetup(setups), inject: [ZENDESK_IMPORT_SETUP_REPOSITORY] },
+    {
+      provide: GetZendeskImportTargets,
+      // The teams are read through the products context's own reader over its `Team` model (the same model: `TenantModels.model` keeps one per name); the
+      // products module exports the use cases of its reads, whose policy (ADR-0038) is exactly what the organization administrator must not need here.
+      useFactory: (products: TriageDirectory, models: TenantModels, tenants: TenantContext, catalogs: StatusCatalogRepository, mailboxes: SupportMailboxRepository) =>
+        new GetZendeskImportTargets(
+          new ConfiguredZendeskImportTargets({ products, teams: new MongoTeamReader(new TenantScopedCollection(models.model<TeamDoc>('Team', TeamSchema), tenants)), catalogs, mailboxes }),
+        ),
+      inject: [TICKET_TRIAGE_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, STATUS_CATALOG_REPOSITORY, SUPPORT_MAILBOX_REPOSITORY],
+    },
     {
       provide: SaveZendeskImportSetup,
       useFactory: (

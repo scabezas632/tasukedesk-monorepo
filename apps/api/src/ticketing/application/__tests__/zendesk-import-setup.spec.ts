@@ -23,7 +23,8 @@ import {
   ZendeskImportSetupRefusedError,
 } from '../../domain/zendesk-import.errors.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../ports/product-intake.directory.js';
-import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup, zendeskMappingFileOf } from '../zendesk-import-setup.js';
+import { ExportZendeskImportSetup, GetZendeskImportSetup, GetZendeskImportTargets, SaveZendeskImportSetup, zendeskMappingFileOf } from '../zendesk-import-setup.js';
+import type { ZendeskImportTarget } from '../ports/zendesk-import-target.directory.js';
 import type { SaveZendeskImportSetupCommand, ZendeskImportSetupDeps, ZendeskMappingFile } from '../zendesk-import-setup.js';
 import type { ZendeskImportSetupSection } from '../../domain/zendesk-import.errors.js';
 
@@ -206,5 +207,36 @@ describe('the setup of the Zendesk import', () => {
 
       expect(expectOk(await save()).finishedAt).toBeNull();
     });
+  });
+});
+
+/** P5 review: the organization administrator maps to products, teams and statuses without a role in any product (ADR-0038 keeps those reads to members). */
+describe('GetZendeskImportTargets', () => {
+  const target = (name: string): ZendeskImportTarget => ({
+    productId: PRODUCT,
+    name,
+    prefix: 'IBU',
+    mailboxes: [MAILBOX],
+    teams: [{ id: TEAM, name: 'Help desk' }],
+    statuses: [{ id: STATUS, name: 'Waiting on vendor', category: 'ON_HOLD' }],
+  });
+  const directory = { targets: () => Promise.resolve([target('Zeta'), target('alpha'), target('Beta')]) };
+
+  it('answers the products a mapping may name with their mailboxes, teams and statuses, sorted by name', async () => {
+    const targets = expectOk(await new GetZendeskImportTargets(directory).execute({ actor: admin }));
+
+    expect(targets.map((product) => product.name)).toEqual(['alpha', 'Beta', 'Zeta']);
+    expect(targets[0]).toEqual(target('alpha'));
+  });
+
+  it.each([
+    ['a product administrator', productAdmin],
+    ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } as const],
+  ])('answers 403 to %s before reading anything', async (_, actor) => {
+    let read = false;
+    const watched = { targets: () => ((read = true), Promise.resolve([])) };
+
+    expectErr(await new GetZendeskImportTargets(watched).execute({ actor }), InsufficientRoleError);
+    expect(read).toBe(false);
   });
 });
