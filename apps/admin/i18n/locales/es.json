@@ -920,6 +920,7 @@
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
       "zendeskImport": "Importar desde Zendesk",
+      "search": "Búsqueda de tickets",
       "installation": "Instalación",
       "installationPages": {
         "general": "General",
@@ -2979,6 +2980,37 @@
     },
     "toast": {
       "saved": "Retención de adjuntos guardada."
+    }
+  },
+  "ticketSearch": {
+    "title": "Búsqueda de tickets",
+    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto y el número. Aplica a todos los productos de la organización.",
+    "card": {
+      "title": "Motor de búsqueda",
+      "purpose": "Los dos motores respetan lo que cada agente puede ver; cambian qué palabras encuentran."
+    },
+    "legend": "Buscar con",
+    "engine": {
+      "text": {
+        "label": "Índices de texto de MongoDB",
+        "hint": "Siempre disponible. Encuentra palabras completas y sus variantes («factura» encuentra «facturas»), pero no el comienzo de una palabra ni una palabra mal escrita."
+      },
+      "atlas": {
+        "label": "Atlas Search",
+        "hint": "Encuentra también el comienzo de una palabra («fact») y tolera un error de tipeo («reembolzo»). Necesita MongoDB Atlas."
+      }
+    },
+    "atlas": {
+      "unavailable": "Este servidor de MongoDB no tiene Atlas Search.",
+      "building": "Preparando el índice de Atlas Search. Mientras tanto se busca con los índices de texto.",
+      "ready": "El índice de Atlas Search está listo.",
+      "failed": "Atlas Search no pudo preparar el índice. Mientras tanto se busca con los índices de texto.",
+      "retry": "Reintentar",
+      "unknown": "No pudimos saber cómo va el índice de Atlas Search. Vuelve a abrir esta página en unos minutos."
+    },
+    "save": "Guardar",
+    "toast": {
+      "saved": "Motor de búsqueda guardado."
     }
   },
   "firstSteps": {
