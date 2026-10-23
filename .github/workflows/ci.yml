@@ -270,6 +270,81 @@ jobs:
       - name: Unit tests of the API
         run: pnpm turbo run test --filter=api
 
+  # ADR-0082 §1: the real `$search` contract of the Atlas Search adapter (atlas-ticket-search.atlas.spec.ts). Neither
+  # mongodb-memory-server nor MongoDB Community has Atlas Search, so `api-tests` skips that suite; here it runs against
+  # the mongodb-atlas-local image (mongod and mongot in one container) with ATLAS_SEARCH_MONGODB_URI set, and the job
+  # fails when the suite is skipped. The image is pinned by tag and digest: 8.3.13, the `latest` of 2026-10-14 the suite
+  # was written against (mongot 1.77.0, https://hub.docker.com/r/mongodb/mongodb-atlas-local/tags). The suite took about
+  # 30 s locally; the image is about 650 MB to pull.
+  api-atlas-search:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ATLAS_LOCAL_IMAGE: mongodb/mongodb-atlas-local:8.3.13@sha256:83a3e51a70b2c92d83ce78ab811495a83e77433ea7b46f00f00e882165638103
+      ATLAS_SEARCH_MONGODB_URI: mongodb://localhost:27027/?directConnection=true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Started first so the pull and mongot's start overlap the install. A `docker run` step, not a `services:`
+      # container: the readiness wait below is bounded and prints the container's logs when it gives up.
+      - name: Start Atlas Search (mongodb-atlas-local)
+        run: docker run -d --name atlas-local -p 27027:27017 "$ATLAS_LOCAL_IMAGE"
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      # The suite imports the built workspace packages the API depends on (@tasuke/contracts).
+      - name: Build the API's dependencies
+        run: pnpm turbo run build --filter=api^...
+
+      # The image's own healthcheck (`runner healthcheck`) reports healthy once mongod and mongot answer. The suite then
+      # waits for its search index to be READY by itself.
+      - name: Wait for Atlas Search
+        run: |
+          deadline=$((SECONDS + 180))
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' atlas-local)" = healthy ]; do
+            if [ "$SECONDS" -ge "$deadline" ] || [ "$(docker inspect -f '{{.State.Running}}' atlas-local)" != true ]; then
+              docker logs --tail 200 atlas-local
+              echo "::error::mongodb-atlas-local did not become healthy within 180 s"
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "mongodb-atlas-local is healthy"
+
+      # A suite without ATLAS_SEARCH_MONGODB_URI is skipped and vitest still exits 0, so the JSON report must show that
+      # every test of the file ran and passed.
+      - name: Atlas Search contract of the ticket search
+        working-directory: apps/api
+        run: |
+          report="$RUNNER_TEMP/atlas-search-report.json"
+          pnpm exec vitest run --project unit atlas-ticket-search.atlas --reporter=default --reporter=json --outputFile.json="$report"
+          jq -e '.numTotalTests > 0 and .numPassedTests == .numTotalTests' "$report" > /dev/null || {
+            jq '{numTotalTests, numPassedTests, numPendingTests, numTodoTests, numFailedTests}' "$report"
+            echo "::error::The Atlas Search suite did not run every test (skipped or missing): is ATLAS_SEARCH_MONGODB_URI set?"
+            exit 1
+          }
+
+      - name: Logs of mongodb-atlas-local
+        if: failure()
+        run: docker logs --tail 200 atlas-local
+
   # The end-to-end suites `changes` selected, one job each, in parallel with `verify` (together they no longer fit its
   # timeout). The suite table (package, browser, timeout) lives in `changes`: a package that gains a `test:e2e` script
   # must be added there. `test:e2e` depends on `build` (turbo.json), so each job builds only what its suite needs (the
