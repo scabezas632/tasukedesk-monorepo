@@ -13,9 +13,13 @@ describe('the views of the queue', () => {
 });
 
 describe('the entries a role is entitled to', () => {
-  it('give every agent with a role the queue, the SLA of their product to read, and the directory of companies and contacts, nothing else', () => {
+  it('give every agent with a role the queue, the SLA of their product to read, their quick replies, and the directory of companies and contacts, nothing else', () => {
     expect(entitledEntries(me(), P1)).toEqual({
-      product: [{ id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' }],
+      product: [
+        { id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' },
+        { id: 'teamQuickReplies', labelKey: 'shell.product.teamQuickReplies', to: '/product/team-quick-replies' },
+        { id: 'myQuickReplies', labelKey: 'shell.product.myQuickReplies', to: '/product/my-quick-replies' },
+      ],
       platform: [],
       directory: [
         { id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' },
@@ -24,11 +28,11 @@ describe('the entries a role is entitled to', () => {
     });
   });
 
-  it('give the product entries to the admin of THIS product only, and its SLA to read to any member of it', () => {
+  it('give the product entries to the admin of THIS product only, and its SLA, its team and personal quick replies to any member of it', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
-    expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla']);
+    expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
@@ -38,7 +42,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/identity', '/product/replies', '/product/quick-replies', '/product/mailbox', '/product/slack']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/identity', '/product/replies', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies', '/product/mailbox', '/product/slack']);
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -81,7 +85,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('do not mistake a supervisor for an admin', () => {
-    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla']); // to read, not to configure
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']); // the SLA to read, not to configure
   });
 });
 
@@ -90,15 +94,15 @@ describe('the navigation by role', () => {
 
   it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
     const nav = navigation(everything, P1);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack']);
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
     expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
     expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
     expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
   });
 
-  it('shows a member who does not administer the product only its SLA, and no Product section to who is not a member', () => {
-    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product?.map((item) => item.id)).toEqual(['sla']);
+  it('shows a member who does not administer the product its SLA and their quick replies, and no Product section to who is not a member', () => {
+    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product?.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']);
     expect(navigation(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
   });
 
@@ -147,12 +151,12 @@ describe('the groups of the product configuration', () => {
     expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
       ['people', ['teams', 'identity']],
       ['tickets', ['statuses', 'workflow', 'topics', 'sla']],
-      ['channels', ['replies', 'quickReplies', 'mailbox', 'slack']],
+      ['channels', ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']],
     ]);
   });
 
-  it('leave out a group with no entry for this agent: a member who reads the SLA has the Tickets group alone', () => {
-    expect(groupProductEntries(navigation(me(), P1).product ?? []).map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([['tickets', ['sla']]]);
+  it('leave out a group with no entry for this agent: a member has the SLA and their quick replies, and no Personas group', () => {
+    expect(groupProductEntries(navigation(me(), P1).product ?? []).map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([['tickets', ['sla']], ['channels', ['teamQuickReplies', 'myQuickReplies']]]);
     expect(groupProductEntries([])).toEqual([]);
   });
 

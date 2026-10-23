@@ -856,7 +856,9 @@
       "replies": "Respuestas",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
-      "quickReplies": "Respuestas rápidas"
+      "quickReplies": "Respuestas rápidas",
+      "teamQuickReplies": "Respuestas del equipo",
+      "myQuickReplies": "Mis respuestas rápidas"
     },
     "platform": {
       "title": "Organización",
@@ -1988,6 +1990,17 @@
       "product": {
         "title": "Respuestas rápidas del producto",
         "description": "Textos guardados que cualquier agente del producto inserta al responder o al escribir una nota, y edita antes de enviar."
+      },
+      "team": {
+        "title": "Respuestas rápidas del equipo",
+        "description": "Textos guardados que los miembros del equipo insertan al responder o al escribir una nota. Cualquier miembro del equipo los cambia, y el historial dice quién y cuándo.",
+        "team": "Equipo",
+        "noTeams": "No perteneces a ningún equipo de este producto",
+        "noTeamsText": "Las respuestas rápidas de un equipo son de sus miembros. Pídele al administrador del producto que te sume a uno."
+      },
+      "personal": {
+        "title": "Mis respuestas rápidas",
+        "description": "Textos guardados que solo tú ves y usas en este producto, al responder o al escribir una nota."
       }
     }
   },

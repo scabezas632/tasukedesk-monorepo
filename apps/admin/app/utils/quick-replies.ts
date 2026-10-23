@@ -1,4 +1,6 @@
 import type { CannedResponse, CannedResponseAttachment, CannedResponseHistoryEntry, CannedResponseScope, CannedResponseUsage, ProductAgent, Team } from '@tasuke/sdk';
+import { teamRows } from './product-config';
+import type { ScreenState } from './product-config';
 import { problemCode, problemField, problemReason } from './problem';
 import { fillTemplate, templateTooLong, unknownTemplateFields } from './template-fields';
 
@@ -191,3 +193,17 @@ export interface HistoryRow {
 
 export const historyRows = (entries: readonly CannedResponseHistoryEntry[], agents: ReadonlyArray<Pick<ProductAgent, 'id' | 'displayName'>>): HistoryRow[] =>
   entries.map((entry) => ({ change: entry.change, who: entry.actor.type === 'AGENT' ? agents.find((agent) => agent.id === entry.actor.id)?.displayName : undefined, occurredAt: entry.occurredAt }));
+
+/**
+ * The state of a page every member of the product uses (its teams' quick replies, their own): the configuration screens are closed to who does not administer the
+ * product, so a member who does not is let in here once the product's directory (its teams and topics, readable by every member, ADR-0038) is read.
+ */
+export function memberScreenState(base: ScreenState, input: { readonly member: boolean; readonly directoryReady: boolean; readonly directoryError: string | undefined }): ScreenState {
+  if (base.state !== 'forbidden' || !input.member) return base;
+  if (input.directoryError !== undefined) return { state: 'error', code: input.directoryError };
+  return { state: input.directoryReady ? 'ready' : 'loading' };
+}
+
+/** ADR-0078 §2: the teams whose replies the agent manages here: every team of the product for its PRODUCT_ADMIN, else the agent's own; the help desk first, then by name. */
+export const teamChoices = (teams: readonly Team[], agentTeamIds: readonly string[], administers: boolean): Team[] =>
+  teamRows(administers ? teams : teams.filter((team) => agentTeamIds.includes(team.id)));

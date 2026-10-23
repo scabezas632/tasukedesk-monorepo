@@ -11,6 +11,7 @@ import {
   forcedInternal,
   historyRows,
   managedUrl,
+  memberScreenState,
   previewQuickReply,
   quickReplyFileUrl,
   quickReplyForm,
@@ -18,6 +19,7 @@ import {
   quickReplyValues,
   removeQuickReplyFile,
   shownQuickReplies,
+  teamChoices,
   updateQuickReply,
   uploadQuickReplyFile,
 } from '../quick-replies';
@@ -196,5 +198,28 @@ describe('the history of a product or team reply (ADR-0078 §10)', () => {
       { change: 'CREATED', who: undefined, occurredAt: '2026-10-22T12:00:00.000Z' },
       { change: 'ARCHIVED', who: undefined, occurredAt: '2026-10-22T11:00:00.000Z' },
     ]);
+  });
+});
+
+describe('the pages every member of the product uses (team and personal quick replies)', () => {
+  it('opens to a member who does not administer the product once the product\'s directory is read', () => {
+    expect(memberScreenState({ state: 'forbidden' }, { member: true, directoryReady: false, directoryError: undefined })).toEqual({ state: 'loading' });
+    expect(memberScreenState({ state: 'forbidden' }, { member: true, directoryReady: true, directoryError: undefined })).toEqual({ state: 'ready' });
+    expect(memberScreenState({ state: 'forbidden' }, { member: true, directoryReady: false, directoryError: 'API_UNREACHABLE' })).toEqual({ state: 'error', code: 'API_UNREACHABLE' });
+  });
+
+  it('stays closed to who has no role in the product, and as it is for its administrator', () => {
+    expect(memberScreenState({ state: 'forbidden' }, { member: false, directoryReady: true, directoryError: undefined })).toEqual({ state: 'forbidden' });
+    expect(memberScreenState({ state: 'ready' }, { member: true, directoryReady: true, directoryError: undefined })).toEqual({ state: 'ready' });
+    expect(memberScreenState({ state: 'error', code: 'API_UNREACHABLE' }, { member: true, directoryReady: false, directoryError: undefined })).toEqual({ state: 'error', code: 'API_UNREACHABLE' });
+    expect(memberScreenState({ state: 'noProduct' }, { member: false, directoryReady: false, directoryError: undefined })).toEqual({ state: 'noProduct' });
+  });
+
+  it('offers the agent their own teams of the product, and every team to its administrator, the help desk first', () => {
+    const team = (id: string, name: string, level: number) => ({ id, name, level, helpDesk: level === 1, memberIds: [], productId: 'p1' });
+    const teams = [team('t3', 'Tecnología', 2), team('t1', 'Mesa de ayuda', 1), team('t2', 'Onboarding', 2)];
+    expect(teamChoices(teams, ['t2', 'other-product'], false).map((choice) => choice.id)).toEqual(['t2']);
+    expect(teamChoices(teams, [], true).map((choice) => choice.id)).toEqual(['t1', 't2', 't3']);
+    expect(teamChoices(teams, [], false)).toEqual([]);
   });
 });

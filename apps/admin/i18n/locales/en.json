@@ -856,7 +856,9 @@
       "replies": "Replies",
       "mailbox": "Mailbox",
       "slack": "Slack",
-      "quickReplies": "Quick replies"
+      "quickReplies": "Quick replies",
+      "teamQuickReplies": "Team replies",
+      "myQuickReplies": "My quick replies"
     },
     "platform": {
       "title": "Organization",
@@ -1988,6 +1990,17 @@
       "product": {
         "title": "Product quick replies",
         "description": "Saved texts any agent of the product inserts when replying or writing a note, and edits before sending."
+      },
+      "team": {
+        "title": "Team quick replies",
+        "description": "Saved texts the team's members insert when replying or writing a note. Any member of the team changes them, and the history says who and when.",
+        "team": "Team",
+        "noTeams": "You are not in any team of this product",
+        "noTeamsText": "A team's quick replies belong to its members. Ask the product's administrator to add you to one."
+      },
+      "personal": {
+        "title": "My quick replies",
+        "description": "Saved texts only you see and use in this product, when replying or writing a note."
       }
     }
   },
