@@ -7,7 +7,7 @@ import { ticketListFilter } from './mongo-ticket-list.reader.js';
 import { TICKETS_SEARCH_INDEX } from './ticket-search-index.js';
 import type { TicketDoc } from './ticket.schema.js';
 
-/** ADR-0082 §5: the most candidates Atlas Search answers before the filters of the list narrow them. Matches beyond it are an accepted limit (`truncated`). */
+/** ADR-0082 §5: the most candidates Atlas Search answers before the filters of the list narrow them. A search that reaches it says so (`capped`). */
 export const ATLAS_SEARCH_CANDIDATES = 1000;
 
 /** A whole ticket number (`IBU-1042`, ADR-0018), whatever its case: matched exactly too, in the uppercase it is stored in. */
@@ -61,6 +61,7 @@ export class AtlasTicketSearch implements TicketSearch {
     const ranked = docs
       .map((doc) => ({ id: fromBinary(doc._id), score: scores.get(fromBinary(doc._id)) ?? 0, createdAt: doc.createdAt.getTime() }))
       .sort((a, b) => b.score - a.score || b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-    return { ticketIds: ranked.slice(0, limit).map((hit) => hit.id), engine: 'atlas' };
+    // ADR-0082 §5 and the T3 review: the filters narrowed at most `ATLAS_SEARCH_CANDIDATES`; a full set of them may have left matches out.
+    return { ticketIds: ranked.slice(0, limit).map((hit) => hit.id), engine: 'atlas', ...(hits.length >= ATLAS_SEARCH_CANDIDATES ? { capped: true as const } : {}) };
   }
 }

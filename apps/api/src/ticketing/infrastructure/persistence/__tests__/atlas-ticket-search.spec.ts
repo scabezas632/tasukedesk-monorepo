@@ -103,6 +103,15 @@ describe('AtlasTicketSearch (ADR-0082 §1, §5)', () => {
     expect((await search.search(criteria({ limit: 2 }))).ticketIds).toEqual([T1, T2]);
   });
 
+  // Review follow-up of T3: the filters of the list narrow the candidates after the cap, so a short answer from a capped search may miss matches.
+  it('says it stopped at its candidate cap, so the use case can tell a short answer from a complete one', async () => {
+    const full = Array.from({ length: ATLAS_SEARCH_CANDIDATES }, (_, i) => [`00000000-0000-7000-8000-${String(i).padStart(12, '0')}`, 1] as const);
+    const capped = fakeTickets(full, [[full[0]?.[0] as string, 1]]); // only one candidate passes the filters
+    expect(await capped.search.search(criteria())).toEqual({ ticketIds: [full[0]?.[0]], engine: 'atlas', capped: true });
+    const below = fakeTickets(full.slice(1));
+    expect(await below.search.search(criteria())).not.toHaveProperty('capped');
+  });
+
   it('reads nothing more when the search found nothing', async () => {
     const { search, tickets } = fakeTickets([]);
     expect(await search.search(criteria())).toEqual({ ticketIds: [], engine: 'atlas' });

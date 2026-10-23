@@ -1,4 +1,4 @@
-import type { TicketListCriteria } from './ticket-list.reader.js';
+import type { TicketRowsCriteria } from './ticket-list.reader.js';
 
 /** ADR-0082 §1: the engines behind the port. `text` is MongoDB's text indexes (always there); `atlas` is Atlas Search. */
 export const TICKET_SEARCH_ENGINES = ['text', 'atlas'] as const;
@@ -8,7 +8,7 @@ export type TicketSearchEngine = (typeof TICKET_SEARCH_ENGINES)[number];
  * What a search narrows by besides the text: the visibility scope of the agent and the filters of the list, exactly as `TicketListFilters.resolve` hands them
  * to the list (`ResolvedTicketFilters`). A search has no order of its own to ask for (relevance), no cursor and no page size: the use case pages the ids it answers.
  */
-export type TicketSearchFilters = Omit<TicketListCriteria, 'sort' | 'after' | 'limit'>;
+export type TicketSearchFilters = TicketRowsCriteria;
 
 export interface TicketSearchCriteria extends TicketSearchFilters {
   /**
@@ -25,6 +25,11 @@ export interface TicketSearchResult {
   readonly ticketIds: readonly string[];
   /** The engine that answered, so the use case can tell a fallback (`degraded`, ADR-0082 §3). */
   readonly engine: TicketSearchEngine;
+  /**
+   * The engine stopped at a cap of candidates of its own BEFORE the filters of the list narrowed them (Atlas Search: `ATLAS_SEARCH_CANDIDATES`). With fewer
+   * `ticketIds` than `limit`, the answer may then miss matches; absent when the engine read every candidate (the text indexes always do).
+   */
+  readonly capped?: true;
 }
 
 /**

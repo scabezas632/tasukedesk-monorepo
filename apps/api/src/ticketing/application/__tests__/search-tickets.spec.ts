@@ -1,0 +1,376 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
+import { FakeSearchIndexCatalog } from '../../../../test/fakes/fake-search-index-catalog.js';
+import { FakeTicketSearch } from '../../../../test/fakes/fake-ticket-search.js';
+import { FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
+import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryTicketSearchSettings } from '../../../../test/in-memory/in-memory-ticket-search-settings.js';
+import { InMemoryTicketSearch } from '../../../../test/in-memory/in-memory-ticket-search.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { GaugeReadTimeoutError } from '../../../shared/application/metrics.js';
+import type { TimeLimit } from '../../../shared/application/metrics.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Ticket } from '../../domain/ticket.js';
+import type { TicketSnapshot } from '../../domain/ticket.js';
+import { TicketNumber } from '../../domain/ticket-number.js';
+import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
+import type { EscalatedTicketsReader } from '../ports/escalated-tickets.reader.js';
+import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { TicketListFilters } from '../ticket-list-filters.js';
+import { TicketSlaReadout } from '../ticket-sla-readout.js';
+import { InvalidSearchTextError, SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
+import type { SearchTicketsQuery } from '../search-tickets.js';
+import { encodeSearchCursor } from '../search-tickets-cursor.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000005aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000005bb';
+const TEAM = '00000000-0000-7000-8000-0000000005b1';
+const STATUS = '00000000-0000-7000-8000-0000000005c1';
+const JANE = '00000000-0000-7000-8000-0000000005c9';
+const ADA = '00000000-0000-7000-8000-0000000005e1';
+const INDEX = 'tickets_search';
+const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
+/** What the agent types in the tests: personal data that must never reach a log line or a metric. */
+const SECRET = 'reembolso';
+
+const agent = (role: ProductRole | null, tenantId = TEST_TENANT_ID): ActorRef => ({
+  type: 'AGENT',
+  tenantId,
+  agentId: ADA,
+  tenantAdmin: false,
+  memberships: role === null ? [] : [{ productId: PRODUCT, role }],
+  teamIds: [TEAM],
+});
+const ada = agent('AGENT');
+
+/** No escalation takes a ticket anywhere: the search reads the inbox scope, never a history's. */
+const noEscalations: EscalatedTicketsReader = {
+  teamsOf: () => Promise.resolve([]),
+  ticketsEscalatedTo: () => Promise.resolve(new Set<string>()),
+  ticketIdsEscalatedTo: () => Promise.resolve([]),
+} as unknown as EscalatedTicketsReader;
+
+describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agent may list)', () => {
+  let tickets: InMemoryTicketRepository;
+  let reader: InMemoryTicketListReader;
+  let text: FakeTicketSearch;
+  let atlas: FakeTicketSearch;
+  let settings: InMemoryTicketSearchSettings;
+  let catalog: FakeSearchIndexCatalog;
+  let clock: FakeClock;
+  let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
+  let timeLimit: TimeLimit;
+  let search: SearchTickets;
+  const ids = new FakeIdGenerator();
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  let sequence = 0;
+
+  const seed = async (override: Partial<TicketSnapshot> & { minutes?: number } = {}): Promise<string> => {
+    sequence += 1;
+    const { minutes = sequence, ...rest } = override;
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', sequence)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: STATUS,
+          workflowVersion: 1,
+          source: 'API',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ctx.nextId(),
+          firstMessageBody: 'My invoice is wrong',
+        },
+        ctx,
+      ),
+    );
+    const snapshot: TicketSnapshot = { ...opened.toSnapshot(), version: 0, createdAt: new Date(T0 + minutes * 60_000), ...rest };
+    expectOk(await tickets.save(Ticket.fromSnapshot(snapshot)));
+    return snapshot.id;
+  };
+  const run = (query: Partial<SearchTicketsQuery> = {}) => search.execute({ actor: ada, text: SECRET, ...query });
+  const chooseAtlas = (status: 'ready' | 'building' | 'failed' = 'ready') => {
+    settings.setting = { engine: 'atlas', updatedAt: new Date(T0), updatedBy: ADA };
+    catalog.statuses.set(INDEX, status);
+  };
+
+  beforeEach(() => {
+    tickets = new InMemoryTicketRepository();
+    reader = new InMemoryTicketListReader(tickets);
+    const inner = new InMemoryTicketSearch(tickets);
+    text = new FakeTicketSearch(inner, 'text');
+    atlas = new FakeTicketSearch(inner, 'atlas');
+    settings = new InMemoryTicketSearchSettings();
+    catalog = new FakeSearchIndexCatalog();
+    clock = new FakeClock(new Date(T0));
+    logger = new FakeAppLogger();
+    metrics = new FakeMetrics();
+    timeLimit = (work) => work;
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, STATUS, 'NEW');
+    const sla = new TicketSlaReadout(new FakeSlaTermsDirectory(), clock);
+    search = new SearchTickets({
+      reader,
+      filters: new TicketListFilters(new FakeTopicDirectory(), new TicketAccessPolicy(), noEscalations, statuses, sla),
+      sla,
+      settings,
+      catalog,
+      indexName: INDEX,
+      engines: { text, atlas },
+      clock,
+      logger,
+      metrics,
+      timeLimit: (work, limitMs) => timeLimit(work, limitMs),
+    });
+  });
+
+  describe('who may search, and what they typed', () => {
+    it('is for agents only, like the list: a customer is refused and nothing is searched', async () => {
+      const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT } as unknown as ActorRef;
+      expectErr(await run({ actor: customer }), TicketListNotAllowedError);
+      expect(text.asked).toHaveLength(0);
+    });
+
+    it.each([
+      ['two characters', 'ab'],
+      ['only blanks around two characters', '   ab  \n'],
+      ['201 characters', 'a'.repeat(201)],
+      ['nothing', ''],
+    ])('refuses %s, without searching', async (_, typed) => {
+      expectErr(await run({ text: typed }), InvalidSearchTextError);
+      expect(text.asked).toHaveLength(0);
+    });
+
+    it('searches the text trimmed and in NFC, counting characters from 3 to 200', async () => {
+      await seed({ subject: 'Café frío' });
+      expectOk(await run({ text: '  café  ' }));
+      expect(text.asked[0]?.text).toBe('café');
+      expectOk(await run({ text: 'abc' }));
+      expectOk(await run({ text: 'é'.repeat(200) }));
+    });
+
+    it.each([0, 51, 2.5])('refuses a page of %s tickets (1 to 50)', async (limit) => {
+      expect(expectErr(await run({ limit }), InvalidTicketQueryError).field).toBe('limit');
+    });
+
+    it.each(['nope', encodeSearchCursor(SEARCH_RESULT_CAP), Buffer.from('["s",-25]').toString('base64url')])('refuses a cursor it did not make, or past the cap: %s', async (cursor) => {
+      expect(expectErr(await run({ cursor }), InvalidTicketQueryError).field).toBe('cursor');
+    });
+
+    it('refuses a filter the list refuses, naming it', async () => {
+      expect(expectErr(await run({ productId: 'not-an-id' }), InvalidTicketQueryError).field).toBe('productId');
+    });
+  });
+
+  describe('what the agent gets', () => {
+    it('the tickets that match, most relevant first, as rows of the list (the requester without an address), never degraded with the text indexes', async () => {
+      const one = await seed({ minutes: 1, subject: 'Reembolso pendiente' });
+      const both = await seed({ minutes: 2, subject: 'Reembolso de la factura' });
+      await seed({ minutes: 3, subject: 'Otra cosa' });
+      const page = expectOk(await run({ text: 'factura reembolso' }));
+      expect(page.items.map((item) => item.id)).toEqual([both, one]);
+      expect(page.items[0]).toMatchObject({ productId: PRODUCT, ownerTeamId: TEAM, statusCategory: 'NEW', subject: 'Reembolso de la factura', contact: { contactId: JANE, displayName: 'Jane Doe', companyId: null } });
+      expect(JSON.stringify(page)).not.toContain('jane@acme.example.com');
+      expect(page).toMatchObject({ degraded: false, truncated: false });
+      expect(page.nextCursor).toBeUndefined();
+    });
+
+    it('applies the scope and the filters of the list: what the agent may not list is never found', async () => {
+      const mine = await seed({ subject: 'Reembolso' });
+      await seed({ subject: 'Reembolso', productId: OTHER_PRODUCT });
+      expect(expectOk(await run()).items.map((item) => item.id)).toEqual([mine]);
+      expect(expectOk(await run({ statusCategories: ['OPEN'] })).items).toEqual([]);
+      expect(text.asked[1]).toMatchObject({ statusCategories: ['OPEN'], scope: { memberProductIds: [PRODUCT] } });
+    });
+
+    it('answers nothing, without searching, to an agent with no role in any product', async () => {
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run({ actor: agent(null) }))).toEqual({ items: [], degraded: false, truncated: false });
+      expect(text.asked).toHaveLength(0);
+    });
+
+    it('pages the matches with an opaque cursor, asking the engine for one more than the cap every time', async () => {
+      for (let i = 0; i < 30; i += 1) await seed({ subject: 'Reembolso' });
+      const first = expectOk(await run());
+      expect(first.items).toHaveLength(25);
+      expect(first.nextCursor).toEqual(expect.any(String));
+      const second = expectOk(await run({ cursor: first.nextCursor as string }));
+      expect(second.items).toHaveLength(5);
+      expect(second.nextCursor).toBeUndefined();
+      expect(new Set([...first.items, ...second.items].map((item) => item.id)).size).toBe(30);
+      expect(text.asked.map((criteria) => criteria.limit)).toEqual([SEARCH_RESULT_CAP + 1, SEARCH_RESULT_CAP + 1]);
+      expect(expectOk(await run({ limit: 50 })).items).toHaveLength(30);
+    });
+
+    it('stops at 200 matches and says the answer was truncated', async () => {
+      for (let i = 0; i < 205; i += 1) await seed({ subject: 'Reembolso' });
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      do {
+        const page = expectOk(await run({ limit: 50, ...(cursor === undefined ? {} : { cursor }) }));
+        expect(page.truncated).toBe(true);
+        seen.push(...page.items.map((item) => item.id));
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor !== undefined);
+      expect(pages).toBe(4);
+      expect(new Set(seen).size).toBe(200);
+      expect(SEARCH_RESULT_CAP).toBe(200);
+    });
+
+    it('drops a match the list no longer shows when its row is read', async () => {
+      await seed({ subject: 'Reembolso' });
+      const read = reader.rowsByIds.bind(reader);
+      const rowsByIds = vi.spyOn(reader, 'rowsByIds').mockImplementation((criteria, asked) => {
+        tickets.clear(); // between the search and the read, the ticket is gone (moved out of the scope, say): the reader answers what it still lets through
+        return read(criteria, asked);
+      });
+      expect(expectOk(await run()).items).toEqual([]);
+      expect(rowsByIds).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('which engine answers (ADR-0082 §2, §3)', () => {
+    it('uses the text indexes when the organization never chose, without asking the catalog', async () => {
+      const status = vi.spyOn(catalog, 'status');
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run()).degraded).toBe(false);
+      expect(atlas.asked).toHaveLength(0);
+      expect(status).not.toHaveBeenCalled();
+    });
+
+    it('uses Atlas Search when it was chosen and its index is ready', async () => {
+      chooseAtlas('ready');
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: false, truncated: false });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(atlas.asked).toHaveLength(1);
+      expect(text.asked).toHaveLength(0);
+    });
+
+    it.each(['building', 'failed'] as const)('falls back to the text indexes, degraded, while the index is %s', async (status) => {
+      chooseAtlas(status);
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: true });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(atlas.asked).toHaveLength(0);
+    });
+
+    it('keeps where the index stands for a minute per organization, then asks again', async () => {
+      chooseAtlas('building');
+      const status = vi.spyOn(catalog, 'status');
+      await run();
+      catalog.statuses.set(INDEX, 'ready');
+      clock.advance({ seconds: 59 });
+      expect(expectOk(await run()).degraded).toBe(true);
+      expect(status).toHaveBeenCalledTimes(1);
+      await run({ actor: agent('AGENT', OTHER_TENANT_ID) }); // another organization asks on its own
+      expect(status).toHaveBeenCalledTimes(2);
+      clock.advance({ seconds: 2 });
+      expect(expectOk(await run()).degraded).toBe(false);
+      expect(status).toHaveBeenCalledTimes(3);
+    });
+
+    it('falls back, degraded, when the catalog cannot be read, and asks it again on the next search', async () => {
+      chooseAtlas('ready');
+      const status = vi.spyOn(catalog, 'status').mockRejectedValueOnce(new Error('network'));
+      expect(expectOk(await run()).degraded).toBe(true);
+      expect(expectOk(await run()).degraded).toBe(false);
+      expect(status).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['the store has no Atlas Search', Object.assign(new Error('The store cannot run an Atlas Search query'), { name: 'SearchUnavailableError' }), 'unavailable'],
+      ['Atlas Search fails', new Error('boom'), 'failed'],
+    ])('falls back to the text indexes in the same request, degraded, when %s', async (_, failure, reason) => {
+      chooseAtlas('ready');
+      atlas.failure = failure;
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: true });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason }) });
+    });
+
+    it('falls back when Atlas Search does not answer in time', async () => {
+      chooseAtlas('ready');
+      const limits: number[] = [];
+      timeLimit = (work, limitMs) => {
+        limits.push(limitMs);
+        void work.catch(() => undefined);
+        return Promise.reject(new GaugeReadTimeoutError(limitMs));
+      };
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run())).toMatchObject({ degraded: true });
+      expect(limits).toHaveLength(1);
+      expect(limits[0]).toBeGreaterThan(0);
+      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'timeout' }) });
+    });
+
+    // Review follow-up of T3: Atlas cuts its candidates at 1,000 before the filters of the list narrow them. A short answer from a capped engine may be
+    // missing matches the text indexes would find with the filters in the query, so the search is run there instead.
+    it('runs the text indexes, degraded, when Atlas stopped at its candidate cap and answered fewer than asked', async () => {
+      chooseAtlas('ready');
+      atlas.capped = true;
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: true });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(text.asked).toHaveLength(1);
+      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'candidate_cap' }) });
+    });
+
+    it('keeps the Atlas answer when it stopped at its cap but filled what was asked', async () => {
+      chooseAtlas('ready');
+      atlas.capped = true;
+      for (let i = 0; i < SEARCH_RESULT_CAP + 1; i += 1) await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run())).toMatchObject({ degraded: false, truncated: true });
+      expect(text.asked).toHaveLength(0);
+    });
+
+    it('lets a failure of the text indexes through: there is nothing to fall back to', async () => {
+      text.failure = new Error('down');
+      await expect(run()).rejects.toThrow('down');
+    });
+  });
+
+  // ADR-0082 §7: the engine, the fallback, the duration and the count may be told; the text never.
+  describe('what it tells operations', () => {
+    it('logs and measures the engine, the fallback, the duration and the count, and never the text', async () => {
+      chooseAtlas('building');
+      await seed({ subject: `Reembolso ${SECRET}` });
+      const searched = vi.spyOn(atlas, 'search');
+      expectOk(await run({ text: `${SECRET} urgente` }));
+      expect(searched).not.toHaveBeenCalled();
+      expect(logger.infos).toEqual([{ event: 'ticket_searched', fields: { engine: 'text', degraded: true, fallback: 'not_ready', count: 1, truncated: false, durationMs: 0 } }]);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready' })).toBe(1);
+      expect(metrics.observed(TICKET_SEARCH_DURATION, { engine: 'text' })).toEqual([0]);
+      const told = JSON.stringify([logger.lines(), logger.errors, metrics.seriesKeys()]);
+      expect(told).not.toContain(SECRET);
+      expect(told).not.toContain('urgente');
+    });
+
+    it('never tells the text of a refused search either: no line, and an error that does not repeat it', async () => {
+      const refused = expectErr(await run({ text: 'x'.repeat(201) }), InvalidSearchTextError);
+      expect(`${refused.message} ${JSON.stringify(refused)}`).not.toContain('xxx');
+      expect([...logger.lines(), ...logger.errors]).toEqual([]);
+      expect(metrics.seriesKeys()).toEqual([]);
+    });
+
+    it('measures a search that needed no fallback with the fallback `none`', async () => {
+      await run();
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'none' })).toBe(1);
+    });
+  });
+});
