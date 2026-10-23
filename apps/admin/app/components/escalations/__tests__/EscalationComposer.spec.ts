@@ -57,10 +57,10 @@ describe('the composer of an escalation', () => {
     expect(wrapper.text()).toContain(es.escalations.composer.hint.requestInformation); // it says the escalation waits and its SLA pauses
   });
 
-  it('answers the waiting question by default for the help desk, quoting the question it answers', () => {
+  it('answers the waiting question by default for the help desk, without quoting it: the thread shows it', () => {
     const { wrapper } = composer(['provide-information', 'note'], { question: '¿Qué versión usa?' });
     expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
-    expect(wrapper.get('[data-part="composer-question"]').text()).toContain('¿Qué versión usa?');
+    expect(wrapper.find('[data-part="composer-question"]').exists()).toBe(false);
     expect(sendOf(wrapper).text()).toBe(es.escalations.actions.provideInformation);
   });
 

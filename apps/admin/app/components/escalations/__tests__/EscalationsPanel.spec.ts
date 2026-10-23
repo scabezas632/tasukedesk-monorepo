@@ -140,7 +140,6 @@ describe('working an escalation from the ticket', () => {
     const wrapper = panel(deskTicket());
     await flushPromises();
     expect(wrapper.get('[data-part="pending-question"]').text()).toContain('¿Qué versión usa?');
-    expect(wrapper.get('[data-part="composer-question"]').text()).toContain('¿Qué versión usa?');
     await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
     await wrapper.get('[data-part="composer-send"]').trigger('click');
     await flushPromises();

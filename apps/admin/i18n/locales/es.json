@@ -2974,7 +2974,6 @@
         "requestInformation": "La derivación queda en pausa hasta que la mesa de ayuda responda. El cliente no lo ve.",
         "provideInformation": "El equipo recibe tu respuesta y sigue trabajando la derivación. El cliente no lo ve."
       },
-      "answering": "Respondes a",
       "shortcut": "Ctrl + Enter (⌘ + Enter en Mac) envía.",
       "unanswered": {
         "text": "Hay una pregunta esperando tu respuesta. Una nota no la responde: el equipo seguirá en pausa.",

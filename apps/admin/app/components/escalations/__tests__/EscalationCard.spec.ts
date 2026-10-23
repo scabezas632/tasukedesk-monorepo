@@ -206,12 +206,24 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
-  it('lets the help desk answer the waiting question from the composer, by default, with the question quoted', async () => {
+  it('keeps the thread in its own scrolling area, reachable by keyboard, opened on the latest message', async () => {
+    const notes = Array.from({ length: 3 }, (_, index) => ({ id: `n${String(index)}`, authorId: 'tomas', body: `Nota ${String(index)}`, createdAt: `2026-10-13T11:1${String(index)}:00.000Z` }));
+    const wrapper = card(escalation({ state: 'IN_PROGRESS', takerId: 'tomas', notes }));
+    await flushPromises();
+    const thread = wrapper.get('[data-part="activity-thread"]');
+    expect(thread.attributes('tabindex')).toBe('0'); // a scrolling area the keyboard can reach
+    expect(thread.attributes('role')).toBe('region');
+    expect(thread.attributes('aria-label')).toBe(es.escalations.card.activity);
+    expect(thread.findAll('li').map((item) => item.text()).at(-1)).toContain('Nota 2'); // oldest first: the latest sits right above the composer
+    wrapper.unmount();
+  });
+
+  it('lets the help desk answer the waiting question from the composer, by default, without quoting it again', async () => {
     const send = vi.fn<(action: EscalationAction) => Promise<boolean>>(() => Promise.resolve(true));
     const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), helpDesk, send);
     expect(wrapper.find('[role="group"]').exists()).toBe(false); // nothing of the toolbar is the help desk's
     expect(modesOf(wrapper)).toEqual(['provide-information', 'note']); // ADR-0056 §1: the help desk adds notes too
-    expect(wrapper.get('[data-part="composer-question"]').text()).toContain('¿Qué versión usa?');
+    expect(wrapper.find('[data-part="composer-question"]').exists()).toBe(false); // the question is right there in the thread
     expect(wrapper.get('[data-part="composer-send"]').text()).toBe(es.escalations.actions.provideInformation);
     await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
     await wrapper.get('[data-part="composer"]').trigger('submit');

@@ -91,7 +91,6 @@ test.describe('the escalations', () => {
       await expect(escalation.locator('[data-part="pending-question"]')).toContainText('¿Qué versión de la aplicación usa?');
       const write = composer(escalation);
       await expect(write.getByRole('radio', { name: message('escalations.composer.modes.provideInformation') })).toBeChecked(); // answering is the default while it waits
-      await expect(write.locator('[data-part="composer-question"]')).toContainText('¿Qué versión de la aplicación usa?');
       await write.getByRole('textbox', { name: message('escalations.composer.text.provideInformation') }).fill('La 4.2, en Android');
       await write.getByRole('button', { name: message('escalations.actions.provideInformation') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));

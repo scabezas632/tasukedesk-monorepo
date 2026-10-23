@@ -2974,7 +2974,6 @@
         "requestInformation": "The escalation is paused until the help desk answers. The customer does not see it.",
         "provideInformation": "The team gets your answer and carries on with the escalation. The customer does not see it."
       },
-      "answering": "You answer",
       "shortcut": "Ctrl + Enter (⌘ + Enter on Mac) sends.",
       "unanswered": {
         "text": "A question is waiting for your answer. A note does not answer it: the team stays paused.",

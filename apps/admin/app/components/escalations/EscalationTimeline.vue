@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
@@ -26,6 +26,17 @@ const keyOf = (item: EscalationTimelineItem, index: number): string => `${item.k
 /** A note of a member of the help desk that owns the ticket is said in the help desk's column; anyone else's (the team it is at, a supervisor) in the first one. */
 const deskMembers = computed(() => new Set(props.lookup.teams().find((candidate) => candidate.id === props.escalation.ownerTeamId)?.memberIds ?? []));
 const byDesk = (item: EscalationTimelineItem): boolean => item.kind === 'answer' || (item.kind === 'note' && deskMembers.value.has(item.note.authorId));
+/** The thread scrolls in its own area, as a chat: it opens on the latest message, right above the composer, and follows when a new one arrives. */
+const thread = useTemplateRef<HTMLElement>('thread');
+function toLatest(): void {
+  const area = thread.value;
+  if (area) area.scrollTop = area.scrollHeight;
+}
+onMounted(toLatest);
+watch(
+  () => items.value.length,
+  () => void nextTick(toLatest),
+);
 </script>
 
 <template>
@@ -39,103 +50,110 @@ const byDesk = (item: EscalationTimelineItem): boolean => item.kind === 'answer'
     >
       {{ t('escalations.card.activity') }}
     </component>
-    <ol
+    <div
       v-if="items.length > 0"
-      class="activity__thread"
+      ref="thread"
+      class="activity__scroll"
+      role="region"
+      tabindex="0"
+      data-part="activity-thread"
+      :aria-label="t('escalations.card.activity')"
     >
-      <li
-        v-for="(item, index) in items"
-        :key="keyOf(item, index)"
-        :class="['activity__item', `activity__item--${item.kind}`, { 'activity__item--desk': byDesk(item) }]"
-        :data-part="PARTS[item.kind]"
-      >
-        <article
-          v-if="item.kind === 'question'"
-          :class="['message', { 'message--pending': item.pending }]"
-          :data-part="item.pending ? 'pending-question' : undefined"
+      <ol class="activity__thread">
+        <li
+          v-for="(item, index) in items"
+          :key="keyOf(item, index)"
+          :class="['activity__item', `activity__item--${item.kind}`, { 'activity__item--desk': byDesk(item) }]"
+          :data-part="PARTS[item.kind]"
         >
-          <p
-            v-if="item.pending"
-            class="message__flag"
+          <article
+            v-if="item.kind === 'question'"
+            :class="['message', { 'message--pending': item.pending }]"
+            :data-part="item.pending ? 'pending-question' : undefined"
           >
-            {{ t('escalations.card.awaitingAnswer') }}
-          </p>
-          <header class="message__head">
-            <strong>{{ agent(item.request.askedBy) }}</strong>
-            <span class="message__team">{{ team(item.teamId) }}</span>
-            <time
-              class="message__time"
-              :datetime="item.at"
-            >{{ date(item.at) }}</time>
-          </header>
-          <p class="message__body">{{ item.request.question }}</p>
-          <p
-            v-if="item.request.answer === null && !item.pending"
-            class="message__waiting"
+            <p
+              v-if="item.pending"
+              class="message__flag"
+            >
+              {{ t('escalations.card.awaitingAnswer') }}
+            </p>
+            <header class="message__head">
+              <strong>{{ agent(item.request.askedBy) }}</strong>
+              <span class="message__team">{{ team(item.teamId) }}</span>
+              <time
+                class="message__time"
+                :datetime="item.at"
+              >{{ date(item.at) }}</time>
+            </header>
+            <p class="message__body">{{ item.request.question }}</p>
+            <p
+              v-if="item.request.answer === null && !item.pending"
+              class="message__waiting"
+            >
+              {{ t('escalations.card.unanswered') }}
+            </p>
+          </article>
+          <article
+            v-else-if="item.kind === 'answer'"
+            class="message message--reply"
           >
-            {{ t('escalations.card.unanswered') }}
-          </p>
-        </article>
-        <article
-          v-else-if="item.kind === 'answer'"
-          class="message message--reply"
-        >
-          <header class="message__head">
-            <strong>{{ agent(item.request.answeredBy) }}</strong>
-            <span class="message__desk">{{ t('escalations.card.helpDesk') }}</span>
-            <time
-              v-if="item.request.answeredAt !== null"
-              class="message__time"
-              :datetime="item.request.answeredAt"
-            >{{ date(item.request.answeredAt) }}</time>
-          </header>
-          <p
-            class="message__body"
-            data-part="answer"
-          >{{ item.request.answer }}</p>
-        </article>
-        <article
-          v-else-if="item.kind === 'note'"
-          class="note"
-        >
-          <header class="message__head">
-            <span class="note__label">{{ t('escalations.card.note') }}</span>
-            <strong>{{ agent(item.note.authorId) }}</strong>
-            <span
-              v-if="byDesk(item)"
-              class="message__desk"
-            >{{ t('escalations.card.helpDesk') }}</span>
-            <time
-              class="note__time"
-              :datetime="item.at"
-            >{{ date(item.at) }}</time>
-          </header>
-          <p class="message__body">{{ item.note.body }}</p>
-        </article>
-        <div
-          v-else-if="item.kind === 'redirect'"
-          class="fact"
-        >
-          <p>
-            {{ t('escalations.card.redirected', { from: team(item.fromTeamId), team: team(item.leg.teamId), level: item.leg.level }) }}
-            · <time :datetime="item.at">{{ date(item.at) }}</time>
-          </p>
-          <p
-            v-if="item.leg.reason"
-            class="fact__text"
+            <header class="message__head">
+              <strong>{{ agent(item.request.answeredBy) }}</strong>
+              <span class="message__desk">{{ t('escalations.card.helpDesk') }}</span>
+              <time
+                v-if="item.request.answeredAt !== null"
+                class="message__time"
+                :datetime="item.request.answeredAt"
+              >{{ date(item.request.answeredAt) }}</time>
+            </header>
+            <p
+              class="message__body"
+              data-part="answer"
+            >{{ item.request.answer }}</p>
+          </article>
+          <article
+            v-else-if="item.kind === 'note'"
+            class="note"
           >
-            {{ t('escalations.card.redirectReason', { reason: item.leg.reason }) }}
-          </p>
-        </div>
-        <div
-          v-else
-          class="fact fact--closure"
-        >
-          <p class="fact__lead">{{ t(`escalations.card.closure.${item.closure.kind}`, { agent: agent(item.closure.by), date: date(item.closure.at) }) }}</p>
-          <p class="fact__text fact__text--ink">{{ item.closure.text }}</p>
-        </div>
-      </li>
-    </ol>
+            <header class="message__head">
+              <span class="note__label">{{ t('escalations.card.note') }}</span>
+              <strong>{{ agent(item.note.authorId) }}</strong>
+              <span
+                v-if="byDesk(item)"
+                class="message__desk"
+              >{{ t('escalations.card.helpDesk') }}</span>
+              <time
+                class="note__time"
+                :datetime="item.at"
+              >{{ date(item.at) }}</time>
+            </header>
+            <p class="message__body">{{ item.note.body }}</p>
+          </article>
+          <div
+            v-else-if="item.kind === 'redirect'"
+            class="fact"
+          >
+            <p>
+              {{ t('escalations.card.redirected', { from: team(item.fromTeamId), team: team(item.leg.teamId), level: item.leg.level }) }}
+              · <time :datetime="item.at">{{ date(item.at) }}</time>
+            </p>
+            <p
+              v-if="item.leg.reason"
+              class="fact__text"
+            >
+              {{ t('escalations.card.redirectReason', { reason: item.leg.reason }) }}
+            </p>
+          </div>
+          <div
+            v-else
+            class="fact fact--closure"
+          >
+            <p class="fact__lead">{{ t(`escalations.card.closure.${item.closure.kind}`, { agent: agent(item.closure.by), date: date(item.closure.at) }) }}</p>
+            <p class="fact__text fact__text--ink">{{ item.closure.text }}</p>
+          </div>
+        </li>
+      </ol>
+    </div>
     <slot />
   </section>
 </template>
@@ -154,6 +172,20 @@ const byDesk = (item: EscalationTimelineItem): boolean => item.kind === 'answer'
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
+}
+
+/* The chat's own scrolling area: tall enough for a few messages, the composer always in sight under it. */
+.activity__scroll {
+  max-block-size: min(28rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+.activity__scroll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .activity__thread {

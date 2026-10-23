@@ -36,7 +36,6 @@ const text = ref('');
 const sending = ref(false);
 const key = computed(() => MODES[mode.value].key);
 const ready = computed(() => text.value.trim() !== '' && !props.busy && !sending.value);
-const answering = computed(() => mode.value === 'provide-information' && props.question !== undefined);
 /** The help desk chose a note while a question waits for it: a note does not answer it, so the team stays paused. Said at the moment it matters, with the way back. */
 const unanswered = computed(() => mode.value === 'note' && props.question !== undefined && props.modes.includes('provide-information'));
 
@@ -86,14 +85,6 @@ function onKey(event: KeyboardEvent): void {
         <span>{{ t(`escalations.composer.modes.${MODES[option].key}`) }}</span>
       </label>
     </div>
-    <blockquote
-      v-if="answering"
-      class="composer__question"
-      data-part="composer-question"
-    >
-      <span class="composer__question-label">{{ t('escalations.composer.answering') }}</span>
-      <span class="composer__question-text">{{ question }}</span>
-    </blockquote>
     <UiInput
       v-model="text"
       class="composer__text"
@@ -205,30 +196,7 @@ function onKey(event: KeyboardEvent): void {
   border-radius: var(--radius-sm);
 }
 
-/* The question being answered, quoted short so it is unmistakable which one it is. */
-.composer__question {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius-sm);
-}
 
-.composer__question-label {
-  font-weight: 700;
-}
-
-.composer__question-text {
-  display: -webkit-box;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  line-clamp: 2;
-}
 
 .composer__foot {
   display: flex;
