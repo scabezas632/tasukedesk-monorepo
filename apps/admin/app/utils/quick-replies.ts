@@ -1,4 +1,5 @@
 import type { CannedResponse, CannedResponseAttachment, CannedResponseHistoryEntry, CannedResponseScope, CannedResponseUsage, ProductAgent, Team } from '@tasuke/sdk';
+import { MAX_FILE_BYTES, MAX_FILES, MAX_OUTBOUND_MESSAGE_BYTES } from './attachments';
 import { teamRows } from './product-config';
 import type { ScreenState } from './product-config';
 import { problemCode, problemField, problemReason } from './problem';
@@ -21,9 +22,9 @@ export const MAX_QUICK_REPLY_TOPICS = 20;
 /** ADR-0080 §6: replies per owner, archived ones included. */
 export const QUICK_REPLY_LIMITS: Readonly<Record<CannedResponseScope, number>> = { PRODUCT: 500, TEAM: 200, PERSONAL: 100 };
 /** ADR-0080 §7: what one reply that goes out may carry (ADR-0049 §2), so a quick reply fits whole in one. */
-export const MAX_QUICK_REPLY_FILES = 10;
-export const MAX_QUICK_REPLY_FILE_BYTES = 10 * 1024 * 1024;
-export const MAX_QUICK_REPLY_BYTES = 18 * 1024 * 1024;
+export const MAX_QUICK_REPLY_FILES = MAX_FILES;
+export const MAX_QUICK_REPLY_FILE_BYTES = MAX_FILE_BYTES;
+export const MAX_QUICK_REPLY_BYTES = MAX_OUTBOUND_MESSAGE_BYTES;
 
 const SHORTCUT = /^[a-z0-9-]+$/;
 

@@ -117,6 +117,30 @@ describe('the reply composer (ADR-0008)', () => {
       await flushPromises();
     }
 
+    it('refuses before sending a copy that would take the reply over its 18 MB, and sends the others', async () => {
+      const MIB = 1024 * 1024;
+      const heavy = {
+        ...rendered,
+        attachments: [
+          { id: 'c1', fileName: 'guia.pdf', size: 10 * MIB, scanStatus: 'CLEAN' },
+          { id: 'c2', fileName: 'manual.pdf', size: 9 * MIB, scanStatus: 'CLEAN' },
+        ],
+        skipped: [],
+      };
+      (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValueOnce({ items: [offered] }).mockResolvedValueOnce(heavy);
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+      await type(wrapper, 'Hola');
+      await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[role="option"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.get('[data-part="attachments"] [data-state="failed"]').text()).toContain('manual.pdf');
+      expect(wrapper.get('[data-part="attachments"] [role="alert"]').text()).toContain('18 MB');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('submit')?.[0]?.[1]).toEqual(['c1']);
+      wrapper.unmount();
+    });
+
     it('inserts the chosen reply at the caret, with its files in the draft, and sends them with the reply', async () => {
       const fetchMock = vi.fn().mockResolvedValueOnce({ items: [offered] }).mockResolvedValueOnce(rendered);
       (globalThis as Record<string, unknown>).$fetch = fetchMock;

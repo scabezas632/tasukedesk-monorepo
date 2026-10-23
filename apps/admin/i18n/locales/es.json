@@ -443,6 +443,7 @@
       "notScanned": "Sin analizar",
       "remove": "Quitar {name}",
       "removeShort": "Quitar",
+      "overTotal": "No cabe en el mensaje: pasaría de {max} en total. No se envía.",
       "ofMessage": "Archivos del mensaje",
       "preview": "Vista previa de {name}",
       "scan": {

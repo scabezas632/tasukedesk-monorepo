@@ -443,6 +443,7 @@
       "notScanned": "Not scanned",
       "remove": "Remove {name}",
       "removeShort": "Remove",
+      "overTotal": "It does not fit in the message: it would take it over {max} in total. It is not sent.",
       "ofMessage": "Files of the message",
       "preview": "Preview of {name}",
       "scan": {

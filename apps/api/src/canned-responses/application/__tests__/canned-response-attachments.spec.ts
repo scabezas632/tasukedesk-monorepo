@@ -10,12 +10,11 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
-import { AttachmentNotFoundError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, ScanStatus, TooManyAttachmentsError } from '../../../shared/kernel/attachment-file.js';
+import { AttachmentNotAvailableError, AttachmentNotFoundError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, ScanStatus, TooManyAttachmentsError } from '../../../shared/kernel/attachment-file.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { CannedResponseArchivedError, CannedResponseNotAllowedError, CannedResponseNotArchivedError, CannedResponseNotFoundError, InvalidCannedResponseError } from '../../domain/canned-response.errors.js';
 import { CANNED_RESPONSE_UPDATED } from '../../domain/canned-response.js';
-import { AttachmentNotAvailableError } from '../../../ticketing/domain/ticketing.errors.js';
 import { AddCannedResponseAttachment, OpenCannedResponseAttachment, RemoveCannedResponseAttachment } from '../canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, UpdateCannedResponse } from '../canned-response-administration.js';
 import type { CannedResponseAdministrationDeps } from '../canned-response-administration.js';

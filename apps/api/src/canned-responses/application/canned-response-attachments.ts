@@ -1,4 +1,4 @@
-import { AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
+import { AttachmentNotAvailableError, AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
 import type { AttachmentTooLargeError, ScanStatus, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
@@ -6,7 +6,6 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 // The 409 a held-back file is for a ticket's too (ADR-0049 §5): one code, one row of the Problem Details table.
-import { AttachmentNotAvailableError } from '../../ticketing/domain/ticketing.errors.js';
 import { CannedResponseArchivedError, CannedResponseNotAllowedError, CannedResponseNotFoundError } from '../domain/canned-response.errors.js';
 import type { InvalidCannedResponseError } from '../domain/canned-response.errors.js';
 import { CannedResponseAttachment } from '../domain/canned-response-attachment.js';

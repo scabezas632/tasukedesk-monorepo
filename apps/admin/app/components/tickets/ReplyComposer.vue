@@ -6,6 +6,7 @@ import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraf
 import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
 import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import UiButton from '../ui/UiButton.vue';
+import { MAX_OUTBOUND_MESSAGE_BYTES } from '../../utils/attachments';
 import AttachmentPicker from './AttachmentPicker.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 
@@ -145,6 +146,7 @@ defineExpose({
       ref="picker"
       :ticket-id="ticketId"
       :disabled="busy || locked"
+      :max-total-bytes="MAX_OUTBOUND_MESSAGE_BYTES"
       @change="files = $event"
     />
     <div

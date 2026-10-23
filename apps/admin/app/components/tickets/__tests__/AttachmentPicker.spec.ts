@@ -85,4 +85,36 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect(picker.attachmentIds()).toHaveLength(10);
     expect(wrapper.get('[role="alert"]').text()).toContain('10');
   });
+
+  it('says before sending that a copy would take the message over its total, and does not send it (the draft first, then the copies in order)', async () => {
+    const MIB = 1024 * 1024;
+    fetchMock.mockResolvedValueOnce({ ...uploaded('a1', 'contrato.pdf'), size: 9 * MIB });
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1', maxTotalBytes: 18 * MIB } });
+    const picker = wrapper.vm as unknown as Picker;
+    await pick(wrapper, [new File([new Uint8Array(9 * MIB)], 'contrato.pdf', { type: 'application/pdf' })]);
+    await flushPromises();
+    picker.seed([
+      { id: 'c1', fileName: 'guia.pdf', size: 6 * MIB, scanStatus: 'CLEAN' },
+      { id: 'c2', fileName: 'manual.pdf', size: 4 * MIB, scanStatus: 'CLEAN' },
+      { id: 'c3', fileName: 'logo.png', size: 3 * MIB, scanStatus: 'CLEAN' },
+    ]);
+    await flushPromises();
+    expect(picker.attachmentIds()).toEqual(['a1', 'c1', 'c3']);
+    const refused = wrapper.findAll('[data-part="attachment-item"]').filter((item) => item.attributes('data-state') === 'failed');
+    expect(refused.map((item) => item.find('.files__name').text())).toEqual(['manual.pdf']);
+    expect(refused[0]?.get('[role="alert"]').text()).toBe('No cabe en el mensaje: pasaría de 18 MB en total. No se envía.');
+    expect(wrapper.emitted('change')?.at(-1)).toEqual([{ ids: ['a1', 'c1', 'c3'], uploading: false }]);
+  });
+
+  it('counts only the files of the copies when the message has no total to keep', async () => {
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker;
+    picker.seed([
+      { id: 'c1', fileName: 'guia.pdf', size: 10 * 1024 * 1024, scanStatus: 'CLEAN' },
+      { id: 'c2', fileName: 'manual.pdf', size: 10 * 1024 * 1024, scanStatus: 'CLEAN' },
+    ]);
+    await flushPromises();
+    expect(picker.attachmentIds()).toEqual(['c1', 'c2']);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
 });
