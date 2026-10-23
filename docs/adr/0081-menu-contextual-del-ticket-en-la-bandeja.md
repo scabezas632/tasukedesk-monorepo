@@ -4,6 +4,8 @@
 - Fecha: 2026-10-23
 - Decidida por: el dueño del producto (pedido del 2026-10-23: un menú por ticket en la tabla y en el kanban, con las
   tres formas de abrirlo)
+- Modificada por: [ADR-0083](0083-asignado-y-estado-desde-la-lista.md) (el menú gana «Asignar a ›»; asignado y estado
+  desde la celda)
 - Modifica: [ADR-0064](0064-vista-kanban-de-la-bandeja.md) §7 (el botón «Mover a…» de cada tarjeta pasa a ser
   «Cambiar estado» dentro del menú del ticket)
 - Relacionada con: [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados, flujo y sus versiones),
@@ -64,7 +66,8 @@ tarjeta sigue igual. El resto del §7 (navegación con teclado, mobile) no cambi
   dispositivo real.
 
 ## Fuera de alcance
-- Cambiar el asignado desde la lista.
+- Cambiar el asignado desde la lista. (Modificado por [ADR-0083](0083-asignado-y-estado-desde-la-lista.md): el menú gana
+  «Asignar a ›», y la fila y la tarjeta tienen selectores de asignado y estado.)
 - La búsqueda de texto en los tickets.
 
 ## Alternativas consideradas
