@@ -62,3 +62,40 @@ describe('attachments (ADR-0049)', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe('the own files of a quick reply (ADR-0078 §7)', () => {
+  it('answers a download as a Blob with its exact bytes, never as text', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    const blob = await client.cannedResponsesDownloadAttachment('r1', 'f1');
+    expect(blob).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdf);
+  });
+
+  it('keeps reading the other routes of a quick reply as JSON', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response('{"items":[]}', { status: 200, headers: { 'content-type': 'application/json' } })));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    await expect(client.cannedResponsesHistory('r1')).resolves.toEqual({ items: [] });
+  });
+
+  it('opens a download as the raw response, to stream it through (a BFF), with the token and the disposition', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
+    const client = createClient({ baseUrl: 'https://desk.example.com/', auth: { type: 'bearer', getToken: () => 'agent-token' }, fetch });
+    const response = await client.cannedResponseAttachmentsOpen('reply/1', 'file 1', { disposition: 'inline' }, { headers: { 'X-Forwarded-For': '203.0.113.9' } });
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(pdf);
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe('https://desk.example.com/v1/canned-responses/reply%2F1/attachments/file%201?disposition=inline');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer agent-token');
+    expect(new Headers(init?.headers).get('x-forwarded-for')).toBe('203.0.113.9');
+    expect(init?.method).toBe('GET');
+  });
+
+  it('turns a refusal into a TasukeApiError, and refuses a dot segment before any request', async () => {
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch: () => Promise.resolve(problem()) });
+    await expect(client.cannedResponseAttachmentsOpen('r1', 'f1')).rejects.toMatchObject({ status: 404, code: 'ATTACHMENT_NOT_FOUND' });
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const guarded = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    await expect(guarded.cannedResponseAttachmentsOpen('..', 'f1')).rejects.toThrow(TypeError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
