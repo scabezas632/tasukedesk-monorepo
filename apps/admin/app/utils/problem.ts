@@ -27,6 +27,17 @@ export function problemReason(error: unknown): string | undefined {
   return typeof reason === 'string' && CODE.test(reason) ? reason : undefined;
 }
 
+const FIELD = /^[a-zA-Z][a-zA-Z0-9]*$/;
+
+/**
+ * The `field` of a failed BFF call: the input or the section a field-scoped refusal names (the API token Zendesk refused, the brands of a mapping, ADR-0079), read instead of
+ * `detail`. `undefined` when the problem has none, or when it is not a field name.
+ */
+export function problemField(error: unknown): string | undefined {
+  const field = problemMember(error, 'field');
+  return typeof field === 'string' && FIELD.test(field) ? field : undefined;
+}
+
 /** `errors.<code>` when the catalog has copy for it, else `errors.UNKNOWN`. Only an API code shape can build a key, so a message of the catalog (`retryAfter`) is never taken for a reason. */
 export function problemMessageKey(code: string, hasMessage: (key: string) => boolean): string {
   const key = `errors.${code}`;

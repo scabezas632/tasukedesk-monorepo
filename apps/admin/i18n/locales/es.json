@@ -3181,5 +3181,86 @@
         "unknown": "no se pudo vincular"
       }
     }
+  },
+  "zendeskImport": {
+    "sections": {
+      "brands": "Marcas",
+      "groups": "Grupos",
+      "customStatuses": "Estados personalizados",
+      "priorities": "Prioridades",
+      "mapping": "Mapeo"
+    },
+    "errors": {
+      "ZENDESK_CONNECTION_REFUSED": {
+        "UNAUTHORIZED": "Zendesk no aceptó el correo o el token de API. Revisa que el token esté activo y sea de ese correo.",
+        "NOT_FOUND": "No existe una cuenta de Zendesk con ese subdominio. Revisa el subdominio.",
+        "NOT_ADMIN": "El token es de un usuario que no administra Zendesk. Usa el token de un administrador.",
+        "default": "Zendesk rechazó las credenciales. Revisa el subdominio, el correo y el token."
+      },
+      "ZENDESK_UNEXPECTED_RESPONSE": "Zendesk respondió algo que la importación no esperaba. Las credenciales pueden estar bien: inténtalo de nuevo en unos minutos.",
+      "ZENDESK_UNAVAILABLE": "No se pudo contactar con Zendesk. Inténtalo de nuevo en unos minutos.",
+      "ZENDESK_NOT_CONNECTED": "La organización no tiene una cuenta de Zendesk conectada. Conéctala primero.",
+      "SECRET_SEALING_NOT_CONFIGURED": "La instalación no tiene una clave maestra para guardar secretos cifrados, así que no puede guardar el token de Zendesk. Pide a quien opera Tasuke Desk que la configure.",
+      "INVALID_ZENDESK_CONNECTION": "Revisa los datos de la conexión: alguno no es válido.",
+      "ZENDESK_IMPORT_SETUP_REFUSED": {
+        "PRODUCT_NOT_READY": "En «{section}» hay un producto que no recibe tickets: está inactivo o le falta su mesa de ayuda.",
+        "MAILBOX_NOT_CONNECTED": "En «{section}» hay una casilla que no está conectada o no es de su producto.",
+        "TEAM_NOT_OF_PRODUCT": "En «{section}» hay un equipo que no es de ninguno de los productos mapeados.",
+        "STATUS_NOT_OF_PRODUCT": "En «{section}» hay un estado que no es de ninguno de los productos mapeados.",
+        "default": "Tasuke Desk no aceptó «{section}». Revisa el mapeo."
+      },
+      "INVALID_ZENDESK_IMPORT_SETUP": "El mapeo no tiene el formato esperado. Revisa sus identificadores.",
+      "INVALID_ZENDESK_MAPPING": "El archivo no tiene el formato del mapeo del comando import zendesk.",
+      "ZENDESK_MAPPING_TOO_LARGE": "El archivo es demasiado grande para un mapeo (más de 256 KB).",
+      "ZENDESK_MAPPING_UNREADABLE": "El archivo no es un JSON válido.",
+      "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Falta guardar un mapeo con al menos una marca.",
+      "ZENDESK_IMPORT_FINISHED": "La migración ya terminó: el mapeo y las corridas quedan como historia. Para importar de nuevo, conecta la cuenta otra vez.",
+      "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "Ya hay una corrida en curso. Espera a que termine o cancélala.",
+      "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "La corrida ya terminó.",
+      "ZENDESK_IMPORT_RUN_NOT_FOUND": "La corrida no existe."
+    },
+    "connect": {
+      "title": "Cuenta de Zendesk",
+      "purpose": "La importación lee los tickets con el token de API de un administrador de Zendesk. El token se guarda cifrado y nunca se vuelve a mostrar.",
+      "facts": {
+        "subdomain": "Subdominio",
+        "email": "Correo",
+        "requestsPerMinute": "Pedidos por minuto",
+        "connectedAt": "Conectada el",
+        "lastTest": "Última prueba"
+      },
+      "outcome": {
+        "OK": "Funcionó",
+        "UNAUTHORIZED": "Zendesk no aceptó el token",
+        "NOT_FOUND": "No se encontró la cuenta",
+        "NOT_ADMIN": "El token no es de un administrador",
+        "UNAVAILABLE": "Zendesk no respondió",
+        "UNEXPECTED_RESPONSE": "Zendesk respondió algo inesperado"
+      },
+      "lastTest": "{outcome} · {date}",
+      "neverTested": "Sin pruebas todavía",
+      "test": "Probar de nuevo",
+      "replace": "Cambiar credenciales",
+      "disconnect": "Desconectar",
+      "afterFinish": "La migración terminó. Para volver a importar, conecta la cuenta de nuevo.",
+      "form": {
+        "title": "Conectar la cuenta",
+        "subdomain": "Subdominio de Zendesk",
+        "subdomainHint": "Lo que va antes de .zendesk.com: para acme.zendesk.com, escribe acme.",
+        "email": "Correo del administrador de Zendesk",
+        "token": "Token de API",
+        "tokenHint": "Se crea en Zendesk, en Centro de administración › Apps e integraciones › API de Zendesk. Se envía una sola vez y no se vuelve a mostrar.",
+        "advanced": "Opciones avanzadas",
+        "requestsPerMinute": "Pedidos por minuto a Zendesk",
+        "requestsPerMinuteHint": "Entre 1 y 2500; por defecto, 200. Bájalo si otras integraciones comparten el límite de la cuenta.",
+        "requestsPerMinuteInvalid": "Escribe un número entero entre 1 y 2500.",
+        "submit": "Conectar"
+      },
+      "confirm": {
+        "title": "Desconectar Zendesk",
+        "text": "Se borra el token guardado. El mapeo y las corridas se conservan; para importar de nuevo tendrás que conectar la cuenta otra vez.",
+        "submit": "Desconectar"
+      }
+    }
   }
 }

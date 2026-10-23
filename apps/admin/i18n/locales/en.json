@@ -3181,5 +3181,86 @@
         "unknown": "it could not be linked"
       }
     }
+  },
+  "zendeskImport": {
+    "sections": {
+      "brands": "Brands",
+      "groups": "Groups",
+      "customStatuses": "Custom statuses",
+      "priorities": "Priorities",
+      "mapping": "Mapping"
+    },
+    "errors": {
+      "ZENDESK_CONNECTION_REFUSED": {
+        "UNAUTHORIZED": "Zendesk did not accept the email or the API token. Check that the token is active and belongs to that email.",
+        "NOT_FOUND": "There is no Zendesk account with that subdomain. Check the subdomain.",
+        "NOT_ADMIN": "The token belongs to a user who is not a Zendesk administrator. Use an administrator’s token.",
+        "default": "Zendesk refused the credentials. Check the subdomain, the email and the token."
+      },
+      "ZENDESK_UNEXPECTED_RESPONSE": "Zendesk answered something the import did not expect. The credentials may be fine: try again in a few minutes.",
+      "ZENDESK_UNAVAILABLE": "Zendesk could not be reached. Try again in a few minutes.",
+      "ZENDESK_NOT_CONNECTED": "The organization has no Zendesk account connected. Connect it first.",
+      "SECRET_SEALING_NOT_CONFIGURED": "The installation has no master key to keep encrypted secrets, so it cannot keep the Zendesk token. Ask whoever runs Tasuke Desk to configure it.",
+      "INVALID_ZENDESK_CONNECTION": "Check the connection details: one of them is not valid.",
+      "ZENDESK_IMPORT_SETUP_REFUSED": {
+        "PRODUCT_NOT_READY": "«{section}» has a product that takes no tickets: it is inactive or has no help desk.",
+        "MAILBOX_NOT_CONNECTED": "«{section}» has a mailbox that is not connected or does not belong to its product.",
+        "TEAM_NOT_OF_PRODUCT": "«{section}» has a team that belongs to none of the mapped products.",
+        "STATUS_NOT_OF_PRODUCT": "«{section}» has a status that belongs to none of the mapped products.",
+        "default": "Tasuke Desk did not accept «{section}». Check the mapping."
+      },
+      "INVALID_ZENDESK_IMPORT_SETUP": "The mapping is not in the expected format. Check its ids.",
+      "INVALID_ZENDESK_MAPPING": "The file is not in the format of the import zendesk command’s mapping.",
+      "ZENDESK_MAPPING_TOO_LARGE": "The file is too large for a mapping (over 256 KB).",
+      "ZENDESK_MAPPING_UNREADABLE": "The file is not valid JSON.",
+      "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Save a mapping with at least one brand first.",
+      "ZENDESK_IMPORT_FINISHED": "The migration is finished: the mapping and the runs are kept as history. To import again, connect the account again.",
+      "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "A run is already in progress. Wait for it to end or cancel it.",
+      "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "The run has already ended.",
+      "ZENDESK_IMPORT_RUN_NOT_FOUND": "The run does not exist."
+    },
+    "connect": {
+      "title": "Zendesk account",
+      "purpose": "The import reads the tickets with the API token of a Zendesk administrator. The token is kept encrypted and never shown again.",
+      "facts": {
+        "subdomain": "Subdomain",
+        "email": "Email",
+        "requestsPerMinute": "Requests per minute",
+        "connectedAt": "Connected on",
+        "lastTest": "Last test"
+      },
+      "outcome": {
+        "OK": "Worked",
+        "UNAUTHORIZED": "Zendesk did not accept the token",
+        "NOT_FOUND": "The account was not found",
+        "NOT_ADMIN": "The token is not an administrator’s",
+        "UNAVAILABLE": "Zendesk did not answer",
+        "UNEXPECTED_RESPONSE": "Zendesk answered unexpectedly"
+      },
+      "lastTest": "{outcome} · {date}",
+      "neverTested": "Not tested yet",
+      "test": "Test again",
+      "replace": "Change credentials",
+      "disconnect": "Disconnect",
+      "afterFinish": "The migration is finished. To import again, connect the account again.",
+      "form": {
+        "title": "Connect the account",
+        "subdomain": "Zendesk subdomain",
+        "subdomainHint": "What comes before .zendesk.com: for acme.zendesk.com, type acme.",
+        "email": "Email of the Zendesk administrator",
+        "token": "API token",
+        "tokenHint": "Created in Zendesk, under Admin Center › Apps and integrations › Zendesk API. It is sent once and never shown again.",
+        "advanced": "Advanced options",
+        "requestsPerMinute": "Requests per minute to Zendesk",
+        "requestsPerMinuteHint": "Between 1 and 2500; 200 by default. Lower it if other integrations share the account’s limit.",
+        "requestsPerMinuteInvalid": "Type a whole number between 1 and 2500.",
+        "submit": "Connect"
+      },
+      "confirm": {
+        "title": "Disconnect Zendesk",
+        "text": "The stored token is deleted. The mapping and the runs are kept; to import again you will have to connect the account again.",
+        "submit": "Disconnect"
+      }
+    }
   }
 }
