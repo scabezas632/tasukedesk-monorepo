@@ -157,6 +157,16 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
       });
 
+      // ADR-0078 §4: a public comment of an agent of the source help desk who matched nobody here is an answer too: the ticket was answered there.
+      it('is true for a public message imported from an agent who matched nobody here, and false for an imported internal one', async () => {
+        const importedBy = (visibility: string): Message =>
+          expectOk(Message.import({ ticketId: TICKET, visibility, author: { type: 'IMPORTED', displayName: 'Ada (Zendesk)' }, body: 'Answered there', createdAt: new Date('2025-03-02T09:30:00.000Z') }, ctx()));
+        expectOk(await world.repository.save(importedBy('INTERNAL')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+        expectOk(await world.repository.save(importedBy('PUBLIC')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(true);
+      });
+
       it('is about that ticket only, whatever the spelling of its id, and false for a value that is not an id', async () => {
         const id = '00000000-0000-7000-8000-0000000000ab';
         expectOk(await world.repository.save(agentPublic(id)));

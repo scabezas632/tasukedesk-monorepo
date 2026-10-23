@@ -446,6 +446,11 @@ export class Message extends AggregateRoot<string> {
     return this.state.author.type === 'CONTACT' && this.state.visibility === MessageVisibility.PUBLIC && this.state.createdAt >= instant;
   }
 
+  /** ADR-0078 §2: the id of the comment an imported message was in its source help desk; `undefined` for a message written here. */
+  get externalId(): string | undefined {
+    return this.state.externalId;
+  }
+
   /** The contact or agent who wrote it; `undefined` for an `IMPORTED` author, who is nobody here (ADR-0078 §4). */
   get authorId(): string | undefined {
     return this.state.author.id;

@@ -36,6 +36,11 @@ describe('Message.import (a comment brought from another help desk, ADR-0078)', 
     expect(message.toSnapshot()).toEqual({ id: message.id, version: 0, ticketId: TICKET, visibility: 'PUBLIC', author: { type: 'CONTACT', id: CONTACT }, body: 'It still fails', createdAt: WRITTEN, reply: null, attachmentIds: [] });
   });
 
+  it('says the id it had in the source help desk, and none for a message written here', () => {
+    expect(imported({ externalId: 'zendesk:991' }).externalId).toBe('zendesk:991');
+    expect(expectOk(Message.customerMessage({ ticketId: TICKET, productId: null, contactId: CONTACT, body: 'hi' }, ctx())).externalId).toBeUndefined();
+  });
+
   it('records no event: no handler of a new message reacts to history', () => {
     expect(imported().peekEvents()).toEqual([]);
     expect(imported({ visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT } }).peekEvents()).toEqual([]);

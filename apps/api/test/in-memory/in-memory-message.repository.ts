@@ -60,7 +60,7 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
-    return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && row.author.type === 'AGENT'));
+    return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && (row.author.type === 'AGENT' || row.author.type === 'IMPORTED')));
   }
 
   clear(): void {

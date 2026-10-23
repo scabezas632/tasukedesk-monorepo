@@ -36,7 +36,8 @@ export interface MessageRepository {
   /**
    * Whether an AGENT wrote a PUBLIC message on the ticket, in any delivery state (a cancelled reply counts: ADR-0024). Such a ticket has been
    * answered and is not spam. Any spelling of a valid ticket id finds them; a value that is not an id has none. Nothing creates such a
-   * message but `ReplyToCustomer` (golden rule 1).
+   * message but `ReplyToCustomer` (golden rule 1), and the import (ADR-0078), whose public comments of an agent there, matched (`AGENT`) or not
+   * (`IMPORTED`), answered the ticket in the help desk it came from.
    */
   hasPublicAgentMessage(ticketId: string): Promise<boolean>;
 }
