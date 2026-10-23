@@ -17,7 +17,7 @@ import type { TeamRepository } from '../../../products/domain/team.repository.js
 import { ProductsImportTeamDirectory } from '../../../products/infrastructure/ticketing-directories.js';
 import { ProductsModule } from '../../../products/products.module.js';
 import { TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY } from '../../../products/products.tokens.js';
-import type { Scheduler } from '../../../shared/application/scheduler.js';
+import type { ScheduledTaskLookup, Scheduler } from '../../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { EventingModule } from '../../../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER } from '../../../shared/infrastructure/messaging/messaging.tokens.js';
@@ -32,7 +32,7 @@ import { SchedulingModule } from '../../../shared/infrastructure/scheduling/sche
 import type { SecretSealer } from '../../../shared/application/secret-sealer.js';
 import { SecretSealingModule } from '../../../shared/infrastructure/secrets/secret-sealing.module.js';
 import { SECRET_SEALER } from '../../../shared/infrastructure/secrets/secrets.tokens.js';
-import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_LOOKUP, SCHEDULER } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { TENANT_CONTEXT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../../shared/infrastructure/tenancy/tenant-context.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -257,6 +257,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
     @Inject(ZENDESK_IMPORT_RUN_REPOSITORY) private readonly runs: ZendeskImportRunRepository & ZendeskImportRunReader,
     @Inject(ZENDESK_IMPORT_ITEM_REPOSITORY) private readonly items: ZendeskImportItemCleanup,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
+    @Inject(SCHEDULED_TASK_LOOKUP) private readonly scheduledTasks: ScheduledTaskLookup,
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWork,
     @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -265,7 +266,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
   onModuleInit(): void {
     this.tasks.register(new ZendeskImportRunTaskHandler(this.batch));
     const logger = new NestAppLogger(SweepZendeskImportRuns.name);
-    this.tasks.register(new ZendeskImportSweepTaskHandler(new SweepZendeskImportRuns({ runs: this.runs, scheduler: this.scheduler, unitOfWork: this.unitOfWork, contexts: this.contexts, logger })));
+    this.tasks.register(new ZendeskImportSweepTaskHandler(new SweepZendeskImportRuns({ runs: this.runs, scheduler: this.scheduler, tasks: this.scheduledTasks, unitOfWork: this.unitOfWork, contexts: this.contexts, logger })));
     this.tasks.register(new ZendeskImportCleanupTaskHandler(new CleanUpZendeskImportItems({ runReader: this.runs, items: this.items, clock: this.clock }), this.clock));
   }
 }

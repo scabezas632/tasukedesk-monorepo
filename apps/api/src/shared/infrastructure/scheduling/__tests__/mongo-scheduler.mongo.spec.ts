@@ -238,4 +238,34 @@ describe('MongoScheduler', () => {
       expect(await inA(() => scheduler.cancel('not-an-id'))).toBe(false);
     });
   });
+
+  describe('isHeld', () => {
+    const claimed = (id: string, leaseUntil: Date) => model.updateOne({ _id: toBinary(id) }, { $set: { status: ScheduledTaskStatus.RUNNING, claimedBy: 'w-1', leaseUntil } });
+
+    it('answers true while a pending task holds the key, even when it is not due yet', async () => {
+      await inA(() => scheduler.schedule(task({ dedupeKey: 'run:r-1', runAt: new Date(clock.now().getTime() + 3_600_000) })));
+
+      expect(await inA(() => scheduler.isHeld('run:r-1'))).toBe(true);
+    });
+
+    it('answers true while a runner holds the task under a live lease, and false once that lease expired (its runner died)', async () => {
+      const ref = await inA(() => scheduler.schedule(task({ dedupeKey: 'run:r-1' })));
+      await claimed(ref.id, new Date(clock.now().getTime() + 60_000));
+
+      expect(await inA(() => scheduler.isHeld('run:r-1'))).toBe(true);
+
+      await claimed(ref.id, clock.now());
+      expect(await inA(() => scheduler.isHeld('run:r-1'))).toBe(false);
+    });
+
+    it('answers false for a key no task holds: never scheduled, cancelled, or held in another tenant', async () => {
+      expect(await inA(() => scheduler.isHeld('run:r-1'))).toBe(false);
+
+      const ref = await inA(() => scheduler.schedule(task({ dedupeKey: 'run:r-1' })));
+      expect(await inB(() => scheduler.isHeld('run:r-1'))).toBe(false);
+
+      await inA(() => scheduler.cancel(ref.id));
+      expect(await inA(() => scheduler.isHeld('run:r-1'))).toBe(false);
+    });
+  });
 });

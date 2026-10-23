@@ -13,7 +13,6 @@ import {
 import type { Connection } from 'mongoose';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
-import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { ZendeskImportModule } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
@@ -184,8 +183,9 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       expect(problemDetailsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff'), world.owner).expect(404)).body).code).toBe('ZENDESK_IMPORT_RUN_NOT_FOUND');
     });
 
-    // ADR-0079 §4: the runner died on the last attempt of the run's task, so the run is active with no task; the sweep gives it its batch back.
-    it('lets the sweep give a panel run that lost its task a new batch, and end one that stopped progressing as ABANDONED', async () => {
+    // ADR-0079 §4: the runner died on the last attempt of the run's task, so the run is active with no task; the sweep gives it its batch back, however long
+    // ago it last progressed. A panel run is never abandoned: while its task is pending (also behind another organization's import) nothing is touched.
+    it('lets the sweep give a panel run that lost its task a new batch, even after hours without progress, and never abandon it', async () => {
       zendeskHas({ cursor: 'c1' });
       const tasks = w.connection.collection('scheduled_tasks');
       const loseTheTask = () => tasks.updateMany({ type: 'ticketing.zendesk-import-run' }, { $set: { status: 'FAILED' }, $unset: { dedupeKey: '' } });
@@ -200,9 +200,8 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       await loseTheTask();
       w.clock.advance({ minutes: 3 * 60 });
       await advance();
-      const [abandoned] = await w.connection.collection('zendesk_import_runs').find({ state: 'FAILED' }).toArray(); // the agent's token expired meanwhile
-      expect(abandoned).toMatchObject({ failureReason: 'ABANDONED', active: false });
-      expect(fromBinary(abandoned?._id as never)).toBe(stale.id);
+      expect(await w.connection.collection('zendesk_import_runs').countDocuments({ failureReason: 'ABANDONED' })).toBe(0);
+      expect(await tasks.countDocuments({ type: 'ticketing.zendesk-import-run', 'payload.runId': stale.id, status: { $ne: 'FAILED' } })).toBeGreaterThan(0);
     });
 
     it.each([

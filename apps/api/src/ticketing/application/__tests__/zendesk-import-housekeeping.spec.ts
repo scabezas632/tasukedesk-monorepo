@@ -18,7 +18,7 @@ import {
   ZENDESK_IMPORT_STALE_AFTER_MS,
   ZENDESK_IMPORT_SWEEP_EVERY_MS,
 } from '../zendesk-import-housekeeping.js';
-import { ZENDESK_IMPORT_RUN_TASK, zendeskImportRunTaskOf } from '../zendesk-import-run-task.js';
+import { ZENDESK_IMPORT_RUN_TASK, zendeskImportRunTaskKeyOf, zendeskImportRunTaskOf } from '../zendesk-import-run-task.js';
 
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [], teamIds: [] };
 const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: IMPORT_REASON };
@@ -60,7 +60,7 @@ describe('the housekeeping of the Zendesk import', () => {
 
   describe('SweepZendeskImportRuns', () => {
     const sweep = () =>
-      new SweepZendeskImportRuns({ runs, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: { info: (event, fields) => logged.push([event, fields]), warn: () => undefined, error: () => undefined } }).execute({
+      new SweepZendeskImportRuns({ runs, scheduler, tasks: scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: { info: (event, fields) => logged.push([event, fields]), warn: () => undefined, error: () => undefined } }).execute({
         tenantId: TEST_TENANT_ID,
       });
 
@@ -97,19 +97,43 @@ describe('the housekeeping of the Zendesk import', () => {
       expect(runs.snapshotOf(runId)?.state).toBe('RUNNING');
     });
 
-    it.each([
-      ['a command killed hard', system],
-      ['a panel run left active when even its failure was refused', admin],
-    ])('fails %s as ABANDONED once it made no progress for the bounded window, and cancels its task', async (_, actor) => {
-      const runId = await stored(actor);
+    it.each<[string, (key: string) => void]>([
+      ['pending, waiting for its turn behind another organization\'s import', () => undefined],
+      ['claimed by a runner whose lease is live', (key) => scheduler.claim(key, { leaseLive: true })],
+    ])('never abandons a panel run whose task is %s, however long it made no progress', async (_, hold) => {
+      const runId = await stored(admin);
       await scheduler.schedule(zendeskImportRunTaskOf(runId, clock.now()));
+      hold(zendeskImportRunTaskKeyOf(runId));
+      later(ZENDESK_IMPORT_STALE_AFTER_MS + 60 * MINUTE);
+
+      expect((await sweep()).kind).toBe('WATCHING');
+
+      expect(runs.snapshotOf(runId)?.state).toBe('QUEUED');
+      expect(scheduler.tasks.filter((task) => task.status !== 'CANCELLED')).toHaveLength(1);
+      expect(logged).toEqual([]);
+    });
+
+    it('gives a panel run that lost its task a new first batch instead of abandoning it, however long it made no progress', async () => {
+      const runId = await stored(admin);
+      later(ZENDESK_IMPORT_STALE_AFTER_MS + 60 * MINUTE);
+
+      expect((await sweep()).kind).toBe('WATCHING');
+
+      expect(runs.snapshotOf(runId)?.state).toBe('QUEUED');
+      expect(scheduler.pending().map((task) => [task.type, task.payload])).toEqual([[ZENDESK_IMPORT_RUN_TASK, { runId }]]);
+      expect(logged).toEqual([['zendesk_import_run_rescheduled', { runId }]]);
+    });
+
+    it('fails a run of the command killed hard as ABANDONED once it made no progress for the bounded window', async () => {
+      const runId = await stored(system);
+      await progress(runId);
       later(ZENDESK_IMPORT_STALE_AFTER_MS);
 
       expect(await sweep()).toEqual({ kind: 'IDLE' });
 
       expect(runs.snapshotOf(runId)).toMatchObject({ state: 'FAILED', failureReason: 'ABANDONED' });
       expect(runs.outbox.filter((event) => event.type === ZENDESK_IMPORT_RUN_FINISHED).map((event) => event.payload['reason'])).toEqual(['ABANDONED']);
-      expect(scheduler.pending()).toEqual([]);
+      expect(scheduler.tasks).toEqual([]);
       expect(logged).toEqual([['zendesk_import_run_abandoned', { runId }]]);
     });
   });

@@ -1,11 +1,9 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { Scheduler, ScheduleTask } from '../../shared/application/scheduler.js';
+import type { ScheduledTaskLookup, Scheduler, ScheduleTask } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Ok } from '../../shared/kernel/result.js';
-import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { ZendeskImportRunRepository } from '../domain/zendesk-import-run.repository.js';
 import { IMPORT_REASON } from './import-historical-ticket.js';
@@ -53,16 +51,20 @@ export type ZendeskImportSweepOutcome = { readonly kind: 'IDLE' } | { readonly k
 export interface SweepZendeskImportRunsDeps {
   readonly runs: ZendeskImportRunRepository;
   readonly scheduler: Scheduler;
+  readonly tasks: ScheduledTaskLookup;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly logger: AppLogger;
 }
 
 /**
- * ADR-0079 §4: the active run of the organization keeps moving or ends. A run that made no progress for `ZENDESK_IMPORT_STALE_AFTER_MS` fails as `ABANDONED`
- * and its task, if any, is cancelled: the command killed hard, a run whose task is gone, one left active because even its failure was refused. A run of
- * the panel that still progressed recently but has no pending or running task (the runner died on its last attempt) gets its batch scheduled again (the
- * dedupe key changes nothing while a task holds it). A run of the command never gets a task: it is driven in the foreground, so only its progress counts.
+ * ADR-0079 §4: the active run of the organization keeps moving or ends.
+ * - A run whose task is pending (also one waiting for its turn while another organization's import holds the per-type cap) or held under a live lease is
+ *   left alone, however long it made no progress: someone will drive it.
+ * - A run of the panel without such a task (the runner died on its last attempt, its task failed or is gone) gets its batch scheduled again: it never
+ *   needs to be abandoned (the dedupe key changes nothing while a task still holds it).
+ * - A run of the command never gets a task (it is driven in the foreground), so only its progress counts: after `ZENDESK_IMPORT_STALE_AFTER_MS` without
+ *   any, it fails as `ABANDONED` (the command killed hard, or left active because even its failure was refused).
  */
 export class SweepZendeskImportRuns {
   constructor(private readonly deps: SweepZendeskImportRunsDeps) {}
@@ -75,25 +77,21 @@ export class SweepZendeskImportRuns {
     const run = found.unwrap();
     const watching: ZendeskImportSweepOutcome = { kind: 'WATCHING', next: new Date(ctx.now.getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS) };
 
-    if (ctx.now.getTime() - run.lastProgressAt.getTime() >= ZENDESK_IMPORT_STALE_AFTER_MS) {
-      const failed = run.fail('ABANDONED', ctx);
-      if (failed.isErr()) return watching;
-      const saved = await this.deps.unitOfWork.run(async (): Promise<Result<void, unknown>> => {
-        const written = await this.deps.runs.save(run);
-        if (written.isErr()) return written;
-        await this.deps.scheduler.cancelByKey(zendeskImportRunTaskKeyOf(run.id));
-        return Ok(undefined);
-      });
-      if (saved.isErr()) return watching; // a batch moved it meanwhile: look again later
-      this.deps.logger.info('zendesk_import_run_abandoned', { runId: run.id });
-      return { kind: 'IDLE' };
-    }
+    if (await this.deps.tasks.isHeld(zendeskImportRunTaskKeyOf(run.id))) return watching;
 
     if (run.startedBy.kind === 'AGENT') {
       const scheduled = await this.deps.scheduler.schedule(zendeskImportRunTaskOf(run.id, ctx.now));
       if (scheduled.created) this.deps.logger.info('zendesk_import_run_rescheduled', { runId: run.id });
+      return watching;
     }
-    return watching;
+
+    if (ctx.now.getTime() - run.lastProgressAt.getTime() < ZENDESK_IMPORT_STALE_AFTER_MS) return watching;
+    const failed = run.fail('ABANDONED', ctx);
+    if (failed.isErr()) return watching;
+    const saved = await this.deps.unitOfWork.run(() => this.deps.runs.save(run));
+    if (saved.isErr()) return watching; // a batch moved it meanwhile: look again later
+    this.deps.logger.info('zendesk_import_run_abandoned', { runId: run.id });
+    return { kind: 'IDLE' };
   }
 }
 
