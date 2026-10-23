@@ -9,7 +9,7 @@ import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { TaskOutcome } from '../../../../shared/application/scheduled-task-handler.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
-import { Err, None, Ok, Some } from '../../../../shared/kernel/result.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { ZendeskImportRunAlreadyActiveError } from '../../../domain/zendesk-import.errors.js';
@@ -64,11 +64,13 @@ describe('ZendeskImportRunBatch', () => {
   let items: InMemoryZendeskImportItemRepository;
   let importer: FakeImporter;
   let logger: FakeAppLogger;
-  let connected: boolean;
+  let connected: boolean | 'MAPPING_INVALID';
   let batch: ZendeskImportRunBatch;
   let contexts: DefaultDomainContextFactory;
 
-  const connections: ZendeskRunConnections = { connectionFor: () => Promise.resolve(connected ? Some({ connection: CONNECTION, mapping }) : None) };
+  const connections: ZendeskRunConnections = {
+    connectionFor: () => Promise.resolve(connected === true ? Ok({ connection: CONNECTION, mapping }) : Err(connected === false ? 'CONNECTION_UNAVAILABLE' : connected)),
+  };
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-23T12:00:00.000Z'));
@@ -261,6 +263,17 @@ describe('ZendeskImportRunBatch', () => {
       expect(await advance(runId)).toEqual(TaskOutcome.completed());
 
       expect(stored(runId)).toMatchObject({ state: 'FAILED', failureReason: 'CONNECTION_UNAVAILABLE' });
+    });
+
+    // P4 review: a stored mapping the run cannot read is its own reason, not a missing connection.
+    it('fails the run as MAPPING_INVALID when the stored mapping cannot be read the way a run reads it', async () => {
+      connected = 'MAPPING_INVALID';
+      const runId = await queue();
+
+      expect(await advance(runId)).toEqual(TaskOutcome.completed());
+
+      expect(stored(runId)).toMatchObject({ state: 'FAILED', failureReason: 'MAPPING_INVALID' });
+      expect(zendesk.requests).toEqual([]);
     });
 
     it('does nothing for a run that does not exist or already finished', async () => {

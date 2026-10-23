@@ -46,7 +46,7 @@ export class QueueZendeskImportRun {
     const saved = await this.unitOfWork.run(async () => {
       const written = await this.runs.save(run);
       if (written.isErr()) return written;
-      await this.scheduler.schedule(zendeskImportSweepTaskOf(ctx.now));
+      await this.scheduler.schedule(zendeskImportSweepTaskOf(run.id, ctx.now));
       await this.scheduler.schedule(zendeskImportCleanupTaskOf(ctx.now));
       return written;
     });

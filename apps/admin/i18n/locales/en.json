@@ -3399,6 +3399,7 @@
         "ZENDESK_TOO_LARGE": "Zendesk answered something too large.",
         "ZENDESK_UNAVAILABLE": "Zendesk was not available.",
         "CONNECTION_UNAVAILABLE": "The connection to Zendesk was no longer available.",
+        "MAPPING_INVALID": "The saved mapping cannot be used to import: save it again.",
         "RETRIES_EXHAUSTED": "The retries ran out.",
         "WRITE_REFUSED": "Tasuke Desk could not save the progress.",
         "ABANDONED": "The run stopped making progress and was given up.",

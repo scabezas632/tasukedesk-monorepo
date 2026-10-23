@@ -9,9 +9,9 @@ export interface ZendeskImportRunReader {
   latest(): Promise<Option<ZendeskImportRunSnapshot>>;
   /**
    * The newest import (not a preview) that completed with no failed ticket and saved a cursor: the cutover pass resumes from it (ADR-0079 §6), as the command
-   * resumes from its state file.
+   * resumes from its state file. Only one with the same `includeClosed`: a pass without closed tickets skipped the closed ones before its cursor.
    */
-  lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>>;
+  lastCompleteImport(includeClosed: boolean): Promise<Option<ZendeskImportRunSnapshot>>;
   /** The ids of the runs that finished before `cutoff` (their items are due for deletion, ADR-0079 §7). */
   finishedBefore(cutoff: Date): Promise<readonly string[]>;
 }

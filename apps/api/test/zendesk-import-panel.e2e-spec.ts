@@ -183,9 +183,25 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       expect(problemDetailsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff'), world.owner).expect(404)).body).code).toBe('ZENDESK_IMPORT_RUN_NOT_FOUND');
     });
 
-    // ADR-0079 §4: the runner died on the last attempt of the run's task, so the run is active with no task; the sweep gives it its batch back, however long
-    // ago it last progressed. A panel run is never abandoned: while its task is pending (also behind another organization's import) nothing is touched.
-    it('lets the sweep give a panel run that lost its task a new batch, even after hours without progress, and never abandon it', async () => {
+    // P4 review: «Terminar migración» and a start at the same time. Both check again in their unit of work and both write the setup, so the real store never
+    // ends with a run queued on a finished migration (whose token is gone).
+    it('never leaves a run queued on a migration that finished at the same time', async () => {
+      const [started, finished] = await Promise.all([
+        w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }),
+        w.as(w.http.post('/v1/imports/zendesk/finish'), world.owner),
+      ]);
+
+      expect([201, 409]).toContain(started.status);
+      expect([204, 409]).toContain(finished.status);
+      const active = await w.connection.collection('zendesk_import_runs').countDocuments({ active: true });
+      const setup = await w.connection.collection('zendesk_import_setups').findOne({});
+      expect(active > 0 && setup?.['finishedAt'] !== null).toBe(false);
+    });
+
+    // ADR-0079 §4: the runner died on the last attempt of the run's task, so the run is active with no task; the sweep gives it its batch back. While its task is
+    // pending (also behind another organization's import) nothing is touched; a run that lost its task and made no progress for the stale window is
+    // ABANDONED instead of getting batches for ever (P4 review).
+    it('lets the sweep give a panel run that lost its task a new batch, and abandon one that made no progress for hours', async () => {
       zendeskHas({ cursor: 'c1' });
       const tasks = w.connection.collection('scheduled_tasks');
       const loseTheTask = () => tasks.updateMany({ type: 'ticketing.zendesk-import-run' }, { $set: { status: 'FAILED' }, $unset: { dedupeKey: '' } });
@@ -200,8 +216,10 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       await loseTheTask();
       w.clock.advance({ minutes: 3 * 60 });
       await advance();
-      expect(await w.connection.collection('zendesk_import_runs').countDocuments({ failureReason: 'ABANDONED' })).toBe(0);
-      expect(await tasks.countDocuments({ type: 'ticketing.zendesk-import-run', 'payload.runId': stale.id, status: { $ne: 'FAILED' } })).toBeGreaterThan(0);
+      // The agent's access token expired over those hours: read the store.
+      expect(await w.connection.collection('zendesk_import_runs').find({ failureReason: 'ABANDONED' }, { projection: { state: 1 } }).toArray()).toHaveLength(1);
+      expect(await w.connection.collection('zendesk_import_runs').countDocuments({ active: true })).toBe(0);
+      expect(await tasks.countDocuments({ type: 'ticketing.zendesk-import-run', 'payload.runId': stale.id, status: { $ne: 'FAILED' } })).toBe(0);
     });
 
     it.each([

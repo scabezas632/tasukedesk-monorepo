@@ -31,14 +31,15 @@ describe('EnvZendeskRunConnections', () => {
   });
 
   it.each([
-    ['a variable is missing', { ...env, ZENDESK_API_TOKEN: undefined }, () => Promise.resolve(mappingFile)],
-    ['the subdomain is not one', { ...env, ZENDESK_SUBDOMAIN: 'acme.evil.example/' }, () => Promise.resolve(mappingFile)],
-    ['the mapping file cannot be read', env, () => Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))],
-    ['the mapping file is not JSON', env, () => Promise.resolve('{')],
-    ['the mapping is not valid', env, () => Promise.resolve(JSON.stringify({ brands: { abc: {} } }))],
-  ])('answers None when %s', async (_label, variables, read) => {
+    ['a variable is missing', { ...env, ZENDESK_API_TOKEN: undefined }, () => Promise.resolve(mappingFile), 'CONNECTION_UNAVAILABLE'],
+    ['the subdomain is not one', { ...env, ZENDESK_SUBDOMAIN: 'acme.evil.example/' }, () => Promise.resolve(mappingFile), 'CONNECTION_UNAVAILABLE'],
+    ['the mapping file cannot be read', env, () => Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })), 'CONNECTION_UNAVAILABLE'],
+    ['the mapping file is not JSON', env, () => Promise.resolve('{'), 'CONNECTION_UNAVAILABLE'],
+    ['the mapping is not valid', env, () => Promise.resolve(JSON.stringify({ brands: { abc: {} } })), 'MAPPING_INVALID'],
+  ])('answers no connection when %s, saying why', async (_label, variables, read, reason) => {
     const connections: ZendeskRunConnections = new EnvZendeskRunConnections(variables, read);
-    expect((await connections.connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    const found = await connections.connectionFor(TEST_TENANT_ID);
+    expect(found.isErr() && found.unwrapErr()).toBe(reason);
   });
 });
 
@@ -73,27 +74,45 @@ describe('StoredZendeskRunConnections', () => {
     expect(found.mapping.priorities).toMatchObject({ urgent: 'HIGH', low: 'LOW' });
   });
 
-  it('answers None without a connection, without a setup, with a setup without brands, or once disconnected', async () => {
-    expect((await new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), await setUp(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+  const unavailable = async (connections: ZendeskRunConnections): Promise<string | false> => {
+    const found = await connections.connectionFor(TEST_TENANT_ID);
+    return found.isErr() && found.unwrapErr();
+  };
+
+  it('answers CONNECTION_UNAVAILABLE without a connection, without a setup, with a setup without brands, or once disconnected', async () => {
+    expect(await unavailable(new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), await setUp(), sealer, silent))).toBe('CONNECTION_UNAVAILABLE');
     const repository = await connected();
-    expect((await new StoredZendeskRunConnections(repository, new InMemoryZendeskImportSetupRepository(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
-    expect((await new StoredZendeskRunConnections(repository, await setUp({ ...MAPPING, brands: {} }), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect(await unavailable(new StoredZendeskRunConnections(repository, new InMemoryZendeskImportSetupRepository(), sealer, silent))).toBe('CONNECTION_UNAVAILABLE');
+    expect(await unavailable(new StoredZendeskRunConnections(repository, await setUp({ ...MAPPING, brands: {} }), sealer, silent))).toBe('CONNECTION_UNAVAILABLE');
 
     const connection = (await repository.find()).unwrap();
     connection.disconnect(ctx());
     expectOk(await repository.save(connection));
-    expect((await new StoredZendeskRunConnections(repository, await setUp(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect(await unavailable(new StoredZendeskRunConnections(repository, await setUp(), sealer, silent))).toBe('CONNECTION_UNAVAILABLE');
+  });
+
+  // P4 review: a stored mapping the run's reading refuses (saved before the save checked the same shape) is told apart from a missing connection.
+  it('answers MAPPING_INVALID for a stored mapping the run cannot read, logging the run and the refused sections only', async () => {
+    const lines: Array<[string, Record<string, unknown> | undefined]> = [];
+    const logger = { info: () => undefined, warn: (event: string, fields?: Record<string, unknown>) => void lines.push([event, fields]), error: () => undefined };
+    const stale = await setUp({ ...MAPPING, brands: { '3601': { productId: PRODUCT, mailboxAddress: 'not-an-address' } } });
+
+    const found = await new StoredZendeskRunConnections(await connected(), stale, sealer, logger).connectionFor(TEST_TENANT_ID, { runId: 'run-1' });
+
+    expect(found.isErr() && found.unwrapErr()).toBe('MAPPING_INVALID');
+    expect(lines).toEqual([['zendesk_import_mapping_invalid', { runId: 'run-1', sections: 'brands' }]]);
+    expect(JSON.stringify(lines)).not.toContain('not-an-address');
   });
 
   // P3 review: a sealed token that no longer opens (an unknown or rotated-out key) must fail the run as CONNECTION_UNAVAILABLE, not throw on every retry.
-  it('answers None when the token does not open, logging the run and the class of the fault only', async () => {
+  it('answers CONNECTION_UNAVAILABLE when the token does not open, logging the run and the class of the fault only', async () => {
     const lines: Array<[string, Record<string, unknown> | undefined]> = [];
     const logger = { info: () => undefined, warn: (event: string, fields?: Record<string, unknown>) => void lines.push([event, fields]), error: () => undefined };
     const broken = { available: true, seal: (plain: string, context: string) => sealer.seal(plain, context), unseal: () => Promise.reject(new Error('no key k0 for v1.sealed-token-abc')) };
 
     const found = await new StoredZendeskRunConnections(await connected(), await setUp(), broken, logger).connectionFor(TEST_TENANT_ID, { runId: 'run-1' });
 
-    expect(found.isNone()).toBe(true);
+    expect(found.isErr() && found.unwrapErr()).toBe('CONNECTION_UNAVAILABLE');
     expect(lines).toEqual([['zendesk_import_connection_unsealable', { runId: 'run-1', reason: 'Error' }]]);
     expect(JSON.stringify(lines)).not.toContain('sealed-token');
   });

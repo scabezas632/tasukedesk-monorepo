@@ -122,8 +122,8 @@ export class MongoZendeskImportRunRepository implements ZendeskImportRunReposito
     return doc === undefined ? None : Some(toAggregate(doc).toSnapshot());
   }
 
-  async lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>> {
-    const [doc] = await this.runs.driver.find({ state: 'COMPLETED', dryRun: false, 'counters.failed': 0, cursor: { $type: 'string' } }, { sort: { _id: -1 }, limit: 1 });
+  async lastCompleteImport(includeClosed: boolean): Promise<Option<ZendeskImportRunSnapshot>> {
+    const [doc] = await this.runs.driver.find({ state: 'COMPLETED', dryRun: false, includeClosed, 'counters.failed': 0, cursor: { $type: 'string' } }, { sort: { _id: -1 }, limit: 1 });
     return doc === undefined ? None : Some(toAggregate(doc).toSnapshot());
   }
 

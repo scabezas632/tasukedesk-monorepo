@@ -1,5 +1,5 @@
-import { Readable } from 'node:stream';
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import {
@@ -62,7 +62,8 @@ import {
   StartZendeskImportRun,
 } from '../../application/zendesk-import-runs.js';
 import type { ZendeskImportRunView } from '../../application/zendesk-import-runs.js';
-import { streamZendeskImportReportCsv, streamZendeskImportReportJson } from '../import/zendesk-import.report.js';
+import { NestAppLogger } from '../../../shared/infrastructure/nest-app-logger.js';
+import { zendeskImportReportFile } from './zendesk-import-report.file.js';
 
 interface HeaderSink {
   setHeader(name: string, value: string): unknown;
@@ -113,6 +114,8 @@ const setupWire = (view: ZendeskImportSetupView): ZendeskImportSetupWire => ({
 @Controller({ path: 'imports/zendesk', version: '1' })
 @UseGuards(AgentAuthGuard)
 export class ZendeskImportController {
+  private readonly logger = new NestAppLogger(ZendeskImportController.name);
+
   constructor(
     private readonly getConnection: GetZendeskConnection,
     private readonly connectZendesk: ConnectZendesk,
@@ -303,7 +306,8 @@ export class ZendeskImportController {
   /**
    * The report of a run, streamed: JSON in the format of the command's `--report` (default), or CSV (`format=csv`): one row per ticket (`zendeskId, number,
    * outcome, reason, field, comments`) and, right after it, one row per file of that ticket that was not imported (`attachment_skipped`, its reason, `commentId`,
-   * `fileName`). A download, never cached. Ids, codes, counts and file names only (golden rule 7).
+   * `fileName`). A download, never cached. Ids, codes, counts and file names only (golden rule 7). A fault after the first chunk aborts the response (never a
+   * truncated 200 that looks complete).
    */
   @Get('runs/:id/report')
   @ApiResponse({
@@ -324,7 +328,7 @@ export class ZendeskImportController {
     response.setHeader('Content-Disposition', `attachment; filename="zendesk-import-${source.run.id}.${csv ? 'csv' : 'json'}"`); // a UUID: nothing to escape
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    return new StreamableFile(Readable.from(csv ? streamZendeskImportReportCsv(source) : streamZendeskImportReportJson(source)));
+    return zendeskImportReportFile(source, csv ? 'csv' : 'json', this.logger);
   }
 
   /**

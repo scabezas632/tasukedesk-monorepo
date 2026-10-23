@@ -30,6 +30,11 @@ function failureOf(failure: ZendeskFailure): ZendeskAccountFailure {
   }
 }
 
+const filled = (text: string | null | undefined): string | undefined => (text === null || text === undefined || text.trim() === '' ? undefined : text);
+
+/** The name of a custom status: its agent label, else its name; empty when it has neither. */
+const labelOf = (status: { readonly agent_label?: string | null | undefined; readonly name?: string | null | undefined }): string => filled(status.agent_label) ?? filled(status.name) ?? '';
+
 /**
  * `ZendeskAccount` over the importer's `ZendeskClient` (ADR-0079 §2-3), one client per call with the connection's own request budget. A rate limit is
  * answered at once as UNAVAILABLE (`waitOutRateLimits: false`): a request of the panel never waits minutes for Zendesk. Nothing is logged here; the
@@ -57,15 +62,16 @@ export class ZendeskClientAccount implements ZendeskAccount {
     if (groups.isErr()) return Err(failureOf(groups.unwrapErr()));
     const statuses = await client.customStatuses();
     if (statuses.isErr()) return Err(failureOf(statuses.unwrapErr()));
-    // A custom status is named by its agent label, else its name; one with neither is refused as an unexpected answer, as a brand or group without a name.
-    if (statuses.unwrap().some((status) => (status.agent_label ?? status.name ?? '') === '')) return Err('UNEXPECTED_RESPONSE');
+    // A custom status is named by its agent label, else its name (an empty or blank label is none); one with neither is refused as an unexpected answer,
+    // as a brand or group without a name.
+    if (statuses.unwrap().some((status) => labelOf(status) === '')) return Err('UNEXPECTED_RESPONSE');
     return Ok({
       brands: brands.unwrap().map((brand): ZendeskCatalogEntry => ({ id: brand.id, name: brand.name, ...(typeof brand.active === 'boolean' ? { active: brand.active } : {}) })),
       groups: groups.unwrap().map((group): ZendeskCatalogEntry => ({ id: group.id, name: group.name, active: group.deleted !== true })),
       customStatuses: statuses.unwrap().map(
         (status): ZendeskCatalogEntry => ({
           id: status.id,
-          name: status.agent_label ?? status.name ?? '',
+          name: labelOf(status),
           ...(typeof status.active === 'boolean' ? { active: status.active } : {}),
           ...(typeof status.status_category === 'string' ? { category: status.status_category } : {}),
         }),

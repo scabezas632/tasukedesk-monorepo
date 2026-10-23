@@ -18,6 +18,7 @@ import type { ImportMailboxDirectory } from './ports/import-mailbox.directory.js
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
+import type { ZendeskMappingShape } from './ports/zendesk-mapping.shape.js';
 
 /** What the panel shows of the setup (ADR-0079 §3). */
 export interface ZendeskImportSetupView {
@@ -43,6 +44,8 @@ export interface ZendeskImportSetupDeps {
   readonly teams: ProductTeamDirectory;
   readonly mailboxes: ImportMailboxDirectory;
   readonly statuses: Pick<StatusDirectory, 'categoryOf'>;
+  /** The shape a run reads the mapping with: what the panel saves, a run can read. */
+  readonly mappingShape: ZendeskMappingShape;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
 }
@@ -132,7 +135,7 @@ export type SaveZendeskImportSetupError = InsufficientRoleError | InvalidZendesk
 
 /**
  * ADR-0079 §3: the organization administrator saves the mapping of the import, from the editor or from the command's file (the same content). The shape is
- * the aggregate's; then Tasuke checks what it names (`checkZendeskMapping`). The whole mapping replaces the previous one and records
+ * the aggregate's and the one a run reads it with (`mappingShape`, so a saved mapping never fails a run); then Tasuke checks what it names (`checkZendeskMapping`). The whole mapping replaces the previous one and records
  * `ticketing.zendesk-import-setup-changed`. A finished migration refuses it (`ZENDESK_IMPORT_FINISHED`) until the organization connected again.
  */
 export class SaveZendeskImportSetup {
@@ -154,6 +157,8 @@ export class SaveZendeskImportSetup {
       if (defined.isErr()) return defined;
       setup = defined.unwrap();
     }
+    const readable = this.deps.mappingShape.check(zendeskMappingFileOf(setup.mapping));
+    if (readable.isErr()) return readable;
     const checked = await checkZendeskMapping(this.deps, setup.mapping);
     if (checked.isErr()) return checked;
     const saved = await this.deps.unitOfWork.run(() => this.deps.setups.save(setup));

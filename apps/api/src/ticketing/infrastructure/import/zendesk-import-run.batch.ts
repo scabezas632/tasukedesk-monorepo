@@ -141,7 +141,7 @@ export class ZendeskImportRunBatch {
     }
 
     const connection = await this.deps.connections.connectionFor(input.tenantId, { runId: run.id });
-    if (connection.isNone()) return this.failRun(run, 'CONNECTION_UNAVAILABLE', ctx);
+    if (connection.isErr()) return this.failRun(run, connection.unwrapErr(), ctx);
     const client = this.clientOf(run.id, connection.unwrap().connection);
     const attachments = new ZendeskAttachmentSource(client);
     const source = new ZendeskTicketSource({ client, mapping: connection.unwrap().mapping, attachments, pageSize: this.deps.pageSize ?? ZENDESK_COLLECT_PAGE });

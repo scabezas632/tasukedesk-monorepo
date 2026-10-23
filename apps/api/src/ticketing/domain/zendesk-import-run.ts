@@ -38,6 +38,8 @@ export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
   'ZENDESK_TOO_LARGE',
   'ZENDESK_UNAVAILABLE',
   'CONNECTION_UNAVAILABLE',
+  /** The saved mapping is not one a run can read (saved before the panel checked it the way a run reads it): the organization saves it again. */
+  'MAPPING_INVALID',
   'RETRIES_EXHAUSTED',
   /** A write of the run was refused for a reason a new batch does not change (not a stale write): the run ends instead of looping. */
   'WRITE_REFUSED',

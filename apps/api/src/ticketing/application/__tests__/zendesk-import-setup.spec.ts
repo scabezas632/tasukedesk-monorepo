@@ -9,7 +9,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { None, Some } from '../../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -24,7 +24,8 @@ import {
 } from '../../domain/zendesk-import.errors.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../ports/product-intake.directory.js';
 import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup, zendeskMappingFileOf } from '../zendesk-import-setup.js';
-import type { SaveZendeskImportSetupCommand, ZendeskImportSetupDeps } from '../zendesk-import-setup.js';
+import type { SaveZendeskImportSetupCommand, ZendeskImportSetupDeps, ZendeskMappingFile } from '../zendesk-import-setup.js';
+import type { ZendeskImportSetupSection } from '../../domain/zendesk-import.errors.js';
 
 const ADMIN_ID = '00000000-0000-7000-8000-0000000000e1';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
@@ -70,6 +71,8 @@ describe('the setup of the Zendesk import', () => {
   let setups: InMemoryZendeskImportSetupRepository;
   let connections: InMemoryZendeskImportConnectionRepository;
   let catalog: FakeCatalog;
+  let shapeChecked: ZendeskMappingFile[];
+  let shapeRefuses: ZendeskImportSetupSection | undefined;
   let deps: ZendeskImportSetupDeps;
 
   const save = (overrides: Partial<SaveZendeskImportSetupCommand> = {}) => new SaveZendeskImportSetup(deps).execute({ actor: admin, mapping: mapping(), source: 'EDITOR', ...overrides });
@@ -80,7 +83,15 @@ describe('the setup of the Zendesk import', () => {
     connections = new InMemoryZendeskImportConnectionRepository();
     catalog = new FakeCatalog();
     catalog.mailboxes.add(`${OTHER_PRODUCT}:${MAILBOX}`);
-    deps = { setups, connections, products: catalog, teams: catalog, mailboxes: catalog, statuses: catalog, unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
+    shapeChecked = [];
+    shapeRefuses = undefined;
+    const mappingShape = {
+      check: (file: ZendeskMappingFile) => {
+        shapeChecked.push(file);
+        return shapeRefuses === undefined ? Ok(undefined) : Err(new InvalidZendeskImportSetupError(shapeRefuses));
+      },
+    };
+    deps = { setups, connections, products: catalog, teams: catalog, mailboxes: catalog, statuses: catalog, mappingShape, unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
   });
 
   it('saves a mapping Tasuke accepts and answers it with whether a run can start, recording the change', async () => {
@@ -111,6 +122,20 @@ describe('the setup of the Zendesk import', () => {
     const error = expectErr(await save({ mapping: refused() }), ZendeskImportSetupRefusedError);
 
     expect(error.problemField).toEqual({ field, reason });
+    expect(setups.stored()).toBeUndefined();
+    expect(setups.outbox).toEqual([]);
+  });
+
+  it('checks the mapping with the shape a run reads it with (the command\'s file), so a saved mapping never fails at run time', async () => {
+    expectOk(await save());
+
+    expect(shapeChecked).toEqual([zendeskMappingFileOf(mapping())]);
+  });
+
+  it('refuses a mapping the run would refuse, naming its section, and keeps nothing', async () => {
+    shapeRefuses = 'brands';
+
+    expect(expectErr(await save(), InvalidZendeskImportSetupError).problemField).toEqual({ field: 'brands' });
     expect(setups.stored()).toBeUndefined();
     expect(setups.outbox).toEqual([]);
   });

@@ -17,7 +17,10 @@ import {
   ZENDESK_IMPORT_ITEM_RETENTION_MS,
   ZENDESK_IMPORT_STALE_AFTER_MS,
   ZENDESK_IMPORT_SWEEP_EVERY_MS,
+  ZENDESK_IMPORT_SWEEP_TASK,
+  zendeskImportSweepTaskOf,
 } from '../zendesk-import-housekeeping.js';
+import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
 import { ZENDESK_IMPORT_RUN_TASK, zendeskImportRunTaskKeyOf, zendeskImportRunTaskOf } from '../zendesk-import-run-task.js';
 
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -59,17 +62,39 @@ describe('the housekeeping of the Zendesk import', () => {
   });
 
   describe('SweepZendeskImportRuns', () => {
-    const sweep = () =>
-      new SweepZendeskImportRuns({ runs, scheduler, tasks: scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: { info: (event, fields) => logged.push([event, fields]), warn: () => undefined, error: () => undefined } }).execute({
+    let watched: string;
+    const sweep = (runId: string = watched, store: ZendeskImportRunRepository = runs) =>
+      new SweepZendeskImportRuns({ runs: store, scheduler, tasks: scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: { info: (event, fields) => logged.push([event, fields]), warn: () => undefined, error: () => undefined } }).execute({
         tenantId: TEST_TENANT_ID,
+        runId,
       });
+    const storedAndWatched = async (actor: ActorRef): Promise<string> => {
+      watched = await stored(actor);
+      return watched;
+    };
 
-    it('stops when the organization has no active run', async () => {
+    it('stops when its run is gone or no longer active', async () => {
+      expect(await sweep('00000000-0000-7000-8000-0000000000ff')).toEqual({ kind: 'IDLE' });
+      const runId = await storedAndWatched(system);
+      const run = (await runs.findById(runId)).unwrap();
+      expectOk(run.fail('ZENDESK_UNAVAILABLE', ctx()));
+      expectOk(await runs.save(run));
+
       expect(await sweep()).toEqual({ kind: 'IDLE' });
     });
 
+    // P4 review: one sweep per organization shared its dedupe key with the next run's; a sweep finishing as IDLE while a new run was queued left that run
+    // unwatched. Each run has its own sweep, which watches that run only.
+    it('belongs to one run: its own dedupe key, and the active run of another sweep does not keep it going', async () => {
+      expect(zendeskImportSweepTaskOf('run-a', clock.now())).toMatchObject({ payload: { runId: 'run-a' }, dedupeKey: `${ZENDESK_IMPORT_SWEEP_TASK}:run-a` });
+      expect(zendeskImportSweepTaskOf('run-b', clock.now()).dedupeKey).not.toBe(zendeskImportSweepTaskOf('run-a', clock.now()).dedupeKey);
+      await stored(admin);
+
+      expect(await sweep('00000000-0000-7000-8000-0000000000ff')).toEqual({ kind: 'IDLE' });
+    });
+
     it('gives a panel run that lost its task (the runner died on its last attempt) a new first batch, and comes back later', async () => {
-      const runId = await stored(admin);
+      const runId = await storedAndWatched(admin);
       later(20 * MINUTE);
 
       expect(await sweep()).toEqual({ kind: 'WATCHING', next: new Date(clock.now().getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS) });
@@ -78,7 +103,7 @@ describe('the housekeeping of the Zendesk import', () => {
     });
 
     it('leaves alone a panel run whose task is still pending or running', async () => {
-      const runId = await stored(admin);
+      const runId = await storedAndWatched(admin);
       await scheduler.schedule(zendeskImportRunTaskOf(runId, clock.now()));
 
       expect((await sweep()).kind).toBe('WATCHING');
@@ -87,7 +112,7 @@ describe('the housekeeping of the Zendesk import', () => {
     });
 
     it('never schedules a batch for a run of the command (it has no task by design) while it progresses', async () => {
-      const runId = await stored(system);
+      const runId = await storedAndWatched(system);
       later(ZENDESK_IMPORT_STALE_AFTER_MS - MINUTE);
       await progress(runId);
       later(ZENDESK_IMPORT_STALE_AFTER_MS - MINUTE);
@@ -101,7 +126,7 @@ describe('the housekeeping of the Zendesk import', () => {
       ['pending, waiting for its turn behind another organization\'s import', () => undefined],
       ['claimed by a runner whose lease is live', (key) => scheduler.claim(key, { leaseLive: true })],
     ])('never abandons a panel run whose task is %s, however long it made no progress', async (_, hold) => {
-      const runId = await stored(admin);
+      const runId = await storedAndWatched(admin);
       await scheduler.schedule(zendeskImportRunTaskOf(runId, clock.now()));
       hold(zendeskImportRunTaskKeyOf(runId));
       later(ZENDESK_IMPORT_STALE_AFTER_MS + 60 * MINUTE);
@@ -113,19 +138,49 @@ describe('the housekeeping of the Zendesk import', () => {
       expect(logged).toEqual([]);
     });
 
-    it('gives a panel run that lost its task a new first batch instead of abandoning it, however long it made no progress', async () => {
-      const runId = await stored(admin);
-      later(ZENDESK_IMPORT_STALE_AFTER_MS + 60 * MINUTE);
-
+    // P4 review: a panel run whose batch keeps dying without failing it got a new batch from every sweep for ever. The batches are bounded: a run that made
+    // no progress for the stale window (that many sweeps in a row) is ABANDONED instead.
+    it('fails a panel run that lost its task as ABANDONED once it made no progress for the bounded window, instead of rescheduling it for ever', async () => {
+      const runId = await storedAndWatched(admin);
+      later(ZENDESK_IMPORT_STALE_AFTER_MS - MINUTE);
       expect((await sweep()).kind).toBe('WATCHING');
+      expect(scheduler.pending()).toHaveLength(1);
+      await scheduler.cancelByKey(zendeskImportRunTaskKeyOf(runId)); // that batch died too
+      later(2 * MINUTE);
 
-      expect(runs.snapshotOf(runId)?.state).toBe('QUEUED');
-      expect(scheduler.pending().map((task) => [task.type, task.payload])).toEqual([[ZENDESK_IMPORT_RUN_TASK, { runId }]]);
-      expect(logged).toEqual([['zendesk_import_run_rescheduled', { runId }]]);
+      expect(await sweep()).toEqual({ kind: 'IDLE' });
+
+      expect(runs.snapshotOf(runId)).toMatchObject({ state: 'FAILED', failureReason: 'ABANDONED' });
+      expect(scheduler.pending()).toEqual([]);
+      expect(logged).toEqual([
+        ['zendesk_import_run_rescheduled', { runId }],
+        ['zendesk_import_run_abandoned', { runId }],
+      ]);
+    });
+
+    // P4 review: the stale write of the ABANDONED end (a batch moved the run between the sweep's read and its write) leaves the run to that batch.
+    it('leaves the run alone when a batch moved it between its read and its ABANDONED write, and looks again later', async () => {
+      const runId = await storedAndWatched(system);
+      later(ZENDESK_IMPORT_STALE_AFTER_MS);
+      const racing: ZendeskImportRunRepository = {
+        findById: async (id) => {
+          const loaded = await runs.findById(id);
+          await progress(id);
+          return loaded;
+        },
+        findActive: () => runs.findActive(),
+        save: (run) => runs.save(run),
+      };
+
+      expect(await sweep(runId, racing)).toEqual({ kind: 'WATCHING', next: new Date(clock.now().getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS) });
+
+      expect(runs.snapshotOf(runId)?.state).toBe('RUNNING');
+      expect(runs.outbox.filter((event) => event.type === ZENDESK_IMPORT_RUN_FINISHED)).toEqual([]);
+      expect(logged).toEqual([]);
     });
 
     it('fails a run of the command killed hard as ABANDONED once it made no progress for the bounded window', async () => {
-      const runId = await stored(system);
+      const runId = await storedAndWatched(system);
       await progress(runId);
       later(ZENDESK_IMPORT_STALE_AFTER_MS);
 

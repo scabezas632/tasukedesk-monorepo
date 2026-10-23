@@ -10923,6 +10923,7 @@
               "ZENDESK_TOO_LARGE",
               "ZENDESK_UNAVAILABLE",
               "CONNECTION_UNAVAILABLE",
+              "MAPPING_INVALID",
               "RETRIES_EXHAUSTED",
               "WRITE_REFUSED",
               "ABANDONED"

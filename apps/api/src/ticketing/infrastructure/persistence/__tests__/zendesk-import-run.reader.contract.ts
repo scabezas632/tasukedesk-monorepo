@@ -22,9 +22,9 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
   const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } }));
 
   /** Stores a run that ends as asked: completed (with a cursor and some failed tickets), failed, or left queued. */
-  async function stored(end: 'COMPLETED' | 'FAILED' | 'QUEUED', options: { readonly dryRun?: boolean; readonly failed?: number; readonly cursor?: string | null } = {}): Promise<string> {
-    const { dryRun = false, failed = 0, cursor = 'c-1' } = options;
-    const run = expectOk(ZendeskImportRun.queue({ dryRun, includeClosed: false, start: { kind: 'START_TIME', startTime: new Date(0) } }, ctx()));
+  async function stored(end: 'COMPLETED' | 'FAILED' | 'QUEUED', options: { readonly dryRun?: boolean; readonly failed?: number; readonly cursor?: string | null; readonly includeClosed?: boolean } = {}): Promise<string> {
+    const { dryRun = false, failed = 0, cursor = 'c-1', includeClosed = false } = options;
+    const run = expectOk(ZendeskImportRun.queue({ dryRun, includeClosed, start: { kind: 'START_TIME', startTime: new Date(0) } }, ctx()));
     if (end !== 'QUEUED') {
       expectOk(run.begin(ctx()));
       expectOk(run.recordPage({ cursor, endOfStream: true, collected: failed, leftOut: {} }, clock.now()));
@@ -52,14 +52,24 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
   });
 
   it('answers the newest complete import for the cutover: not a preview, not one with failed tickets, not one without a cursor', async () => {
-    expect((await world.reader.lastCompleteImport()).isNone()).toBe(true);
+    expect((await world.reader.lastCompleteImport(false)).isNone()).toBe(true);
     const complete = await stored('COMPLETED', { cursor: 'c-7' });
     await stored('COMPLETED', { dryRun: true });
     await stored('COMPLETED', { failed: 1 });
     await stored('COMPLETED', { cursor: null });
     await stored('FAILED');
 
-    expect((await world.reader.lastCompleteImport()).unwrap()).toMatchObject({ id: complete, cursor: 'c-7' });
+    expect((await world.reader.lastCompleteImport(false)).unwrap()).toMatchObject({ id: complete, cursor: 'c-7' });
+  });
+
+  // P4 review: a cutover resumes only from an import with the same «incluir cerrados» (the other skipped or took the closed tickets before its cursor).
+  it('answers the newest complete import with the same «incluir cerrados» only', async () => {
+    const without = await stored('COMPLETED', { cursor: 'c-1' });
+    expect((await world.reader.lastCompleteImport(true)).isNone()).toBe(true);
+    const withClosed = await stored('COMPLETED', { cursor: 'c-2', includeClosed: true });
+
+    expect((await world.reader.lastCompleteImport(false)).unwrap()).toMatchObject({ id: without, cursor: 'c-1' });
+    expect((await world.reader.lastCompleteImport(true)).unwrap()).toMatchObject({ id: withClosed, cursor: 'c-2' });
   });
 
   it('answers the runs that finished before a time (the item cleanup), never an active one', async () => {
@@ -77,7 +87,7 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
     await inTenant(OTHER_TENANT_ID, async () => {
       expect(await world.reader.list(undefined, 10)).toEqual([]);
       expect((await world.reader.latest()).isNone()).toBe(true);
-      expect((await world.reader.lastCompleteImport()).isNone()).toBe(true);
+      expect((await world.reader.lastCompleteImport(false)).isNone()).toBe(true);
       expect(await world.reader.finishedBefore(clock.now())).toEqual([]);
     });
   });

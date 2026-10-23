@@ -16,7 +16,7 @@ import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { ZENDESK_IMPORT_DISCONNECTED, ZendeskImportConnection } from '../../domain/zendesk-import-connection.js';
-import { ZENDESK_IMPORT_RUN_STARTED } from '../../domain/zendesk-import-run.js';
+import { ZENDESK_IMPORT_RUN_STARTED, ZendeskImportRun } from '../../domain/zendesk-import-run.js';
 import { ZENDESK_IMPORT_FINISHED, ZendeskImportSetup } from '../../domain/zendesk-import-setup.js';
 import type { ZendeskImportMapping } from '../../domain/zendesk-import-setup.js';
 import {
@@ -115,7 +115,7 @@ describe('the runs of the Zendesk import', () => {
       expect(started.run).toMatchObject({ state: 'QUEUED', dryRun: true, includeClosed: false, start: { kind: 'START_TIME', startTime: new Date(0) }, startedBy: { kind: 'AGENT', agentId: admin.type === 'AGENT' ? admin.agentId : '' } });
       expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt])).toEqual([
         [ZENDESK_IMPORT_RUN_TASK, { runId: started.run.id }, clock.now()],
-        [ZENDESK_IMPORT_SWEEP_TASK, {}, new Date(clock.now().getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS)],
+        [ZENDESK_IMPORT_SWEEP_TASK, { runId: started.run.id }, new Date(clock.now().getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS)],
         [ZENDESK_IMPORT_CLEANUP_TASK, {}, new Date(clock.now().getTime() + ZENDESK_IMPORT_CLEANUP_EVERY_MS)],
       ]);
       expect(runs.outbox.map((event) => [event.type, event.payload['startedBy'], event.correlationId])).toEqual([[ZENDESK_IMPORT_RUN_STARTED, 'AGENT', 'corr-1']]);
@@ -137,6 +137,49 @@ describe('the runs of the Zendesk import', () => {
       expect(cutover.resumedFromRunId).toBe(first);
       expect(cutover.run.start).toEqual({ kind: 'CURSOR' });
       expect(runs.snapshotOf(cutover.run.id)?.start).toEqual({ kind: 'CURSOR', cursor: 'c-9' });
+    });
+
+    // P4 review: the cursor of a pass without closed tickets skips the closed ones before it, so a pass with them must not resume from it (and back).
+    it.each([
+      ['with closed tickets after one without', false, true],
+      ['without closed tickets after one with', true, false],
+    ])('starts an import %s from the beginning, and resumes only from the last complete import with the same option', async (_, before, after) => {
+      const first = expectOk(await start({ includeClosed: before })).run.id;
+      await finishRun(first, 'COMPLETED', 'c-9');
+
+      const other = expectOk(await start({ includeClosed: after }));
+      expect(other.resumedFromRunId).toBeNull();
+      expect(other.run.start).toEqual({ kind: 'START_TIME', startTime: new Date(0) });
+      await finishRun(other.run.id, 'COMPLETED', 'c-20');
+
+      const again = expectOk(await start({ includeClosed: before }));
+      expect(again.resumedFromRunId).toBe(first);
+      expect(runs.snapshotOf(again.run.id)?.start).toEqual({ kind: 'CURSOR', cursor: 'c-9' });
+    });
+
+    // P4 review: the checks run before the unit of work; «Terminar migración» may commit in between. The unit of work checks again, so no run is queued on a
+    // finished migration.
+    it('refuses a run when the migration finished between its checks and its write, and writes nothing', async () => {
+      const inner = new InMemoryUnitOfWork();
+      deps = {
+        ...deps,
+        unitOfWork: {
+          run: async (work) => {
+            const connection = (await connections.find()).unwrap();
+            connection.disconnect(ctx());
+            expectOk(await connections.save(connection));
+            const setup = (await setups.find()).unwrap();
+            setup.finish(ctx());
+            expectOk(await setups.save(setup));
+            return inner.run(work);
+          },
+          afterCommit: (callback) => inner.afterCommit(callback),
+        },
+      };
+
+      expectErr(await start(), ZendeskNotConnectedError);
+      expect(await runs.latest()).toEqual(None);
+      expect(scheduler.pending()).toEqual([]);
     });
 
     it('starts a preview from the beginning even after a complete import', async () => {
@@ -272,6 +315,26 @@ describe('the runs of the Zendesk import', () => {
 
       expectErr(await new FinishZendeskImport(deps).execute({ actor: admin }), ZendeskImportRunAlreadyActiveError);
       expect((await connections.find()).unwrap().isConnected).toBe(true);
+    });
+
+    // P4 review: a run queued after the first check but before the unit of work must stop the finish, which would otherwise delete the token under it.
+    it('refuses when a run was started between its first check and its unit of work, and keeps the connection', async () => {
+      const inner = new InMemoryUnitOfWork();
+      deps = {
+        ...deps,
+        unitOfWork: {
+          run: async (work) => {
+            const run = expectOk(ZendeskImportRun.queue({ dryRun: false, includeClosed: false, start: { kind: 'START_TIME', startTime: new Date(0) } }, ctx()));
+            expectOk(await runs.save(run));
+            return inner.run(work);
+          },
+          afterCommit: (callback) => inner.afterCommit(callback),
+        },
+      };
+
+      expectErr(await new FinishZendeskImport(deps).execute({ actor: admin }), ZendeskImportRunAlreadyActiveError);
+      expect((await connections.find()).unwrap().isConnected).toBe(true);
+      expect((await setups.find()).unwrap().isFinished).toBe(false);
     });
 
     it('deletes the sealed token and marks the setup finished, read-only afterwards; a second time changes nothing', async () => {

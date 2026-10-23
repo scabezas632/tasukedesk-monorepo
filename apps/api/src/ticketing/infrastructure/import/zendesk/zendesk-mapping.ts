@@ -4,6 +4,9 @@ import type { z } from 'zod';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { TicketPriority } from '../../../domain/ticket-vocabulary.js';
+import { InvalidZendeskImportSetupError } from '../../../domain/zendesk-import.errors.js';
+import type { ZendeskImportSetupSection } from '../../../domain/zendesk-import.errors.js';
+import type { ZendeskMappingShape } from '../../../application/ports/zendesk-mapping.shape.js';
 
 /** Zendesk priorities: the four of the API (a ticket may have none). */
 export type ZendeskPriority = (typeof ZENDESK_MAPPING_PRIORITIES)[number];
@@ -61,3 +64,21 @@ export function parseZendeskMapping(input: unknown): Result<ZendeskMapping, Inva
     priorities: { ...DEFAULT_PRIORITIES, ...file.priorities },
   });
 }
+
+const SECTIONS: readonly ZendeskImportSetupSection[] = ['brands', 'groups', 'customStatuses', 'priorities'];
+
+/** The section a refused field of a mapping belongs to: its first pointer segment (a refusal of the whole object, such as a misspelt section, is `brands`). */
+export function sectionOf(pointer: string): ZendeskImportSetupSection {
+  const first = pointer.split('/')[1];
+  return SECTIONS.find((section) => section === first) ?? 'brands';
+}
+
+/** `ZendeskMappingShape` with the very reading of a run (`parseZendeskMapping`): what the panel saves, a run reads the same way. */
+export const zendeskMappingShape: ZendeskMappingShape = {
+  check(mapping) {
+    const parsed = parseZendeskMapping(mapping);
+    if (parsed.isOk()) return Ok(undefined);
+    const [first] = parsed.unwrapErr().issues;
+    return Err(new InvalidZendeskImportSetupError(sectionOf(first?.pointer ?? '')));
+  },
+};

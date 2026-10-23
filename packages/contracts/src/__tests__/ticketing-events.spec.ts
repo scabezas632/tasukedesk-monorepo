@@ -117,7 +117,7 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
   });
 
   // ADR-0079 §4: the closed set of why a run failed; the domain's list is tied to it by a test in apps/api.
-  it.each(['ZENDESK_UNAUTHORIZED', 'ZENDESK_MALFORMED', 'CONNECTION_UNAVAILABLE', 'RETRIES_EXHAUSTED', 'WRITE_REFUSED', 'ABANDONED'])('takes the run failure reason %s', (reason) => {
+  it.each(['ZENDESK_UNAUTHORIZED', 'ZENDESK_MALFORMED', 'CONNECTION_UNAVAILABLE', 'MAPPING_INVALID', 'RETRIES_EXHAUSTED', 'WRITE_REFUSED', 'ABANDONED'])('takes the run failure reason %s', (reason) => {
     const finished = valid['ticketing.zendesk-import-run-finished'];
     expect(ticketingEventSchemas['ticketing.zendesk-import-run-finished'].safeParse({ ...finished, status: 'FAILED', reason }).success).toBe(true);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseZendeskMapping } from '../zendesk-mapping.js';
+import { InvalidZendeskImportSetupError } from '../../../../domain/zendesk-import.errors.js';
+import { parseZendeskMapping, zendeskMappingShape } from '../zendesk-mapping.js';
 import { BRAND_ID, GROUP_ID, PRODUCT_ID, STATUS_ID, TEAM_ID } from './fake-zendesk.js';
 
 const valid = {
@@ -50,5 +51,26 @@ describe('parseZendeskMapping', () => {
 
     expect(JSON.stringify(error)).not.toContain('not-an-address-but-private');
     expect(error.message).not.toContain('not-an-address-but-private');
+  });
+});
+
+/** ADR-0079 §3: the panel saves only a mapping that a run reads the same way (`parseZendeskMapping`), and names the refused section, never a value. */
+describe('zendeskMappingShape', () => {
+  it('takes a mapping the run reads', () => {
+    expect(zendeskMappingShape.check(valid).isOk()).toBe(true);
+  });
+
+  it.each([
+    ['a mailbox that is not an address', { brands: { [BRAND_ID]: { productId: PRODUCT_ID, mailboxAddress: 'support' } } }, 'brands'],
+    ['a team that is not an id', { ...valid, groups: { [GROUP_ID]: 'tier-1' } }, 'groups'],
+    ['a status that is not an id', { ...valid, customStatuses: { '9001': 'waiting' } }, 'customStatuses'],
+    ['an unknown Tasuke priority', { ...valid, priorities: { high: 'CRITICAL' } }, 'priorities'],
+  ] as const)('refuses %s, naming its section', (_, input, section) => {
+    const refused = zendeskMappingShape.check(input as never);
+
+    expect(refused.isErr()).toBe(true);
+    expect(refused.unwrapErr()).toBeInstanceOf(InvalidZendeskImportSetupError);
+    expect(refused.unwrapErr().problemField).toEqual({ field: section });
+    expect(refused.unwrapErr().message).not.toContain('support');
   });
 });

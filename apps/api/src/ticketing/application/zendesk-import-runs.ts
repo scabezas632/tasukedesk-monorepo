@@ -132,27 +132,44 @@ export class StartZendeskImportRun {
     if (checked.isErr()) return checked;
     if ((await this.deps.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
 
+    const includeClosed = command.includeClosed ?? false;
     let resumeFrom: { readonly runId: string; readonly cursor: string } | undefined;
     if (!command.dryRun) {
-      const last = await this.deps.runReader.lastCompleteImport();
+      // Only from an import with the same «incluir cerrados»: the other one skipped (or took) the closed tickets before its cursor.
+      const last = await this.deps.runReader.lastCompleteImport(includeClosed);
       const cursor = last.isSome() ? last.unwrap().cursor : null;
       if (last.isSome() && cursor !== null) resumeFrom = { runId: last.unwrap().id, cursor };
     }
     const start: ZendeskImportRunStart = resumeFrom === undefined ? { kind: 'START_TIME', startTime: ZENDESK_IMPORT_FIRST_START } : { kind: 'CURSOR', cursor: resumeFrom.cursor };
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed: command.includeClosed ?? false, start }, ctx);
+    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed, start }, ctx);
     if (queued.isErr()) return queued;
     const run = queued.unwrap();
-    const saved = await this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError | ZendeskImportRunAlreadyActiveError>> => {
+    const saved = await this.deps.unitOfWork.run(async (): Promise<Result<void, StartZendeskImportRunError>> => {
+      const open = await this.stillOpen();
+      if (open.isErr()) return open;
       const written = await this.deps.runs.save(run);
       if (written.isErr()) return written;
       await this.deps.scheduler.schedule(zendeskImportRunTaskOf(run.id, ctx.now));
-      await this.deps.scheduler.schedule(zendeskImportSweepTaskOf(ctx.now));
+      await this.deps.scheduler.schedule(zendeskImportSweepTaskOf(run.id, ctx.now));
       await this.deps.scheduler.schedule(zendeskImportCleanupTaskOf(ctx.now));
       return Ok(undefined);
     });
     if (saved.isErr()) return saved;
     return Ok({ run: zendeskImportRunViewOf(run.toSnapshot()), resumedFromRunId: resumeFrom?.runId ?? null });
+  }
+
+  /**
+   * The checks again, inside the unit of work that queues the run: «Terminar migración» may have committed since the checks above. The setup is written back
+   * (its version only), so a finish that commits at the same time conflicts with this unit of work instead of both passing.
+   */
+  private async stillOpen(): Promise<Result<void, ZendeskNotConnectedError | ZendeskImportSetupIncompleteError | ZendeskImportFinishedError | ConcurrencyError>> {
+    const connection = await this.deps.connections.find();
+    if (connection.isNone() || !connection.unwrap().isConnected) return Err(new ZendeskNotConnectedError());
+    const found = await this.deps.setups.find();
+    if (found.isNone()) return Err(new ZendeskImportSetupIncompleteError());
+    if (await isFinishedForGood(found.unwrap(), this.deps.connections)) return Err(new ZendeskImportFinishedError());
+    return this.deps.setups.save(found.unwrap());
   }
 }
 
@@ -323,9 +340,10 @@ export class FinishZendeskImport {
   async execute(command: { readonly actor: ActorRef; readonly correlationId?: string }): Promise<Result<void, FinishZendeskImportError>> {
     const permitted = allowedToImportFromZendesk(command.actor);
     if (permitted.isErr()) return permitted;
-    if ((await this.deps.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.deps.unitOfWork.run(async (): Promise<Result<void, FinishZendeskImportError>> => {
+      // Inside the unit of work: a run queued since the request began must stop the finish (the start writes the setup this unit of work writes too).
+      if ((await this.deps.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
       const connection = await this.deps.connections.find();
       if (connection.isSome() && connection.unwrap().disconnect(ctx)) {
         const disconnected = await this.deps.connections.save(connection.unwrap());

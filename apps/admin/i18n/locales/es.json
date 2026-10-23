@@ -3399,6 +3399,7 @@
         "ZENDESK_TOO_LARGE": "Zendesk respondió algo demasiado grande.",
         "ZENDESK_UNAVAILABLE": "Zendesk no estuvo disponible.",
         "CONNECTION_UNAVAILABLE": "La conexión con Zendesk ya no estaba disponible.",
+        "MAPPING_INVALID": "El mapeo guardado no sirve para importar: guárdalo de nuevo.",
         "RETRIES_EXHAUSTED": "Se agotaron los reintentos.",
         "WRITE_REFUSED": "Tasuke Desk no pudo guardar el avance.",
         "ABANDONED": "La corrida dejó de avanzar y se dio por abandonada.",

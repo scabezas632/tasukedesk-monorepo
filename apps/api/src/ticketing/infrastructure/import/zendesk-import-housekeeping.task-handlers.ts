@@ -2,6 +2,7 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
 import type { ScheduledTaskHandler, ScheduledTaskRun } from '../../../shared/application/scheduled-task-handler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ZENDESK_IMPORT_CLEANUP_EVERY_MS, ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_TASK } from '../../application/zendesk-import-housekeeping.js';
 import type { CleanUpZendeskImportItems, SweepZendeskImportRuns } from '../../application/zendesk-import-housekeeping.js';
 
@@ -10,8 +11,8 @@ const refuseAPayload = (run: ScheduledTaskRun, what: string): void => {
 };
 
 /**
- * The scheduler's handler of `ticketing.zendesk-import-sweep` (ADR-0079 §4): sweeps the active run of the organization of the task, and comes back while
- * there is one. A payload that is not empty is a task this code never schedules: it fails for good, never echoed.
+ * The scheduler's handler of `ticketing.zendesk-import-sweep` (ADR-0079 §4): sweeps the run of its payload in the organization of the task, and comes back
+ * while that run is active. A payload that is not exactly `{ runId }` is a task this code never schedules: it fails for good, never echoed.
  */
 export class ZendeskImportSweepTaskHandler implements ScheduledTaskHandler {
   readonly type = ZENDESK_IMPORT_SWEEP_TASK;
@@ -19,8 +20,9 @@ export class ZendeskImportSweepTaskHandler implements ScheduledTaskHandler {
   constructor(private readonly sweep: Pick<SweepZendeskImportRuns, 'execute'>) {}
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
-    refuseAPayload(run, 'Zendesk import sweep');
-    const outcome = await this.sweep.execute({ tenantId: run.tenantId });
+    const runId = typeof run.payload['runId'] === 'string' ? canonicalUuid(run.payload['runId']) : undefined;
+    if (Object.keys(run.payload).length !== 1 || runId === undefined) throw new PermanentHandlerError('A Zendesk import sweep task without a run id', 'INVALID_PAYLOAD');
+    const outcome = await this.sweep.execute({ tenantId: run.tenantId, runId });
     return outcome.kind === 'IDLE' ? TaskOutcome.completed() : TaskOutcome.rescheduled(outcome.next);
   }
 }

@@ -47,8 +47,8 @@ export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepos
     return Promise.resolve(row === undefined ? None : Some(row));
   }
 
-  lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>> {
-    const row = this.newestFirst().find((run) => run.state === 'COMPLETED' && !run.dryRun && run.counters.failed === 0 && run.cursor !== null);
+  lastCompleteImport(includeClosed: boolean): Promise<Option<ZendeskImportRunSnapshot>> {
+    const row = this.newestFirst().find((run) => run.state === 'COMPLETED' && !run.dryRun && run.includeClosed === includeClosed && run.counters.failed === 0 && run.cursor !== null);
     return Promise.resolve(row === undefined ? None : Some(row));
   }
 

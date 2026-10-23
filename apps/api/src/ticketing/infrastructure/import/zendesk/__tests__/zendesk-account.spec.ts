@@ -117,6 +117,19 @@ describe('ZendeskClientAccount', () => {
       expect((await account().catalog(CONNECTION)).unwrapErr()).toBe('UNEXPECTED_RESPONSE');
     });
 
+    // P4 review: an empty (or blank) agent label is no name; the status's own name is used instead of an empty entry.
+    it('names a custom status with an empty agent label by its name', async () => {
+      zendesk
+        .on(at(BRANDS, { 'page[size]': '100' }), json({ brands: [], meta: { has_more: false }, links: { next: null } }))
+        .on(at(GROUPS, { 'page[size]': '100' }), json({ groups: [], next_page: null }))
+        .on(at(STATUSES), json({ custom_statuses: [{ id: 3801, agent_label: '', name: 'Waiting on vendor' }, { id: 3802, agent_label: '  ', name: 'Legacy' }] }));
+
+      expect((await account().catalog(CONNECTION)).unwrap().customStatuses).toEqual([
+        { id: '3801', name: 'Waiting on vendor' },
+        { id: '3802', name: 'Legacy' },
+      ]);
+    });
+
     it('answers a custom status with neither an agent label nor a name as an unexpected response, like a brand or group without one', async () => {
       zendesk
         .on(at(BRANDS), json({ brands: [{ id: 3601, name: 'Acme' }], meta: { has_more: false }, links: { next: null } }))

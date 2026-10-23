@@ -45,9 +45,12 @@ describe('QueueZendeskImportRun', () => {
   });
 
   it('schedules no batch (the command drives it) but the sweep that ends it if the command dies, and the cleanup of its items', async () => {
-    expectOk(await useCase.execute(command()));
+    const { runId } = expectOk(await useCase.execute(command()));
 
-    expect(scheduler.pending().map((task) => task.type)).toEqual([ZENDESK_IMPORT_SWEEP_TASK, ZENDESK_IMPORT_CLEANUP_TASK]);
+    expect(scheduler.pending().map((task) => [task.type, task.payload])).toEqual([
+      [ZENDESK_IMPORT_SWEEP_TASK, { runId }],
+      [ZENDESK_IMPORT_CLEANUP_TASK, {}],
+    ]);
   });
 
   it('refuses a second run while the organization has one queued or running, and stores nothing', async () => {

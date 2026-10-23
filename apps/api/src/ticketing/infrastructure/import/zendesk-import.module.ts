@@ -127,6 +127,7 @@ import { ZendeskImportRunBatch } from './zendesk-import-run.batch.js';
 import type { HistoricalTicketImporter } from './zendesk-import-run.batch.js';
 import { ZendeskImportRunTaskHandler } from './zendesk-import-run.task-handler.js';
 import { fixedZendeskRunConnections, StoredZendeskRunConnections } from './zendesk-run-connections.js';
+import { zendeskMappingShape } from './zendesk/zendesk-mapping.js';
 import type { ZendeskRunConnection, ZendeskRunConnections } from './zendesk-run-connections.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
@@ -221,6 +222,7 @@ function setupUseCases() {
           teams: new ProductsImportTeamDirectory(teamRepository),
           mailboxes: new SupportMailboxImportDirectory(mailboxRepository),
           statuses,
+          mappingShape: zendeskMappingShape,
           unitOfWork,
           contexts,
         }),
