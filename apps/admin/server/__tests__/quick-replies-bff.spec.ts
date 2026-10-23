@@ -1,0 +1,136 @@
+import { fileURLToPath } from 'node:url';
+import { fetch, setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, mutate, panelOrigin, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { panelTestEnv } from './support/panel-env';
+
+/**
+ * The routes of the quick replies' configuration pages (ADR-0078 §9) as the panel meets them: the built Nuxt server against a stand-in for the API. They check the SHAPE of a
+ * request, pass it to the API through the SDK as the agent, and forward the answer or the Problem Details as they are; who may manage which reply is the API's to judge.
+ */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: 240_000,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
+const TEAM = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a02';
+const REPLY = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
+const FILE = '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+const reply = { productId: PRODUCT, scope: 'TEAM', teamId: TEAM, usage: 'ANY', title: 'Reembolso', shortcut: 'reembolso', topicIds: [], text: 'Hola {{contact.firstName}}' };
+
+describe('the quick replies of a configuration page (ADR-0078)', () => {
+  it('lists the replies of one owner, archived ones on request', async () => {
+    const list = { items: [] };
+    api.stub('GET', `/v1/canned-responses/managed?productId=${PRODUCT}&scope=TEAM&teamId=${TEAM}&includeArchived=true`, { status: 200, body: list });
+    const response = await send(jar, `/api/canned-responses/managed?productId=${PRODUCT}&scope=TEAM&teamId=${TEAM}&includeArchived=true`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(list);
+    api.stub('GET', `/v1/canned-responses/managed?productId=${PRODUCT}&scope=PERSONAL`, { status: 200, body: list });
+    expect((await send(jar, `/api/canned-responses/managed?productId=${PRODUCT}&scope=PERSONAL`)).status).toBe(200);
+  });
+
+  it('creates a reply with the request of the agent, and answers its id', async () => {
+    api.stub('POST', '/v1/canned-responses', { status: 201, body: { id: REPLY } });
+    const response = await mutate(jar, 'POST', '/api/canned-responses', reply);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: REPLY });
+    expect(callTo('POST', '/v1/canned-responses')?.body).toEqual(reply);
+  });
+
+  it('changes, archives, restores and deletes a reply, answering 204', async () => {
+    const change = { title: 'Reembolso total', shortcut: null, usage: 'INTERNAL_ONLY', topicIds: [], text: 'Hola' };
+    for (const [method, path] of [['PATCH', ''], ['POST', '/archive'], ['POST', '/restore'], ['DELETE', '']] as const) api.stub(method, `/v1/canned-responses/${REPLY}${path}`, { status: 204 });
+    expect((await mutate(jar, 'PATCH', `/api/canned-responses/${REPLY}`, change)).status).toBe(204);
+    expect(callTo('PATCH', `/v1/canned-responses/${REPLY}`)?.body).toEqual(change);
+    expect((await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/archive`)).status).toBe(204);
+    expect((await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/restore`)).status).toBe(204);
+    expect((await mutate(jar, 'DELETE', `/api/canned-responses/${REPLY}`)).status).toBe(204);
+    expect(callTo('DELETE', `/v1/canned-responses/${REPLY}`)).toBeDefined();
+  });
+
+  it('reads the history of a reply and removes one of its files', async () => {
+    const history = { items: [{ change: 'CREATED', actor: { type: 'AGENT', id: TEAM }, occurredAt: '2026-10-22T12:00:00.000Z' }] };
+    api.stub('GET', `/v1/canned-responses/${REPLY}/history`, { status: 200, body: history });
+    api.stub('DELETE', `/v1/canned-responses/${REPLY}/attachments/${FILE}`, { status: 204 });
+    expect(await (await send(jar, `/api/canned-responses/${REPLY}/history`)).json()).toEqual(history);
+    expect((await mutate(jar, 'DELETE', `/api/canned-responses/${REPLY}/attachments/${FILE}`)).status).toBe(204);
+  });
+
+  it.each([
+    ['a field it does not know', { ...reply, extra: true }],
+    ['a scope it does not know', { ...reply, scope: 'GLOBAL' }],
+    ['no title', { ...reply, title: undefined }],
+    ['a text far longer than the API reads', { ...reply, text: 'x'.repeat(20_001) }],
+    ['a product that is not an id', { ...reply, productId: 'acme' }],
+  ])('refuses a reply with %s before it reaches the API', async (_label, body) => {
+    const response = await mutate(jar, 'POST', '/api/canned-responses', body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('refuses ids that are not ids, a list without its owner, and an upload without a file', async () => {
+    expect((await send(jar, '/api/canned-responses/managed?scope=PRODUCT')).status).toBe(422);
+    expect((await send(jar, `/api/canned-responses/managed?productId=${PRODUCT}&scope=PRODUCT&secret=1`)).status).toBe(422);
+    expect((await mutate(jar, 'PATCH', '/api/canned-responses/reembolso', { title: 'x' })).status).toBe(422);
+    expect((await mutate(jar, 'POST', '/api/canned-responses/reembolso/archive')).status).toBe(422);
+    expect((await send(jar, '/api/canned-responses/reembolso/history')).status).toBe(422);
+    expect((await mutate(jar, 'DELETE', `/api/canned-responses/${REPLY}/attachments/file`)).status).toBe(422);
+    const upload = await mutate(jar, 'POST', `/api/canned-responses/${REPLY}/attachments`, {});
+    expect(upload.status).toBe(422);
+    expect(await upload.json()).toMatchObject({ data: { code: 'INVALID_ATTACHMENT' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['INVALID_CANNED_RESPONSE', 422, 'POST', '/canned-responses', reply],
+    ['CANNED_RESPONSE_NAME_TAKEN', 409, 'POST', '/canned-responses', reply],
+    ['CANNED_RESPONSE_LIMIT_REACHED', 409, 'POST', '/canned-responses', reply],
+    ['CANNED_RESPONSE_ARCHIVED', 409, 'PATCH', `/canned-responses/${REPLY}`, { title: 'x' }],
+    ['CANNED_RESPONSE_NOT_ARCHIVED', 409, 'DELETE', `/canned-responses/${REPLY}`, undefined],
+    ['CANNED_RESPONSE_NOT_ALLOWED', 403, 'POST', `/canned-responses/${REPLY}/archive`, undefined],
+    ['CANNED_RESPONSE_NOT_FOUND', 404, 'POST', `/canned-responses/${REPLY}/restore`, undefined],
+  ] as const)('forwards %s with its status and its field, so the panel can say why in words', async (code, status, method, path, body) => {
+    api.stub(method, `/v1${path}`, { status, code, field: 'title', reason: 'TOO_LONG' });
+    const response = await mutate(jar, method, `/api${path}`, body);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code, field: 'title', reason: 'TOO_LONG' } });
+  });
+
+  it.each([
+    ['GET', `/canned-responses/managed?productId=${PRODUCT}&scope=PRODUCT`],
+    ['POST', '/canned-responses'],
+    ['PATCH', `/canned-responses/${REPLY}`],
+  ])('%s %s without a session answers 401 and asks nothing of the API', async (method, path) => {
+    const response = await fetch(`/api${path}`, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: '{}' }) });
+    expect(response.status).toBe(401);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('refuses a write without the CSRF header', async () => {
+    const response = await send(jar, `/api/canned-responses/${REPLY}`, { method: 'PATCH', body: JSON.stringify({ title: 'x' }), headers: { 'content-type': 'application/json' } });
+    expect(response.status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+});

@@ -213,7 +213,17 @@
     "COMMON_REPLY_NOT_ALLOWED": "Only the help desk that owns the tickets sends them a common reply.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Only whoever sent the common reply can undo it.",
     "COMMON_REPLY_TICKETS_REFUSED": "The chosen tickets cannot receive the common reply. Check the list and try again.",
-    "REPLY_IN_COMMON_REPLY": "This reply is part of a common reply: it is undone as a whole, from the common reply."
+    "REPLY_IN_COMMON_REPLY": "This reply is part of a common reply: it is undone as a whole, from the common reply.",
+    "CANNED_RESPONSE_NOT_FOUND": "That quick reply no longer exists or is not yours.",
+    "CANNED_RESPONSE_NOT_ALLOWED": "You cannot change the quick replies of this scope.",
+    "CANNED_RESPONSE_NAME_TAKEN": "Another quick reply already has that title or that shortcut.",
+    "CANNED_RESPONSE_LIMIT_REACHED": "The most quick replies were reached: 500 for the product, 200 per team and 100 personal ones, archived ones included.",
+    "CANNED_RESPONSE_ARCHIVED": "The quick reply is archived: restore it to change it.",
+    "CANNED_RESPONSE_NOT_ARCHIVED": "Archive the quick reply before deleting it.",
+    "CANNED_RESPONSE_INTERNAL_ONLY": "That quick reply is for internal notes only.",
+    "CANNED_RESPONSE_TARGET_NOT_FOUND": "That ticket or escalation is no longer within your reach.",
+    "INVALID_CANNED_RESPONSE": "The quick reply could not be saved: check the fields.",
+    "INVALID_CANNED_RESPONSE_QUERY": "The quick replies could not be searched."
   },
   "tickets": {
     "priority": {
@@ -1858,6 +1868,25 @@
       "renameTitle": "Rename {product}",
       "renameSubmit": "Save name",
       "renameText": "E-mails and the widget use the new name from now on. Tickets keep their number."
+    },
+    "quickReplies": {
+      "errors": {
+        "titleRequired": "Write a title.",
+        "titleTooLong": "The title takes up to {max} characters.",
+        "shortcutInvalid": "The shortcut uses only lowercase letters, digits and hyphens, no spaces.",
+        "shortcutTooLong": "The shortcut takes up to {max} characters.",
+        "topicsTooMany": "Choose up to {max} topics.",
+        "textUnknown": "These fields do not exist: {fields}",
+        "textTooLong": "The text takes up to {max} characters.",
+        "textRequired": "Write the text; it may be empty only when the reply has files."
+      },
+      "reasons": {
+        "REQUIRED": "This is missing.",
+        "TOO_LONG": "It is too long.",
+        "INVALID": "It does not have a valid form.",
+        "UNKNOWN_FIELD": "It uses a field that does not exist.",
+        "MALFORMED": "It has a badly written field: check its double braces."
+      }
     }
   },
   "platform": {

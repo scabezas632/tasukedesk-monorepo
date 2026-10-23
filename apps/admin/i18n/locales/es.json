@@ -213,7 +213,17 @@
     "COMMON_REPLY_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets les envía una respuesta común.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Solo quien envió la respuesta común puede deshacerla.",
     "COMMON_REPLY_TICKETS_REFUSED": "Los tickets elegidos no pueden recibir la respuesta común. Revisa la lista y vuelve a intentarlo.",
-    "REPLY_IN_COMMON_REPLY": "Esta respuesta es parte de una respuesta común: se deshace entera, desde la respuesta común."
+    "REPLY_IN_COMMON_REPLY": "Esta respuesta es parte de una respuesta común: se deshace entera, desde la respuesta común.",
+    "CANNED_RESPONSE_NOT_FOUND": "Esa respuesta rápida ya no existe o no es tuya.",
+    "CANNED_RESPONSE_NOT_ALLOWED": "No puedes cambiar las respuestas rápidas de este alcance.",
+    "CANNED_RESPONSE_NAME_TAKEN": "Ya hay otra respuesta rápida con ese título o ese atajo.",
+    "CANNED_RESPONSE_LIMIT_REACHED": "Se alcanzó el máximo de respuestas rápidas: 500 del producto, 200 por equipo y 100 personales, contando las archivadas.",
+    "CANNED_RESPONSE_ARCHIVED": "La respuesta rápida está archivada: restáurala para cambiarla.",
+    "CANNED_RESPONSE_NOT_ARCHIVED": "Archiva la respuesta rápida antes de eliminarla.",
+    "CANNED_RESPONSE_INTERNAL_ONLY": "Esa respuesta rápida es solo para notas internas.",
+    "CANNED_RESPONSE_TARGET_NOT_FOUND": "Ese ticket o esa derivación ya no está a tu alcance.",
+    "INVALID_CANNED_RESPONSE": "La respuesta rápida no se pudo guardar: revisa los campos.",
+    "INVALID_CANNED_RESPONSE_QUERY": "No se pudieron buscar las respuestas rápidas."
   },
   "tickets": {
     "priority": {
@@ -1858,6 +1868,25 @@
       "renameTitle": "Renombrar {product}",
       "renameSubmit": "Guardar nombre",
       "renameText": "Los correos y el widget usan el nombre nuevo desde ahora. Los tickets conservan su número."
+    },
+    "quickReplies": {
+      "errors": {
+        "titleRequired": "Escribe un título.",
+        "titleTooLong": "El título admite hasta {max} caracteres.",
+        "shortcutInvalid": "El atajo usa solo minúsculas, números y guiones, sin espacios.",
+        "shortcutTooLong": "El atajo admite hasta {max} caracteres.",
+        "topicsTooMany": "Elige hasta {max} temas.",
+        "textUnknown": "Estos campos no existen: {fields}",
+        "textTooLong": "El texto admite hasta {max} caracteres.",
+        "textRequired": "Escribe el texto; solo puede quedar vacío si la respuesta lleva archivos."
+      },
+      "reasons": {
+        "REQUIRED": "Falta este dato.",
+        "TOO_LONG": "Es demasiado largo.",
+        "INVALID": "No tiene una forma válida.",
+        "UNKNOWN_FIELD": "Usa un campo que no existe.",
+        "MALFORMED": "Tiene un campo mal escrito: revisa sus llaves dobles."
+      }
     }
   },
   "platform": {
