@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { Model } from 'mongoose';
 import type { ContactDirectory } from '../../application/ports/contact.directory.js';
@@ -18,12 +19,17 @@ import { ProductsModule } from '../../../products/products.module.js';
 import { TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY } from '../../../products/products.tokens.js';
 import type { Scheduler } from '../../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
+import { EventingModule } from '../../../shared/infrastructure/eventing.module.js';
+import { AGGREGATE_WRITER } from '../../../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { TenantModels } from '../../../shared/infrastructure/persistence/tenant-models.js';
+import type { ScheduledTaskHandlerRegistry } from '../../../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
 import { NestAppLogger } from '../../../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../../../shared/infrastructure/persistence/mongo.module.js';
-import { UNIT_OF_WORK } from '../../../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../../../shared/infrastructure/persistence/persistence.tokens.js';
 import { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { SchedulingModule } from '../../../shared/infrastructure/scheduling/scheduling.module.js';
-import { SCHEDULER } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { TENANT_CONTEXT } from '../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../../../shared/infrastructure/tenancy/tenant-context.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -60,8 +66,25 @@ import {
   OPEN_ESCALATIONS_READER,
   TICKET_NUMBER_SEQUENCE,
   TICKET_REPOSITORY,
+  ZENDESK_IMPORT_ITEM_MODEL,
+  ZENDESK_IMPORT_ITEM_REPOSITORY,
+  ZENDESK_IMPORT_RUN_MODEL,
+  ZENDESK_IMPORT_RUN_REPOSITORY,
   ZENDESK_IMPORT_SERVICES,
+  ZENDESK_RUN_CONNECTIONS,
 } from '../../ticketing.tokens.js';
+import type { ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
+import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
+import { MongoZendeskImportItemRepository } from '../persistence/mongo-zendesk-import-item.repository.js';
+import { MongoZendeskImportRunRepository } from '../persistence/mongo-zendesk-import-run.repository.js';
+import { ZendeskImportItemSchema } from '../persistence/zendesk-import-item.schema.js';
+import type { ZendeskImportItemDoc } from '../persistence/zendesk-import-item.schema.js';
+import { ZendeskImportRunSchema } from '../persistence/zendesk-import-run.schema.js';
+import type { ZendeskImportRunDoc } from '../persistence/zendesk-import-run.schema.js';
+import { ZendeskImportRunBatch } from './zendesk-import-run.batch.js';
+import { ZendeskImportRunTaskHandler } from './zendesk-import-run.task-handler.js';
+import { EnvZendeskRunConnections } from './zendesk-run-connections.js';
+import type { ZendeskRunConnections } from './zendesk-run-connections.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { HistoricalTicketImporter } from './zendesk-import.run.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
@@ -77,14 +100,57 @@ export interface ZendeskImportServices {
   inOrganization<T>(tenantId: TenantId, work: () => Promise<T>): Promise<T>;
 }
 
+/** Registers the batches of the Zendesk import runs (ADR-0079 §4) before the runner starts. */
+@Injectable()
+class ZendeskImportRunRegistration implements OnModuleInit {
+  constructor(
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(ZendeskImportRunBatch) private readonly batch: ZendeskImportRunBatch,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.register(new ZendeskImportRunTaskHandler(this.batch));
+  }
+}
+
 /**
  * The application side of `import zendesk` (ADR-0078): `ImportHistoricalTicket` wired as the API wires its siblings, with the import's own adapters in the
  * contexts that answer them (the agent by address in identity, the team of a product in products, the connected mailbox in e-mail). A module of its own
- * because e-mail imports ticketing: wiring the mailbox question inside `TicketingModule` would be a cycle.
+ * because e-mail imports ticketing: wiring the mailbox question inside `TicketingModule` would be a cycle. It also holds the batched engine of the runs
+ * (ADR-0079 §4): their repositories, the connection of each organization and the handler of `ticketing.zendesk-import-run`.
  */
 @Module({
-  imports: [MongoModule, SharedModule, SchedulingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
+    { provide: ZENDESK_IMPORT_RUN_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema), inject: [TENANT_MODELS] },
+    { provide: ZENDESK_IMPORT_ITEM_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ZENDESK_IMPORT_RUN_REPOSITORY,
+      useFactory: (model: Model<ZendeskImportRunDoc>, tenantContext: TenantContext, writer: AggregateWriter): ZendeskImportRunRepository =>
+        new MongoZendeskImportRunRepository(new TenantScopedCollection(model, tenantContext), writer),
+      inject: [ZENDESK_IMPORT_RUN_MODEL, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    {
+      provide: ZENDESK_IMPORT_ITEM_REPOSITORY,
+      useFactory: (model: Model<ZendeskImportItemDoc>, tenantContext: TenantContext): ZendeskImportItemRepository => new MongoZendeskImportItemRepository(new TenantScopedCollection(model, tenantContext)),
+      inject: [ZENDESK_IMPORT_ITEM_MODEL, TENANT_CONTEXT],
+    },
+    // Until the sealed connection of each organization exists (ADR-0079 §2, a later slice): the installation's ZENDESK_* variables and mapping file.
+    { provide: ZENDESK_RUN_CONNECTIONS, useFactory: (): ZendeskRunConnections => new EnvZendeskRunConnections(process.env) },
+    {
+      provide: ZendeskImportRunBatch,
+      useFactory: (
+        runs: ZendeskImportRunRepository,
+        items: ZendeskImportItemRepository,
+        connections: ZendeskRunConnections,
+        services: ZendeskImportServices,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        clock: Clock,
+      ) => new ZendeskImportRunBatch({ runs, items, connections, importerFor: (source) => services.importerFor(source), unitOfWork, contexts, clock, logger: new NestAppLogger(ZendeskImportRunBatch.name) }),
+      inject: [ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_RUN_CONNECTIONS, ZENDESK_IMPORT_SERVICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+    },
+    ZendeskImportRunRegistration,
     {
       provide: ZENDESK_IMPORT_SERVICES,
       useFactory: (
@@ -134,6 +200,6 @@ export interface ZendeskImportServices {
       ],
     },
   ],
-  exports: [ZENDESK_IMPORT_SERVICES],
+  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZendeskImportRunBatch],
 })
 export class ZendeskImportModule {}

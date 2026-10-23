@@ -3,7 +3,7 @@ import type { Clock } from '../../../../shared/kernel/clock.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { RequestWindow } from './request-window.js';
-import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, sideConversationsSchema, usersSchema } from './zendesk.schemas.js';
+import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, sideConversationsSchema, ticketSchema, usersSchema } from './zendesk.schemas.js';
 import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /**
@@ -25,10 +25,15 @@ export interface ZendeskClientDeps {
   /** Waits that long; tests move a fake clock instead. */
   readonly sleep?: (ms: number) => Promise<void>;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Whether a 429 is waited out here as `Retry-After` asks (the default, the command's way). `false`: answered at once as UNAVAILABLE with the wait
+   * (`retryAfterMs`), so the batched run pauses its scheduler task instead of holding a lane (ADR-0079 §4).
+   */
+  readonly waitOutRateLimits?: boolean;
 }
 
 /** What a failure was asking for, for the report and the logs: a label, never a URL (they carry ids only, but the label is enough). */
-export type ZendeskEndpoint = 'incremental_tickets' | 'ticket_comments' | 'email_notifications' | 'users' | 'side_conversations' | 'attachment';
+export type ZendeskEndpoint = 'incremental_tickets' | 'ticket' | 'ticket_comments' | 'email_notifications' | 'users' | 'side_conversations' | 'attachment';
 
 /**
  * Why a call to Zendesk did not answer, after the client's own retries. Carries no credential, address or content: only the endpoint, the status and, for
@@ -36,7 +41,7 @@ export type ZendeskEndpoint = 'incremental_tickets' | 'ticket_comments' | 'email
  */
 export type ZendeskFailure =
   | { readonly kind: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'REJECTED'; readonly endpoint: ZendeskEndpoint; readonly status: number }
-  | { readonly kind: 'UNAVAILABLE'; readonly endpoint: ZendeskEndpoint; readonly status?: number }
+  | { readonly kind: 'UNAVAILABLE'; readonly endpoint: ZendeskEndpoint; readonly status?: number; readonly retryAfterMs?: number }
   | { readonly kind: 'MALFORMED'; readonly endpoint: ZendeskEndpoint; readonly issues: readonly string[] }
   | { readonly kind: 'TOO_LARGE'; readonly endpoint: ZendeskEndpoint };
 
@@ -155,6 +160,12 @@ export class ZendeskClient {
     });
     const page = await this.getJson('incremental_tickets', url, incrementalTicketsSchema, [this.incremental, this.general]);
     return page.map((body) => ({ tickets: body.tickets, afterCursor: body.after_cursor ?? null, endOfStream: body.end_of_stream }));
+  }
+
+  /** One ticket by its id (ADR-0079 §4: the import phase of a run asks again for each ticket it imports). */
+  async ticket(ticketId: number): Promise<Result<ZendeskTicket, ZendeskFailure>> {
+    const answer = await this.getJson('ticket', this.url(`/api/v2/tickets/${ticketId}.json`), ticketSchema, [this.general]);
+    return answer.map((body) => body.ticket);
   }
 
   async comments(ticketId: number): Promise<Result<ZendeskComment[], ZendeskFailure>> {
@@ -306,9 +317,11 @@ export class ZendeskClient {
       }
       if (response.status === 429) {
         await discard(response);
+        const waitMs = retryAfterMs(response.headers.get('retry-after'), this.deps.clock.now());
+        if (this.deps.waitOutRateLimits === false) return Err({ kind: 'UNAVAILABLE', endpoint, status: 429, retryAfterMs: waitMs });
         rateLimited += 1;
         if (rateLimited > MAX_RATE_LIMITED_RETRIES) return Err({ kind: 'UNAVAILABLE', endpoint, status: 429 });
-        await this.sleep(retryAfterMs(response.headers.get('retry-after'), this.deps.clock.now()));
+        await this.sleep(waitMs);
         continue;
       }
       if (response.status < 400) return Ok(response);

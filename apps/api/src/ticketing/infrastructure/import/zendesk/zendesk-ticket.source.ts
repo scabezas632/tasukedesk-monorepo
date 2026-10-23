@@ -2,6 +2,7 @@ import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
 import type { ImportedCommentAuthor, ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
+import type { CollectedZendeskTicket } from '../../../application/ports/zendesk-import-item.repository.js';
 import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabulary.js';
 import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
 import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
@@ -43,6 +44,20 @@ export type ZendeskSourceItem =
   | { readonly kind: 'TICKET'; readonly record: ImportedTicketRecord }
   | { readonly kind: 'SKIPPED'; readonly sourceId: string; readonly reason: ZendeskSkipReason }
   | { readonly kind: 'CURSOR'; readonly cursor: string; readonly endOfStream: boolean };
+/** A ticket ready for the use case, or one left out: what the source makes of one Zendesk ticket. */
+export type ZendeskTicketItem = Exclude<ZendeskSourceItem, { readonly kind: 'CURSOR' }>;
+
+/** One page of the export as light heads (ADR-0079 §4): what the collection phase stores, and the cursor after it (null when the last page has none). */
+export interface ZendeskHeadPage {
+  readonly tickets: readonly (CollectedZendeskTicket & { readonly leftOut?: ZendeskSkipReason })[];
+  readonly afterCursor: string | null;
+  readonly endOfStream: boolean;
+}
+
+/** What `classify` decided for a ticket: left out with a reason, or kept with what building its record needs. */
+type Classified =
+  | { readonly kind: 'SKIPPED'; readonly reason: ZendeskSkipReason }
+  | { readonly kind: 'KEPT'; readonly category: StatusCategory; readonly brand: { readonly productId: string; readonly mailboxAddress: string }; readonly onlyIfImported: boolean };
 
 export interface ZendeskTicketSourceDeps {
   readonly client: ZendeskClient;
@@ -91,9 +106,39 @@ export class ZendeskTicketSource {
     }
   }
 
-  private async itemOf(ticket: ZendeskTicket, options: ZendeskReadOptions): Promise<Result<ZendeskSourceItem, ZendeskFailure>> {
+  /**
+   * ADR-0079 §4: one page of the export from `position`, as the heads the collection phase stores (id, creation time, status, and why a ticket is left out),
+   * asking Zendesk for nothing else. A page that says more follows but names no cursor is MALFORMED, as in `read`.
+   */
+  async page(position: ExportPosition, options: Omit<ZendeskReadOptions, 'start'>): Promise<Result<ZendeskHeadPage, ZendeskFailure>> {
+    const page = await this.deps.client.incrementalTickets(position, this.deps.pageSize ?? DEFAULT_PAGE_SIZE);
+    if (page.isErr()) return page;
+    const { tickets, afterCursor, endOfStream } = page.unwrap();
+    if (afterCursor === null && !endOfStream) return Err({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+    const heads: Array<ZendeskHeadPage['tickets'][number]> = [];
+    for (const ticket of tickets) {
+      const classified = await this.classify(ticket, options);
+      const category = CATEGORY_OF[ticket.status];
+      const head = { zendeskId: String(ticket.id), createdAt: new Date(ticket.created_at), zendeskStatus: ticket.status, onlyIfImported: category !== undefined && !options.includeClosed && !OPEN_CATEGORIES.has(category) };
+      heads.push(classified.kind === 'SKIPPED' ? { ...head, leftOut: classified.reason } : head);
+    }
+    return Ok({ tickets: heads, afterCursor, endOfStream });
+  }
+
+  /**
+   * ADR-0079 §4: one ticket asked again by its Zendesk id, classified and normalized as `read` does with a ticket of the export: a record, or why it is left
+   * out now (`gone` when Zendesk no longer has it; its status may also have changed since it was collected).
+   */
+  async ticketById(zendeskId: string, options: Omit<ZendeskReadOptions, 'start'>): Promise<Result<ZendeskTicketItem, ZendeskFailure>> {
+    const ticket = await this.deps.client.ticket(Number(zendeskId));
+    if (ticket.isErr()) return ticket.unwrapErr().kind === 'NOT_FOUND' ? Ok({ kind: 'SKIPPED', sourceId: zendeskId, reason: 'gone' }) : ticket;
+    return this.itemOf(ticket.unwrap(), options);
+  }
+
+  /** Whether a ticket is left out (deleted, unknown status, not open, unmapped brand) or kept, by its status and brand alone: no other call to Zendesk. */
+  private async classify(ticket: ZendeskTicket, options: Omit<ZendeskReadOptions, 'start'>): Promise<Classified> {
     const sourceId = String(ticket.id);
-    const skip = (reason: ZendeskSkipReason) => Ok<ZendeskSourceItem>({ kind: 'SKIPPED', sourceId, reason });
+    const skip = (reason: ZendeskSkipReason): Classified => ({ kind: 'SKIPPED', reason });
     if (ticket.status === 'deleted') return skip('deleted');
     const category = CATEGORY_OF[ticket.status];
     if (category === undefined) return skip('unknown_status');
@@ -102,6 +147,15 @@ export class ZendeskTicketSource {
     const onlyIfImported = !options.includeClosed && !OPEN_CATEGORIES.has(category);
     if (onlyIfImported && (brand === undefined || options.wasImported === undefined || !(await options.wasImported({ productId: brand.productId, sourceId })))) return skip('not_open');
     if (brand === undefined) return skip('unmapped_brand');
+    return { kind: 'KEPT', category, brand, onlyIfImported };
+  }
+
+  private async itemOf(ticket: ZendeskTicket, options: Omit<ZendeskReadOptions, 'start'>): Promise<Result<ZendeskTicketItem, ZendeskFailure>> {
+    const sourceId = String(ticket.id);
+    const skip = (reason: ZendeskSkipReason) => Ok<ZendeskTicketItem>({ kind: 'SKIPPED', sourceId, reason });
+    const classified = await this.classify(ticket, options);
+    if (classified.kind === 'SKIPPED') return skip(classified.reason);
+    const { category, brand, onlyIfImported } = classified;
     // No group, or one the mapping does not name: no team, so the import gives the ticket to the product's help desk (ADR-0025).
     const ownerTeamId = ticket.group_id === null || ticket.group_id === undefined ? undefined : this.deps.mapping.groups.get(ticket.group_id);
 

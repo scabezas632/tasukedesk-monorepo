@@ -24,6 +24,9 @@ export const zendeskTicketSchema = z.object({
 });
 export type ZendeskTicket = z.infer<typeof zendeskTicketSchema>;
 
+/** `GET /api/v2/tickets/{id}.json` (unverified for archived tickets: ADR-0079 «Verificación pendiente»). */
+export const ticketSchema = z.object({ ticket: zendeskTicketSchema });
+
 export const incrementalTicketsSchema = z.object({
   tickets: z.array(zendeskTicketSchema),
   after_cursor: z.string().nullish(),

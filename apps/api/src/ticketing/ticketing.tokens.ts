@@ -57,3 +57,11 @@ export const COMMON_REPLY_REPOSITORY = Symbol('CommonReplyRepository');
 export const ESCALATION_GROUP_READER = Symbol('EscalationGroupReader');
 /** `ZendeskImportServices`: what the `import zendesk` command needs from the application (ADR-0078 §1). */
 export const ZENDESK_IMPORT_SERVICES = Symbol('ZendeskImportServices');
+export const ZENDESK_IMPORT_RUN_MODEL = Symbol('ZendeskImportRunModel');
+export const ZENDESK_IMPORT_ITEM_MODEL = Symbol('ZendeskImportItemModel');
+/** `ZendeskImportRunRepository`: `zendesk_import_runs`, the runs of the Zendesk import of each organization (ADR-0079 §4). */
+export const ZENDESK_IMPORT_RUN_REPOSITORY = Symbol('ZendeskImportRunRepository');
+/** `ZendeskImportItemRepository`: `zendesk_import_items`, one item per run and Zendesk ticket (ADR-0079 §4). */
+export const ZENDESK_IMPORT_ITEM_REPOSITORY = Symbol('ZendeskImportItemRepository');
+/** `ZendeskRunConnections`: where a run finds the Zendesk account of its organization (ADR-0079 §2). */
+export const ZENDESK_RUN_CONNECTIONS = Symbol('ZendeskRunConnections');

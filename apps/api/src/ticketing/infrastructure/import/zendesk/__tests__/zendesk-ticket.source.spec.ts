@@ -349,4 +349,81 @@ describe('ZendeskTicketSource', () => {
     expect(outcome.failure).toMatchObject({ kind: 'UNAVAILABLE', endpoint: 'ticket_comments' });
     expect(outcome.items.some((item) => item.kind === 'CURSOR')).toBe(false);
   });
+
+  // ADR-0079 §4: the collection phase stores one export page as light heads; the import phase asks again for each ticket by its id.
+  describe('heads of a page and one ticket by id (the batched run)', () => {
+    it('hands out the heads of one page with its cursor, asking for no comment, user or notification', async () => {
+      zendesk.on(
+        at(INCREMENTAL, { cursor: 'c0' }),
+        json(incrementalPage([zdTicket({ id: 1, created_at: '2026-09-01T10:00:00Z' }), zdTicket({ id: 2, status: 'deleted' }), zdTicket({ id: 3, brand_id: 999 }), zdTicket({ id: 4, status: 'weird' })], 'c1', false)),
+      );
+
+      const page = (await source.page({ cursor: 'c0' }, { includeClosed: false })).unwrap();
+
+      expect(page).toEqual({
+        afterCursor: 'c1',
+        endOfStream: false,
+        tickets: [
+          { zendeskId: '1', createdAt: new Date('2026-09-01T10:00:00Z'), zendeskStatus: 'open', onlyIfImported: false },
+          { zendeskId: '2', createdAt: new Date('2026-09-01T10:00:00Z'), zendeskStatus: 'deleted', onlyIfImported: false, leftOut: 'deleted' },
+          { zendeskId: '3', createdAt: new Date('2026-09-01T10:00:00Z'), zendeskStatus: 'open', onlyIfImported: false, leftOut: 'unmapped_brand' },
+          { zendeskId: '4', createdAt: new Date('2026-09-01T10:00:00Z'), zendeskStatus: 'weird', onlyIfImported: false, leftOut: 'unknown_status' },
+        ],
+      });
+      expect(zendesk.requests.map((request) => request.url.pathname)).toEqual([INCREMENTAL]);
+    });
+
+    it('keeps a solved ticket an earlier pass imported, to refresh it, and leaves out the others', async () => {
+      zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 7, status: 'solved' }), zdTicket({ id: 8, status: 'closed' })], 'c1', true)));
+      const wasImported = (ticket: { readonly sourceId: string }) => Promise.resolve(ticket.sourceId === '7');
+
+      const page = (await source.page({ cursor: 'c0' }, { includeClosed: false, wasImported })).unwrap();
+
+      expect(page.tickets.map(({ zendeskId, onlyIfImported, leftOut }) => ({ zendeskId, onlyIfImported, leftOut }))).toEqual([
+        { zendeskId: '7', onlyIfImported: true, leftOut: undefined },
+        { zendeskId: '8', onlyIfImported: true, leftOut: 'not_open' },
+      ]);
+      expect(page.endOfStream).toBe(true);
+    });
+
+    it('fails a page that says more follows but names no cursor', async () => {
+      zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], null, false)));
+
+      expect((await source.page({ cursor: 'c0' }, { includeClosed: false })).unwrapErr()).toEqual({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+    });
+
+    it('reads one ticket by id into the same record the export reading builds', async () => {
+      zendesk
+        .on(at('/api/v2/tickets/1.json'), json({ ticket: zdTicket({ id: 1, custom_status_id: 9001 }) }))
+        .on(at('/api/v2/tickets/1/comments.json'), json(commentsPage([zdComment({ id: 11 })])))
+        .on(at(NOTIFICATIONS, { 'filter[ticket_id]': '1' }), json(notificationsPage([{ message_id: '<m-1@zendesk>', comment_id: 11 }])))
+        .on(at('/api/v2/tickets/1/side_conversations.json'), json({ side_conversations: [{}, {}] }));
+
+      const item = (await source.ticketById('1', { includeClosed: false })).unwrap();
+
+      expect(item.kind).toBe('TICKET');
+      expect(item.kind === 'TICKET' ? item.record : undefined).toMatchObject({
+        sourceId: '1',
+        productId: PRODUCT_ID,
+        ownerTeamId: TEAM_ID,
+        statusId: STATUS_ID,
+        statusCategory: StatusCategory.OPEN,
+        sideConversationCount: 2,
+        comments: [{ sourceId: '11', notificationMessageIds: ['m-1@zendesk'] }],
+      });
+    });
+
+    it('answers a ticket Zendesk no longer has, or one deleted since it was collected, as left out', async () => {
+      zendesk.on(at('/api/v2/tickets/1.json'), json({}, 404)).on(at('/api/v2/tickets/2.json'), json({ ticket: zdTicket({ id: 2, status: 'deleted' }) }));
+
+      expect((await source.ticketById('1', { includeClosed: false })).unwrap()).toEqual({ kind: 'SKIPPED', sourceId: '1', reason: 'gone' });
+      expect((await source.ticketById('2', { includeClosed: false })).unwrap()).toEqual({ kind: 'SKIPPED', sourceId: '2', reason: 'deleted' });
+    });
+
+    it('hands back a failure of Zendesk as it is', async () => {
+      zendesk.on(at('/api/v2/tickets/1.json'), json({}, 401));
+
+      expect((await source.ticketById('1', { includeClosed: false })).unwrapErr()).toEqual({ kind: 'UNAUTHORIZED', endpoint: 'ticket', status: 401 });
+    });
+  });
 });
