@@ -4,17 +4,17 @@ import { attachmentScanStatusSchema } from './tickets.js';
 const id = z.uuid();
 const instant = z.iso.datetime();
 
-/** ADR-0078 §2: who a quick reply belongs to inside its product. */
+/** ADR-0080 §2: who a quick reply belongs to inside its product. */
 export const cannedResponseScopeSchema = z.enum(['PRODUCT', 'TEAM', 'PERSONAL']);
-/** ADR-0078 §3: `INTERNAL_ONLY` is offered only in the note composers, never in a reply to the customer (golden rule 2). */
+/** ADR-0080 §3: `INTERNAL_ONLY` is offered only in the note composers, never in a reply to the customer (golden rule 2). */
 export const cannedResponseUsageSchema = z.enum(['ANY', 'INTERNAL_ONLY']);
-/** ADR-0078 §3, §9: the composers of the panel a quick reply is inserted in. */
+/** ADR-0080 §3, §9: the composers of the panel a quick reply is inserted in. */
 export const cannedResponseComposerSchema = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
 export const cannedResponseStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']);
 
-/** ADR-0078 §6: a quick reply has at most this many topics of its product (not fixed by the ADR: a bound on a request). */
+/** ADR-0080 §6: a quick reply has at most this many topics of its product (not fixed by the ADR: a bound on a request). */
 export const MAX_CANNED_RESPONSE_TOPICS = 20;
-/** ADR-0078 §6: the picker answers this many replies by default, and at most 100. */
+/** ADR-0080 §6: the picker answers this many replies by default, and at most 100. */
 export const DEFAULT_OFFERED_CANNED_RESPONSES = 50;
 
 // Coarse bounds on the wire: the domain counts characters as ADR-0050 does (80 for a title, 30 for a shortcut, 5,000 for a text) and names the field it refuses.
@@ -24,7 +24,7 @@ const topicIds = z.array(id).max(MAX_CANNED_RESPONSE_TOPICS);
 const text = z.string().max(20_000);
 
 /**
- * `POST /v1/canned-responses` (ADR-0078 §2-§6): a quick reply of one product in one scope. `teamId` only for the TEAM scope; a PERSONAL reply is always the caller's.
+ * `POST /v1/canned-responses` (ADR-0080 §2-§6): a quick reply of one product in one scope. `teamId` only for the TEAM scope; a PERSONAL reply is always the caller's.
  * STRICT: the owner of a personal reply, its status and its files are never the caller's to set. A field outside the closed set (`{{ … }}`) is a 422.
  */
 export const createCannedResponseRequestSchema = z
@@ -44,21 +44,21 @@ export type CreateCannedResponseRequest = z.infer<typeof createCannedResponseReq
 export const cannedResponseCreatedSchema = z.object({ id }).meta({ id: 'CannedResponseCreated' });
 export type CannedResponseCreated = z.infer<typeof cannedResponseCreatedSchema>;
 
-/** `PATCH /v1/canned-responses/:id` (ADR-0078 §6): only the fields given change; `shortcut: null` clears it. The scope and the owner never change (§2). STRICT. */
+/** `PATCH /v1/canned-responses/:id` (ADR-0080 §6): only the fields given change; `shortcut: null` clears it. The scope and the owner never change (§2). STRICT. */
 export const updateCannedResponseRequestSchema = z
   .strictObject({ usage: cannedResponseUsageSchema.optional(), title: title.optional(), shortcut: shortcut.optional(), topicIds: topicIds.optional(), text: text.optional() })
   .meta({ id: 'UpdateCannedResponseRequest' });
 export type UpdateCannedResponseRequest = z.infer<typeof updateCannedResponseRequestSchema>;
 
 /**
- * `GET /v1/canned-responses/managed`: the replies of ONE owner for its configuration page (ADR-0078 §9): a product's, a team's (`teamId`) or the caller's own.
+ * `GET /v1/canned-responses/managed`: the replies of ONE owner for its configuration page (ADR-0080 §9): a product's, a team's (`teamId`) or the caller's own.
  * Archived ones only with `includeArchived=true`. Each owner keeps at most 500, so there are no pages.
  */
 export const listCannedResponsesQuerySchema = z.strictObject({ productId: id, scope: cannedResponseScopeSchema, teamId: id.optional(), includeArchived: z.stringbool().optional() });
 export type ListCannedResponsesQuery = z.infer<typeof listCannedResponsesQuerySchema>;
 
 /**
- * One of a quick reply's own files (ADR-0078 §7): its id, the name it was uploaded with, its size and what the scanner said. A `PENDING` or `INFECTED` file is
+ * One of a quick reply's own files (ADR-0080 §7): its id, the name it was uploaded with, its size and what the scanner said. A `PENDING` or `INFECTED` file is
  * never inserted in a ticket. Never its hash nor where its bytes are.
  */
 export const cannedResponseAttachmentSchema = z
@@ -66,7 +66,7 @@ export const cannedResponseAttachmentSchema = z
   .meta({ id: 'CannedResponseAttachment' });
 export type CannedResponseAttachment = z.infer<typeof cannedResponseAttachmentSchema>;
 
-/** One quick reply as its configuration page lists it: its stored `usage` and its `effectiveUsage` now (a specialist team's reply is INTERNAL_ONLY, ADR-0078 §3). */
+/** One quick reply as its configuration page lists it: its stored `usage` and its `effectiveUsage` now (a specialist team's reply is INTERNAL_ONLY, ADR-0080 §3). */
 export const cannedResponseSchema = z
   .object({
     id,
@@ -96,7 +96,7 @@ export type CannedResponseList = z.infer<typeof cannedResponseListSchema>;
 const exactlyOneTarget = (value: { readonly ticketId?: string | undefined; readonly escalationId?: string | undefined }): boolean => (value.ticketId === undefined) !== (value.escalationId === undefined);
 
 /**
- * `GET /v1/canned-responses` (ADR-0078 §6, §9): the picker of a composer on a ticket or an escalation. `q` is looked for in the title, the shortcut and the text;
+ * `GET /v1/canned-responses` (ADR-0080 §6, §9): the picker of a composer on a ticket or an escalation. `q` is looked for in the title, the shortcut and the text;
  * `scope`, `teamId` (one of the caller's teams) and `topicId` filter; `limit` is 1 to 100 (50 by default).
  */
 export const listOfferedCannedResponsesQuerySchema = z
@@ -114,7 +114,7 @@ export const listOfferedCannedResponsesQuerySchema = z
 export type ListOfferedCannedResponsesQuery = z.infer<typeof listOfferedCannedResponsesQuerySchema>;
 
 /**
- * One reply the picker offers (ADR-0078 §6): where it comes from (`scope`, and `teamName` for a team reply) so two replies with one title can be told apart, its
+ * One reply the picker offers (ADR-0080 §6): where it comes from (`scope`, and `teamName` for a team reply) so two replies with one title can be told apart, its
  * `usage` NOW, its template (`text`, resolved by the render) and whether it has the ticket's topic or an ancestor of it.
  */
 export const offeredCannedResponseSchema = z
@@ -137,7 +137,7 @@ export type OfferedCannedResponse = z.infer<typeof offeredCannedResponseSchema>;
 export const offeredCannedResponseListSchema = z.object({ items: z.array(offeredCannedResponseSchema) }).meta({ id: 'OfferedCannedResponseList' });
 export type OfferedCannedResponseList = z.infer<typeof offeredCannedResponseListSchema>;
 
-/** `POST /v1/canned-responses/:id/render` (ADR-0078 §5): the ticket or escalation and the composer the reply goes into. STRICT. */
+/** `POST /v1/canned-responses/:id/render` (ADR-0080 §5): the ticket or escalation and the composer the reply goes into. STRICT. */
 export const renderCannedResponseRequestSchema = z
   .strictObject({ ticketId: id.optional(), escalationId: id.optional(), composer: cannedResponseComposerSchema })
   .refine(exactlyOneTarget, { path: ['ticketId'], error: 'validation.exactly_one_target' })
@@ -145,7 +145,7 @@ export const renderCannedResponseRequestSchema = z
 export type RenderCannedResponseRequest = z.infer<typeof renderCannedResponseRequestSchema>;
 
 /**
- * ADR-0078 §7: why a file of the reply was not inserted: the scanner is still at it (`SCAN_PENDING`) or found something (`INFECTED`); the composer takes no files
+ * ADR-0080 §7: why a file of the reply was not inserted: the scanner is still at it (`SCAN_PENDING`) or found something (`INFECTED`); the composer takes no files
  * (`COMPOSER_WITHOUT_FILES`, the escalation's notes); the caller may not upload on the ticket (`UPLOAD_NOT_ALLOWED`); or it could not be copied now (`NOT_AVAILABLE`).
  */
 export const cannedResponseSkipReasonSchema = z.enum(['SCAN_PENDING', 'INFECTED', 'COMPOSER_WITHOUT_FILES', 'UPLOAD_NOT_ALLOWED', 'NOT_AVAILABLE']).meta({ id: 'CannedResponseSkipReason' });
@@ -164,7 +164,7 @@ export const renderedCannedResponseSchema = z
   .meta({ id: 'RenderedCannedResponse' });
 export type RenderedCannedResponse = z.infer<typeof renderedCannedResponseSchema>;
 
-/** One change of a product or team reply (ADR-0078 §10): its kind, who made it and when. Never the title or the text. */
+/** One change of a product or team reply (ADR-0080 §10): its kind, who made it and when. Never the title or the text. */
 export const cannedResponseHistoryEntrySchema = z
   .object({
     change: z.enum(['CREATED', 'UPDATED', 'ARCHIVED', 'RESTORED', 'DELETED']),

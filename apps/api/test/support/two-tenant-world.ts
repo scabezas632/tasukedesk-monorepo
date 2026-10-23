@@ -95,9 +95,9 @@ export interface Tenant {
   readonly relatedTicketId: string;
   /** A common reply of the boss to the ticket and its related one (ADR-0076 §3), written and held in its undo window. */
   readonly commonReplyId: string;
-  /** A quick reply of the help desk (ADR-0078), written by the boss. */
+  /** A quick reply of the help desk (ADR-0080), written by the boss. */
   readonly cannedResponseId: string;
-  /** A file of that quick reply (ADR-0078 §7), uploaded by the boss as `canary-<label>.pdf`. */
+  /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
   readonly cannedResponseAttachmentId: string;
   readonly statusId: string;
   readonly topicId: string;

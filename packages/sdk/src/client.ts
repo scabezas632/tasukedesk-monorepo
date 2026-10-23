@@ -21,7 +21,7 @@ export interface StreamingCalls {
    */
   attachmentsOpen(ticketId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
   /**
-   * `GET /v1/canned-responses/{id}/attachments/{attachmentId}` (ADR-0078 §7), a quick reply's own file, answered as the raw `Response`, unread, with the same headers
+   * `GET /v1/canned-responses/{id}/attachments/{attachmentId}` (ADR-0080 §7), a quick reply's own file, answered as the raw `Response`, unread, with the same headers
    * as a ticket's file, for a server to stream through. Refusals are a `TasukeApiError`. `cannedResponsesDownloadAttachment` reads the same file as a `Blob`.
    */
   cannedResponseAttachmentsOpen(cannedResponseId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;

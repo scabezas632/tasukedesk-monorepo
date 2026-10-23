@@ -9,10 +9,10 @@ import { expectOk } from './support/result.js';
 import { adminOf, SECRET_BODY, SECRET_EMAIL, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 
 /**
- * Quick replies through the real wiring (ADR-0078 §5, §6, §9, §10): administration, the picker of a composer, the render with its fields resolved at insert time,
+ * Quick replies through the real wiring (ADR-0080 §5, §6, §9, §10): administration, the picker of a composer, the render with its fields resolved at insert time,
  * the history over the audit trail and the Problem Details of every refusal. Agents only; no answer carries the customer's address or full name (golden rule 7).
  */
-describe('quick replies through the app (ADR-0078)', () => {
+describe('quick replies through the app (ADR-0080)', () => {
   const w = ticketingWorld();
 
   beforeEach(async () => {
@@ -62,7 +62,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     const rendered = await render(personal, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200);
     expect(renderedCannedResponseSchema.parse(rendered.body)).toEqual({ cannedResponseId: personal, text: `Hola Jane, soy Ada Lovelace. Tu caso es ${ticket.number} en Product AAA.`, attachments: [], skipped: [] });
     expectNoContact(rendered);
-    expect(await w.count('outbox')).toBe(outboxBefore); // a render sends and records nothing (ADR-0078 §1)
+    expect(await w.count('outbox')).toBe(outboxBefore); // a render sends and records nothing (ADR-0080 §1)
   });
 
   it('never inserts an INTERNAL_ONLY reply nor a specialist team reply in a reply to the customer, and puts it in a note', async () => {
@@ -106,7 +106,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     expect(w.problem(await w.as(w.http.get(`/v1/canned-responses/${id}/history`), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'CANNED_RESPONSE_NOT_FOUND' });
   });
 
-  it('keeps the own files of a reply: uploads them by the rules of an attachment, lists them, removes them, and deletes them with the reply (ADR-0078 §7, §8)', async () => {
+  it('keeps the own files of a reply: uploads them by the rules of an attachment, lists them, removes them, and deletes them with the reply (ADR-0080 §7, §8)', async () => {
     const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Cotización', text: 'Adjunto la cotización' });
     const uploaded = await upload(id).expect(201);
     expect(cannedResponseAttachmentSchema.parse(uploaded.body)).toMatchObject({ fileName: 'Cotización.pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED' });
@@ -132,7 +132,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     expect(await storedBytes(png)).toBe(0);
     expect(w.problem(await w.as(w.http.delete(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' });
 
-    // The events of the changes carry ids only, never a file name (ADR-0078 §10).
+    // The events of the changes carry ids only, never a file name (ADR-0080 §10).
     expect(JSON.stringify(await w.connection.collection('outbox').find({ aggregateId: toBinary(id) }).toArray())).not.toMatch(/Cotizaci|captura/);
 
     // Archiving keeps the files; deleting the archived reply deletes them from the store.
@@ -144,7 +144,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     expect(await w.count('canned_response_attachments')).toBe(0);
   });
 
-  it('serves the own files of a reply to whoever reads it, like a ticket\'s, and never one the scanner holds back (ADR-0078 §7, ADR-0049 §4-§5)', async () => {
+  it('serves the own files of a reply to whoever reads it, like a ticket\'s, and never one the scanner holds back (ADR-0080 §7, ADR-0049 §4-§5)', async () => {
     const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Descargas', text: 'Adjunto la cotización' });
     const pdf = await uploadedId(id);
     const png = await uploadedId(id, FILES.png, 'captura.png');
@@ -187,7 +187,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     await w.as(w.http.get(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(409);
   });
 
-  it('inserts the clean files of a reply as pending uploads of the ticket, holds back an infected one, and sends the copy with the reply (ADR-0078 §7)', async () => {
+  it('inserts the clean files of a reply as pending uploads of the ticket, holds back an infected one, and sends the copy with the reply (ADR-0080 §7)', async () => {
     const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con archivos', text: 'Adjunto la cotización' });
     const pdf = await uploadedId(id);
     const png = await uploadedId(id, FILES.png, 'captura.png');
@@ -250,7 +250,7 @@ describe('quick replies through the app (ADR-0078)', () => {
     expect(w.problem(await offered({ ticketId: ticket.id, escalationId: UNKNOWN, composer: 'INTERNAL_NOTE' }).expect(422))).toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(w.problem(await w.as(w.http.get('/v1/canned-responses/managed').query({ productId: w.productA, scope: 'TEAM', teamId: w.helpDeskA }), w.agent(w.grace)).expect(403))).toMatchObject({ code: 'CANNED_RESPONSE_NOT_ALLOWED' });
 
-    // Agents only (ADR-0078 §9): no token, a customer's token or a product API key is a 401.
+    // Agents only (ADR-0080 §9): no token, a customer's token or a product API key is a 401.
     await w.http.get('/v1/canned-responses').query({ ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(401);
     await w.as(w.http.get('/v1/canned-responses').query({ ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }), await w.customer()).expect(401);
     await w.as(w.http.post(`/v1/canned-responses/${team}/render`), w.service(w.serviceKeyA)).send({ ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(401);

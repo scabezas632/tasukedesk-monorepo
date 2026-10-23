@@ -74,7 +74,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'scheduled_tasks', key: '{"purgeAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes completed and cancelled tasks after the retention.' },
   { collection: 'inbox', key: ID_KEY, reason: 'Keyed by consumer and event id, unique across tenants; written by the dispatcher inside the tenant of the event.' },
   { collection: 'inbox', key: '{"processedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets processed events after the retention.' },
-  // The audit projection is written by the dispatcher inside the tenant of each event. The one route that reads it (a quick reply's history, ADR-0078 §10) goes
+  // The audit projection is written by the dispatcher inside the tenant of each event. The one route that reads it (a quick reply's history, ADR-0080 §10) goes
   // through the chokepoint with an index that leads with tenantId; the reads below serve no route yet, and the first one that does must do the same.
   { collection: 'audit_entries', key: ID_KEY, reason: 'Keyed by the event id, unique across tenants; appended by the dispatcher inside the tenant of the event.' },
   {

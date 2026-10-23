@@ -78,7 +78,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/auth/oidc/authorizations': () => [probe('anonymous', 'POST', '/v1/auth/oidc/authorizations', 401, { provider: 'b-sso', redirectUri: 'https://b.desk.example.com/auth/callback' })],
   'POST /v1/auth/oidc/sessions': () => [probe('anonymous', 'POST', '/v1/auth/oidc/sessions', 401, { state: 'a-state-of-b', code: 'a-code-of-b' })],
   'POST /v1/auth/sessions/revocation': () => [probe('anonymous', 'POST', '/v1/auth/sessions/revocation', 204, { refreshToken: UNKNOWN_REFRESH_TOKEN })],
-  // Quick replies (ADR-0078): B's reply, ticket and escalation name nothing in A; B's product in a body is a product A does not have.
+  // Quick replies (ADR-0080): B's reply, ticket and escalation name nothing in A; B's product in a body is a product A does not have.
   'GET /v1/canned-responses': (_, b) => [
     probe('attacker', 'GET', `/v1/canned-responses?ticketId=${b.ticketId}&composer=CUSTOMER_REPLY`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/canned-responses?escalationId=${b.escalationId}&composer=ESCALATION_NOTE`, NOT_FOUND),

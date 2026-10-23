@@ -20,7 +20,7 @@ const REPLY = '00000000-0000-7000-8000-0000000000a1';
 
 const offered = { id: REPLY, scope: 'TEAM', teamId: TEAM, teamName: 'Mesa de ayuda', usage: 'ANY', title: 'Reembolso', shortcut: 'reembolso', topicIds: [], text: 'Hola {{contact.firstName}}', attachmentCount: 0, matchesTicketTopic: false };
 
-describe('quick reply contracts (ADR-0078)', () => {
+describe('quick reply contracts (ADR-0080)', () => {
   it('creates a reply strictly: the owner of a personal reply and the status are never the caller\'s', () => {
     const body = { productId: PRODUCT, scope: 'TEAM', teamId: TEAM, usage: 'ANY', title: 'Reembolso', text: 'Hola' };
     expect(createCannedResponseRequestSchema.parse(body)).toEqual(body);
@@ -69,13 +69,13 @@ describe('quick reply contracts (ADR-0078)', () => {
     expect(history.items[0]).not.toHaveProperty('text');
   });
 
-  it('describes a reply\'s own file by id, name, size and scan result, never its hash or where it is stored (ADR-0078 §7)', () => {
+  it('describes a reply\'s own file by id, name, size and scan result, never its hash or where it is stored (ADR-0080 §7)', () => {
     const file = cannedResponseAttachmentSchema.parse({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN', sha256: 'a'.repeat(64), tenantId: TEAM });
     expect(file).toEqual({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN' });
     expect(cannedResponseAttachmentSchema.safeParse({ id: REPLY, fileName: 'x', size: 10, scanStatus: 'MAYBE' }).success).toBe(false);
   });
 
-  it('renders the text with the copies of the files inserted and the files left out, by name and a closed reason (ADR-0078 §7)', () => {
+  it('renders the text with the copies of the files inserted and the files left out, by name and a closed reason (ADR-0080 §7)', () => {
     const rendered = renderedCannedResponseSchema.parse({
       cannedResponseId: REPLY,
       text: 'Hola',

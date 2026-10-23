@@ -63,7 +63,7 @@ describe('attachments (ADR-0049)', () => {
   });
 });
 
-describe('the own files of a quick reply (ADR-0078 §7)', () => {
+describe('the own files of a quick reply (ADR-0080 §7)', () => {
   it('answers a download as a Blob with its exact bytes, never as text', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
     const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
