@@ -70,7 +70,7 @@ describe('TicketingCannedResponseTargets', () => {
       { readableOf: (_actor, escalationIds) => Promise.resolve(escalationIds.filter((id) => id !== UNREADABLE_ESCALATION)) },
       { groupOf: (escalationId) => Promise.resolve(canonicalUuid(escalationId) === ESCALATION ? Some({ originTicketId: ticketId, ticketIds: [ticketId] }) : None) },
     );
-  const expected = () => ({ productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: TOPIC, contactFirstName: 'Jane' });
+  const expected = () => ({ ticketId, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: TOPIC, contactFirstName: 'Jane' });
 
   it('answers the product, number and topic of a ticket the agent reads, and the first name of its contact only', async () => {
     const found = await targets().ticketOf(agent('AGENT'), { ticketId: ticketId.toUpperCase() });

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   FakeCannedResponseAgentDirectory,
+  FakeCannedResponseAttachmentCopier,
   FakeCannedResponseHistory,
   FakeCannedResponseProductDirectory,
   FakeCannedResponseTargetDirectory,
@@ -59,7 +60,7 @@ const grace = agent('AGENT', [BILLING], GRACE);
 const admin = agent('PRODUCT_ADMIN', [], '00000000-0000-7000-8000-0000000000e3');
 const outsider = agent('PRODUCT_ADMIN', [FOREIGN_TEAM], '00000000-0000-7000-8000-0000000000e4', OTHER_PRODUCT);
 
-const ticket = { productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: CHILD_TOPIC, contactFirstName: 'Jane' };
+const ticket = { ticketId: TICKET, productId: PRODUCT, ticketNumber: 'IBU-1042', topicId: CHILD_TOPIC, contactFirstName: 'Jane' };
 const readsProduct = (actor: ActorRef): boolean => actor.type === 'AGENT' && roleIn(actor, PRODUCT).isSome();
 
 describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
@@ -67,6 +68,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
   let teams: FakeCannedResponseTeamDirectory;
   let history: FakeCannedResponseHistory;
   let files: InMemoryCannedResponseAttachmentRepository;
+  let copier: FakeCannedResponseAttachmentCopier;
   let deps: CannedResponseReadingDeps;
   const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), new FakeIdGenerator());
 
@@ -78,6 +80,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       .add({ id: FOREIGN_TEAM, productId: OTHER_PRODUCT, level: 1, name: 'Ajeno' });
     history = new FakeCannedResponseHistory();
     files = new InMemoryCannedResponseAttachmentRepository();
+    copier = new FakeCannedResponseAttachmentCopier();
     deps = {
       replies,
       teams,
@@ -88,6 +91,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       history,
       policy: new CannedResponsePolicy(),
       files,
+      copier,
     };
   });
 
@@ -195,7 +199,53 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
 
     it('answers the text with its fields resolved for the ticket and the agent who inserts it', async () => {
       const id = await seed({ scope: 'PRODUCT' }, { text: 'Hola {{contact.firstName}}: tu caso {{ticket.number}} en {{product.name}}.\n{{agent.displayName}}' });
-      expect(expectOk(await render(ada, id.toUpperCase()))).toEqual({ cannedResponseId: id, text: 'Hola Jane: tu caso IBU-1042 en Acme.\nAda Lovelace' });
+      expect(expectOk(await render(ada, id.toUpperCase()))).toEqual({ cannedResponseId: id, text: 'Hola Jane: tu caso IBU-1042 en Acme.\nAda Lovelace', attachments: [], skipped: [] });
+      expect(copier.calls).toEqual([]); // a reply without files copies nothing
+    });
+
+    it('copies each clean or unscanned file into a pending upload of the ticket for the agent, and holds back the pending and infected ones (ADR-0078 §7)', async () => {
+      const id = await seed({ scope: 'PRODUCT' });
+      const clean = await attach(id, 1, ScanStatus.CLEAN, 10);
+      const pending = await attach(id, 2, ScanStatus.PENDING, 20);
+      const unscanned = await attach(id, 3, ScanStatus.NOT_SCANNED, 30);
+      await attach(id, 4, ScanStatus.INFECTED, 40);
+      const rendered = expectOk(await render(ada, id));
+      expect(rendered.attachments).toEqual([
+        { id: `copy-of-${clean}`, fileName: 'Archivo 1.pdf', size: 10, scanStatus: 'CLEAN' },
+        { id: `copy-of-${unscanned}`, fileName: 'Archivo 3.pdf', size: 30, scanStatus: 'NOT_SCANNED' },
+      ]);
+      expect(rendered.skipped).toEqual([
+        { fileName: 'Archivo 2.pdf', reason: 'SCAN_PENDING' },
+        { fileName: 'Archivo 4.pdf', reason: 'INFECTED' },
+      ]);
+      expect(copier.calls).toHaveLength(1);
+      expect(copier.calls[0]).toMatchObject({ actor: ada, ticketId: TICKET });
+      expect(copier.calls[0]?.files.map((file) => file.id)).toEqual([clean, unscanned]);
+      expect(pending).toBeDefined();
+    });
+
+    it('copies the files of an INTERNAL_ONLY reply into an internal note', async () => {
+      const id = await seed({ scope: 'PRODUCT' }, { usage: 'INTERNAL_ONLY' });
+      const file = await attach(id, 1);
+      expect(expectOk(await render(ada, id, 'INTERNAL_NOTE')).attachments.map((copy) => copy.id)).toEqual([`copy-of-${file}`]);
+    });
+
+    it('inserts only the text in an escalation note, which takes no files, and says which files were left out', async () => {
+      const id = await seed({ scope: 'TEAM', teamId: BILLING }, { text: 'Revisado' });
+      await attach(id, 1);
+      const rendered = expectOk(await render(grace, id, 'ESCALATION_NOTE', { escalationId: ESCALATION }));
+      expect(rendered).toMatchObject({ text: 'Revisado', attachments: [], skipped: [{ fileName: 'Archivo 1.pdf', reason: 'COMPOSER_WITHOUT_FILES' }] });
+      expect(copier.calls).toEqual([]);
+    });
+
+    it('reports the files ticketing did not copy, with its reason', async () => {
+      const id = await seed({ scope: 'PRODUCT' });
+      const gone = await attach(id, 1);
+      await attach(id, 2);
+      copier.unavailable.add(gone);
+      expect(expectOk(await render(ada, id)).skipped).toEqual([{ fileName: 'Archivo 1.pdf', reason: 'NOT_AVAILABLE' }]);
+      copier.uploadAllowed = false;
+      expect(expectOk(await render(ada, id))).toMatchObject({ attachments: [], skipped: [{ reason: 'UPLOAD_NOT_ALLOWED' }, { reason: 'UPLOAD_NOT_ALLOWED' }] });
     });
 
     it('resolves an escalation note on the origin ticket of the escalation', async () => {

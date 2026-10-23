@@ -4,6 +4,8 @@ export const CANNED_RESPONSE_ATTACHMENT_MODEL = Symbol('CannedResponseAttachment
 export const CANNED_RESPONSE_ATTACHMENT_REPOSITORY = Symbol('CannedResponseAttachmentRepository');
 /** `TicketingCannedResponseFiles`, bound by `TicketingModule`: the bytes of those files in the attachment store, checked by ADR-0049 (`CannedResponseFileStore`). */
 export const CANNED_RESPONSE_FILE_STORE = Symbol('CannedResponseFileStore');
+/** `TicketingCannedResponseAttachmentCopier`, bound by `TicketingModule`: those files copied into pending uploads of a ticket (`CannedResponseAttachmentCopier`). */
+export const CANNED_RESPONSE_ATTACHMENT_COPIER = Symbol('CannedResponseAttachmentCopier');
 /** `MongoCannedResponseRepository`: the quick replies of ADR-0078 (`CannedResponseRepository`). */
 export const CANNED_RESPONSE_REPOSITORY = Symbol('CannedResponseRepository');
 /** `ProductsCannedResponseTeamDirectory`, bound by `ProductsModule`: a team's product and level (`CannedResponseTeamDirectory`). */

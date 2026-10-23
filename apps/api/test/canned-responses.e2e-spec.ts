@@ -1,7 +1,8 @@
-import { cannedResponseAttachmentSchema, cannedResponseCreatedSchema, cannedResponseHistorySchema, cannedResponseListSchema, offeredCannedResponseListSchema, renderedCannedResponseSchema } from '@tasuke/contracts';
+import { cannedResponseAttachmentSchema, cannedResponseCreatedSchema, replyScheduledSchema, cannedResponseHistorySchema, cannedResponseListSchema, offeredCannedResponseListSchema, renderedCannedResponseSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CreateCannedResponse } from '../src/canned-responses/application/canned-response-administration.js';
+import { AddCannedResponseAttachment } from '../src/canned-responses/application/canned-response-attachments.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
@@ -59,7 +60,7 @@ describe('quick replies through the app (ADR-0078)', () => {
 
     const outboxBefore = await w.count('outbox');
     const rendered = await render(personal, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200);
-    expect(renderedCannedResponseSchema.parse(rendered.body)).toEqual({ cannedResponseId: personal, text: `Hola Jane, soy Ada Lovelace. Tu caso es ${ticket.number} en Product AAA.` });
+    expect(renderedCannedResponseSchema.parse(rendered.body)).toEqual({ cannedResponseId: personal, text: `Hola Jane, soy Ada Lovelace. Tu caso es ${ticket.number} en Product AAA.`, attachments: [], skipped: [] });
     expectNoContact(rendered);
     expect(await w.count('outbox')).toBe(outboxBefore); // a render sends and records nothing (ADR-0078 §1)
   });
@@ -141,6 +142,43 @@ describe('quick replies through the app (ADR-0078)', () => {
     await w.as(w.http.delete(`/v1/canned-responses/${id}`), w.agent(w.ada)).expect(204);
     expect(await storedBytes(pdf)).toBe(0);
     expect(await w.count('canned_response_attachments')).toBe(0);
+  });
+
+  it('inserts the clean files of a reply as pending uploads of the ticket, holds back an infected one, and sends the copy with the reply (ADR-0078 §7)', async () => {
+    const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con archivos', text: 'Adjunto la cotización' });
+    const pdf = await uploadedId(id);
+    const png = await uploadedId(id, FILES.png, 'captura.png');
+    await w.connection.collection('canned_response_attachments').updateOne({ _id: toBinary(png) }, { $set: { scanStatus: 'INFECTED' } }); // as a scanner would have said
+    const ticket = await openTicket();
+
+    const rendered = renderedCannedResponseSchema.parse((await render(id, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200)).body);
+    expect(rendered.attachments).toEqual([{ id: expect.any(String) as string, fileName: 'Cotización.pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED' }]);
+    expect(rendered.skipped).toEqual([{ fileName: 'captura.png', reason: 'INFECTED' }]);
+    const copy = rendered.attachments[0];
+    if (copy === undefined) throw new Error('expected a copy');
+    expect(copy.id).not.toBe(pdf);
+    expect(await w.connection.collection('attachments').findOne({ _id: toBinary(copy.id) })).toMatchObject({ ticketId: toBinary(ticket.id), uploadedBy: toBinary(w.ada), state: 'PENDING' });
+    expect(await storedBytes(copy.id)).toBe(1);
+
+    // The copy is a pending upload like any other: the reply links it in its own transaction, and deleting the quick reply later does not touch it.
+    const reply = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticket.id}/replies`), w.agent(w.ada)).send({ body: rendered.text, attachmentIds: [copy.id] }).expect(201)).body);
+    expect(await w.connection.collection('attachments').findOne({ _id: toBinary(copy.id) })).toMatchObject({ state: 'LINKED', messageId: toBinary(reply.id) });
+    await w.as(w.http.post(`/v1/canned-responses/${id}/archive`), w.agent(w.ada)).expect(204);
+    await w.as(w.http.delete(`/v1/canned-responses/${id}`), w.agent(w.ada)).expect(204);
+    expect(await storedBytes(pdf)).toBe(0);
+    expect(await storedBytes(copy.id)).toBe(1);
+  });
+
+  it('inserts only the text in the notes of an escalation and reports its files left out', async () => {
+    const id = await productReply({ title: 'Para derivaciones', text: 'Revisado' });
+    expectOk(await w.app.get(AddCannedResponseAttachment).execute({ actor: adminOf(w.productA), cannedResponseId: id, filename: 'Cotización.pdf', content: FILES.pdf }));
+    const ticket = await openTicket();
+    const [specialists] = (await w.teamIdsOf(w.grace)) as [string];
+    const { escalationId } = (await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Motivo', summary: 'Resumen' }).expect(201)).body as { escalationId: string };
+    const attachmentsBefore = await w.count('attachments');
+    const rendered = renderedCannedResponseSchema.parse((await render(id, { escalationId, composer: 'ESCALATION_NOTE' }, w.agent(w.grace)).expect(200)).body);
+    expect(rendered).toMatchObject({ text: 'Revisado', attachments: [], skipped: [{ fileName: 'Cotización.pdf', reason: 'COMPOSER_WITHOUT_FILES' }] });
+    expect(await w.count('attachments')).toBe(attachmentsBefore);
   });
 
   it('keeps a personal reply out of the audit trail: its history is empty', async () => {

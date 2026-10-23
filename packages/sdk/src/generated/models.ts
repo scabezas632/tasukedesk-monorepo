@@ -865,6 +865,17 @@ export interface CannedResponseList {
   items: CannedResponse[];
 }
 
+export type CannedResponseSkipReason = typeof CannedResponseSkipReason[keyof typeof CannedResponseSkipReason];
+
+
+export const CannedResponseSkipReason = {
+  SCAN_PENDING: 'SCAN_PENDING',
+  INFECTED: 'INFECTED',
+  COMPOSER_WITHOUT_FILES: 'COMPOSER_WITHOUT_FILES',
+  UPLOAD_NOT_ALLOWED: 'UPLOAD_NOT_ALLOWED',
+  NOT_AVAILABLE: 'NOT_AVAILABLE',
+} as const;
+
 export interface ChangeTeamLevelRequest {
   /**
      * @minimum 1
@@ -3317,9 +3328,16 @@ export interface RenderCannedResponseRequest {
   ticketId?: string;
 }
 
+export type RenderedCannedResponseSkippedItem = {
+  fileName: string;
+  reason: CannedResponseSkipReason;
+};
+
 export interface RenderedCannedResponse {
+  attachments: CannedResponseAttachment[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   cannedResponseId: string;
+  skipped: RenderedCannedResponseSkippedItem[];
   text: string;
 }
 

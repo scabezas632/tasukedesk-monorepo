@@ -22,6 +22,7 @@ import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedRespons
 import type { CannedResponseReadingDeps } from './application/canned-response-reading.js';
 import { CannedResponsePolicy } from './application/canned-response.policy.js';
 import type { CannedResponseAgentDirectory } from './application/ports/canned-response-agent.directory.js';
+import type { CannedResponseAttachmentCopier } from './application/ports/canned-response-attachment.copier.js';
 import type { CannedResponseFileStore } from './application/ports/canned-response-file.store.js';
 import type { CannedResponseProductDirectory } from './application/ports/canned-response-product.directory.js';
 import type { CannedResponseTargetDirectory } from './application/ports/canned-response-target.directory.js';
@@ -31,6 +32,7 @@ import type { CannedResponseHistory } from './application/ports/canned-response.
 import { CannedResponseStoreModule } from './canned-response-store.module.js';
 import {
   CANNED_RESPONSE_ADMINISTRATION_DEPS,
+  CANNED_RESPONSE_ATTACHMENT_COPIER,
   CANNED_RESPONSE_ATTACHMENT_REPOSITORY,
   CANNED_RESPONSE_FILE_STORE,
   CANNED_RESPONSE_HISTORY,
@@ -99,9 +101,10 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
         targets: CannedResponseTargetDirectory,
         history: CannedResponseHistory,
         files: CannedResponseAttachmentRepository,
-      ): CannedResponseReadingDeps => ({ replies, teams, topics, products, agents, targets, history, policy: new CannedResponsePolicy(), files }),
+        copier: CannedResponseAttachmentCopier,
+      ): CannedResponseReadingDeps => ({ replies, teams, topics, products, agents, targets, history, policy: new CannedResponsePolicy(), files, copier }),
       // TICKET_AGENT_DIRECTORY: identity's display name of an agent, the same port the signature uses (ADR-0048 §8).
-      inject: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, TICKET_AGENT_DIRECTORY, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_HISTORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY],
+      inject: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, TICKET_AGENT_DIRECTORY, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_HISTORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_COPIER],
     },
     useCase(CreateCannedResponse),
     useCase(UpdateCannedResponse),

@@ -18,6 +18,7 @@ import type { CannedResponseAttachmentRepository } from '../domain/canned-respon
 import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 import type { CannedResponsePolicy } from './canned-response.policy.js';
 import type { CannedResponseAgentDirectory } from './ports/canned-response-agent.directory.js';
+import type { CannedResponseAttachmentCopier, CannedResponseCopyRefusal } from './ports/canned-response-attachment.copier.js';
 import type { CannedResponseProductDirectory } from './ports/canned-response-product.directory.js';
 import type { CannedResponseTarget, CannedResponseTargetDirectory, CannedResponseTargetTicket } from './ports/canned-response-target.directory.js';
 import type { CannedResponseTeam, CannedResponseTeamDirectory } from './ports/canned-response-team.directory.js';
@@ -35,6 +36,8 @@ export interface CannedResponseReadingDeps {
   readonly policy: CannedResponsePolicy;
   /** The rows of the replies' own files (ADR-0078 §7). */
   readonly files: CannedResponseAttachmentRepository;
+  /** Ticketing's copy of those files into pending uploads of a ticket (ADR-0078 §7). */
+  readonly copier: CannedResponseAttachmentCopier;
 }
 
 /** One of a reply's own files as its configuration page shows it (ADR-0078 §7): never its bytes, which the store keeps. */
@@ -177,6 +180,32 @@ export interface RenderCannedResponseCommand {
   readonly composer: CannedResponseComposer;
 }
 
+/** A copy of one of the reply's files, now a pending upload of the ticket for the caller: its id is what the note or the reply links. */
+export interface RenderedCannedResponseAttachment {
+  readonly id: string;
+  readonly fileName: string;
+  readonly size: number;
+  readonly scanStatus: ScanStatus;
+}
+
+/**
+ * Why a file of the reply was not inserted (ADR-0078 §7): the scanner is still at it or found something; the composer takes no files (the escalation's notes);
+ * the caller may not upload on the ticket; or it could not be copied now.
+ */
+export type CannedResponseSkipReason = 'SCAN_PENDING' | 'INFECTED' | 'COMPOSER_WITHOUT_FILES' | CannedResponseCopyRefusal;
+
+export interface SkippedCannedResponseAttachment {
+  readonly fileName: string;
+  readonly reason: CannedResponseSkipReason;
+}
+
+export interface RenderedCannedResponse {
+  readonly cannedResponseId: string;
+  readonly text: string;
+  readonly attachments: readonly RenderedCannedResponseAttachment[];
+  readonly skipped: readonly SkippedCannedResponseAttachment[];
+}
+
 export type RenderCannedResponseError =
   | InvalidCannedResponseQueryError
   | CannedResponseTargetNotFoundError
@@ -194,7 +223,7 @@ export type RenderCannedResponseError =
 export class RenderCannedResponse {
   constructor(private readonly deps: CannedResponseReadingDeps) {}
 
-  async execute(command: RenderCannedResponseCommand): Promise<Result<{ readonly cannedResponseId: string; readonly text: string }, RenderCannedResponseError>> {
+  async execute(command: RenderCannedResponseCommand): Promise<Result<RenderedCannedResponse, RenderCannedResponseError>> {
     const { actor, composer } = command;
     const found = await targetTicket(this.deps, actor, command.target, composer);
     if (found.isErr()) return found;
@@ -217,7 +246,44 @@ export class RenderCannedResponse {
       productName: productName.unwrapOr(''),
       agentDisplayName: agentDisplayName?.unwrapOr('') ?? '',
     });
-    return Ok({ cannedResponseId: reply.id, text });
+    return Ok({ cannedResponseId: reply.id, text, ...(await this.insertFiles(actor, reply, ticket, composer)) });
+  }
+
+  /**
+   * ADR-0078 §7: each `CLEAN` or `NOT_SCANNED` file of the reply becomes a pending upload of the ticket for the caller (ticketing copies it); a `PENDING` or
+   * `INFECTED` one is held back with its reason. The escalation's notes take no files: only the text goes in, and every file is reported left out. The limits of
+   * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2).
+   */
+  private async insertFiles(
+    actor: ActorRef,
+    reply: CannedResponseSnapshot,
+    ticket: CannedResponseTargetTicket,
+    composer: CannedResponseComposer,
+  ): Promise<Pick<RenderedCannedResponse, 'attachments' | 'skipped'>> {
+    if (reply.attachments.length === 0) return { attachments: [], skipped: [] };
+    const rows = new Map((await this.deps.files.listOf([reply.id])).map((file) => [file.id, file]));
+    const files = reply.attachments.flatMap(({ id }) => {
+      const row = rows.get(id);
+      return row === undefined ? [] : [row];
+    });
+    if (composer === CannedResponseComposer.ESCALATION_NOTE) return { attachments: [], skipped: files.map((file) => ({ fileName: file.toSnapshot().filename, reason: 'COMPOSER_WITHOUT_FILES' })) };
+    const copyable = files.filter((file) => file.isCopyable).map((file) => file.toSnapshot());
+    const copies = copyable.length === 0 ? [] : await this.deps.copier.copyIntoTicket(actor, ticket.ticketId, copyable.map(({ id, filename, type, size, sha256, scanStatus }) => ({ id, filename, type, size, sha256, scanStatus })));
+    const outcomes = new Map(copies.map((copy) => [copy.fileId, copy]));
+    const attachments: RenderedCannedResponseAttachment[] = [];
+    const skipped: SkippedCannedResponseAttachment[] = [];
+    for (const file of files) { // in the order the reply keeps its files
+      const { id, filename, size, scanStatus } = file.toSnapshot();
+      if (!file.isCopyable) {
+        skipped.push({ fileName: filename, reason: scanStatus === 'PENDING' ? 'SCAN_PENDING' : 'INFECTED' });
+        continue;
+      }
+      const copy = outcomes.get(id);
+      if (copy === undefined) throw new Error('Ticketing did not answer a file it was asked to copy'); // a broken adapter
+      if (copy.copied) attachments.push({ id: copy.attachmentId, fileName: filename, size, scanStatus });
+      else skipped.push({ fileName: filename, reason: copy.reason });
+    }
+    return { attachments, skipped };
   }
 }
 

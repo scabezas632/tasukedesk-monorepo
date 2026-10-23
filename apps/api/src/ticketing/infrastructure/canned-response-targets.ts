@@ -44,8 +44,8 @@ export class TicketingCannedResponseTargets implements CannedResponseTargetDirec
   }
 
   private factsOf(ticket: Ticket): Option<CannedResponseTargetTicket> {
-    const { productId, number, topicId, contact } = ticket.toSnapshot();
+    const { id, productId, number, topicId, contact } = ticket.toSnapshot();
     if (productId === null) return None; // a ticket in triage has no product, so no quick reply
-    return Some({ productId, ticketNumber: number, topicId, contactFirstName: contactFirstNameOf(contact.displayName) });
+    return Some({ ticketId: id, productId, ticketNumber: number, topicId, contactFirstName: contactFirstNameOf(contact.displayName) });
   }
 }

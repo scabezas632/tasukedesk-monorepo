@@ -82,7 +82,10 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import { CopyIntoPendingAttachment } from './application/copy-into-pending-attachment.js';
+import { TicketingCannedResponseAttachmentCopier } from './infrastructure/canned-response-attachment-copier.js';
 import { AddCustomerMessage } from './application/add-customer-message.js';
 import { NoteSlaNotice } from './application/note-sla-notice.js';
 import { SlaNoticeTasks } from './application/sla-notice-tasks.js';
@@ -173,7 +176,7 @@ import type { ReadableEscalations } from './application/ports/readable-escalatio
 import type { EscalationGroupReader } from './application/ports/escalation-group.reader.js';
 import { TicketingCannedResponseTargets } from './infrastructure/canned-response-targets.js';
 import { TicketingCannedResponseFiles } from './infrastructure/canned-response-files.js';
-import { CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
+import { CANNED_RESPONSE_ATTACHMENT_COPIER, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
@@ -714,6 +717,18 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       useFactory: (store: AttachmentStore, scanner: MalwareScanner, config: AttachmentsConfig) => new TicketingCannedResponseFiles(store, scanner, config.limits, [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes]),
       inject: [ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY],
     },
+    // ADR-0078 §7: inserting a quick reply copies its files into pending uploads of the ticket, the copy the common reply makes too (ADR-0076 §4).
+    {
+      provide: CopyIntoPendingAttachment,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, scheduler: Scheduler, config: AttachmentsConfig, clock: Clock, unitOfWork: UnitOfWork) =>
+        new CopyIntoPendingAttachment({ attachments, store, scheduler, limits: config.limits, clock, unitOfWork }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, SCHEDULER, attachmentsConfig.KEY, CLOCK, UNIT_OF_WORK],
+    },
+    {
+      provide: CANNED_RESPONSE_ATTACHMENT_COPIER,
+      useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, copier: CopyIntoPendingAttachment, ids: IdGenerator) => new TicketingCannedResponseAttachmentCopier(tickets, access, copier, ids),
+      inject: [TICKET_REPOSITORY, TicketAccessPolicy, CopyIntoPendingAttachment, ID_GENERATOR],
+    },
     TicketingHandlerRegistration,
     ApiKeyGuard,
     ContactAuthGuard,
@@ -725,6 +740,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     ...COMMON_REPLY_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
-  exports: [CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
+  exports: [CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
 })
 export class TicketingModule {}

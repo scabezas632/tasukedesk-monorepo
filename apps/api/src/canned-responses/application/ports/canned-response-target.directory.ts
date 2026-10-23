@@ -9,6 +9,8 @@ export type CannedResponseTarget = { readonly ticketId: string } | { readonly es
  * ADR-0053 rule. Never the contact's e-mail, phone or full name (golden rule 7), nor the subject (ADR-0039). For an escalation, its origin ticket.
  */
 export interface CannedResponseTargetTicket {
+  /** The ticket itself (for an escalation, its origin ticket): where the files of a reply are copied (ADR-0078 §7). */
+  readonly ticketId: string;
   readonly productId: string;
   readonly ticketNumber: string;
   readonly topicId: string | null;

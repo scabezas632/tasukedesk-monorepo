@@ -189,7 +189,9 @@ export class CannedResponsesController {
   }
 
   /**
-   * ADR-0078 §5: the text with its fields resolved for that ticket (or the escalation's origin ticket) and the caller, for their composer only. 409
+   * ADR-0078 §5, §7: the text with its fields resolved for that ticket (or the escalation's origin ticket) and the caller, for their composer only, and each clean
+   * or unscanned file of the reply copied into a pending upload of the ticket for the caller (`attachments`, to send as `attachmentIds`); a pending or infected
+   * file, and every file for the escalation's notes, comes back in `skipped` with its reason. 409
    * `CANNED_RESPONSE_INTERNAL_ONLY` for an INTERNAL_ONLY reply (or a specialist team's) into `CUSTOMER_REPLY`; 409 `CANNED_RESPONSE_ARCHIVED`; 403 to a caller who sees
    * it and does not use it (a PRODUCT_ADMIN outside its team).
    */
@@ -198,7 +200,8 @@ export class CannedResponsesController {
   @ApiOk(renderedCannedResponseSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async render(@Param({ schema: replyPath }) path: ReplyPath, @Body({ schema: renderCannedResponseRequestSchema }) body: RenderCannedResponseRequest, @CurrentActor() actor: AgentActorRef): Promise<RenderedCannedResponse> {
-    return orProblem(await this.renderCannedResponse.execute({ actor, cannedResponseId: path.id, target: targetOf(body), composer: body.composer }));
+    const rendered = orProblem(await this.renderCannedResponse.execute({ actor, cannedResponseId: path.id, target: targetOf(body), composer: body.composer }));
+    return { ...rendered, attachments: rendered.attachments.map((file) => ({ ...file })), skipped: rendered.skipped.map((file) => ({ ...file })) };
   }
 
   /** ADR-0078 §10: who changed a product or team reply and when, newest first, without the text; empty for a personal reply. Whoever manages it; 404 to whoever does not see it. */

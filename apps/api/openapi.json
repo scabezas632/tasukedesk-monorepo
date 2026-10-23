@@ -1244,6 +1244,16 @@
         ],
         "type": "object"
       },
+      "CannedResponseSkipReason": {
+        "enum": [
+          "SCAN_PENDING",
+          "INFECTED",
+          "COMPOSER_WITHOUT_FILES",
+          "UPLOAD_NOT_ALLOWED",
+          "NOT_AVAILABLE"
+        ],
+        "type": "string"
+      },
       "ChangeTeamLevelRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6096,10 +6106,35 @@
       "RenderedCannedResponse": {
         "additionalProperties": false,
         "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/CannedResponseAttachment"
+            },
+            "type": "array"
+          },
           "cannedResponseId": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "fileName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "$ref": "#/components/schemas/CannedResponseSkipReason"
+                }
+              },
+              "required": [
+                "fileName",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "text": {
             "type": "string"
@@ -6107,7 +6142,9 @@
         },
         "required": [
           "cannedResponseId",
-          "text"
+          "text",
+          "attachments",
+          "skipped"
         ],
         "type": "object"
       },

@@ -28,6 +28,7 @@ export {
   cannedResponseComposerSchema,
   cannedResponseAttachmentSchema,
   cannedResponseCreatedSchema,
+  cannedResponseSkipReasonSchema,
   cannedResponseHistoryEntrySchema,
   cannedResponseHistorySchema,
   cannedResponseListSchema,

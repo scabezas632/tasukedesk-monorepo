@@ -144,8 +144,24 @@ export const renderCannedResponseRequestSchema = z
   .meta({ id: 'RenderCannedResponseRequest' });
 export type RenderCannedResponseRequest = z.infer<typeof renderCannedResponseRequestSchema>;
 
-/** The text with its fields resolved for that ticket and the agent who asked; it goes only to their composer and is never stored. */
-export const renderedCannedResponseSchema = z.object({ cannedResponseId: id, text: z.string() }).meta({ id: 'RenderedCannedResponse' });
+/**
+ * ADR-0078 §7: why a file of the reply was not inserted: the scanner is still at it (`SCAN_PENDING`) or found something (`INFECTED`); the composer takes no files
+ * (`COMPOSER_WITHOUT_FILES`, the escalation's notes); the caller may not upload on the ticket (`UPLOAD_NOT_ALLOWED`); or it could not be copied now (`NOT_AVAILABLE`).
+ */
+export const cannedResponseSkipReasonSchema = z.enum(['SCAN_PENDING', 'INFECTED', 'COMPOSER_WITHOUT_FILES', 'UPLOAD_NOT_ALLOWED', 'NOT_AVAILABLE']).meta({ id: 'CannedResponseSkipReason' });
+
+/**
+ * The text with its fields resolved for that ticket and the agent who asked; it goes only to their composer and is never stored. `attachments`: the copies of the
+ * reply's files, now pending uploads of the ticket for the caller, to send with the note or the reply as `attachmentIds` (each `id`). `skipped`: the files left out.
+ */
+export const renderedCannedResponseSchema = z
+  .object({
+    cannedResponseId: id,
+    text: z.string(),
+    attachments: z.array(cannedResponseAttachmentSchema),
+    skipped: z.array(z.object({ fileName: z.string(), reason: cannedResponseSkipReasonSchema })),
+  })
+  .meta({ id: 'RenderedCannedResponse' });
 export type RenderedCannedResponse = z.infer<typeof renderedCannedResponseSchema>;
 
 /** One change of a product or team reply (ADR-0078 §10): its kind, who made it and when. Never the title or the text. */

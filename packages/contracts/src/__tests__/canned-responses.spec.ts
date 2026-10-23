@@ -8,6 +8,7 @@ import {
   listOfferedCannedResponsesQuerySchema,
   offeredCannedResponseListSchema,
   renderCannedResponseRequestSchema,
+  renderedCannedResponseSchema,
   updateCannedResponseRequestSchema,
 } from '../index.js';
 
@@ -72,5 +73,16 @@ describe('quick reply contracts (ADR-0078)', () => {
     const file = cannedResponseAttachmentSchema.parse({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN', sha256: 'a'.repeat(64), tenantId: TEAM });
     expect(file).toEqual({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN' });
     expect(cannedResponseAttachmentSchema.safeParse({ id: REPLY, fileName: 'x', size: 10, scanStatus: 'MAYBE' }).success).toBe(false);
+  });
+
+  it('renders the text with the copies of the files inserted and the files left out, by name and a closed reason (ADR-0078 §7)', () => {
+    const rendered = renderedCannedResponseSchema.parse({
+      cannedResponseId: REPLY,
+      text: 'Hola',
+      attachments: [{ id: TICKET, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN', sha256: 'a'.repeat(64) }],
+      skipped: [{ fileName: 'virus.pdf', reason: 'INFECTED' }],
+    });
+    expect(rendered.attachments).toEqual([{ id: TICKET, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN' }]);
+    expect(renderedCannedResponseSchema.safeParse({ cannedResponseId: REPLY, text: 'x', attachments: [], skipped: [{ fileName: 'a', reason: 'WHATEVER' }] }).success).toBe(false);
   });
 });

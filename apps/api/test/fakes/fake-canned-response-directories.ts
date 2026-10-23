@@ -1,4 +1,5 @@
 import type { CannedResponseAgentDirectory } from '../../src/canned-responses/application/ports/canned-response-agent.directory.js';
+import type { CannedResponseAttachmentCopier, CannedResponseFileCopy, CannedResponseFileToCopy } from '../../src/canned-responses/application/ports/canned-response-attachment.copier.js';
 import type { CannedResponseProductDirectory } from '../../src/canned-responses/application/ports/canned-response-product.directory.js';
 import type { CannedResponseTarget, CannedResponseTargetDirectory, CannedResponseTargetTicket } from '../../src/canned-responses/application/ports/canned-response-target.directory.js';
 import type { CannedResponseTeam, CannedResponseTeamDirectory } from '../../src/canned-responses/application/ports/canned-response-team.directory.js';
@@ -117,5 +118,23 @@ export class FakeCannedResponseHistory implements CannedResponseHistory {
 
   entriesOf(cannedResponseId: string): Promise<readonly CannedResponseHistoryEntry[]> {
     return Promise.resolve(this.entries.get(cannedResponseId) ?? []);
+  }
+}
+
+/** Copies every file into a new pending id (`copy-of-<file id>`), unless told the caller may not upload or a file is not available. Remembers each call. */
+export class FakeCannedResponseAttachmentCopier implements CannedResponseAttachmentCopier {
+  readonly calls: { readonly actor: ActorRef; readonly ticketId: string; readonly files: readonly CannedResponseFileToCopy[] }[] = [];
+  uploadAllowed = true;
+  readonly unavailable = new Set<string>();
+
+  copyIntoTicket(actor: ActorRef, ticketId: string, files: readonly CannedResponseFileToCopy[]): Promise<readonly CannedResponseFileCopy[]> {
+    this.calls.push({ actor, ticketId, files });
+    return Promise.resolve(
+      files.map((file): CannedResponseFileCopy => {
+        if (!this.uploadAllowed) return { fileId: file.id, copied: false, reason: 'UPLOAD_NOT_ALLOWED' };
+        if (this.unavailable.has(file.id)) return { fileId: file.id, copied: false, reason: 'NOT_AVAILABLE' };
+        return { fileId: file.id, copied: true, attachmentId: `copy-of-${file.id}` };
+      }),
+    );
   }
 }
