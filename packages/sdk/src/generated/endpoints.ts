@@ -146,6 +146,7 @@ import type {
   ResolveEscalationRequest,
   ReturnEscalationRequest,
   RevokeSessionRequest,
+  SaveZendeskImportSetupRequest,
   SearchContactsRequest,
   SendCommonReplyRequest,
   SetDefaultNewStatusRequest,
@@ -201,7 +202,10 @@ import type {
   WorkflowsListParams,
   ZendeskCatalog,
   ZendeskConnection,
-  ZendeskConnectionStatus
+  ZendeskConnectionStatus,
+  ZendeskImportSetup,
+  ZendeskImportSetupStatus,
+  ZendeskMapping
 } from './models.js';
 
 import { tasukeFetch } from '../http/tasuke-fetch.js';
@@ -2013,6 +2017,118 @@ export const zendeskImportTestConnection = async ( options?: Parameters<typeof t
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getZendeskImportSetupUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/setup`
+}
+
+export const zendeskImportSetup = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportSetupStatus> => {
+
+  return tasukeFetch<ZendeskImportSetupStatus>(getZendeskImportSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportSaveUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/setup`
+}
+
+export const zendeskImportSave = async (saveZendeskImportSetupRequest: SaveZendeskImportSetupRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportSetup> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ZendeskImportSetup>(getZendeskImportSaveUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveZendeskImportSetupRequest)
+  }
+);}
+
+
+
+export const getZendeskImportExportMappingUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/setup/export`
+}
+
+export const zendeskImportExportMapping = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskMapping> => {
+
+  return tasukeFetch<ZendeskMapping>(getZendeskImportExportMappingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportImportSetupUrl = () => {
+
+
+
+
+  return `/v1/imports/zendesk/setup/import`
+}
+
+export const zendeskImportImportSetup = async (zendeskMapping: ZendeskMapping, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportSetup> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ZendeskImportSetup>(getZendeskImportImportSetupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(zendeskMapping)
   }
 );}
 

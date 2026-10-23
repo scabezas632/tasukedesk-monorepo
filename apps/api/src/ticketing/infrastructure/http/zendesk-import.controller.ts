@@ -1,6 +1,24 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Post, Put, UseGuards } from '@nestjs/common';
-import { connectZendeskRequestSchema, zendeskCatalogSchema, zendeskConnectionSchema, zendeskConnectionStatusSchema } from '@tasuke/contracts';
-import type { ConnectZendeskRequest, ZendeskCatalog, ZendeskConnectionStatus, ZendeskConnectionView } from '@tasuke/contracts';
+import {
+  connectZendeskRequestSchema,
+  saveZendeskImportSetupRequestSchema,
+  zendeskCatalogSchema,
+  zendeskConnectionSchema,
+  zendeskConnectionStatusSchema,
+  zendeskImportSetupSchema,
+  zendeskImportSetupStatusSchema,
+  zendeskMappingSchema,
+} from '@tasuke/contracts';
+import type {
+  ConnectZendeskRequest,
+  SaveZendeskImportSetupRequest,
+  ZendeskCatalog,
+  ZendeskConnectionStatus,
+  ZendeskConnectionView,
+  ZendeskImportSetupStatus,
+  ZendeskImportSetupView as ZendeskImportSetupWire,
+  ZendeskMapping,
+} from '@tasuke/contracts';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
@@ -9,6 +27,9 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection } from '../../application/zendesk-import-connection.js';
 import type { ZendeskImportConnectionView } from '../../application/zendesk-import-connection.js';
+import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
+import type { ZendeskImportSetupView } from '../../application/zendesk-import-setup.js';
+import type { ZendeskImportMapping } from '../../domain/zendesk-import-setup.js';
 
 const wire = (view: ZendeskImportConnectionView): ZendeskConnectionView => ({
   subdomain: view.subdomain,
@@ -16,6 +37,15 @@ const wire = (view: ZendeskImportConnectionView): ZendeskConnectionView => ({
   requestsPerMinute: view.requestsPerMinute,
   connectedAt: view.connectedAt.toISOString(),
   lastTest: view.lastTest === null ? null : { at: view.lastTest.at.toISOString(), outcome: view.lastTest.outcome },
+});
+
+const mappingOf = (wire: ZendeskMapping): ZendeskImportMapping => ({ brands: wire.brands, groups: wire.groups ?? {}, customStatuses: wire.customStatuses ?? {}, priorities: wire.priorities ?? {} });
+
+const setupWire = (view: ZendeskImportSetupView): ZendeskImportSetupWire => ({
+  mapping: { brands: { ...view.mapping.brands }, groups: { ...view.mapping.groups }, customStatuses: { ...view.mapping.customStatuses }, priorities: { ...view.mapping.priorities } },
+  updatedAt: view.updatedAt.toISOString(),
+  finishedAt: view.finishedAt === null ? null : view.finishedAt.toISOString(),
+  complete: view.complete,
 });
 
 /**
@@ -32,6 +62,9 @@ export class ZendeskImportController {
     private readonly retestConnection: TestZendeskConnection,
     private readonly disconnectZendesk: DisconnectZendesk,
     private readonly getCatalog: GetZendeskCatalog,
+    private readonly getSetup: GetZendeskImportSetup,
+    private readonly saveSetup: SaveZendeskImportSetup,
+    private readonly exportSetup: ExportZendeskImportSetup,
   ) {}
 
   /** The connection of the organization (subdomain, address, request budget, when it was connected and how its last test went), or null. Never the token. */
@@ -87,5 +120,53 @@ export class ZendeskImportController {
   async catalog(@CurrentActor() actor: AgentActorRef): Promise<ZendeskCatalog> {
     const catalog = orProblem(await this.getCatalog.execute({ actor }));
     return { brands: [...catalog.brands], groups: [...catalog.groups], customStatuses: [...catalog.customStatuses] };
+  }
+
+  /** The setup of the import (ADR-0079 §3): the mapping, when it was saved, when the migration finished and whether a run can start; null while none was saved. */
+  @Get('setup')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportSetupStatusSchema)
+  @ApiProblems(401, 403, 500)
+  async setup(@CurrentActor() actor: AgentActorRef): Promise<ZendeskImportSetupStatus> {
+    const view = orProblem(await this.getSetup.execute({ actor }));
+    return { setup: view === null ? null : setupWire(view) };
+  }
+
+  /**
+   * Saves the mapping of the editor whole. 422 `INVALID_ZENDESK_IMPORT_SETUP` for a shape the model refuses, 422 `ZENDESK_IMPORT_SETUP_REFUSED` (`field`: the section,
+   * `reason`) for what Tasuke refuses of it, 409 `ZENDESK_IMPORT_FINISHED` once the migration finished (until the organization connects again).
+   */
+  @Put('setup')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportSetupSchema)
+  @ApiProblems(401, 403, 409, 422, 500)
+  async save(@Body({ schema: saveZendeskImportSetupRequestSchema }) body: SaveZendeskImportSetupRequest, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportSetupWire> {
+    return setupWire(orProblem(await this.saveSetup.execute({ actor, mapping: mappingOf(body.mapping), source: 'EDITOR' })));
+  }
+
+  /** Imports a mapping file of the `import zendesk` command (its exact format, the body as it is), with the checks and answers of `PUT setup`. */
+  @Post('setup/import')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportSetupSchema)
+  @ApiProblems(401, 403, 409, 422, 500)
+  async importSetup(@Body({ schema: zendeskMappingSchema }) body: ZendeskMapping, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportSetupWire> {
+    return setupWire(orProblem(await this.saveSetup.execute({ actor, mapping: mappingOf(body), source: 'FILE' })));
+  }
+
+  /** The saved mapping as a file of the `import zendesk` command (`--mapping`), to try it with the command. 409 `ZENDESK_IMPORT_SETUP_INCOMPLETE` while none was saved. */
+  @Get('setup/export')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Disposition', 'attachment; filename="zendesk-mapping.json"')
+  @ApiOk(zendeskMappingSchema)
+  @ApiProblems(401, 403, 409, 500)
+  async exportMapping(@CurrentActor() actor: AgentActorRef): Promise<ZendeskMapping> {
+    const file = orProblem(await this.exportSetup.execute({ actor }));
+    return {
+      brands: { ...file.brands },
+      ...(file.groups === undefined ? {} : { groups: { ...file.groups } }),
+      ...(file.customStatuses === undefined ? {} : { customStatuses: { ...file.customStatuses } }),
+      ...(file.priorities === undefined ? {} : { priorities: { ...file.priorities } }),
+    };
   }
 }
