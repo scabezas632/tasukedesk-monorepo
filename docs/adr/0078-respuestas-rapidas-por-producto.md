@@ -228,6 +228,35 @@ se resuelven sin cambiar ninguna decisión del dueño del producto; la sexta, co
    `static_select` de hasta 100 opciones). El dueño del producto decidió el 2026-10-22 posponerlo: en esta entrega el
    modal solo enlaza al ticket en el panel, y el selector espera su propia decisión.
 
+Al construir los adjuntos (punto 7) se resolvieron además estos puntos, sin cambiar ninguna decisión del dueño del producto:
+
+7. **Rutas de los archivos (punto 9):** se suben con `POST /v1/canned-responses/:id/attachments` (multipart, campo `file`) y se
+   quita uno con `DELETE /v1/canned-responses/:id/attachments/:attachmentId`. Los suben y los quitan las mismas personas que
+   administran la respuesta rápida; una archivada no los acepta (409 `CANNED_RESPONSE_ARCHIVED`). El último archivo de una
+   respuesta sin texto no se puede quitar.
+8. **Topes y concurrencia (punto 7):** la respuesta rápida guarda el id y el tamaño de cada archivo, así que los 10 archivos y
+   18 MB se comprueban en el agregado con su versión: dos subidas a la vez no pasan el tope. Se comprueban antes de guardar
+   ningún byte y otra vez con el tamaño medido por el almacén; si la escritura falla, los bytes guardados se borran.
+9. **Topes junto con el borrador (punto 7):** la resolución copia todos los archivos que se pueden insertar, sin mirar lo que el
+   borrador ya tiene. Los topes de un mensaje (ADR-0049 §2) se comprueban al vincular las copias en `ReplyToCustomer` o
+   `AddInternalNote`, con lo que el borrador ya traía (`TOO_MANY_ATTACHMENTS`, `ATTACHMENT_TOO_LARGE`); el panel avisa antes.
+10. **Quién recibe copias (punto 7):** solo quien puede subir archivos al ticket (la regla de subida de ADR-0063 §7: el equipo
+    dueño, un supervisor del producto, el asignado actual). Quien solo lee el ticket recibe el texto, y los archivos vuelven
+    como no insertados.
+11. **Lo que devuelve la resolución (puntos 5 y 7):** además de `cannedResponseId` y `text`, `attachments` (id de cada copia
+    pendiente, nombre, tamaño y escaneo) y `skipped` (nombre y un motivo cerrado: `SCAN_PENDING`, `INFECTED`,
+    `COMPOSER_WITHOUT_FILES` para las notas de la derivación, `UPLOAD_NOT_ALLOWED` y `NOT_AVAILABLE` si sus bytes ya no están).
+12. **Eventos (punto 10):** subir o quitar un archivo registra `canned-responses.canned-response-updated`, con los mismos ids y
+    sin cantidad, tipo, tamaño ni nombre; no hay un evento propio de los archivos.
+13. **Borrado (punto 8):** las filas de los archivos se borran en la misma transacción que la respuesta rápida, y sus bytes
+    después de confirmarla. Si el almacén falla en ese momento, se registra una línea con los ids (nunca el nombre) y el
+    borrado no falla.
+14. **Cambio de almacén (punto 7):** `attachments copy-store` recorre `attachments` y `canned_response_attachments` en un único
+    orden de `_id` (UUIDv7), con un solo punto de control por organización y par de almacenes.
+15. **Vista previa y descarga (punto 7):** esta entrega de la API no tiene todavía la descarga de un archivo propio de una
+    respuesta rápida; queda pendiente para las páginas de configuración del panel, con la misma autorización que leer la
+    respuesta rápida.
+
 ## Fuera de alcance
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
   acción pasa por el flujo y sus validadores (regla de oro 6) y por la autorización de cada caso de uso.
