@@ -561,7 +561,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         relate: RelateTickets,
         discard: DiscardTicket,
         restore: RestoreDiscardedTicket,
-      ) => new ApplyTicketBulkAction({ tickets, statuses, workflows, access, assign, changePriority, changeTopic, transition, relate, discard, restore }),
+      ) =>
+        new ApplyTicketBulkAction({ tickets, statuses, workflows, access, logger: new NestAppLogger(ApplyTicketBulkAction.name), assign, changePriority, changeTopic, transition, relate, discard, restore }),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
     {

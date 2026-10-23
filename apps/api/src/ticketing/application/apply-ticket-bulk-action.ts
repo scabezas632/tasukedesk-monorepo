@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -10,7 +11,9 @@ import {
   InvalidTicketDataError,
   NoTransitionToCategoryError,
   SeveralTransitionsToCategoryError,
+  TicketNotDiscardableError,
   TicketNotFoundError,
+  TicketNotRestorableError,
   TicketRelationNotAllowedError,
   TicketsOfSeveralProductsError,
   TransitionNotAllowedError,
@@ -64,6 +67,8 @@ export interface TicketBulkActionDeps {
   readonly statuses: StatusDirectory;
   readonly workflows: WorkflowDirectory;
   readonly access: TicketAccessPolicy;
+  /** Where a fault of one ticket is reported, by ids only (golden rule 7). */
+  readonly logger: AppLogger;
   readonly assign: Pick<AssignTicket, 'execute'>;
   readonly changePriority: Pick<ChangeTicketPriority, 'execute'>;
   readonly changeTopic: Pick<ChangeTicketTopic, 'execute'>;
@@ -81,11 +86,24 @@ const refused = (ticketId: string, error: DomainError): TicketBulkResult => {
   return { ticketId, outcome: 'REFUSED', refusal: { code: error.code, ...(reason !== undefined && { reason }) } };
 };
 
-/** The outcome of a single change: its refusal, or whether it wrote anything (the use case says; a value it already had writes nothing). */
-function outcomeOf<T>(ticketId: string, result: Result<T, DomainError>, changed: (value: T) => boolean): TicketBulkResult {
-  if (result.isErr()) return refused(ticketId, result.unwrapErr());
+/**
+ * The outcome of a single change: its refusal, or whether it wrote anything (the use case says; a value it already had writes nothing). `alreadySo` names the
+ * refusals that only say the ticket is already where the action puts it, which a bulk action reports as unchanged.
+ */
+function outcomeOf<T>(ticketId: string, result: Result<T, DomainError>, changed: (value: T) => boolean, alreadySo: (error: DomainError) => boolean = () => false): TicketBulkResult {
+  if (result.isErr()) return alreadySo(result.unwrapErr()) ? { ticketId, outcome: 'UNCHANGED' } : refused(ticketId, result.unwrapErr());
   return { ticketId, outcome: changed(result.unwrap()) ? 'CHANGED' : 'UNCHANGED' };
 }
+
+/**
+ * Product decision (2026-10-23): a discard of a discarded ticket and a restore of one that is not discarded change nothing. The use cases refuse them only
+ * after whoever does not see the ticket or may not discard it was refused, so reading them as unchanged tells nothing to someone who cannot act.
+ */
+const alreadyDiscarded = (error: DomainError): boolean => error instanceof TicketNotDiscardableError && error.reason === 'ALREADY_DISCARDED';
+const notDiscarded = (error: DomainError): boolean => error instanceof TicketNotRestorableError && error.reason === 'NOT_DISCARDED';
+
+/** What a ticket whose change failed unexpectedly (a fault, not a refusal) is reported as: the others go on, and what changed stays changed. */
+export const INTERNAL_ERROR_CODE = 'INTERNAL_ERROR';
 
 /**
  * "Edición masiva" (ADR-0084): one action on the tickets an agent selected, each ticket through the use case of a single change, in its OWN unit of work, one
@@ -120,10 +138,23 @@ export class ApplyTicketBulkAction {
     const results = new Map<string, TicketBulkResult>();
     for (const ticketId of ids) {
       if (ticketId === mainTicketId) continue; // answered once the others are
-      results.set(ticketId, await this.applyTo(ticketId, command, targets));
+      results.set(ticketId, await this.safelyApplyTo(ticketId, command, targets));
     }
     if (mainTicketId !== undefined) results.set(mainTicketId, this.mainTicketResult(mainTicketId, command.actor, visible, [...results.values()]));
     return Ok(ids.map((id) => results.get(id) as TicketBulkResult));
+  }
+
+  /**
+   * A fault of one ticket (a store that fails, a bug) does not fail the request after other tickets changed: it is logged by ids and the ticket is reported as
+   * `INTERNAL_ERROR`. Its own unit of work rolled back, so it changed nothing. A refusal, `ConcurrencyError` included, is a result and keeps its code.
+   */
+  private async safelyApplyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: TargetCache): Promise<TicketBulkResult> {
+    try {
+      return await this.applyTo(ticketId, command, targets);
+    } catch (error) {
+      this.deps.logger.error('ticket_bulk_action_ticket_failed', { ticketId, action: command.action.type, fault: error instanceof Error ? error.name : 'unknown' });
+      return { ticketId, outcome: 'REFUSED', refusal: { code: INTERNAL_ERROR_CODE } };
+    }
   }
 
   private async applyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: TargetCache): Promise<TicketBulkResult> {
@@ -141,9 +172,9 @@ export class ApplyTicketBulkAction {
       case 'RELATE':
         return outcomeOf(ticketId, await this.deps.relate.execute({ ...base, relatedTicketId: action.mainTicketId }), (r) => r.related);
       case 'DISCARD':
-        return outcomeOf(ticketId, await this.deps.discard.execute({ ...base, reason: action.reason }), () => true);
+        return outcomeOf(ticketId, await this.deps.discard.execute({ ...base, reason: action.reason }), () => true, alreadyDiscarded);
       case 'RESTORE':
-        return outcomeOf(ticketId, await this.deps.restore.execute(base), () => true);
+        return outcomeOf(ticketId, await this.deps.restore.execute(base), () => true, notDiscarded);
     }
   }
 

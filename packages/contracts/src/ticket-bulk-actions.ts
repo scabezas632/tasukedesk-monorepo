@@ -52,7 +52,8 @@ export type TicketBulkActionRequest = z.infer<typeof ticketBulkActionRequestSche
 /**
  * What became of one ticket (ADR-0084 §4): `CHANGED`, `UNCHANGED` (it already had that value: nothing was written) or `REFUSED`, with the `code` (and the
  * `reason`, when there is one) the problem of its single change would carry: `TICKET_NOT_FOUND` for a ticket the agent does not see or that does not exist,
- * `NO_TRANSITION_TO_CATEGORY` or `SEVERAL_TRANSITIONS_TO_CATEGORY` when its workflow does not reach the category by exactly one edge.
+ * `NO_TRANSITION_TO_CATEGORY` or `SEVERAL_TRANSITIONS_TO_CATEGORY` when its workflow does not reach the category by exactly one edge, `INTERNAL_ERROR` when its
+ * change failed unexpectedly (it changed nothing; the others went on). A discard of a discarded ticket and a restore of one that is not discarded are `UNCHANGED`.
  */
 export const ticketBulkActionResultSchema = z
   .object({ ticketId: id, outcome: z.enum(['CHANGED', 'UNCHANGED', 'REFUSED']), code: code.optional(), reason: code.optional() })

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -10,13 +11,15 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidTicketDataError, TicketsOfSeveralProductsError } from '../../domain/ticketing.errors.js';
 import { ApplyTicketBulkAction } from '../apply-ticket-bulk-action.js';
-import type { ApplyTicketBulkActionCommand, TicketBulkAction } from '../apply-ticket-bulk-action.js';
+import type { ApplyTicketBulkActionCommand, TicketBulkAction, TicketBulkActionDeps } from '../apply-ticket-bulk-action.js';
 import { AssignTicket } from '../assign-ticket.js';
 import { ChangeTicketPriority } from '../change-ticket-priority.js';
 import { ChangeTicketTopic } from '../change-ticket-topic.js';
@@ -64,6 +67,8 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
   let workflows: FakeWorkflowDirectory;
   let escalations: FakeOpenEscalationsReader;
   let bulk: ApplyTicketBulkAction;
+  let deps: TicketBulkActionDeps;
+  let logger: FakeAppLogger;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
   const contexts = new DefaultDomainContextFactory(clock, ids);
@@ -126,8 +131,10 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
     const access = new TicketAccessPolicy();
     const uow = new InMemoryUnitOfWork();
     const sla = slaKeeper();
-    bulk = new ApplyTicketBulkAction({
+    logger = new FakeAppLogger();
+    deps = {
       tickets,
+      logger,
       statuses,
       workflows,
       access,
@@ -138,7 +145,8 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       relate: new RelateTickets({ tickets, relations, statuses, access, unitOfWork: uow, contexts }),
       discard: new DiscardTicket(tickets, new InMemoryMessageRepository(), access, uow, contexts, sla),
       restore: new RestoreDiscardedTicket(tickets, statuses, intake, access, uow, contexts, sla),
-    });
+    };
+    bulk = new ApplyTicketBulkAction(deps);
   });
 
   describe('the request as a whole (§2, §8)', () => {
@@ -253,8 +261,51 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       expect(await stored(fresh)).toMatchObject({ state: { type: 'DISCARDED', reason: 'SPAM' } });
       expect(expectOk(await run([fresh, open], { type: 'RESTORE' }))).toEqual([
         { ticketId: fresh, outcome: 'CHANGED' },
-        { ticketId: open, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_RESTORABLE' } },
+        { ticketId: open, outcome: 'UNCHANGED' }, // not discarded: already where a restore puts it (product decision, 2026-10-23)
       ]);
+    });
+
+    // Product decision (2026-10-23): a discard of a discarded ticket and a restore of one that is not discarded change nothing, and say so; only to who may act.
+    it('reports a discarded ticket as unchanged by a discard, and keeps every other refusal, in the order of the single change', async () => {
+      const discardedAt = new Date(clock.now().getTime() - 31 * 86_400_000);
+      const discarded = (at: Date, productId = PRODUCT) => store({ productId, state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: at, previous: { statusId: productId === PRODUCT ? NEW : OTHER_NEW, statusCategory: StatusCategory.NEW, workflowVersion: 1 } } });
+      const [recent, old, hidden] = [await discarded(clock.now()), await discarded(discardedAt), await discarded(clock.now(), OTHER_PRODUCT)];
+      expect(expectOk(await run([recent, hidden], { type: 'DISCARD', reason: 'AUTOMATED' }))).toEqual([
+        { ticketId: recent, outcome: 'UNCHANGED' },
+        { ticketId: hidden, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_FOUND' } },
+      ]);
+      expect(await stored(recent)).toMatchObject({ state: { reason: 'SPAM' }, version: 1 }); // the first reason stays
+      const outsider = agent(ADA, [{ productId: PRODUCT, role: 'SUPERVISOR' }], [OTHER_TEAM]); // sees it, does not discard it
+      expect(expectOk(await run([recent], { type: 'DISCARD', reason: 'SPAM' }, outsider))).toEqual([{ ticketId: recent, outcome: 'REFUSED', refusal: { code: 'TICKET_DISCARD_NOT_ALLOWED' } }]);
+      const open = await store(inStatus(OPEN, StatusCategory.OPEN));
+      expect(expectOk(await run([open], { type: 'RESTORE' }, outsider))).toEqual([{ ticketId: open, outcome: 'REFUSED', refusal: { code: 'TICKET_DISCARD_NOT_ALLOWED' } }]);
+      expect(expectOk(await run([old], { type: 'RESTORE' }))).toEqual([{ ticketId: old, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_RESTORABLE' } }]); // past the 30 days
+      expect(tickets.outbox).toEqual([]);
+    });
+  });
+
+  describe('a fault of one ticket (resilience)', () => {
+    it('reports a ticket whose change throws as refused with INTERNAL_ERROR, logs it by ids, and goes on with the next ones', async () => {
+      const [first, broken, last] = [await store(), await store(), await store()];
+      const real = deps.changePriority;
+      const faulty = new ApplyTicketBulkAction({
+        ...deps,
+        changePriority: { execute: (command) => (command.ticketId === broken ? Promise.reject(new Error('connection to jane@acme.example.com lost')) : real.execute(command)) },
+      });
+      const results = expectOk(await faulty.execute({ actor: ada, ticketIds: [first, broken, last], action: { type: 'SET_PRIORITY', priority: 'HIGH' } }));
+      expect(results).toEqual([
+        { ticketId: first, outcome: 'CHANGED' },
+        { ticketId: broken, outcome: 'REFUSED', refusal: { code: 'INTERNAL_ERROR' } },
+        { ticketId: last, outcome: 'CHANGED' },
+      ]);
+      expect(logger.errors).toEqual([{ event: 'ticket_bulk_action_ticket_failed', fields: { ticketId: broken, action: 'SET_PRIORITY', fault: 'Error' } }]);
+      expect(JSON.stringify(logger.errors)).not.toContain('jane@');
+    });
+
+    it('reports a concurrent write with the code of the single change, CONCURRENT_MODIFICATION', async () => {
+      const ticket = await store();
+      const racing = new ApplyTicketBulkAction({ ...deps, changePriority: { execute: () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticket))) } });
+      expect(expectOk(await racing.execute({ actor: ada, ticketIds: [ticket], action: { type: 'SET_PRIORITY', priority: 'HIGH' } }))).toEqual([{ ticketId: ticket, outcome: 'REFUSED', refusal: { code: 'CONCURRENT_MODIFICATION' } }]);
     });
   });
 

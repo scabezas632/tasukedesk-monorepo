@@ -65,10 +65,12 @@ describe('tickets through the app: bulk actions', () => {
     expect(resultsOf(await bulk(w.agent(w.ada), { ticketIds: [main, other], action: { type: 'ASSIGN', agentId: w.ada } }).expect(200)).map((r) => r.outcome)).toEqual(['CHANGED', 'CHANGED']);
     expect(await w.stored(other)).toMatchObject({ assigneeId: expect.anything() });
     expect(resultsOf(await bulk(w.agent(w.ada), { ticketIds: [other], action: { type: 'DISCARD', reason: 'SPAM' } }).expect(200))).toEqual([{ ticketId: other, outcome: 'CHANGED' }]);
+    expect(resultsOf(await bulk(w.agent(w.ada), { ticketIds: [other], action: { type: 'DISCARD', reason: 'AUTOMATED' } }).expect(200))).toEqual([{ ticketId: other, outcome: 'UNCHANGED' }]);
     expect(resultsOf(await bulk(w.agent(w.ada), { ticketIds: [other, main], action: { type: 'RESTORE' } }).expect(200))).toEqual([
       { ticketId: other, outcome: 'CHANGED' },
-      { ticketId: main, outcome: 'REFUSED', code: 'TICKET_NOT_RESTORABLE' },
+      { ticketId: main, outcome: 'UNCHANGED' }, // not discarded (product decision, 2026-10-23)
     ]);
+    expect(resultsOf(await bulk(w.agent(w.ada), { ticketIds: [other], action: { type: 'RESTORE' } }).expect(200))).toEqual([{ ticketId: other, outcome: 'UNCHANGED' }]);
   });
 
   it('answers 422 TICKETS_OF_SEVERAL_PRODUCTS when the agent sees tickets of two products, changing none of them', async () => {
