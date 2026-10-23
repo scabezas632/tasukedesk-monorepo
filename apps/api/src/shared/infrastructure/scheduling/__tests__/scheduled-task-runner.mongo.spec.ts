@@ -355,6 +355,41 @@ describe('ScheduledTaskRunner', () => {
       expect(new Set(runsOf.keys())).toEqual(new Set(ids));
     });
 
+    // ADR-0079 §9: a type with its own cap (the Zendesk import) never takes more lanes of this process than the cap, and leaves the others to other types.
+    it('runs at most the cap of a type at once, while the other lanes run tasks of other types', async () => {
+      let capped = 0;
+      let cappedPeak = 0;
+      let others = 0;
+      const ran: string[] = [];
+      registry.register({
+        type: 'test.capped',
+        concurrency: 1,
+        handle: async () => {
+          capped += 1;
+          cappedPeak = Math.max(cappedPeak, capped);
+          ran.push('capped');
+          // Holds until the other type ran beside it (or none is left), so a second capped run would have had every chance to start.
+          await vi.waitFor(() => expect(others).toBe(2), EVENTUALLY);
+          capped -= 1;
+          return TaskOutcome.completed();
+        },
+      });
+      register(() => {
+        others += 1;
+        ran.push('other');
+        return Promise.resolve(TaskOutcome.completed());
+      });
+      const cappedIds = await Promise.all(Array.from({ length: 3 }, () => due({ type: 'test.capped' })));
+      await due();
+      await due();
+
+      expect(await makeRunner('worker-1', { concurrency: 4 }).runDue()).toBe(5);
+
+      expect(cappedPeak).toBe(1);
+      expect(ran.filter((kind) => kind === 'capped')).toHaveLength(3);
+      for (const id of cappedIds) expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
+    });
+
     it('runs at most `concurrency` tasks at once', async () => {
       let active = 0;
       let peak = 0;
