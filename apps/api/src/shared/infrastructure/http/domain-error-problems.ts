@@ -1,4 +1,12 @@
-import { InvalidZendeskImportRunError, ZendeskImportRunAlreadyActiveError, ZendeskImportRunStateError } from '../../../ticketing/domain/zendesk-import.errors.js';
+import {
+  InvalidZendeskConnectionError,
+  InvalidZendeskImportRunError,
+  ZendeskConnectionRefusedError,
+  ZendeskImportRunAlreadyActiveError,
+  ZendeskImportRunStateError,
+  ZendeskNotConnectedError,
+  ZendeskUnavailableError,
+} from '../../../ticketing/domain/zendesk-import.errors.js';
 import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
@@ -432,6 +440,12 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidZendeskImportRunError, 400, 'Invalid Zendesk import run'],
   [ZendeskImportRunAlreadyActiveError, 409, 'Zendesk import run already active'],
   [ZendeskImportRunStateError, 409, 'Zendesk import run state conflict'],
+  // The organization's Zendesk connection (ADR-0079 §2): refused credentials name the field and a closed reason; an unreachable Zendesk is a 503 like Slack's.
+  [InvalidZendeskConnectionError, 422, 'Invalid Zendesk connection'],
+  [ZendeskConnectionRefusedError, 422, 'Zendesk connection refused'],
+  // A state of the organization (no connection) the request conflicts with, like SlackNotConnectedError.
+  [ZendeskNotConnectedError, 409, 'Zendesk not connected'],
+  [ZendeskUnavailableError, 503, 'Zendesk unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

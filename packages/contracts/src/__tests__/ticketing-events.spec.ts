@@ -14,6 +14,7 @@ const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const COMPANY = '00000000-0000-7000-8000-0000000000ee';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a3';
 const RUN = '00000000-0000-7000-8000-0000000000a9';
+const CONNECTION = '00000000-0000-7000-8000-0000000000a8';
 
 const valid = {
   'ticketing.ticket-opened': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE },
@@ -55,6 +56,8 @@ const valid = {
   'ticketing.common-reply-requested': { commonReplyId: MESSAGE, productId: PRODUCT, ticketCount: 3 },
   // ADR-0079 §8: a run of the Zendesk import was queued, and finished: the run by id, closed words and numbers, never a ticket, a cursor or a credential.
   'ticketing.zendesk-import-run-started': { runId: RUN, dryRun: false, includeClosed: false, from: 'START_TIME', startedBy: 'AGENT' },
+  'ticketing.zendesk-import-connected': { connectionId: CONNECTION, subdomain: 'acme' },
+  'ticketing.zendesk-import-disconnected': { connectionId: CONNECTION, subdomain: 'acme-support' },
   'ticketing.zendesk-import-run-finished': { runId: RUN, status: 'COMPLETED', dryRun: false, reason: null, counters: { collected: 10, imported: 6, updated: 1, skipped: 1, rejected: 1, leftOut: 1, failed: 0, wouldImport: 0, wouldUpdate: 0, attachmentsSkipped: 2, sideConversations: 1 } },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -88,6 +91,10 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a help desk outside the closed set', 'ticketing.ticket-imported', { importedFrom: 'FRESHDESK' }],
     ['a subject', 'ticketing.ticket-imported', { subject: 'Wrong invoice' }],
     ['the cursor of the export', 'ticketing.zendesk-import-run-started', { cursor: 'eyJvIjoibmljZV9pZCJ9' }],
+    ['the API token of a connection', 'ticketing.zendesk-import-connected', { apiToken: 'abc123' }],
+    ['the address of the Zendesk administrator', 'ticketing.zendesk-import-connected', { email: 'admin@acme.example.com' }],
+    ['a host instead of a subdomain', 'ticketing.zendesk-import-connected', { subdomain: 'acme.zendesk.com' }],
+    ['a subdomain in upper case', 'ticketing.zendesk-import-disconnected', { subdomain: 'ACME' }],
     ['a starter outside the closed set', 'ticketing.zendesk-import-run-started', { startedBy: 'admin@acme.example.com' }],
     ['a start outside the closed set', 'ticketing.zendesk-import-run-started', { from: '2025-01-01' }],
     ['an active state as how a run finished', 'ticketing.zendesk-import-run-finished', { status: 'RUNNING' }],

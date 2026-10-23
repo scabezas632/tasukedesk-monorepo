@@ -3,8 +3,8 @@ import type { Clock } from '../../../../shared/kernel/clock.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { RequestWindow } from './request-window.js';
-import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, sideConversationsSchema, ticketSchema, usersSchema } from './zendesk.schemas.js';
-import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
+import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, meSchema, sideConversationsSchema, ticketSchema, usersSchema } from './zendesk.schemas.js';
+import type { ZendeskComment, ZendeskMe, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /**
  * How the importer reaches one Zendesk account (ADR-0078 §1): its subdomain, an administrator's address and API token (Basic auth `{email}/token:{token}`),
@@ -33,7 +33,15 @@ export interface ZendeskClientDeps {
 }
 
 /** What a failure was asking for, for the report and the logs: a label, never a URL (they carry ids only, but the label is enough). */
-export type ZendeskEndpoint = 'incremental_tickets' | 'ticket' | 'ticket_comments' | 'email_notifications' | 'users' | 'side_conversations' | 'attachment';
+export type ZendeskEndpoint =
+  | 'incremental_tickets'
+  | 'ticket'
+  | 'ticket_comments'
+  | 'email_notifications'
+  | 'users'
+  | 'side_conversations'
+  | 'attachment'
+  | 'users_me';
 
 /**
  * Why a call to Zendesk did not answer, after the client's own retries. Carries no credential, address or content: only the endpoint, the status and, for
@@ -197,6 +205,12 @@ export class ZendeskClient {
   async sideConversationCount(ticketId: number): Promise<Result<number, ZendeskFailure>> {
     const page = await this.getJson('side_conversations', this.url(`/api/v2/tickets/${ticketId}/side_conversations.json`), sideConversationsSchema, [this.general]);
     return page.map((body) => body.count ?? body.side_conversations?.length ?? 0);
+  }
+
+  /** The user of the token (ADR-0079 §2: the test of a connection; unverified, «Verificación pendiente»). */
+  async me(): Promise<Result<ZendeskMe, ZendeskFailure>> {
+    const answer = await this.getJson('users_me', this.url('/api/v2/users/me.json'), meSchema, [this.general]);
+    return answer.map((body) => body.user);
   }
 
   /**

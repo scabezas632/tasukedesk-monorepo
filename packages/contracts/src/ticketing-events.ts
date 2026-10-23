@@ -28,6 +28,8 @@ const slaTargetMinutes = z.number().int().min(1);
 /** The help desks a ticket can be imported from (ADR-0078 §1): a closed set. */
 export const importSystemSchema = z.enum(['ZENDESK']);
 const importSystem = importSystemSchema;
+/** A Zendesk subdomain (ADR-0079 §2): one lowercase DNS label, the account at `https://<subdomain>.zendesk.com`. */
+const zendeskSubdomain = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
 /** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes. */
 const zendeskImportRunFailureReason = z.enum([
   'ZENDESK_UNAUTHORIZED',
@@ -236,4 +238,11 @@ export const ticketingEventSchemas = {
       sideConversations: count,
     }),
   }),
+  /**
+   * ADR-0079 §8: an administrator connected the organization's Zendesk account, or connected it again (the administrator is the envelope's actor), and it was
+   * disconnected (its sealed token forgotten). The connection by id and the account's subdomain (a DNS label): never the token, the administrator's address or
+   * the request budget.
+   */
+  'ticketing.zendesk-import-connected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
+  'ticketing.zendesk-import-disconnected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
 } as const;

@@ -66,3 +66,10 @@ export const usersSchema = z.object({ users: z.array(zendeskUserSchema) });
 
 /** Only the count matters (the report, ADR-0078 «Preguntas abiertas» 4); `count` when Zendesk gives it, the listed items otherwise. */
 export const sideConversationsSchema = z.object({ side_conversations: z.array(z.unknown()).optional(), count: z.number().int().nonnegative().optional() });
+
+// ADR-0079 §2, unverified (ADR-0079 «Verificación pendiente»): a loose object, so whatever Zendesk adds is tolerated; only what the connection reads is
+// declared, and what the documentation does not promise is optional.
+
+/** `GET /api/v2/users/me.json`: the user of the token. Without authentication Zendesk is documented to answer an anonymous user (`id: null`). */
+export const meSchema = z.looseObject({ user: z.looseObject({ id: id.nullish(), role: z.string().nullish() }) });
+export type ZendeskMe = z.infer<typeof meSchema>['user'];

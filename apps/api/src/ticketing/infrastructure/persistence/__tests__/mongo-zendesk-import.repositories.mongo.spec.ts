@@ -18,12 +18,16 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Err } from '../../../../shared/kernel/result.js';
 import { ZendeskImportRun } from '../../../domain/zendesk-import-run.js';
 import { ZendeskImportRunAlreadyActiveError } from '../../../domain/zendesk-import.errors.js';
+import { MongoZendeskImportConnectionRepository } from '../mongo-zendesk-import-connection.repository.js';
 import { MongoZendeskImportItemRepository } from '../mongo-zendesk-import-item.repository.js';
 import { MongoZendeskImportRunRepository } from '../mongo-zendesk-import-run.repository.js';
+import { ZendeskImportConnectionSchema } from '../zendesk-import-connection.schema.js';
+import type { ZendeskImportConnectionDoc } from '../zendesk-import-connection.schema.js';
 import { ZendeskImportItemSchema } from '../zendesk-import-item.schema.js';
 import type { ZendeskImportItemDoc } from '../zendesk-import-item.schema.js';
 import { ZendeskImportRunSchema } from '../zendesk-import-run.schema.js';
 import type { ZendeskImportRunDoc } from '../zendesk-import-run.schema.js';
+import { zendeskImportConnectionRepositoryContract } from './zendesk-import-connection.repository.contract.js';
 import { zendeskImportItemRepositoryContract } from './zendesk-import-item.repository.contract.js';
 import { zendeskImportRunRepositoryContract } from './zendesk-import-run.repository.contract.js';
 
@@ -31,28 +35,32 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
   let db: TestDatabase;
   let runs: Model<ZendeskImportRunDoc>;
   let items: Model<ZendeskImportItemDoc>;
+  let connections: Model<ZendeskImportConnectionDoc>;
   let outbox: Model<OutboxDoc>;
   let tx: MongoTransactionRunner;
   let runRepository: MongoZendeskImportRunRepository;
   let itemRepository: MongoZendeskImportItemRepository;
+  let connectionRepository: MongoZendeskImportConnectionRepository;
 
   beforeAll(async () => {
     db = await openTestDatabase();
     runs = db.connection.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema);
     items = db.connection.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema);
+    connections = db.connection.model<ZendeskImportConnectionDoc>('ZendeskImportConnection', ZendeskImportConnectionSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([runs.init(), items.init(), outbox.init()]);
+    await Promise.all([runs.init(), items.init(), connections.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
     tx = new MongoTransactionRunner(db.connection);
     runRepository = new MongoZendeskImportRunRepository(scoped(runs), new AggregateWriter(tx, outbox, new OutboxMapper(schemas)));
     itemRepository = new MongoZendeskImportItemRepository(scoped(items));
+    connectionRepository = new MongoZendeskImportConnectionRepository(scoped(connections), new AggregateWriter(tx, outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([runs.deleteMany({}), items.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([runs.deleteMany({}), items.deleteMany({}), connections.deleteMany({}), outbox.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -127,6 +135,21 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
       const plan = (await items.collection.find(filter).sort({ createdAt: 1, zendeskId: 1 }).limit(5).explain('executionStats')) as unknown as { queryPlanner: { winningPlan: unknown }; executionStats: { totalDocsExamined: number } };
       expect(JSON.stringify(plan.queryPlanner.winningPlan)).not.toContain('"SORT"');
       expect(plan.executionStats.totalDocsExamined).toBe(5);
+    });
+  });
+
+  describe('MongoZendeskImportConnectionRepository', () => {
+    zendeskImportConnectionRepositoryContract(() => Promise.resolve({ repository: connectionRepository, reset, events }));
+
+    it('builds the unique index of one connection per organization', async () => {
+      const indexes = await connections.collection.indexes();
+      expect(indexes.find((index) => index.unique === true && index.key['tenantId'] === 1)).toMatchObject({ key: { tenantId: 1 } });
+    });
+
+    it('refuses a stored document whose test outcome the model does not have', async () => {
+      await reset();
+      await connections.collection.insertOne({ _id: toBinary('00000000-0000-7000-8000-0000000000c1'), version: 1, tenantId: toBinary(TEST_TENANT_ID), subdomain: 'acme', email: 'a@acme.example.com', token: 'v1.x', requestsPerMinute: 200, connectedAt: new Date(), connectedBy: null, lastTest: { at: new Date(), outcome: 'MAYBE' } } as never);
+      await expect(connectionRepository.find()).rejects.toThrow(/corrupt/);
     });
   });
 });
