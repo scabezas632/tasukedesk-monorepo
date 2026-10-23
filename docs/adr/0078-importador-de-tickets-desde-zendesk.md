@@ -4,6 +4,11 @@
 - Decidida por: el dueño del producto (decisión del 2026-10-22: las cuatro preguntas abiertas, que por ahora solo se
   migran tickets abiertos y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-22
+- Modificada durante la implementación (2026-10-23): el producto sale solo de la marca (§3); `groups` es opcional y un
+  ticket sin grupo o con uno sin mapear va a la mesa de ayuda del producto (§3); el asignado exige además ser miembro del
+  equipo dueño (§4); los archivos no importados solo figuran en el informe (§8); el alcance del modo de prueba (§1), el
+  aviso de derivación en un ticket importado (§6) y la exportación en memoria (§10). Guía de operación en
+  [Importar tickets desde Zendesk](../14-operacion/08-importar-tickets-desde-zendesk.md).
 - Origen: [08](../08-roadmap.md) (Fase 6, «Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un
   ADR») y [11](../11-oportunidades-y-paridad.md) (importadores, estado Nuevo: «el historial importado no pasa por
   `ReplyToCustomer`, tickets mapeados a categorías de estado, reglas de datos personales»).
@@ -93,7 +98,9 @@ correcto y no abrir un duplicado.
   personas, carga historial ya ocurrido; el autor original de cada mensaje queda como dato del mensaje (punto 4), no como
   actor de un caso de uso.
 - Tiene modo de prueba (`--dry-run`): valida el mapeo, cuenta y lista lo que se importaría y lo que se rechazaría, sin
-  escribir nada.
+  escribir nada. Corre las mismas comprobaciones que la importación salvo las que escriben: no resuelve contactos, así
+  que un ticket cuyo contacto la importación rechazaría figura como importable. Un ticket ya importado recibe la misma
+  respuesta que le daría una pasada real (sin cambios, intocable o con cuántos comentarios nuevos).
 - **Por defecto solo importa tickets abiertos** (`new`, `open`, `pending`, `hold`): es lo que decidió migrar la primera
   organización. Los resueltos y cerrados entran solo con `--include-closed`, que queda disponible por si esa decisión
   cambia; las reglas de este ADR valen igual para ellos (retención en el punto 8).
@@ -120,8 +127,10 @@ correcto y no abrir un duplicado.
   ni se entrega al importar, y un ticket importado no trae derivaciones.
 
 ### 3. Mapeo explícito
-- Un archivo de mapeo, obligatorio, dice a qué producto va cada marca o formulario de Zendesk y a qué equipo cada grupo.
-  Un ticket sin producto mapeado no se importa y figura en el informe.
+- Un archivo de mapeo, obligatorio, dice a qué producto va cada marca de Zendesk (los formularios de ticket no se usan)
+  y, opcionalmente, a qué equipo cada grupo. Un ticket de una marca sin mapear no se importa y figura en el informe. Un
+  ticket sin grupo, o de un grupo que el mapeo no nombra, va a la mesa de ayuda del producto, que es la dueña del ticket
+  ([ADR-0025](0025-una-mesa-de-ayuda-por-producto.md)); un grupo mapeado a un equipo que no es del producto rechaza el ticket.
 - El mapeo también dice, por producto, la dirección de su casilla de soporte en Tasuke (la dirección o un alias). Tiene
   que ser la casilla conectada de ese producto, porque es la casilla desde la que salen sus respuestas (§6). Si no lo es
   (no existe, es de otro producto o la predeterminada, o no está conectada), el ticket no se importa y el informe lo
@@ -139,8 +148,8 @@ correcto y no abrir un duplicado.
 - Un agente de Zendesk se empareja por correo con un agente de Tasuke, activo o desactivado. Si existe, es el autor.
 - Si no existe, el mensaje lleva un autor nuevo, `IMPORTED`, que guarda solo el nombre visible del autor original. No se
   crean cuentas de agente ni se dan permisos: un autor importado nunca es un actor.
-- El asignado de un ticket abierto se importa solo si se emparejó con un agente **activo**; si no, el ticket queda sin
-  asignar en la cola del equipo.
+- El asignado de un ticket abierto se importa solo si se emparejó con un agente **activo y miembro del equipo dueño**
+  (la misma regla que cualquier asignación); si no, el ticket queda sin asignar en la cola del equipo.
 
 ### 5. Numeración: números nuevos de Tasuke
 - Cada ticket importado recibe un número nuevo `{PREFIJO}-{secuencia}` del contador normal, en orden cronológico de
@@ -156,6 +165,9 @@ correcto y no abrir un duplicado.
   `Message-ID` importado más reciente y en `References` los importados, del más antiguo al más reciente y con el mismo
   límite de 20 de cualquier respuesta, así el programa de correo del cliente la muestra en la misma conversación. Las
   respuestas siguientes responden a la anterior de Tasuke, como en cualquier ticket.
+- El aviso de derivación de [ADR-0053](0053-aviso-al-cliente-al-derivar.md) no sale en un ticket importado hasta que el
+  cliente escribe por correo a Tasuke: el aviso exige un remitente autenticado en el correo que abrió la conversación, y
+  un mensaje importado no trae uno. Queda omitido con el motivo `SENDER_NOT_AUTHENTICATED`.
 - Los relojes de SLA no son retroactivos: un ticket importado arranca sin relojes, y el siguiente evento que los arranca
   según ADR-0058 (por ejemplo, un mensaje nuevo del cliente) los arranca como en cualquier ticket.
 
@@ -183,8 +195,9 @@ correcto y no abrir un duplicado.
 
 ### 8. Adjuntos y retención
 - Los adjuntos se descargan con la credencial de Zendesk y se guardan en el almacén de adjuntos (ADR-0049, ADR-0072), con
-  los mismos límites de tamaño y tipo. Un adjunto que no se pudo descargar queda como nombre de archivo marcado como no
-  importado, y figura en el informe.
+  los mismos límites de cantidad, tamaño y tipo. Un adjunto que no se pudo descargar o que no cumple esos límites no
+  se guarda y no deja marca en el mensaje: el informe de quien opera lista su nombre y el motivo, para recuperarlo a mano.
+  Un comentario que solo tenía archivos y no conservó ninguno queda con el texto de un correo sin texto.
 - Solo aplica con `--include-closed` (punto 1). `retentionStartsAt` de un ticket importado ya resuelto o cerrado es
   **el momento de la importación**, no su fecha
   original: la organización recibe la ventana de retención configurada desde que trae los datos, en lugar de perder los
@@ -203,6 +216,10 @@ correcto y no abrir un duplicado.
   ticket pide además sus comentarios y sus notificaciones, así que el cuello de botella es el límite general del plan.
   Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas. Con solo los abiertos (punto 1),
   el volumen es una fracción de eso. El importador respeta `Retry-After` y se puede reanudar.
+- El comando lee la exportación completa en memoria antes de importar, para numerar los tickets en el orden en que se
+  crearon. Con solo los abiertos es poco; con `--include-closed` en una cuenta grande es un límite de esta versión.
+- Un ticket rechazado también hace avanzar el cursor: después de corregir el mapeo se reimporta con una pasada desde
+  `--start`, que no duplica lo ya importado.
 
 ## Preguntas abiertas
 Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
@@ -244,7 +261,7 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-22**:
 3. Adaptador de Zendesk, comando `import zendesk` con `--dry-run` e informe.
 4. Hilado con `knownMessageIds`, cuyo índice crea el esquema al arrancar.
 5. Prueba de punta a punta en staging con una cuenta de prueba, y guía de corte en
-   [13-instalacion](../13-instalacion/).
+   [Importar tickets desde Zendesk](../14-operacion/08-importar-tickets-desde-zendesk.md).
 
 ## Fuera de alcance
 - Macros, disparadores, automatizaciones, vistas, políticas de SLA, encuestas de satisfacción y centro de ayuda.
