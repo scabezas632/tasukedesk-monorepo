@@ -1,4 +1,19 @@
 import {
+  InvalidZendeskConnectionError,
+  InvalidZendeskImportRunError,
+  InvalidZendeskImportSetupError,
+  ZendeskConnectionRefusedError,
+  ZendeskImportFinishedError,
+  ZendeskImportRunAlreadyActiveError,
+  ZendeskImportRunNotFoundError,
+  ZendeskImportRunStateError,
+  ZendeskImportSetupIncompleteError,
+  ZendeskImportSetupRefusedError,
+  ZendeskNotConnectedError,
+  ZendeskUnavailableError,
+  ZendeskUnexpectedResponseError,
+} from '../../../ticketing/domain/zendesk-import.errors.js';
+import {
   CannedResponseArchivedError,
   CannedResponseLimitReachedError,
   CannedResponseNameTakenError,
@@ -439,6 +454,24 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CommonReplyTicketsRefusedError, 409, 'Common reply tickets refused'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
+  // ADR-0079 §4: a run of the Zendesk import; one active run per organization, and a finished run changes no more.
+  [InvalidZendeskImportRunError, 400, 'Invalid Zendesk import run'],
+  [ZendeskImportRunAlreadyActiveError, 409, 'Zendesk import run already active'],
+  [ZendeskImportRunStateError, 409, 'Zendesk import run state conflict'],
+  // The organization's Zendesk connection (ADR-0079 §2): refused credentials name the field and a closed reason; an unreachable Zendesk is a 503 like Slack's.
+  [InvalidZendeskConnectionError, 422, 'Invalid Zendesk connection'],
+  [ZendeskConnectionRefusedError, 422, 'Zendesk connection refused'],
+  // A state of the organization (no connection) the request conflicts with, like SlackNotConnectedError.
+  [ZendeskNotConnectedError, 409, 'Zendesk not connected'],
+  [ZendeskUnavailableError, 503, 'Zendesk unavailable'],
+  // Zendesk answered what the import does not expect: an upstream fault, not refused credentials (P3 review).
+  [ZendeskUnexpectedResponseError, 502, 'Zendesk unexpected response'],
+  // ADR-0079 §3, §7: the mapping (its shape, what Tasuke refuses of it, a run without one) and a migration that finished.
+  [InvalidZendeskImportSetupError, 422, 'Invalid Zendesk import setup'],
+  [ZendeskImportSetupRefusedError, 422, 'Zendesk import setup refused'],
+  [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
+  [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
+  [ZendeskImportRunNotFoundError, 404, 'Zendesk import run not found'],
   // ADR-0080: quick replies. A reply the caller may not see is a 404; a title or shortcut taken, a limit, or a delete before archiving, a 409.
   [InvalidCannedResponseError, 422, 'Invalid canned response'],
   [CannedResponseNotFoundError, 404, 'Canned response not found'],

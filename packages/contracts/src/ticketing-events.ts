@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zendeskImportRunFailureReasonSchema } from './zendesk-import.js';
 
 const id = z.uuid();
 /** The fixed priorities (ADR-0020): not configurable per product, because SLA targets are set per priority (ADR-0019). */
@@ -28,6 +29,12 @@ const slaTargetMinutes = z.number().int().min(1);
 /** The help desks a ticket can be imported from (ADR-0078 §1): a closed set. */
 export const importSystemSchema = z.enum(['ZENDESK']);
 const importSystem = importSystemSchema;
+/** A Zendesk subdomain (ADR-0079 §2): one lowercase DNS label, the account at `https://<subdomain>.zendesk.com`. */
+const zendeskSubdomain = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
+/** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes. */
+const zendeskImportRunFailureReason = zendeskImportRunFailureReasonSchema;
+/** A count of a run (tickets or files): a whole number, zero or more. */
+const count = z.number().int().min(0);
 /**
  * The number an imported ticket had in its help desk (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it: the source's id without the namespace
  * of the stored key. A pattern, never free text.
@@ -187,4 +194,52 @@ export const ticketingEventSchemas = {
    * product by id and how many tickets were chosen: never the text, a ticket or a customer (golden rule 7).
    */
   'ticketing.common-reply-requested': z.strictObject({ commonReplyId: id, productId: id, ticketCount: z.number().int().min(1).max(200) }),
+  /**
+   * ADR-0079 §8: a run of the Zendesk import was queued, from the panel (`startedBy: AGENT`, the administrator is the envelope's actor) or by the command
+   * (`SYSTEM`). Whether it is a preview, whether it includes closed tickets, and whether it starts from a time or a saved cursor: never the cursor itself.
+   */
+  'ticketing.zendesk-import-run-started': z.strictObject({
+    runId: id,
+    dryRun: z.boolean(),
+    includeClosed: z.boolean(),
+    from: z.enum(['START_TIME', 'CURSOR']),
+    startedBy: z.enum(['AGENT', 'SYSTEM']),
+  }),
+  /**
+   * ADR-0079 §8: a run finished (`status`), with the code of why it failed (`reason`, a closed set, never a provider message) and its counters as totals.
+   * Never a Zendesk id, a ticket number, a file name or anything of a customer (golden rule 7).
+   */
+  'ticketing.zendesk-import-run-finished': z.strictObject({
+    runId: id,
+    status: z.enum(['COMPLETED', 'FAILED', 'CANCELLED']),
+    dryRun: z.boolean(),
+    reason: zendeskImportRunFailureReason.nullable(),
+    counters: z.strictObject({
+      collected: count,
+      imported: count,
+      updated: count,
+      skipped: count,
+      rejected: count,
+      leftOut: count,
+      failed: count,
+      wouldImport: count,
+      wouldUpdate: count,
+      attachmentsSkipped: count,
+      sideConversations: count,
+    }),
+  }),
+  /**
+   * ADR-0079 §8: an administrator connected the organization's Zendesk account, or connected it again (the administrator is the envelope's actor), and it was
+   * disconnected (its sealed token forgotten). The connection by id and the account's subdomain (a DNS label): never the token, the administrator's address or
+   * the request budget.
+   */
+  'ticketing.zendesk-import-connected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
+  'ticketing.zendesk-import-disconnected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
+  /**
+   * ADR-0079 §3, §8: an administrator saved the mapping of the import, in the editor or from the command's file (the administrator is the envelope's actor).
+   * The setup by id and where it came from: never the mapping (it names a mailbox).
+   */
+  'ticketing.zendesk-import-setup-changed': z.strictObject({ setupId: id, source: z.enum(['EDITOR', 'FILE']) }),
+  /** ADR-0079 §7, §8: the organization finished its migration (its token deleted, its mapping and runs read-only history). The setup by id only. */
+  'ticketing.zendesk-import-finished': z.strictObject({ setupId: id }),
 } as const;

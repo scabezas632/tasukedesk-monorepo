@@ -79,5 +79,10 @@ export interface ScheduledTaskHandler<P extends TaskPayload = TaskPayload> {
   readonly type: string;
   /** Omitted: `DEFAULT_RETRY_POLICY`. */
   readonly retry?: RetryPolicy;
+  /**
+   * At most this many runs of this type at once in one runner (a whole number, 1 or more), whatever its `concurrency`: long batched work of one type (the
+   * Zendesk import, ADR-0079 §9) never takes every lane. Omitted: only the runner's own limit.
+   */
+  readonly concurrency?: number;
   handle(run: ScheduledTaskRun<P>): Promise<TaskOutcome>;
 }

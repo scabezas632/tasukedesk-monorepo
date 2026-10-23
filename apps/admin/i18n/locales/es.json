@@ -917,6 +917,7 @@
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
+      "zendeskImport": "Importar desde Zendesk",
       "installation": "Instalación",
       "installationPages": {
         "general": "General",
@@ -3405,6 +3406,325 @@
         "ESCALATION_CLOSED": "la derivación ya estaba cerrada",
         "unknown": "no se pudo vincular"
       }
+    }
+  },
+  "zendeskImport": {
+    "sections": {
+      "brands": "Marcas",
+      "groups": "Grupos",
+      "customStatuses": "Estados personalizados",
+      "priorities": "Prioridades",
+      "mapping": "Mapeo"
+    },
+    "errors": {
+      "ZENDESK_CONNECTION_REFUSED": {
+        "UNAUTHORIZED": "Zendesk no aceptó el correo o el token de API. Revisa que el token esté activo y sea de ese correo.",
+        "NOT_FOUND": "No existe una cuenta de Zendesk con ese subdominio. Revisa el subdominio.",
+        "NOT_ADMIN": "El token es de un usuario que no administra Zendesk. Usa el token de un administrador.",
+        "default": "Zendesk rechazó las credenciales. Revisa el subdominio, el correo y el token."
+      },
+      "ZENDESK_UNEXPECTED_RESPONSE": "Zendesk respondió algo que la importación no esperaba. Las credenciales pueden estar bien: inténtalo de nuevo en unos minutos.",
+      "ZENDESK_UNAVAILABLE": "No se pudo contactar con Zendesk. Inténtalo de nuevo en unos minutos.",
+      "ZENDESK_NOT_CONNECTED": "La organización no tiene una cuenta de Zendesk conectada. Conéctala primero.",
+      "SECRET_SEALING_NOT_CONFIGURED": "La instalación no tiene una clave maestra para guardar secretos cifrados, así que no puede guardar el token de Zendesk. Pide a quien opera Tasuke Desk que la configure.",
+      "INVALID_ZENDESK_CONNECTION": "Revisa los datos de la conexión: alguno no es válido.",
+      "ZENDESK_IMPORT_SETUP_REFUSED": {
+        "PRODUCT_NOT_READY": "En «{section}» hay un producto que no recibe tickets: está inactivo o le falta su mesa de ayuda.",
+        "MAILBOX_NOT_CONNECTED": "En «{section}» hay una casilla que no está conectada o no es de su producto.",
+        "TEAM_NOT_OF_PRODUCT": "En «{section}» hay un equipo que no es de ninguno de los productos mapeados.",
+        "STATUS_NOT_OF_PRODUCT": "En «{section}» hay un estado que no es de ninguno de los productos mapeados.",
+        "default": "Tasuke Desk no aceptó «{section}». Revisa el mapeo."
+      },
+      "INVALID_ZENDESK_IMPORT_SETUP": "El mapeo no tiene el formato esperado. Revisa sus identificadores.",
+      "INVALID_ZENDESK_MAPPING": "El archivo no tiene el formato del mapeo del comando import zendesk.",
+      "ZENDESK_MAPPING_TOO_LARGE": "El archivo es demasiado grande para un mapeo (más de 256 KB).",
+      "ZENDESK_MAPPING_UNREADABLE": "El archivo no es un JSON válido.",
+      "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Falta guardar un mapeo con al menos una marca.",
+      "ZENDESK_IMPORT_FINISHED": "La migración ya terminó: el mapeo y las corridas quedan como historia. Para importar de nuevo, conecta la cuenta otra vez.",
+      "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "Ya hay una corrida en curso. Espera a que termine o cancélala.",
+      "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "La corrida ya terminó.",
+      "ZENDESK_IMPORT_RUN_NOT_FOUND": "La corrida no existe."
+    },
+    "connect": {
+      "title": "Cuenta de Zendesk",
+      "purpose": "La importación lee los tickets con el token de API de un administrador de Zendesk. El token se guarda cifrado y nunca se vuelve a mostrar.",
+      "facts": {
+        "subdomain": "Subdominio",
+        "email": "Correo",
+        "requestsPerMinute": "Pedidos por minuto",
+        "connectedAt": "Conectada el",
+        "lastTest": "Última prueba"
+      },
+      "outcome": {
+        "OK": "Funcionó",
+        "UNAUTHORIZED": "Zendesk no aceptó el token",
+        "NOT_FOUND": "No se encontró la cuenta",
+        "NOT_ADMIN": "El token no es de un administrador",
+        "UNAVAILABLE": "Zendesk no respondió",
+        "UNEXPECTED_RESPONSE": "Zendesk respondió algo inesperado"
+      },
+      "lastTest": "{outcome} · {date}",
+      "neverTested": "Sin pruebas todavía",
+      "test": "Probar de nuevo",
+      "replace": "Cambiar credenciales",
+      "disconnect": "Desconectar",
+      "afterFinish": "La migración terminó. Para volver a importar, conecta la cuenta de nuevo.",
+      "form": {
+        "title": "Conectar la cuenta",
+        "subdomain": "Subdominio de Zendesk",
+        "subdomainHint": "Lo que va antes de .zendesk.com: para acme.zendesk.com, escribe acme.",
+        "email": "Correo del administrador de Zendesk",
+        "token": "Token de API",
+        "tokenHint": "Se crea en Zendesk, en Admin Center › Apps e integraciones › APIs › API tokens, con «Allow API token access» activado en la configuración de la API. Se envía una sola vez y no se vuelve a mostrar.",
+        "advanced": "Opciones avanzadas",
+        "requestsPerMinute": "Pedidos por minuto a Zendesk",
+        "requestsPerMinuteHint": "Entre 1 y 2500; por defecto, 200. Bájalo si otras integraciones comparten el límite de la cuenta.",
+        "requestsPerMinuteInvalid": "Escribe un número entero entre 1 y 2500.",
+        "required": "Completa este campo.",
+        "submit": "Conectar"
+      },
+      "confirm": {
+        "title": "Desconectar Zendesk",
+        "text": "Se borra el token guardado. El mapeo y las corridas se conservan; para importar de nuevo tendrás que conectar la cuenta otra vez.",
+        "submit": "Desconectar"
+      }
+    },
+    "map": {
+      "title": "Mapeo",
+      "purpose": "A qué producto, casilla, equipo y estado de Tasuke Desk va cada cosa de Zendesk.",
+      "loading": "Leyendo la cuenta de Zendesk…",
+      "catalogError": "No pudimos leer las marcas, los grupos y los estados de Zendesk.",
+      "inactive": "{name} (inactiva)",
+      "option": "{product} · {name}",
+      "brands": {
+        "title": "Marcas",
+        "text": "Cada marca va a un producto y a una casilla conectada de ese producto. Los tickets de una marca sin producto quedan fuera de la importación.",
+        "product": "Producto de {brand}",
+        "mailbox": "Casilla de {brand}",
+        "noProduct": "Sin producto: fuera de la importación",
+        "chooseMailbox": "Elige una casilla",
+        "noMailbox": "El producto no tiene casillas conectadas.",
+        "incomplete": "Sin mapear",
+        "incompleteCount": "{count} marca sin mapear: sus tickets quedan fuera. | {count} marcas sin mapear: sus tickets quedan fuera.",
+        "none": "La cuenta de Zendesk no tiene marcas."
+      },
+      "groups": {
+        "title": "Grupos (opcional)",
+        "text": "Un grupo sin equipo va a la mesa de ayuda del producto del ticket.",
+        "team": "Equipo para {group}",
+        "noTeam": "Mesa de ayuda del producto",
+        "none": "La cuenta de Zendesk no tiene grupos."
+      },
+      "statuses": {
+        "title": "Estados personalizados (opcional)",
+        "text": "Un estado sin mapear toma el estado de Tasuke Desk de su misma categoría.",
+        "status": "Estado para {status}",
+        "noStatus": "El de su misma categoría",
+        "none": "La cuenta de Zendesk no tiene estados personalizados."
+      },
+      "priorities": {
+        "title": "Prioridades",
+        "text": "Cómo se traduce la prioridad de un ticket de Zendesk. Un ticket sin prioridad queda en Normal.",
+        "zendesk": {
+          "low": "Baja",
+          "normal": "Normal",
+          "high": "Alta",
+          "urgent": "Urgente"
+        },
+        "label": "Prioridad {priority} de Zendesk"
+      },
+      "save": "Guardar mapeo",
+      "savedAt": "Guardado el {date}.",
+      "notSaved": "Todavía no hay un mapeo guardado.",
+      "file": {
+        "title": "Archivo del comando",
+        "text": "El mapeo se exporta e importa como el archivo JSON del comando import zendesk, así una prueba con el comando y una corrida desde el panel usan lo mismo.",
+        "export": "Exportar JSON",
+        "import": "Importar JSON"
+      },
+      "toast": {
+        "saved": "Mapeo guardado.",
+        "imported": "Mapeo importado desde el archivo."
+      }
+    },
+    "run": {
+      "kind": {
+        "preview": "Vista previa",
+        "import": "Importación",
+        "cutover": "Pasada de corte"
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "Recorre la exportación sin crear nada y cuenta qué se importaría, qué se actualizaría y qué quedaría fuera.",
+        "start": "Iniciar vista previa"
+      },
+      "import": {
+        "title": "Primera pasada",
+        "purpose": "Importa los tickets de Zendesk en orden de creación. Puedes salir de la página: la corrida sigue en el servidor.",
+        "start": "Iniciar importación"
+      },
+      "cutover": {
+        "title": "Corte",
+        "purpose": "Con el correo ya entrando por Tasuke Desk, una pasada incremental trae lo que cambió en Zendesk desde la última importación completa.",
+        "start": "Iniciar pasada de corte",
+        "needsImport": "Primero completa una importación: la pasada de corte sigue desde su cursor.",
+        "routing": {
+          "title": "Antes del corte: el correo",
+          "customDomain": "Si los clientes escriben a una dirección de tu dominio (por ejemplo soporte{'@'}tuempresa.com), cambia su reenvío o sus registros MX para que llegue a la casilla conectada en Tasuke Desk.",
+          "hosted": "Si escriben a la dirección de Zendesk (por ejemplo soporte{'@'}tuempresa.zendesk.com), configura en Zendesk el reenvío de esa dirección a la casilla conectada en Tasuke Desk.",
+          "then": "Cuando el correo nuevo ya llegue a Tasuke Desk, inicia la pasada de corte."
+        }
+      },
+      "advanced": "Opciones avanzadas",
+      "includeClosed": "Incluir tickets cerrados",
+      "includeClosedHint": "Por defecto solo se importan los tickets que no están cerrados. Con los cerrados, una cuenta grande tarda bastante más.",
+      "busy": "Hay una corrida en curso: espera a que termine o cancélala para iniciar otra.",
+      "none": "Todavía no hay una corrida de este paso.",
+      "resumed": "Sigue desde el cursor de la corrida anterior ({run}).",
+      "start": {
+        "cursor": "Sigue desde el cursor de la última importación completa.",
+        "beginning": "Desde el primer ticket de la cuenta.",
+        "time": "Desde los tickets creados el {date}."
+      },
+      "includesClosed": "Incluye los tickets cerrados.",
+      "state": {
+        "QUEUED": "En cola",
+        "RUNNING": "En curso",
+        "COMPLETED": "Completada",
+        "FAILED": "Falló",
+        "CANCELLED": "Cancelada"
+      },
+      "phase": {
+        "COLLECTING": "Recolectando tickets",
+        "IMPORTING": "Importando tickets"
+      },
+      "cancelling": "Cancelación pedida: se detiene al terminar el lote en curso.",
+      "counters": {
+        "collected": "Recolectados",
+        "imported": "Importados",
+        "updated": "Actualizados",
+        "wouldImport": "Se importarían",
+        "wouldUpdate": "Se actualizarían",
+        "skipped": "Salteados",
+        "rejected": "Rechazados",
+        "leftOut": "Fuera de la importación",
+        "failed": "Con error",
+        "attachmentsSkipped": "Adjuntos sin importar",
+        "sideConversations": "Conversaciones laterales"
+      },
+      "lastProgress": "Último avance: {date}",
+      "polling": "Se actualiza cada pocos segundos.",
+      "failure": {
+        "ZENDESK_UNAUTHORIZED": "Zendesk dejó de aceptar el token.",
+        "ZENDESK_FORBIDDEN": "Zendesk negó el acceso.",
+        "ZENDESK_NOT_FOUND": "Zendesk no encontró la cuenta.",
+        "ZENDESK_REJECTED": "Zendesk rechazó un pedido.",
+        "ZENDESK_MALFORMED": "Zendesk respondió algo que no se pudo leer.",
+        "ZENDESK_TOO_LARGE": "Zendesk respondió algo demasiado grande.",
+        "ZENDESK_UNAVAILABLE": "Zendesk no estuvo disponible.",
+        "CONNECTION_UNAVAILABLE": "La conexión con Zendesk ya no estaba disponible.",
+        "MAPPING_INVALID": "El mapeo guardado no sirve para importar: guárdalo de nuevo.",
+        "RETRIES_EXHAUSTED": "Se agotaron los reintentos.",
+        "WRITE_REFUSED": "Tasuke Desk no pudo guardar el avance.",
+        "ABANDONED": "La corrida dejó de avanzar y se dio por abandonada.",
+        "default": "La corrida falló."
+      },
+      "cancel": "Cancelar corrida",
+      "confirmCancel": {
+        "title": "Cancelar la corrida",
+        "text": "La corrida se detiene al terminar el lote en curso. Lo ya importado se conserva.",
+        "submit": "Cancelar corrida",
+        "keep": "Seguir corriendo"
+      },
+      "toast": {
+        "started": "Corrida iniciada. Puedes salir de la página: sigue en el servidor.",
+        "cancelRequested": "Cancelación pedida: la corrida se detiene al terminar el lote en curso."
+      }
+    },
+    "report": {
+      "title": "Informe",
+      "purpose": "Una fila por ticket: número de Zendesk, número de Tasuke Desk, resultado y motivo. Sin correos, teléfonos ni textos.",
+      "outcomeFilter": "Resultado",
+      "allOutcomes": "Todos",
+      "reasonFilter": "Motivo (código)",
+      "reasonHint": "Un código como no_requester.",
+      "filter": "Filtrar",
+      "outcome": {
+        "pending": "Pendiente",
+        "imported": "Importado",
+        "updated": "Actualizado",
+        "skipped": "Salteado",
+        "rejected": "Rechazado",
+        "left_out": "Fuera de la importación",
+        "failed": "Con error",
+        "would_import": "Se importaría",
+        "would_update": "Se actualizaría"
+      },
+      "columns": {
+        "zendeskId": "Zendesk",
+        "number": "Tasuke Desk",
+        "outcome": "Resultado",
+        "reason": "Motivo",
+        "attachments": "Adjuntos sin importar"
+      },
+      "noMatch": "Ningún ticket con estos filtros.",
+      "noItems": "La corrida todavía no tiene tickets.",
+      "loading": "Leyendo los tickets de la corrida…",
+      "loadError": "No pudimos leer los tickets de la corrida.",
+      "more": "Ver más tickets",
+      "moreError": "No pudimos leer más tickets.",
+      "downloadJson": "Descargar JSON",
+      "downloadCsv": "Descargar CSV",
+      "history": {
+        "title": "Corridas",
+        "purpose": "Las corridas de la organización, la más reciente primero.",
+        "row": "{kind} · {state}",
+        "queuedAt": "Iniciada el {date}",
+        "show": "Ver informe",
+        "shown": "En pantalla",
+        "more": "Ver más corridas",
+        "none": "Todavía no hay corridas.",
+        "loadError": "No pudimos leer las corridas.",
+        "moreError": "No pudimos leer más corridas."
+      }
+    },
+    "finish": {
+      "title": "Terminar la migración",
+      "purpose": "Cuando ya no haga falta importar más, termina la migración: se borra el token de Zendesk y el mapeo y las corridas quedan como historia de solo lectura.",
+      "submit": "Terminar migración",
+      "busy": "Hay una corrida en curso: espera a que termine o cancélala para terminar la migración.",
+      "confirm": {
+        "title": "Terminar la migración",
+        "text": "Se borra el token de Zendesk guardado y el asistente queda de solo lectura. Para volver a importar tendrás que conectar la cuenta de nuevo.",
+        "submit": "Terminar migración"
+      },
+      "done": {
+        "title": "Migración terminada",
+        "text": "Terminó el {date}. El token de Zendesk se borró; el mapeo y las corridas quedan como historia.",
+        "brands": "Marcas mapeadas: {count}"
+      },
+      "toast": "Migración terminada. El token de Zendesk se borró."
+    },
+    "title": "Importar desde Zendesk",
+    "description": "Trae los tickets de una cuenta de Zendesk a los productos de la organización: conecta la cuenta, mapéala, prueba con una vista previa e importa.",
+    "unavailable": "No pudimos leer el estado de la importación.",
+    "stepsLabel": "Pasos de la importación",
+    "steps": {
+      "connect": "Conectar",
+      "map": "Mapear",
+      "preview": "Vista previa",
+      "import": "Importar",
+      "cutover": "Corte",
+      "finish": "Terminar"
+    },
+    "activeRun": {
+      "text": "Hay una corrida en curso: {kind}, {state}.",
+      "show": "Ver progreso"
+    },
+    "toast": {
+      "connected": "Cuenta de Zendesk conectada.",
+      "tested": "Prueba terminada: {outcome}.",
+      "disconnected": "Cuenta de Zendesk desconectada."
     }
   }
 }

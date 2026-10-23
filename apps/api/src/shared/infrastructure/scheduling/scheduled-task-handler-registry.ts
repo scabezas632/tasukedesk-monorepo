@@ -28,6 +28,7 @@ export class ScheduledTaskHandlerRegistry {
   register(handler: ScheduledTaskHandler): void {
     if (!isTaskType(handler.type)) throw new RangeError('A scheduled task type is a lowercase dotted kebab name');
     if (handler.retry !== undefined) assertRetryPolicy(handler.retry);
+    if (handler.concurrency !== undefined && (!Number.isInteger(handler.concurrency) || handler.concurrency < 1)) throw new RangeError('A concurrency cap is a whole number, 1 or more');
     if (this.sealed) throw new TaskRegistrySealedError(handler.type);
     if (this.byType.has(handler.type)) throw new DuplicateTaskHandlerError(handler.type);
     this.byType.set(handler.type, handler);
@@ -40,5 +41,12 @@ export class ScheduledTaskHandlerRegistry {
 
   handlerFor(type: string): ScheduledTaskHandler | undefined {
     return this.byType.get(type);
+  }
+
+  /** The cap of each type that declares one (`ScheduledTaskHandler.concurrency`). */
+  concurrencyLimits(): ReadonlyMap<string, number> {
+    const limits = new Map<string, number>();
+    for (const [type, handler] of this.byType) if (handler.concurrency !== undefined) limits.set(type, handler.concurrency);
+    return limits;
   }
 }

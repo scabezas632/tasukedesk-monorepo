@@ -18,6 +18,7 @@ import { EXCHANGE_IDENTITY_RATE_LIMITER, EXCHANGE_ADDRESS_RATE_LIMITER, EXTERNAL
 import type { SetupCodeSecrets } from '../../src/identity/application/ports/setup-codes.js';
 import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-jwks-fetch.js';
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
+import { ZENDESK_FETCH } from '../../src/ticketing/ticketing.tokens.js';
 import { apiPublicUrlConfig } from '../../src/identity/infrastructure/config/api-public-url.config.js';
 import type { SecretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { agentAuthConfig } from '../../src/identity/infrastructure/config/agent-auth.config.js';
@@ -134,6 +135,8 @@ export interface TestAppOptions {
   readonly requestTenant?: (tenants: TenantContext) => RequestTenant;
   /** The master keys that seal secrets (`SECRET_SEALING_KEYS`). Left out: none, whatever the process environment holds (OIDC providers are refused). */
   readonly secretSealing?: SecretSealingConfig;
+  /** Replaces the `fetch` of the organization's Zendesk connection (ADR-0079 §2): tests answer Zendesk locally, no network. Left out: the platform's. */
+  readonly zendeskFetch?: typeof fetch;
   /** Replaces the guarded fetch of what an organization's OIDC provider serves (discovery, token endpoint, key set): tests answer it locally, no network. */
   readonly oidcFetch?: GuardedFetch;
   /** The API's own public URL (`API_PUBLIC_URL`, F65). Left out: none, whatever the process environment holds. */
@@ -196,6 +199,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(migrationsConfig.KEY).useValue({ autoRun: true, allowDowngrade: false, ...options.migrations?.config } satisfies MigrationsConfig);
   if (options.migrations?.list !== undefined) builder = builder.overrideProvider(MIGRATION_LIST).useValue(options.migrations.list);
   builder = builder.overrideProvider(secretSealingConfig.KEY).useValue(options.secretSealing ?? { keyring: undefined });
+  if (options.zendeskFetch !== undefined) builder = builder.overrideProvider(ZENDESK_FETCH).useValue(options.zendeskFetch);
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
   if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);

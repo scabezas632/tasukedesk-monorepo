@@ -917,6 +917,7 @@
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
+      "zendeskImport": "Import from Zendesk",
       "installation": "Installation",
       "installationPages": {
         "general": "General",
@@ -3405,6 +3406,325 @@
         "ESCALATION_CLOSED": "the escalation was already closed",
         "unknown": "it could not be linked"
       }
+    }
+  },
+  "zendeskImport": {
+    "sections": {
+      "brands": "Brands",
+      "groups": "Groups",
+      "customStatuses": "Custom statuses",
+      "priorities": "Priorities",
+      "mapping": "Mapping"
+    },
+    "errors": {
+      "ZENDESK_CONNECTION_REFUSED": {
+        "UNAUTHORIZED": "Zendesk did not accept the email or the API token. Check that the token is active and belongs to that email.",
+        "NOT_FOUND": "There is no Zendesk account with that subdomain. Check the subdomain.",
+        "NOT_ADMIN": "The token belongs to a user who is not a Zendesk administrator. Use an administrator’s token.",
+        "default": "Zendesk refused the credentials. Check the subdomain, the email and the token."
+      },
+      "ZENDESK_UNEXPECTED_RESPONSE": "Zendesk answered something the import did not expect. The credentials may be fine: try again in a few minutes.",
+      "ZENDESK_UNAVAILABLE": "Zendesk could not be reached. Try again in a few minutes.",
+      "ZENDESK_NOT_CONNECTED": "The organization has no Zendesk account connected. Connect it first.",
+      "SECRET_SEALING_NOT_CONFIGURED": "The installation has no master key to keep encrypted secrets, so it cannot keep the Zendesk token. Ask whoever runs Tasuke Desk to configure it.",
+      "INVALID_ZENDESK_CONNECTION": "Check the connection details: one of them is not valid.",
+      "ZENDESK_IMPORT_SETUP_REFUSED": {
+        "PRODUCT_NOT_READY": "«{section}» has a product that takes no tickets: it is inactive or has no help desk.",
+        "MAILBOX_NOT_CONNECTED": "«{section}» has a mailbox that is not connected or does not belong to its product.",
+        "TEAM_NOT_OF_PRODUCT": "«{section}» has a team that belongs to none of the mapped products.",
+        "STATUS_NOT_OF_PRODUCT": "«{section}» has a status that belongs to none of the mapped products.",
+        "default": "Tasuke Desk did not accept «{section}». Check the mapping."
+      },
+      "INVALID_ZENDESK_IMPORT_SETUP": "The mapping is not in the expected format. Check its ids.",
+      "INVALID_ZENDESK_MAPPING": "The file is not in the format of the import zendesk command’s mapping.",
+      "ZENDESK_MAPPING_TOO_LARGE": "The file is too large for a mapping (over 256 KB).",
+      "ZENDESK_MAPPING_UNREADABLE": "The file is not valid JSON.",
+      "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Save a mapping with at least one brand first.",
+      "ZENDESK_IMPORT_FINISHED": "The migration is finished: the mapping and the runs are kept as history. To import again, connect the account again.",
+      "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "A run is already in progress. Wait for it to end or cancel it.",
+      "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "The run has already ended.",
+      "ZENDESK_IMPORT_RUN_NOT_FOUND": "The run does not exist."
+    },
+    "connect": {
+      "title": "Zendesk account",
+      "purpose": "The import reads the tickets with the API token of a Zendesk administrator. The token is kept encrypted and never shown again.",
+      "facts": {
+        "subdomain": "Subdomain",
+        "email": "Email",
+        "requestsPerMinute": "Requests per minute",
+        "connectedAt": "Connected on",
+        "lastTest": "Last test"
+      },
+      "outcome": {
+        "OK": "Worked",
+        "UNAUTHORIZED": "Zendesk did not accept the token",
+        "NOT_FOUND": "The account was not found",
+        "NOT_ADMIN": "The token is not an administrator’s",
+        "UNAVAILABLE": "Zendesk did not answer",
+        "UNEXPECTED_RESPONSE": "Zendesk answered unexpectedly"
+      },
+      "lastTest": "{outcome} · {date}",
+      "neverTested": "Not tested yet",
+      "test": "Test again",
+      "replace": "Change credentials",
+      "disconnect": "Disconnect",
+      "afterFinish": "The migration is finished. To import again, connect the account again.",
+      "form": {
+        "title": "Connect the account",
+        "subdomain": "Zendesk subdomain",
+        "subdomainHint": "What comes before .zendesk.com: for acme.zendesk.com, type acme.",
+        "email": "Email of the Zendesk administrator",
+        "token": "API token",
+        "tokenHint": "Created in Zendesk, under Admin Center › Apps and integrations › APIs › API tokens, with «Allow API token access» turned on in the API configuration. It is sent once and never shown again.",
+        "advanced": "Advanced options",
+        "requestsPerMinute": "Requests per minute to Zendesk",
+        "requestsPerMinuteHint": "Between 1 and 2500; 200 by default. Lower it if other integrations share the account’s limit.",
+        "requestsPerMinuteInvalid": "Type a whole number between 1 and 2500.",
+        "required": "Fill in this field.",
+        "submit": "Connect"
+      },
+      "confirm": {
+        "title": "Disconnect Zendesk",
+        "text": "The stored token is deleted. The mapping and the runs are kept; to import again you will have to connect the account again.",
+        "submit": "Disconnect"
+      }
+    },
+    "map": {
+      "title": "Mapping",
+      "purpose": "Which Tasuke Desk product, mailbox, team and status each part of Zendesk goes to.",
+      "loading": "Reading the Zendesk account…",
+      "catalogError": "We could not read the Zendesk brands, groups and statuses.",
+      "inactive": "{name} (inactive)",
+      "option": "{product} · {name}",
+      "brands": {
+        "title": "Brands",
+        "text": "Each brand goes to a product and to a connected mailbox of that product. The tickets of a brand without a product are left out of the import.",
+        "product": "Product for {brand}",
+        "mailbox": "Mailbox for {brand}",
+        "noProduct": "No product: left out of the import",
+        "chooseMailbox": "Choose a mailbox",
+        "noMailbox": "The product has no connected mailboxes.",
+        "incomplete": "Not mapped",
+        "incompleteCount": "{count} brand not mapped: its tickets are left out. | {count} brands not mapped: their tickets are left out.",
+        "none": "The Zendesk account has no brands."
+      },
+      "groups": {
+        "title": "Groups (optional)",
+        "text": "A group without a team goes to the help desk of the ticket’s product.",
+        "team": "Team for {group}",
+        "noTeam": "The product’s help desk",
+        "none": "The Zendesk account has no groups."
+      },
+      "statuses": {
+        "title": "Custom statuses (optional)",
+        "text": "A status that is not mapped takes the Tasuke Desk status of its own category.",
+        "status": "Status for {status}",
+        "noStatus": "The one of its category",
+        "none": "The Zendesk account has no custom statuses."
+      },
+      "priorities": {
+        "title": "Priorities",
+        "text": "How the priority of a Zendesk ticket is translated. A ticket without one stays Normal.",
+        "zendesk": {
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High",
+          "urgent": "Urgent"
+        },
+        "label": "Zendesk priority {priority}"
+      },
+      "save": "Save mapping",
+      "savedAt": "Saved on {date}.",
+      "notSaved": "No mapping saved yet.",
+      "file": {
+        "title": "Command file",
+        "text": "The mapping is exported and imported as the JSON file of the import zendesk command, so a test with the command and a run from the panel use the same.",
+        "export": "Export JSON",
+        "import": "Import JSON"
+      },
+      "toast": {
+        "saved": "Mapping saved.",
+        "imported": "Mapping imported from the file."
+      }
+    },
+    "run": {
+      "kind": {
+        "preview": "Preview",
+        "import": "Import",
+        "cutover": "Cutover pass"
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "Goes through the export without creating anything and counts what would be imported, what would be updated and what would be left out.",
+        "start": "Start preview"
+      },
+      "import": {
+        "title": "First pass",
+        "purpose": "Imports the Zendesk tickets in creation order. You can leave the page: the run goes on on the server.",
+        "start": "Start import"
+      },
+      "cutover": {
+        "title": "Cutover",
+        "purpose": "Once email arrives through Tasuke Desk, an incremental pass brings what changed in Zendesk since the last complete import.",
+        "start": "Start cutover pass",
+        "needsImport": "Complete an import first: the cutover pass resumes from its cursor.",
+        "routing": {
+          "title": "Before the cutover: email",
+          "customDomain": "If customers write to an address of your domain (for example support{'@'}yourcompany.com), change its forwarding or its MX records so that it reaches the mailbox connected in Tasuke Desk.",
+          "hosted": "If they write to the Zendesk address (for example support{'@'}yourcompany.zendesk.com), set up forwarding of that address in Zendesk to the mailbox connected in Tasuke Desk.",
+          "then": "Once new email reaches Tasuke Desk, start the cutover pass."
+        }
+      },
+      "advanced": "Advanced options",
+      "includeClosed": "Include closed tickets",
+      "includeClosedHint": "By default only tickets that are not closed are imported. With the closed ones, a large account takes much longer.",
+      "busy": "A run is in progress: wait for it to end or cancel it to start another.",
+      "none": "There is no run of this step yet.",
+      "resumed": "Resumes from the cursor of the previous run ({run}).",
+      "start": {
+        "cursor": "Resumes from the cursor of the last complete import.",
+        "beginning": "From the first ticket of the account.",
+        "time": "From the tickets created on {date}."
+      },
+      "includesClosed": "Includes the closed tickets.",
+      "state": {
+        "QUEUED": "Queued",
+        "RUNNING": "Running",
+        "COMPLETED": "Completed",
+        "FAILED": "Failed",
+        "CANCELLED": "Cancelled"
+      },
+      "phase": {
+        "COLLECTING": "Collecting tickets",
+        "IMPORTING": "Importing tickets"
+      },
+      "cancelling": "Cancellation requested: it stops when the current batch ends.",
+      "counters": {
+        "collected": "Collected",
+        "imported": "Imported",
+        "updated": "Updated",
+        "wouldImport": "Would import",
+        "wouldUpdate": "Would update",
+        "skipped": "Skipped",
+        "rejected": "Rejected",
+        "leftOut": "Left out of the import",
+        "failed": "Failed",
+        "attachmentsSkipped": "Attachments not imported",
+        "sideConversations": "Side conversations"
+      },
+      "lastProgress": "Last progress: {date}",
+      "polling": "Refreshes every few seconds.",
+      "failure": {
+        "ZENDESK_UNAUTHORIZED": "Zendesk stopped accepting the token.",
+        "ZENDESK_FORBIDDEN": "Zendesk denied access.",
+        "ZENDESK_NOT_FOUND": "Zendesk did not find the account.",
+        "ZENDESK_REJECTED": "Zendesk rejected a request.",
+        "ZENDESK_MALFORMED": "Zendesk answered something that could not be read.",
+        "ZENDESK_TOO_LARGE": "Zendesk answered something too large.",
+        "ZENDESK_UNAVAILABLE": "Zendesk was not available.",
+        "CONNECTION_UNAVAILABLE": "The connection to Zendesk was no longer available.",
+        "MAPPING_INVALID": "The saved mapping cannot be used to import: save it again.",
+        "RETRIES_EXHAUSTED": "The retries ran out.",
+        "WRITE_REFUSED": "Tasuke Desk could not save the progress.",
+        "ABANDONED": "The run stopped making progress and was given up.",
+        "default": "The run failed."
+      },
+      "cancel": "Cancel run",
+      "confirmCancel": {
+        "title": "Cancel the run",
+        "text": "The run stops when the current batch ends. What was imported is kept.",
+        "submit": "Cancel run",
+        "keep": "Keep running"
+      },
+      "toast": {
+        "started": "Run started. You can leave the page: it goes on on the server.",
+        "cancelRequested": "Cancellation requested: the run stops when the current batch ends."
+      }
+    },
+    "report": {
+      "title": "Report",
+      "purpose": "One row per ticket: Zendesk number, Tasuke Desk number, outcome and reason. No emails, phones or texts.",
+      "outcomeFilter": "Outcome",
+      "allOutcomes": "All",
+      "reasonFilter": "Reason (code)",
+      "reasonHint": "A code such as no_requester.",
+      "filter": "Filter",
+      "outcome": {
+        "pending": "Pending",
+        "imported": "Imported",
+        "updated": "Updated",
+        "skipped": "Skipped",
+        "rejected": "Rejected",
+        "left_out": "Left out of the import",
+        "failed": "Failed",
+        "would_import": "Would import",
+        "would_update": "Would update"
+      },
+      "columns": {
+        "zendeskId": "Zendesk",
+        "number": "Tasuke Desk",
+        "outcome": "Outcome",
+        "reason": "Reason",
+        "attachments": "Attachments not imported"
+      },
+      "noMatch": "No ticket matches these filters.",
+      "noItems": "The run has no tickets yet.",
+      "loading": "Reading the tickets of the run…",
+      "loadError": "We could not read the tickets of the run.",
+      "more": "Show more tickets",
+      "moreError": "We could not read more tickets.",
+      "downloadJson": "Download JSON",
+      "downloadCsv": "Download CSV",
+      "history": {
+        "title": "Runs",
+        "purpose": "The runs of the organization, newest first.",
+        "row": "{kind} · {state}",
+        "queuedAt": "Started on {date}",
+        "show": "Show report",
+        "shown": "On screen",
+        "more": "Show more runs",
+        "none": "There are no runs yet.",
+        "loadError": "We could not read the runs.",
+        "moreError": "We could not read more runs."
+      }
+    },
+    "finish": {
+      "title": "Finish the migration",
+      "purpose": "When nothing more needs importing, finish the migration: the Zendesk token is deleted and the mapping and the runs are kept as read-only history.",
+      "submit": "Finish migration",
+      "busy": "A run is in progress: wait for it to end or cancel it to finish the migration.",
+      "confirm": {
+        "title": "Finish the migration",
+        "text": "The stored Zendesk token is deleted and the wizard becomes read-only. To import again you will have to connect the account again.",
+        "submit": "Finish migration"
+      },
+      "done": {
+        "title": "Migration finished",
+        "text": "Finished on {date}. The Zendesk token was deleted; the mapping and the runs are kept as history.",
+        "brands": "Brands mapped: {count}"
+      },
+      "toast": "Migration finished. The Zendesk token was deleted."
+    },
+    "title": "Import from Zendesk",
+    "description": "Brings the tickets of a Zendesk account to the organization’s products: connect the account, map it, try a preview and import.",
+    "unavailable": "We could not read the state of the import.",
+    "stepsLabel": "Steps of the import",
+    "steps": {
+      "connect": "Connect",
+      "map": "Map",
+      "preview": "Preview",
+      "import": "Import",
+      "cutover": "Cutover",
+      "finish": "Finish"
+    },
+    "activeRun": {
+      "text": "A run is in progress: {kind}, {state}.",
+      "show": "Show progress"
+    },
+    "toast": {
+      "connected": "Zendesk account connected.",
+      "tested": "Test finished: {outcome}.",
+      "disconnected": "Zendesk account disconnected."
     }
   }
 }

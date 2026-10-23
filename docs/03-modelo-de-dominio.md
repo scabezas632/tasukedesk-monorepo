@@ -666,6 +666,11 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Fuente de ingreso | `TicketSource` (`WEB`, `EMAIL`, `API`) |
 | Importación / ticket importado (desde otra mesa de ayuda, ADR-0078) | `ImportHistoricalTicket` (`Ticket.import`; `importedFrom` `ZENDESK`, `externalId` `zendesk:<id>`, `source` `EMAIL`; evento `ticketing.ticket-imported`) |
 | Autor importado (de un mensaje importado, sin agente en Tasuke) | autor `IMPORTED` de `Message` (solo `displayName`; nunca es un actor) |
+| Conexión con Zendesk (de la organización, token sellado, ADR-0079) | `ZendeskImportConnection` (`ConnectZendesk`, `DisconnectZendesk`; eventos `ticketing.zendesk-import-connected`, `-disconnected`) |
+| Mapeo de la importación (marcas, grupos, estados y prioridades) | `ZendeskImportSetup` (`SaveZendeskImportSetup`; evento `ticketing.zendesk-import-setup-changed`) |
+| Corrida de importación / vista previa / pasada de corte | `ZendeskImportRun` (`StartZendeskImportRun`; `dryRun` en la vista previa, `start` `CURSOR` en la pasada de corte; eventos `ticketing.zendesk-import-run-started`, `-run-finished`) |
+| Ítem de una corrida (un ticket de Zendesk y su resultado) | `zendesk_import_items` (resultado `imported`, `updated`, `skipped`, `rejected`, `left_out`, `failed`, `would_import`, `would_update`) |
+| Terminar la migración | `FinishZendeskImport` (borra el token; evento `ticketing.zendesk-import-finished`) |
 | Envío diferido | delayed delivery (`DeliveryStatus`) |
 | Tarea programada | `ScheduledTask` |
 | Cola de triage | `PENDING_TRIAGE` (estado de sistema, ticket sin producto) |

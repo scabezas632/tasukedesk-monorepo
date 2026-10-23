@@ -6,6 +6,7 @@ import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/p
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { DEFAULT_TENANT_ID } from '../src/shared/kernel/default-tenant.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../src/ticketing/application/attachment-expiry.js';
+import { ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_TASK } from '../src/ticketing/application/zendesk-import-housekeeping.js';
 import { DeliverReply } from '../src/ticketing/application/deliver-reply.js';
 import { ImportHistoricalTicket } from '../src/ticketing/application/import-historical-ticket.js';
 import { runZendeskImportCommand } from '../src/ticketing/infrastructure/import/zendesk-import.command.js';
@@ -28,7 +29,10 @@ const ENV = { ZENDESK_SUBDOMAIN: 'acme', ZENDESK_EMAIL: 'admin@acme.example', ZE
 const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
 await google.start();
 
-/** `import zendesk` through the real application (ADR-0078): the first pass, a second one, a dry run and a reply by e-mail, against fakes of Zendesk and Gmail. */
+/**
+ * `import zendesk` through the real application (ADR-0078, ADR-0079 §4: a stored run of the engine driven in the foreground): the first pass, a second one,
+ * a dry run, a refusal while a run is in progress and a reply by e-mail, against fakes of Zendesk and Gmail.
+ */
 describe('import zendesk through the app', () => {
   const world = configurationWorld({
     gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
@@ -45,7 +49,7 @@ describe('import zendesk through the app', () => {
     await google.stop();
   });
   beforeEach(async () => {
-    await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'attachments', 'scheduled_tasks', 'ticket_activity'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'attachments', 'scheduled_tasks', 'ticket_activity', 'zendesk_import_runs', 'zendesk_import_items'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
     google.reset();
     await connectMailbox(w, await world.productAdminOf(w.productA), google, SUPPORT, w.productA);
@@ -77,6 +81,7 @@ describe('import zendesk through the app', () => {
   const zendeskHas = (ticketComments: unknown[], page: { cursor: string; from?: Record<string, string> } = { cursor: 'c1' }, ticket = zdTicket({ id: 101, group_id: null, updated_at: '2026-09-01T12:00:00Z' })) => {
     zendesk
       .on(at(INCREMENTAL, page.from ?? {}), json(incrementalPage([ticket], page.cursor, true)))
+      .on(at(`/api/v2/tickets/${String(ticket['id'])}.json`), json({ ticket })) // the engine asks again for each ticket it imports (ADR-0079 §4)
       .on(at(`/api/v2/tickets/${String(ticket['id'])}/comments.json`), json(commentsPage(ticketComments)))
       .on(at('/api/v2/email_notifications.json'), json(notificationsPage([{ message_id: '<zd-5002-a@acme.zendesk.com>', comment_id: 5002 }, { message_id: '<zd-5002-b@acme.zendesk.com>', comment_id: 5002 }])))
       .on(at(`/api/v2/tickets/${String(ticket['id'])}/side_conversations.json`), json({ side_conversations: [{}] }))
@@ -106,7 +111,8 @@ describe('import zendesk through the app', () => {
     await w.dispatcher.drain();
     expect(await w.connection.collection('outbox').distinct('type', { aggregateId: ticket?._id })).toEqual(['ticketing.ticket-imported']);
     expect(await w.connection.collection('outbox').countDocuments({ aggregateId: { $in: thread.map((message) => message._id) } })).toBe(0); // imported messages record nothing
-    expect(await w.connection.collection('scheduled_tasks').distinct('type', { type: { $ne: 'email.poll-mailbox' } })).toEqual([EXPIRE_ATTACHMENTS_TASK]); // the mailbox's own polling aside
+    // The mailbox's own polling aside: the files' expiry and the import's housekeeping (the sweep of abandoned runs, the cleanup of old items).
+    expect(await w.connection.collection('scheduled_tasks').distinct('type', { type: { $ne: 'email.poll-mailbox' } })).toEqual([EXPIRE_ATTACHMENTS_TASK, ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_TASK]);
     expect(ticket?.['sla'] ?? null).toBeNull();
     expect(await w.connection.collection('email_sent_replies').countDocuments()).toBe(0);
     expect(google.sent(SUPPORT)).toEqual([]);
@@ -151,11 +157,15 @@ describe('import zendesk through the app', () => {
     expect(zendesk.requestsTo('/api/v2/tickets/102/comments.json')).toEqual([]); // never imported: not read at all
   });
 
-  it('writes nothing in a dry run, to the database or the attachment store, and reports what would be imported', async () => {
+  it('writes no ticket, message or file in a dry run, only the run and its items, and reports what would be imported', async () => {
+    const RUN_RECORDS = ['zendesk_import_runs', 'zendesk_import_items']; // the stored run and its report lines
     const counts = async (): Promise<Record<string, number>> => {
       const listed: Array<{ name: string }> = (await w.connection.db?.listCollections().toArray()) ?? [];
-      const names = listed.map((collection) => collection.name);
-      return Object.fromEntries(await Promise.all(names.sort().map(async (name) => [name, await w.connection.collection(name).countDocuments()] as const)));
+      const names = listed.map((collection) => collection.name).filter((name) => !RUN_RECORDS.includes(name));
+      // The outbox holds the run's own started/finished events, and the scheduler the import's own housekeeping: everything else must stay as it was.
+      const filterOf = (name: string) =>
+        name === 'outbox' ? { aggregateType: { $ne: 'ZendeskImportRun' } } : name === 'scheduled_tasks' ? { type: { $nin: [ZENDESK_IMPORT_SWEEP_TASK, ZENDESK_IMPORT_CLEANUP_TASK] } } : {};
+      return Object.fromEntries(await Promise.all(names.sort().map(async (name) => [name, await w.connection.collection(name).countDocuments(filterOf(name))] as const)));
     };
     zendeskHas(comments);
     const before = await counts();
@@ -165,6 +175,41 @@ describe('import zendesk through the app', () => {
     expect(zendesk.requestsTo('/attachments/token/abc/')).toEqual([]);
     expect(report()).toMatchObject({ dryRun: true, cursorSaved: false, counts: { wouldImport: 1, imported: 0 } });
     expect(report()['tickets']).toEqual([{ zendeskId: '101', outcome: 'would_import', comments: 3, sideConversations: 1 }]);
+    expect(await w.connection.collection('zendesk_import_runs').find().project({ _id: 0, state: 1, dryRun: 1 }).toArray()).toEqual([{ state: 'COMPLETED', dryRun: true }]);
+  });
+
+  it('resumes the second pass from the state file the first saved, each pass a stored run the panel can list', async () => {
+    await firstPass();
+    zendesk = new FakeZendesk();
+    zendeskHas([...comments, zdComment({ id: 5004, author_id: 1, plain_body: 'Any news?', created_at: '2026-09-02T09:00:00Z' })], { cursor: 'c2', from: { cursor: 'c1' } }, zdTicket({ id: 101, group_id: null, updated_at: '2026-09-02T09:00:00Z' }));
+
+    expect(await run()).toBe(0);
+    expect(zendesk.requestsTo(INCREMENTAL).map((request) => [request.url.searchParams.get('cursor'), request.url.searchParams.has('start_time')])).toEqual([['c1', false]]);
+    expect(report()).toMatchObject({ state: 'COMPLETED', start: { from: 'cursor' }, cursor: 'c2', cursorSaved: true, counts: { read: 1, updated: 1 } });
+    expect(JSON.parse(files.get('state.json') ?? '{}')).toMatchObject({ cursor: 'c2' });
+    const stored = await w.connection.collection('zendesk_import_runs').find().sort({ queuedAt: 1 }).toArray();
+    expect(stored.map((each): unknown[] => [each['state'], (each['start'] as { kind: string }).kind, each['cursor']])).toEqual([
+      ['COMPLETED', 'START_TIME', 'c1'],
+      ['COMPLETED', 'CURSOR', 'c2'],
+    ]);
+    expect(fromBinary(stored[1]?.['_id'] as never)).toBe(report()['runId']);
+    expect(await w.connection.collection('zendesk_import_items').countDocuments()).toBe(2); // one per run and Zendesk ticket
+  });
+
+  it('refuses to start while the organization has a run in progress, answering 1 and reading nothing from Zendesk', async () => {
+    const services = w.app.app.get<ZendeskImportServices>(ZENDESK_IMPORT_SERVICES, { strict: false });
+    const tenantId = (await services.organizationOf('default')) as NonNullable<Awaited<ReturnType<ZendeskImportServices['organizationOf']>>>;
+    const queued = await services.inOrganization(tenantId, () =>
+      services.queueRun.execute({ actor: { type: 'SYSTEM', tenantId, reason: 'import' }, dryRun: false, includeClosed: false, start: { kind: 'CURSOR', cursor: 'c0' }, correlationId: 'panel' }),
+    );
+    expect(queued.isOk()).toBe(true);
+    zendeskHas(comments);
+
+    expect(await run('--start', '2026-01-01')).toBe(1);
+    expect(output).toContain('the organization already has a Zendesk import run in progress');
+    expect(zendesk.requests).toEqual([]);
+    expect(files.has('report.json')).toBe(false);
+    expect(await w.connection.collection('tickets').countDocuments({ externalId: 'zendesk:101' })).toBe(0);
   });
 
   it('lets the help desk answer the imported ticket by e-mail, answering the Zendesk notifications in In-Reply-To and References', async () => {

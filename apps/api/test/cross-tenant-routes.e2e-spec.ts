@@ -3,6 +3,22 @@ import { decodeJwt } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createOpenApiDocument } from '../src/shared/infrastructure/http/openapi/create-openapi-document.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import type { SealedSecret } from '../src/shared/kernel/sealed-secret.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
+import type { ZendeskImportItemRepository } from '../src/ticketing/application/ports/zendesk-import-item.repository.js';
+import { ZendeskImportConnection } from '../src/ticketing/domain/zendesk-import-connection.js';
+import type { ZendeskImportConnectionRepository } from '../src/ticketing/domain/zendesk-import-connection.repository.js';
+import { ZendeskImportRun } from '../src/ticketing/domain/zendesk-import-run.js';
+import type { ZendeskImportRunRepository } from '../src/ticketing/domain/zendesk-import-run.repository.js';
+import { EMPTY_ZENDESK_IMPORT_MAPPING, ZendeskImportSetup } from '../src/ticketing/domain/zendesk-import-setup.js';
+import type { ZendeskImportMapping } from '../src/ticketing/domain/zendesk-import-setup.js';
+import type { ZendeskImportSetupRepository } from '../src/ticketing/domain/zendesk-import-setup.repository.js';
+import { ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { expectOk } from './support/result.js';
 import { twoTenantWorld } from './support/two-tenant-world.js';
 import type { WorldLocation } from './support/two-tenant-world.js';
 import type { Headers, Tenant } from './support/two-tenant-world.js';
@@ -106,6 +122,29 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/canned-responses/${a.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
   ],
   'GET /v1/canned-responses/{id}/history': (_, b) => [probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/history`, NOT_FOUND)],
+  // The Zendesk import (ADR-0079), the organization administrator's: B is connected, mapped and running (see storeZendeskImport); A has no connection and a
+  // finished setup. A reads and writes only its own: B's run is not found, B's connection and active run neither show nor block A, and nothing of B changes.
+  'GET /v1/imports/zendesk/connection': () => [probe('attacker', 'GET', '/v1/imports/zendesk/connection', 200)],
+  'PUT /v1/imports/zendesk/connection': () => [probe('attacker', 'PUT', '/v1/imports/zendesk/connection', 409, { subdomain: B_ZENDESK.subdomain, email: B_ZENDESK.email, apiToken: 'hijack-token' })],
+  'DELETE /v1/imports/zendesk/connection': () => [probe('attacker', 'DELETE', '/v1/imports/zendesk/connection', 204)],
+  'POST /v1/imports/zendesk/connection/test': () => [probe('attacker', 'POST', '/v1/imports/zendesk/connection/test', 409)],
+  'GET /v1/imports/zendesk/catalog': () => [probe('attacker', 'GET', '/v1/imports/zendesk/catalog', 409)],
+  'GET /v1/imports/zendesk/setup': () => [probe('attacker', 'GET', '/v1/imports/zendesk/setup', 200)],
+  'PUT /v1/imports/zendesk/setup': (_, b) => [probe('attacker', 'PUT', '/v1/imports/zendesk/setup', 409, { mapping: zendeskMappingOf(b) })],
+  'POST /v1/imports/zendesk/setup/import': (_, b) => [probe('attacker', 'POST', '/v1/imports/zendesk/setup/import', 409, zendeskMappingOf(b))],
+  'GET /v1/imports/zendesk/setup/export': () => [probe('attacker', 'GET', '/v1/imports/zendesk/setup/export', 409)],
+  'GET /v1/imports/zendesk/targets': () => [probe('attacker', 'GET', '/v1/imports/zendesk/targets', 200)],
+  'POST /v1/imports/zendesk/runs': () => [probe('attacker', 'POST', '/v1/imports/zendesk/runs', 409, { dryRun: true })],
+  'GET /v1/imports/zendesk/runs': () => [probe('attacker', 'GET', '/v1/imports/zendesk/runs', 200)],
+  'GET /v1/imports/zendesk/runs/current': () => [probe('attacker', 'GET', '/v1/imports/zendesk/runs/current', 200)],
+  'GET /v1/imports/zendesk/runs/{id}': () => [probe('attacker', 'GET', `/v1/imports/zendesk/runs/${zendeskOfB.runId}`, NOT_FOUND)],
+  'POST /v1/imports/zendesk/runs/{id}/cancel': () => [probe('attacker', 'POST', `/v1/imports/zendesk/runs/${zendeskOfB.runId}/cancel`, NOT_FOUND)],
+  'GET /v1/imports/zendesk/runs/{id}/items': () => [probe('attacker', 'GET', `/v1/imports/zendesk/runs/${zendeskOfB.runId}/items`, NOT_FOUND)],
+  'GET /v1/imports/zendesk/runs/{id}/report': () => [
+    probe('attacker', 'GET', `/v1/imports/zendesk/runs/${zendeskOfB.runId}/report`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/imports/zendesk/runs/${zendeskOfB.runId}/report?format=csv`, NOT_FOUND),
+  ],
+  'POST /v1/imports/zendesk/finish': () => [probe('attacker', 'POST', '/v1/imports/zendesk/finish', 204)],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],
   'POST /v1/companies': () => [probe('attacker', 'POST', '/v1/companies', 201, { name: 'Alpha Newco' })],
@@ -367,6 +406,43 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/topics/{topicId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/restore`, NOT_FOUND)],
 };
 
+/** B's Zendesk import (ADR-0079): its account, its admin's address and one ticket of its run. Canaries: no answer to A may carry them. */
+const B_ZENDESK = { subdomain: 'canary-b-zendesk', email: 'canary.b.admin@zendesk.example.com', zendeskId: '987654321' } as const;
+/** The id of B's active run, known once `beforeAll` stored it. */
+const zendeskOfB = { runId: '' };
+/** B's mapping as a body from A: B's brand to B's product and mailbox, B's group to B's help desk. */
+const zendeskMappingOf = (b: Tenant) => ({ brands: { '3601': { productId: b.productId, mailboxAddress: 'canary-b@mail.example.com' } }, groups: { '3701': b.helpDeskId } });
+
+/**
+ * Stores, through the repositories of `tenant`'s app and inside its tenant, what its organization administrator would have done from the panel: B is connected,
+ * mapped, and has an active run with one imported ticket; A has only a setup it finished (so a finish of A is the idempotent 204 and a save of A is refused as
+ * finished, whatever the order of the rows).
+ */
+async function storeZendeskImport(tenant: Tenant, which: 'A' | 'B'): Promise<void> {
+  const get = <T>(token: symbol): T => tenant.app.app.get<T>(token, { strict: false });
+  await get<TenantContext>(TENANT_CONTEXT).run(tenant.tenantId, async () => {
+    const actor: ActorRef = { type: 'AGENT', tenantId: tenant.tenantId, agentId: tenant.bossId, tenantAdmin: true, memberships: [], teamIds: [] };
+    const ctx = get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor });
+    const setups = get<ZendeskImportSetupRepository>(ZENDESK_IMPORT_SETUP_REPOSITORY);
+    if (which === 'A') {
+      const setup = expectOk(ZendeskImportSetup.define(EMPTY_ZENDESK_IMPORT_MAPPING, 'EDITOR', ctx));
+      setup.finish(ctx);
+      expectOk(await setups.save(setup));
+      return;
+    }
+    const connection = expectOk(ZendeskImportConnection.connect({ subdomain: B_ZENDESK.subdomain, email: B_ZENDESK.email, token: 'sealed-token-of-b' as SealedSecret, requestsPerMinute: undefined, testedAt: ctx.now }, ctx));
+    expectOk(await get<ZendeskImportConnectionRepository>(ZENDESK_IMPORT_CONNECTION_REPOSITORY).save(connection));
+    const mapping: ZendeskImportMapping = { ...EMPTY_ZENDESK_IMPORT_MAPPING, ...zendeskMappingOf(tenant) };
+    expectOk(await setups.save(expectOk(ZendeskImportSetup.define(mapping, 'EDITOR', ctx))));
+    const run = expectOk(ZendeskImportRun.queue({ dryRun: false, includeClosed: false, start: { kind: 'CURSOR', cursor: 'canary-b-cursor' } }, ctx));
+    expectOk(await get<ZendeskImportRunRepository>(ZENDESK_IMPORT_RUN_REPOSITORY).save(run));
+    const items = get<ZendeskImportItemRepository>(ZENDESK_IMPORT_ITEM_REPOSITORY);
+    await items.addCollected(run.id, [{ zendeskId: B_ZENDESK.zendeskId, createdAt: ctx.now, zendeskStatus: 'open', onlyIfImported: false }]);
+    await items.recordResult(run.id, B_ZENDESK.zendeskId, { outcome: 'imported', number: 'IBU-1', comments: 1 });
+    zendeskOfB.runId = run.id;
+  });
+}
+
 /** A refresh token of the right shape that no session holds. */
 const UNKNOWN_REFRESH_TOKEN = `tsr_${'A'.repeat(43)}`;
 
@@ -405,6 +481,12 @@ describe.each<[string, WorldLocation]>([
       readAt: null,
       expiresAt: new Date(Date.now() + 86_400_000),
     } as never);
+    await storeZendeskImport(b, 'B');
+    await storeZendeskImport(a, 'A');
+    // B reads its own run and its report: A's 404 on the same ids below is the tenancy, never a run that is not there.
+    const bossOfB = await world.tokenOf('b', b.bossId);
+    expect(((await b.http.get('/v1/imports/zendesk/runs/current').set(bossOfB).expect(200)).body as { run: { id: string } }).run.id).toBe(zendeskOfB.runId);
+    await b.http.get(`/v1/imports/zendesk/runs/${zendeskOfB.runId}/report`).set(bossOfB).expect(200);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];
     ROUTES['POST /v1/auth/sessions'] = () => [probe('anonymous', 'POST', '/v1/auth/sessions', 401, { subjectToken: subjectTokens.session })];
@@ -455,7 +537,7 @@ describe.each<[string, WorldLocation]>([
       const before = await world.snapshotOf(b.tenantId);
       const res = await send(a, p);
       const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
-      const leaked = b.secrets.filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
+      const leaked = [...b.secrets, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
       expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
       expect(await world.snapshotOf(b.tenantId)).toEqual(before);
     }

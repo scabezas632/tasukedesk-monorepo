@@ -47,7 +47,7 @@ test.describe('the administration of the platform', () => {
     await signIn(page, agent);
 
     await test.step('the Platform section has agents, API keys, identity providers and the installation', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.retention')]); // single mode: «Retención de datos» (ADR-0072 §5)
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.zendeskImport'), message('shell.platform.retention')]); // single mode: «Retención de datos» (ADR-0072 §5); «Importar desde Zendesk» in every mode (ADR-0079 §1)
       // and «Instalación» (ADR-0052 §5), a disclosure of its pages, closed until pressed
       await expect(page.locator('[data-part="platform-section"]').getByRole('button', { name: message('shell.platform.installation') })).toHaveAttribute('aria-expanded', 'false');
       await platformLink(page, 'agents').click();

@@ -1268,6 +1268,29 @@ export interface ConnectSlackAppRequest {
   botToken: string;
 }
 
+export interface ConnectZendeskRequest {
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  apiToken: string;
+  /**
+     * @maxLength 254
+     * @pattern ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+     */
+  email: string;
+  /**
+     * @minimum 1
+     * @maximum 2500
+     */
+  requestsPerMinute?: number;
+  /**
+     * @minLength 1
+     * @maxLength 63
+     */
+  subdomain: string;
+}
+
 export interface Contact {
   /**
      * @nullable
@@ -1683,6 +1706,147 @@ export interface CreateTeamRequest {
      * @maxLength 100
      */
   name: string;
+}
+
+/**
+ * @nullable
+ */
+export type ZendeskImportRunFailureReason = typeof ZendeskImportRunFailureReason[keyof typeof ZendeskImportRunFailureReason] | null;
+
+
+export const ZendeskImportRunFailureReason = {
+  ZENDESK_UNAUTHORIZED: 'ZENDESK_UNAUTHORIZED',
+  ZENDESK_FORBIDDEN: 'ZENDESK_FORBIDDEN',
+  ZENDESK_NOT_FOUND: 'ZENDESK_NOT_FOUND',
+  ZENDESK_REJECTED: 'ZENDESK_REJECTED',
+  ZENDESK_MALFORMED: 'ZENDESK_MALFORMED',
+  ZENDESK_TOO_LARGE: 'ZENDESK_TOO_LARGE',
+  ZENDESK_UNAVAILABLE: 'ZENDESK_UNAVAILABLE',
+  CONNECTION_UNAVAILABLE: 'CONNECTION_UNAVAILABLE',
+  MAPPING_INVALID: 'MAPPING_INVALID',
+  RETRIES_EXHAUSTED: 'RETRIES_EXHAUSTED',
+  WRITE_REFUSED: 'WRITE_REFUSED',
+  ABANDONED: 'ABANDONED',
+} as const;
+
+export type ZendeskImportRunPhase = typeof ZendeskImportRunPhase[keyof typeof ZendeskImportRunPhase];
+
+
+export const ZendeskImportRunPhase = {
+  COLLECTING: 'COLLECTING',
+  IMPORTING: 'IMPORTING',
+} as const;
+
+export type ZendeskImportRunState = typeof ZendeskImportRunState[keyof typeof ZendeskImportRunState];
+
+
+export const ZendeskImportRunState = {
+  QUEUED: 'QUEUED',
+  RUNNING: 'RUNNING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type ZendeskImportRunCountersLeftOut = {[key: string]: number};
+
+export type ZendeskImportRunCountersRejected = {[key: string]: number};
+
+export type ZendeskImportRunCountersSkipped = {[key: string]: number};
+
+export type ZendeskImportRunCounters = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  attachmentsSkipped: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  collected: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  failed: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  imported: number;
+  leftOut: ZendeskImportRunCountersLeftOut;
+  rejected: ZendeskImportRunCountersRejected;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sideConversations: number;
+  skipped: ZendeskImportRunCountersSkipped;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  updated: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  wouldImport: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  wouldUpdate: number;
+};
+
+export type ZendeskImportRunStart = {
+  kind: 'START_TIME';
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startTime: string;
+} | {
+  kind: 'CURSOR';
+};
+
+export type ZendeskImportRunStartedBy = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  kind: 'AGENT';
+} | {
+  kind: 'SYSTEM';
+};
+
+export interface ZendeskImportRun {
+  cancelRequested: boolean;
+  counters: ZendeskImportRunCounters;
+  dryRun: boolean;
+  /** @nullable */
+  failureReason: ZendeskImportRunFailureReason;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  includeClosed: boolean;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastProgressAt: string;
+  phase: ZendeskImportRunPhase;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  queuedAt: string;
+  start: ZendeskImportRunStart;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startedAt: string | null;
+  startedBy: ZendeskImportRunStartedBy;
+  state: ZendeskImportRunState;
+}
+
+export interface CurrentZendeskImportRun {
+  run: ZendeskImportRun | null;
 }
 
 export interface CustomerMessageCreated {
@@ -3416,6 +3580,30 @@ export interface RevokeSessionRequest {
   refreshToken: string;
 }
 
+export type ZendeskMappingBrands = {[key: string]: {
+  /** @pattern ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$ */
+  mailboxAddress: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+}};
+
+export type ZendeskMappingCustomStatuses = {[key: string]: string};
+
+export type ZendeskMappingGroups = {[key: string]: string};
+
+export type ZendeskMappingPriorities = {[key: string]: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'};
+
+export interface ZendeskMapping {
+  brands: ZendeskMappingBrands;
+  customStatuses?: ZendeskMappingCustomStatuses;
+  groups?: ZendeskMappingGroups;
+  priorities?: ZendeskMappingPriorities;
+}
+
+export interface SaveZendeskImportSetupRequest {
+  mapping: ZendeskMapping;
+}
+
 export interface SearchContactsRequest {
   /**
      * @minLength 1
@@ -3747,6 +3935,20 @@ export interface StartOidcSignInRequest {
      * @maxLength 63
      */
   tenant?: string;
+}
+
+export interface StartZendeskImportRunRequest {
+  dryRun: boolean;
+  includeClosed?: boolean;
+}
+
+export interface StartedZendeskImportRun {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  resumedFromRunId: string | null;
+  run: ZendeskImportRun;
 }
 
 export type StatusCategory = typeof StatusCategory[keyof typeof StatusCategory];
@@ -5430,6 +5632,182 @@ export interface WorkflowVersionPublished {
   number: number;
 }
 
+export type ZendeskCatalogBrandsItem = {
+  active?: boolean;
+  /** @pattern ^\d{1,20}$ */
+  id: string;
+  name: string;
+};
+
+export type ZendeskCatalogCustomStatusesItem = {
+  active?: boolean;
+  category?: string;
+  /** @pattern ^\d{1,20}$ */
+  id: string;
+  name: string;
+};
+
+export type ZendeskCatalogGroupsItem = {
+  active?: boolean;
+  /** @pattern ^\d{1,20}$ */
+  id: string;
+  name: string;
+};
+
+export interface ZendeskCatalog {
+  brands: ZendeskCatalogBrandsItem[];
+  customStatuses: ZendeskCatalogCustomStatusesItem[];
+  groups: ZendeskCatalogGroupsItem[];
+}
+
+export type ZendeskConnectionTestOutcome = typeof ZendeskConnectionTestOutcome[keyof typeof ZendeskConnectionTestOutcome];
+
+
+export const ZendeskConnectionTestOutcome = {
+  OK: 'OK',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  NOT_FOUND: 'NOT_FOUND',
+  NOT_ADMIN: 'NOT_ADMIN',
+  UNAVAILABLE: 'UNAVAILABLE',
+  UNEXPECTED_RESPONSE: 'UNEXPECTED_RESPONSE',
+} as const;
+
+export interface ZendeskConnectionTest {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  outcome: ZendeskConnectionTestOutcome;
+}
+
+export interface ZendeskConnection {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  connectedAt: string;
+  email: string;
+  lastTest: ZendeskConnectionTest | null;
+  /**
+     * @minimum 1
+     * @maximum 2500
+     */
+  requestsPerMinute: number;
+  subdomain: string;
+}
+
+export interface ZendeskConnectionStatus {
+  connection: ZendeskConnection | null;
+}
+
+export type ZendeskImportItemAttachmentsSkippedItem = {
+  commentId: string;
+  fileName: string;
+  reason: string;
+};
+
+export type ZendeskImportItemOutcome = typeof ZendeskImportItemOutcome[keyof typeof ZendeskImportItemOutcome];
+
+
+export const ZendeskImportItemOutcome = {
+  pending: 'pending',
+  imported: 'imported',
+  updated: 'updated',
+  skipped: 'skipped',
+  rejected: 'rejected',
+  left_out: 'left_out',
+  failed: 'failed',
+  would_import: 'would_import',
+  would_update: 'would_update',
+} as const;
+
+export interface ZendeskImportItem {
+  attachmentsSkipped: ZendeskImportItemAttachmentsSkippedItem[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  comments?: number;
+  error?: string;
+  field?: string;
+  number?: string;
+  outcome: ZendeskImportItemOutcome;
+  reason?: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sideConversations?: number;
+  /** @pattern ^\d{1,20}$ */
+  zendeskId: string;
+}
+
+export interface ZendeskImportItemList {
+  items: ZendeskImportItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export interface ZendeskImportRunList {
+  items: ZendeskImportRun[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export interface ZendeskImportSetup {
+  complete: boolean;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  mapping: ZendeskMapping;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+}
+
+export interface ZendeskImportSetupStatus {
+  setup: ZendeskImportSetup | null;
+}
+
+export type ZendeskImportTargetProductMailboxesItem = {
+  address: string;
+};
+
+export type ZendeskImportTargetProductStatusesItemCategory = typeof ZendeskImportTargetProductStatusesItemCategory[keyof typeof ZendeskImportTargetProductStatusesItemCategory];
+
+
+export const ZendeskImportTargetProductStatusesItemCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type ZendeskImportTargetProductStatusesItem = {
+  category: ZendeskImportTargetProductStatusesItemCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type ZendeskImportTargetProductTeamsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export interface ZendeskImportTargetProduct {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  mailboxes: ZendeskImportTargetProductMailboxesItem[];
+  name: string;
+  prefix: string;
+  statuses: ZendeskImportTargetProductStatusesItem[];
+  teams: ZendeskImportTargetProductTeamsItem[];
+}
+
+export interface ZendeskImportTargets {
+  products: ZendeskImportTargetProduct[];
+}
+
 export type AgentsListParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -5612,6 +5990,67 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type ZendeskImportRunsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type ZendeskImportItemsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+outcome?: ZendeskImportItemsOutcome;
+/**
+ * @maxLength 64
+ * @pattern ^[a-z][a-z0-9_]*$
+ */
+reason?: string;
+};
+
+export type ZendeskImportItemsOutcome = typeof ZendeskImportItemsOutcome[keyof typeof ZendeskImportItemsOutcome];
+
+
+export const ZendeskImportItemsOutcome = {
+  pending: 'pending',
+  imported: 'imported',
+  updated: 'updated',
+  skipped: 'skipped',
+  rejected: 'rejected',
+  left_out: 'left_out',
+  failed: 'failed',
+  would_import: 'would_import',
+  would_update: 'would_update',
+} as const;
+
+export type ZendeskImportReportParams = {
+format?: ZendeskImportReportFormat;
+};
+
+export type ZendeskImportReportFormat = typeof ZendeskImportReportFormat[keyof typeof ZendeskImportReportFormat];
+
+
+export const ZendeskImportReportFormat = {
+  json: 'json',
+  csv: 'csv',
+} as const;
+
+export type ZendeskImportReport200One = { [key: string]: unknown };
 
 export type InstallationSettingsAttachmentRetentionPreviewParams = {
 /**

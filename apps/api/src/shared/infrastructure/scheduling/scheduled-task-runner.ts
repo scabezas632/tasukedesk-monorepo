@@ -124,7 +124,9 @@ function isReadable(outcome: unknown): outcome is TaskOutcome {
  * - Outcomes: see `TaskOutcome`. A thrown error retries by the type's policy; a `PermanentHandlerError`, a type with no handler, a reclaim past the last
  *   attempt, a tenant the directory does not know and a task outside its tenant's location fail at once. A directory that cannot answer for now pauses
  *   the task without spending an attempt. A store that cannot record an outcome leaves the claim to its lease. `FAILED` is kept and never retried.
- * - Concurrency: up to `concurrency` runs at once, each lane claiming its next task as soon as it is free.
+ * - Concurrency: up to `concurrency` runs at once, each lane claiming its next task as soon as it is free. A type with a cap of its own
+ *   (`ScheduledTaskHandler.concurrency`) is not claimed while this runner runs that many of it; a claim that finds it full (another lane got there in the
+ *   meantime) is given back untouched, its attempt returned.
  * - Sequences (`TaskSequence`): a claimed task whose sequence has an earlier task still pending or running is given back untouched (its attempt returned)
  *   and not claimed again in the pass until a run ends; so the tasks of one sequence run one at a time and in order, and other sequences run beside them. A
  *   check that fails gives the claim back the same way (no attempt spent) before the location is skipped for the pass.
@@ -146,6 +148,8 @@ export class ScheduledTaskRunner {
   private readonly inFlight = new Map<string, Claimed>();
   /** Where the next claim starts, so that no location starves the others. */
   private cursor = 0;
+  /** The runs of this runner by type, for the types with a cap of their own (`ScheduledTaskHandler.concurrency`, ADR-0079 §9). */
+  private readonly runningByType = new Map<string, number>();
 
   constructor(
     private readonly locations: TaskLocations,
@@ -201,6 +205,7 @@ export class ScheduledTaskRunner {
           // The store failed while recording an outcome: the lease runs out and the task runs again.
           this.logger.error(`scheduled_task_record_failed taskId=${idOf(next.doc)} type=${typeOf(next.doc)} attempt=${next.doc.attempts} ${describeError(error)}`);
         } finally {
+          this.release(next.doc);
           held.runsEnded += 1;
         }
       }
@@ -246,7 +251,20 @@ export class ScheduledTaskRunner {
         for (let doc = await this.claimNext(tasks, held); doc !== null; doc = await this.claimNext(tasks, held)) {
           // Counted before the check: a run that ends while it is asked may be the one it waits for, so the task stays claimable then.
           const runsEnded = held.runsEnded;
-          if (!(await this.checkedHeldBack(tasks, doc))) return { location, tasks, doc };
+          // Reserved at once, before any other await, so two lanes cannot both pass a cap; the next claim then leaves the full type out.
+          if (!this.reserve(doc)) {
+            await this.giveBack(tasks, doc);
+            continue;
+          }
+          let heldBack: boolean;
+          try {
+            heldBack = await this.checkedHeldBack(tasks, doc);
+          } catch (error) {
+            this.release(doc);
+            throw error;
+          }
+          if (!heldBack) return { location, tasks, doc };
+          this.release(doc);
           await this.giveBack(tasks, doc);
           held.tasks.set(idOf(doc), { id: doc._id, runsEnded });
         }
@@ -262,13 +280,36 @@ export class ScheduledTaskRunner {
     const now = this.clock.now();
     const due = { $or: [{ status: ScheduledTaskStatus.PENDING, runAt: { $lte: now } }, { status: ScheduledTaskStatus.RUNNING, leaseUntil: { $lte: now } }] };
     const waiting = [...held.tasks.values()].filter((task) => task.runsEnded === held.runsEnded).map((task) => task.id);
+    const full = this.fullTypes();
     return tasks
       .findOneAndUpdate(
-        waiting.length === 0 ? due : { ...due, _id: { $nin: waiting } },
+        { ...due, ...(waiting.length === 0 ? {} : { _id: { $nin: waiting } }), ...(full.length === 0 ? {} : { type: { $nin: full } }) },
         { $set: { status: ScheduledTaskStatus.RUNNING, claimedBy: this.options.workerId, leaseUntil: this.leaseFrom(now) }, $inc: { attempts: 1 } },
         { sort: { runAt: 1 }, returnDocument: 'after', lean: true },
       )
       .exec();
+  }
+
+  /** The capped types this runner runs as many of as their cap allows: left out of the next claim. */
+  private fullTypes(): string[] {
+    return [...this.handlers.concurrencyLimits()].filter(([type, limit]) => (this.runningByType.get(type) ?? 0) >= limit).map(([type]) => type);
+  }
+
+  /** Takes a place for a claimed task of a capped type; false when its type is full (another lane claimed one meanwhile). Other types always pass. */
+  private reserve(doc: ScheduledTaskDoc): boolean {
+    const limit = this.handlers.concurrencyLimits().get(doc.type);
+    if (limit === undefined) return true;
+    const running = this.runningByType.get(doc.type) ?? 0;
+    if (running >= limit) return false;
+    this.runningByType.set(doc.type, running + 1);
+    return true;
+  }
+
+  private release(doc: ScheduledTaskDoc): void {
+    const running = this.runningByType.get(doc.type);
+    if (running === undefined) return;
+    if (running <= 1) this.runningByType.delete(doc.type);
+    else this.runningByType.set(doc.type, running - 1);
   }
 
   /**

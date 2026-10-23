@@ -57,3 +57,25 @@ export const COMMON_REPLY_REPOSITORY = Symbol('CommonReplyRepository');
 export const ESCALATION_GROUP_READER = Symbol('EscalationGroupReader');
 /** `ZendeskImportServices`: what the `import zendesk` command needs from the application (ADR-0078 §1). */
 export const ZENDESK_IMPORT_SERVICES = Symbol('ZendeskImportServices');
+export const ZENDESK_IMPORT_RUN_MODEL = Symbol('ZendeskImportRunModel');
+export const ZENDESK_IMPORT_ITEM_MODEL = Symbol('ZendeskImportItemModel');
+/** `ZendeskImportRunRepository`: `zendesk_import_runs`, the runs of the Zendesk import of each organization (ADR-0079 §4). */
+export const ZENDESK_IMPORT_RUN_REPOSITORY = Symbol('ZendeskImportRunRepository');
+/** `ZendeskImportItemRepository`: `zendesk_import_items`, one item per run and Zendesk ticket (ADR-0079 §4). */
+export const ZENDESK_IMPORT_ITEM_REPOSITORY = Symbol('ZendeskImportItemRepository');
+/** `ZendeskRunConnections`: where a run finds the Zendesk account of its organization (ADR-0079 §2). */
+export const ZENDESK_RUN_CONNECTIONS = Symbol('ZendeskRunConnections');
+export const ZENDESK_IMPORT_CONNECTION_MODEL = Symbol('ZendeskImportConnectionModel');
+/** ZendeskImportConnectionRepository (ADR-0079 §2): the organization's sealed Zendesk connection. */
+export const ZENDESK_IMPORT_CONNECTION_REPOSITORY = Symbol('ZendeskImportConnectionRepository');
+/** ZendeskAccount: the read-only calls of the connection (test, catalog). */
+export const ZENDESK_ACCOUNT = Symbol('ZendeskAccount');
+/** The `fetch` the Zendesk connection reaches Zendesk with (tests answer it locally, no network). */
+export const ZENDESK_FETCH = Symbol('ZendeskFetch');
+export const ZENDESK_IMPORT_SETUP_MODEL = Symbol('ZendeskImportSetupModel');
+/** ADR-0079 §3: the setup (mapping) of the Zendesk import of the organization of the context. */
+export const ZENDESK_IMPORT_SETUP_REPOSITORY = Symbol('ZendeskImportSetupRepository');
+/** ADR-0079 §5: the runs of the organization as the panel lists them (the run repository's own reader). */
+export const ZENDESK_IMPORT_RUN_READER = Symbol('ZendeskImportRunReader');
+/** ADR-0079 §5: the items of a run a page at a time (the item repository's own reader). */
+export const ZENDESK_IMPORT_ITEM_READER = Symbol('ZendeskImportItemReader');

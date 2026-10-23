@@ -46,3 +46,15 @@ export interface Scheduler {
   /** Cancels the pending task of the tenant that holds `dedupeKey`. False when none is pending under it (also when it is running). */
   cancelByKey(dedupeKey: string): Promise<boolean>;
 }
+
+/**
+ * Whether the work under a dedupe key is still going to happen, for a sweep that must tell work waiting for its turn from work nobody drives any more.
+ * Implemented by the same adapter as `Scheduler`.
+ */
+export interface ScheduledTaskLookup {
+  /**
+   * True while a task of the tenant holds `dedupeKey` and will run: pending (due or not, also when it waits for capacity), or running under a live lease.
+   * False when none does, or when the runner of the one running died (its lease expired: the task is claimable again).
+   */
+  isHeld(dedupeKey: string): Promise<boolean>;
+}

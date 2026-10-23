@@ -27,7 +27,7 @@ import { MongoSchedulerGauges } from './scheduler-gauges.js';
 import { registerSchedulerGauges } from './scheduler.metrics.js';
 import { NestAppLogger } from '../nest-app-logger.js';
 import { SchedulerLifecycle } from './scheduler.lifecycle.js';
-import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_RUNNER, SCHEDULER, SCHEDULER_GAUGES, SCHEDULER_RUNNER_CONFIG } from './scheduling.tokens.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_LOOKUP, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_RUNNER, SCHEDULER, SCHEDULER_GAUGES, SCHEDULER_RUNNER_CONFIG } from './scheduling.tokens.js';
 
 /**
  * The scheduler (ADR-0006): `scheduled_tasks` in every tenant location, the `Scheduler` port and the runner. A context imports this module to get `SCHEDULER`
@@ -43,6 +43,7 @@ import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_R
       useFactory: (tasks: Model<ScheduledTaskDoc>, tenants: TenantContext, clock: Clock, ids: IdGenerator) => new MongoScheduler(new TenantScopedCollection(tasks, tenants), clock, ids),
       inject: [SCHEDULED_TASK_MODEL, TENANT_CONTEXT, CLOCK, ID_GENERATOR],
     },
+    { provide: SCHEDULED_TASK_LOOKUP, useExisting: SCHEDULER },
     { provide: SCHEDULED_TASK_HANDLER_REGISTRY, useFactory: () => new ScheduledTaskHandlerRegistry() },
     {
       provide: SCHEDULER_RUNNER_CONFIG,
@@ -68,6 +69,6 @@ import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_MODEL, SCHEDULED_TASK_R
     },
     SchedulerLifecycle,
   ],
-  exports: [SCHEDULER, SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_RUNNER],
+  exports: [SCHEDULER, SCHEDULED_TASK_LOOKUP, SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULED_TASK_RUNNER],
 })
 export class SchedulingModule {}

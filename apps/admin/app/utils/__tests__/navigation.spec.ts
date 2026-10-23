@@ -36,13 +36,21 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport']);
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/identity', '/product/replies', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies', '/product/mailbox', '/product/slack']);
+  });
+
+  // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
+  it('give «Importar desde Zendesk» to the administrator of the organization only, with or without an installation page', () => {
+    const entry = { id: 'zendeskImport', labelKey: 'shell.platform.zendeskImport', to: '/platform/import/zendesk' };
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('zendeskImport');
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -96,7 +104,7 @@ describe('the navigation by role', () => {
     const nav = navigation(everything, P1);
     expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
+    expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport']);
     expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
     expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
   });

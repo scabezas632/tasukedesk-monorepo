@@ -14,7 +14,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -24,9 +24,12 @@ export interface NavigationOptions {
 /** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
 const CHILDREN: Readonly<Record<string, readonly string[]>> = { installation: ['general', 'slack', 'gmail'] };
 
+/** The entries whose page is not at the address their id spells: «Importar desde Zendesk» sits under `/platform/import`, where other sources can join it. */
+const ADDRESSES: Readonly<Record<string, string>> = { zendeskImport: '/platform/import/zendesk' };
+
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] =>
   ids.map((id) => {
-    const item = { id, labelKey: `shell.${section}.${id}`, to: `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` };
+    const item = { id, labelKey: `shell.${section}.${id}`, to: ADDRESSES[id] ?? `/${section}/${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}` };
     const children = CHILDREN[id];
     return children === undefined ? item : { ...item, children: children.map((child) => ({ id: `${id}-${child}`, labelKey: `shell.${section}.${id}Pages.${child}`, to: child === 'general' ? item.to : `${item.to}/${child}` })) };
   });
@@ -56,7 +59,8 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
         ? items('product', ['sla', 'teamQuickReplies', 'myQuickReplies'])
         : [],
     platform: [
-      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', ...(options.installation === true ? ['installation'] : [])]) : []),
+      // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike.
+      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
     ],

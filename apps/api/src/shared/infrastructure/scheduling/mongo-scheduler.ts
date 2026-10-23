@@ -1,5 +1,5 @@
 import { isTaskType } from '../../application/scheduler.js';
-import type { ScheduledTaskRef, Scheduler, ScheduleTask, TaskPayload } from '../../application/scheduler.js';
+import type { ScheduledTaskLookup, ScheduledTaskRef, Scheduler, ScheduleTask, TaskPayload } from '../../application/scheduler.js';
 import type { Clock } from '../../kernel/clock.js';
 import type { IdGenerator } from '../../kernel/id-generator.js';
 import { canonicalUuid } from '../../kernel/uuid.js';
@@ -43,10 +43,10 @@ export class ScheduledTaskConflictError extends Error {
 }
 
 /**
- * The `Scheduler` port over `scheduled_tasks` (ADR-0006), through the tenant chokepoint: a task belongs to the tenant of the context, and every write joins
+ * The `Scheduler` and `ScheduledTaskLookup` ports over `scheduled_tasks` (ADR-0006), through the tenant chokepoint: a task belongs to the tenant of the context, and every write joins
  * the ambient unit of work (Mongoose's transaction storage), so a task commits or rolls back with the change that scheduled it.
  */
-export class MongoScheduler implements Scheduler {
+export class MongoScheduler implements Scheduler, ScheduledTaskLookup {
   constructor(
     private readonly tasks: TenantScopedCollection<ScheduledTaskDoc>,
     private readonly clock: Clock,
@@ -106,6 +106,11 @@ export class MongoScheduler implements Scheduler {
 
   cancelByKey(dedupeKey: string): Promise<boolean> {
     return this.cancelPending({ dedupeKey });
+  }
+
+  async isHeld(dedupeKey: string): Promise<boolean> {
+    const live = { $or: [{ status: ScheduledTaskStatus.PENDING }, { status: ScheduledTaskStatus.RUNNING, leaseUntil: { $gt: this.clock.now() } }] };
+    return (await this.tasks.findOne({ dedupeKey, ...live }, { projection: { _id: 1 } })) !== null;
   }
 
   /** Only a PENDING task: a running one is already doing its work, and a finished one has nothing left to cancel. */

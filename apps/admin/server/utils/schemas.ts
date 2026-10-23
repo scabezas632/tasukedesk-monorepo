@@ -392,3 +392,36 @@ export const commonReplyBody = z
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 export const commonReplyParams = z.object({ id: uuid });
+
+/**
+ * ADR-0079, «Importar desde Zendesk»: the shape of what the panel sends, with the bounds of the API's contract. Who may import (TENANT_ADMIN), whether Zendesk accepts the
+ * credentials and whether Tasuke accepts the mapping are the API's decisions. The API token is passed on once and never answered back.
+ */
+export const connectZendeskBody = z
+  .object({ subdomain: z.string().trim().min(1).max(63), email: z.string().trim().min(3).max(254), apiToken: z.string().min(1).max(512), requestsPerMinute: z.number().int().min(1).max(2500).optional() })
+  .strict();
+const zendeskId = z.string().regex(/^\d{1,20}$/);
+/** A section of the mapping keyed by Zendesk ids; a thousand entries is far beyond any account and keeps a pasted file bounded. */
+const zendeskSection = <T extends z.ZodType>(value: T) => z.record(zendeskId, value).refine((section) => Object.keys(section).length <= 1000);
+export const ZENDESK_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+/** The mapping, in the exact format of the `import zendesk` command's file (ADR-0079 §3): brand → product and mailbox, group → team, custom status → status, priorities. */
+export const zendeskMappingBody = z
+  .object({
+    brands: zendeskSection(z.object({ productId: uuid, mailboxAddress: z.string().trim().min(3).max(254) }).strict()),
+    groups: zendeskSection(uuid).optional(),
+    customStatuses: zendeskSection(uuid).optional(),
+    priorities: z.partialRecord(z.enum(ZENDESK_PRIORITIES), z.enum(PRIORITIES)).optional(),
+  })
+  .strict();
+export const saveZendeskSetupBody = z.object({ mapping: zendeskMappingBody }).strict();
+/** The largest mapping file the panel passes on; the command's files are a few kilobytes. */
+export const MAX_ZENDESK_MAPPING_BYTES = 256 * 1024;
+export const startZendeskRunBody = z.object({ dryRun: z.boolean(), includeClosed: z.boolean().optional() }).strict();
+export const zendeskRunParams = z.object({ id: uuid });
+const page = { limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() };
+export const zendeskRunListQuery = z.object(page).strict();
+export const ZENDESK_ITEM_OUTCOMES = ['pending', 'imported', 'updated', 'skipped', 'rejected', 'left_out', 'failed', 'would_import', 'would_update'] as const;
+export const zendeskItemListQuery = z
+  .object({ ...page, outcome: z.enum(ZENDESK_ITEM_OUTCOMES).optional(), reason: z.string().max(64).regex(/^[a-z][a-z0-9_]*$/).optional() })
+  .strict();
+export const zendeskReportQuery = z.object({ format: z.enum(['json', 'csv']).optional() }).strict();

@@ -3,8 +3,19 @@ import type { Clock } from '../../../../shared/kernel/clock.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { RequestWindow } from './request-window.js';
-import { commentsPageSchema, emailNotificationsPageSchema, incrementalTicketsSchema, sideConversationsSchema, usersSchema } from './zendesk.schemas.js';
-import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
+import {
+  brandsPageSchema,
+  commentsPageSchema,
+  customStatusesPageSchema,
+  emailNotificationsPageSchema,
+  groupsPageSchema,
+  incrementalTicketsSchema,
+  meSchema,
+  sideConversationsSchema,
+  ticketSchema,
+  usersSchema,
+} from './zendesk.schemas.js';
+import type { ZendeskBrand, ZendeskComment, ZendeskCustomStatus, ZendeskGroup, ZendeskMe, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /**
  * How the importer reaches one Zendesk account (ADR-0078 §1): its subdomain, an administrator's address and API token (Basic auth `{email}/token:{token}`),
@@ -25,10 +36,26 @@ export interface ZendeskClientDeps {
   /** Waits that long; tests move a fake clock instead. */
   readonly sleep?: (ms: number) => Promise<void>;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Whether a 429 is waited out here as `Retry-After` asks (the default, the command's way). `false`: answered at once as UNAVAILABLE with the wait
+   * (`retryAfterMs`), so the batched run pauses its scheduler task instead of holding a lane (ADR-0079 §4).
+   */
+  readonly waitOutRateLimits?: boolean;
 }
 
 /** What a failure was asking for, for the report and the logs: a label, never a URL (they carry ids only, but the label is enough). */
-export type ZendeskEndpoint = 'incremental_tickets' | 'ticket_comments' | 'email_notifications' | 'users' | 'side_conversations' | 'attachment';
+export type ZendeskEndpoint =
+  | 'incremental_tickets'
+  | 'ticket'
+  | 'ticket_comments'
+  | 'email_notifications'
+  | 'users'
+  | 'side_conversations'
+  | 'attachment'
+  | 'users_me'
+  | 'brands'
+  | 'groups'
+  | 'custom_statuses';
 
 /**
  * Why a call to Zendesk did not answer, after the client's own retries. Carries no credential, address or content: only the endpoint, the status and, for
@@ -36,7 +63,7 @@ export type ZendeskEndpoint = 'incremental_tickets' | 'ticket_comments' | 'email
  */
 export type ZendeskFailure =
   | { readonly kind: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'REJECTED'; readonly endpoint: ZendeskEndpoint; readonly status: number }
-  | { readonly kind: 'UNAVAILABLE'; readonly endpoint: ZendeskEndpoint; readonly status?: number }
+  | { readonly kind: 'UNAVAILABLE'; readonly endpoint: ZendeskEndpoint; readonly status?: number; readonly retryAfterMs?: number }
   | { readonly kind: 'MALFORMED'; readonly endpoint: ZendeskEndpoint; readonly issues: readonly string[] }
   | { readonly kind: 'TOO_LARGE'; readonly endpoint: ZendeskEndpoint };
 
@@ -60,6 +87,8 @@ const CURSOR_PAGE_SIZE = 100;
 /** `show_many` takes at most 100 ids (unverified: the documented limit of the endpoint family). */
 const USERS_PER_REQUEST = 100;
 const MAX_PAGES = 10_000;
+/** A catalog (brands, groups, custom statuses) of more pages than this is not one the mapping editor can show: refused as malformed. */
+const MAX_CATALOG_PAGES = 100;
 const MAX_REDIRECTS = 5;
 
 const sleepFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -157,6 +186,12 @@ export class ZendeskClient {
     return page.map((body) => ({ tickets: body.tickets, afterCursor: body.after_cursor ?? null, endOfStream: body.end_of_stream }));
   }
 
+  /** One ticket by its id (ADR-0079 §4: the import phase of a run asks again for each ticket it imports). */
+  async ticket(ticketId: number): Promise<Result<ZendeskTicket, ZendeskFailure>> {
+    const answer = await this.getJson('ticket', this.url(`/api/v2/tickets/${ticketId}.json`), ticketSchema, [this.general]);
+    return answer.map((body) => body.ticket);
+  }
+
   async comments(ticketId: number): Promise<Result<ZendeskComment[], ZendeskFailure>> {
     const first = this.url(`/api/v2/tickets/${ticketId}/comments.json`, { 'page[size]': String(CURSOR_PAGE_SIZE) });
     return this.allPages('ticket_comments', first, commentsPageSchema, (page) => page.comments);
@@ -186,6 +221,27 @@ export class ZendeskClient {
   async sideConversationCount(ticketId: number): Promise<Result<number, ZendeskFailure>> {
     const page = await this.getJson('side_conversations', this.url(`/api/v2/tickets/${ticketId}/side_conversations.json`), sideConversationsSchema, [this.general]);
     return page.map((body) => body.count ?? body.side_conversations?.length ?? 0);
+  }
+
+  /** The user of the token (ADR-0079 §2: the test of a connection; unverified, «Verificación pendiente»). */
+  async me(): Promise<Result<ZendeskMe, ZendeskFailure>> {
+    const answer = await this.getJson('users_me', this.url('/api/v2/users/me.json'), meSchema, [this.general]);
+    return answer.map((body) => body.user);
+  }
+
+  /** The brands of the account, every page (ADR-0079 §3; unverified). */
+  async brands(): Promise<Result<ZendeskBrand[], ZendeskFailure>> {
+    return this.catalogPages('brands', this.url('/api/v2/brands.json', { 'page[size]': String(CURSOR_PAGE_SIZE) }), brandsPageSchema, (page) => page.brands);
+  }
+
+  /** The groups of the account, every page (ADR-0079 §3; unverified). */
+  async groups(): Promise<Result<ZendeskGroup[], ZendeskFailure>> {
+    return this.catalogPages('groups', this.url('/api/v2/groups.json', { 'page[size]': String(CURSOR_PAGE_SIZE) }), groupsPageSchema, (page) => page.groups);
+  }
+
+  /** The custom statuses of the account (ADR-0079 §3; unverified: documented without pagination, a next page is still followed). */
+  async customStatuses(): Promise<Result<ZendeskCustomStatus[], ZendeskFailure>> {
+    return this.catalogPages('custom_statuses', this.url('/api/v2/custom_statuses.json'), customStatusesPageSchema, (page) => page.custom_statuses);
   }
 
   /**
@@ -252,6 +308,32 @@ export class ZendeskClient {
   }
 
   /**
+   * Every page of a catalog, whichever pagination Zendesk answers with: cursor (`links.next` while `meta.has_more` is not false) or offset (`next_page`). A
+   * next page is followed only on the account's own host; more than `MAX_CATALOG_PAGES` is refused as malformed.
+   */
+  private async catalogPages<S extends z.ZodType<{ meta?: { has_more?: boolean | undefined } | undefined; links?: { next?: string | null | undefined } | undefined; next_page?: string | null | undefined }>, T>(
+    endpoint: ZendeskEndpoint,
+    first: URL,
+    schema: S,
+    pick: (page: z.infer<S>) => T[],
+  ): Promise<Result<T[], ZendeskFailure>> {
+    const items: T[] = [];
+    let url: URL = first;
+    for (let count = 0; ; count += 1) {
+      if (count >= MAX_CATALOG_PAGES) return Err({ kind: 'MALFORMED', endpoint, issues: ['next_page'] });
+      const page: Result<z.infer<S>, ZendeskFailure> = await this.getJson(endpoint, url, schema, [this.general]);
+      if (page.isErr()) return page;
+      const body = page.unwrap();
+      items.push(...pick(body));
+      const next = body.links?.next ?? body.next_page ?? null;
+      if (next === null || next === '' || body.meta?.has_more === false) return Ok(items);
+      const parsed = URL.canParse(next) ? new URL(next) : undefined;
+      if (parsed === undefined || !this.isAccountUrl(parsed)) return Err({ kind: 'MALFORMED', endpoint, issues: ['next_page'] });
+      url = parsed;
+    }
+  }
+
+  /**
    * One GET read as JSON and checked against its schema. A body that breaks while it is read (a reset, the timeout) is a transient fault, tried again with
    * the same backoff as a 5xx and reported UNAVAILABLE; only a body that arrived whole and is not JSON, or not of the schema, is MALFORMED.
    */
@@ -306,9 +388,11 @@ export class ZendeskClient {
       }
       if (response.status === 429) {
         await discard(response);
+        const waitMs = retryAfterMs(response.headers.get('retry-after'), this.deps.clock.now());
+        if (this.deps.waitOutRateLimits === false) return Err({ kind: 'UNAVAILABLE', endpoint, status: 429, retryAfterMs: waitMs });
         rateLimited += 1;
         if (rateLimited > MAX_RATE_LIMITED_RETRIES) return Err({ kind: 'UNAVAILABLE', endpoint, status: 429 });
-        await this.sleep(retryAfterMs(response.headers.get('retry-after'), this.deps.clock.now()));
+        await this.sleep(waitMs);
         continue;
       }
       if (response.status < 400) return Ok(response);

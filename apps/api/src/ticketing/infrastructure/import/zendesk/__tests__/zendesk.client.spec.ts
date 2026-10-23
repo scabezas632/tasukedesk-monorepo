@@ -72,6 +72,33 @@ describe('ZendeskClient', () => {
     expect(sleeper.waits).toEqual([60_000]);
   });
 
+  // ADR-0079 §4: the batched run pauses its scheduler task until Retry-After instead of holding a lane while it waits.
+  it('answers a 429 at once with the wait Retry-After asks for, when told not to wait out rate limits', async () => {
+    zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': '17' }));
+    const immediate = new ZendeskClient(CONNECTION, { clock, sleep: sleeper.sleep, fetchImpl: zendesk.fetch, waitOutRateLimits: false });
+
+    const failure = failureOf(await immediate.incrementalTickets({ cursor: 'c0' }, 100));
+
+    expect(failure).toEqual({ kind: 'UNAVAILABLE', endpoint: 'incremental_tickets', status: 429, retryAfterMs: 17_000 });
+    expect(sleeper.waits).toEqual([]);
+    expect(zendesk.requests).toHaveLength(1);
+  });
+
+  it('reads one ticket by its id (the import phase of a run asks again for each ticket it imports)', async () => {
+    zendesk.on(at('/api/v2/tickets/101.json'), json({ ticket: zdTicket() }));
+
+    const ticket = (await client().ticket(101)).unwrap();
+
+    expect(ticket).toMatchObject({ id: 101, status: 'open', brand_id: 3601 });
+    expect(zendesk.requests[0]?.headers.get('authorization')).toBe(EXPECTED_AUTHORIZATION);
+  });
+
+  it('reports a ticket Zendesk no longer has as NOT_FOUND', async () => {
+    zendesk.on(at('/api/v2/tickets/101.json'), json({ error: 'RecordNotFound' }, 404));
+
+    expect(failureOf(await client().ticket(101))).toEqual({ kind: 'NOT_FOUND', endpoint: 'ticket', status: 404 });
+  });
+
   it('reports the endpoint unavailable once its 429 retries are spent', async () => {
     zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': '1' }));
 

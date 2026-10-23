@@ -57,5 +57,5 @@ export const PRODUCT_READ_PROVIDERS: readonly Provider[] = [
   },
 ];
 
-/** Exported for the HTTP module of the products context. */
-export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics, ListCustomerTopics];
+/** Exported for the HTTP module of the products context; the team reader also for the targets of the Zendesk import (ADR-0079), which skip the read policy. */
+export const PRODUCT_READ_EXPORTS = [ListProducts, GetProduct, ListTeams, GetTeam, ListWorkflowVersions, GetWorkflowVersion, ListTopics, ListCustomerTopics, TEAM_READER];

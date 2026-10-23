@@ -22,6 +22,19 @@ describe('the code of a failed call', () => {
   });
 });
 
+describe('the field of a failed call', () => {
+  it('is the `field` member of the Problem Details the BFF forwarded: the input or the section a refusal names', () => {
+    expect(problemField({ data: { data: { code: 'ZENDESK_IMPORT_SETUP_REFUSED', field: 'brands', reason: 'PRODUCT_NOT_READY' } } })).toBe('brands');
+    expect(problemField({ data: { code: 'ZENDESK_CONNECTION_REFUSED', field: 'apiToken' } })).toBe('apiToken');
+  });
+
+  it('is nothing when the problem has none, or something that is not a field name', () => {
+    expect(problemField({ data: { data: { code: 'TRANSITION_NOT_ALLOWED' } } })).toBeUndefined();
+    expect(problemField({ data: { field: 42 } })).toBeUndefined();
+    expect(problemField({ data: { field: 'not a field' } })).toBeUndefined();
+  });
+});
+
 describe('the reason of a failed call', () => {
   it('is the `reason` member of the Problem Details the BFF forwarded, next to its code', () => {
     const fetchError = { statusCode: 409, data: { statusCode: 409, data: { code: 'TRANSITION_VALIDATION_FAILED', field: 'statusId', reason: 'NO_OPEN_ESCALATIONS' } } };
