@@ -46,6 +46,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
 const NEW_STATUS = '00000000-0000-7000-8000-0000000000c1';
 const OPEN_STATUS = '00000000-0000-7000-8000-0000000000c2';
+const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c6';
 const CREATED = new Date('2025-03-01T10:00:00.000Z');
 const at = (minutes: number): Date => new Date(CREATED.getTime() + minutes * 60_000);
 const importer: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' };
@@ -61,7 +62,7 @@ const comment = (sourceId: string, override: Partial<ImportedCommentRecord> = {}
   ...override,
 });
 
-const record = (comments: ImportedCommentRecord[]): ImportedTicketRecord => ({
+const record = (comments: ImportedCommentRecord[], override: Partial<ImportedTicketRecord> = {}): ImportedTicketRecord => ({
   system: 'ZENDESK',
   sourceId: '12345',
   productId: PRODUCT,
@@ -75,6 +76,7 @@ const record = (comments: ImportedCommentRecord[]): ImportedTicketRecord => ({
   statusChangedAt: at(30),
   comments,
   sideConversationCount: 0,
+  ...override,
 });
 
 // ADR-0078 §2: a new pass compares the comments by their source id, which only the stored messages can answer; on the real store, an imported thread must read
@@ -87,6 +89,8 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
   let messageRepository: MongoMessageRepository;
   let conversations: MongoEmailConversationRepository;
   let attachments: MongoAttachmentRepository;
+  let ticketRepository: MongoTicketRepository;
+  const clock = new FakeClock(new Date('2026-10-22T12:00:00.000Z'));
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -111,10 +115,12 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, NEW_STATUS, StatusCategory.NEW);
     statuses.set(PRODUCT, OPEN_STATUS, StatusCategory.OPEN);
+    statuses.set(PRODUCT, SOLVED_STATUS, StatusCategory.SOLVED);
     const mailboxes = new FakeImportMailboxDirectory();
     mailboxes.connect(PRODUCT, 'support@acme.example.com');
+    ticketRepository = new MongoTicketRepository(scoped(tickets), writer);
     useCase = new ImportHistoricalTicket(
-      new MongoTicketRepository(scoped(tickets), writer),
+      ticketRepository,
       messageRepository,
       new InMemoryTicketNumberSequence(),
       intake,
@@ -129,7 +135,7 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
       { open: (ref) => Promise.resolve(ref.sourceId === 'f3' ? Ok(PNG) : Err(new ImportAttachmentUnavailableError())) },
       new FakeOpenEscalationsReader(),
       runner,
-      new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), ids),
+      new DefaultDomainContextFactory(clock, ids),
       new FakeAppLogger(),
     );
   });
@@ -159,5 +165,20 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
 
     expect(expectOk(await useCase.execute({ actor: importer, record: record([...twoComments, withFile]), correlationId: 'pass-3' }))).toMatchObject({ outcome: 'skipped', reason: 'unchanged' });
     expect(await messageRepository.findByTicket(first.ticketId)).toHaveLength(3);
+  });
+
+  // ADR-0078 §8: the retention start a later pass sets reads back from the real store as the moment of that pass, and an open ticket keeps none.
+  it('stores the moment of the pass that solves an imported open ticket as its retention start, and none while a pass keeps it open', async () => {
+    const comments = [comment('1')];
+    const first = expectOk(await useCase.execute({ actor: importer, record: record(comments, { sourceId: '777' }), correlationId: 'retention-1' }));
+    if (first.outcome !== 'imported') throw new Error('not imported');
+    const retentionOf = async () => (await ticketRepository.findById(first.ticketId)).unwrap().toSnapshot().retentionStartsAt;
+    clock.advance({ minutes: 30 });
+    expect(expectOk(await useCase.execute({ actor: importer, record: record(comments, { sourceId: '777', priority: 'HIGH', statusChangedAt: at(40) }), correlationId: 'retention-2' }))).toMatchObject({ outcome: 'updated' });
+    expect(await retentionOf()).toBeNull();
+    clock.advance({ minutes: 30 });
+    const solvedAt = clock.now();
+    expect(expectOk(await useCase.execute({ actor: importer, record: record(comments, { sourceId: '777', statusCategory: StatusCategory.SOLVED, statusChangedAt: at(60) }), correlationId: 'retention-3' }))).toMatchObject({ outcome: 'updated' });
+    expect(await retentionOf()).toEqual(solvedAt);
   });
 });

@@ -213,6 +213,7 @@ export class ImportHistoricalTicket {
     const fresh = await this.freshComments(ticket, target);
     const skipped = (reason: ImportSkipReason) => Ok({ outcome: 'skipped' as const, ticketId: ticket.id, number: ticket.number, reason });
     if (fresh === 'answered_in_tasuke') return skipped(fresh);
+    if (!refreshable(ticket)) return skipped('not_modifiable');
     if (await this.solvesWithOpenEscalations(ticket, target)) return skipped('open_escalations');
     const changed = Ticket.fromSnapshot(ticket.toSnapshot()).refreshImport(refreshOf(record, target, fresh.length), this.contexts.create({ actor, correlationId: command.correlationId }));
     if (changed.isErr()) {
@@ -234,11 +235,14 @@ export class ImportHistoricalTicket {
     return (await this.tickets.findByExternalId({ productId, source: TicketSource.EMAIL, externalId })).isSome();
   }
 
-  /** Golden rule 6: the move this pass would make takes the ticket into SOLVED or CLOSED from outside them while it has open escalations. */
+  /**
+   * Golden rule 6: the move this pass would make takes the ticket into SOLVED or CLOSED from outside them while it has open escalations. A ticket a pass
+   * cannot modify (discarded, in triage) makes no move, so it is never asked: `refreshImport` reports it `not_modifiable` whatever its escalations.
+   */
   private async solvesWithOpenEscalations(ticket: Ticket, target: ImportTarget): Promise<boolean> {
     const current = ticket.ticketState;
     const resolving = (category: string) => category === StatusCategory.SOLVED || category === StatusCategory.CLOSED;
-    if (!resolving(target.status.statusCategory) || (current.type === TicketStateType.PRODUCT && resolving(current.statusCategory))) return false;
+    if (!resolving(target.status.statusCategory) || current.type !== TicketStateType.PRODUCT || resolving(current.statusCategory)) return false;
     return this.escalations.hasOpenEscalations(ticket.id);
   }
 
@@ -348,6 +352,7 @@ export class ImportHistoricalTicket {
     const { actor, record, correlationId } = command;
     const fresh = await this.freshComments(earlier, target);
     if (fresh === 'answered_in_tasuke') return this.skipped(earlier, target.externalId, fresh);
+    if (!refreshable(earlier)) return this.skipped(earlier, target.externalId, 'not_modifiable'); // before escalations, any contact or file
     if (await this.solvesWithOpenEscalations(earlier, target)) return this.skipped(earlier, target.externalId, 'open_escalations'); // before any contact or file
     const prepared = await this.prepare(command, fresh, { email: target.requesterEmail, contactId: earlier.contactId });
     if (prepared.isErr()) return this.contactFailure(target.externalId, prepared.unwrapErr());
@@ -554,6 +559,15 @@ interface ImportTarget {
   readonly externalId: string;
   readonly comments: ReadonlyArray<{ record: ImportedCommentRecord; externalId: string }>;
   readonly requesterEmail: string;
+}
+
+/**
+ * Whether a new pass may modify the ticket at all (`Ticket.refreshImport`): in a status of the product that is not CLOSED. Asked first, so a ticket that
+ * cannot be modified reports `not_modifiable` whatever its escalations, before any contact is resolved or file downloaded; the aggregate still decides.
+ */
+function refreshable(ticket: Ticket): boolean {
+  const state = ticket.ticketState;
+  return state.type === TicketStateType.PRODUCT && state.statusCategory !== StatusCategory.CLOSED;
 }
 
 /** What a new pass asks of a ticket imported before: one place, so the dry run predicts what the real pass does. */
