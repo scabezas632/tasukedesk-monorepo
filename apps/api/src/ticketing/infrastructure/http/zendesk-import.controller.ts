@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Readable } from 'node:stream';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import {
   connectZendeskRequestSchema,
@@ -10,6 +12,9 @@ import {
   zendeskCatalogSchema,
   zendeskConnectionSchema,
   zendeskConnectionStatusSchema,
+  zendeskImportItemListQuerySchema,
+  zendeskImportItemListSchema,
+  zendeskImportReportQuerySchema,
   zendeskImportRunListSchema,
   zendeskImportRunSchema,
   zendeskImportSetupSchema,
@@ -26,6 +31,9 @@ import type {
   ZendeskCatalog,
   ZendeskConnectionStatus,
   ZendeskConnectionView,
+  ZendeskImportItemList,
+  ZendeskImportItemListQuery,
+  ZendeskImportReportQuery,
   ZendeskImportRunList,
   ZendeskImportRunView as ZendeskImportRunWire,
   ZendeskImportSetupStatus,
@@ -47,11 +55,18 @@ import {
   FinishZendeskImport,
   GetCurrentZendeskImportRun,
   GetZendeskImportRun,
+  ListZendeskImportItems,
   ListZendeskImportRuns,
+  OpenZendeskImportReport,
   RequestZendeskImportRunCancel,
   StartZendeskImportRun,
 } from '../../application/zendesk-import-runs.js';
 import type { ZendeskImportRunView } from '../../application/zendesk-import-runs.js';
+import { streamZendeskImportReportCsv, streamZendeskImportReportJson } from '../import/zendesk-import.report.js';
+
+interface HeaderSink {
+  setHeader(name: string, value: string): unknown;
+}
 
 const runPath = z.strictObject({ id: z.string().min(1).max(64) });
 type RunPath = z.infer<typeof runPath>;
@@ -111,6 +126,8 @@ export class ZendeskImportController {
     private readonly getRun: GetZendeskImportRun,
     private readonly listRuns: ListZendeskImportRuns,
     private readonly cancelRun: RequestZendeskImportRunCancel,
+    private readonly listItems: ListZendeskImportItems,
+    private readonly openReport: OpenZendeskImportReport,
     private readonly finishImport: FinishZendeskImport,
   ) {}
 
@@ -268,6 +285,43 @@ export class ZendeskImportController {
   @ApiProblems(401, 403, 404, 409, 500)
   async cancel(@Param({ schema: runPath }) path: RunPath, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportRunWire> {
     return runWire(orProblem(await this.cancelRun.execute({ actor, runId: path.id })));
+  }
+
+  /** The items of a run in the order of the import, optionally one outcome and one reason code, a page at a time. File names only of a customer's data (golden rule 7). */
+  @Get('runs/:id/items')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(zendeskImportItemListSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async items(@Param({ schema: runPath }) path: RunPath, @Query({ schema: zendeskImportItemListQuerySchema }) query: ZendeskImportItemListQuery, @CurrentActor() actor: AgentActorRef): Promise<ZendeskImportItemList> {
+    const page = orProblem(await this.listItems.execute({ actor, runId: path.id, ...query }));
+    return { items: page.items.map((item) => ({ ...item, attachmentsSkipped: item.attachmentsSkipped.map((file) => ({ ...file })) })), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * The report of a run, streamed: JSON in the format of the command's `--report` (default), or CSV (`format=csv`): one row per ticket (`zendeskId, number,
+   * outcome, reason, field, comments`) and, right after it, one row per file of that ticket that was not imported (`attachment_skipped`, its reason, `commentId`,
+   * `fileName`). A download, never cached. Ids, codes, counts and file names only (golden rule 7).
+   */
+  @Get('runs/:id/report')
+  @ApiResponse({
+    status: 200,
+    description: 'The report of the run',
+    content: { 'application/json': { schema: { type: 'object' } }, 'text/csv': { schema: { type: 'string' } } },
+  })
+  @ApiProblems(401, 403, 404, 422, 500)
+  async report(
+    @Param({ schema: runPath }) path: RunPath,
+    @Query({ schema: zendeskImportReportQuerySchema }) query: ZendeskImportReportQuery,
+    @CurrentActor() actor: AgentActorRef,
+    @Res({ passthrough: true }) response: HeaderSink,
+  ): Promise<StreamableFile> {
+    const source = orProblem(await this.openReport.execute({ actor, runId: path.id }));
+    const csv = query.format === 'csv';
+    response.setHeader('Content-Type', csv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+    response.setHeader('Content-Disposition', `attachment; filename="zendesk-import-${source.run.id}.${csv ? 'csv' : 'json'}"`); // a UUID: nothing to escape
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(Readable.from(csv ? streamZendeskImportReportCsv(source) : streamZendeskImportReportJson(source)));
   }
 
   /**

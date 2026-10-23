@@ -206,6 +206,10 @@ import type {
   ZendeskCatalog,
   ZendeskConnection,
   ZendeskConnectionStatus,
+  ZendeskImportItemList,
+  ZendeskImportItemsParams,
+  ZendeskImportReport200One,
+  ZendeskImportReportParams,
   ZendeskImportRun,
   ZendeskImportRunList,
   ZendeskImportRunsParams,
@@ -2168,6 +2172,66 @@ export const zendeskImportCancel = async (id: string, options?: Parameters<typeo
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportItemsUrl = (id: string,
+    params?: ZendeskImportItemsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}/items?${stringifiedParams}` : `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}/items`
+}
+
+export const zendeskImportItems = async (id: string,
+    params?: ZendeskImportItemsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportItemList> => {
+
+  return tasukeFetch<ZendeskImportItemList>(getZendeskImportItemsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getZendeskImportReportUrl = (id: string,
+    params?: ZendeskImportReportParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}/report?${stringifiedParams}` : `/v1/imports/zendesk/runs/${encodeURIComponent(String(id))}/report`
+}
+
+export const zendeskImportReport = async (id: string,
+    params?: ZendeskImportReportParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ZendeskImportReport200One | string> => {
+
+  return tasukeFetch<ZendeskImportReport200One | string>(getZendeskImportReportUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

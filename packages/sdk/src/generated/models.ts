@@ -5414,6 +5414,54 @@ export interface ZendeskConnectionStatus {
   connection: ZendeskConnection | null;
 }
 
+export type ZendeskImportItemAttachmentsSkippedItem = {
+  commentId: string;
+  fileName: string;
+  reason: string;
+};
+
+export type ZendeskImportItemOutcome = typeof ZendeskImportItemOutcome[keyof typeof ZendeskImportItemOutcome];
+
+
+export const ZendeskImportItemOutcome = {
+  pending: 'pending',
+  imported: 'imported',
+  updated: 'updated',
+  skipped: 'skipped',
+  rejected: 'rejected',
+  left_out: 'left_out',
+  failed: 'failed',
+  would_import: 'would_import',
+  would_update: 'would_update',
+} as const;
+
+export interface ZendeskImportItem {
+  attachmentsSkipped: ZendeskImportItemAttachmentsSkippedItem[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  comments?: number;
+  error?: string;
+  field?: string;
+  number?: string;
+  outcome: ZendeskImportItemOutcome;
+  reason?: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sideConversations?: number;
+  /** @pattern ^\d{1,20}$ */
+  zendeskId: string;
+}
+
+export interface ZendeskImportItemList {
+  items: ZendeskImportItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export interface ZendeskImportRunList {
   items: ZendeskImportRun[];
   /** @nullable */
@@ -5544,6 +5592,54 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type ZendeskImportItemsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+outcome?: ZendeskImportItemsOutcome;
+/**
+ * @maxLength 64
+ * @pattern ^[a-z][a-z0-9_]*$
+ */
+reason?: string;
+};
+
+export type ZendeskImportItemsOutcome = typeof ZendeskImportItemsOutcome[keyof typeof ZendeskImportItemsOutcome];
+
+
+export const ZendeskImportItemsOutcome = {
+  pending: 'pending',
+  imported: 'imported',
+  updated: 'updated',
+  skipped: 'skipped',
+  rejected: 'rejected',
+  left_out: 'left_out',
+  failed: 'failed',
+  would_import: 'would_import',
+  would_update: 'would_update',
+} as const;
+
+export type ZendeskImportReportParams = {
+format?: ZendeskImportReportFormat;
+};
+
+export type ZendeskImportReportFormat = typeof ZendeskImportReportFormat[keyof typeof ZendeskImportReportFormat];
+
+
+export const ZendeskImportReportFormat = {
+  json: 'json',
+  csv: 'csv',
+} as const;
+
+export type ZendeskImportReport200One = { [key: string]: unknown };
 
 export type InstallationSettingsAttachmentRetentionPreviewParams = {
 /**

@@ -1,15 +1,28 @@
 import { randomBytes } from 'node:crypto';
-import { problemDetailsSchema, zendeskImportSetupSchema, zendeskImportSetupStatusSchema, zendeskMappingSchema } from '@tasuke/contracts';
+import {
+  currentZendeskImportRunSchema,
+  problemDetailsSchema,
+  startedZendeskImportRunSchema,
+  zendeskImportItemListSchema,
+  zendeskImportRunListSchema,
+  zendeskImportRunSchema,
+  zendeskImportSetupSchema,
+  zendeskImportSetupStatusSchema,
+  zendeskMappingSchema,
+} from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { ZendeskImportModule } from '../src/ticketing/infrastructure/import/zendesk-import.module.js';
-import { BRAND_ID, FakeZendesk, at, json } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
+import { AGENT, BRAND_ID, FakeZendesk, REQUESTER, at, commentsPage, incrementalPage, json, notificationsPage, zdComment, zdTicket } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
 
 const SUPPORT = 'soporte@acme.example.com';
+const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
 const TOKEN = 'zd-panel-secret-token';
 const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
 await google.start();
@@ -81,6 +94,102 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
     ] as const)('answers 403 to a product administrator: %s %s', async (method, path) => {
       const body = method === 'put' ? { mapping: mapping() } : mapping();
       const res = await w.as(w.http[method](path), await world.productAdminOf(w.productA)).send(method === 'get' ? undefined : body).expect(403);
+      expect(problemDetailsSchema.parse(res.body).code).toBe('INSUFFICIENT_ROLE');
+    });
+  });
+
+  describe('the runs (ADR-0079 §4-7)', () => {
+    const runner = (): ScheduledTaskRunner => w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    /** Zendesk with ticket 101 (open, one public comment) and 102 (deleted), from the beginning or from a cursor. */
+    const zendeskHas = (page: { readonly cursor: string; readonly from?: Record<string, string> }, comments = [zdComment({ id: 5001, author_id: 1, plain_body: 'My invoice is wrong', created_at: '2026-09-01T10:00:00Z' })]) => {
+      const ticket = zdTicket({ id: 101, group_id: null, updated_at: '2026-09-01T12:00:00Z' });
+      zendesk
+        .on(at(INCREMENTAL, page.from ?? {}), json(incrementalPage([ticket, zdTicket({ id: 102, status: 'deleted' })], page.cursor, true)))
+        .on(at('/api/v2/tickets/101.json'), json({ ticket }))
+        .on(at('/api/v2/tickets/101/comments.json'), json(commentsPage(comments)))
+        .on(at('/api/v2/email_notifications.json'), json(notificationsPage([])))
+        .on(at('/api/v2/tickets/101/side_conversations.json'), json({ side_conversations: [] }))
+        .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }));
+    };
+    /** Lets the scheduler run the batches until the run finishes (each batch reschedules the next one at once). */
+    const advance = async (): Promise<void> => {
+      for (let i = 0; i < 20 && (await runner().runDue()) > 0; i += 1);
+    };
+    const current = async () => currentZendeskImportRunSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs/current'), world.owner).expect(200)).body).run;
+
+    beforeEach(async () => {
+      await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: { brands: mapping().brands } }).expect(200);
+    });
+
+    it('previews in the background, lists the items and downloads the report; then imports, resumes from the cursor and finishes the migration', async () => {
+      zendeskHas({ cursor: 'c1' });
+      const preview = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: true }).expect(201)).body);
+      expect(preview).toMatchObject({ run: { state: 'QUEUED', dryRun: true, includeClosed: false, start: { kind: 'START_TIME' }, startedBy: { kind: 'AGENT' } }, resumedFromRunId: null });
+      expect((await current())?.id).toBe(preview.run.id);
+      expect(problemDetailsSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }).expect(409)).body).code).toBe('ZENDESK_IMPORT_RUN_ALREADY_ACTIVE');
+
+      await advance();
+
+      const previewed = zendeskImportRunSchema.parse((await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}`), world.owner).expect(200)).body);
+      expect(previewed).toMatchObject({ state: 'COMPLETED', counters: { collected: 2, wouldImport: 1, leftOut: { deleted: 1 } } });
+      expect(await w.connection.collection('tickets').countDocuments({ externalId: 'zendesk:101' })).toBe(0);
+      const listed = zendeskImportItemListSchema.parse((await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/items?outcome=would_import`), world.owner).expect(200)).body);
+      expect(listed).toEqual({ items: [{ zendeskId: '101', outcome: 'would_import', comments: 1, attachmentsSkipped: [] }], nextCursor: null });
+
+      const json = await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/report`), world.owner).expect(200);
+      expect(json.headers['cache-control']).toBe('no-store');
+      expect(json.headers['content-disposition']).toBe(`attachment; filename="zendesk-import-${preview.run.id}.json"`);
+      expect(JSON.parse(json.text)).toMatchObject({ runId: preview.run.id, state: 'COMPLETED', dryRun: true, complete: true, counts: { read: 2, wouldImport: 1 }, tickets: [{ zendeskId: '101', outcome: 'would_import' }, { zendeskId: '102', outcome: 'left_out', reason: 'deleted' }] });
+      const csv = await w.as(w.http.get(`/v1/imports/zendesk/runs/${preview.run.id}/report?format=csv`), world.owner).expect(200);
+      expect(csv.headers['content-type']).toContain('text/csv');
+      expect(csv.text.split('\r\n')[0]).toBe('zendeskId,number,outcome,reason,field,comments,commentId,fileName');
+      for (const secret of [REQUESTER.email, REQUESTER.name, 'My invoice is wrong', TOKEN]) expect(json.text + csv.text + JSON.stringify(listed)).not.toContain(secret);
+
+      // The import, then the cutover pass from the saved cursor of the complete import (ADR-0079 §6).
+      const imported = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }).expect(201)).body);
+      expect(imported.resumedFromRunId).toBeNull();
+      await advance();
+      expect((await current())).toMatchObject({ id: imported.run.id, state: 'COMPLETED', counters: { imported: 1 } });
+      expect(await w.connection.collection('tickets').countDocuments({ externalId: 'zendesk:101' })).toBe(1);
+
+      zendesk = new FakeZendesk();
+      zendeskHas({ cursor: 'c2', from: { cursor: 'c1' } }, [zdComment({ id: 5001, author_id: 1, plain_body: 'My invoice is wrong', created_at: '2026-09-01T10:00:00Z' }), zdComment({ id: 5002, author_id: 1, plain_body: 'Any news?', created_at: '2026-09-02T10:00:00Z' })]);
+      const cutover = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false }).expect(201)).body);
+      expect(cutover).toMatchObject({ run: { start: { kind: 'CURSOR' } }, resumedFromRunId: imported.run.id });
+      await advance();
+      expect((await current())).toMatchObject({ id: cutover.run.id, state: 'COMPLETED', counters: { updated: 1 } });
+      const runs = zendeskImportRunListSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs?limit=2'), world.owner).expect(200)).body);
+      expect(runs.items.map((run) => run.id)).toEqual([cutover.run.id, imported.run.id]);
+      expect(runs.nextCursor).not.toBeNull();
+
+      await w.as(w.http.post('/v1/imports/zendesk/finish'), world.owner).expect(204);
+      expect((await w.connection.collection('zendesk_import_connections').findOne({}))?.['token']).toBeNull();
+      expect(zendeskImportSetupStatusSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/setup'), world.owner).expect(200)).body).setup?.finishedAt).not.toBeNull();
+      expect(problemDetailsSchema.parse((await w.as(w.http.put('/v1/imports/zendesk/setup'), world.owner).send({ mapping: mapping() }).expect(409)).body).code).toBe('ZENDESK_IMPORT_FINISHED');
+      expect(await w.connection.collection('outbox').countDocuments({ type: 'ticketing.zendesk-import-finished' })).toBe(1);
+    });
+
+    it('cancels an active run (the next batch closes it), and refuses to finish while one is active', async () => {
+      zendeskHas({ cursor: 'c1' });
+      const { run } = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false, includeClosed: true }).expect(201)).body);
+      expect(run.includeClosed).toBe(true);
+      expect(problemDetailsSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/finish'), world.owner).expect(409)).body).code).toBe('ZENDESK_IMPORT_RUN_ALREADY_ACTIVE');
+
+      expect(zendeskImportRunSchema.parse((await w.as(w.http.post(`/v1/imports/zendesk/runs/${run.id}/cancel`), world.owner).expect(200)).body).cancelRequested).toBe(true);
+      await advance();
+
+      expect(await current()).toMatchObject({ id: run.id, state: 'CANCELLED' });
+      expect(problemDetailsSchema.parse((await w.as(w.http.post(`/v1/imports/zendesk/runs/${run.id}/cancel`), world.owner).expect(409)).body).code).toBe('ZENDESK_IMPORT_RUN_STATE_CONFLICT');
+      expect(problemDetailsSchema.parse((await w.as(w.http.get('/v1/imports/zendesk/runs/00000000-0000-7000-8000-00000000ffff'), world.owner).expect(404)).body).code).toBe('ZENDESK_IMPORT_RUN_NOT_FOUND');
+    });
+
+    it.each([
+      ['post', '/v1/imports/zendesk/runs'],
+      ['get', '/v1/imports/zendesk/runs'],
+      ['get', '/v1/imports/zendesk/runs/current'],
+      ['post', '/v1/imports/zendesk/finish'],
+    ] as const)('answers 403 to a product administrator: %s %s', async (method, path) => {
+      const res = await w.as(w.http[method](path), await world.productAdminOf(w.productA)).send(method === 'post' ? { dryRun: true } : undefined).expect(403);
       expect(problemDetailsSchema.parse(res.body).code).toBe('INSUFFICIENT_ROLE');
     });
   });
