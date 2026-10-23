@@ -3,7 +3,10 @@ import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import type { LayerMenuHandle } from '../../utils/context-menu';
+import { moveNoteKey } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import { assignChoiceText, assignNoteKey } from '../../utils/ticket-assignments';
+import type { AssignChoice, TicketAssignments } from '../../utils/ticket-assignments';
 import type { Point } from '../../utils/swipe';
 import { ticketUrl } from '../../utils/ticket-links';
 import { pushToast } from '../../utils/toasts';
@@ -20,8 +23,12 @@ import UiMenu from '../ui/UiMenu.vue';
  * destinations are read, when they could not be, when there are none, and for a ticket that never moves (discarded, closed), it says so in words. The submenu opens with a press,
  * Enter, Space or ArrowRight (and under a mouse that rests on it; a press then keeps it open), keeps its own arrows, and ArrowLeft or Escape close it back onto its item. Beside the menu on a wide screen
  * (on the other side when there is no room), inside it on a phone.
+ * With the `assignments` of the screen it adds «Asignar a ›» (ADR-0063 §3), a submenu of the same kind: «Asignarme», the other active agents of the product and «Sin asignar», the
+ * current one checked (`menuitemradio`); a press asks the API through the assignments, which wait for it and announce the result. While the signed-in agent is read, and for a
+ * ticket that takes no assignee, it says so in words.
+ * One submenu is open at a time.
  */
-const props = withDefaults(defineProps<{ item: TicketListItem; to: RouteLocationRaw; moves?: KanbanMoves }>(), { moves: undefined });
+const props = withDefaults(defineProps<{ item: TicketListItem; to: RouteLocationRaw; moves?: KanbanMoves; assignments?: TicketAssignments }>(), { moves: undefined, assignments: undefined });
 const { t } = useI18n();
 const menu = useTemplateRef<LayerMenuHandle>('menu');
 
@@ -40,75 +47,92 @@ async function copy(text: string, done: string): Promise<void> {
 const copyUrl = (): Promise<void> => copy(ticketUrl(props.item.id, window.location.origin), t('inbox.menu.urlCopied', { number: props.item.number }));
 const copyNumber = (): Promise<void> => copy(props.item.number, t('inbox.menu.numberCopied', { number: props.item.number }));
 
+/** The submenus of the menu, one open at a time: «Cambiar estado ›» and «Asignar a ›». */
+type Submenu = 'status' | 'assign';
 const statusMenuId = useId();
-const statusOpen = ref(false);
-/** Which side of the menu the submenu opens on, and how far down, so it starts beside its item and stays inside the window. */
-const statusSide = ref<'end' | 'start'>('end');
-const statusTop = ref(0);
+const assignMenuId = useId();
+const submenu = ref<Submenu>();
+/** Which side of the menu the open submenu opens on, and how far down, so it starts beside its item and stays inside the window. */
+const subSide = ref<'end' | 'start'>('end');
+const subTop = ref(0);
 const statusItem = useTemplateRef<HTMLElement>('statusItem');
 const statusMenu = useTemplateRef<HTMLElement>('statusMenu');
+const assignItem = useTemplateRef<HTMLElement>('assignItem');
+const assignMenu = useTemplateRef<HTMLElement>('assignMenu');
+const anchorOf = (which: Submenu): HTMLElement | null => (which === 'status' ? statusItem.value : assignItem.value);
+const panelOf = (which: Submenu): HTMLElement | null => (which === 'status' ? statusMenu.value : assignMenu.value);
 
 const targets = computed(() => props.moves?.targets(props.item));
 const moving = computed(() => props.moves?.state.moving[props.item.id] !== undefined);
 /** The words of a submenu with nothing to press, or none when it lists destinations. */
 const statusNote = computed(() => {
-  const moves = props.moves;
-  if (moves === undefined) return undefined;
-  const still = moves.still(props.item);
-  if (still !== undefined) return t(`inbox.menu.still.${still}`);
-  const found = targets.value;
-  if (found === undefined) return moves.targetsFailed(props.item) ? t('inbox.kanban.move.failed') : t('inbox.kanban.move.loading');
-  return found.length === 0 ? t('inbox.kanban.move.none') : undefined;
+  const key = props.moves === undefined ? undefined : moveNoteKey(props.moves, props.item);
+  return key === undefined ? undefined : t(key);
 });
 
-const statusItems = (): HTMLElement[] => (statusMenu.value === null ? [] : [...statusMenu.value.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]);
+const choices = computed(() => props.assignments?.choices(props.item) ?? []);
+const assigning = computed(() => props.assignments !== undefined && props.item.id in props.assignments.state.assigning);
+/** The words of «Asignar a» with no one to press: while the signed-in agent is read, or for a ticket that takes no assignee (discarded, closed); none when it lists people. */
+const assignNote = computed(() => {
+  const key = props.assignments === undefined ? undefined : assignNoteKey(props.assignments, props.item);
+  return key === undefined ? undefined : t(key);
+});
+const choiceText = (choice: AssignChoice): string => assignChoiceText(choice, t);
 
-/** Lays the submenu beside its item, on the side with room, inside the window; a phone keeps it in the flow of the menu (and the menu inside the window). */
-function placeStatusMenu(): void {
-  const element = statusMenu.value;
-  const anchor = statusItem.value;
+const subItems = (): HTMLElement[] => {
+  const element = submenu.value === undefined ? null : panelOf(submenu.value);
+  return element === null ? [] : [...element.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')];
+};
+
+/** Lays the open submenu beside its item, on the side with room, inside the window; a phone keeps it in the flow of the menu (and the menu inside the window). */
+function placeSubmenu(which: Submenu): void {
+  const element = panelOf(which);
+  const anchor = anchorOf(which);
   if (element === null || anchor === null) return;
-  statusSide.value = 'end';
-  statusTop.value = anchor.offsetTop;
+  subSide.value = 'end';
+  subTop.value = anchor.offsetTop;
   const rect = element.getBoundingClientRect();
-  if (rect.right > window.innerWidth) statusSide.value = 'start';
-  if (rect.bottom > window.innerHeight) statusTop.value = Math.max(0, anchor.offsetTop - (rect.bottom - window.innerHeight) - 4);
+  if (rect.right > window.innerWidth) subSide.value = 'start';
+  if (rect.bottom > window.innerHeight) subTop.value = Math.max(0, anchor.offsetTop - (rect.bottom - window.innerHeight) - 4);
 }
 
-/** Opens the submenu, reading the destinations if they are not read yet, and puts the focus on the first one when asked (a mouse resting on the item does not ask). */
-async function openStatusMenu(focus = true): Promise<void> {
-  if (props.moves === undefined) return;
-  void props.moves.prepare([props.item]);
-  statusOpen.value = true;
+/** Opens a submenu (closing the other), reading the destinations of «Cambiar estado» if they are not read yet, and puts the focus on its first item when asked (a mouse resting on its item does not ask). */
+async function openSubmenu(which: Submenu, focus = true): Promise<void> {
+  if (which === 'status') {
+    if (props.moves === undefined) return;
+    void props.moves.prepare([props.item]);
+  }
+  submenu.value = which;
   await nextTick();
-  placeStatusMenu();
+  placeSubmenu(which);
   await menu.value?.fit();
-  if (focus) statusItems()[0]?.focus();
+  if (focus) subItems()[0]?.focus();
 }
 
-function closeStatusMenu(focusItem = true): void {
-  if (!statusOpen.value) return;
-  statusOpen.value = false;
-  if (focusItem) statusItem.value?.focus();
+function closeSubmenu(focusItem = true): void {
+  const open = submenu.value;
+  if (open === undefined) return;
+  submenu.value = undefined;
+  if (focusItem) anchorOf(open)?.focus();
 }
 
-/** ArrowRight opens the submenu; Enter and Space press the item, which does the same. */
-function onStatusItemKey(event: KeyboardEvent): void {
+/** ArrowRight opens the submenu of an item; Enter and Space press the item, which does the same. */
+function onSubmenuItemKey(which: Submenu, event: KeyboardEvent): void {
   if (event.key !== 'ArrowRight') return;
   event.preventDefault();
   event.stopPropagation();
-  void openStatusMenu();
+  void openSubmenu(which);
 }
 
-/** The keys of the submenu are its own: the arrows go around its destinations, ArrowLeft and Escape close it back onto its item (the menu stays open). */
-function onStatusMenuKey(event: KeyboardEvent): void {
+/** The keys of a submenu are its own: the arrows go around its items, ArrowLeft and Escape close it back onto its item (the menu stays open). */
+function onSubmenuKey(event: KeyboardEvent): void {
   if (event.key === 'ArrowLeft' || event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
-    closeStatusMenu();
+    closeSubmenu();
     return;
   }
-  const all = statusItems();
+  const all = subItems();
   if (all.length === 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -117,16 +141,16 @@ function onStatusMenuKey(event: KeyboardEvent): void {
   all[target]?.focus();
 }
 
-/** A mouse resting on another item of the menu closes the submenu, as one resting on «Cambiar estado» opens it. */
+/** A mouse resting on another item of the menu closes the open submenu, as one resting on «Cambiar estado» or «Asignar a» opens theirs. */
 const onItemHover = (event: PointerEvent): void => {
-  if (event.pointerType === 'mouse') closeStatusMenu(false);
+  if (event.pointerType === 'mouse') closeSubmenu(false);
 };
-const onStatusItemHover = (event: PointerEvent): void => {
-  if (event.pointerType === 'mouse' && !statusOpen.value) void openStatusMenu(false);
+const onSubmenuItemHover = (which: Submenu, event: PointerEvent): void => {
+  if (event.pointerType === 'mouse' && submenu.value !== which) void openSubmenu(which, false);
 };
 
 function onOpenChange(open: boolean): void {
-  if (!open) statusOpen.value = false;
+  if (!open) submenu.value = undefined;
 }
 </script>
 
@@ -209,11 +233,11 @@ function onOpenChange(open: boolean): void {
           role="menuitem"
           data-part="menu-change-status"
           aria-haspopup="menu"
-          :aria-expanded="statusOpen ? 'true' : 'false'"
-          :aria-controls="statusOpen ? statusMenuId : undefined"
-          @click="openStatusMenu()"
-          @keydown="onStatusItemKey"
-          @pointerenter="onStatusItemHover"
+          :aria-expanded="submenu === 'status' ? 'true' : 'false'"
+          :aria-controls="submenu === 'status' ? statusMenuId : undefined"
+          @click="openSubmenu('status')"
+          @keydown="onSubmenuItemKey('status', $event)"
+          @pointerenter="onSubmenuItemHover('status', $event)"
         >
           <span>{{ t('inbox.menu.changeStatus') }}</span>
           <span
@@ -222,17 +246,17 @@ function onOpenChange(open: boolean): void {
           >›</span>
         </button>
         <div
-          v-if="statusOpen"
+          v-if="submenu === 'status'"
           :id="statusMenuId"
           ref="statusMenu"
           class="ticket-menu__sub"
-          :class="`ticket-menu__sub--${statusSide}`"
-          :style="{ top: `${statusTop}px` }"
+          :class="`ticket-menu__sub--${subSide}`"
+          :style="{ top: `${subTop}px` }"
           role="menu"
           data-menu-nested
           data-part="status-menu"
           :aria-label="t('inbox.menu.changeStatusOf', { number: item.number })"
-          @keydown="onStatusMenuKey"
+          @keydown="onSubmenuKey"
         >
           <p
             v-if="statusNote !== undefined"
@@ -255,6 +279,70 @@ function onOpenChange(open: boolean): void {
               @click="choose(() => moves?.move(item, target.statusId))"
             >
               {{ target.name }}
+            </button>
+          </template>
+        </div>
+      </template>
+      <template v-if="assignments !== undefined">
+        <div
+          v-if="moves === undefined"
+          class="ticket-menu__rule"
+          role="separator"
+        />
+        <button
+          ref="assignItem"
+          type="button"
+          class="ticket-menu__item"
+          role="menuitem"
+          data-part="menu-assign"
+          aria-haspopup="menu"
+          :aria-expanded="submenu === 'assign' ? 'true' : 'false'"
+          :aria-controls="submenu === 'assign' ? assignMenuId : undefined"
+          @click="openSubmenu('assign')"
+          @keydown="onSubmenuItemKey('assign', $event)"
+          @pointerenter="onSubmenuItemHover('assign', $event)"
+        >
+          <span>{{ t('inbox.menu.assignTo') }}</span>
+          <span
+            class="ticket-menu__chevron"
+            aria-hidden="true"
+          >›</span>
+        </button>
+        <div
+          v-if="submenu === 'assign'"
+          :id="assignMenuId"
+          ref="assignMenu"
+          class="ticket-menu__sub"
+          :class="`ticket-menu__sub--${subSide}`"
+          :style="{ top: `${subTop}px` }"
+          role="menu"
+          data-menu-nested
+          data-part="assign-menu"
+          :aria-label="t('inbox.menu.assignToOf', { number: item.number })"
+          @keydown="onSubmenuKey"
+        >
+          <p
+            v-if="assignNote !== undefined"
+            class="ticket-menu__note"
+            role="none"
+            data-part="assign-note"
+          >
+            {{ assignNote }}
+          </p>
+          <template v-else>
+            <button
+              v-for="choice in choices"
+              :key="choice.agentId ?? 'nobody'"
+              type="button"
+              class="ticket-menu__item"
+              role="menuitemradio"
+              data-part="assign-target"
+              :data-agent-id="choice.agentId ?? 'none'"
+              :aria-checked="choice.current ? 'true' : 'false'"
+              :disabled="choice.disabled || assigning"
+              @click="choose(() => assignments?.assign(item, choice.agentId))"
+            >
+              {{ choiceText(choice) }}
             </button>
           </template>
         </div>
@@ -309,6 +397,12 @@ function onOpenChange(open: boolean): void {
 .ticket-menu__item:disabled {
   color: var(--color-ink-muted);
   cursor: progress;
+}
+
+/* The current assignee: a check at the end of its line (its state is `aria-checked`, the mark is decoration). */
+.ticket-menu__item[aria-checked='true']::after {
+  content: '✓';
+  color: var(--color-ink-muted);
 }
 
 .ticket-menu__chevron {

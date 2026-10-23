@@ -23,6 +23,8 @@ import type { KanbanBoard } from '../../utils/kanban-board';
 import { createKanbanMoves } from '../../utils/kanban-moves';
 import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } from '../../utils/kanban-navigation';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import { createTicketAssignments } from '../../utils/ticket-assignments';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
@@ -87,11 +89,14 @@ const store = shallowRef<Store>();
 
 const board = shallowRef<KanbanBoard<TicketListItem>>();
 const moves = shallowRef<KanbanMoves>();
+const assignments = shallowRef<TicketAssignments>();
 /** The workflow versions of the page: the board's cards and the open detail share them; a published version never changes, so the page reads each once. */
 const workflows = createWorkflowVersions((product, number) => api<WorkflowVersion>(workflowVersionUrl(product, number)));
 
 /** ADR-0064 §4: a move (from the board or from the menu of a ticket in the table) is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9). */
 const transition = (ticketId: string, statusId: string): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } });
+/** ADR-0063 §3: «Asignar a» (from the menu or the assignee of a row or a card) is the detail's assignment (`PUT /api/tickets/:id/assignee`); the API decides who may. */
+const assignTicket = (ticketId: string, agentId: string | null): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/assignee`, { method: 'PUT', body: { agentId } });
 
 /**
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
@@ -107,6 +112,7 @@ watch(
     store.value = undefined;
     board.value = undefined;
     moves.value = undefined;
+    assignments.value = undefined;
     if (product === undefined || current === undefined) return;
     if (layout.value === 'kanban') {
       if (!directoryReady.value) return;
@@ -119,6 +125,8 @@ watch(
       const created = board.value;
       // After a move the two columns and the counts are read again.
       moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: (statusIds) => created.refreshColumns(statusIds) });
+      // After an assignment the card's column is read again (the card stays where it is).
+      assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: (item) => created.refreshColumns([item.statusId]) });
       void created.start();
       return;
     }
@@ -126,6 +134,7 @@ watch(
     store.value = list;
     // After a move from the menu of a row the list is read again, after any read in flight (which may predate the move).
     moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: () => list.refresh({ queue: true }) });
+    assignments.value = createTicketAssignments({ me: () => agent.value, lookup: () => lookup.value, assign: assignTicket, refresh: () => list.refresh({ queue: true }) });
     void list.load();
   },
   { immediate: true },
@@ -347,6 +356,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           v-if="board && moves"
           :board="board"
           :moves="moves"
+          :assignments="assignments"
           :lookup="lookup"
           :now="now"
           :view="view"
@@ -420,6 +430,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :sort="filters.sort"
             menu
             :moves="moves"
+            :assignments="assignments"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

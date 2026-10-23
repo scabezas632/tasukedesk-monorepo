@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Status, WorkflowVersion } from '@tasuke/sdk';
 import { createLookup } from '../directory';
-import { announcementText, createKanbanMoves } from '../kanban-moves';
+import { announcementText, createKanbanMoves, moveNoteKey } from '../kanban-moves';
 import type { MovableTicket } from '../kanban-moves';
 import { createWorkflowVersions } from '../workflow-versions';
 
@@ -175,3 +175,19 @@ describe('what is said aloud after a move', () => {
   });
 });
 
+
+describe('the words of a list of destinations with nothing to press', () => {
+  it('say why a ticket never moves, that the destinations are being read or could not be, that there are none, or nothing when there are some', async () => {
+    const { moves, fetchVersion } = setup();
+    expect(moveNoteKey(moves, ticket({ statusCategory: 'CLOSED' }))).toBe('inbox.menu.still.closed');
+    expect(moveNoteKey(moves, ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } }))).toBe('inbox.menu.still.discarded');
+    expect(moveNoteKey(moves, ticket())).toBe('inbox.kanban.move.loading');
+    expect(moveNoteKey(moves, ticket({ workflowVersion: null }))).toBe('inbox.kanban.move.none');
+    fetchVersion.mockRejectedValueOnce(new Error('offline'));
+    await moves.prepare([ticket()]);
+    expect(moveNoteKey(moves, ticket())).toBe('inbox.kanban.move.failed');
+    await moves.prepare([ticket()]);
+    expect(moveNoteKey(moves, ticket())).toBeUndefined();
+    expect(moveNoteKey(moves, ticket({ statusId: 'done' }))).toBe('inbox.kanban.move.none');
+  });
+});

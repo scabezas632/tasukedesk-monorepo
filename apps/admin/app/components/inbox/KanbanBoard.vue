@@ -6,6 +6,8 @@ import type { Lookup } from '../../utils/directory';
 import type { KanbanBoard } from '../../utils/kanban-board';
 import { announcementText, refusalText } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import { assignRefusalText, assignmentText } from '../../utils/ticket-assignments';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import type { View } from '../../utils/navigation';
 import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
 import UiState from '../ui/UiState.vue';
@@ -18,8 +20,12 @@ import KanbanColumn from './KanbanColumn.vue';
  * A card moves by dragging it to a column or with «Cambiar estado» in its menu (§4, §7; what «Mover a…» was, folded into the menu of the ticket): while a card is dragged, only the columns its own workflow version reaches are highlighted and take the
  * drop; the others do not. The move waits for the API (the card is busy), a refusal stays on the card in words, and the result is announced in a polite live region.
  * A card dragged near the left or right edge of the columns scrolls them that way, faster the closer it is, so a column out of sight can be reached without letting go.
+ * The page's `assignments` give the menu of a card «Asignar a» (ADR-0063 §3): the result is said in the same live region, a refusal stays on the card in words, as a move's does.
  */
-const props = defineProps<{ board: KanbanBoard<TicketListItem>; moves: KanbanMoves; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>();
+const props = withDefaults(
+  defineProps<{ board: KanbanBoard<TicketListItem>; moves: KanbanMoves; assignments?: TicketAssignments; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>(),
+  { assignments: undefined },
+);
 const { t, te } = useI18n();
 
 /** Every card on the board: the workflow versions of their tickets are read ahead, so a drag knows its destinations at once. */
@@ -155,7 +161,24 @@ const failureOf = (item: TicketListItem): string | undefined => {
   const failure = props.moves.state.failures[item.id];
   return failure === undefined ? undefined : refusalText(failure, t, has);
 };
-const announcement = computed(() => announcementText(props.moves.state.announcement, t, has));
+const assignFailureOf = (item: TicketListItem): string | undefined => {
+  const failure = props.assignments?.state.failures[item.id];
+  return failure === undefined ? undefined : assignRefusalText(failure, t, has);
+};
+/** The last of the moves and the assignments, said aloud; each announcement is a new key, so the same words said twice are announced twice. */
+const said = ref<{ key: string; text: string }>({ key: '', text: '' });
+watch(
+  () => props.moves.state.announcement,
+  (announcement) => {
+    if (announcement !== undefined) said.value = { key: `move-${announcement.id}`, text: announcementText(announcement, t, has) };
+  },
+);
+watch(
+  () => props.assignments?.state.announcement,
+  (announcement) => {
+    if (announcement !== undefined) said.value = { key: `assign-${announcement.id}`, text: assignmentText(announcement, t, has) };
+  },
+);
 </script>
 
 <template>
@@ -170,7 +193,7 @@ const announcement = computed(() => announcementText(props.moves.state.announcem
       aria-live="polite"
       data-part="move-announcer"
     >
-      <span :key="moves.state.announcement?.id ?? 0">{{ announcement }}</span>
+      <span :key="said.key">{{ said.text }}</span>
     </p>
     <p
       v-if="board.state.countsFailed"
@@ -225,6 +248,7 @@ const announcement = computed(() => announcementText(props.moves.state.announcem
             :moving="busy(item)"
             :draggable="draggable(item)"
             :moves="moves"
+            :assignments="assignments"
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"
           />
@@ -235,6 +259,14 @@ const announcement = computed(() => announcementText(props.moves.state.announcem
             :data-for="item.id"
           >
             {{ failureOf(item) }}
+          </p>
+          <p
+            v-if="assignFailureOf(item) !== undefined"
+            class="kanban__failure"
+            data-part="assign-error"
+            :data-for="item.id"
+          >
+            {{ assignFailureOf(item) }}
           </p>
         </template>
       </KanbanColumn>

@@ -264,6 +264,20 @@ describe('a menu laid over the page', () => {
     expect((panel(wrapper).element as HTMLElement).style.top).toBe('84px');
   });
 
+  it('hangs from the end of its button, or from its start when asked (a picker that wears the text of a cell)', async () => {
+    const rect = () => ({ left: 300, right: 340, top: 40, bottom: 80, width: 40, height: 40, x: 300, y: 40, toJSON: () => ({}) });
+    const atEnd = layered();
+    (trigger(atEnd).element as HTMLElement).getBoundingClientRect = rect;
+    await trigger(atEnd).trigger('click');
+    await nextTick();
+    expect((panel(atEnd).element as HTMLElement).style.left).toBe('340px'); // the panel (no width here) ends where the button ends
+    const atStart = layered({ align: 'start' });
+    (trigger(atStart).element as HTMLElement).getBoundingClientRect = rect;
+    await trigger(atStart).trigger('click');
+    await nextTick();
+    expect((panel(atStart).element as HTMLElement).style.left).toBe('300px');
+  });
+
   it('stays inside the window when the point is near its edge', async () => {
     const wrapper = layered();
     await opener(wrapper).openAt({ x: window.innerWidth - 4, y: window.innerHeight - 4 });

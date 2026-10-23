@@ -6,10 +6,12 @@ import { contextMenuTriggers } from '../../utils/context-menu';
 import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
+import AssigneePicker from './AssigneePicker.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
@@ -20,17 +22,19 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * else a screen adds to the foot, and the root carries the ticket and status ids; attributes
  * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
  * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
- * ContextMenu key on the card.
+ * ContextMenu key on the card. With the board's `assignments` the menu offers «Asignar a» too, and the assignee is a picker of the same people (`AssigneePicker`), except on a
+ * ticket that takes no change (discarded, closed).
  */
-const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves }>(), {
-  moving: false,
-  moves: undefined,
-});
+const props = withDefaults(
+  defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves; assignments?: TicketAssignments }>(),
+  { moving: false, moves: undefined, assignments: undefined },
+);
 const { t } = useI18n();
 
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
 const tone = computed(() => bandTone(props.item.priority));
+const assigneePicker = computed(() => (props.assignments?.still(props.item) === undefined ? props.assignments : undefined));
 
 const ticketMenu = useTemplateRef<MenuHandle>('ticketMenu');
 const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.openAt(point, back));
@@ -99,7 +103,15 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
         >{{ item.contact.displayName }}</span>
       </p>
       <div class="card__foot">
+        <AssigneePicker
+          v-if="assigneePicker !== undefined"
+          class="card__assignee card__assignee--picker"
+          :item="item"
+          :assignments="assigneePicker"
+          :text="assigneeText"
+        />
         <span
+          v-else
           class="card__assignee"
           data-part="assignee"
         >{{ assigneeText }}</span>
@@ -110,6 +122,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
             :item="item"
             :to="to"
             :moves="moves"
+            :assignments="assignments"
           />
         </div>
       </div>
@@ -269,6 +282,12 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The picker's button keeps its focus ring inside the card, which clips what overflows. */
+.card__assignee--picker {
+  overflow: visible;
+  margin-inline-start: var(--space-1);
 }
 
 /* The actions of the card («⋯» and what the board adds) stay above the link that covers the card. */

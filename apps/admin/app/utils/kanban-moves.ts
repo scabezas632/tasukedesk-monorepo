@@ -131,6 +131,18 @@ export type KanbanMoves = ReturnType<typeof createKanbanMoves>;
 
 type Translate = (key: string, params?: Record<string, string>) => string;
 
+/**
+ * The words (a key of the catalog) of a list of destinations with nothing to press, or `undefined` when it lists some: a ticket that never moves says why, then while its workflow
+ * version is read, when it could not be, and when it has nowhere to go. Shared by «Cambiar estado ›» of the ticket menu and the status picker of a row.
+ */
+export function moveNoteKey(moves: Pick<KanbanMoves, 'still' | 'targets' | 'targetsFailed'>, item: MovableTicket): string | undefined {
+  const still = moves.still(item);
+  if (still !== undefined) return `inbox.menu.still.${still}`;
+  const found = moves.targets(item);
+  if (found === undefined) return moves.targetsFailed(item) ? 'inbox.kanban.move.failed' : 'inbox.kanban.move.loading';
+  return found.length === 0 ? 'inbox.kanban.move.none' : undefined;
+}
+
 /** The words of a refused move: the reason the API gave, chosen by its code and validator (`refusalMessageKey`). */
 export const refusalText = (refusal: MoveRefusal, t: Translate, has: (key: string) => boolean): string => t(refusalMessageKey(refusal, has));
 

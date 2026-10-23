@@ -9,7 +9,8 @@ import UiButton from './UiButton.vue';
  * An action chosen in it goes through `choose`, also given to the panel: the menu closes and gives the focus back to the button first, so a dialog the action opens returns the focus there.
  * The trigger is a `UiButton` (`variant`), its content the `trigger` slot, its name `label`.
  * A list of actions in the panel goes in an element with the class `menu__items`: one column, every item as wide as the panel with its text at the start of the line.
- * `layer` lays the panel over the page (the browser's top layer where it has one), so no table or card clips it: under the end of the button when it is pressed, or at the point
+ * `layer` lays the panel over the page (the browser's top layer where it has one), so no table or card clips it: under the end of the button when it is pressed (under its start with
+ * `align: 'start'`, for a button that wears the text of a cell), or at the point
  * `openAt` is given (a right click, a long press), kept inside the window. `openAt` also takes what to give the focus back to (the row that opened it) instead of the button, and always
  * moves the focus into the panel; `fit` moves an open layer back inside the window when what is in it grew. A layer closes when the page scrolls or the window resizes under it, which would leave it pointing at nothing. A nested list in the panel (a submenu)
  * is marked `data-menu-nested`: it keeps its own keys, and the arrows of the panel skip it. `panelRole: 'menu'` names the panel a menu (its items are then `menuitem`s).
@@ -28,6 +29,8 @@ const props = withDefaults(
     panelClass?: string;
     /** The panel is a layer over the page at a point: under the button, or where `openAt` says. */
     layer?: boolean;
+    /** Which edge of the button a layer opened by pressing it hangs from. */
+    align?: 'start' | 'end';
     panelRole?: 'menu';
     /** The `data-part` of the button: the parts of a screen are named for what they are ("trigger" of the product switcher). */
     part?: string;
@@ -40,6 +43,7 @@ const props = withDefaults(
     focusOnOpen: false,
     floating: false,
     layer: false,
+    align: 'end',
     panelRole: undefined,
     triggerClass: undefined,
     panelClass: undefined,
@@ -93,10 +97,11 @@ async function fit(): Promise<void> {
   position.value = { x: Math.max(EDGE, Math.min(at.x, window.innerWidth - width - EDGE)), y: Math.max(EDGE, Math.min(at.y, window.innerHeight - height - EDGE)) };
 }
 
-/** Under the end of the button, for a layer opened by pressing it. */
+/** Under the end of the button (or its start, `align`), for a layer opened by pressing it. */
 function underTrigger(): Promise<void> {
   const rect = triggerElement()?.getBoundingClientRect();
-  return place({ x: rect?.right ?? 0, y: (rect?.bottom ?? 0) + EDGE }, true);
+  const start = props.align === 'start';
+  return place({ x: (start ? rect?.left : rect?.right) ?? 0, y: (rect?.bottom ?? 0) + EDGE }, !start);
 }
 
 /** Asks for the state. A menu with an owner (`open` given) only asks: the owner's answer arrives through the prop, so the menu never drifts from it; a menu without one decides for itself. */
