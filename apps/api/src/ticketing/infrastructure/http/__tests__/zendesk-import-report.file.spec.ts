@@ -93,4 +93,17 @@ describe('zendeskImportReportFile', () => {
     expect(lines).toEqual([['zendesk_import_report_aborted', { runId: RUN_ID, reason: 'Error' }]]);
     expect(JSON.stringify(lines)).not.toContain('10.0.0.7');
   });
+
+  // Review advisory: a fault on the very first page comes before anything was sent, so it is answered as a proper error, not a destroyed half response.
+  it.each(['json', 'csv'] as const)('answers a %s report whose first page fails with a generic 500 problem, and logs the class of the fault only', async (format) => {
+    const server = (await serve(undefined, format)).getHttpServer();
+
+    const res = await request(server).get('/report/0').expect(500);
+
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.headers['content-disposition']).toBeUndefined();
+    expect(res.body).toMatchObject({ type: 'about:blank', status: 500, instance: '/report/0' });
+    expect(res.text).not.toContain('10.0.0.7');
+    expect(lines).toEqual([['zendesk_import_report_aborted', { runId: RUN_ID, reason: 'Error' }]]);
+  });
 });
