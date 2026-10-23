@@ -16,10 +16,8 @@ import type { AgentDoc } from '../../../identity/infrastructure/persistence/agen
 import type { TeamRepository } from '../../../products/domain/team.repository.js';
 import { ProductsImportTeamDirectory } from '../../../products/infrastructure/ticketing-directories.js';
 import { ProductsModule } from '../../../products/products.module.js';
-import { STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TRIAGE_DIRECTORY } from '../../../products/products.tokens.js';
-import { MongoTeamReader } from '../../../products/infrastructure/persistence/mongo-team.reader.js';
-import { TeamSchema } from '../../../products/infrastructure/persistence/team.schema.js';
-import type { TeamDoc } from '../../../products/infrastructure/persistence/team.schema.js';
+import { STATUS_CATALOG_REPOSITORY, TEAM_READER, TEAM_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TRIAGE_DIRECTORY } from '../../../products/products.tokens.js';
+import type { TeamReader } from '../../../products/application/ports/team.reader.js';
 import type { StatusCatalogRepository } from '../../../products/domain/status-catalog.repository.js';
 import type { TriageDirectory } from '../../application/ports/triage.directory.js';
 import { ConfiguredZendeskImportTargets } from './zendesk-import-targets.directory.js';
@@ -211,13 +209,11 @@ function setupUseCases() {
     { provide: ExportZendeskImportSetup, useFactory: (setups: ZendeskImportSetupRepository) => new ExportZendeskImportSetup(setups), inject: [ZENDESK_IMPORT_SETUP_REPOSITORY] },
     {
       provide: GetZendeskImportTargets,
-      // The teams are read through the products context's own reader over its `Team` model (the same model: `TenantModels.model` keeps one per name); the
-      // products module exports the use cases of its reads, whose policy (ADR-0038) is exactly what the organization administrator must not need here.
-      useFactory: (products: TriageDirectory, models: TenantModels, tenants: TenantContext, catalogs: StatusCatalogRepository, mailboxes: SupportMailboxRepository) =>
-        new GetZendeskImportTargets(
-          new ConfiguredZendeskImportTargets({ products, teams: new MongoTeamReader(new TenantScopedCollection(models.model<TeamDoc>('Team', TeamSchema), tenants)), catalogs, mailboxes }),
-        ),
-      inject: [TICKET_TRIAGE_DIRECTORY, TENANT_MODELS, TENANT_CONTEXT, STATUS_CATALOG_REPOSITORY, SUPPORT_MAILBOX_REPOSITORY],
+      // The teams are read through the products context's own reader, not its read use cases: their policy (ADR-0038) is exactly what the organization
+      // administrator must not need here.
+      useFactory: (products: TriageDirectory, teams: TeamReader, catalogs: StatusCatalogRepository, mailboxes: SupportMailboxRepository) =>
+        new GetZendeskImportTargets(new ConfiguredZendeskImportTargets({ products, teams, catalogs, mailboxes })),
+      inject: [TICKET_TRIAGE_DIRECTORY, TEAM_READER, STATUS_CATALOG_REPOSITORY, SUPPORT_MAILBOX_REPOSITORY],
     },
     {
       provide: SaveZendeskImportSetup,
