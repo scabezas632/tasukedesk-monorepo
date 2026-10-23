@@ -30,6 +30,11 @@ export interface StreamingCalls {
    * holding it. Refusals are a `TasukeApiError` like any call. `zendeskImportReport` reads the same report whole.
    */
   zendeskImportReportOpen(runId: string, params?: ZendeskImportReportOpenParams, options?: RequestInit): Promise<Response>;
+  /**
+   * `GET /v1/canned-responses/{id}/attachments/{attachmentId}` (ADR-0080 §7), a quick reply's own file, answered as the raw `Response`, unread, with the same headers
+   * as a ticket's file, for a server to stream through. Refusals are a `TasukeApiError`. `cannedResponsesDownloadAttachment` reads the same file as a `Blob`.
+   */
+  cannedResponseAttachmentsOpen(cannedResponseId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
 }
 
 export type TasukeClient = GeneratedClient & StreamingCalls;
@@ -55,11 +60,15 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
       client[name] = (...args: unknown[]) => runWithClient(context, () => (member as (...a: unknown[]) => unknown)(...args));
     }
   }
-  client['attachmentsOpen'] = (ticketId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) => {
+  /** A file answered unread, under `/v1/<owner>/<id>/attachments/<attachmentId>`, every id encoded. */
+  const openFile = (owner: string, ownerId: string, attachmentId: string, params: AttachmentsOpenParams, options: RequestInit) => {
     const query = params.disposition === undefined ? '' : `?disposition=${encodeURIComponent(params.disposition)}`;
-    const path = `/v1/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
+    const path = `/v1/${owner}/${encodeURIComponent(ownerId)}/attachments/${encodeURIComponent(attachmentId)}${query}`;
     return runWithClient(context, () => tasukeResponse(path, { ...options, method: 'GET' }));
   };
+  client['attachmentsOpen'] = (ticketId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) => openFile('tickets', ticketId, attachmentId, params, options);
+  client['cannedResponseAttachmentsOpen'] = (cannedResponseId: string, attachmentId: string, params: AttachmentsOpenParams = {}, options: RequestInit = {}) =>
+    openFile('canned-responses', cannedResponseId, attachmentId, params, options);
   client['zendeskImportReportOpen'] = (runId: string, params: ZendeskImportReportOpenParams = {}, options: RequestInit = {}) => {
     const query = params.format === undefined ? '' : `?format=${encodeURIComponent(params.format)}`;
     return runWithClient(context, () => tasukeResponse(`/v1/imports/zendesk/runs/${encodeURIComponent(runId)}/report${query}`, { ...options, method: 'GET' }));

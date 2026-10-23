@@ -30,6 +30,14 @@ import type {
   AttachmentsDownloadParams,
   AttachmentsUploadBody,
   AuthSignInOptionsOfParams,
+  CannedResponseAttachment,
+  CannedResponseCreated,
+  CannedResponseHistory,
+  CannedResponseList,
+  CannedResponsesAddAttachmentBody,
+  CannedResponsesDownloadAttachmentParams,
+  CannedResponsesManagedParams,
+  CannedResponsesOfferedParams,
   ChangeTeamLevelRequest,
   ChangeTicketPriorityRequest,
   ChangeTicketSubjectRequest,
@@ -61,6 +69,7 @@ import type {
   ContactDirectoryListParams,
   ContactList,
   CreateApiKeyRequest,
+  CreateCannedResponseRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
   CreateProductRequest,
@@ -114,6 +123,7 @@ import type {
   MyNotificationsListParams,
   MyTicketsListParams,
   NoteRequest,
+  OfferedCannedResponseList,
   OidcAuthorization,
   OpenSessionRequest,
   OpenTicketRequest,
@@ -139,6 +149,8 @@ import type {
   RenameStatusRequest,
   RenameTeamRequest,
   RenameTopicRequest,
+  RenderCannedResponseRequest,
+  RenderedCannedResponse,
   ReplyCancelled,
   ReplyRequest,
   ReplyScheduled,
@@ -195,6 +207,7 @@ import type {
   TriageTicketView,
   TriagedTicket,
   UnreadNotificationCount,
+  UpdateCannedResponseRequest,
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
@@ -880,6 +893,332 @@ export const authSignInOptionsOf = async (params?: AuthSignInOptionsOfParams, op
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesOfferedUrl = (params: CannedResponsesOfferedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/canned-responses?${stringifiedParams}` : `/v1/canned-responses`
+}
+
+export const cannedResponsesOffered = async (params: CannedResponsesOfferedParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<OfferedCannedResponseList> => {
+
+  return tasukeFetch<OfferedCannedResponseList>(getCannedResponsesOfferedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesCreateUrl = () => {
+
+
+
+
+  return `/v1/canned-responses`
+}
+
+export const cannedResponsesCreate = async (createCannedResponseRequest: CreateCannedResponseRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CannedResponseCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CannedResponseCreated>(getCannedResponsesCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createCannedResponseRequest)
+  }
+);}
+
+
+
+export const getCannedResponsesManagedUrl = (params: CannedResponsesManagedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/canned-responses/managed?${stringifiedParams}` : `/v1/canned-responses/managed`
+}
+
+export const cannedResponsesManaged = async (params: CannedResponsesManagedParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CannedResponseList> => {
+
+  return tasukeFetch<CannedResponseList>(getCannedResponsesManagedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesDeleteUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}`
+}
+
+export const cannedResponsesDelete = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCannedResponsesDeleteUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}`
+}
+
+export const cannedResponsesUpdate = async (id: string,
+    updateCannedResponseRequest: UpdateCannedResponseRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCannedResponsesUpdateUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateCannedResponseRequest)
+  }
+);}
+
+
+
+export const getCannedResponsesArchiveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/archive`
+}
+
+export const cannedResponsesArchive = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCannedResponsesArchiveUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesAddAttachmentUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments`
+}
+
+export const cannedResponsesAddAttachment = async (id: string,
+    cannedResponsesAddAttachmentBody: CannedResponsesAddAttachmentBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<CannedResponseAttachment> => {
+    const formData = new FormData();
+formData.append(`file`, cannedResponsesAddAttachmentBody.file);
+
+  return tasukeFetch<CannedResponseAttachment>(getCannedResponsesAddAttachmentUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+export const getCannedResponsesRemoveAttachmentUrl = (id: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const cannedResponsesRemoveAttachment = async (id: string,
+    attachmentId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCannedResponsesRemoveAttachmentUrl(id,attachmentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesDownloadAttachmentUrl = (id: string,
+    attachmentId: string,
+    params?: CannedResponsesDownloadAttachmentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}?${stringifiedParams}` : `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const cannedResponsesDownloadAttachment = async (id: string,
+    attachmentId: string,
+    params?: CannedResponsesDownloadAttachmentParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getCannedResponsesDownloadAttachmentUrl(id,attachmentId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesHistoryUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/history`
+}
+
+export const cannedResponsesHistory = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CannedResponseHistory> => {
+
+  return tasukeFetch<CannedResponseHistory>(getCannedResponsesHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesRenderUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/render`
+}
+
+export const cannedResponsesRender = async (id: string,
+    renderCannedResponseRequest: RenderCannedResponseRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<RenderedCannedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<RenderedCannedResponse>(getCannedResponsesRenderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(renderCannedResponseRequest)
+  }
+);}
+
+
+
+export const getCannedResponsesRestoreUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/restore`
+}
+
+export const cannedResponsesRestore = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCannedResponsesRestoreUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
-import type { ContactAddressBounce } from '@tasuke/sdk';
+import type { CannedResponseAttachment, ContactAddressBounce, RenderedCannedResponse } from '@tasuke/sdk';
+import { useQuickReplyDraft } from '../../composables/useQuickReplyDraft';
+import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
+import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
+import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import UiButton from '../ui/UiButton.vue';
+import { MAX_OUTBOUND_MESSAGE_BYTES } from '../../utils/attachments';
 import AttachmentPicker from './AttachmentPicker.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 
@@ -22,8 +27,18 @@ const { t } = useI18n();
 const id = useId();
 const body = ref('');
 const field = useTemplateRef<HTMLTextAreaElement>('field');
-const picker = useTemplateRef<{ clear: () => void }>('picker');
+const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void }>('picker');
+const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+/** The quick replies of a reply to the customer (ADR-0080 §6): only those the API offers for this composer, never an INTERNAL_ONLY one. */
+const quickTarget = computed(() => ({ composer: 'CUSTOMER_REPLY' as const, ticketId: props.ticketId }));
+const quickListId = `${id}-quick-replies`;
+const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useQuickReplyDraft(body, field, quickReplies);
+/** A chosen reply: its text at the caret, and the pending copies of its files among the draft's. */
+function onInsert(rendered: RenderedCannedResponse): void {
+  insert(rendered);
+  picker.value?.seed(rendered.attachments);
+}
 /** The mark of this reply; each reply starts without it. */
 const awaitMark = ref(false);
 /** Nothing to send: no text and no file, or a file still on its way. */
@@ -44,6 +59,7 @@ function send(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (quickKey(event)) return;
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     send();
@@ -56,6 +72,7 @@ defineExpose({
     sent.value = false;
     awaitMark.value = false;
     picker.value?.clear();
+    reset();
   },
   /** An undone reply comes back here, to be edited and sent again. */
   restore: (text: string): void => {
@@ -91,12 +108,45 @@ defineExpose({
       maxlength="20000"
       :disabled="locked"
       :aria-describedby="`${id}-hint`"
+      aria-autocomplete="list"
+      :aria-controls="quickMode === 'shortcut' ? quickListId : undefined"
+      :aria-activedescendant="quickMode === 'shortcut' ? highlighted : undefined"
       @keydown="onKey"
+      @input="track"
+      @click="track"
+      @keyup="track"
+    />
+    <div class="reply__tools">
+      <UiButton
+        variant="quiet"
+        data-part="open-quick-replies"
+        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+        :disabled="busy || locked"
+        @click="toggle"
+      >
+        {{ t('tickets.quickReplies.open') }}
+      </UiButton>
+      <span class="reply__hint">{{ t('tickets.quickReplies.openHint') }}</span>
+    </div>
+    <QuickReplyPicker
+      v-if="quickMode !== undefined && !locked"
+      ref="quickReplies"
+      :target="quickTarget"
+      :query="quickQuery"
+      :list-id="quickListId"
+      @insert="onInsert"
+      @close="close"
+      @highlight="highlighted = $event"
+    />
+    <QuickReplySkipped
+      :items="skipped"
+      @dismiss="skipped = []"
     />
     <AttachmentPicker
       ref="picker"
       :ticket-id="ticketId"
       :disabled="busy || locked"
+      :max-total-bytes="MAX_OUTBOUND_MESSAGE_BYTES"
       @change="files = $event"
     />
     <div
@@ -169,6 +219,13 @@ defineExpose({
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.reply__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
 }
 

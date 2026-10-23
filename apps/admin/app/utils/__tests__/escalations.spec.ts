@@ -4,6 +4,7 @@ import { createLookup } from '../directory';
 import type { EscalationSummary } from '@tasuke/sdk';
 import {
   canLinkTicket,
+  composerModes,
   canUnlinkTicket,
   escalationCapabilities,
   escalationAssignees,
@@ -11,6 +12,7 @@ import {
   escalationStaffing,
   escalationTargets,
   escalationTicketsUrl,
+  escalationTimeline,
   helpDeskTeams,
   isOpenEscalation,
   isOriginTicket,
@@ -289,6 +291,93 @@ describe('the question waiting for the help desk', () => {
     const answered = { ...asked, id: 'q1', answer: 'La 4', answeredAt: '2026-10-13T10:30:00.000Z', answeredBy: 'desk-agent' };
     expect(pendingQuestion(escalation({ state: 'AWAITING_INFORMATION', informationRequests: [answered, asked] }))?.id).toBe('q2');
     expect(pendingQuestion(escalation({ informationRequests: [answered] }))).toBeUndefined();
+  });
+});
+
+describe('the activity of an escalation, as one thread', () => {
+  const asked = { id: 'q1', question: '¿Qué versión?', askedAt: '2026-10-13T11:00:00.000Z', askedBy: 'tomas', answer: 'La 4.2', answeredAt: '2026-10-13T13:00:00.000Z', answeredBy: 'ada' };
+  const open = { id: 'q2', question: '¿Desde cuándo?', askedAt: '2026-10-13T14:00:00.000Z', askedBy: 'tomas', answer: null, answeredAt: null, answeredBy: null };
+  const legs = [
+    { teamId: 'billing', level: 3, reason: null, startedAt: '2026-10-13T10:00:00.000Z', takenAt: null, takenBy: null },
+    { teamId: 'tech', level: 2, reason: 'Es técnico', startedAt: '2026-10-13T12:00:00.000Z', takenAt: null, takenBy: null },
+  ];
+
+  it('interleaves questions, answers, notes, redirects and the closure by when they happened', () => {
+    const items = escalationTimeline(
+      escalation({
+        legs,
+        informationRequests: [asked, open],
+        notes: [{ id: 'n1', authorId: 'ada', body: 'Usa Android', createdAt: '2026-10-13T12:30:00.000Z' }],
+        closure: { kind: 'RESOLVED', by: 'tomas', at: '2026-10-13T15:00:00.000Z', text: 'Corregido' },
+      }),
+    );
+    expect(items.map((item) => item.kind)).toEqual(['question', 'redirect', 'note', 'answer', 'question', 'closure']);
+    const redirect = items[1];
+    expect(redirect?.kind === 'redirect' ? redirect.fromTeamId : undefined).toBe('billing'); // the team it left, said with the one it went to
+    const [first, , , , second] = items;
+    expect([first, second].map((item) => (item?.kind === 'question' ? item.teamId : undefined))).toEqual(['billing', 'tech']); // who asked: the team it was at then
+  });
+
+  it('leaves out the first leg, which is the escalation being opened, and an answer that never came', () => {
+    const items = escalationTimeline(escalation({ legs: legs.slice(0, 1), informationRequests: [open] }));
+    expect(items.map((item) => item.kind)).toEqual(['question']);
+  });
+
+  it('keeps an answer without its moment right under its question', () => {
+    const items = escalationTimeline(
+      escalation({
+        informationRequests: [{ ...asked, answeredAt: null }],
+        notes: [{ id: 'n1', authorId: 'ada', body: 'Nota', createdAt: '2026-10-13T11:00:00.000Z' }],
+      }),
+    );
+    expect(items.map((item) => item.kind)).toEqual(['question', 'answer', 'note']);
+  });
+
+  it('is empty for an escalation nobody has written in yet', () => {
+    expect(escalationTimeline(escalation())).toEqual([]);
+  });
+
+  // A moment that cannot be read has no place in time: it goes after every dated entry, in the order it was given, whatever the engine's sort does with it.
+  it('puts the entries whose moment cannot be read after the dated ones, in the order they were given', () => {
+    const items = escalationTimeline(
+      escalation({
+        informationRequests: [{ ...open, askedAt: '2026-10-13T14:00:00.000Z' }],
+        notes: [
+          { id: 'bad-1', authorId: 'ada', body: 'Primera', createdAt: 'not a date' },
+          { id: 'n2', authorId: 'ada', body: 'Fechada', createdAt: '2026-10-13T12:00:00.000Z' },
+          { id: 'bad-2', authorId: 'ada', body: 'Segunda', createdAt: '' },
+        ],
+      }),
+    );
+    expect(items.map((item) => (item.kind === 'note' ? item.note.id : item.kind))).toEqual(['n2', 'question', 'bad-1', 'bad-2']);
+  });
+
+  it('marks the question waiting for the help desk, and only while the escalation waits for it', () => {
+    const waiting = escalationTimeline(escalation({ state: 'AWAITING_INFORMATION', informationRequests: [asked, open] }));
+    expect(waiting.filter((item) => item.kind === 'question').map((item) => (item.kind === 'question' ? item.pending : undefined))).toEqual([false, true]);
+    const notWaiting = escalationTimeline(escalation({ state: 'IN_PROGRESS', informationRequests: [open] }));
+    expect(notWaiting.map((item) => (item.kind === 'question' ? item.pending : undefined))).toEqual([false]);
+  });
+});
+
+// The composer at the foot of the activity: what the agent may write, and what it writes by default.
+describe('the modes of the escalation composer', () => {
+  const none = { take: false, requestInformation: false, provideInformation: false, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: false, link: false, unlink: false };
+
+  it('offers a note to anyone who may add one, and a note is the default', () => {
+    expect(composerModes({ ...none, note: true })).toEqual(['note']);
+  });
+
+  it('lets the team it is at turn the text into a question for the help desk, a note still being the default', () => {
+    expect(composerModes({ ...none, note: true, requestInformation: true })).toEqual(['note', 'request-information']);
+  });
+
+  it('answers the waiting question by default for the help desk, a note still being possible', () => {
+    expect(composerModes({ ...none, note: true, provideInformation: true })).toEqual(['provide-information', 'note']);
+  });
+
+  it('offers nothing to whoever may not write', () => {
+    expect(composerModes(none)).toEqual([]);
   });
 });
 

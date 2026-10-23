@@ -62,3 +62,13 @@ describe('the message of a failed call', () => {
     expect(problemMessageKey('../etc', has)).toBe('errors.UNKNOWN');
   });
 });
+
+describe('problemField', () => {
+  it('reads the field a refusal names, where the code is read, and only a plain identifier', () => {
+    expect(problemField({ data: { data: { code: 'INVALID_CANNED_RESPONSE', field: 'topicIds' } } })).toBe('topicIds');
+    expect(problemField({ data: { code: 'X', field: 'title' } })).toBe('title');
+    expect(problemField({ data: { data: { code: 'X' } } })).toBeUndefined();
+    expect(problemField({ data: { data: { field: '/title' } } })).toBeUndefined();
+    expect(problemField(new Error('offline'))).toBeUndefined();
+  });
+});

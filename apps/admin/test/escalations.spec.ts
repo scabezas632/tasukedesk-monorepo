@@ -9,6 +9,8 @@ const detail = (page: Page): Locator => page.getByRole('region', { name: message
 const panel = (page: Page): Locator => page.getByRole('region', { name: message('escalations.panel.title') });
 const card = (scope: Page | Locator, team: string): Locator => scope.getByRole('article', { name: message('escalations.card.label', { team }) });
 const dialog = (page: Page, title: string): Locator => page.getByRole('dialog', { name: message(title) });
+/** The composer at the foot of an escalation's activity: notes, the team's question, the help desk's answer. */
+const composer = (escalation: Locator): Locator => escalation.locator('[data-part="composer"]');
 
 /** The status of a ticket as the API leaves it: escalations move it on their own, a moment after the change (ADR-0055 §5). */
 async function statusBecomes(world: Workspace, ticketId: string, name: string): Promise<void> {
@@ -58,14 +60,15 @@ test.describe('the escalations', () => {
       await expect(escalation.locator('[data-part="summary"]')).toHaveText('El cliente no puede exportar las obras desde ayer');
       await escalation.getByRole('button', { name: message('escalations.actions.take') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
-      await expect(escalation.locator('[data-part="taker"]')).toHaveText(message('escalations.card.takenBy', { agent: 'Tomás Técnico' }));
+      await expect(escalation.locator('[data-part="taker"]')).toHaveText('Tomás Técnico'); // «Tomada por» is the label of the field beside it
     });
 
     await test.step('the specialist reads the ticket, changes only its triage (ADR-0063 §1), without the customer\'s address (golden rule 7)', async () => {
       await specialist.locator('[data-part="ticket-link"]').click();
       await expect(detail(specialist).locator('[data-part="escalation-access"]')).toHaveText(message('escalations.panel.readOnly'));
       await expect(detail(specialist)).toContainText('No puedo exportar las obras');
-      await expect(detail(specialist).getByRole('textbox')).toHaveCount(0); // no reply, no note
+      await expect(detail(specialist).getByRole('textbox')).toHaveCount(1); // no reply, no ticket note: the one text box is the escalation's composer
+      await expect(composer(panel(specialist)).getByRole('textbox')).toHaveCount(1);
       await expect(detail(specialist).getByLabel(message('tickets.actions.status'), { exact: true })).toHaveCount(0);
       await expect(detail(specialist).getByLabel(message('tickets.actions.assignee'), { exact: true })).toHaveCount(1);
       await expect(specialist.locator('body')).not.toContainText(requester);
@@ -74,23 +77,24 @@ test.describe('the escalations', () => {
 
     await test.step('the specialist asks the help desk for information', async () => {
       const escalation = card(specialist, tomas.teamName);
-      await escalation.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
-      const ask = dialog(specialist, 'escalations.dialog.requestInformation.title');
-      await ask.getByLabel(message('escalations.dialog.requestInformation.label')).fill('¿Qué versión de la aplicación usa?');
-      await ask.getByRole('button', { name: message('escalations.dialog.requestInformation.submit') }).click();
+      const write = composer(escalation);
+      await write.getByRole('radio', { name: message('escalations.composer.modes.requestInformation') }).check();
+      await write.getByRole('textbox', { name: message('escalations.composer.text.requestInformation') }).fill('¿Qué versión de la aplicación usa?');
+      await write.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
+      await expect(escalation.locator('[data-part="pending-question"]')).toContainText(message('escalations.card.awaitingAnswer')); // marked in its place in the thread
     });
 
     await test.step('the help desk answers the escalation from the ticket', async () => {
       await page.reload();
       const escalation = card(panel(page), tomas.teamName);
       await expect(escalation.locator('[data-part="pending-question"]')).toContainText('¿Qué versión de la aplicación usa?');
-      await escalation.getByRole('button', { name: message('escalations.actions.provideInformation') }).click();
-      const answer = dialog(page, 'escalations.dialog.provideInformation.title');
-      await expect(answer.locator('[data-part="question"]')).toContainText('¿Qué versión de la aplicación usa?');
-      await answer.getByLabel(message('escalations.dialog.provideInformation.label')).fill('La 4.2, en Android');
-      await answer.getByRole('button', { name: message('escalations.dialog.provideInformation.submit') }).click();
+      const write = composer(escalation);
+      await expect(write.getByRole('radio', { name: message('escalations.composer.modes.provideInformation') })).toBeChecked(); // answering is the default while it waits
+      await write.getByRole('textbox', { name: message('escalations.composer.text.provideInformation') }).fill('La 4.2, en Android');
+      await write.getByRole('button', { name: message('escalations.actions.provideInformation') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
+      await expect(escalation.locator('[data-part="pending-question"]')).toHaveCount(0);
     });
 
     await test.step('the specialist resolves it with a note', async () => {
@@ -127,11 +131,11 @@ test.describe('the escalations', () => {
       await signIn(page, world.agent);
       await page.goto(`/inbox/${ticket.id}`);
       const escalation = card(panel(page), tomas.teamName);
-      await escalation.getByRole('button', { name: message('escalations.actions.note') }).click();
-      const note = dialog(page, 'escalations.dialog.note.title');
-      await note.getByLabel(message('escalations.dialog.note.label')).fill('El cliente usa Outlook');
-      await note.getByRole('button', { name: message('escalations.dialog.note.submit') }).click();
-      await expect(escalation.locator('[data-part="notes"]')).toContainText('El cliente usa Outlook');
+      const write = composer(escalation);
+      await write.getByRole('textbox', { name: message('escalations.composer.text.note') }).fill('El cliente usa Outlook');
+      await write.getByRole('button', { name: message('escalations.actions.note') }).click();
+      await expect(escalation.locator('[data-part="notes"]').filter({ hasText: 'El cliente usa Outlook' })).toHaveCount(1);
+      await expect(write.getByRole('textbox', { name: message('escalations.composer.text.note') })).toHaveValue(''); // cleared once it went through
     });
 
     const other = await browser.newContext();
@@ -140,13 +144,13 @@ test.describe('the escalations', () => {
       await signIn(specialist, tomas);
       await specialist.goto(`/escalations/${escalationId}`);
       const escalation = card(specialist, tomas.teamName);
-      await expect(escalation.locator('[data-part="notes"]')).toContainText('El cliente usa Outlook');
+      await expect(escalation.locator('[data-part="notes"]').filter({ hasText: 'El cliente usa Outlook' })).toHaveCount(1);
       await escalation.getByRole('button', { name: message('escalations.actions.take') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
-      await escalation.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
-      const ask = dialog(specialist, 'escalations.dialog.requestInformation.title');
-      await ask.getByLabel(message('escalations.dialog.requestInformation.label')).fill('¿Qué versión de Outlook?');
-      await ask.getByRole('button', { name: message('escalations.dialog.requestInformation.submit') }).click();
+      const write = composer(escalation);
+      await write.getByRole('radio', { name: message('escalations.composer.modes.requestInformation') }).check();
+      await write.getByRole('textbox', { name: message('escalations.composer.text.requestInformation') }).fill('¿Qué versión de Outlook?');
+      await write.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
     });
     await other.close();

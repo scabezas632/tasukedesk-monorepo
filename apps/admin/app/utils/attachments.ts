@@ -7,6 +7,8 @@ import { problemCode } from './problem';
  */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES = 10;
+/** The total of the files of a reply that goes out (the API's `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`). */
+export const MAX_OUTBOUND_MESSAGE_BYTES = 18 * 1024 * 1024;
 
 /** The raster images the API shows inline (ADR-0049 §4): the only ones the panel previews. */
 const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);

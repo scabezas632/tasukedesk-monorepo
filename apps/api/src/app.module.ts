@@ -24,6 +24,7 @@ import { ProductsHttpModule } from './products/products-http.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 import { EscalationsModule } from './escalations/escalations.module.js';
+import { CannedResponsesModule } from './canned-responses/canned-responses.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
@@ -52,6 +53,7 @@ import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-i
     ContactsModule,
     TicketingModule,
     EscalationsModule,
+    CannedResponsesModule,
     NotificationsModule,
     EmailModule,
     InstallationModule,

@@ -213,7 +213,17 @@
     "COMMON_REPLY_NOT_ALLOWED": "Only the help desk that owns the tickets sends them a common reply.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Only whoever sent the common reply can undo it.",
     "COMMON_REPLY_TICKETS_REFUSED": "The chosen tickets cannot receive the common reply. Check the list and try again.",
-    "REPLY_IN_COMMON_REPLY": "This reply is part of a common reply: it is undone as a whole, from the common reply."
+    "REPLY_IN_COMMON_REPLY": "This reply is part of a common reply: it is undone as a whole, from the common reply.",
+    "CANNED_RESPONSE_NOT_FOUND": "That quick reply no longer exists or is not yours.",
+    "CANNED_RESPONSE_NOT_ALLOWED": "You cannot change the quick replies of this scope.",
+    "CANNED_RESPONSE_NAME_TAKEN": "Another quick reply already has that title or that shortcut.",
+    "CANNED_RESPONSE_LIMIT_REACHED": "The most quick replies were reached: 500 for the product, 200 per team and 100 personal ones, archived ones included.",
+    "CANNED_RESPONSE_ARCHIVED": "The quick reply is archived: restore it to change it.",
+    "CANNED_RESPONSE_NOT_ARCHIVED": "Archive the quick reply before deleting it.",
+    "CANNED_RESPONSE_INTERNAL_ONLY": "That quick reply is for internal notes only.",
+    "CANNED_RESPONSE_TARGET_NOT_FOUND": "That ticket or escalation is no longer within your reach.",
+    "INVALID_CANNED_RESPONSE": "The quick reply could not be saved: check the fields.",
+    "INVALID_CANNED_RESPONSE_QUERY": "The quick replies could not be searched."
   },
   "tickets": {
     "priority": {
@@ -433,6 +443,7 @@
       "notScanned": "Not scanned",
       "remove": "Remove {name}",
       "removeShort": "Remove",
+      "overTotal": "It does not fit in the message: it would take it over {max} in total. It is not sent.",
       "ofMessage": "Files of the message",
       "preview": "Preview of {name}",
       "scan": {
@@ -808,6 +819,45 @@
         "loading": "Reading the tickets of the escalation…",
         "empty": "This escalation has no linked tickets: there is nobody to reply to."
       }
+    },
+    "quickReplies": {
+      "open": "Quick replies",
+      "openHint": "or type / and the shortcut",
+      "label": "Quick replies",
+      "search": "Search by title, shortcut or text",
+      "scope": "Scope",
+      "scopeAll": "All",
+      "scopes": {
+        "PERSONAL": "Personal",
+        "TEAM": "Team",
+        "PRODUCT": "Product"
+      },
+      "team": "Team",
+      "teamAll": "All my teams",
+      "results": "Quick replies you can insert",
+      "loading": "Searching…",
+      "empty": "No quick reply matches.",
+      "inserting": "Inserting…",
+      "origin": {
+        "PERSONAL": "Personal",
+        "TEAM": "Team {team}",
+        "PRODUCT": "Product"
+      },
+      "files": "{n} file | {n} files",
+      "topic": "Ticket topic",
+      "keys": "↑ ↓ to choose, Enter to insert, Esc to close.",
+      "close": "Close quick replies",
+      "skipped": {
+        "title": "These files of the quick reply were not added:",
+        "item": "{name}: {reason}",
+        "dismiss": "Got it",
+        "SCAN_PENDING": "the antivirus is still checking it",
+        "INFECTED": "the antivirus blocked it",
+        "COMPOSER_WITHOUT_FILES": "escalation notes do not carry files",
+        "UPLOAD_NOT_ALLOWED": "you cannot attach files to this ticket",
+        "NOT_AVAILABLE": "the file is no longer available",
+        "UNKNOWN": "it could not be added"
+      }
     }
   },
   "common": {
@@ -855,7 +905,10 @@
       "identity": "Customer identity",
       "replies": "Replies",
       "mailbox": "Mailbox",
-      "slack": "Slack"
+      "slack": "Slack",
+      "quickReplies": "Quick replies",
+      "teamQuickReplies": "Team replies",
+      "myQuickReplies": "My quick replies"
     },
     "platform": {
       "title": "Organization",
@@ -1869,6 +1922,156 @@
       "renameTitle": "Rename {product}",
       "renameSubmit": "Save name",
       "renameText": "E-mails and the widget use the new name from now on. Tickets keep their number."
+    },
+    "quickReplies": {
+      "errors": {
+        "titleRequired": "Write a title.",
+        "titleTooLong": "The title takes up to {max} characters.",
+        "shortcutInvalid": "The shortcut uses only lowercase letters, digits and hyphens, no spaces.",
+        "shortcutTooLong": "The shortcut takes up to {max} characters.",
+        "topicsTooMany": "Choose up to {max} topics.",
+        "textUnknown": "These fields do not exist: {fields}",
+        "textTooLong": "The text takes up to {max} characters.",
+        "textRequired": "Write the text; it may be empty only when the reply has files."
+      },
+      "reasons": {
+        "REQUIRED": "This is missing.",
+        "TOO_LONG": "It is too long.",
+        "INVALID": "It does not have a valid form.",
+        "UNKNOWN_FIELD": "It uses a field that does not exist.",
+        "MALFORMED": "It has a badly written field: check its double braces."
+      },
+      "listTitle": "Quick replies",
+      "add": "New quick reply",
+      "limitReached": "The most of {max} was reached, archived ones included.",
+      "search": "Search by title, shortcut or text",
+      "showArchived": "Show archived",
+      "count": "{count} of {max}",
+      "noMatch": "No quick reply matches the search.",
+      "empty": {
+        "title": "No quick replies yet",
+        "PRODUCT": "The product's quick replies are offered to all its agents when they write a reply or a note.",
+        "TEAM": "The team's quick replies are offered to its members when they write a reply or a note.",
+        "PERSONAL": "Only you see your quick replies, when you write a reply or a note in this product."
+      },
+      "archivedTag": "Archived",
+      "internalOnly": "Internal notes only",
+      "fileCount": "{n} file | {n} files",
+      "topicsOf": "Topics: {topics}",
+      "noText": "No text yet",
+      "edit": "Edit",
+      "editOf": "Edit {title}",
+      "archive": "Archive",
+      "archiveOf": "Archive {title}",
+      "restore": "Restore",
+      "restoreOf": "Restore {title}",
+      "remove": "Delete",
+      "removeOf": "Delete {title}",
+      "delete": {
+        "title": "Delete «{title}»?",
+        "confirm": "Delete for good",
+        "text": "It is deleted for good, with its files; it cannot be restored.",
+        "textPersonal": "It is deleted for good, with its files. To only stop seeing it, archive it.",
+        "sentStay": "What was already sent in tickets does not change."
+      },
+      "newTitle": "New quick reply",
+      "editTitle": "Edit «{title}»",
+      "title": "Title",
+      "shortcut": "Shortcut (optional)",
+      "shortcutHint": "Lowercase letters, digits and hyphens, up to {max} characters. In the composer, type / and the shortcut.",
+      "usageLabel": "Where it is offered",
+      "usage": {
+        "ANY": "Replies to the customer and notes",
+        "INTERNAL_ONLY": "Internal notes only"
+      },
+      "usageHint": "An «Internal notes only» reply is never inserted in a reply to the customer.",
+      "usageForced": "A specialist team's replies are always for internal notes only: its members do not reply to the customer.",
+      "topics": "Topics (optional)",
+      "topicsHint": "It is offered first on the tickets of these topics or their subtopics.",
+      "noTopics": "The product has no topics yet.",
+      "insertField": "Insert a field",
+      "field": {
+        "contactFirstName": "Customer's first name",
+        "ticketNumber": "Ticket number",
+        "productName": "Product name",
+        "agentDisplayName": "Your name"
+      },
+      "fieldHelpTitle": "Fields the text may use",
+      "fieldHelp": {
+        "contactFirstName": "The customer's first name; empty when we do not know it.",
+        "ticketNumber": "The ticket's number, such as IBU-1042.",
+        "productName": "The product's name.",
+        "agentDisplayName": "The display name of whoever inserts the reply, as in the signature."
+      },
+      "fieldHelpNever": "Never the customer's e-mail, phone or full name, the ticket's subject or anything about an escalation. The fields are filled when the reply is inserted, and the text can be edited before it is sent.",
+      "text": "Text",
+      "textHint": "Plain text, up to {max} characters. Each reply adds the signature when it is sent.",
+      "preview": "What whoever inserts it will see (sample data)",
+      "sample": {
+        "firstName": "Ana"
+      },
+      "fixErrors": "Check the marked fields.",
+      "create": "Create quick reply",
+      "save": "Save changes",
+      "close": "Back to the list",
+      "files": {
+        "title": "Files",
+        "hint": "Up to {max} files and 18 MB in all. Inserting the reply copies them into the draft.",
+        "none": "No files.",
+        "add": "Add a file",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "afterCreate": "You can add files once the quick reply is created.",
+        "scan": {
+          "NOT_SCANNED": "No antivirus",
+          "PENDING": "Being checked by the antivirus: not inserted yet",
+          "CLEAN": "Checked",
+          "INFECTED": "Blocked by the antivirus: never inserted"
+        },
+        "preview": "View",
+        "previewOf": "View {name} in another tab",
+        "download": "Download",
+        "downloadOf": "Download {name}"
+      },
+      "toast": {
+        "created": "Quick reply created.",
+        "updated": "Quick reply saved.",
+        "archived": "Quick reply archived.",
+        "restored": "Quick reply restored.",
+        "deleted": "Quick reply deleted.",
+        "fileAdded": "File added.",
+        "fileRemoved": "File removed."
+      },
+      "product": {
+        "title": "Product quick replies",
+        "description": "Saved texts any agent of the product inserts when replying or writing a note, and edits before sending."
+      },
+      "team": {
+        "title": "Team quick replies",
+        "description": "Saved texts the team's members insert when replying or writing a note. Any member of the team changes them, and the history says who and when.",
+        "team": "Team",
+        "noTeams": "You are not in any team of this product",
+        "noTeamsText": "A team's quick replies belong to its members. Ask the product's administrator to add you to one."
+      },
+      "personal": {
+        "title": "My quick replies",
+        "description": "Saved texts only you see and use in this product, when replying or writing a note."
+      },
+      "historyAction": "History",
+      "historyOf": "History of {title}",
+      "history": {
+        "title": "History of «{title}»",
+        "none": "No changes recorded yet.",
+        "unknownActor": "Someone no longer in the product",
+        "note": "The history says who changed the quick reply and when; it never keeps its text.",
+        "change": {
+          "CREATED": "Created",
+          "UPDATED": "Changed",
+          "ARCHIVED": "Archived",
+          "RESTORED": "Restored",
+          "DELETED": "Deleted"
+        }
+      }
     }
   },
   "platform": {
@@ -2946,24 +3149,50 @@
       "opened": "Opened on {date} by {agent}",
       "reason": "Reason",
       "summary": "Summary",
-      "takenBy": "Taken by {agent}",
       "notTaken": "Not taken",
-      "redirects": "Redirects: {count} of {max}",
-      "legs": "Route",
-      "leg": "{team} · level {level} · since {date}",
-      "legReason": "Redirected: {reason}",
-      "questions": "Information requests",
-      "asked": "{agent} asked on {date}",
-      "answered": "{agent} answered on {date}",
-      "waiting": "Waiting for the help desk to answer",
-      "notes": "Notes",
-      "noteBy": "{agent} · {date}",
+      "ownership": "In charge",
+      "team": "Team",
+      "levelLabel": "Level",
+      "takerLabel": "Taken by",
+      "redirectsLabel": "Redirects",
+      "redirectsValue": "{count} of {max}",
+      "activity": "Activity",
+      "helpDesk": "Help desk",
+      "unanswered": "No answer yet",
+      "awaitingAnswer": "Waiting for the help desk to answer",
+      "note": "Internal note",
+      "redirected": "Redirected from {from} to {team} · level {level}",
+      "redirectReason": "Reason: {reason}",
       "closure": {
         "RESOLVED": "Resolved by {agent} on {date}",
         "RETURNED": "Returned by {agent} on {date}"
       },
       "actions": "Escalation actions",
       "open": "Open the escalation"
+    },
+    "composer": {
+      "label": "Write on the escalation",
+      "mode": "What you write",
+      "modes": {
+        "note": "Note",
+        "requestInformation": "Question for the help desk",
+        "provideInformation": "Answer the question"
+      },
+      "text": {
+        "note": "Note",
+        "requestInformation": "Question",
+        "provideInformation": "Answer"
+      },
+      "hint": {
+        "note": "Just leaves a comment for the help desk and the team; the escalation stays as it is. The customer does not see it.",
+        "requestInformation": "The escalation is paused until the help desk answers. The customer does not see it.",
+        "provideInformation": "The team gets your answer and carries on with the escalation. The customer does not see it."
+      },
+      "shortcut": "Ctrl + Enter (⌘ + Enter on Mac) sends.",
+      "unanswered": {
+        "text": "A question is waiting for your answer. A note does not answer it: the team stays paused.",
+        "action": "Answer instead"
+      }
     },
     "actions": {
       "take": "Take",
@@ -2989,19 +3218,6 @@
         "submit": "Escalate",
         "related": "This ticket has {count} related ticket: it will be linked to the escalation too if it takes it (not when it is solved, closed or discarded), and its customer may get the escalation notice. | This ticket has {count} related tickets: the ones that take it will be linked to the escalation too (not the solved, closed or discarded ones), and their customers may get the escalation notice."
       },
-      "requestInformation": {
-        "title": "Request information",
-        "label": "Question for the help desk",
-        "hint": "The help desk receives it, never the customer.",
-        "submit": "Send the question"
-      },
-      "provideInformation": {
-        "title": "Answer the escalation",
-        "label": "Answer",
-        "hint": "The team of the escalation receives it; the customer does not see it.",
-        "submit": "Answer",
-        "question": "Question"
-      },
       "resolve": {
         "title": "Resolve the escalation",
         "label": "Resolution note",
@@ -3022,12 +3238,6 @@
         "team": "Target team",
         "choose": "Choose a team",
         "noTeams": "There is no other team of level 2 or higher to redirect it to."
-      },
-      "note": {
-        "title": "Add note",
-        "label": "Note",
-        "hint": "The help desk and the team of the escalation see it; never the customer.",
-        "submit": "Add"
       },
       "assign": {
         "title": "Assign the escalation",

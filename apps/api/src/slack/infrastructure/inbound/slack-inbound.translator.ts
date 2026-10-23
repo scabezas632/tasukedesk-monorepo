@@ -71,6 +71,8 @@ export interface SlackInboundDeps {
   readonly logger: AppLogger;
   /** ADR-0074: what happens in the Home tab, the agent's own view (`SlackHomeInteractions`). */
   readonly home: { handle(inbound: HomeInbound): Promise<void> };
+  /** `PUBLIC_URL`: the panel, for the reply modal's link to the ticket (ADR-0080 §9). Without it the modal names the panel without a link. */
+  readonly panelUrl?: string | undefined;
 }
 
 /** ADR-0055 §5: an escalation is open while PENDING, IN_PROGRESS or AWAITING_INFORMATION. */
@@ -300,7 +302,9 @@ export class SlackInboundTranslator {
       return false;
     }
     const statuses = (await this.statusOptions(undefined, actor, ticket)) ?? [];
-    return (await this.deps.responder.openView(inbound.triggerId, replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText))).opened;
+    const ticketUrl = this.deps.panelUrl === undefined ? undefined : `${this.deps.panelUrl}/inbox/${encodeURIComponent(inbound.value.ticketId)}`;
+    const view = replyComposeModal(this.deps.copy, { ...context, contactName: ticket.contact.displayName }, statuses, initialText, ticketUrl);
+    return (await this.deps.responder.openView(inbound.triggerId, view)).opened;
   }
 
   /**

@@ -1,3 +1,5 @@
+import { isServableScan } from '../../shared/kernel/attachment-file.js';
+import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -5,10 +7,7 @@ import { MEDIA_TYPE_OF } from './attachment-type.js';
 import type { AttachmentType } from './attachment-type.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from './ticketing.errors.js';
 
-/** ADR-0049 §5: what the scanner said. Without a scanner every file is `NOT_SCANNED` (the panel says so); `PENDING` and `INFECTED` are never served nor sent. */
-export const ScanStatus = { NOT_SCANNED: 'NOT_SCANNED', PENDING: 'PENDING', CLEAN: 'CLEAN', INFECTED: 'INFECTED' } as const;
-export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
-export const SCAN_STATUSES: readonly ScanStatus[] = Object.freeze(Object.values(ScanStatus));
+export { SCAN_STATUSES, ScanStatus } from '../../shared/kernel/attachment-file.js';
 
 /**
  * An upload is `PENDING` until the message that carries it is written (ADR-0049 §1), then `LINKED`. `DELETING`: the cleanup claimed a pending one. `EXPIRING`:
@@ -181,7 +180,7 @@ export class Attachment {
 
   /** Whether its bytes may be served or sent (ADR-0049 §5): not while a scanner is still at it, never when it found something. */
   get isAvailable(): boolean {
-    return this.state.scanStatus !== ScanStatus.PENDING && this.state.scanStatus !== ScanStatus.INFECTED;
+    return isServableScan(this.state.scanStatus);
   }
 
   /**

@@ -30,8 +30,9 @@ export function problemReason(error: unknown): string | undefined {
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]*$/;
 
 /**
- * The `field` of a failed BFF call: the input or the section a field-scoped refusal names (the API token Zendesk refused, the brands of a mapping, ADR-0079), read instead of
- * `detail`. `undefined` when the problem has none, or when it is not a field name.
+ * The `field` of a failed BFF call: the input or the section a field-scoped refusal names (ADR-0014), a plain identifier: a quick reply's `title` or `topicIds`
+ * (ADR-0080), the API token Zendesk refused or the brands of a mapping (ADR-0079). Read instead of `detail`; `undefined` when the problem has none, or when it is
+ * not a field name.
  */
 export function problemField(error: unknown): string | undefined {
   const field = problemMember(error, 'field');

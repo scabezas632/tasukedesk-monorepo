@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { Escalation } from '@tasuke/sdk';
 import AssignEscalationDialog from '../../components/escalations/AssignEscalationDialog.vue';
 import CommonReplyDialog from '../../components/tickets/CommonReplyDialog.vue';
@@ -10,7 +10,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isOriginTicket, isTextActionKind, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isDialogActionKind, isOriginTicket, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -43,6 +43,7 @@ const tickets = computed<Record<string, { number: string; subject: string | null
   const named = new Map(found.tickets.map((ticket) => [ticket.id, { number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null) }]));
   return Object.fromEntries(found.ticketIds.map((ticketId) => [ticketId, named.get(ticketId) ?? null]));
 });
+const ticketsHeadingId = useId();
 let generation = 0;
 
 async function load(quietly = false): Promise<void> {
@@ -82,6 +83,8 @@ async function submit(action: EscalationAction): Promise<void> {
   const from = queuePath.value;
   if ((await runner.run(target.id, action)) && action.kind === 'redirect') await navigateTo(from);
 }
+/** A note, a question or an answer written in the composer of the activity: whether it went through, so the composer clears its text. */
+const write = (action: EscalationAction): Promise<boolean> => (escalation.value === undefined ? Promise.resolve(false) : runner.run(escalation.value.id, action));
 const openAction = (kind: EscalationAction['kind']): void => {
   if (escalation.value !== undefined) runner.open(escalation.value.id, kind);
 };
@@ -114,7 +117,7 @@ async function unlink(): Promise<void> {
 const redirectTargets = computed(() => (escalation.value === undefined ? [] : escalationTargets(lookup.value.teams(), escalation.value.productId, escalation.value.teamId)));
 /** The dialog on screen, by what it asks: words (a text action), an assignee, or the confirmation of a release. */
 const dialogKind = computed(() => runner.state.dialog?.kind);
-const textKind = computed(() => (dialogKind.value !== undefined && isTextActionKind(dialogKind.value) ? dialogKind.value : undefined));
+const textKind = computed(() => (dialogKind.value !== undefined && isDialogActionKind(dialogKind.value) ? dialogKind.value : undefined));
 const assignees = computed(() => (escalation.value === undefined ? [] : escalationAssignees(lookup.value, escalation.value)));
 function assign(agentId: string): void {
   if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'assign', agentId });
@@ -186,61 +189,82 @@ function release(): void {
         :busy="runner.state.busy"
         :heading-level="2"
         staffing
+        raised
+        :send="write"
         @take="runner.run(escalation.id, { kind: 'take' })"
         @act="openAction"
         @assign="openAction('assign')"
         @release="openAction('release')"
       >
-        <template #ticket>
-          <ul
-            class="escalation-page__tickets"
-            :aria-label="t('escalations.detail.tickets')"
+        <template #ticket="{ subheading }">
+          <section
+            class="tickets"
+            :aria-labelledby="ticketsHeadingId"
           >
-            <li
-              v-for="ticketId in escalation.ticketIds"
-              :key="ticketId"
-              class="escalation-page__ticket"
-              :data-linked-ticket="ticketId"
+            <component
+              :is="`h${String(subheading)}`"
+              :id="ticketsHeadingId"
+              class="tickets__title"
             >
-              <NuxtLink
-                v-if="tickets[ticketId]"
-                data-part="ticket-link"
-                :to="`/inbox/${ticketId}#escalations`"
+              {{ t('escalations.detail.tickets') }}
+            </component>
+            <ul
+              class="tickets__list"
+              :aria-label="t('escalations.detail.tickets')"
+            >
+              <li
+                v-for="ticketId in escalation.ticketIds"
+                :key="ticketId"
+                class="tickets__row"
+                :data-linked-ticket="ticketId"
               >
-                {{ t('escalations.detail.ticket', { number: tickets[ticketId]?.number ?? '' }) }}
-              </NuxtLink>
-              <span
-                v-if="tickets[ticketId]?.subject"
-                class="escalation-page__subject"
-              > · {{ tickets[ticketId]?.subject }}</span>
-              <span
-                v-if="tickets[ticketId] === null"
-                class="escalation-page__muted"
-              >{{ t('escalations.detail.ticketUnavailable') }}</span>
-              <span
-                v-if="isOriginTicket(escalation, ticketId)"
-                class="escalation-page__origin"
-                data-part="origin"
-              >{{ t('escalations.detail.origin') }}</span>
-              <UiButton
-                v-if="unlinkable(ticketId)"
-                variant="quiet"
-                data-part="unlink"
-                :aria-label="t('escalations.unlink.label', { number: tickets[ticketId]?.number ?? '' })"
-                @click="askUnlink(ticketId)"
-              >
-                {{ t('escalations.unlink.action') }}
-              </UiButton>
-            </li>
-          </ul>
-          <UiButton
-            v-if="canReplyAll"
-            variant="secondary"
-            data-part="reply-all"
-            @click="replyingAll = true"
-          >
-            {{ t('escalations.detail.replyAll') }}
-          </UiButton>
+                <span class="tickets__what">
+                  <span class="tickets__line">
+                    <NuxtLink
+                      v-if="tickets[ticketId]"
+                      class="tickets__number"
+                      data-part="ticket-link"
+                      :to="`/inbox/${ticketId}#escalations`"
+                    >
+                      {{ t('escalations.detail.ticket', { number: tickets[ticketId]?.number ?? '' }) }}
+                    </NuxtLink>
+                    <span
+                      v-if="isOriginTicket(escalation, ticketId)"
+                      class="tickets__origin"
+                      data-part="origin"
+                    >{{ t('escalations.detail.origin') }}</span>
+                  </span>
+                  <span
+                    v-if="tickets[ticketId]?.subject"
+                    class="tickets__subject"
+                  >{{ tickets[ticketId]?.subject }}</span>
+                  <span
+                    v-if="tickets[ticketId] === null"
+                    class="tickets__muted"
+                  >{{ t('escalations.detail.ticketUnavailable') }}</span>
+                </span>
+                <UiButton
+                  v-if="unlinkable(ticketId)"
+                  variant="quiet"
+                  class="tickets__unlink"
+                  data-part="unlink"
+                  :aria-label="t('escalations.unlink.label', { number: tickets[ticketId]?.number ?? '' })"
+                  @click="askUnlink(ticketId)"
+                >
+                  {{ t('escalations.unlink.action') }}
+                </UiButton>
+              </li>
+            </ul>
+            <UiButton
+              v-if="canReplyAll"
+              variant="secondary"
+              class="tickets__reply-all"
+              data-part="reply-all"
+              @click="replyingAll = true"
+            >
+              {{ t('escalations.detail.replyAll') }}
+            </UiButton>
+          </section>
         </template>
       </EscalationCard>
       <CommonReplyDialog
@@ -257,7 +281,6 @@ function release(): void {
         v-if="textKind !== undefined"
         :kind="textKind"
         :teams="redirectTargets"
-        :question="pendingQuestion(escalation)?.question"
         :busy="runner.state.busy"
         :error="runner.state.error"
         @submit="submit"
@@ -313,7 +336,7 @@ function release(): void {
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
-  max-width: 60rem;
+  max-width: 72rem;
   padding: var(--space-3) var(--space-4);
 }
 
@@ -324,27 +347,86 @@ function release(): void {
   font-weight: 600;
 }
 
-.escalation-page__tickets {
+/* The tickets of the escalation: rows split by a rule, the number in the title face, the origin marked in words. */
+.tickets {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tickets__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.tickets__list {
+  display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-wrap: anywhere;
 }
 
-.escalation-page__ticket {
+.tickets__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
 }
 
-.escalation-page__origin {
-  padding: 0 var(--space-1);
+.tickets__row:first-child {
+  border-top: 1px solid var(--color-line);
+}
+
+.tickets__what {
+  display: grid;
+  gap: 0.125rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tickets__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.tickets__number {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.tickets__subject {
+  color: var(--color-ink);
+}
+
+.tickets__origin {
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--color-ink);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
+}
+
+.tickets__muted {
+  color: var(--color-ink-muted);
+}
+
+.tickets__reply-all {
+  justify-self: start;
+  margin-top: var(--space-1);
 }
 
 /* A refusal: the red error ground and words, never color alone (as the configuration dialogs say theirs). */
@@ -364,9 +446,5 @@ function release(): void {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
-}
-
-.escalation-page__muted {
-  color: var(--color-ink-muted);
 }
 </style>
