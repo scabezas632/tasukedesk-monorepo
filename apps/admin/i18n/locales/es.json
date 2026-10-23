@@ -1127,6 +1127,11 @@
         "title": "No hay tickets descartados",
         "text": "Los tickets que descartes aparecerán aquí durante 30 días."
       }
+    },
+    "assign": {
+      "assigned": "{number} quedó asignado a {name}.",
+      "unassigned": "{number} quedó sin asignar.",
+      "refused": "{number} no se pudo asignar: {reason}"
     }
   },
   "triageQueue": {
