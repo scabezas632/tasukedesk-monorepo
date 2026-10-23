@@ -206,7 +206,7 @@ export class ZendeskImportRunBatch {
       collected = stored.length;
       const leftOutCounts = tallyLeftOut(stored);
       leftOut = Object.values(leftOutCounts).reduce((sum, count) => sum + count, 0);
-      return fresh.recordPage({ cursor: afterCursor, endOfStream, collected: stored.length, leftOut: leftOutCounts });
+      return fresh.recordPage({ cursor: afterCursor, endOfStream, collected: stored.length, leftOut: leftOutCounts }, ctx.now);
     });
     if (saved.kind !== 'SAVED') return this.notSaved(run, saved, ctx);
     this.deps.logger.info('zendesk_import_run_page_collected', { runId: run.id, read: tickets.length, collected, leftOut, endOfStream });
@@ -232,7 +232,7 @@ export class ZendeskImportRunBatch {
       const saved = await this.persist(current, async (fresh) => {
         recorded = await this.deps.items.recordResult(fresh.id, item.zendeskId, result);
         if (!recorded) return Ok(undefined); // another run of the batch stored it first: its counters are counted
-        return fresh.recordItem({ outcome: result.outcome, ...(result.reason === undefined ? {} : { reason: result.reason }), attachmentsSkipped: result.attachmentsSkipped?.length ?? 0, sideConversations: result.sideConversations ?? 0 });
+        return fresh.recordItem({ outcome: result.outcome, ...(result.reason === undefined ? {} : { reason: result.reason }), attachmentsSkipped: result.attachmentsSkipped?.length ?? 0, sideConversations: result.sideConversations ?? 0 }, ctx.now);
       });
       if (saved.kind !== 'SAVED') return this.notSaved(current, saved, ctx);
       current = saved.run;

@@ -108,3 +108,11 @@ export interface ZendeskImportItemReader {
   /** Up to `limit` items of the run after `after` (from the first when absent), only the ones `filter` names when given. */
   listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number, filter?: ZendeskImportItemFilter): Promise<readonly ZendeskImportItem[]>;
 }
+
+/** The deletion of the items of old runs (ADR-0079 §7): the runs and their counters stay. */
+export interface ZendeskImportItemCleanup {
+  /** Deletes up to `limit` items of these runs; answers how many it deleted. */
+  deleteOfRuns(runIds: readonly string[], limit: number): Promise<number>;
+  /** Whether the organization has any item left, of any run. */
+  any(): Promise<boolean>;
+}

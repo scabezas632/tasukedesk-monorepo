@@ -27,8 +27,8 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
     const run = expectOk(ZendeskImportRun.queue({ dryRun, includeClosed: false, start: { kind: 'START_TIME', startTime: new Date(0) } }, ctx()));
     if (end !== 'QUEUED') {
       expectOk(run.begin(ctx()));
-      expectOk(run.recordPage({ cursor, endOfStream: true, collected: failed, leftOut: {} }));
-      for (let i = 0; i < failed; i += 1) expectOk(run.recordItem({ outcome: 'failed', attachmentsSkipped: 0, sideConversations: 0 }));
+      expectOk(run.recordPage({ cursor, endOfStream: true, collected: failed, leftOut: {} }, clock.now()));
+      for (let i = 0; i < failed; i += 1) expectOk(run.recordItem({ outcome: 'failed', attachmentsSkipped: 0, sideConversations: 0 }, clock.now()));
       expectOk(end === 'COMPLETED' ? run.complete(ctx()) : run.fail('ZENDESK_UNAVAILABLE', ctx()));
     }
     expectOk(await world.repository.save(run));
@@ -62,12 +62,23 @@ export function zendeskImportRunReaderContract(make: () => Promise<ZendeskImport
     expect((await world.reader.lastCompleteImport()).unwrap()).toMatchObject({ id: complete, cursor: 'c-7' });
   });
 
+  it('answers the runs that finished before a time (the item cleanup), never an active one', async () => {
+    const done = await stored('FAILED');
+    const cutoff = clock.now();
+    await stored('COMPLETED');
+    await stored('QUEUED');
+
+    expect(await world.reader.finishedBefore(cutoff)).toEqual([done]);
+    expect(await world.reader.finishedBefore(new Date(0))).toEqual([]);
+  });
+
   it('reads nothing of another organization', async () => {
     await stored('COMPLETED');
     await inTenant(OTHER_TENANT_ID, async () => {
       expect(await world.reader.list(undefined, 10)).toEqual([]);
       expect((await world.reader.latest()).isNone()).toBe(true);
       expect((await world.reader.lastCompleteImport()).isNone()).toBe(true);
+      expect(await world.reader.finishedBefore(clock.now())).toEqual([]);
     });
   });
 }

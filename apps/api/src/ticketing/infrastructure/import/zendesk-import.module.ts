@@ -101,7 +101,9 @@ import type { ZendeskImportSetupRepository } from '../../domain/zendesk-import-s
 import { MongoZendeskImportSetupRepository } from '../persistence/mongo-zendesk-import-setup.repository.js';
 import { ZendeskImportSetupSchema } from '../persistence/zendesk-import-setup.schema.js';
 import type { ZendeskImportSetupDoc } from '../persistence/zendesk-import-setup.schema.js';
-import type { ZendeskImportItemReader, ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
+import type { ZendeskImportItemCleanup, ZendeskImportItemReader, ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
+import { CleanUpZendeskImportItems, SweepZendeskImportRuns } from '../../application/zendesk-import-housekeeping.js';
+import { ZendeskImportCleanupTaskHandler, ZendeskImportSweepTaskHandler } from './zendesk-import-housekeeping.task-handlers.js';
 import { QueueZendeskImportRun } from '../../application/queue-zendesk-import-run.js';
 import type { ZendeskAccount } from '../../application/ports/zendesk-account.js';
 import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection } from '../../application/zendesk-import-connection.js';
@@ -246,16 +248,25 @@ function connectionUseCases() {
   ];
 }
 
-/** Registers the batches of the Zendesk import runs (ADR-0079 §4) before the runner starts. */
+/** Registers the batches of the Zendesk import runs (ADR-0079 §4), the sweep of abandoned runs and the cleanup of old items (§7) before the runner starts. */
 @Injectable()
 class ZendeskImportRunRegistration implements OnModuleInit {
   constructor(
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(ZendeskImportRunBatch) private readonly batch: ZendeskImportRunBatch,
+    @Inject(ZENDESK_IMPORT_RUN_REPOSITORY) private readonly runs: ZendeskImportRunRepository & ZendeskImportRunReader,
+    @Inject(ZENDESK_IMPORT_ITEM_REPOSITORY) private readonly items: ZendeskImportItemCleanup,
+    @Inject(SCHEDULER) private readonly scheduler: Scheduler,
+    @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWork,
+    @Inject(DOMAIN_CONTEXT_FACTORY) private readonly contexts: DomainContextFactory,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new ZendeskImportRunTaskHandler(this.batch));
+    const logger = new NestAppLogger(SweepZendeskImportRuns.name);
+    this.tasks.register(new ZendeskImportSweepTaskHandler(new SweepZendeskImportRuns({ runs: this.runs, scheduler: this.scheduler, unitOfWork: this.unitOfWork, contexts: this.contexts, logger })));
+    this.tasks.register(new ZendeskImportCleanupTaskHandler(new CleanUpZendeskImportItems({ runReader: this.runs, items: this.items, clock: this.clock }), this.clock));
   }
 }
 
@@ -365,7 +376,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         return {
           clock,
           importerFor,
-          queueRun: new QueueZendeskImportRun(runs, unitOfWork, contexts),
+          queueRun: new QueueZendeskImportRun(runs, scheduler, unitOfWork, contexts),
           engineFor: ({ connection, logger, fetchImpl, sleep }) =>
             new ZendeskImportRunBatch({
               runs,

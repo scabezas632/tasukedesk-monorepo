@@ -5,6 +5,7 @@ import { isZendeskId, ZENDESK_ID_MAX_DIGITS, zendeskIdsRefusal } from '../../app
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
+  ZendeskImportItemCleanup,
   ZendeskImportItemFilter,
   ZendeskImportItemPosition,
   ZendeskImportItemReader,
@@ -42,7 +43,7 @@ function toItem(doc: ZendeskImportItemDoc): ZendeskImportItem {
  * joins the unit of work it is called in (the collection of a page with the run's counters, an item's outcome with them). The Zendesk id is stored as a
  * fixed-width decimal string: lossless for any 64-bit id, and the order of creation breaks ties as Zendesk numbers them.
  */
-export class MongoZendeskImportItemRepository implements ZendeskImportItemRepository, ZendeskImportItemReader {
+export class MongoZendeskImportItemRepository implements ZendeskImportItemRepository, ZendeskImportItemReader, ZendeskImportItemCleanup {
   constructor(private readonly items: TenantScopedCollection<ZendeskImportItemDoc>) {}
 
   async addCollected(runId: string, tickets: readonly CollectedZendeskTicket[]): Promise<readonly CollectedZendeskTicket[]> {
@@ -97,5 +98,20 @@ export class MongoZendeskImportItemRepository implements ZendeskImportItemReposi
         : { ...run, $or: [{ createdAt: { $gt: after.createdAt } }, { createdAt: after.createdAt, zendeskId: { $gt: storedId(after.zendeskId) } }] };
     const docs = await this.items.find(query, { sort: { createdAt: 1, zendeskId: 1 }, limit });
     return docs.map(toItem);
+  }
+
+  /**
+   * One delete per item, by its own id: the tenant chokepoint offers no bulk delete, so the cleanup goes a bounded batch at a time (its task is rescheduled
+   * while there are more).
+   */
+  async deleteOfRuns(runIds: readonly string[], limit: number): Promise<number> {
+    const docs = await this.items.find({ runId: { $in: runIds.map(toBinary) } }, { projection: { _id: 1 }, limit });
+    let deleted = 0;
+    for (const doc of docs as unknown as Array<{ readonly _id: unknown }>) deleted += (await this.items.deleteOne({ _id: doc._id })).deletedCount;
+    return deleted;
+  }
+
+  async any(): Promise<boolean> {
+    return (await this.items.findOne({}, { projection: { _id: 1 } })) !== null;
   }
 }

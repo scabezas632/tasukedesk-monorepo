@@ -47,8 +47,8 @@ export function zendeskImportRunRepositoryContract(make: () => Promise<ZendeskIm
     expectOk(await world.repository.save(run));
     const loaded = await reload(run.id);
     expectOk(loaded.begin(systemCtx()));
-    expectOk(loaded.recordPage({ cursor: 'c-1', endOfStream: true, collected: 3, leftOut: { unmapped_brand: 1 } }));
-    expectOk(loaded.recordItem({ outcome: 'skipped', reason: 'already_imported', attachmentsSkipped: 1, sideConversations: 2 }));
+    expectOk(loaded.recordPage({ cursor: 'c-1', endOfStream: true, collected: 3, leftOut: { unmapped_brand: 1 } }, clock.now()));
+    expectOk(loaded.recordItem({ outcome: 'skipped', reason: 'already_imported', attachmentsSkipped: 1, sideConversations: 2 }, clock.now()));
     expectOk(loaded.requestCancel());
     expectOk(await world.repository.save(loaded));
     const progressed = await reload(run.id);

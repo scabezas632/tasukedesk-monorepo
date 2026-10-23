@@ -78,6 +78,7 @@ describe('the Zendesk import contracts', () => {
       queuedAt: '2026-10-23T12:00:00.000Z',
       startedAt: '2026-10-23T12:00:01.000Z',
       finishedAt: null,
+      lastProgressAt: '2026-10-23T12:00:02.000Z',
       failureReason: null,
       counters: { collected: 3, imported: 1, updated: 0, skipped: {}, rejected: { invalid_ticket: 1 }, leftOut: {}, failed: 0, wouldImport: 0, wouldUpdate: 0, attachmentsSkipped: 1, sideConversations: 0 },
     };

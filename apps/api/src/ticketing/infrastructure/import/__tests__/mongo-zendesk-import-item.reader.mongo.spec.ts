@@ -27,6 +27,7 @@ describe('Mongo Zendesk import item reader (ADR-0079 §5)', () => {
     return Promise.resolve({
       repository,
       reader: repository,
+      cleanup: repository,
       reset: async () => {
         await items.deleteMany({});
       },

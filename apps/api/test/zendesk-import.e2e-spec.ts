@@ -6,6 +6,7 @@ import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/p
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { DEFAULT_TENANT_ID } from '../src/shared/kernel/default-tenant.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../src/ticketing/application/attachment-expiry.js';
+import { ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_TASK } from '../src/ticketing/application/zendesk-import-housekeeping.js';
 import { DeliverReply } from '../src/ticketing/application/deliver-reply.js';
 import { ImportHistoricalTicket } from '../src/ticketing/application/import-historical-ticket.js';
 import { runZendeskImportCommand } from '../src/ticketing/infrastructure/import/zendesk-import.command.js';
@@ -110,7 +111,8 @@ describe('import zendesk through the app', () => {
     await w.dispatcher.drain();
     expect(await w.connection.collection('outbox').distinct('type', { aggregateId: ticket?._id })).toEqual(['ticketing.ticket-imported']);
     expect(await w.connection.collection('outbox').countDocuments({ aggregateId: { $in: thread.map((message) => message._id) } })).toBe(0); // imported messages record nothing
-    expect(await w.connection.collection('scheduled_tasks').distinct('type', { type: { $ne: 'email.poll-mailbox' } })).toEqual([EXPIRE_ATTACHMENTS_TASK]); // the mailbox's own polling aside
+    // The mailbox's own polling aside: the files' expiry and the import's housekeeping (the sweep of abandoned runs, the cleanup of old items).
+    expect(await w.connection.collection('scheduled_tasks').distinct('type', { type: { $ne: 'email.poll-mailbox' } })).toEqual([EXPIRE_ATTACHMENTS_TASK, ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_TASK]);
     expect(ticket?.['sla'] ?? null).toBeNull();
     expect(await w.connection.collection('email_sent_replies').countDocuments()).toBe(0);
     expect(google.sent(SUPPORT)).toEqual([]);
@@ -160,8 +162,9 @@ describe('import zendesk through the app', () => {
     const counts = async (): Promise<Record<string, number>> => {
       const listed: Array<{ name: string }> = (await w.connection.db?.listCollections().toArray()) ?? [];
       const names = listed.map((collection) => collection.name).filter((name) => !RUN_RECORDS.includes(name));
-      // The outbox holds the run's own started/finished events: everything else in it must stay as it was.
-      const filterOf = (name: string) => (name === 'outbox' ? { aggregateType: { $ne: 'ZendeskImportRun' } } : {});
+      // The outbox holds the run's own started/finished events, and the scheduler the import's own housekeeping: everything else must stay as it was.
+      const filterOf = (name: string) =>
+        name === 'outbox' ? { aggregateType: { $ne: 'ZendeskImportRun' } } : name === 'scheduled_tasks' ? { type: { $nin: [ZENDESK_IMPORT_SWEEP_TASK, ZENDESK_IMPORT_CLEANUP_TASK] } } : {};
       return Object.fromEntries(await Promise.all(names.sort().map(async (name) => [name, await w.connection.collection(name).countDocuments(filterOf(name))] as const)));
     };
     zendeskHas(comments);

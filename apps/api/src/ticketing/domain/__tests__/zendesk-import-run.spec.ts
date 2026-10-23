@@ -96,16 +96,16 @@ describe('ZendeskImportRun', () => {
 
   it('collects page by page: counts, saves the cursor, and moves to IMPORTING at the end of the export', () => {
     const run = running();
-    expectOk(run.recordPage({ cursor: 'c1', endOfStream: false, collected: 3, leftOut: { unmapped_brand: 1 } }));
+    expectOk(run.recordPage({ cursor: 'c1', endOfStream: false, collected: 3, leftOut: { unmapped_brand: 1 } }, clock.now()));
     expect(run.resumePosition).toEqual({ cursor: 'c1' });
-    expectOk(run.recordPage({ cursor: null, endOfStream: true, collected: 2, leftOut: { unmapped_brand: 1, deleted: 1 } }));
+    expectOk(run.recordPage({ cursor: null, endOfStream: true, collected: 2, leftOut: { unmapped_brand: 1, deleted: 1 } }, clock.now()));
     expect(run.toSnapshot()).toMatchObject({ phase: ZendeskImportRunPhase.IMPORTING, cursor: 'c1', counters: { collected: 5, leftOut: { unmapped_brand: 2, deleted: 1 } } });
-    expect(expectErr(run.recordPage({ cursor: 'c2', endOfStream: true, collected: 1, leftOut: {} }), ZendeskImportRunStateError).transition).toBe('RECORD_PAGE');
+    expect(expectErr(run.recordPage({ cursor: 'c2', endOfStream: true, collected: 1, leftOut: {} }, clock.now()), ZendeskImportRunStateError).transition).toBe('RECORD_PAGE');
   });
 
   it('counts the outcome of each imported item by its kind and reason', () => {
     const run = running();
-    expectOk(run.recordPage({ cursor: 'c1', endOfStream: true, collected: 9, leftOut: {} }));
+    expectOk(run.recordPage({ cursor: 'c1', endOfStream: true, collected: 9, leftOut: {} }, clock.now()));
     const outcomes = [
       { outcome: 'imported', attachmentsSkipped: 2, sideConversations: 1 },
       { outcome: 'updated', attachmentsSkipped: 0, sideConversations: 0 },
@@ -117,7 +117,7 @@ describe('ZendeskImportRun', () => {
       { outcome: 'would_update', attachmentsSkipped: 0, sideConversations: 0 },
       { outcome: 'rejected', reason: 'unknown_product', attachmentsSkipped: 0, sideConversations: 0 },
     ] as const;
-    for (const outcome of outcomes) expectOk(run.recordItem(outcome));
+    for (const outcome of outcomes) expectOk(run.recordItem(outcome, clock.now()));
     expect(run.toSnapshot().counters).toEqual({
       collected: 9,
       imported: 1,
@@ -135,13 +135,13 @@ describe('ZendeskImportRun', () => {
 
   it('refuses an item outcome while still collecting', () => {
     const run = running();
-    expect(expectErr(run.recordItem({ outcome: 'imported', attachmentsSkipped: 0, sideConversations: 0 }), ZendeskImportRunStateError).transition).toBe('RECORD_ITEM');
+    expect(expectErr(run.recordItem({ outcome: 'imported', attachmentsSkipped: 0, sideConversations: 0 }, clock.now()), ZendeskImportRunStateError).transition).toBe('RECORD_ITEM');
   });
 
   it('completes and records how it finished, with its counters as totals', () => {
     const run = running({ dryRun: true });
-    expectOk(run.recordPage({ cursor: 'c1', endOfStream: true, collected: 2, leftOut: { deleted: 1 } }));
-    expectOk(run.recordItem({ outcome: 'would_import', attachmentsSkipped: 0, sideConversations: 0 }));
+    expectOk(run.recordPage({ cursor: 'c1', endOfStream: true, collected: 2, leftOut: { deleted: 1 } }, clock.now()));
+    expectOk(run.recordItem({ outcome: 'would_import', attachmentsSkipped: 0, sideConversations: 0 }, clock.now()));
     run.pullEvents();
     expectOk(run.complete(ctx()));
     expect(run.toSnapshot()).toMatchObject({ state: ZendeskImportRunState.COMPLETED, finishedAt: clock.now() });
@@ -192,11 +192,24 @@ describe('ZendeskImportRun', () => {
 
   it('round-trips through its snapshot without sharing state', () => {
     const run = running();
-    expectOk(run.recordPage({ cursor: 'c1', endOfStream: false, collected: 1, leftOut: { deleted: 1 } }));
+    expectOk(run.recordPage({ cursor: 'c1', endOfStream: false, collected: 1, leftOut: { deleted: 1 } }, clock.now()));
     const snapshot = run.toSnapshot();
     const copy = ZendeskImportRun.fromSnapshot(snapshot);
-    expectOk(copy.recordPage({ cursor: 'c2', endOfStream: false, collected: 1, leftOut: { deleted: 1 } }));
+    expectOk(copy.recordPage({ cursor: 'c2', endOfStream: false, collected: 1, leftOut: { deleted: 1 } }, clock.now()));
     expect(run.toSnapshot()).toEqual(snapshot);
     expect(copy.toSnapshot().counters.leftOut).toEqual({ deleted: 2 });
+  });
+
+  // ADR-0079 §4, P4: the stale-run sweep tells a run that still progresses (a CLI run has no task) from one nobody drives any more.
+  it('keeps when it last progressed: queued, begun, each page, each item and its end', () => {
+    const at = (minutes: number) => new Date(clock.now().getTime() + minutes * 60_000);
+    const run = expectOk(ZendeskImportRun.queue({ dryRun: false, includeClosed: false, start: { kind: 'CURSOR', cursor: 'c0' } }, ctx()));
+    expect(run.lastProgressAt).toEqual(clock.now());
+
+    expectOk(run.begin(ctx()));
+    expectOk(run.recordPage({ cursor: 'c1', endOfStream: true, collected: 1, leftOut: {} }, at(5)));
+    expect(run.lastProgressAt).toEqual(at(5));
+    expectOk(run.recordItem({ outcome: 'imported', attachmentsSkipped: 0, sideConversations: 0 }, at(9)));
+    expect(run.toSnapshot().lastProgressAt).toEqual(at(9));
   });
 });

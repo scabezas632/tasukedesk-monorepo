@@ -41,6 +41,8 @@ export interface ZendeskImportRunDoc extends VersionedDoc {
   queuedAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;
+  /** Absent on a run stored before it existed: read as its start (or its queueing). */
+  lastProgressAt?: Date;
   failureReason: string | null;
 }
 
@@ -79,6 +81,7 @@ export const ZendeskImportRunSchema = new Schema<ZendeskImportRunDoc>(
     queuedAt: { type: Date, required: true },
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
+    lastProgressAt: { type: Date, required: false },
     failureReason: { type: String, default: null },
   },
   { collection: ZENDESK_IMPORT_RUNS_COLLECTION, versionKey: false, timestamps: false, minimize: false },
@@ -87,3 +90,6 @@ export const ZendeskImportRunSchema = new Schema<ZendeskImportRunDoc>(
 ZendeskImportRunSchema.index(ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY, { unique: true, partialFilterExpression: { active: true }, name: 'zendesk_import_runs_one_active' });
 // The panel's list of the runs of the organization, newest first (keyset on `_id`), and the newest complete import.
 ZendeskImportRunSchema.index({ tenantId: 1, _id: -1 });
+// The stale-run sweep and the item cleanup across organizations: the active runs, and the runs finished long ago.
+ZendeskImportRunSchema.index({ active: 1, lastProgressAt: 1 });
+ZendeskImportRunSchema.index({ finishedAt: 1 }, { partialFilterExpression: { finishedAt: { $type: 'date' } } });

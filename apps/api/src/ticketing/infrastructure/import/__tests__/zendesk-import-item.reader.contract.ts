@@ -1,10 +1,11 @@
 import { beforeEach, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
-import type { CollectedZendeskTicket, ZendeskImportItemReader, ZendeskImportItemRepository } from '../../../application/ports/zendesk-import-item.repository.js';
+import type { CollectedZendeskTicket, ZendeskImportItemCleanup, ZendeskImportItemReader, ZendeskImportItemRepository } from '../../../application/ports/zendesk-import-item.repository.js';
 
 export interface ZendeskImportItemReaderWorld {
   readonly repository: ZendeskImportItemRepository;
   readonly reader: ZendeskImportItemReader;
+  readonly cleanup: ZendeskImportItemCleanup;
   reset(): Promise<void>;
 }
 
@@ -59,6 +60,15 @@ export function zendeskImportItemReaderContract(make: () => Promise<ZendeskImpor
     expect((await world.reader.listAfter(RUN, { createdAt: next.createdAt, zendeskId: next.zendeskId }, 10, { outcome: 'left_out' })).map((item) => item.zendeskId)).toEqual(['12', '13']);
     expect((await world.reader.listAfter(RUN, undefined, 10, { outcome: 'left_out', reason: 'deleted' })).map((item) => item.zendeskId)).toEqual(['9', '13']);
     expect(await world.reader.listAfter(RUN, undefined, 10, { outcome: 'failed' })).toEqual([]);
+  });
+
+  it('deletes the items of the given runs a batch at a time, and says whether the organization has any left (ADR-0079 §7)', async () => {
+    expect(await world.cleanup.deleteOfRuns([RUN], 3)).toBe(3);
+    expect(await world.reader.listAfter(RUN, undefined, 10)).toHaveLength(1);
+    expect(await inTenant(OTHER_TENANT_ID, () => world.cleanup.deleteOfRuns([RUN, OTHER_RUN], 10))).toBe(0);
+    expect(await world.cleanup.deleteOfRuns([RUN, OTHER_RUN], 10)).toBe(2);
+    expect(await world.cleanup.any()).toBe(false);
+    expect(await world.cleanup.deleteOfRuns([RUN], 10)).toBe(0);
   });
 
   it('lists nothing of another organization', async () => {

@@ -41,6 +41,8 @@ export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
   'RETRIES_EXHAUSTED',
   /** A write of the run was refused for a reason a new batch does not change (not a stale write): the run ends instead of looping. */
   'WRITE_REFUSED',
+  /** Nobody drives the run any more (its task is gone, or a command was killed): the stale-run sweep ended it. */
+  'ABANDONED',
 ] as const;
 export type ZendeskImportRunFailureReason = (typeof ZENDESK_IMPORT_RUN_FAILURE_REASONS)[number];
 
@@ -98,6 +100,8 @@ export interface ZendeskImportRunSnapshot {
   queuedAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;
+  /** When it last moved (queued, began, a page, an item, its end): the stale-run sweep reads it to tell a run still progressing from an abandoned one. */
+  lastProgressAt: Date;
   failureReason: ZendeskImportRunFailureReason | null;
 }
 
@@ -135,6 +139,7 @@ const copyOf = (s: ZendeskImportRunSnapshot): ZendeskImportRunSnapshot => ({
   queuedAt: new Date(s.queuedAt),
   startedAt: s.startedAt === null ? null : new Date(s.startedAt),
   finishedAt: s.finishedAt === null ? null : new Date(s.finishedAt),
+  lastProgressAt: new Date(s.lastProgressAt),
 });
 
 const plus = (counts: Readonly<Record<string, number>>, more: Readonly<Record<string, number>>): Record<string, number> => {
@@ -180,6 +185,7 @@ export class ZendeskImportRun extends AggregateRoot<string> {
       queuedAt: ctx.now,
       startedAt: null,
       finishedAt: null,
+      lastProgressAt: ctx.now,
       failureReason: null,
     });
     const payload = { runId: run.id, dryRun: input.dryRun, includeClosed: input.includeClosed, from: start.kind, startedBy: startedBy.kind };
@@ -211,6 +217,15 @@ export class ZendeskImportRun extends AggregateRoot<string> {
     return this.state.cancelRequested;
   }
 
+  get lastProgressAt(): Date {
+    return new Date(this.state.lastProgressAt);
+  }
+
+  /** Who queued it: an administrator from the panel (a task drives it) or the system for the command (driven in the foreground, no task). */
+  get startedBy(): ZendeskImportRunStarter {
+    return { ...this.state.startedBy };
+  }
+
   get isActive(): boolean {
     return ACTIVE_ZENDESK_IMPORT_RUN_STATES.includes(this.state.state);
   }
@@ -225,16 +240,17 @@ export class ZendeskImportRun extends AggregateRoot<string> {
   begin(ctx: DomainContext): Result<boolean, ZendeskImportRunStateError> {
     if (this.state.state === ZendeskImportRunState.RUNNING) return Ok(false);
     if (this.state.state !== ZendeskImportRunState.QUEUED) return this.refuse('BEGIN');
-    this.state = { ...this.state, state: ZendeskImportRunState.RUNNING, startedAt: ctx.now };
+    this.state = { ...this.state, state: ZendeskImportRunState.RUNNING, startedAt: ctx.now, lastProgressAt: ctx.now };
     return Ok(true);
   }
 
-  /** One page of the export was collected: its items are counted, its cursor saved, and the end of the export starts the import phase. */
-  recordPage(page: CollectedPage): Result<void, ZendeskImportRunStateError> {
+  /** One page of the export was collected (`at`): its items are counted, its cursor saved, and the end of the export starts the import phase. */
+  recordPage(page: CollectedPage, at: Date): Result<void, ZendeskImportRunStateError> {
     if (this.state.state !== ZendeskImportRunState.RUNNING || this.state.phase !== ZendeskImportRunPhase.COLLECTING) return this.refuse('RECORD_PAGE');
     const counters = this.state.counters;
     this.state = {
       ...this.state,
+      lastProgressAt: at,
       cursor: page.cursor ?? this.state.cursor,
       phase: page.endOfStream ? ZendeskImportRunPhase.IMPORTING : ZendeskImportRunPhase.COLLECTING,
       counters: { ...counters, collected: counters.collected + page.collected, leftOut: plus(counters.leftOut, page.leftOut) },
@@ -242,8 +258,8 @@ export class ZendeskImportRun extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The outcome of one item of the import phase, counted. */
-  recordItem(item: ItemTally): Result<void, ZendeskImportRunStateError> {
+  /** The outcome of one item of the import phase (`at`), counted. */
+  recordItem(item: ItemTally, at: Date): Result<void, ZendeskImportRunStateError> {
     if (this.state.state !== ZendeskImportRunState.RUNNING || this.state.phase !== ZendeskImportRunPhase.IMPORTING) return this.refuse('RECORD_ITEM');
     const c = this.state.counters;
     const reason = item.reason ?? 'unknown';
@@ -278,7 +294,7 @@ export class ZendeskImportRun extends AggregateRoot<string> {
         next.leftOut = plus(c.leftOut, { [reason]: 1 });
         break;
     }
-    this.state = { ...this.state, counters: next };
+    this.state = { ...this.state, counters: next, lastProgressAt: at };
     return Ok(undefined);
   }
 
@@ -315,7 +331,7 @@ export class ZendeskImportRun extends AggregateRoot<string> {
   }
 
   private finish(state: ZendeskImportRunState, failureReason: ZendeskImportRunFailureReason | null, ctx: DomainContext): void {
-    this.state = { ...this.state, state, failureReason, finishedAt: ctx.now };
+    this.state = { ...this.state, state, failureReason, finishedAt: ctx.now, lastProgressAt: ctx.now };
     const c = this.state.counters;
     const counters = {
       collected: c.collected,

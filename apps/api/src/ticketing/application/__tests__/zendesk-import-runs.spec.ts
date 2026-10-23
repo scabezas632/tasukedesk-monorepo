@@ -28,6 +28,7 @@ import {
   ZendeskImportSetupRefusedError,
   ZendeskNotConnectedError,
 } from '../../domain/zendesk-import.errors.js';
+import { ZENDESK_IMPORT_CLEANUP_EVERY_MS, ZENDESK_IMPORT_CLEANUP_TASK, ZENDESK_IMPORT_SWEEP_EVERY_MS, ZENDESK_IMPORT_SWEEP_TASK } from '../zendesk-import-housekeeping.js';
 import { ZENDESK_IMPORT_RUN_TASK } from '../zendesk-import-run-task.js';
 import {
   FinishZendeskImport,
@@ -73,7 +74,7 @@ describe('the runs of the Zendesk import', () => {
     const run = (await runs.findById(runId)).unwrap();
     expectOk(run.begin(ctx(system)));
     if (end === 'COMPLETED') {
-      expectOk(run.recordPage({ cursor, endOfStream: true, collected: 0, leftOut: {} }));
+      expectOk(run.recordPage({ cursor, endOfStream: true, collected: 0, leftOut: {} }, clock.now()));
       expectOk(run.complete(ctx(system)));
     } else expectOk(run.fail('ZENDESK_UNAVAILABLE', ctx(system)));
     expectOk(await runs.save(run));
@@ -112,7 +113,11 @@ describe('the runs of the Zendesk import', () => {
 
       expect(started.resumedFromRunId).toBeNull();
       expect(started.run).toMatchObject({ state: 'QUEUED', dryRun: true, includeClosed: false, start: { kind: 'START_TIME', startTime: new Date(0) }, startedBy: { kind: 'AGENT', agentId: admin.type === 'AGENT' ? admin.agentId : '' } });
-      expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt])).toEqual([[ZENDESK_IMPORT_RUN_TASK, { runId: started.run.id }, clock.now()]]);
+      expect(scheduler.pending().map((task) => [task.type, task.payload, task.runAt])).toEqual([
+        [ZENDESK_IMPORT_RUN_TASK, { runId: started.run.id }, clock.now()],
+        [ZENDESK_IMPORT_SWEEP_TASK, {}, new Date(clock.now().getTime() + ZENDESK_IMPORT_SWEEP_EVERY_MS)],
+        [ZENDESK_IMPORT_CLEANUP_TASK, {}, new Date(clock.now().getTime() + ZENDESK_IMPORT_CLEANUP_EVERY_MS)],
+      ]);
       expect(runs.outbox.map((event) => [event.type, event.payload['startedBy'], event.correlationId])).toEqual([[ZENDESK_IMPORT_RUN_STARTED, 'AGENT', 'corr-1']]);
       expect(started.run).not.toHaveProperty('cursor');
     });
@@ -145,7 +150,7 @@ describe('the runs of the Zendesk import', () => {
       expectOk(await start());
 
       expectErr(await start({ dryRun: true }), ZendeskImportRunAlreadyActiveError);
-      expect(scheduler.pending()).toHaveLength(1);
+      expect(scheduler.pending().filter((task) => task.type === ZENDESK_IMPORT_RUN_TASK)).toHaveLength(1);
     });
 
     it('refuses without a connection', async () => {

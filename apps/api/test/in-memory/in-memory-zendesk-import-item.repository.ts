@@ -2,6 +2,7 @@ import { compareZendeskIds, zendeskIdsRefusal } from '../../src/ticketing/applic
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
+  ZendeskImportItemCleanup,
   ZendeskImportItemFilter,
   ZendeskImportItemPosition,
   ZendeskImportItemReader,
@@ -17,7 +18,7 @@ const byCreation = (a: ZendeskImportItem, b: ZendeskImportItem): number => a.cre
 const copy = (item: ZendeskImportItem): ZendeskImportItem => ({ ...item, createdAt: new Date(item.createdAt), attachmentsSkipped: item.attachmentsSkipped.map((file) => ({ ...file })) });
 
 /** Same contract as the Mongo repository and reader: one item per run and Zendesk id, oldest first. */
-export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRepository, ZendeskImportItemReader {
+export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRepository, ZendeskImportItemReader, ZendeskImportItemCleanup {
   private readonly rows = new TenantRows<ZendeskImportItem>();
 
   addCollected(runId: string, tickets: readonly CollectedZendeskTicket[]): Promise<readonly CollectedZendeskTicket[]> {
@@ -76,5 +77,15 @@ export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRep
         .slice(0, limit)
         .map(copy),
     );
+  }
+
+  deleteOfRuns(runIds: readonly string[], limit: number): Promise<number> {
+    const due = this.rows.values().filter((item) => runIds.includes(item.runId)).slice(0, limit);
+    for (const item of due) this.rows.delete(keyOf(item.runId, item.zendeskId));
+    return Promise.resolve(due.length);
+  }
+
+  any(): Promise<boolean> {
+    return Promise.resolve(this.rows.values().length > 0);
   }
 }

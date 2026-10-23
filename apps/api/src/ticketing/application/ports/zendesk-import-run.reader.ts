@@ -12,4 +12,6 @@ export interface ZendeskImportRunReader {
    * resumes from its state file.
    */
   lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>>;
+  /** The ids of the runs that finished before `cutoff` (their items are due for deletion, ADR-0079 §7). */
+  finishedBefore(cutoff: Date): Promise<readonly string[]>;
 }

@@ -72,6 +72,22 @@ interface CommandArgs {
   readonly dryRun: boolean;
 }
 
+/** A wait that can be called off: `done` settles when it ends, `cancel` stops it (and frees what holds the process). */
+export interface GraceTimer {
+  readonly done: Promise<void>;
+  cancel(): void;
+}
+
+/** A real grace timer: unref'd, so it never keeps the process alive by itself, and cleared when cancelled. */
+export function startGraceTimer(ms: number): GraceTimer {
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const done = new Promise<void>((resolve) => {
+    handle = setTimeout(resolve, ms);
+    handle.unref();
+  });
+  return { done, cancel: () => clearTimeout(handle) };
+}
+
 /** What the command reaches outside itself, so a test can play every part. */
 export interface ZendeskImportCommandIo {
   readonly env: NodeJS.ProcessEnv;
@@ -80,6 +96,8 @@ export interface ZendeskImportCommandIo {
   readonly files: { read(path: string): Promise<string>; write(path: string, content: string): Promise<void> };
   readonly fetchImpl?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The grace an interrupted command gives the batch in flight; cancelled once that batch finishes. Left out: a real timer (or `sleep` when a test gave one). */
+  readonly graceTimer?: (ms: number) => GraceTimer;
   readonly correlationId?: () => string;
   /** The process's SIGINT and SIGTERM: `on` listens until the function it answers is called. */
   readonly signals?: { on(listener: (signal: InterruptSignal) => void): () => void };
@@ -310,7 +328,9 @@ async function queueAndDrive(
   });
   const interruption = listenForInterruption(io.signals);
   try {
-    await drive(engine, { runId, tenantId }, { clock: services.clock, sleep: io.sleep ?? wait, log, interruption });
+    const sleep = io.sleep;
+    const graceTimer = io.graceTimer ?? (sleep === undefined ? startGraceTimer : (ms: number): GraceTimer => ({ done: sleep(ms), cancel: () => undefined }));
+    await drive(engine, { runId, tenantId }, { clock: services.clock, sleep: sleep ?? wait, graceTimer, log, interruption });
   } finally {
     interruption.dispose();
   }
@@ -358,6 +378,7 @@ function listenForInterruption(signals: ZendeskImportCommandIo['signals']): Inte
 interface DriveContext {
   readonly clock: Clock;
   readonly sleep: (ms: number) => Promise<void>;
+  readonly graceTimer: (ms: number) => GraceTimer;
   readonly log: AppLogger;
   readonly interruption: Interruption;
 }
@@ -368,9 +389,47 @@ interface DriveContext {
  * given up either (the database is gone) is logged as left active; the stale-run handling reclaims it.
  *
  * Interrupted (SIGINT, SIGTERM): a pause ends at once; the batch in flight may finish within `INTERRUPT_GRACE_MS` (a second signal stops the wait); then
- * the run is asked to cancel and, when the batch finished, one more batch closes it as CANCELLED. Never a new batch of work after the signal.
+ * the run is asked to cancel and, when the batch finished, one more batch closes it as CANCELLED. Never a new batch of work after the signal. The grace
+ * timer is cancelled however the drive ends, so a batch that finished first never leaves the process waiting it out.
  */
 async function drive(engine: ReturnType<ZendeskImportServices['engineFor']>, target: { readonly runId: string; readonly tenantId: TenantId }, context: DriveContext): Promise<void> {
+  const grace = graceAfterSignal(context);
+  try {
+    await driveBatches(engine, target, context, grace.over);
+  } finally {
+    grace.dispose();
+  }
+}
+
+/**
+ * One grace for the run, from the first signal: the batch in flight when it arrived gets it, never a new one; a second signal ends it. `dispose` cancels the
+ * timer (and keeps a signal that comes after the drive ended from starting one).
+ */
+function graceAfterSignal(context: Pick<DriveContext, 'graceTimer' | 'interruption'>): { readonly over: Promise<'GRACE_OVER'>; dispose(): void } {
+  let timer: GraceTimer | undefined;
+  let disposed = false;
+  const over = context.interruption.signalled
+    .then(() => {
+      if (disposed) return new Promise<void>(() => undefined);
+      timer = context.graceTimer(INTERRUPT_GRACE_MS);
+      return Promise.race([timer.done, context.interruption.forced]);
+    })
+    .then(() => 'GRACE_OVER' as const);
+  return {
+    over,
+    dispose: () => {
+      disposed = true;
+      timer?.cancel();
+    },
+  };
+}
+
+async function driveBatches(
+  engine: ReturnType<ZendeskImportServices['engineFor']>,
+  target: { readonly runId: string; readonly tenantId: TenantId },
+  context: DriveContext,
+  graceOver: Promise<'GRACE_OVER'>,
+): Promise<void> {
   const { clock, sleep, log, interruption } = context;
   const giveUp = async (): Promise<void> => {
     try {
@@ -395,8 +454,6 @@ async function drive(engine: ReturnType<ZendeskImportServices['engineFor']>, tar
   /** Sleeps, ending at once when the command is interrupted. */
   const pause = (ms: number): Promise<void> => Promise.race([sleep(ms), interruption.signalled]);
 
-  // One grace for the run, from the first signal: the batch in flight when it arrived gets it, never a new one.
-  const graceOver = interruption.signalled.then(() => Promise.race([sleep(INTERRUPT_GRACE_MS), interruption.forced])).then(() => 'GRACE_OVER' as const);
   let deferredSince: Date | undefined;
   for (;;) {
     if (interrupted()) return cancel(true);

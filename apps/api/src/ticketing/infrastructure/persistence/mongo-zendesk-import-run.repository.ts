@@ -51,6 +51,7 @@ const toAggregate = (doc: ZendeskImportRunDoc): ZendeskImportRun =>
     queuedAt: doc.queuedAt,
     startedAt: doc.startedAt,
     finishedAt: doc.finishedAt,
+    lastProgressAt: doc.lastProgressAt ?? doc.startedAt ?? doc.queuedAt,
     failureReason: failureReasonOf(doc),
   });
 
@@ -70,6 +71,7 @@ function toDocument(s: ZendeskImportRunSnapshot): Omit<ZendeskImportRunDoc, 'ver
     queuedAt: s.queuedAt,
     startedAt: s.startedAt,
     finishedAt: s.finishedAt,
+    lastProgressAt: s.lastProgressAt,
     failureReason: s.failureReason,
   };
 }
@@ -123,5 +125,10 @@ export class MongoZendeskImportRunRepository implements ZendeskImportRunReposito
   async lastCompleteImport(): Promise<Option<ZendeskImportRunSnapshot>> {
     const [doc] = await this.runs.driver.find({ state: 'COMPLETED', dryRun: false, 'counters.failed': 0, cursor: { $type: 'string' } }, { sort: { _id: -1 }, limit: 1 });
     return doc === undefined ? None : Some(toAggregate(doc).toSnapshot());
+  }
+
+  async finishedBefore(cutoff: Date): Promise<readonly string[]> {
+    const docs = await this.runs.driver.find({ finishedAt: { $lt: cutoff } }, { projection: { _id: 1 } });
+    return docs.map((doc) => fromBinary(doc._id));
   }
 }

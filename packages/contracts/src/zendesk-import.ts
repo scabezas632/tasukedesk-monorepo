@@ -113,6 +113,7 @@ export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
   'CONNECTION_UNAVAILABLE',
   'RETRIES_EXHAUSTED',
   'WRITE_REFUSED',
+  'ABANDONED',
 ] as const;
 export const zendeskImportRunFailureReasonSchema = z.enum(ZENDESK_IMPORT_RUN_FAILURE_REASONS);
 
@@ -148,6 +149,8 @@ export const zendeskImportRunSchema = z
     queuedAt: instant,
     startedAt: instant.nullable(),
     finishedAt: instant.nullable(),
+    /** When it last moved (a page, an item, its end): a run that stops moving is ended by the sweep as `ABANDONED`. */
+    lastProgressAt: instant,
     failureReason: zendeskImportRunFailureReasonSchema.nullable(),
     counters: z.strictObject({
       collected: count,

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryZendeskImportItemRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-item.repository.js';
 import { InMemoryZendeskImportRunRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-run.repository.js';
@@ -15,7 +16,7 @@ import { IMPORT_REASON } from '../../../application/import-historical-ticket.js'
 import type { ImportHistoricalTicketCommand, ImportHistoricalTicketError, ImportHistoricalTicketOutcome, ImportHistoricalTicketPreview } from '../../../application/import-historical-ticket.js';
 import { QueueZendeskImportRun } from '../../../application/queue-zendesk-import-run.js';
 import { ZendeskImportRunBatch } from '../zendesk-import-run.batch.js';
-import { runZendeskImportCommand } from '../zendesk-import.command.js';
+import { runZendeskImportCommand, startGraceTimer } from '../zendesk-import.command.js';
 import type { ZendeskImportCommandIo } from '../zendesk-import.command.js';
 import type { ZendeskImportServices } from '../zendesk-import.module.js';
 import { fixedZendeskRunConnections } from '../zendesk-run-connections.js';
@@ -77,6 +78,7 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
   let sleep: (ms: number) => Promise<void>;
   let fetchImpl: typeof fetch;
   let signals: FakeSignals;
+  let graceTimer: ZendeskImportCommandIo['graceTimer'];
   /** Wraps the engine the command drives (a test that needs a fault the real batch cannot produce). */
   let engineOf: (engine: ReturnType<ZendeskImportServices['engineFor']>) => ReturnType<ZendeskImportServices['engineFor']>;
 
@@ -111,6 +113,7 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     fetchImpl,
     sleep,
     signals,
+    ...(graceTimer === undefined ? {} : { graceTimer }),
     correlationId: () => 'corr-1',
     open: () => {
       opened += 1;
@@ -138,7 +141,7 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     importer = new FakeImporter();
     runs = new InMemoryZendeskImportRunRepository();
     items = new InMemoryZendeskImportItemRepository();
-    queue = new QueueZendeskImportRun(runs, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
+    queue = new QueueZendeskImportRun(runs, new InMemoryScheduler(new FakeIdGenerator()), new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
     files = new Map([['mapping.json', MAPPING]]);
     output = [];
     opened = 0;
@@ -147,6 +150,7 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     sleep = () => Promise.resolve();
     fetchImpl = zendesk.fetch;
     signals = new FakeSignals();
+    graceTimer = undefined;
     engineOf = (engine) => engine;
   });
 
@@ -352,6 +356,41 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
       expect(printed()).toContain('finished=false');
     });
 
+    // P1b review: the grace must not keep the process alive once the batch finished first, and a second signal stops the wait.
+    it('cancels the grace timer when the batch in flight finishes first', async () => {
+      oneTicket();
+      const timers: Array<{ ms: number; cancelled: boolean }> = [];
+      graceTimer = (ms) => {
+        const timer = { ms, cancelled: false };
+        timers.push(timer);
+        return { done: new Promise<void>(() => undefined), cancel: () => void (timer.cancelled = true) };
+      };
+      signalOn(INCREMENTAL, 'SIGINT');
+
+      expect(await run(args)).toBe(1);
+
+      expect(timers).toEqual([{ ms: GRACE_MS, cancelled: true }]);
+      expect(report()).toMatchObject({ state: 'CANCELLED' });
+    });
+
+    it('stops waiting for a batch that hangs at the second signal, asking for the cancel at once', async () => {
+      oneTicket();
+      graceTimer = () => ({ done: new Promise<void>(() => undefined), cancel: () => undefined }); // the grace never ends by itself
+      fetchImpl = (input, init) => {
+        if (new URL(String(input instanceof Request ? input.url : input)).pathname === '/api/v2/tickets/101/comments.json') {
+          signals.send('SIGINT');
+          signals.send('SIGTERM');
+          return new Promise<Response>(() => undefined);
+        }
+        return zendesk.fetch(input, init);
+      };
+
+      expect(await run(args)).toBe(1);
+
+      expect((await runs.findActive()).unwrap().toSnapshot()).toMatchObject({ state: 'RUNNING', cancelRequested: true });
+      expect(printed()).toContain('finished=false');
+    });
+
     it('ends a pause at once when interrupted, without waiting it out', async () => {
       oneTicket();
       zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': '3600' }));
@@ -403,5 +442,26 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     expect(importer.previewed.map((command) => command.record.sourceId)).toEqual(['101']);
     expect(files.has('state.json')).toBe(false);
     expect(report()).toMatchObject({ dryRun: true, cursor: 'c1', cursorSaved: false, start: { from: 'date', startTime: '2026-01-01T11:30:00.000Z' }, counts: { wouldImport: 1 } });
+  });
+});
+
+/** The real grace timer: it never holds the process by itself, and a cancelled one never ends. */
+describe('startGraceTimer', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ends after its time unless cancelled', async () => {
+    vi.useFakeTimers();
+    const ended: string[] = [];
+    const kept = startGraceTimer(30_000);
+    const cancelled = startGraceTimer(30_000);
+    void kept.done.then(() => ended.push('kept'));
+    void cancelled.done.then(() => ended.push('cancelled'));
+    cancelled.cancel();
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(ended).toEqual(['kept']);
   });
 });

@@ -5,6 +5,6 @@ import { zendeskImportItemReaderContract } from './zendesk-import-item.reader.co
 describe('in-memory Zendesk import item reader', () => {
   zendeskImportItemReaderContract(() => {
     const repository = new InMemoryZendeskImportItemRepository();
-    return Promise.resolve({ repository, reader: repository, reset: () => Promise.resolve() });
+    return Promise.resolve({ repository, reader: repository, cleanup: repository, reset: () => Promise.resolve() });
   });
 });

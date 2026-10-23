@@ -83,6 +83,7 @@ const runWire = (view: ZendeskImportRunView): ZendeskImportRunWire => ({
   queuedAt: view.queuedAt.toISOString(),
   startedAt: view.startedAt === null ? null : view.startedAt.toISOString(),
   finishedAt: view.finishedAt === null ? null : view.finishedAt.toISOString(),
+  lastProgressAt: view.lastProgressAt.toISOString(),
   failureReason: view.failureReason,
   counters: { ...view.counters, skipped: { ...view.counters.skipped }, rejected: { ...view.counters.rejected }, leftOut: { ...view.counters.leftOut } },
 });

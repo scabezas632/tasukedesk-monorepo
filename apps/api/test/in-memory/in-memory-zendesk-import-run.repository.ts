@@ -52,6 +52,10 @@ export class InMemoryZendeskImportRunRepository implements ZendeskImportRunRepos
     return Promise.resolve(row === undefined ? None : Some(row));
   }
 
+  finishedBefore(cutoff: Date): Promise<readonly string[]> {
+    return Promise.resolve(this.newestFirst().filter((run) => run.finishedAt !== null && run.finishedAt.getTime() < cutoff.getTime()).map((run) => run.id));
+  }
+
   private newestFirst(): ZendeskImportRunSnapshot[] {
     return this.rows
       .values()

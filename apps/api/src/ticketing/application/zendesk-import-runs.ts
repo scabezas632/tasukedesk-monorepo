@@ -23,6 +23,7 @@ import type { InvalidZendeskImportRunError, InvalidZendeskImportSetupError, Zend
 import { isZendeskId } from './ports/zendesk-import-item.repository.js';
 import type { ZendeskImportItem, ZendeskImportItemPosition, ZendeskImportItemReader, ZendeskImportSkippedAttachment } from './ports/zendesk-import-item.repository.js';
 import type { ZendeskImportRunReader } from './ports/zendesk-import-run.reader.js';
+import { zendeskImportCleanupTaskOf, zendeskImportSweepTaskOf } from './zendesk-import-housekeeping.js';
 import { zendeskImportRunTaskOf } from './zendesk-import-run-task.js';
 import { allowedToImportFromZendesk, checkZendeskMapping, isFinishedForGood } from './zendesk-import-setup.js';
 import type { ZendeskImportSetupDeps } from './zendesk-import-setup.js';
@@ -61,6 +62,7 @@ export const zendeskImportRunViewOf = (snapshot: ZendeskImportRunSnapshot): Zend
     queuedAt: snapshot.queuedAt,
     startedAt: snapshot.startedAt,
     finishedAt: snapshot.finishedAt,
+    lastProgressAt: snapshot.lastProgressAt,
     failureReason: snapshot.failureReason,
     counters: snapshot.counters,
   };
@@ -111,7 +113,7 @@ export type StartZendeskImportRunError =
  * ADR-0079 §4, §6: the organization administrator starts a preview or an import. It needs the connection and a setup with a brand that Tasuke still accepts
  * (a mailbox may have been disconnected since it was saved), and no other active run. An import after a complete one resumes from that run's saved cursor
  * (the cutover pass); a first import and every preview read the export from its beginning. The run and its first batch (`ticketing.zendesk-import-run`) are
- * written in one unit of work, so a run is never queued without the task that advances it. The administrator is who started it.
+ * written in one unit of work with the organization's sweep and item cleanup, so a run is never queued without the task that advances it. The administrator is who started it.
  */
 export class StartZendeskImportRun {
   constructor(private readonly deps: ZendeskImportRunsDeps) {}
@@ -145,6 +147,8 @@ export class StartZendeskImportRun {
       const written = await this.deps.runs.save(run);
       if (written.isErr()) return written;
       await this.deps.scheduler.schedule(zendeskImportRunTaskOf(run.id, ctx.now));
+      await this.deps.scheduler.schedule(zendeskImportSweepTaskOf(ctx.now));
+      await this.deps.scheduler.schedule(zendeskImportCleanupTaskOf(ctx.now));
       return Ok(undefined);
     });
     if (saved.isErr()) return saved;

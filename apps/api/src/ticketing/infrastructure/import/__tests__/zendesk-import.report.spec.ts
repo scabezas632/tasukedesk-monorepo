@@ -21,6 +21,7 @@ const run = (overrides: Partial<ZendeskImportRunSnapshot> = {}): ZendeskImportRu
   queuedAt: new Date('2026-10-23T12:00:00Z'),
   startedAt: new Date('2026-10-23T12:00:00Z'),
   finishedAt: new Date('2026-10-23T12:05:00Z'),
+  lastProgressAt: new Date('2026-10-23T12:05:00Z'),
   failureReason: null,
   ...overrides,
 });
