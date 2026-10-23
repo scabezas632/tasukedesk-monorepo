@@ -1,7 +1,7 @@
 # ADR-0082: Búsqueda de texto en los tickets del panel
 
-- Estado: Propuesta
-- Decidida por: el dueño del producto (decisiones de producto del 2026-10-23, pendientes de la aceptación del ADR): el
+- Estado: Aceptada (2026-10-23)
+- Decidida por: el dueño del producto (decisiones de producto del 2026-10-23, aceptadas el mismo día): el
   puerto con dos adaptadores (índices de texto de MongoDB y Atlas Search), el motor elegido desde el panel en ambos
   modos de instalación, el índice de texto siempre creado como respaldo, la excepción acotada a
   `TenantScopedCollection`, el texto en el cuerpo de un `POST`, las tres fases (asunto y número; cuerpos de mensajes,
