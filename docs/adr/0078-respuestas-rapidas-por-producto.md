@@ -275,6 +275,29 @@ Al construir las páginas de configuración del panel (punto 9) se resolvieron a
     texto, campos permitidos, 20 temas, 10 archivos, 10 MB cada uno y 18 MB en total) y muestra cada rechazo de la API en
     el campo que nombra. El tope de respuestas por dueño cuenta las archivadas, así que la página las lee siempre.
 
+Al construir el selector de los compositores y el enlace del modal de Slack (puntos 6, 7 y 9) se resolvieron además estos puntos:
+
+20. **Dónde se abre (punto 9):** un botón «Respuestas rápidas» en el compositor de respuesta al cliente, en el de notas internas
+    y en el diálogo de nota de la derivación (desde el ticket y desde la página de la derivación). El selector se abre debajo
+    del texto, no flotando, para que funcione igual en un teléfono. Busca, filtra por alcance y por equipo, y muestra los
+    resultados en el orden de la API.
+21. **Los equipos del filtro (punto 6):** son los de las respuestas que el selector ya recibió. La API solo ofrece las de los
+    equipos del agente, así que el panel no lee otra lista; un equipo sin respuestas para ese compositor no aparece.
+22. **El atajo (punto 6):** `/` abre el selector solo al comienzo de una palabra (al inicio del texto o después de un espacio o
+    de un salto de línea) y seguido solo de caracteres de atajo (minúsculas, dígitos y guiones); `/` solo lista todas, y una
+    barra dentro de una palabra (`y/o`, una dirección) no lo abre. Lo escrito después de la barra se busca como cualquier
+    búsqueda (título, atajo y texto), no solo en el atajo. El foco queda en el texto: las flechas eligen, Enter inserta y
+    Escape cierra; Enter sin resultados es un salto de línea, y un atajo cerrado con Escape no se vuelve a abrir hasta que el
+    cursor sale de él.
+23. **Insertar (puntos 5 y 7):** el texto resuelto reemplaza el `/atajo` escrito, o va donde estaba el cursor (en lugar de lo
+    seleccionado). Las copias pendientes entran al borrador como archivos ya subidos, que se pueden quitar; una copia que pasa
+    los 10 archivos del mensaje se muestra rechazada y no se envía. El tope de 18 MB lo sigue diciendo la API al enviar, con
+    lo que el borrador ya traía. Los archivos que no se insertaron se listan con su motivo en palabras hasta la próxima
+    inserción o hasta enviar.
+24. **Slack (punto 9):** el modal «Responder al cliente» agrega un bloque de contexto con un enlace al ticket en el panel
+    (`PUBLIC_URL` + `/inbox/<id del ticket>`, como el enlace de los hilos); sin `PUBLIC_URL`, la misma frase sin enlace. El
+    enlace lleva solo el id del ticket, y la metadata del modal no cambia (regla de oro 7).
+
 ## Fuera de alcance
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
   acción pasa por el flujo y sus validadores (regla de oro 6) y por la autorización de cada caso de uso.
