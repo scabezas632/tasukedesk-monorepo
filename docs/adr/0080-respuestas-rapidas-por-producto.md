@@ -1,4 +1,4 @@
-# ADR-0078: Respuestas rápidas por producto, con alcance de producto, de equipo o personal
+# ADR-0080: Respuestas rápidas por producto, con alcance de producto, de equipo o personal
 
 - Estado: Aceptada
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-22, que incluye la aceptación del ADR): los tres

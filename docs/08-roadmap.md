@@ -66,7 +66,7 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
 - Respuestas rápidas por producto, con alcance de producto, de equipo o personal
-  ([ADR-0078](adr/0078-respuestas-rapidas-por-producto.md)). En esta entrega se usan desde el panel; el modal de Slack
+  ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)). En esta entrega se usan desde el panel; el modal de Slack
   solo enlaza al ticket en el panel. El selector en el modal de Slack queda para una entrega posterior, con su propia
   decisión.
 - Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
@@ -230,7 +230,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   respuestas previas) son de uso extendido: ADR-0042 cubre el caso principal (servicio → problema) y el
   resto irá después en un ADR propio, con límites por producto, campos reutilizables y vista previa del
   formulario.
-- Macros (respuesta rápida + acciones): fuera de [ADR-0078](adr/0078-respuestas-rapidas-por-producto.md), requieren su propio ADR.
+- Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de
   derivaciones (Fase 3).
