@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { ref, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { announcementText } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import { assignmentText } from '../../utils/ticket-assignments';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { pushToast } from '../../utils/toasts';
 import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
@@ -18,7 +20,8 @@ import TicketRow from './TicketRow.vue';
  * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
  * the page sets. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only; with the page's `moves` the menu
  * changes the status too (ADR-0064 §4, as the board does): the workflow versions of the rows are read ahead, a move waits for the API, what it reached is said in a polite live
- * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status).
+ * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status). The page's `assignments` give the menu «Asignar a»
+ * (ADR-0063 §3) the same way: who has the ticket now is said in the same polite region, a refusal in an alert.
  */
 const props = withDefaults(
   defineProps<{
@@ -36,8 +39,9 @@ const props = withDefaults(
     statusFallback?: 'dash' | 'category';
     menu?: boolean;
     moves?: KanbanMoves;
+    assignments?: TicketAssignments;
   }>(),
-  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false, moves: undefined },
+  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t, te } = useI18n();
@@ -50,15 +54,27 @@ watch(
   (items) => void props.moves?.prepare(items),
   { immediate: true },
 );
-/** The polite words are for a move that went through; a refusal is an alert of its own, said once. */
-const moved = computed(() => {
-  const said = props.moves?.state.announcement;
-  return said?.kind === 'moved' ? announcementText(said, t, has) : '';
-});
+/**
+ * The polite words are for a move or an assignment that went through, the last of either; a refusal is an alert of its own, said once (and clears the polite words, so they are not
+ * left saying an older success). Each announcement is a new key, so the same words said twice are announced twice.
+ */
+const said = ref<{ key: string; text: string }>({ key: '', text: '' });
 watch(
   () => props.moves?.state.announcement,
-  (said) => {
-    if (said?.kind === 'refused') pushToast({ kind: 'error', message: announcementText(said, t, has) });
+  (announcement) => {
+    if (announcement === undefined) return;
+    const text = announcementText(announcement, t, has);
+    if (announcement.kind === 'refused') pushToast({ kind: 'error', message: text });
+    said.value = { key: `move-${announcement.id}`, text: announcement.kind === 'refused' ? '' : text };
+  },
+);
+watch(
+  () => props.assignments?.state.announcement,
+  (announcement) => {
+    if (announcement === undefined) return;
+    const text = assignmentText(announcement, t, has);
+    if (announcement.kind === 'refused') pushToast({ kind: 'error', message: text });
+    said.value = { key: `assign-${announcement.id}`, text: announcement.kind === 'refused' ? '' : text };
   },
 );
 </script>
@@ -67,12 +83,12 @@ watch(
   <!-- The live region sits beside the table, outside its rows; the wrapper adds no box of its own. -->
   <div class="inbox-table">
     <p
-      v-if="moves !== undefined"
+      v-if="moves !== undefined || assignments !== undefined"
       class="sr-only"
       aria-live="polite"
       data-part="move-announcer"
     >
-      <span :key="moves.state.announcement?.id ?? 0">{{ moved }}</span>
+      <span :key="said.key">{{ said.text }}</span>
     </p>
     <QueueTable
       class="inbox"
@@ -154,6 +170,7 @@ watch(
         :to="ticketLink(item)"
         :menu="menu"
         :moves="moves"
+        :assignments="assignments"
       />
     </QueueTable>
   </div>

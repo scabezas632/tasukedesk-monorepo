@@ -6,6 +6,7 @@ import { contextMenuTriggers } from '../../utils/context-menu';
 import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
@@ -20,12 +21,12 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * else a screen adds to the foot, and the root carries the ticket and status ids; attributes
  * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
  * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
- * ContextMenu key on the card.
+ * ContextMenu key on the card. With the board's `assignments` the menu offers «Asignar a» too.
  */
-const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves }>(), {
-  moving: false,
-  moves: undefined,
-});
+const props = withDefaults(
+  defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves; assignments?: TicketAssignments }>(),
+  { moving: false, moves: undefined, assignments: undefined },
+);
 const { t } = useI18n();
 
 const company = computed(() => ticketCompany(props.item, props.lookup));
@@ -110,6 +111,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
             :item="item"
             :to="to"
             :moves="moves"
+            :assignments="assignments"
           />
         </div>
       </div>

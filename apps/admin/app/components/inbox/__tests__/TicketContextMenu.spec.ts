@@ -2,10 +2,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import type { Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentMe, Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import { toasts } from '../../../utils/toasts';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import TicketContextMenu from '../TicketContextMenu.vue';
@@ -237,3 +238,118 @@ describe('changing the status from the menu of a ticket', () => {
   });
 });
 
+
+/**
+ * «Asignar a ›» (ADR-0063 §3): who the ticket can be given to, the same the detail offers, in a submenu beside «Cambiar estado ›»: «Asignarme» first, the other active agents of the
+ * product, «Sin asignar»; the current one marked. A press asks the API through the assignments of the screen (`createTicketAssignments`), which waits for the answer and announces it.
+ */
+describe('assigning a ticket from its menu', () => {
+  const agent = (id: string, displayName: string, active = true) => ({ id, displayName, active });
+  const lookup = createLookup({ defaultNewStatusId: 's-new', statuses: [], topics: [], teams: [], agents: [agent('me', 'Ada'), agent('bo', 'Bruno'), agent('gone', 'Gonzalo', false)], companies: [] });
+  const viewer = { kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team'], tenant: { id: 'x', slug: 'default', name: 'Default' } } as unknown as AgentMe;
+
+  function withAssignments(ticket: TicketListItem = item()) {
+    const assign = vi.fn<(ticketId: string, agentId: string | null) => Promise<unknown>>(() => Promise.resolve(undefined));
+    const assignments = createTicketAssignments({ me: () => viewer, lookup: () => lookup, assign, refresh: () => Promise.resolve() });
+    return { wrapper: menu({ item: ticket, assignments }), assign };
+  }
+  const parent = (wrapper: ReturnType<typeof menu>) => wrapper.get('[data-part="menu-assign"]');
+  const choices = (wrapper: ReturnType<typeof menu>) => wrapper.findAll('[data-part="assign-target"]');
+  async function openSubmenu(wrapper: ReturnType<typeof menu>): Promise<void> {
+    await trigger(wrapper).trigger('click');
+    await flushPromises();
+    await parent(wrapper).trigger('click');
+    await flushPromises();
+  }
+
+  it('is one more item, last, that says it opens a submenu', async () => {
+    const { wrapper } = withAssignments();
+    await trigger(wrapper).trigger('click');
+    expect(items(wrapper).at(-1)?.text()).toContain(es.inbox.menu.assignTo);
+    expect(parent(wrapper).attributes('aria-haspopup')).toBe('menu');
+    expect(parent(wrapper).attributes('aria-expanded')).toBe('false');
+  });
+
+  it('lists «Asignarme», the others and «Sin asignar», the current one checked, with the focus on the first, and gives the ticket to the one pressed', async () => {
+    const { wrapper, assign } = withAssignments(item({ assigneeId: 'bo' }));
+    await openSubmenu(wrapper);
+    const submenu = wrapper.get('[data-part="assign-menu"]');
+    expect(submenu.attributes('role')).toBe('menu');
+    expect(submenu.attributes('aria-label')).toBe('Asignar UNO-1 a');
+    expect(choices(wrapper).map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno', es.inbox.row.unassigned]);
+    expect(choices(wrapper).map((choice) => choice.attributes('role'))).toEqual(['menuitemradio', 'menuitemradio', 'menuitemradio']);
+    expect(choices(wrapper).map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(document.activeElement).toBe(choices(wrapper)[0]?.element);
+    await choices(wrapper)[0]?.trigger('click');
+    await flushPromises();
+    expect(assign).toHaveBeenCalledWith('t1', 'me');
+    expect(items(wrapper)).toHaveLength(0); // the menu closes once the assignment is asked for
+  });
+
+  it('takes the ticket away from who has it with «Sin asignar»', async () => {
+    const { wrapper, assign } = withAssignments(item({ assigneeId: 'bo' }));
+    await openSubmenu(wrapper);
+    await choices(wrapper).at(-1)?.trigger('click');
+    await flushPromises();
+    expect(assign).toHaveBeenCalledWith('t1', null);
+  });
+
+  it('shows a current assignee who is no longer active, marked and not pressable', async () => {
+    const { wrapper } = withAssignments(item({ assigneeId: 'gone' }));
+    await openSubmenu(wrapper);
+    const gone = choices(wrapper).find((choice) => choice.attributes('data-agent-id') === 'gone');
+    expect(gone?.text()).toBe(`Gonzalo ${es.inbox.row.inactive}`);
+    expect(gone?.attributes('aria-checked')).toBe('true');
+    expect(gone?.attributes('disabled')).toBeDefined();
+  });
+
+  it('keeps its own arrows, and closes back onto its item', async () => {
+    const { wrapper } = withAssignments();
+    await trigger(wrapper).trigger('click');
+    await flushPromises();
+    (parent(wrapper).element as HTMLElement).focus();
+    await parent(wrapper).trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(document.activeElement).toBe(choices(wrapper)[0]?.element);
+    await choices(wrapper)[0]?.trigger('keydown', { key: 'End' });
+    expect(document.activeElement).toBe(choices(wrapper).at(-1)?.element);
+    await choices(wrapper).at(-1)?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(choices(wrapper)).toHaveLength(0);
+    expect(document.activeElement).toBe(parent(wrapper).element);
+  });
+
+  it('opens one submenu at a time: «Asignar a» closes «Cambiar estado», which comes before it', async () => {
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => new Promise<WorkflowVersion>(() => undefined)), lookup: () => lookup, transition: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const assignments = createTicketAssignments({ me: () => viewer, lookup: () => lookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const wrapper = menu({ moves, assignments });
+    await trigger(wrapper).trigger('click');
+    await flushPromises();
+    expect(items(wrapper).slice(-2).map((entry) => entry.attributes('data-part'))).toEqual(['menu-change-status', 'menu-assign']);
+    await wrapper.get('[data-part="menu-change-status"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="status-menu"]').exists()).toBe(true);
+    await parent(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="status-menu"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="assign-menu"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="menu-change-status"]').attributes('aria-expanded')).toBe('false');
+  });
+
+  it.each([
+    ['discarded', item({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } }), es.inbox.assign.still.discarded],
+    ['closed', item({ statusCategory: 'CLOSED' }), es.inbox.assign.still.closed],
+  ])('says in words that a %s ticket takes no assignee', async (_, ticket, text) => {
+    const { wrapper, assign } = withAssignments(ticket);
+    await openSubmenu(wrapper);
+    expect(choices(wrapper)).toHaveLength(0);
+    expect(wrapper.get('[data-part="assign-note"]').text()).toBe(text);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('has no assignee to change on a screen that gives it no assignments', async () => {
+    const wrapper = menu();
+    await trigger(wrapper).trigger('click');
+    expect(wrapper.find('[data-part="menu-assign"]').exists()).toBe(false);
+  });
+});

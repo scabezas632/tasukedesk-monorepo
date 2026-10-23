@@ -117,6 +117,13 @@ export type TicketAssignments = ReturnType<typeof createTicketAssignments>;
 
 type Translate = (key: string, params?: Record<string, string>) => string;
 
+/** The words of a line of an assignee picker: «Asignarme», the agent's name (marked when no longer active), or «Sin asignar». */
+export function assignChoiceText(choice: AssignChoice, t: (key: string) => string): string {
+  if (choice.kind === 'me') return t('inbox.assign.me');
+  if (choice.kind === 'nobody') return t('inbox.row.unassigned');
+  return choice.disabled ? `${choice.name} ${t('inbox.row.inactive')}` : choice.name;
+}
+
 /** The words of a refused assignment: the copy of its code (`errors.<code>`), or the general one. */
 export const assignRefusalText = (refusal: AssignRefusal, t: Translate, has: (key: string) => boolean): string => t(problemMessageKey(refusal.code, has));
 

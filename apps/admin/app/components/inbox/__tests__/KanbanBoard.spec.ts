@@ -3,11 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils';
 import type { DOMWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import type { Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentMe, Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import { createKanbanBoard } from '../../../utils/kanban-board';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import KanbanBoard from '../KanbanBoard.vue';
 
@@ -17,7 +18,8 @@ import KanbanBoard from '../KanbanBoard.vue';
  */
 const status = (id: string, name: string, category: Status['category'], archived = false): Status => ({ id, name, category, archived, syncRole: null });
 const STATUSES = [status('s-new', 'Nuevo', 'NEW'), status('s-open', 'En progreso', 'OPEN'), status('s-hold', 'En espera', 'ON_HOLD'), status('s-old', 'Antiguo', 'OPEN', true)];
-const lookup = createLookup({ defaultNewStatusId: 's-new', statuses: STATUSES, topics: [], teams: [], agents: [], companies: [] });
+const lookup = createLookup({ defaultNewStatusId: 's-new', statuses: STATUSES, topics: [], teams: [], agents: [{ id: 'me', displayName: 'Ada', active: true }, { id: 'bo', displayName: 'Bruno', active: true }], companies: [] });
+const viewer = { kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team'], tenant: { id: 'x', slug: 'default', name: 'Default' } } as unknown as AgentMe;
 const edge = (fromStatusId: string, toStatusId: string) => ({ fromStatusId, toStatusId, conditions: {}, validators: [] });
 const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [edge('s-new', 's-open'), edge('s-new', 's-old')] } as unknown as WorkflowVersion;
 const item = (id: string, number: string, statusId: string, workflowVersion: number | null = 1): TicketListItem => ({
@@ -48,7 +50,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function setup(transition: (ticketId: string, statusId: string) => Promise<unknown> = () => Promise.resolve(undefined)) {
+async function setup(transition: (ticketId: string, statusId: string) => Promise<unknown> = () => Promise.resolve(undefined), assign: (ticketId: string, agentId: string | null) => Promise<unknown> = () => Promise.resolve(undefined)) {
   const pages: Record<string, TicketListItem[]> = { 's-new': [item('t1', 'UNO-1', 's-new'), item('t2', 'UNO-2', 's-new', null)], 's-old': [item('t3', 'UNO-3', 's-old')] };
   const fetchPage = vi.fn((statusId: string) => Promise.resolve({ items: pages[statusId] ?? [], nextCursor: null }));
   const board = createKanbanBoard<TicketListItem>({
@@ -60,14 +62,16 @@ async function setup(transition: (ticketId: string, statusId: string) => Promise
   await board.start();
   const transitionSpy = vi.fn(transition);
   const moves = createKanbanMoves({ workflows: createWorkflowVersions(() => Promise.resolve(WORKFLOW)), lookup: () => lookup, transition: transitionSpy, refresh: (ids) => board.refreshColumns(ids) });
+  const assignSpy = vi.fn(assign);
+  const assignments = createTicketAssignments({ me: () => viewer, lookup: () => lookup, assign: assignSpy, refresh: (ticket) => board.refreshColumns([ticket.statusId]) });
   const wrapper = mount(KanbanBoard, {
-    props: { board, moves, lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: { layout: 'kanban' }, selectedId: undefined },
+    props: { board, moves, assignments, lookup, now: Date.parse('2026-10-08T12:00:00.000Z'), view: 'inbox', query: { layout: 'kanban' }, selectedId: undefined },
     global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' } } },
     attachTo: document.body,
   });
   mounted.push(wrapper);
   await flushPromises();
-  return { wrapper, board, pages, fetchPage, transition: transitionSpy };
+  return { wrapper, board, pages, fetchPage, transition: transitionSpy, assign: assignSpy };
 }
 
 const card = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], id: string) => wrapper.get(`[data-ticket-id="${id}"]`);
@@ -264,6 +268,35 @@ describe('moving a card on the kanban board', () => {
 });
 
 // Review R3-stale-drag: the board forgets a drag that ended where it could not see it, and moves only the card the drag carries.
+/** ADR-0063 §3 on the board: «Asignar a» in the menu of a card gives its ticket to someone through the assignments of the page, waiting for the API; the result is said, a refusal on the card too. */
+describe('assigning a card on the kanban board', () => {
+  async function assignFirstCard(wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], agentId: string): Promise<void> {
+    await card(wrapper, 't1').get('[data-part="ticket-menu"]').trigger('click');
+    await flushPromises();
+    await card(wrapper, 't1').get('[data-part="menu-assign"]').trigger('click');
+    await flushPromises();
+    await card(wrapper, 't1').get(`[data-part="assign-target"][data-agent-id="${agentId}"]`).trigger('click');
+    await flushPromises();
+  }
+
+  it('gives the ticket to the one pressed, reads its column again and says so aloud', async () => {
+    const { wrapper, assign, fetchPage } = await setup();
+    fetchPage.mockClear();
+    await assignFirstCard(wrapper, 'bo');
+    expect(assign).toHaveBeenCalledWith('t1', 'bo');
+    expect(fetchPage.mock.calls.map(([statusId]) => statusId)).toEqual(['s-new']);
+    expect(announcer(wrapper).text()).toBe('UNO-1 quedó asignado a Bruno.');
+  });
+
+  it('leaves a refused card as it was and says why, on the card and aloud', async () => {
+    const { wrapper } = await setup(undefined, () => Promise.reject(Object.assign(new Error('refused'), { data: { statusCode: 422, data: { code: 'ASSIGNEE_NOT_IN_PRODUCT' } } })));
+    await assignFirstCard(wrapper, 'bo');
+    const reason = es.errors.ASSIGNEE_NOT_IN_PRODUCT;
+    expect(wrapper.get('[data-part="assign-error"][data-for="t1"]').text()).toBe(reason);
+    expect(announcer(wrapper).text()).toBe(`UNO-1 no se pudo asignar: ${reason}`);
+  });
+});
+
 describe('a drag that ended out of sight', () => {
   it('stops highlighting when the card is dropped where nothing takes it', async () => {
     const { wrapper, transition } = await setup();

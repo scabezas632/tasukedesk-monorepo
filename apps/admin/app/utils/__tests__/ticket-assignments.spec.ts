@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentMe, ProductAgent } from '@tasuke/sdk';
 import { createLookup } from '../directory';
-import { assignmentText, createTicketAssignments } from '../ticket-assignments';
+import { assignChoiceText, assignmentText, createTicketAssignments } from '../ticket-assignments';
 import type { AssignableTicket } from '../ticket-assignments';
 
 const PRODUCT = 'p';
@@ -149,5 +149,13 @@ describe('what is said aloud after an assignment', () => {
     expect(assignmentText({ id: 2, kind: 'unassigned', ticketId: 't1', number: 'UNO-1' }, t, has)).toBe('inbox.assign.unassigned(number=UNO-1)');
     expect(assignmentText({ id: 3, kind: 'refused', ticketId: 't1', number: 'UNO-1', code: 'TICKET_NOT_MODIFIABLE' }, t, has)).toBe('inbox.assign.refused(number=UNO-1,reason=errors.TICKET_NOT_MODIFIABLE())');
     expect(assignmentText({ id: 4, kind: 'refused', ticketId: 't1', number: 'UNO-1', code: 'SOMETHING_NEW' }, t, has)).toBe('inbox.assign.refused(number=UNO-1,reason=errors.UNKNOWN())');
+  });
+
+  it('names the lines of a picker: «Asignarme», an agent (marked when no longer active), or nobody', () => {
+    const line = { agentId: 'bo', name: 'Bruno', current: false, disabled: false };
+    expect(assignChoiceText({ ...line, kind: 'me' }, t)).toBe('inbox.assign.me()');
+    expect(assignChoiceText({ ...line, kind: 'agent' }, t)).toBe('Bruno');
+    expect(assignChoiceText({ ...line, kind: 'agent', disabled: true }, t)).toBe('Bruno inbox.row.inactive()');
+    expect(assignChoiceText({ ...line, kind: 'nobody', agentId: null, name: '' }, t)).toBe('inbox.row.unassigned()');
   });
 });
