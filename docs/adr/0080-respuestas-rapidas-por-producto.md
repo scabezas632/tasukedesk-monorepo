@@ -291,9 +291,11 @@ Al construir el selector de los compositores y el enlace del modal de Slack (pun
     cursor sale de él.
 23. **Insertar (puntos 5 y 7):** el texto resuelto reemplaza el `/atajo` escrito, o va donde estaba el cursor (en lugar de lo
     seleccionado). Las copias pendientes entran al borrador como archivos ya subidos, que se pueden quitar; una copia que pasa
-    los 10 archivos del mensaje se muestra rechazada y no se envía. El tope de 18 MB lo sigue diciendo la API al enviar, con
-    lo que el borrador ya traía. Los archivos que no se insertaron se listan con su motivo en palabras hasta la próxima
-    inserción o hasta enviar.
+    los 10 archivos del mensaje se muestra rechazada y no se envía. Lo mismo con los 18 MB de una respuesta al cliente: se
+    suman los archivos que el borrador ya traía y luego las copias en orden, y una copia que pasaría el total se muestra
+    rechazada, con el motivo en palabras, y no se envía (el panel toma el tope de la misma constante que los 10 archivos).
+    Una nota interna no suma en el panel: su total es el entrante y lo comprueba la API al enviar. Los archivos que no se
+    insertaron se listan con su motivo en palabras hasta la próxima inserción o hasta enviar.
 24. **Slack (punto 9):** el modal «Responder al cliente» agrega un bloque de contexto con un enlace al ticket en el panel
     (`PUBLIC_URL` + `/inbox/<id del ticket>`, como el enlace de los hilos); sin `PUBLIC_URL`, la misma frase sin enlace. El
     enlace lleva solo el id del ticket, y la metadata del modal no cambia (regla de oro 7).
