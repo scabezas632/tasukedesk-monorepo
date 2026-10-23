@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { FakeContactDirectory, FakeImportAgentDirectory, FakeImportMailboxDirectory, FakeProductIntakeDirectory, FakeProductTeamDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeContactDirectory, FakeImportAgentDirectory, FakeImportMailboxDirectory, FakeOpenEscalationsReader, FakeProductIntakeDirectory, FakeProductTeamDirectory, FakeStatusDirectory, FakeTeamDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketNumberSequence } from '../../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -127,6 +127,7 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
       conversations,
       { attachments, store: new InMemoryAttachmentStore(), scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler: new InMemoryScheduler(ids) },
       { open: (ref) => Promise.resolve(ref.sourceId === 'f3' ? Ok(PNG) : Err(new ImportAttachmentUnavailableError())) },
+      new FakeOpenEscalationsReader(),
       runner,
       new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), ids),
       new FakeAppLogger(),

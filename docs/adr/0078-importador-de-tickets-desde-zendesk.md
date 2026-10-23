@@ -104,6 +104,12 @@ correcto y no abrir un duplicado.
 - **Por defecto solo importa tickets abiertos** (`new`, `open`, `pending`, `hold`): es lo que decidió migrar la primera
   organización. Los resueltos y cerrados entran solo con `--include-closed`, que queda disponible por si esa decisión
   cambia; las reglas de este ADR valen igual para ellos (retención en el punto 8).
+- Sin `--include-closed`, un ticket resuelto o cerrado en Zendesk se lee igual cuando una pasada anterior ya lo importó,
+  solo para actualizarlo (punto 10): pasa a la categoría `SOLVED` o `CLOSED` y suma sus comentarios nuevos, con las
+  mismas reglas de toda actualización. Antes de leer sus comentarios, el importador pregunta si ese ticket ya existe en
+  Tasuke; si no existe, queda fuera (`not_open`) sin pedir nada más a Zendesk. Una actualización que lo resolvería
+  mientras tiene derivaciones abiertas no se hace (regla de oro 6): el informe lo marca `skipped: open_escalations` y
+  una pasada posterior lo resuelve cuando se cierren.
 
 ### 2. El historial no pasa por `ReplyToCustomer` ni dispara efectos
 - Un caso de uso nuevo, `ImportHistoricalTicket`, crea el ticket con sus mensajes por fábricas nuevas del dominio
@@ -198,9 +204,9 @@ correcto y no abrir un duplicado.
   los mismos límites de cantidad, tamaño y tipo. Un adjunto que no se pudo descargar o que no cumple esos límites no
   se guarda y no deja marca en el mensaje: el informe de quien opera lista su nombre y el motivo, para recuperarlo a mano.
   Un comentario que solo tenía archivos y no conservó ninguno queda con el texto de un correo sin texto.
-- Solo aplica con `--include-closed` (punto 1). `retentionStartsAt` de un ticket importado ya resuelto o cerrado es
-  **el momento de la importación**, no su fecha
-  original: la organización recibe la ventana de retención configurada desde que trae los datos, en lugar de perder los
+- Aplica a los tickets importados ya resueltos o cerrados (con `--include-closed`, punto 1) y a los que una pasada
+  posterior resuelve. `retentionStartsAt` es **el momento de la importación o de esa actualización**, no la fecha
+  original de Zendesk: la organización recibe la ventana de retención configurada desde que trae los datos, en lugar de perder los
   adjuntos en la primera pasada.
 
 ### 9. Datos personales (regla de oro 7)
@@ -212,6 +218,8 @@ correcto y no abrir un duplicado.
 - Primero una importación completa con días de anticipación, mientras se sigue atendiendo en Zendesk. Después, en el
   corte, una pasada incremental desde el último cursor que trae lo nuevo y actualiza lo cambiado (punto 2, idempotencia).
   Recién entonces se cambia la casilla.
+- Un ticket importado en la primera pasada que se resolvió o cerró en Zendesk antes del corte se actualiza en la pasada
+  del corte aunque no se use `--include-closed` (punto 1): no hay que resolverlo a mano en Tasuke.
 - Estimación con los límites verificados: la exportación incremental trae hasta 10 000 tickets por minuto, pero cada
   ticket pide además sus comentarios y sus notificaciones, así que el cuello de botella es el límite general del plan.
   Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas. Con solo los abiertos (punto 1),

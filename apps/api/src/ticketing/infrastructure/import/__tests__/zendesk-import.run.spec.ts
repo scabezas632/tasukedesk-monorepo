@@ -60,7 +60,14 @@ class FakeImporter {
   readonly previewed: ImportHistoricalTicketCommand[] = [];
   readonly answers = new Map<string, Answer[]>();
   readonly previews = new Map<string, ImportHistoricalTicketPreview>();
+  readonly imported = new Set<string>();
+  readonly askedImported: Array<Pick<ImportedTicketRecord, 'system' | 'sourceId' | 'productId'>> = [];
   private next = 1;
+
+  wasImported(ref: Pick<ImportedTicketRecord, 'system' | 'sourceId' | 'productId'>): Promise<boolean> {
+    this.askedImported.push(ref);
+    return Promise.resolve(this.imported.has(ref.sourceId));
+  }
 
   execute(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketOutcome, ImportHistoricalTicketError>> {
     this.executed.push(command);
@@ -93,7 +100,7 @@ describe('ZendeskImportRun (ADR-0078 §1, §5, §10)', () => {
   it('reads the whole export, then imports its tickets oldest first so the new numbers follow creation, as the importer actor of the run', async () => {
     const { source, report } = runWith([ticket('30', '2026-03-01T00:00:00Z'), cursor('c1'), ticket('10', '2026-01-01T00:00:00Z'), ticket('20', '2026-01-01T00:00:00Z'), cursor('c2', true)], { includeClosed: true });
     const done = await report;
-    expect(source.asked).toEqual([{ start: { cursor: 'c0' }, includeClosed: true }]);
+    expect(source.asked).toEqual([{ start: { cursor: 'c0' }, includeClosed: true, wasImported: expect.any(Function) }]);
     expect(importer_.executed.map((command) => [command.record.sourceId, command.actor, command.correlationId])).toEqual([
       ['10', importer, 'run-1'],
       ['20', importer, 'run-1'], // same instant: the lower Zendesk id first
@@ -203,6 +210,41 @@ describe('ZendeskImportRun (ADR-0078 §1, §5, §10)', () => {
 
     it('is not complete when the export was not read to its end', async () => {
       expect(await runWith([ticket('1', '2026-01-01T00:00:00Z'), cursor('c1', false)]).report).toMatchObject({ cursor: 'c1', complete: false });
+    });
+  });
+
+  // ADR-0078 §1, §10: solved or closed tickets are read, without --include-closed, only to refresh the ones an earlier pass imported.
+  describe('a ticket solved or closed in Zendesk', () => {
+    it('lets the source ask the use case whether an earlier pass imported it, as a Zendesk ticket of its product', async () => {
+      importer_.imported.add('8');
+      const { source, report } = runWith([cursor('c1', true)]);
+      await report;
+      const asked = source.asked[0]?.wasImported;
+      expect(await asked?.({ productId: 'p-1', sourceId: '8' })).toBe(true);
+      expect(await asked?.({ productId: 'p-1', sourceId: '9' })).toBe(false);
+      expect(importer_.askedImported).toEqual([
+        { system: 'ZENDESK', productId: 'p-1', sourceId: '8' },
+        { system: 'ZENDESK', productId: 'p-1', sourceId: '9' },
+      ]);
+    });
+
+    it('reports as left out (not open) a refresh-only ticket the use case found never imported, and still moves the cursor past it', async () => {
+      importer_.answers.set('2', [Ok({ outcome: 'left_out', reason: 'not_imported' })]);
+      importer_.answers.set('3', [Ok({ outcome: 'skipped', ticketId: 't-3', number: 'IBU-3', reason: 'open_escalations' })]);
+      const done = await runWith([ticket('1', '2026-01-01T00:00:00Z'), ticket('2', '2026-01-02T00:00:00Z'), ticket('3', '2026-01-03T00:00:00Z'), cursor('c1', true)]).report;
+      expect(done.tickets).toEqual([
+        { zendeskId: '1', outcome: 'imported', number: 'IBU-1', comments: 2 },
+        { zendeskId: '2', outcome: 'left_out', reason: 'not_open' },
+        { zendeskId: '3', outcome: 'skipped', number: 'IBU-3', reason: 'open_escalations' },
+      ]);
+      expect(done).toMatchObject({ cursor: 'c1', complete: true, counts: { read: 3, imported: 1, leftOut: { not_open: 1 }, skipped: { open_escalations: 1 } } });
+    });
+
+    it('says the same in a dry run', async () => {
+      importer_.previews.set('2', { outcome: 'left_out', reason: 'not_imported' });
+      const done = await runWith([ticket('2', '2026-01-02T00:00:00Z'), cursor('c1', true)], { dryRun: true }).report;
+      expect(done.tickets).toEqual([{ zendeskId: '2', outcome: 'left_out', reason: 'not_open' }]);
+      expect(done.counts.leftOut).toEqual({ not_open: 1 });
     });
   });
 

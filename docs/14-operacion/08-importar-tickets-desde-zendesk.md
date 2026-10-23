@@ -22,7 +22,7 @@ de nombres `tasuke`). Los valores entre `<…>` son de cada instalación.
 
 | | |
 |---|---|
-| Tickets | Por defecto, **solo los abiertos** de Zendesk (`new`, `open`, `pending`, `hold`). Con `--include-closed`, también los resueltos y cerrados |
+| Tickets | Por defecto, **solo los abiertos** de Zendesk (`new`, `open`, `pending`, `hold`), más los resueltos y cerrados que una pasada anterior ya importó, para actualizarlos. Con `--include-closed`, también todos los resueltos y cerrados |
 | Cada ticket | Un número nuevo de Tasuke (`IBU-1042`) en el orden en que se crearon en Zendesk, con sus fechas originales, sus comentarios públicos (mensajes públicos) e internos (notas internas), su estado por categoría, su prioridad y su asunto. El número de Zendesk queda visible («Zendesk #12345») y se puede buscar |
 | Efectos | **Ninguno.** No sale ningún correo al cliente, ni acuse de recibo, ni aviso a agentes, ni mensaje de Slack, y no arranca ningún reloj de SLA. El historial del ticket registra «Importado desde Zendesk #12345» |
 | Después | Un ticket abierto importado es un ticket normal: se responde desde el panel y la respuesta sale por correo en la misma conversación que el cliente ya tenía con Zendesk |
@@ -244,11 +244,11 @@ Motivos que hay que revisar antes de seguir:
 | Dónde | Motivo | Qué hacer |
 |---|---|---|
 | `leftOut` | `unmapped_brand` | Falta esa marca en `brands`, si se quería importar |
-| `leftOut` | `not_open`, `deleted`, `unknown_status`, `gone` | Cerrado (sin `--include-closed`), eliminado, con un estado desconocido o ya inexistente en Zendesk: no se importa |
+| `leftOut` | `not_open`, `deleted`, `unknown_status`, `gone` | Resuelto o cerrado y nunca importado (sin `--include-closed`), eliminado, con un estado desconocido o ya inexistente en Zendesk: no se importa |
 | `rejected` | `unknown_product`, `unknown_team`, `unknown_mailbox`, `unmapped_status` | Corregir el mapeo, o el producto en Tasuke (casilla conectada, un estado de esa categoría) |
 | `rejected` | `requester_without_email` | El solicitante no tiene correo en Zendesk: no se puede importar |
 | `rejected` | `no_comments`, `invalid_data` (con `field`) | Datos de Zendesk que Tasuke no acepta; el campo dice cuál |
-| `skipped` | `answered_in_tasuke`, `not_modifiable`, `unchanged` | Solo en una segunda pasada: ver el paso 5 |
+| `skipped` | `answered_in_tasuke`, `not_modifiable`, `unchanged`, `open_escalations` | Solo en una segunda pasada: ver el paso 5 |
 
 **Lo que la prueba no ve:** no resuelve los contactos, así que un ticket cuyo correo de usuario final Tasuke no acepta
 aparece como `would_import` y la pasada real lo rechaza con `invalid_data` y `field: contact`.
@@ -283,11 +283,13 @@ los comentarios nuevos y actualiza el estado, la prioridad y el asunto. Un ticke
 | `answered_in_tasuke` | Alguien ya escribió en él desde Tasuke (una respuesta o una nota): desde ahí Tasuke es la fuente de verdad |
 | `not_modifiable` | Está cerrado o descartado en Tasuke |
 | `unchanged` | No cambió en Zendesk |
+| `open_escalations` | Se resolvió en Zendesk, pero en Tasuke tiene derivaciones abiertas: no se resuelve mientras sigan abiertas (regla de oro 6). Cerrarlas o resolverlo en Tasuke; una pasada posterior también lo actualiza |
 
-Un ticket que se resolvió en Zendesk después de la primera pasada sale en esta como `leftOut: not_open` y **conserva en
-Tasuke el estado abierto que tenía**: revisar esa lista en el informe y resolverlo en Tasuke, o correr la pasada del corte
-con `--include-closed`, que lo actualiza pero también importa los tickets resueltos o cerrados que cambiaron desde la
-primera pasada.
+Un ticket que se resolvió o cerró en Zendesk después de la primera pasada **se actualiza en esta**, aunque no se use
+`--include-closed`: pasa al estado resuelto o cerrado y suma los comentarios nuevos (salvo los motivos de la tabla). Un
+ticket resuelto o cerrado que la primera pasada no importó sigue fuera (`leftOut: not_open`) y no se le piden sus
+comentarios a Zendesk. La prueba (`--dry-run`) predice lo mismo: `would_update` para el primero y `not_open` para el
+segundo.
 
 Desde que termina esta pasada, se deja de responder en Zendesk.
 

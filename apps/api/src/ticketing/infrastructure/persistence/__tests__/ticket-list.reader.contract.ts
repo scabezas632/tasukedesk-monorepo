@@ -701,6 +701,18 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await counts(everyone, { productId: PRODUCT_A, discarded: true }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
       });
 
+      // ADR-0078 §5: the counts take the Zendesk key of the list too, so the board narrowed by a Zendesk number counts that ticket only.
+      it('takes the Zendesk key of an imported ticket, exact and never a product\'s own key that only looks like one', async () => {
+        const asImport = { source: 'EMAIL' as const, importedFrom: 'ZENDESK' as const, ...inOpen };
+        await seed({ ...asImport, externalId: 'zendesk:12345' });
+        await seed({ ...asImport, externalId: 'zendesk:777' });
+        await seed({ ...inOpen, externalId: 'zendesk:12345' });
+        const zendesk = (externalId: string) => ({ productId: PRODUCT_A, imported: { from: 'ZENDESK' as const, externalId } });
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 3 }]);
+        expect(await counts(everyone, zendesk('zendesk:12345'), [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, zendesk('zendesk:1234'), [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
+      });
+
       it('counts nothing for a status or a filter that is not an id, never a fault', async () => {
         await seed(inOpen);
         expect(await counts(everyone, { productId: PRODUCT_A }, ['abierto'])).toEqual([{ statusId: 'abierto', count: 0 }]);

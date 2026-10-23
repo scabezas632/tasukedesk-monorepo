@@ -187,6 +187,39 @@ describe('ZendeskTicketSource', () => {
     expect(zendesk.requestsTo('/api/v2/tickets/2/comments.json')).toHaveLength(0);
   });
 
+  // ADR-0078 §1, §10: a ticket solved in Zendesk after an earlier pass imported it is still refreshed; one never imported stays left out.
+  it('hands over a solved or closed ticket an earlier pass imported, only to refresh it, and asks before reading anything else of it', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 2, status: 'solved' }), zdTicket({ id: 3, status: 'closed' }), zdTicket({ id: 5, status: 'solved', brand_id: 999 })], 'c1', true)));
+    for (const id of [2, 3]) quietTicket(id);
+    const asked: Array<{ productId: string; sourceId: string }> = [];
+    const wasImported = (ref: { productId: string; sourceId: string }) => {
+      asked.push(ref);
+      return Promise.resolve(ref.sourceId === '2');
+    };
+
+    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false, wasImported });
+
+    expect(tickets(outcome).map((record) => [record.sourceId, record.statusCategory, record.onlyIfImported])).toEqual([['2', StatusCategory.SOLVED, true]]);
+    expect(skipped(outcome)).toEqual([
+      ['3', 'not_open'],
+      ['5', 'not_open'],
+    ]);
+    expect(asked).toEqual([
+      { productId: PRODUCT_ID, sourceId: '2' },
+      { productId: PRODUCT_ID, sourceId: '3' },
+    ]);
+    expect(zendesk.requestsTo('/api/v2/tickets/3/comments.json')).toHaveLength(0);
+  });
+
+  it('hands over every solved or closed ticket as any other when closed ones are included', async () => {
+    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 2, status: 'solved' })], 'c1', true)));
+    quietTicket(2);
+
+    const [record] = tickets(await read({ start: { cursor: 'c0' }, includeClosed: true, wasImported: () => Promise.resolve(false) }));
+
+    expect(record).not.toHaveProperty('onlyIfImported');
+  });
+
   it('skips a deleted ticket', async () => {
     zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 4, status: 'deleted' })], 'c1', true)));
 

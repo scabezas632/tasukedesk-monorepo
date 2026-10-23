@@ -21,7 +21,7 @@ import { importedExternalId, Ticket } from '../domain/ticket.js';
 import type { ImportRefreshInput, StatusMove } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import { InvalidMessageDataError, InvalidTicketDataError, OpenTicketNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import { expireTaskOf } from './attachment-expiry.js';
@@ -29,6 +29,7 @@ import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportAgentDirectory } from './ports/import-agent.directory.js';
 import type { ImportMailboxDirectory } from './ports/import-mailbox.directory.js';
+import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { ProductIntake, ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { ProductTeamDirectory } from './ports/product-team.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -54,8 +55,17 @@ export interface ImportHistoricalTicketCommand {
 
 /** Why a ticket of the source is not imported (ADR-0078 §2-§3); the report lists it by its source id. */
 export type ImportRejectionReason = 'requester_without_email' | 'unknown_product' | 'unknown_team' | 'unknown_mailbox' | 'unmapped_status' | 'no_comments' | 'invalid_data';
-/** Why a new pass leaves an imported ticket as it is: answered here since (Tasuke is its source of truth), CLOSED or discarded here, or unchanged in the source. */
-export type ImportSkipReason = 'answered_in_tasuke' | 'not_modifiable' | 'unchanged';
+/**
+ * Why a new pass leaves an imported ticket as it is: answered here since (Tasuke is its source of truth), CLOSED or discarded here, unchanged in the source, or
+ * solved (or closed) in the source while it has open escalations here (golden rule 6: a later pass solves it once they are closed).
+ */
+export type ImportSkipReason = 'answered_in_tasuke' | 'not_modifiable' | 'unchanged' | 'open_escalations';
+
+/** A record handed over only to refresh a ticket imported before (`onlyIfImported`) when none was: nothing is checked, created or written. */
+export interface ImportLeftOut {
+  readonly outcome: 'left_out';
+  readonly reason: 'not_imported';
+}
 
 /** Why a file of a comment written was not imported (ADR-0078 §8, ADR-0049 §2-3): the source did not hand it over, it is empty, over the limits or of a refused type. */
 export type ImportAttachmentSkipReason = 'unavailable' | 'empty' | 'too_large' | 'too_many' | 'type_not_allowed';
@@ -75,7 +85,8 @@ export type ImportHistoricalTicketOutcome =
   | { readonly outcome: 'imported'; readonly ticketId: string; readonly number: string; readonly comments: number; readonly attachmentsSkipped: readonly SkippedImportAttachment[] }
   | { readonly outcome: 'updated'; readonly ticketId: string; readonly number: string; readonly comments: number; readonly attachmentsSkipped: readonly SkippedImportAttachment[] }
   | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: ImportSkipReason }
-  | { readonly outcome: 'rejected'; readonly reason: ImportRejectionReason; readonly field?: string };
+  | { readonly outcome: 'rejected'; readonly reason: ImportRejectionReason; readonly field?: string }
+  | ImportLeftOut;
 
 /**
  * What a dry run says would become of one ticket of the source (ADR-0078 §1): only the checks that write nothing, so a contact the import would refuse is not
@@ -85,7 +96,8 @@ export type ImportHistoricalTicketPreview =
   | { readonly outcome: 'would_import'; readonly comments: number }
   | { readonly outcome: 'would_update'; readonly ticketId: string; readonly number: string; readonly comments: number }
   | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: ImportSkipReason }
-  | ImportRejection;
+  | ImportRejection
+  | ImportLeftOut;
 
 type ImportRejection = Extract<ImportHistoricalTicketOutcome, { outcome: 'rejected' }>;
 
@@ -139,7 +151,9 @@ const byCreation = (a: ImportedCommentRecord, b: ImportedCommentRecord): number 
  *    `NEW` of intake, or its first active status of the category in the catalog's order). The ticket pins the product's workflow version in force.
  * 4. A ticket imported before (product, source `EMAIL` and `zendesk:<id>`) is refreshed instead: left alone when a message was written in Tasuke since
  *    (`answered_in_tasuke`) or it is CLOSED or discarded here; otherwise only the comments it does not have yet are added, and the status, priority and
- *    subject follow the source, recording no event.
+ *    subject follow the source, recording no event. A move into a SOLVED or CLOSED status while the ticket has open escalations is not made at all
+ *    (`open_escalations`, golden rule 6). A record the source hands over only to refresh (`onlyIfImported`: solved or closed there, ADR-0078 §1) creates
+ *    nothing when no ticket was imported before (`left_out`), before any other check.
  * 5. Contacts (the requester and any other end user, by address) are resolved by the contacts context BEFORE the transaction (its own unit of work, ADR-0032):
  *    an end user's comment is always a contact's (an address that cannot be one rejects the ticket), and only an end user without an address is an
  *    `IMPORTED` author with their name; an agent's comment is the agent's with that address (active or not) or an `IMPORTED` author with the name only; the
@@ -165,6 +179,7 @@ export class ImportHistoricalTicket {
     private readonly conversations: EmailConversationRepository,
     private readonly files: InboundFileHandling,
     private readonly attachmentSource: ImportAttachmentSource,
+    private readonly escalations: OpenEscalationsReader,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly logger: AppLogger,
@@ -173,6 +188,7 @@ export class ImportHistoricalTicket {
   async execute(command: ImportHistoricalTicketCommand): Promise<ImportResult> {
     const { actor, record } = command;
     if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
+    if (record.onlyIfImported === true && !(await this.wasImported(record))) return Ok(NOT_IMPORTED);
     const target = await this.check(record);
     if ('outcome' in target) return this.rejected(target.externalId, target.outcome.reason, target.outcome.field);
     const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
@@ -188,6 +204,7 @@ export class ImportHistoricalTicket {
   async preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>> {
     const { actor, record } = command;
     if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
+    if (record.onlyIfImported === true && !(await this.wasImported(record))) return Ok(NOT_IMPORTED);
     const target = await this.check(record);
     if ('outcome' in target) return Ok(target.outcome);
     const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
@@ -196,6 +213,7 @@ export class ImportHistoricalTicket {
     const fresh = await this.freshComments(ticket, target);
     const skipped = (reason: ImportSkipReason) => Ok({ outcome: 'skipped' as const, ticketId: ticket.id, number: ticket.number, reason });
     if (fresh === 'answered_in_tasuke') return skipped(fresh);
+    if (await this.solvesWithOpenEscalations(ticket, target)) return skipped('open_escalations');
     const changed = Ticket.fromSnapshot(ticket.toSnapshot()).refreshImport(refreshOf(record, target, fresh.length), this.contexts.create({ actor, correlationId: command.correlationId }));
     if (changed.isErr()) {
       const error = changed.unwrapErr();
@@ -203,6 +221,25 @@ export class ImportHistoricalTicket {
     }
     if (!changed.unwrap()) return skipped('unchanged');
     return Ok({ outcome: 'would_update', ticketId: ticket.id, number: ticket.number, comments: fresh.length });
+  }
+
+  /**
+   * Whether a ticket of the source was imported before, by its product and its id there: what the source asks before it reads a solved or closed ticket
+   * it hands over only to refresh (ADR-0078 §1). Read only; an id that is not one was never imported.
+   */
+  async wasImported(ref: Pick<ImportedTicketRecord, 'system' | 'sourceId' | 'productId'>): Promise<boolean> {
+    const externalId = importedExternalId(ref.system, ref.sourceId);
+    const productId = canonicalUuid(ref.productId);
+    if (externalId === undefined || productId === undefined) return false;
+    return (await this.tickets.findByExternalId({ productId, source: TicketSource.EMAIL, externalId })).isSome();
+  }
+
+  /** Golden rule 6: the move this pass would make takes the ticket into SOLVED or CLOSED from outside them while it has open escalations. */
+  private async solvesWithOpenEscalations(ticket: Ticket, target: ImportTarget): Promise<boolean> {
+    const current = ticket.ticketState;
+    const resolving = (category: string) => category === StatusCategory.SOLVED || category === StatusCategory.CLOSED;
+    if (!resolving(target.status.statusCategory) || (current.type === TicketStateType.PRODUCT && resolving(current.statusCategory))) return false;
+    return this.escalations.hasOpenEscalations(ticket.id);
   }
 
   /** The checks of a record that need no write (ADR-0078 §2-§3): what it would be imported as, or why it would be rejected. Logs nothing. */
@@ -311,14 +348,16 @@ export class ImportHistoricalTicket {
     const { actor, record, correlationId } = command;
     const fresh = await this.freshComments(earlier, target);
     if (fresh === 'answered_in_tasuke') return this.skipped(earlier, target.externalId, fresh);
+    if (await this.solvesWithOpenEscalations(earlier, target)) return this.skipped(earlier, target.externalId, 'open_escalations'); // before any contact or file
     const prepared = await this.prepare(command, fresh, { email: target.requesterEmail, contactId: earlier.contactId });
     if (prepared.isErr()) return this.contactFailure(target.externalId, prepared.unwrapErr());
 
     const ctx = this.contexts.create({ actor, correlationId });
     const stored = await this.storeFiles(actor.tenantId, prepared.unwrap(), ctx); // only the files of the comments added: a new pass never downloads one again
     const added = stored.comments;
-    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<boolean, InvalidTicketDataError | InvalidMessageDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError>> => {
+    const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<boolean | 'open_escalations', InvalidTicketDataError | InvalidMessageDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError>> => {
       const ticket = Ticket.fromSnapshot(earlier.toSnapshot()); // built per attempt: the driver may run this again
+      if (await this.solvesWithOpenEscalations(ticket, target)) return Ok('open_escalations'); // asked inside the transaction, as a move asks it
       const changed = ticket.refreshImport(refreshOf(record, target, added.length), ctx);
       if (changed.isErr()) return changed;
       if (!changed.unwrap()) return Ok(false);
@@ -337,9 +376,9 @@ export class ImportHistoricalTicket {
       const error = saved.unwrapErr();
       return error instanceof TicketNotModifiableError ? this.skipped(earlier, target.externalId, 'not_modifiable') : this.invalidOr(target.externalId, error);
     }
-    if (!saved.unwrap()) {
+    if (saved.unwrap() !== true) {
       await this.forget(actor.tenantId, stored.ids); // nothing was added: no message took them
-      return this.skipped(earlier, target.externalId, 'unchanged');
+      return this.skipped(earlier, target.externalId, saved.unwrap() === 'open_escalations' ? 'open_escalations' : 'unchanged');
     }
     this.logger.info('ticket_import_updated', { number: earlier.number, externalId: target.externalId, comments: added.length, files: stored.ids.length, skippedFiles: stored.skipped.length });
     return Ok({ outcome: 'updated', ticketId: earlier.id, number: earlier.number, comments: added.length, attachmentsSkipped: stored.skipped });
@@ -504,6 +543,8 @@ export class ImportHistoricalTicket {
     return Ok({ outcome: 'skipped', ticketId: ticket.id, number: ticket.number, reason });
   }
 }
+
+const NOT_IMPORTED: ImportLeftOut = Object.freeze({ outcome: 'left_out', reason: 'not_imported' });
 
 /** What `execute` checked before choosing between creating and refreshing. */
 interface ImportTarget {
