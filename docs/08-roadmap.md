@@ -71,7 +71,8 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   decisión.
 - Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
   ([ADR-0064](adr/0064-vista-kanban-de-la-bandeja.md), implementada): una columna por estado del producto, con su
-  conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Mover a…» **es** una transición del
+  conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Cambiar estado» de su menú
+  ([ADR-0081](adr/0081-menu-contextual-del-ticket-en-la-bandeja.md)) **es** una transición del
   flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla de oro 6). Las columnas de
   una bandeja de varios productos se decidirán cuando esa bandeja exista.
 - Área «Actividad» en el detalle del ticket, con las vistas «Conversación», «Historial» y «Todo»

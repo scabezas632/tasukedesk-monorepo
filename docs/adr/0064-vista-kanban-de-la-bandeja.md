@@ -2,6 +2,8 @@
 
 - Estado: Aceptada (2026-10-17)
 - Fecha: 2026-10-17
+- Modificada por: [ADR-0081](0081-menu-contextual-del-ticket-en-la-bandeja.md) (el botón «Mover a…» pasa a ser
+  «Cambiar estado» en el menú del ticket)
 - Relacionada con: [ADR-0027](0027-estados-flujo-y-temas-del-producto.md) (estados, flujo y sus versiones),
   [08](../08-roadmap.md) (Fase 2: vista kanban de la bandeja), [11](../11-oportunidades-y-paridad.md) (paridad con
   Zendesk, Freshdesk y JSM)
@@ -92,6 +94,10 @@ Lo que existe hoy en el código:
 - No agrega datos personales: nunca muestra el email ni el teléfono del cliente (regla de oro 7).
 
 ### 7. Accesibilidad y mobile
+> Modificado por [ADR-0081](0081-menu-contextual-del-ticket-en-la-bandeja.md): el botón «Mover a…» ya no existe; mover
+> sin arrastrar se hace con «Cambiar estado» del menú del ticket («⋯», clic derecho, Shift+F10 o toque largo), con los
+> mismos destinos, la misma ruta y el mismo anuncio.
+
 - Cada tarjeta tiene un botón «Mover a…», manejable con teclado. El botón lista solo los estados alcanzables (los
   mismos destinos del §4) y mueve la tarjeta por la misma ruta. El resultado, o el error, se anuncia en una región
   `aria-live`.
