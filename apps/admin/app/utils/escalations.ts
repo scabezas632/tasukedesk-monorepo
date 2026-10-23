@@ -188,6 +188,50 @@ export function pendingQuestion(escalation: Pick<Escalation, 'informationRequest
   return [...escalation.informationRequests].reverse().find((request) => request.answer === null);
 }
 
+type EscalationLeg = Escalation['legs'][number];
+type EscalationNote = Escalation['notes'][number];
+type EscalationClosure = NonNullable<Escalation['closure']>;
+
+/**
+ * One entry of the activity of an escalation, read as a conversation: a question of the team it is at, the help desk's answer to it, a note of either side, a redirect (with the team
+ * it left) and how it closed. `at` is when it happened.
+ */
+export type EscalationTimelineItem =
+  /** `teamId`: the team the escalation was at when it asked, by its route; `undefined` when the escalation carries no route. */
+  | { readonly kind: 'question'; readonly at: string; readonly request: EscalationInformationRequest; readonly teamId: string | undefined }
+  | { readonly kind: 'answer'; readonly at: string; readonly request: EscalationInformationRequest }
+  | { readonly kind: 'note'; readonly at: string; readonly note: EscalationNote }
+  | { readonly kind: 'redirect'; readonly at: string; readonly leg: EscalationLeg; readonly fromTeamId: string }
+  | { readonly kind: 'closure'; readonly at: string; readonly closure: EscalationClosure };
+
+const momentOf = (iso: string): number => {
+  const parsed = Date.parse(iso);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+/**
+ * The activity of an escalation as one chronological thread, oldest first. The first leg is the escalation being opened, said apart, so only the redirects after it are entries; an
+ * answer without its moment stays right under its question. Entries of the same moment keep the order route, questions with their answers, notes, closure.
+ */
+export function escalationTimeline(escalation: Pick<Escalation, 'legs' | 'informationRequests' | 'notes' | 'closure'>): EscalationTimelineItem[] {
+  const items: EscalationTimelineItem[] = [];
+  escalation.legs.forEach((leg, index) => {
+    const from = escalation.legs[index - 1];
+    if (from !== undefined) items.push({ kind: 'redirect', at: leg.startedAt, leg, fromTeamId: from.teamId });
+  });
+  for (const request of escalation.informationRequests) {
+    const asking = [...escalation.legs].reverse().find((leg) => momentOf(leg.startedAt) <= momentOf(request.askedAt)) ?? escalation.legs[0];
+    items.push({ kind: 'question', at: request.askedAt, request, teamId: asking?.teamId });
+    if (request.answer !== null) items.push({ kind: 'answer', at: request.answeredAt ?? request.askedAt, request });
+  }
+  for (const note of escalation.notes) items.push({ kind: 'note', at: note.createdAt, note });
+  if (escalation.closure !== null) items.push({ kind: 'closure', at: escalation.closure.at, closure: escalation.closure });
+  return items
+    .map((item, order) => ({ item, order, moment: momentOf(item.at) }))
+    .sort((a, b) => a.moment - b.moment || a.order - b.order)
+    .map(({ item }) => item);
+}
+
 /** Everything an agent does to an escalation. The text is the question, the answer, the resolution note, the reason or the note, as the action needs. */
 export type EscalationAction =
   | { readonly kind: 'take' }

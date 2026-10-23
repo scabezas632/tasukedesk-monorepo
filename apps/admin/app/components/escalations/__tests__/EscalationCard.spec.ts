@@ -21,8 +21,9 @@ describe('an escalation as the panel shows it', () => {
     expect(wrapper.get('h3').text()).toBe('Derivación a Tecnología');
     expect(wrapper.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
     expect(wrapper.get('[data-part="taker"]').text()).toBe(es.escalations.card.notTaken);
-    expect(wrapper.text()).toContain('Nivel 2');
-    expect(wrapper.text()).toContain('Redirecciones: 0 de 2');
+    expect(wrapper.get('[data-part="team"]').text()).toBe('Tecnología');
+    expect(wrapper.get('[data-part="level"]').text()).toBe('2');
+    expect(wrapper.get('[data-part="redirects"]').text()).toBe('0 de 2');
     expect(wrapper.text()).toContain('por Ada Mesa');
     expect(wrapper.get('[data-part="reason"]').text()).toBe('Falla la exportación');
     expect(wrapper.get('[data-part="summary"]').text()).toBe('El cliente no puede exportar las obras desde ayer');
@@ -75,6 +76,14 @@ describe('an escalation as the panel shows it', () => {
     off.unmount();
   });
 
+  // Who holds it is the first thing read: the agent by name once taken, the redirects counted against the limit.
+  it('names who took it and counts its redirects against the limit', () => {
+    const wrapper = card(escalation({ state: 'IN_PROGRESS', takerId: 'tomas', redirectCount: 1 }));
+    expect(wrapper.get('[data-part="taker"]').text()).toBe('Tomás Técnico');
+    expect(wrapper.get('[data-part="redirects"]').text()).toBe('1 de 2');
+    wrapper.unmount();
+  });
+
   it('shows its route through the teams once it was redirected, with the reason of each redirect', () => {
     const legs = [
       { teamId: 'billing', level: 3, reason: null, startedAt: '2026-10-13T10:00:00.000Z', takenAt: null, takenBy: null },
@@ -82,11 +91,12 @@ describe('an escalation as the panel shows it', () => {
     ];
     const wrapper = card(escalation({ legs, redirectCount: 1 }));
     const route = wrapper.get('[data-part="legs"]');
-    expect(route.findAll('li').map((item) => item.text())).toEqual([expect.stringContaining('Facturación · nivel 3'), expect.stringContaining('Redirigida: Es un problema técnico')]);
+    expect(route.findAll('li').map((item) => item.text())).toEqual([expect.stringMatching(/^Redirigida de Facturación a Tecnología · nivel 2 · .+Motivo: Es un problema técnico$/)]);
+    expect(card(escalation()).find('[data-part="legs"]').exists()).toBe(false); // a route of one leg is the escalation being opened
     wrapper.unmount();
   });
 
-  it('shows its questions with their answers, its notes and how it closed', () => {
+  it('shows its questions with their answers, its notes and how it closed, as one thread in the order they happened', () => {
     const answered = { ...question, answer: 'La 4.2', answeredAt: '2026-10-13T11:30:00.000Z', answeredBy: 'ada' };
     const wrapper = card(
       escalation({
@@ -103,7 +113,25 @@ describe('an escalation as the panel shows it', () => {
     expect(wrapper.get('[data-part="closure"]').text()).toContain('Resuelta por Tomás Técnico');
     expect(wrapper.get('[data-part="closure"]').text()).toContain('Corregido en la 4.3');
     expect(wrapper.find('[role="group"]').exists()).toBe(false); // a closed escalation offers nothing
+    const thread = wrapper.findAll('[data-part="questions"] li');
+    expect(thread.map((item) => item.classes().find((name) => name.startsWith('activity__item--')))).toEqual([
+      'activity__item--question',
+      'activity__item--note',
+      'activity__item--answer',
+      'activity__item--closure',
+    ]);
+    expect(thread[2]?.text()).toContain(es.escalations.card.helpDesk); // the answer is the help desk's voice
     wrapper.unmount();
+  });
+
+  it('says a question has no answer yet, and shows no activity before anyone wrote', () => {
+    const waiting = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }));
+    expect(waiting.get('[data-part="questions"]').text()).toContain(es.escalations.card.unanswered);
+    expect(waiting.find('[data-part="answer"]').exists()).toBe(false);
+    const fresh = card(escalation());
+    expect(fresh.text()).not.toContain(es.escalations.card.activity);
+    waiting.unmount();
+    fresh.unmount();
   });
 });
 
@@ -136,12 +164,13 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
-  it('shows the help desk the question waiting for it, with «Responder a la derivación»', async () => {
+  it('shows the help desk the question waiting for it, with «Responder a la derivación» inside it', async () => {
     const waiting = escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] });
     const wrapper = card(waiting, helpDesk);
-    expect(wrapper.get('[data-part="pending-question"]').text()).toContain('¿Qué versión usa?');
-    expect(actionsOf(wrapper)).toEqual(['provide-information', 'add-note']); // ADR-0056 §1: the help desk adds notes too
-    expect(wrapper.get('[data-part="provide-information"]').text()).toBe('Responder a la derivación');
+    const pending = wrapper.get('[data-part="pending-question"]');
+    expect(pending.text()).toContain('¿Qué versión usa?');
+    expect(pending.get('[data-part="provide-information"]').text()).toBe('Responder a la derivación'); // the answer is asked where the question is
+    expect(actionsOf(wrapper)).toEqual(['add-note']); // ADR-0056 §1: the help desk adds notes too
     await wrapper.get('[data-part="provide-information"]').trigger('click');
     expect(wrapper.emitted('act')).toEqual([['provide-information']]);
 

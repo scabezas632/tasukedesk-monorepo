@@ -58,7 +58,7 @@ test.describe('the escalations', () => {
       await expect(escalation.locator('[data-part="summary"]')).toHaveText('El cliente no puede exportar las obras desde ayer');
       await escalation.getByRole('button', { name: message('escalations.actions.take') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
-      await expect(escalation.locator('[data-part="taker"]')).toHaveText(message('escalations.card.takenBy', { agent: 'Tomás Técnico' }));
+      await expect(escalation.locator('[data-part="taker"]')).toHaveText('Tomás Técnico'); // «Tomada por» is the label of the field beside it
     });
 
     await test.step('the specialist reads the ticket, changes only its triage (ADR-0063 §1), without the customer\'s address (golden rule 7)', async () => {
