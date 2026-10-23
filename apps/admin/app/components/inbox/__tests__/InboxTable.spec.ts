@@ -93,6 +93,22 @@ describe('the table of the inbox', () => {
 });
 
 /** Outside the inbox (the page of a company, of a contact) the same table shows tickets of every product of the viewer, in an order nobody toggles. */
+describe('the menus of the rows of the inbox', () => {
+  it('gives every row its menu and the table a last column for it, named for assistive technology', () => {
+    const wrapper = table({ menu: true });
+    expect(wrapper.findAll('thead th')).toHaveLength(6);
+    expect(wrapper.findAll('thead th').at(-1)?.text()).toBe(es.inbox.table.actions);
+    expect(wrapper.findAll('tbody [data-part="ticket-menu"]')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('has none unless the screen asks for them', () => {
+    const wrapper = table();
+    expect(wrapper.find('[data-part="ticket-menu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 describe('the table of the inbox outside the inbox', () => {
   const products = [{ id: 'p', name: 'Producto Uno' }];
 

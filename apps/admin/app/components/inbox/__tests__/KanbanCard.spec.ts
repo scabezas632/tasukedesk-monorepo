@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TicketListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
@@ -127,3 +127,48 @@ describe('a card of the kanban board', () => {
     expect(wrapper.find('[data-part="move"]').exists()).toBe(true);
   });
 });
+
+/** A card carries the context menu of its ticket, the same as a row of the table: its «⋯» button in the foot, a right click and Shift+F10 on the card. */
+describe('the menu of a card', () => {
+  const mounted: Array<ReturnType<typeof mount>> = [];
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+  const attached = () => {
+    const wrapper = mount(KanbanCard, {
+      props: { item: item(), lookup, now: NOW, selected: false, to: { path: '/inbox/tk1', query: { layout: 'kanban' } } },
+      global: { stubs: { NuxtLink } },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    return wrapper;
+  };
+  const items = (wrapper: ReturnType<typeof attached>) => wrapper.findAll('[role="menuitem"]');
+
+  it('has its «⋯» button in the foot, named for the ticket', () => {
+    expect(attached().get('.card__foot [data-part="ticket-menu"]').attributes('aria-label')).toBe('Más acciones de IBU-1042');
+  });
+
+  it('opens the menu instead of the browser\'s on a right click on the card', async () => {
+    const wrapper = attached();
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+    wrapper.get('[data-part="subject"]').element.dispatchEvent(event);
+    await flushPromises();
+    expect(event.defaultPrevented).toBe(true);
+    expect(items(wrapper).length).toBeGreaterThan(0);
+  });
+
+  it('opens it with the ContextMenu key on the focused card and gives the focus back to the card on Escape', async () => {
+    const wrapper = attached();
+    const link = wrapper.get('[data-part="number"]');
+    (link.element as HTMLElement).focus();
+    await link.trigger('keydown', { key: 'ContextMenu' });
+    await flushPromises();
+    expect(document.activeElement).toBe(items(wrapper)[0]?.element);
+    await items(wrapper)[0]?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(document.activeElement).toBe(link.element);
+  });
+});
+

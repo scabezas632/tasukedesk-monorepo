@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
+import { contextMenuTriggers } from '../../utils/context-menu';
+import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
+import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
  * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
@@ -14,6 +17,8 @@ import SlaBadge from '../sla/SlaBadge.vue';
  * No e-mail or phone of the customer, ever (golden rule 7).
  * For the moves (ADR-0064 §4, §7): `moving` marks a card whose move waits for the API, the `actions` slot holds «Mover a…», and the root carries the ticket and status ids; attributes
  * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
+ * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
+ * ContextMenu key on the card.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean }>(), { moving: false });
 const { t } = useI18n();
@@ -21,6 +26,9 @@ const { t } = useI18n();
 const company = computed(() => ticketCompany(props.item, props.lookup));
 const assigneeText = computed(() => ticketAssignee(props.item, props.lookup, t));
 const tone = computed(() => bandTone(props.item.priority));
+
+const ticketMenu = useTemplateRef<MenuHandle>('ticketMenu');
+const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.openAt(point, back));
 </script>
 
 <template>
@@ -30,6 +38,13 @@ const tone = computed(() => bandTone(props.item.priority));
     :data-ticket-id="item.id"
     :data-status-id="item.statusId"
     :aria-busy="moving ? 'true' : undefined"
+    @contextmenu="triggers.contextmenu"
+    @keydown="triggers.keydown"
+    @pointerdown="triggers.pointerdown"
+    @pointermove="triggers.pointermove"
+    @pointerup="triggers.pointerup"
+    @pointercancel="triggers.pointercancel"
+    @click.capture="triggers.click"
   >
     <div class="card__body">
       <p class="card__head">
@@ -83,7 +98,14 @@ const tone = computed(() => bandTone(props.item.priority));
           class="card__assignee"
           data-part="assignee"
         >{{ assigneeText }}</span>
-        <slot name="actions" />
+        <div class="card__actions">
+          <slot name="actions" />
+          <TicketContextMenu
+            ref="ticketMenu"
+            :item="item"
+            :to="to"
+          />
+        </div>
       </div>
     </div>
   </article>
@@ -93,6 +115,7 @@ const tone = computed(() => bandTone(props.item.priority));
 /* A card is narrow, so the tape rides in the head at its own size and the priority colour runs down the leading edge. */
 .card {
   position: relative;
+  -webkit-touch-callout: none; /* a long press opens the ticket's menu, not the callout of the link */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-inline-start: 4px solid var(--card-tone, var(--color-line));
@@ -242,9 +265,13 @@ const tone = computed(() => bandTone(props.item.priority));
   white-space: nowrap;
 }
 
-/* An action of the card («Mover a…») stays above the link that covers the card. */
-.card__foot :slotted(*) {
+/* The actions of the card («⋯» and what the board adds) stay above the link that covers the card. */
+.card__actions {
   position: relative;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
 }
 </style>

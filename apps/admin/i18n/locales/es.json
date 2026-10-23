@@ -1049,7 +1049,8 @@
       "summary": "Ticket",
       "assignee": "Asignado",
       "status": "Estado",
-      "client": "Cliente"
+      "client": "Cliente",
+      "actions": "Acciones"
     },
     "layout": {
       "label": "Vista de la bandeja",
@@ -1079,6 +1080,16 @@
         "moved": "{number} se movió a {status}.",
         "refused": "{number} no se movió a {status}: {reason}"
       }
+    },
+    "menu": {
+      "label": "Más acciones de {number}",
+      "open": "Abrir",
+      "openInNewTab": "Abrir en otra pestaña",
+      "copyUrl": "Copiar URL",
+      "copyNumber": "Copiar número",
+      "urlCopied": "URL de {number} copiada.",
+      "numberCopied": "{number} copiado.",
+      "copyFailed": "No se pudo copiar: el navegador no dio acceso al portapapeles."
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",

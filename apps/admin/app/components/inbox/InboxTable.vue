@@ -12,7 +12,7 @@ import TicketRow from './TicketRow.vue';
  * The inbox as a white table on the canvas (`QueueTable`): one dense line per ticket, the priority tape first. Whoever shows it
  * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
  * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
- * the page sets.
+ * the page sets. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only.
  */
 const props = withDefaults(
   defineProps<{
@@ -28,8 +28,9 @@ const props = withDefaults(
     hideCompany?: boolean;
     hideClient?: boolean;
     statusFallback?: 'dash' | 'category';
+    menu?: boolean;
   }>(),
-  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash' },
+  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t } = useI18n();
@@ -40,6 +41,7 @@ const productName = (id: string): string | undefined => (props.products === unde
 <template>
   <QueueTable
     class="inbox"
+    :class="{ 'inbox--menu': menu }"
     :label="label ?? t('inbox.table.label')"
   >
     <template #head>
@@ -94,6 +96,14 @@ const productName = (id: string): string | undefined => (props.products === unde
       >
         {{ t('inbox.table.assignee') }}
       </th>
+      <th
+        v-if="menu"
+        class="col-menu"
+        scope="col"
+        role="columnheader"
+      >
+        <span class="sr-only">{{ t('inbox.table.actions') }}</span>
+      </th>
     </template>
     <TicketRow
       v-for="item in items"
@@ -107,6 +117,7 @@ const productName = (id: string): string | undefined => (props.products === unde
       :product-name="productName(item.productId)"
       :status-fallback="statusFallback"
       :to="ticketLink(item)"
+      :menu="menu"
     />
   </QueueTable>
 </template>
@@ -126,6 +137,10 @@ const productName = (id: string): string | undefined => (props.products === unde
 
 .col-assignee {
   width: 7rem;
+}
+
+.col-menu {
+  width: 3.25rem; /* the «⋯» button, a tap wide */
 }
 
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
@@ -230,6 +245,21 @@ const productName = (id: string): string | undefined => (props.products === unde
     justify-self: end;
     max-width: 9rem;
     text-align: end;
+  }
+
+  /* With the menu, its «⋯» ends the first line, beside the seal. */
+  .inbox--menu :deep(.row) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'tape seal menu'
+      'summary summary summary'
+      'client assignee assignee'
+      'product product product';
+  }
+
+  .inbox :deep(.row > td.row__menu) {
+    grid-area: menu;
+    padding: 0;
   }
 }
 </style>

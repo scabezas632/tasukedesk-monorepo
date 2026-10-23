@@ -1049,7 +1049,8 @@
       "summary": "Ticket",
       "assignee": "Assignee",
       "status": "Status",
-      "client": "Customer"
+      "client": "Customer",
+      "actions": "Actions"
     },
     "layout": {
       "label": "Inbox layout",
@@ -1079,6 +1080,16 @@
         "moved": "{number} moved to {status}.",
         "refused": "{number} was not moved to {status}: {reason}"
       }
+    },
+    "menu": {
+      "label": "More actions for {number}",
+      "open": "Open",
+      "openInNewTab": "Open in new tab",
+      "copyUrl": "Copy URL",
+      "copyNumber": "Copy number",
+      "urlCopied": "{number} URL copied.",
+      "numberCopied": "{number} copied.",
+      "copyFailed": "Could not copy: the browser gave no access to the clipboard."
     },
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",

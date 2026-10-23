@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
+import { contextMenuTriggers } from '../../utils/context-menu';
+import type { MenuHandle } from '../../utils/context-menu';
 import { formatDate, formatShortDate } from '../../utils/format';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { restoreDeadline } from '../../utils/triage';
@@ -10,6 +12,7 @@ import type { Lookup } from '../../utils/directory';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import QueueRow from '../queue/QueueRow.vue';
+import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
  * One ticket in the inbox, one line of the planner, on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
@@ -17,10 +20,23 @@ import QueueRow from '../queue/QueueRow.vue';
  * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads; `hideClient` leaves the whole cell out on a page about one customer. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
  * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
  * category, which means the same in every product, instead of a dash.
+ * In the inbox a row carries the context menu of its ticket (`menu`): its «⋯» button in a last cell, and the same menu at the pointer on a right click (instead of the browser's), at
+ * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus.
  */
 const props = withDefaults(
-  defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; hideCompany?: boolean; hideClient?: boolean; productName?: string; statusFallback?: 'dash' | 'category' }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash' },
+  defineProps<{
+    item: TicketListItem;
+    lookup: Lookup;
+    now: number;
+    selected: boolean;
+    to: RouteLocationRaw;
+    hideCompany?: boolean;
+    hideClient?: boolean;
+    productName?: string;
+    statusFallback?: 'dash' | 'category';
+    menu?: boolean;
+  }>(),
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false },
 );
 const { t, locale } = useI18n();
 
@@ -42,6 +58,23 @@ const deadlineTitle = computed(() => {
   return t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date: formatDate(window.deadline, locale.value) });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
+
+const ticketMenu = useTemplateRef<MenuHandle>('ticketMenu');
+const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.openAt(point, back));
+/** The listeners of a row with a menu (the tap that ends a long press is swallowed on the capture phase, before the link); a row without one leaves every event to the browser. */
+const rowListeners = computed(() =>
+  props.menu
+    ? {
+        contextmenu: triggers.contextmenu,
+        keydown: triggers.keydown,
+        pointerdown: triggers.pointerdown,
+        pointermove: triggers.pointermove,
+        pointerup: triggers.pointerup,
+        pointercancel: triggers.pointercancel,
+        clickCapture: triggers.click,
+      }
+    : {},
+);
 </script>
 
 <template>
@@ -56,6 +89,8 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
     :sla="item.sla"
     :subject="item.subject"
     :excerpt="item.excerpt"
+    :class="{ 'row--menu': menu }"
+    v-on="rowListeners"
   >
     <td
       v-if="!hideClient"
@@ -117,6 +152,17 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
     </td>
     <td class="row__assignee" role="cell">
       <span data-part="assignee">{{ assigneeText }}</span>
+    </td>
+    <td
+      v-if="menu"
+      class="row__menu"
+      role="cell"
+    >
+      <TicketContextMenu
+        ref="ticketMenu"
+        :item="item"
+        :to="to"
+      />
     </td>
   </QueueRow>
 </template>
@@ -182,5 +228,18 @@ const categoryText = computed(() => t(`tickets.category.${props.item.statusCateg
 .row__product,
 .row__assignee {
   color: var(--color-ink-muted);
+}
+
+/* The «⋯» stays above the link that covers the row, so a press on it opens the menu, not the ticket. */
+.row > td.row__menu {
+  position: relative;
+  z-index: 1;
+  padding-inline: 0 var(--space-1);
+  text-align: end;
+}
+
+/* A long press opens the ticket's menu: the browser's own (the callout of a link, the selection of its words) stays out of the way. */
+.row--menu {
+  -webkit-touch-callout: none;
 }
 </style>

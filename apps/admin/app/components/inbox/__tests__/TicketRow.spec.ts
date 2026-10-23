@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createLookup } from '../../../utils/directory';
 import type { TicketListItem } from '@tasuke/sdk';
 import TicketRow from '../TicketRow.vue';
@@ -213,3 +213,61 @@ describe('a row of the inbox outside the inbox', () => {
     expect(wrapper.find('[data-part="contact"]').exists()).toBe(false);
   });
 });
+
+/** The rows of the inbox carry the context menu of their ticket (`menu`): its «⋯» button in the last cell, a right click and Shift+F10 on the row open the same menu. */
+describe('the menu of a row of the inbox', () => {
+  const mounted: Array<ReturnType<typeof mount>> = [];
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+  /** A row in a table of the page, so the focus can move. */
+  const inTable = (props: Record<string, unknown> = {}) => {
+    const table = document.createElement('table');
+    const body = document.createElement('tbody');
+    table.append(body);
+    document.body.append(table);
+    const wrapper = mount(TicketRow, { props: { item: item(), lookup, now: NOW, selected: false, to: '/inbox/tk1', menu: true, ...props }, global: { stubs: { NuxtLink } }, attachTo: body });
+    mounted.push(wrapper);
+    return wrapper;
+  };
+  const items = (wrapper: ReturnType<typeof inTable>) => wrapper.findAll('[role="menuitem"]');
+
+  it('has its «⋯» button in a last cell of its own, named for the ticket', () => {
+    const wrapper = inTable();
+    const cells = wrapper.findAll('td');
+    expect(cells.at(-1)?.classes()).toContain('row__menu');
+    expect(cells.at(-1)?.get('[data-part="ticket-menu"]').attributes('aria-label')).toBe('Más acciones de IBU-1042');
+  });
+
+  it('opens the menu instead of the browser\'s on a right click on the row', async () => {
+    const wrapper = inTable();
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 20 });
+    wrapper.get('[data-part="subject"]').element.dispatchEvent(event);
+    await flushPromises();
+    expect(event.defaultPrevented).toBe(true);
+    expect(items(wrapper).length).toBeGreaterThan(0);
+  });
+
+  it('opens it with Shift+F10 on the focused row, with the focus in the menu, and gives it back to the row on Escape', async () => {
+    const wrapper = inTable();
+    const link = wrapper.get('[data-part="number"]');
+    (link.element as HTMLElement).focus();
+    await link.trigger('keydown', { key: 'F10', shiftKey: true });
+    await flushPromises();
+    expect(document.activeElement).toBe(items(wrapper)[0]?.element);
+    await items(wrapper)[0]?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(items(wrapper)).toHaveLength(0);
+    expect(document.activeElement).toBe(link.element);
+  });
+
+  it('leaves the browser\'s menu and the cells alone outside the inbox, where a row has no menu', () => {
+    const wrapper = inTable({ menu: false });
+    expect(wrapper.find('.row__menu').exists()).toBe(false);
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    wrapper.get('[data-part="subject"]').element.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+

@@ -198,6 +198,7 @@ function focusRow(id: string): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"]') !== null)) return; // the keys of an open menu are its own
   const action = queueKey(event);
   const list = store.value;
   const shown = board.value;
@@ -416,6 +417,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :selected-id="activeId"
             :ticket-link="rowLink"
             :sort="filters.sort"
+            menu
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

@@ -232,3 +232,87 @@ describe('the menu', () => {
     expect(focusedWhenRun).toBe(wrapper.get('[data-part="menu-trigger"]').element);
   });
 });
+
+/**
+ * A menu that opens where it is asked (a right click, a long press, Shift+F10 on a row): its panel is a layer over the page at that point, never clipped by the table or the card it
+ * belongs to, and the focus goes into it and back to whatever opened it.
+ */
+describe('a menu laid over the page', () => {
+  const layered = (props: Record<string, unknown> = {}) => menu({ layer: true, panelRole: 'menu', ...props });
+  const panel = (wrapper: ReturnType<typeof menu>) => wrapper.get('[data-part="menu-panel"]');
+  type Opener = { openAt: (point?: { x: number; y: number }, returnTo?: HTMLElement | null) => Promise<void> };
+  const opener = (wrapper: ReturnType<typeof menu>) => wrapper.vm as unknown as Opener;
+
+  it('opens at a point it is given, with the focus on its first item and the panel named as a menu', async () => {
+    const wrapper = layered();
+    await opener(wrapper).openAt({ x: 120, y: 80 });
+    await nextTick();
+    expect(panel(wrapper).attributes('role')).toBe('menu');
+    expect(panel(wrapper).classes()).toContain('menu__panel--layer');
+    expect((panel(wrapper).element as HTMLElement).style.left).toBe('120px');
+    expect((panel(wrapper).element as HTMLElement).style.top).toBe('80px');
+    expect(trigger(wrapper).attributes('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(wrapper.get('[data-item="one"]').element);
+  });
+
+  it('opens under its own button when pressed, as a layer too', async () => {
+    const wrapper = layered();
+    (trigger(wrapper).element as HTMLElement).getBoundingClientRect = () => ({ left: 300, right: 340, top: 40, bottom: 80, width: 40, height: 40, x: 300, y: 40, toJSON: () => ({}) });
+    await trigger(wrapper).trigger('click');
+    await nextTick();
+    expect(panel(wrapper).classes()).toContain('menu__panel--layer');
+    expect((panel(wrapper).element as HTMLElement).style.top).toBe('84px');
+  });
+
+  it('stays inside the window when the point is near its edge', async () => {
+    const wrapper = layered();
+    await opener(wrapper).openAt({ x: window.innerWidth - 4, y: window.innerHeight - 4 });
+    const element = panel(wrapper).element as HTMLElement;
+    element.getBoundingClientRect = () => ({ left: 0, right: 200, top: 0, bottom: 150, width: 200, height: 150, x: 0, y: 0, toJSON: () => ({}) });
+    await opener(wrapper).openAt({ x: window.innerWidth - 4, y: window.innerHeight - 4 });
+    await nextTick();
+    expect(Number.parseFloat(element.style.left) + 200).toBeLessThanOrEqual(window.innerWidth);
+    expect(Number.parseFloat(element.style.top) + 150).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  it('gives the focus back on Escape to what opened it, not to its own button', async () => {
+    const wrapper = layered();
+    const row = document.createElement('a');
+    row.href = '#row';
+    document.body.append(row);
+    row.focus();
+    await opener(wrapper).openAt({ x: 10, y: 10 }, row);
+    await nextTick();
+    await wrapper.get('[data-item="one"]').trigger('keydown', { key: 'Escape' });
+    await nextTick();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('closes when the page scrolls under it, but not for a scroll inside its own panel', async () => {
+    const wrapper = layered();
+    await opener(wrapper).openAt({ x: 10, y: 10 });
+    panel(wrapper).element.dispatchEvent(new Event('scroll'));
+    document.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+  });
+
+  it('keeps a nested list (a submenu, `data-menu-nested`) out of the arrows of the panel', async () => {
+    const wrapper = mount(UiMenu, {
+      props: { label: 'Más acciones', layer: true },
+      slots: {
+        trigger: '⋯',
+        default: `<button type="button" data-item="one">Uno</button><div data-menu-nested><button type="button" data-item="inner">Dentro</button></div><button type="button" data-item="two">Dos</button>`,
+      },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    await (wrapper.vm as unknown as Opener).openAt({ x: 10, y: 10 });
+    await nextTick();
+    const one = wrapper.get('[data-item="one"]');
+    await one.trigger('keydown', { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(wrapper.get('[data-item="two"]').element);
+  });
+});
+
