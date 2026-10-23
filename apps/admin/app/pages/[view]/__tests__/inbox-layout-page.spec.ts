@@ -336,6 +336,23 @@ describe('the keyboard on the board', () => {
     wrapper.unmount();
   });
 
+  it('leaves the keys pressed inside an open ticket menu to the menu: j moves no card and Escape closes no ticket', async () => {
+    route.params = { view: 'inbox', id: 'n1' };
+    route.path = '/inbox/n1';
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-ticket-id="n1"] [data-part="ticket-menu"]').trigger('click');
+    await flushPromises();
+    const item = document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]');
+    expect(item).not.toBeNull();
+    for (const key of ['j', 'Escape']) item!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(replace).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('leaves h and l to the page on the table', async () => {
     route.params = { view: 'inbox', id: 'n1' };
     route.path = '/inbox/n1';
