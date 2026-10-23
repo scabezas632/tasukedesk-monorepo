@@ -253,9 +253,27 @@ Al construir los adjuntos (punto 7) se resolvieron además estos puntos, sin cam
     borrado no falla.
 14. **Cambio de almacén (punto 7):** `attachments copy-store` recorre `attachments` y `canned_response_attachments` en un único
     orden de `_id` (UUIDv7), con un solo punto de control por organización y par de almacenes.
-15. **Vista previa y descarga (punto 7):** esta entrega de la API no tiene todavía la descarga de un archivo propio de una
-    respuesta rápida; queda pendiente para las páginas de configuración del panel, con la misma autorización que leer la
-    respuesta rápida.
+15. **Vista previa y descarga (punto 7):** `GET /v1/canned-responses/:id/attachments/:attachmentId` entrega un archivo propio
+    a quien ve la respuesta rápida (quien la usa o la administra), también archivada, porque su página la sigue mostrando.
+    Se sirve como un adjunto de un ticket (ADR-0049 §4): `attachment` salvo una imagen pedida con `disposition=inline`,
+    `nosniff`, `CSP: sandbox` y sin caché. Un archivo `PENDING` o `INFECTED` nunca se entrega: 409
+    `ATTACHMENT_NOT_AVAILABLE`, el mismo código que el de un ticket. Quien no ve la respuesta, o un archivo de otra, recibe 404.
+
+Al construir las páginas de configuración del panel (punto 9) se resolvieron además estos puntos:
+
+16. **Dónde viven (punto 9):** no hay una página por equipo, así que las respuestas de equipo están en una sola página,
+    Producto › Respuestas del equipo, con un selector: el agente elige entre sus equipos del producto y el `PRODUCT_ADMIN`
+    entre todos, la mesa de ayuda primero. Las tres páginas (Respuestas rápidas, Respuestas del equipo y Mis respuestas
+    rápidas) están en el grupo Canales del riel; las dos últimas se muestran a todo miembro del producto, no solo a su
+    administrador.
+17. **Texto vacío (punto 4):** los archivos se suben a una respuesta ya creada, así que una respuesta nueva necesita texto;
+    puede quedar vacío después, cuando ya tiene archivos.
+18. **Uso de un equipo especialista (punto 3):** el formulario muestra «Solo notas internas» sin dejar cambiarlo. Una
+    respuesta nueva de ese equipo se guarda `INTERNAL_ONLY`; una ya guardada conserva su uso, porque el efectivo se deriva
+    del nivel actual del equipo.
+19. **Límites en el panel (puntos 4, 6 y 7):** el panel comprueba antes de guardar lo mismo que la API (título, atajo,
+    texto, campos permitidos, 20 temas, 10 archivos, 10 MB cada uno y 18 MB en total) y muestra cada rechazo de la API en
+    el campo que nombra. El tope de respuestas por dueño cuenta las archivadas, así que la página las lee siempre.
 
 ## Fuera de alcance
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
