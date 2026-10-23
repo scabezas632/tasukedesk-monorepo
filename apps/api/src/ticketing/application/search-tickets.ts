@@ -29,6 +29,10 @@ export const MAX_SEARCH_TEXT = 200;
 export const SEARCH_READINESS_TTL_MS = 60_000;
 /** How long an Atlas Search query may take before the search falls back to the text indexes (ADR-0082 §3: «tiempo agotado»). */
 export const ATLAS_SEARCH_MAX_MS = 3000;
+/** How long the catalog may take to say where the Atlas index stands (index metadata: a short round trip) before the search falls back (T5 review). */
+export const SEARCH_CATALOG_MAX_MS = 1000;
+/** How long a catalog that failed or did not answer is not asked again for an organization: an outage does not cost every search its round trip (T5 review). */
+export const SEARCH_CATALOG_RETRY_MS = 10_000;
 
 /**
  * Why a search was answered by the text indexes although the organization chose Atlas Search (`none`: it was not, or Atlas answered): the index is not `READY`,
@@ -37,12 +41,16 @@ export const ATLAS_SEARCH_MAX_MS = 3000;
 export const SEARCH_FALLBACKS = ['none', 'not_ready', 'catalog_failed', 'unavailable', 'timeout', 'failed', 'candidate_cap'] as const;
 export type SearchFallback = (typeof SEARCH_FALLBACKS)[number];
 
-/** ADR-0082 §3, §7: a series per engine and fallback; never the text, an actor or a tenant. */
-export const TICKET_SEARCHES = counter('tasuke_ticket_searches_total', 'Ticket text searches, by the engine that answered and why it fell back to the text indexes (none: it did not).', {
+/** Whether a search answered (`ok`) or its engine threw (`failed`: the text indexes failed, and there is nothing behind them). */
+export const SEARCH_OUTCOMES = ['ok', 'failed'] as const;
+
+/** ADR-0082 §3, §7: a series per engine, fallback and outcome; never the text, an actor or a tenant. */
+export const TICKET_SEARCHES = counter('tasuke_ticket_searches_total', 'Ticket text searches, by the engine that answered (or failed), why it fell back to the text indexes (none: it did not) and the outcome.', {
   engine: { oneOf: TICKET_SEARCH_ENGINES },
   fallback: { oneOf: SEARCH_FALLBACKS },
+  outcome: { oneOf: SEARCH_OUTCOMES },
 });
-export const TICKET_SEARCH_DURATION = histogram('tasuke_ticket_search_duration_seconds', 'Seconds a ticket text search took, rows read included, by the engine that answered.', { engine: { oneOf: TICKET_SEARCH_ENGINES } }, [
+export const TICKET_SEARCH_DURATION = histogram('tasuke_ticket_search_duration_seconds', 'Seconds a ticket text search took, rows read included, by the engine that answered (or failed) and the outcome.', { engine: { oneOf: TICKET_SEARCH_ENGINES }, outcome: { oneOf: SEARCH_OUTCOMES } }, [
   0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5,
 ]);
 
@@ -119,8 +127,11 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.const
  * (`search-tickets-cursor.ts`). The rows are read again with the scope and the filters (`rowsByIds`), so a ticket that changed in between is not shown.
  * It writes nothing; it logs and measures the engine, the fallback, the duration and the count, never the text (§7).
  */
+/** Where the Atlas index of an organization stood when the catalog was last asked: `ready`, not ready, or the catalog failed (with why) and is not asked again for a while. */
+type Readiness = { readonly at: number } & ({ readonly ready: boolean } | { readonly failed: 'catalog_failed' | 'timeout' });
+
 export class SearchTickets {
-  private readonly readiness = new Map<string, { readonly ready: boolean; readonly at: number }>();
+  private readonly readiness = new Map<string, Readiness>();
 
   constructor(private readonly deps: SearchTicketsDeps) {}
 
@@ -139,7 +150,7 @@ export class SearchTickets {
     if (filters === undefined) return Ok({ items: [], degraded: false, truncated: false });
 
     const started = this.deps.clock.now().getTime();
-    const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1 });
+    const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1 }, started);
     const truncated = found.ids.length > SEARCH_RESULT_CAP;
     const matches = found.ids.slice(0, SEARCH_RESULT_CAP);
     const { limit, offset } = paged.unwrap();
@@ -162,9 +173,22 @@ export class SearchTickets {
     return offset.isNone() ? Err(new InvalidTicketQueryError('cursor')) : Ok({ limit, offset: offset.unwrap() });
   }
 
-  /** The engine the organization chose when it can answer, else the text indexes and why. A failure of the text indexes is thrown: there is nothing behind them. */
-  private async searchOf(tenantId: string, criteria: TicketSearchCriteria): Promise<Found> {
-    const byText = async (fallback: SearchFallback): Promise<Found> => ({ ids: (await this.deps.engines.text.search(criteria)).ticketIds, engine: 'text', fallback });
+  /**
+   * The engine the organization chose when it can answer, else the text indexes and why. A failure of the text indexes is thrown: there is nothing behind them. It is
+   * measured and logged first (T5 review), with the engine, the fallback and the class of the error: never its message, which may echo the query and so the text.
+   */
+  private async searchOf(tenantId: string, criteria: TicketSearchCriteria, started: number): Promise<Found> {
+    const byText = async (fallback: SearchFallback): Promise<Found> => {
+      try {
+        return { ids: (await this.deps.engines.text.search(criteria)).ticketIds, engine: 'text', fallback };
+      } catch (error) {
+        const durationMs = this.deps.clock.now().getTime() - started;
+        this.deps.logger.error('ticket_search_failed', { engine: 'text', fallback, errorName: nameOf(error), durationMs });
+        this.deps.metrics.increment(TICKET_SEARCHES, { engine: 'text', fallback, outcome: 'failed' });
+        this.deps.metrics.observe(TICKET_SEARCH_DURATION, durationMs / 1000, { engine: 'text', outcome: 'failed' });
+        throw error;
+      }
+    };
     if ((await engineOf(this.deps.settings)) === 'text') return byText('none');
     const ready = await this.atlasReady(tenantId);
     if (ready !== 'none') return byText(ready);
@@ -181,25 +205,34 @@ export class SearchTickets {
     return byText(fallback);
   }
 
-  /** `none` when the Atlas index of the organization is `READY`, kept for `SEARCH_READINESS_TTL_MS`; a catalog that cannot be read is not kept, so the next search asks again. */
-  private async atlasReady(tenantId: string): Promise<'none' | 'not_ready' | 'catalog_failed'> {
+  /**
+   * `none` when the Atlas index of the organization is `READY`, kept for `SEARCH_READINESS_TTL_MS`. The catalog is a round trip to the store, bounded like the Atlas query
+   * (`SEARCH_CATALOG_MAX_MS`); one that fails or does not answer is not asked again for `SEARCH_CATALOG_RETRY_MS`, so an outage falls back at once (T5 review).
+   */
+  private async atlasReady(tenantId: string): Promise<'none' | 'not_ready' | 'catalog_failed' | 'timeout'> {
     const now = this.deps.clock.now().getTime();
     const known = this.readiness.get(tenantId);
-    if (known !== undefined && now - known.at < SEARCH_READINESS_TTL_MS) return known.ready ? 'none' : 'not_ready';
+    if (known !== undefined && 'failed' in known && now - known.at < SEARCH_CATALOG_RETRY_MS) {
+      this.deps.logger.warn('ticket_search_fell_back', { reason: known.failed });
+      return known.failed;
+    }
+    if (known !== undefined && 'ready' in known && now - known.at < SEARCH_READINESS_TTL_MS) return known.ready ? 'none' : 'not_ready';
     try {
-      const ready = (await this.deps.catalog.status(this.deps.indexName)) === 'ready';
+      const ready = (await this.deps.timeLimit(this.deps.catalog.status(this.deps.indexName), SEARCH_CATALOG_MAX_MS)) === 'ready';
       this.readiness.set(tenantId, { ready, at: now });
       return ready ? 'none' : 'not_ready';
     } catch (error) {
-      this.deps.logger.warn('ticket_search_fell_back', { reason: 'catalog_failed', errorName: nameOf(error) });
-      return 'catalog_failed';
+      const failed = error instanceof GaugeReadTimeoutError ? 'timeout' : 'catalog_failed';
+      this.readiness.set(tenantId, { failed, at: now });
+      this.deps.logger.warn('ticket_search_fell_back', { reason: failed, errorName: nameOf(error) });
+      return failed;
     }
   }
 
   private report(found: Found, count: number, truncated: boolean, durationMs: number): void {
     const { engine, fallback } = found;
     this.deps.logger.info('ticket_searched', { engine, degraded: fallback !== 'none', fallback, count, truncated, durationMs });
-    this.deps.metrics.increment(TICKET_SEARCHES, { engine, fallback });
-    this.deps.metrics.observe(TICKET_SEARCH_DURATION, durationMs / 1000, { engine });
+    this.deps.metrics.increment(TICKET_SEARCHES, { engine, fallback, outcome: 'ok' });
+    this.deps.metrics.observe(TICKET_SEARCH_DURATION, durationMs / 1000, { engine, outcome: 'ok' });
   }
 }

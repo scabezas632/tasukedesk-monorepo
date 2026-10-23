@@ -24,7 +24,7 @@ import type { EscalatedTicketsReader } from '../ports/escalated-tickets.reader.j
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
-import { SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
+import { SEARCH_CATALOG_MAX_MS, SEARCH_CATALOG_RETRY_MS, SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
 import type { SearchTicketsQuery } from '../search-tickets.js';
 import { encodeSearchCursor } from '../search-tickets-cursor.js';
 
@@ -282,12 +282,37 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(status).toHaveBeenCalledTimes(3);
     });
 
-    it('falls back, degraded, when the catalog cannot be read, and asks it again on the next search', async () => {
+    // T5 review (R3-catalog-unbounded): an outage of the catalog is remembered briefly, so every search does not pay its round trip; then it is asked again.
+    it('falls back, degraded, when the catalog cannot be read, keeps that for a few seconds, then asks it again', async () => {
       chooseAtlas('ready');
       const status = vi.spyOn(catalog, 'status').mockRejectedValueOnce(new Error('network'));
       expect(expectOk(await run()).degraded).toBe(true);
+      clock.advance({ milliseconds: SEARCH_CATALOG_RETRY_MS - 1 });
+      expect(expectOk(await run()).degraded).toBe(true);
+      expect(status).toHaveBeenCalledTimes(1);
+      expect(logger.warnings.filter((line) => line.event === 'ticket_search_fell_back').map((line) => line.fields.reason)).toEqual(['catalog_failed', 'catalog_failed']);
+      clock.advance({ milliseconds: 1 });
       expect(expectOk(await run()).degraded).toBe(false);
       expect(status).toHaveBeenCalledTimes(2);
+    });
+
+    // T5 review (R3-catalog-unbounded): the catalog is a round trip to the store too, bounded like the Atlas query, so a hung one never holds a search.
+    it('falls back, degraded, when the catalog does not answer in time, and never asks Atlas', async () => {
+      chooseAtlas('ready');
+      vi.spyOn(catalog, 'status').mockReturnValue(new Promise(() => undefined)); // never answers
+      const limits: number[] = [];
+      timeLimit = (work, limitMs) => {
+        limits.push(limitMs);
+        return limitMs === SEARCH_CATALOG_MAX_MS ? Promise.reject(new GaugeReadTimeoutError(limitMs)) : work;
+      };
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: true });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(limits).toEqual([SEARCH_CATALOG_MAX_MS]);
+      expect(atlas.asked).toHaveLength(0);
+      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'timeout' }) });
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'timeout', outcome: 'ok' })).toBe(1);
     });
 
     it.each([
@@ -343,6 +368,24 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       text.failure = new Error('down');
       await expect(run()).rejects.toThrow('down');
     });
+
+    // T5 review (R3-failed-search-unreported): a search that fails is measured and logged too (engine, fallback, class of the error), never the text.
+    it.each([
+      ['the text indexes were chosen', false, 'none'],
+      ['Atlas failed and the text indexes were the fallback', true, 'failed'],
+    ] as const)('measures and logs a search that fails when %s', async (_, atlasFirst, fallback) => {
+      if (atlasFirst) {
+        chooseAtlas('ready');
+        atlas.failure = new Error('boom');
+      }
+      text.failure = new TypeError(`down ${SECRET}`);
+      await expect(run()).rejects.toThrow('down');
+      expect(logger.errors).toEqual([{ event: 'ticket_search_failed', fields: { engine: 'text', fallback, errorName: 'TypeError', durationMs: 0 } }]);
+      expect(logger.infos).toEqual([]);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback, outcome: 'failed' })).toBe(1);
+      expect(metrics.observed(TICKET_SEARCH_DURATION, { engine: 'text', outcome: 'failed' })).toEqual([0]);
+      expect(JSON.stringify([logger.lines(), logger.errors, metrics.seriesKeys()])).not.toContain(SECRET);
+    });
   });
 
   // ADR-0082 §7: the engine, the fallback, the duration and the count may be told; the text never.
@@ -354,8 +397,8 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expectOk(await run({ text: `${SECRET} urgente` }));
       expect(searched).not.toHaveBeenCalled();
       expect(logger.infos).toEqual([{ event: 'ticket_searched', fields: { engine: 'text', degraded: true, fallback: 'not_ready', count: 1, truncated: false, durationMs: 0 } }]);
-      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready' })).toBe(1);
-      expect(metrics.observed(TICKET_SEARCH_DURATION, { engine: 'text' })).toEqual([0]);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready', outcome: 'ok' })).toBe(1);
+      expect(metrics.observed(TICKET_SEARCH_DURATION, { engine: 'text', outcome: 'ok' })).toEqual([0]);
       const told = JSON.stringify([logger.lines(), logger.errors, metrics.seriesKeys()]);
       expect(told).not.toContain(SECRET);
       expect(told).not.toContain('urgente');
@@ -370,7 +413,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
 
     it('measures a search that needed no fallback with the fallback `none`', async () => {
       await run();
-      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'none' })).toBe(1);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'none', outcome: 'ok' })).toBe(1);
     });
   });
 });
