@@ -26,6 +26,8 @@ const valid = {
   'ticketing.ticket-subject-changed': { ticketId: TICKET, productId: PRODUCT },
   'ticketing.ticket-priority-changed': { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' },
   'ticketing.ticket-company-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: COMPANY },
+  // ADR-0078 §2: an imported ticket, with its new number and its Zendesk number namespaced; ids, closed sets and patterns only.
+  'ticketing.ticket-imported': { ticketId: TICKET, number: 'IBU-42', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 3, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' },
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
   // ADR-0018: a ticket in triage got its product, its owner help desk and the NEW status it starts in, on that workflow version.
   'ticketing.ticket-triaged': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 },
@@ -76,6 +78,11 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the text of a common reply', 'ticketing.common-reply-requested', { body: 'The outage is over' }],
     ['the tickets of a common reply', 'ticketing.common-reply-requested', { ticketIds: [TICKET] }],
     ['no ticket at all', 'ticketing.common-reply-requested', { ticketCount: 0 }],
+    ['a source id that is not namespaced', 'ticketing.ticket-imported', { externalId: '12345' }],
+    ['a source id of free text', 'ticketing.ticket-imported', { externalId: 'zendesk:Jane Doe wrote' }],
+    ['a number that is not one', 'ticketing.ticket-imported', { number: 'Wrong invoice' }],
+    ['a help desk outside the closed set', 'ticketing.ticket-imported', { importedFrom: 'FRESHDESK' }],
+    ['a subject', 'ticketing.ticket-imported', { subject: 'Wrong invoice' }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

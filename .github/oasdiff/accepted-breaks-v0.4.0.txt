@@ -1,0 +1,8 @@
+# Breaking changes of /v1 accepted against the v0.4.0 release (ADR-0016; ADR-0078, amended 2026-10-22).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.4.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+
+# A message imported from another help desk may have an author who matched no agent: only the name it had there (ADR-0078 §4).
+GET /v1/tickets/{id} added `subschema #1, subschema #2` to the `oneOf[#/components/schemas/AgentTicketView]/messages/items/author` response property `oneOf` list for the response status `200`

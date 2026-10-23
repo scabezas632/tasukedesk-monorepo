@@ -127,7 +127,14 @@ const bodyOf = (message: Message): MessageBody => {
 };
 const bodies = computed(() => new Map(props.messages.map((message) => [message.id, bodyOf(message)])));
 const bodyText = (message: Message): MessageBody => bodies.value.get(message.id) ?? bodyOf(message);
-const author = (message: Message, contactName: string, lookup: Lookup): string => (message.author.type === 'CONTACT' ? contactName : cellText(message.author.id, lookup.agentName(message.author.id)));
+// ADR-0078 §4: an author imported from another help desk is only the name it had there, never an agent of the directory.
+const author = (message: Message, contactName: string, lookup: Lookup): string => {
+  const { author: by } = message;
+  if (by.type === 'IMPORTED') return by.displayName;
+  return by.type === 'CONTACT' ? contactName : cellText(by.id, lookup.agentName(by.id));
+};
+/** Whether the agent reading wrote the message: only an agent by id can be (an imported author never is). */
+const writtenByMe = (message: Message, meId: string | undefined): boolean => message.author.type === 'AGENT' && message.author.id === meId;
 </script>
 
 <template>
@@ -273,7 +280,7 @@ const author = (message: Message, contactName: string, lookup: Lookup): string =
             data-part="channel-wait"
           >{{ t('tickets.delivery.waitingForChannel', { since: formatDateTime(item.message.reply.waitingForChannelSince, locale) }) }}</span>
           <UiButton
-            v-if="item.message.reply.status === 'SCHEDULED' && !item.message.reply.commonReplyId && item.message.author.id === meId && secondsUntil(item.message.reply.sendAt, now) > 0"
+            v-if="item.message.reply.status === 'SCHEDULED' && !item.message.reply.commonReplyId && writtenByMe(item.message, meId) && secondsUntil(item.message.reply.sendAt, now) > 0"
             variant="quiet"
             data-part="undo"
             :busy="replyBusy === item.message.id"

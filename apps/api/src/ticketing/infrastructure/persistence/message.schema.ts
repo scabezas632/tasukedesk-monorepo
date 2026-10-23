@@ -16,7 +16,8 @@ export interface MessageDoc extends VersionedDoc {
   ticketId: Binary;
   /** `PUBLIC` or `INTERNAL` (golden rule 2). */
   visibility: string;
-  author: { type: string; id: Binary };
+  /** A contact or an agent by id; an `IMPORTED` author (ADR-0078 §4) has no id, and its display name is personal data, under `pii.authorName`. */
+  author: { type: string; id?: Binary };
   createdAt: Date;
   /** The delivery of a reply to the customer (ADR-0008, ADR-0048 §9): ids, a state and instants. `null` for any other message. */
   reply: ReplyDoc | null;
@@ -29,7 +30,7 @@ export interface MessageDoc extends VersionedDoc {
    * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
    * were not kept, with their names (ADR-0048 §6).
    */
-  pii: { body: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }> };
+  pii: { body: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string };
 }
 
 export interface ReplyDoc {
@@ -55,10 +56,15 @@ export interface ReplyDoc {
   heldBy?: { commonReplyId: Binary; until: Date } | null;
 }
 
+/** Every author but an imported one (ADR-0078 §4) is somebody here, by id. */
+function authorHasId(this: { type?: unknown }): boolean {
+  return this.type !== 'IMPORTED';
+}
+
 const AuthorSchema = new Schema<MessageDoc['author']>(
   {
     type: { type: String, required: true },
-    id: { type: Schema.Types.UUID, required: true },
+    id: { type: Schema.Types.UUID, required: authorHasId },
   },
   { _id: false },
 );
@@ -73,6 +79,7 @@ const PiiSchema = new Schema<MessageDoc['pii']>(
     body: { type: String, required: bodyMissing },
     signature: { type: String, required: false },
     senderName: { type: String, required: false },
+    authorName: { type: String, required: false },
     rejectedAttachments: { type: [new Schema({ filename: { type: String, required: true }, size: { type: Number, required: true }, reason: { type: String, required: true } }, { _id: false })], required: false, default: undefined },
   },
   { _id: false },
