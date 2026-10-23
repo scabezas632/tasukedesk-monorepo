@@ -1,7 +1,7 @@
 import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
-import { customerSubjectOf } from '../../src/ticketing/domain/ticket.js';
+import { customerSubjectOf, importedSourceOf } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
 import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/domain/ticket-sla.js';
@@ -24,6 +24,7 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     priority: snapshot.priority,
     topicId: snapshot.topicId,
     source: snapshot.source,
+    ...importedSourceOf(snapshot.importedFrom, snapshot.externalId),
     contact: { contactId: snapshot.contactId, displayName: snapshot.contact.displayName, companyId: snapshot.contact.companyId },
     createdAt: snapshot.createdAt,
     lastMessageAt: snapshot.lastMessageAt,
@@ -119,6 +120,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => statuses === undefined || statuses.includes(placeOf(s)?.statusId))
       .filter((s) => assignees === undefined || assignees.includes(s.assigneeId))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
+      .filter((s) => criteria.imported === undefined || (s.importedFrom === criteria.imported.from && s.source === 'EMAIL' && s.externalId === criteria.imported.externalId))
       .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))
       .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
       .filter((s) => company === undefined || s.contact.companyId === company)

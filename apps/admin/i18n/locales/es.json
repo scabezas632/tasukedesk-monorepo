@@ -685,6 +685,16 @@
       "TICKET_UNRELATED": {
         "summary": "{actor} quitó la relación con otro ticket",
         "detail": "Los tickets ya no están relacionados. Las derivaciones a las que se vinculó no cambian."
+      },
+      "TICKET_IMPORTED": {
+        "summary": "Importado desde {system} #{number}",
+        "detail": "El ticket se trajo con su historial desde {system}, donde era el #{number}."
+      }
+    },
+    "imported": {
+      "label": "{system} #{number}",
+      "system": {
+        "ZENDESK": "Zendesk"
       }
     },
     "related": {
@@ -1007,7 +1017,7 @@
       "number": "Número de ticket",
       "numberPlaceholder": "{prefix}-1042",
       "search": "Buscar",
-      "numberError": "Escribe un número como {prefix}-1042",
+      "numberError": "Escribe un número como {prefix}-1042, o zendesk 12345 para un ticket importado",
       "status": "Estado",
       "assignee": "Asignado a",
       "priority": "Prioridad",

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { bounceCodeSchema } from './ticketing-events.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -26,6 +26,11 @@ const source = z.enum(['WEB', 'EMAIL', 'API']);
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 /** Why a ticket is discarded (ADR-0024): the same closed set as the event. */
 const discardReason = z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']);
+/**
+ * ADR-0078 §5: where an imported ticket came from and the number it had there (`ZENDESK`, `12345`: the panel shows «Zendesk #12345»). Both present only for an
+ * imported ticket, absent for every other one; agents only, the customer's views never carry them. Optional, so clients of before keep reading (ADR-0016).
+ */
+const importedSource = { importedFrom: importSystemSchema.optional(), externalNumber: importedExternalNumberSchema.optional() };
 
 /**
  * Who a product backend opens a ticket for: an address and, when it has one, a name. PERSONAL DATA, so it only ever reaches the
@@ -286,6 +291,7 @@ export const agentTicketViewSchema = z
     priority,
     topicId: id.nullable(),
     source,
+    ...importedSource,
     contact: z.object({
       contactId: id,
       displayName: z.string(),
@@ -334,7 +340,11 @@ export const agentTicketViewSchema = z
       z.object({
         id,
         visibility: z.enum(['PUBLIC', 'INTERNAL']),
-        author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }),
+        /**
+         * A contact or an agent by id, or (ADR-0078 §4) an author of a comment imported from another help desk who matched no agent here: only the name it showed
+         * there, never an id, and never an actor. Clients tolerate the IMPORTED branch the way they tolerate new values.
+         */
+        author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         body: z.string(),
         createdAt: instant,
         /** The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9), with the signature it leaves with; `null` for any other message. */
@@ -479,6 +489,11 @@ export const listTicketsQuerySchema = z.strictObject({
   sort: z.enum(['newest', 'oldest', 'priority', 'triage', 'due']).optional(),
   /** The exact number people use (`IBU-1042`, in capitals): at most one ticket, if the agent may see it. */
   number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
+  /**
+   * ADR-0078 §5: the number an imported ticket had in Zendesk (`12345`, digits only): at most one ticket, imported from Zendesk, if the agent may see it. A parameter of its own,
+   * so it never meets a Tasuke number (a prefix of letters) nor free text.
+   */
+  zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
   priority: oneOrMany(priority).optional(),
   topicId: oneOrMany(id).optional(),
   /**
@@ -533,6 +548,7 @@ export const ticketListItemSchema = z
     priority,
     topicId: id.nullable(),
     source,
+    ...importedSource,
     contact: z.object({ contactId: id, displayName: z.string(), companyId: id.nullable() }),
     createdAt: instant,
     lastMessageAt: instant,

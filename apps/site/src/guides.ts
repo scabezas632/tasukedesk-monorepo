@@ -58,6 +58,7 @@ export const guideTree: readonly (GuideGroup | PublishedGuide)[] = [
     ['05-diagnostico-y-limites.md', 'diagnostico-y-limites'],
     ['06-cambiar-el-almacen-de-adjuntos.md', 'cambiar-el-almacen-de-adjuntos'],
     ['07-tutorial-migrar-adjuntos-a-s3.md', 'tutorial-migrar-adjuntos-a-s3'],
+    ['08-importar-tickets-desde-zendesk.md', 'importar-tickets-desde-zendesk'],
   ]),
   group('Kubernetes (EKS)', '15-despliegue-en-kubernetes.md', 'despliegue-en-kubernetes', [
     ['01-componentes-y-requisitos.md', 'componentes-y-requisitos'],

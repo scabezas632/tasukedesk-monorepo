@@ -544,9 +544,19 @@
             "maxLength": 140,
             "type": "string"
           },
+          "externalNumber": {
+            "pattern": "^[A-Za-z0-9._-]{1,192}$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "importedFrom": {
+            "enum": [
+              "ZENDESK"
+            ],
             "type": "string"
           },
           "lastMessageAt": {
@@ -576,26 +586,50 @@
                   "type": "array"
                 },
                 "author": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                      "type": "string"
-                    },
-                    "type": {
-                      "enum": [
-                        "CONTACT",
-                        "AGENT"
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "CONTACT",
+                            "AGENT"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id"
                       ],
-                      "type": "string"
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "displayName": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "IMPORTED"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "displayName"
+                      ],
+                      "type": "object"
                     }
-                  },
-                  "required": [
-                    "type",
-                    "id"
-                  ],
-                  "type": "object"
+                  ]
                 },
                 "body": {
                   "type": "string"
@@ -8639,6 +8673,49 @@
               "relatedTicketId"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "actor": {
+                "$ref": "#/components/schemas/TicketActivityActor"
+              },
+              "externalNumber": {
+                "pattern": "^[A-Za-z0-9._-]{1,192}$",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "importedFrom": {
+                "enum": [
+                  "ZENDESK"
+                ],
+                "type": "string"
+              },
+              "occurredAt": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "TICKET_IMPORTED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "occurredAt",
+              "actor",
+              "importedFrom",
+              "externalNumber"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -8802,9 +8879,19 @@
             "maxLength": 140,
             "type": "string"
           },
+          "externalNumber": {
+            "pattern": "^[A-Za-z0-9._-]{1,192}$",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "importedFrom": {
+            "enum": [
+              "ZENDESK"
+            ],
             "type": "string"
           },
           "lastMessageAt": {
@@ -23606,6 +23693,15 @@
           },
           {
             "in": "query",
+            "name": "zendeskNumber",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "priority",
             "required": false,
             "schema": {
@@ -23983,6 +24079,15 @@
             "required": false,
             "schema": {
               "pattern": "^[A-Z]{2,5}-[1-9][0-9]{0,14}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zendeskNumber",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
               "type": "string"
             }
           },

@@ -1,4 +1,5 @@
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
+import type { ProductTeamDirectory } from '../../ticketing/application/ports/product-team.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
@@ -216,6 +217,18 @@ export class ProductsTeamDirectory implements TeamDirectory {
     const team = canonicalUuid(teamId);
     if (team === undefined) return None; // BSON UUIDs would throw on it
     return (await this.teams.findById(team)).map((found) => found.toSnapshot().name);
+  }
+}
+
+/** Implements the ticketing port `ProductTeamDirectory` (ADR-0078 §3): the team an import mapping names owns tickets of that product only. */
+export class ProductsImportTeamDirectory implements ProductTeamDirectory {
+  constructor(private readonly teams: TeamRepository) {}
+
+  async isTeamOf(productId: string, teamId: string): Promise<boolean> {
+    const [product, team] = [canonicalUuid(productId), canonicalUuid(teamId)];
+    if (product === undefined || team === undefined) return false; // BSON UUIDs would throw on it
+    const found = await this.teams.findById(team);
+    return found.isSome() && found.unwrap().toSnapshot().productId === product;
   }
 }
 

@@ -3,8 +3,8 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { customerSubjectOf } from '../../domain/ticket.js';
-import { PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
+import { customerSubjectOf, importedSourceOf } from '../../domain/ticket.js';
+import { isImportSystem, PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSort } from '../../application/ticket-cursor.js';
 import { slaOf } from './mongo-ticket.repository.js';
@@ -85,6 +85,9 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     clauses.push({ [criteria.discarded === true ? 'discard.previous.statusId' : 'statusId']: anyOf(statusIds) });
   }
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
+  // ADR-0078 §5: an imported ticket by its namespaced key. The source (always EMAIL for an import, ADR-0078 §2) and `$type` repeat the partial unique index on
+  // `externalId` (tenant, product, source, key), so each product of the scope is a point read; `importedFrom` keeps out a product's own key that only looks like one.
+  if (criteria.imported !== undefined) clauses.push({ source: 'EMAIL', externalId: { $eq: criteria.imported.externalId, $type: 'string' }, importedFrom: criteria.imported.from });
   // The rank is what the priority indexes hold: asking for it keeps them usable; the priority itself states what the rank means.
   if (criteria.priorities !== undefined) clauses.push({ priorityRank: anyOf(criteria.priorities.map((priority) => PRIORITY_RANK[priority])), priority: anyOf(criteria.priorities) });
   if (criteria.topicIds !== undefined) {
@@ -194,6 +197,7 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     priority: doc.priority as TicketPriority,
     topicId: doc.topicId === null ? null : fromBinary(doc.topicId),
     source: doc.source as TicketSource,
+    ...(typeof doc.importedFrom === 'string' && isImportSystem(doc.importedFrom) ? importedSourceOf(doc.importedFrom, doc.externalId) : undefined),
     contact: { contactId: fromBinary(doc.contactId), displayName: doc.contact.pii.displayName, companyId: doc.contact.companyId === null ? null : fromBinary(doc.contact.companyId) },
     createdAt: doc.createdAt,
     lastMessageAt: doc.lastMessageAt,

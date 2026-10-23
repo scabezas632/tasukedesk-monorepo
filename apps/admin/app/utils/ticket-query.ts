@@ -26,6 +26,7 @@ export interface Filters {
   readonly topicScope?: 'subtree';
   readonly teamIds?: readonly string[];
   readonly sort: Sort;
+  /** The search: a Tasuke number (`IBU-1042`) or the Zendesk number of an imported ticket (`Zendesk #12345`, ADR-0078 §5), as `normalizeSearch` keeps it. */
   readonly number?: string;
   /** The customer of the history (ADR-0032, updated): an id the agent got from a ticket, kept in the address as `customer`. */
   readonly contactId?: string;
@@ -44,6 +45,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function normalizeNumber(typed: string): string | undefined {
   const match = /^([A-Za-z]{2,5})[\s-]*([1-9][0-9]{0,14})$/.exec(typed.trim());
   return match === null ? undefined : `${(match[1] ?? '').toUpperCase()}-${match[2] ?? ''}`;
+}
+
+/**
+ * ADR-0078 §5: the number an imported ticket had in Zendesk, typed with the word «zendesk» in front (`zendesk 12345`, `Zendesk #12345`, `zendesk:12345`, in any case). The word is
+ * longer than any ticket prefix (two to five letters) and a bare number is no search, so the two forms never collide.
+ */
+const ZENDESK_NUMBER = /^zendesk\s*[#:-]?\s*([1-9][0-9]{0,18})$/i;
+/** The Zendesk number of a search as the panel keeps it (`Zendesk #12345`), `undefined` for a Tasuke number. */
+const zendeskNumberOf = (search: string): string | undefined => ZENDESK_NUMBER.exec(search.trim())?.[1];
+
+/** What the search box finds: a Tasuke number (`IBU-1042`) or the Zendesk number of an imported ticket, kept as the header shows it (`Zendesk #12345`); `undefined` for neither. */
+export function normalizeSearch(typed: string): string | undefined {
+  const zendesk = zendeskNumberOf(typed);
+  return normalizeNumber(typed) ?? (zendesk === undefined ? undefined : `Zendesk #${zendesk}`);
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
@@ -80,7 +95,7 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const topicIds = many(query.topic, id);
   const topicScope = topicIds === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
   const teamIds = many(query.team, id);
-  const number = typedNumber === undefined ? undefined : normalizeNumber(typedNumber);
+  const number = typedNumber === undefined ? undefined : normalizeSearch(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
   return {
@@ -120,6 +135,13 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
 /** Whether any filter narrows the list. The sort is not a filter. */
 export const hasFilters = (filters: Filters): boolean => Object.keys(filtersToRoute({ ...filters, sort: DEFAULT_SORT })).length > 0;
 
+/** The search as the API takes it: a Tasuke number as `number`, the Zendesk number of an imported ticket as `zendeskNumber` (ADR-0078 §5). */
+function searchParam(search: string | undefined): { number?: string; zendeskNumber?: string } {
+  if (search === undefined) return {};
+  const zendeskNumber = zendeskNumberOf(search);
+  return zendeskNumber === undefined ? { number: search } : { zendeskNumber };
+}
+
 /**
  * The query of `GET /api/tickets` for a view of the queue: the parameters of the API, each multi-value filter as a list (the BFF passes it on as the parameter repeated,
  * `?priority=HIGH&priority=URGENT`). The views that are about the assignee fix it; the discarded view lists the discarded tickets instead.
@@ -136,7 +158,7 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
-    ...(filters.number === undefined ? {} : { number: filters.number }),
+    ...searchParam(filters.number),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),

@@ -69,6 +69,29 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect((await world.repository.findById(replyWithFile.id)).unwrap().attachmentIds).toEqual([files[1]]);
     });
 
+    // ADR-0078 §2, §4, §7: what a new pass of the import compares (the source comment) and what threads a customer's answer (the notifications' Message-IDs).
+    it('persists and reloads an imported message with its author name, its source comment and the Message-IDs sent with it', async () => {
+      const imported = expectOk(
+        Message.import(
+          {
+            ticketId: TICKET,
+            visibility: 'PUBLIC',
+            author: { type: 'IMPORTED', displayName: 'Ada (Zendesk)' },
+            body: 'Answered there',
+            createdAt: new Date('2025-03-02T09:30:00.000Z'),
+            externalId: 'zendesk:901',
+            knownMessageIds: ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com'],
+          },
+          ctx(),
+        ),
+      );
+      const bare = expectOk(Message.import({ ticketId: TICKET, visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body: 'A note there', createdAt: new Date('2025-03-02T10:00:00.000Z') }, ctx()));
+      for (const message of [imported, bare]) expectOk(await world.repository.save(message));
+      expect((await world.repository.findById(imported.id)).unwrap().toSnapshot()).toEqual({ ...imported.toSnapshot(), version: 1 });
+      expect((await world.repository.findById(bare.id)).unwrap().toSnapshot()).toEqual({ ...bare.toSnapshot(), version: 1 });
+      expect((await world.repository.findByTicket(TICKET)).map((message) => message.externalId)).toEqual(['zendesk:901', undefined]);
+    });
+
     it('answers the messages of a ticket in the order they were written, whatever the order they were saved in', async () => {
       const first = customer('first');
       clock.advance({ seconds: 10 });
@@ -155,6 +178,16 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
         expectOk(await world.repository.save(customer('hello')));
         expectOk(await world.repository.save(note('internal')));
         expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+      });
+
+      // ADR-0078 §4: a public comment of an agent of the source help desk who matched nobody here is an answer too: the ticket was answered there.
+      it('is true for a public message imported from an agent who matched nobody here, and false for an imported internal one', async () => {
+        const importedBy = (visibility: string): Message =>
+          expectOk(Message.import({ ticketId: TICKET, visibility, author: { type: 'IMPORTED', displayName: 'Ada (Zendesk)' }, body: 'Answered there', createdAt: new Date('2025-03-02T09:30:00.000Z') }, ctx()));
+        expectOk(await world.repository.save(importedBy('INTERNAL')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(false);
+        expectOk(await world.repository.save(importedBy('PUBLIC')));
+        expect(await world.repository.hasPublicAgentMessage(TICKET)).toBe(true);
       });
 
       it('is about that ticket only, whatever the spelling of its id, and false for a value that is not an id', async () => {
@@ -333,6 +366,26 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect((await world.repository.findByEmailMessageId(['zzz@x', 'b@mail.example.org', 'a@mail.example.org'])).unwrap().id).toBe(second.id);
       expect((await world.repository.findByEmailMessageId(['A@mail.example.org'])).isNone()).toBe(true); // the id is compared exactly
       expect((await world.repository.findByEmailMessageId([])).isNone()).toBe(true);
+    });
+
+    // ADR-0078 §7: a customer who answers an old notification of the other help desk names one of the Message-IDs imported with the message.
+    it('finds an imported message by any Message-ID imported with it, the first match in the order asked, exactly and in the organization only', async () => {
+      const first = emailed('a@mail.example.org');
+      expectOk(await world.repository.saveReceived(first));
+      const imported = expectOk(
+        Message.import(
+          { ticketId: OTHER_TICKET, visibility: 'PUBLIC', author: { type: 'IMPORTED', displayName: 'Ada (Zendesk)' }, body: 'Answered there', createdAt: new Date('2025-03-02T09:30:00.000Z'), externalId: 'zendesk:901', knownMessageIds: ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com'] },
+          ctx(),
+        ),
+      );
+      expectOk(await world.repository.save(imported));
+      expect((await world.repository.findByEmailMessageId(['zzz@x', 'zd-2@acme.zendesk.com'])).unwrap().id).toBe(imported.id);
+      expect((await world.repository.findByEmailMessageId(['zd-1@acme.zendesk.com', 'a@mail.example.org'])).unwrap().id).toBe(imported.id);
+      expect((await world.repository.findByEmailMessageId(['a@mail.example.org', 'zd-1@acme.zendesk.com'])).unwrap().id).toBe(first.id);
+      expect((await world.repository.findByEmailMessageId(['<zd-1@acme.zendesk.com>', 'ZD-1@acme.zendesk.com'])).isNone()).toBe(true); // stored without brackets, compared exactly
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await world.repository.findByEmailMessageId(['zd-1@acme.zendesk.com'])).isNone()).toBe(true);
+      });
     });
 
     it('refuses a second message with the same Message-ID in the organization, on any ticket, and writes nothing for it', async () => {

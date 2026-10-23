@@ -26,6 +26,8 @@ export const ticketListQuery = z
     assignee: oneOrMany(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
     sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
+    /** ADR-0078 §5: the number an imported ticket had in Zendesk. */
+    zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
     priority: oneOrMany(z.enum(PRIORITIES)).optional(),
     topicId: oneOrMany(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),

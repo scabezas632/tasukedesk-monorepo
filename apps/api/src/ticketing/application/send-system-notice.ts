@@ -229,7 +229,7 @@ export class SendSystemNotice {
     if (run.kind === SystemNoticeKind.ESCALATION_NOTICE) {
       const seen = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message: Message) => message.deliveryStatus === undefined || message.deliveryStatus === 'SENT');
       const opening = seen.find((message) => message.deliveryStatus === undefined && message.toSnapshot().email !== undefined);
-      return { email: opening?.toSnapshot().email ?? undefined, thread: seen.flatMap((message) => message.emailMessageId ?? []) };
+      return { email: opening?.toSnapshot().email ?? undefined, thread: seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds) }; // an imported message stands for the source's notifications (ADR-0078 §6)
     }
     const message = run.messageId === undefined ? undefined : await this.deps.messages.findById(run.messageId);
     const email = message !== undefined && message.isSome() && message.unwrap().ticketId === ticketId ? (message.unwrap().toSnapshot().email ?? undefined) : undefined;

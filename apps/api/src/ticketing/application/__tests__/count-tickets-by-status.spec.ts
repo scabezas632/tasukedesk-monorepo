@@ -149,6 +149,17 @@ describe('CountTicketsByStatus (ADR-0064 §5: the counts of the board)', () => {
     expect(expectOk(await run(ada, { statusIds: [OPEN], statusCategories: ['NEW'] })).counts).toEqual([{ statusId: OPEN, count: 0, capped: false }]);
   });
 
+  // ADR-0078 §5: the board narrowed by the number a ticket had in Zendesk counts only that imported ticket.
+  it('narrows the counts by the Zendesk number, and refuses one that is not a number', async () => {
+    await seed({ ...inOpen, source: 'EMAIL', importedFrom: 'ZENDESK', externalId: 'zendesk:12345' });
+    await seed({ ...inOpen, source: 'EMAIL', importedFrom: 'ZENDESK', externalId: 'zendesk:777' });
+    await seed(inOpen);
+    expect(expectOk(await run(ada, { statusIds: [OPEN] })).counts).toEqual([{ statusId: OPEN, count: 3, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN], zendeskNumber: '12345' })).counts).toEqual([{ statusId: OPEN, count: 1, capped: false }]);
+    expect(expectOk(await run(ada, { statusIds: [OPEN], zendeskNumber: '1234' })).counts).toEqual([{ statusId: OPEN, count: 0, capped: false }]);
+    expectErr(await run(ada, { statusIds: [OPEN], zendeskNumber: 'abc' }), InvalidTicketQueryError);
+  });
+
   it('stops at the cap of 1000 and says so', async () => {
     const asked = vi.spyOn(reader, 'countByStatus').mockResolvedValue([{ statusId: OPEN, count: STATUS_COUNT_CAP }, { statusId: NEW, count: 999 }]);
     expect(STATUS_COUNT_CAP).toBe(1000);

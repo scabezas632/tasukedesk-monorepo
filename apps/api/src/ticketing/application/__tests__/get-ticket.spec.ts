@@ -337,6 +337,34 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
+  // ADR-0078 §5: an imported ticket shows the agent where it came from and the number it had there («Zendesk #12345»); the customer reads nothing of it.
+  describe('an imported ticket', () => {
+    /** A copy of the ticket as the import keeps one; `asImport: false` is a ticket a product opened with a key that only looks like one. */
+    const imported = async (asImport = true): Promise<string> => {
+      const snapshot = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+      const copy = Ticket.fromSnapshot({ ...snapshot, id: ids.next(), number: 'IBU-2000', source: asImport ? 'EMAIL' : 'API', ...(asImport ? { importedFrom: 'ZENDESK' as const } : {}), externalId: 'zendesk:12345', version: 0 });
+      expectOk(await tickets.save(copy));
+      return copy.id;
+    };
+
+    it('tells the agent the help desk it came from and its number there, never the stored key', async () => {
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: await imported() }));
+      expect(view).toMatchObject({ viewer: 'AGENT', importedFrom: 'ZENDESK', externalNumber: '12345' });
+      expect(JSON.stringify(view)).not.toContain('zendesk:12345');
+    });
+
+    it('tells nothing of it for a ticket a product opened with a key that looks like one', async () => {
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: await imported(false) }));
+      expect(view).not.toHaveProperty('importedFrom');
+      expect(view).not.toHaveProperty('externalNumber');
+    });
+
+    it('tells the customer nothing of where it came from', async () => {
+      const view = expectOk(await get.execute({ actor: customer(), ticketId: await imported() }));
+      expect(JSON.stringify(view)).not.toMatch(/ZENDESK|12345|importedFrom|externalNumber/);
+    });
+  });
+
   // ADR-0024: a discarded ticket is in no workflow, so there is no status to show: the agent reads the one it had, and why and when it was discarded.
   describe('a discarded ticket', () => {
     const discard = async (): Promise<void> => {

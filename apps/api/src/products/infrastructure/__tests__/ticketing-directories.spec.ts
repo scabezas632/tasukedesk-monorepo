@@ -14,7 +14,7 @@ import { StatusCatalog } from '../../domain/status-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { TransitionValidator, Workflow } from '../../domain/workflow.js';
-import { ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
+import { ProductsImportTeamDirectory, ProductsIntakeDirectory, ProductsReplySettingsDirectory, ProductsStatusDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from '../ticketing-directories.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const ADA = '00000000-0000-7000-8000-00000000a001';
@@ -430,6 +430,21 @@ describe('what the products context offers ticketing', () => {
       expect((await directory.nameOf((helpDeskId as string).toUpperCase())).unwrap()).toBe(name);
       expect((await directory.nameOf(GHOST)).isNone()).toBe(true);
       expect((await directory.nameOf('help-desk')).isNone()).toBe(true);
+    });
+  });
+
+  describe('ProductsImportTeamDirectory (ImportHistoricalTicket: the mapped owner team belongs to the product, ADR-0078 §3)', () => {
+    it('says yes only for a team of that product, whatever the letter case, and no for another product\'s team, an unknown team or a value that is not an id', async () => {
+      const a = await seedProduct();
+      const b = await seedProduct({ prefix: 'OTR' });
+      const directory = new ProductsImportTeamDirectory(teams);
+      expect(await directory.isTeamOf(a.productId, a.helpDeskId as string)).toBe(true);
+      expect(await directory.isTeamOf(a.productId.toUpperCase(), (a.helpDeskId as string).toUpperCase())).toBe(true);
+      expect(await directory.isTeamOf(a.productId, b.helpDeskId as string)).toBe(false);
+      expect(await directory.isTeamOf(a.productId, GHOST)).toBe(false);
+      teams.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));
+      expect(await directory.isTeamOf(a.productId, 'help-desk')).toBe(false);
+      expect(await directory.isTeamOf('ibu', a.helpDeskId as string)).toBe(false);
     });
   });
 

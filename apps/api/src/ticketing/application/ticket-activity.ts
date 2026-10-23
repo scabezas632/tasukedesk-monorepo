@@ -1,6 +1,6 @@
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
-import type { DiscardReason, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import type { DiscardReason, ImportSystem, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 
 /** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system. Never a name nor an address: the panel resolves names. */
 export interface TicketActivityActor {
@@ -40,7 +40,9 @@ export type TicketActivityFact =
   /** ADR-0072 §9: the retention of `count` files of the ticket ran out; never their names. */
   | { readonly type: 'ATTACHMENTS_EXPIRED'; readonly count: number }
   /** ADR-0076 §1: the ticket was related with (or unrelated from) another one, named by id. */
-  | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string };
+  | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string }
+  /** ADR-0078 §2: the ticket was brought from another help desk («Importado desde Zendesk #12345»): which one and the number it had there, never the stored key. */
+  | { readonly type: 'TICKET_IMPORTED'; readonly importedFrom: ImportSystem; readonly externalNumber: string };
 
 export type TicketActivityType = TicketActivityFact['type'];
 
