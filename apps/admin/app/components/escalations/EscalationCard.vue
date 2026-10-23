@@ -348,22 +348,19 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
   gap: 0 0.3em;
   min-width: 0;
   margin: 0;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
+/* One title at one size, as every card title of the panel: the words around the team are lighter and muted, the team carries the weight. */
 .escalation__kind {
-  font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-ink-muted);
 }
 
 .escalation__team {
-  font-family: var(--font-title);
-  font-size: var(--text-lg);
   font-weight: 800;
-  line-height: var(--leading-tight);
   color: var(--color-ink);
 }
 
@@ -536,8 +533,8 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
     grid-column: 1 / -1;
   }
 
-  .escalation__team {
-    font-size: var(--text-xl);
+  .escalation__title {
+    font-size: var(--text-lg);
   }
 
   .owner {

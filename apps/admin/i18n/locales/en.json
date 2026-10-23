@@ -2970,12 +2970,16 @@
         "provideInformation": "Answer"
       },
       "hint": {
-        "note": "The help desk and the team of the escalation see it; it does not change the escalation. The customer never sees it.",
-        "requestInformation": "The escalation waits for the help desk to answer, and its SLA pauses until then. The customer does not see it.",
-        "provideInformation": "The team of the escalation receives it and gets back to work on it. The customer does not see it."
+        "note": "Just leaves a comment for the help desk and the team; the escalation stays as it is. The customer does not see it.",
+        "requestInformation": "The escalation is paused until the help desk answers. The customer does not see it.",
+        "provideInformation": "The team gets your answer and carries on with the escalation. The customer does not see it."
       },
       "answering": "You answer",
-      "shortcut": "Ctrl + Enter (⌘ + Enter on Mac) sends."
+      "shortcut": "Ctrl + Enter (⌘ + Enter on Mac) sends.",
+      "unanswered": {
+        "text": "A question is waiting for your answer. A note does not answer it: the team stays paused.",
+        "action": "Answer instead"
+      }
     },
     "actions": {
       "take": "Take",

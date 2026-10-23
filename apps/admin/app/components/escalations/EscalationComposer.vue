@@ -37,6 +37,8 @@ const sending = ref(false);
 const key = computed(() => MODES[mode.value].key);
 const ready = computed(() => text.value.trim() !== '' && !props.busy && !sending.value);
 const answering = computed(() => mode.value === 'provide-information' && props.question !== undefined);
+/** The help desk chose a note while a question waits for it: a note does not answer it, so the team stays paused. Said at the moment it matters, with the way back. */
+const unanswered = computed(() => mode.value === 'note' && props.question !== undefined && props.modes.includes('provide-information'));
 
 async function submit(): Promise<void> {
   if (!ready.value) return;
@@ -102,6 +104,20 @@ function onKey(event: KeyboardEvent): void {
       multiline
       @keydown="onKey"
     />
+    <p
+      v-if="unanswered"
+      class="composer__unanswered"
+      role="status"
+      data-part="composer-unanswered"
+    >
+      <span>{{ t('escalations.composer.unanswered.text') }}</span>
+      <UiButton
+        variant="quiet"
+        @click="mode = 'provide-information'"
+      >
+        {{ t('escalations.composer.unanswered.action') }}
+      </UiButton>
+    </p>
     <div class="composer__foot">
       <span class="composer__shortcut">{{ t('escalations.composer.shortcut') }}</span>
       <UiButton
@@ -172,6 +188,21 @@ function onKey(event: KeyboardEvent): void {
 .composer__mode:has(.composer__radio:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: -3px;
+}
+
+/* A note while a question waits: the warning ground and words, never color alone, with the switch back to the answer. */
+.composer__unanswered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-line);
+  border-radius: var(--radius-sm);
 }
 
 /* The question being answered, quoted short so it is unmistakable which one it is. */

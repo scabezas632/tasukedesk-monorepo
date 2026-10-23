@@ -28,6 +28,25 @@ describe('the composer of an escalation', () => {
     expect(sendOf(wrapper).text()).toBe(es.escalations.actions.note);
   });
 
+  it('warns the help desk that a note does not answer the waiting question, and switches back to the answer in one click', async () => {
+    const { wrapper } = composer(['provide-information', 'note'], { question: '¿Qué versión usa?' });
+    expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false); // answering: nothing to warn
+    await wrapper.get('[data-part="add-note"]').setValue(true);
+    const warning = wrapper.get('[data-part="composer-unanswered"]');
+    expect(warning.attributes('role')).toBe('status');
+    expect(warning.text()).toContain(es.escalations.composer.unanswered.text);
+    await warning.get('button').trigger('click');
+    expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
+    expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false);
+  });
+
+  it('does not warn about a note when no question waits for the help desk', async () => {
+    const { wrapper } = composer(['note', 'request-information']);
+    expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false);
+    await wrapper.get('[data-part="request-information"]').setValue(true);
+    expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false);
+  });
+
   it('lets the team it is at choose between a note, the default, and a question for the help desk', async () => {
     const { wrapper } = composer(['note', 'request-information']);
     const options = wrapper.findAll('[role="radiogroup"] input[type="radio"]');
