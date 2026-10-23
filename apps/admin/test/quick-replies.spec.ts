@@ -9,7 +9,7 @@ const action = (page: Page, key: string, title: string): Locator => page.getByRo
 
 /**
  * The quick replies of a product (ADR-0078 §8, §9), on the real API: its administrator creates one with a field and a shortcut, sees the preview with sample values, changes
- * it, archives it (an active product reply cannot be deleted) and deletes it for good after a question.
+ * it, reads its history, archives it (an active product reply cannot be deleted) and deletes it for good after a question.
  */
 test.describe('the quick replies of a product', () => {
   test('the administrator creates, edits, archives and deletes a product quick reply @critical', async ({ page }) => {
@@ -50,6 +50,16 @@ test.describe('the quick replies of a product', () => {
       await page.getByRole('button', { name: message('config.quickReplies.save') }).click();
       await expect(toast(page, 'config.quickReplies.toast.updated')).toBeVisible();
       await expect(replyRow(page, 'Reembolso total')).toContainText('/reembolso');
+    });
+
+    await test.step('its history says it was created and changed, by whom, without its text', async () => {
+      await action(page, 'historyOf', 'Reembolso total').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.locator('[data-part="quick-reply-history-entry"]').first()).toHaveAttribute('data-change', 'UPDATED');
+      await expect(dialog.locator('[data-part="quick-reply-history-entry"][data-change="CREATED"]')).toContainText(world.agent.displayName);
+      await expect(dialog).not.toContainText('reembolso total.');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
     });
 
     await test.step('archives it: it leaves the list, and comes back with «Mostrar archivadas» to be deleted', async () => {

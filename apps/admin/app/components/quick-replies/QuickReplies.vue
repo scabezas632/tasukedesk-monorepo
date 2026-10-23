@@ -11,7 +11,9 @@ import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiState from '../ui/UiState.vue';
+import UiDialog from '../ui/UiDialog.vue';
 import QuickReplyEditor from './QuickReplyEditor.vue';
+import QuickReplyHistory from './QuickReplyHistory.vue';
 
 /**
  * The quick replies of one owner on its configuration page (ADR-0078 §6, §8, §9): the product's, a team's or the agent's own. Found by title, shortcut or text; the archived
@@ -60,6 +62,10 @@ async function run(action: (replyId: string) => Promise<{ ok: boolean; code?: st
     busy.value = false;
   }
 }
+
+/** The reply whose history is open (ADR-0078 §10): product and team replies only, a personal one is never audited. */
+const historyOf = ref<CannedResponse>();
+const offersHistory = (reply: CannedResponse): boolean => props.history && reply.scope !== 'PERSONAL';
 
 const pendingDelete = ref<CannedResponse>();
 const deleteError = ref<string>();
@@ -222,6 +228,14 @@ async function confirmDelete(): Promise<void> {
                 {{ t('config.quickReplies.restore') }}
               </UiButton>
               <UiButton
+                v-if="offersHistory(reply)"
+                variant="quiet"
+                :aria-label="t('config.quickReplies.historyOf', { title: reply.title })"
+                @click="historyOf = reply"
+              >
+                {{ t('config.quickReplies.historyAction') }}
+              </UiButton>
+              <UiButton
                 v-if="canDeleteQuickReply(reply)"
                 variant="quiet"
                 :aria-label="t('config.quickReplies.removeOf', { title: reply.title })"
@@ -243,6 +257,19 @@ async function confirmDelete(): Promise<void> {
         </li>
       </ul>
     </template>
+
+    <UiDialog
+      :open="historyOf !== undefined"
+      :title="t('config.quickReplies.history.title', { title: historyOf?.title ?? '' })"
+      @close="historyOf = undefined"
+    >
+      <QuickReplyHistory
+        v-if="historyOf !== undefined"
+        :reply-id="historyOf.id"
+        :agents="agents"
+        :load="actions.history"
+      />
+    </UiDialog>
 
     <ConfigDialog
       :open="pendingDelete !== undefined"

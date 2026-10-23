@@ -2001,6 +2001,21 @@
       "personal": {
         "title": "My quick replies",
         "description": "Saved texts only you see and use in this product, when replying or writing a note."
+      },
+      "historyAction": "History",
+      "historyOf": "History of {title}",
+      "history": {
+        "title": "History of «{title}»",
+        "none": "No changes recorded yet.",
+        "unknownActor": "Someone no longer in the product",
+        "note": "The history says who changed the quick reply and when; it never keeps its text.",
+        "change": {
+          "CREATED": "Created",
+          "UPDATED": "Changed",
+          "ARCHIVED": "Archived",
+          "RESTORED": "Restored",
+          "DELETED": "Deleted"
+        }
       }
     }
   },

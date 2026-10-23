@@ -2001,6 +2001,21 @@
       "personal": {
         "title": "Mis respuestas rápidas",
         "description": "Textos guardados que solo tú ves y usas en este producto, al responder o al escribir una nota."
+      },
+      "historyAction": "Historial",
+      "historyOf": "Historial de {title}",
+      "history": {
+        "title": "Historial de «{title}»",
+        "none": "Todavía no hay cambios registrados.",
+        "unknownActor": "Alguien que ya no está en el producto",
+        "note": "El historial dice quién cambió la respuesta rápida y cuándo; nunca guarda su texto.",
+        "change": {
+          "CREATED": "Creada",
+          "UPDATED": "Modificada",
+          "ARCHIVED": "Archivada",
+          "RESTORED": "Restaurada",
+          "DELETED": "Eliminada"
+        }
       }
     }
   },
