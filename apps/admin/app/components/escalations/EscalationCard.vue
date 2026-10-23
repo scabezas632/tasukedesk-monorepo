@@ -57,7 +57,9 @@ const staffing = computed<EscalationStaffing>(() => (props.staffing ? escalation
 const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATION' ? question.value : undefined));
 const workflow = computed(() => capabilities.value.requestInformation || capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
 const housekeeping = computed(() => staffing.value.assign || staffing.value.release || capabilities.value.note);
-const anyAction = computed(() => capabilities.value.take || capabilities.value.resolve || workflow.value || housekeeping.value);
+/** «Dar información» lives in the pending question; without one to show, it stays in the toolbar so the help desk can still answer. */
+const answerInToolbar = computed(() => capabilities.value.provideInformation && awaiting.value === undefined);
+const anyAction = computed(() => answerInToolbar.value || capabilities.value.take || capabilities.value.resolve || workflow.value || housekeeping.value);
 const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !== undefined || (props.escalation.relatedLinkSkips?.length ?? 0) > 0;
 </script>
 
@@ -192,9 +194,17 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         :aria-label="t('escalations.card.actions')"
       >
         <span
-          v-if="capabilities.take || capabilities.resolve || workflow"
+          v-if="answerInToolbar || capabilities.take || capabilities.resolve || workflow"
           class="escalation__action-set"
         >
+          <UiButton
+            v-if="answerInToolbar"
+            data-part="provide-information"
+            :busy="busy"
+            @click="emit('act', 'provide-information')"
+          >
+            {{ t('escalations.actions.provideInformation') }}
+          </UiButton>
           <UiButton
             v-if="capabilities.take"
             data-part="take"

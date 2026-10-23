@@ -164,6 +164,13 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
+  it('still lets the help desk answer from the toolbar when the waiting question is not there to show', () => {
+    const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [] }), helpDesk);
+    expect(wrapper.find('[data-part="pending-question"]').exists()).toBe(false);
+    expect(actionsOf(wrapper)).toEqual(['provide-information', 'add-note']);
+    wrapper.unmount();
+  });
+
   it('shows the help desk the question waiting for it, with «Responder a la derivación» inside it', async () => {
     const waiting = escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] });
     const wrapper = card(waiting, helpDesk);
