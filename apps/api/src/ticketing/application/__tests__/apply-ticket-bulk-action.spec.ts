@@ -302,6 +302,22 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       expect(JSON.stringify(logger.errors)).not.toContain('jane@');
     });
 
+    it('reads the workflow again for the next ticket after a failed read: one fault does not refuse the rest of the version', async () => {
+      const [first, second] = [await store(inStatus(OPEN, StatusCategory.OPEN)), await store(inStatus(OPEN, StatusCategory.OPEN))];
+      const real = statuses.statusIdsOf.bind(statuses);
+      let failures = 1;
+      const flaky = new ApplyTicketBulkAction({
+        ...deps,
+        statuses: Object.assign(Object.create(statuses) as FakeStatusDirectory, {
+          statusIdsOf: (productId: string) => (failures-- > 0 ? Promise.reject(new Error('directory unavailable')) : real(productId)),
+        }),
+      });
+      expect(expectOk(await flaky.execute({ actor: ada, ticketIds: [first, second], action: { type: 'SET_STATUS_CATEGORY', category: StatusCategory.SOLVED } }))).toEqual([
+        { ticketId: first, outcome: 'REFUSED', refusal: { code: 'INTERNAL_ERROR' } },
+        { ticketId: second, outcome: 'CHANGED' },
+      ]);
+    });
+
     it('reports a concurrent write with the code of the single change, CONCURRENT_MODIFICATION', async () => {
       const ticket = await store();
       const racing = new ApplyTicketBulkAction({ ...deps, changePriority: { execute: () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticket))) } });

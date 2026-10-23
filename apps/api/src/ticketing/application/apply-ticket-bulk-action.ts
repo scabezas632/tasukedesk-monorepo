@@ -194,12 +194,16 @@ export class ApplyTicketBulkAction {
     return outcomeOf(ticketId, await this.deps.transition.execute({ ...base, toStatusId: reachable[0] as string }), () => true);
   }
 
-  /** The active statuses of the category that one edge of the version reaches from the status. Tickets of one product mostly share it: read once per request. */
+  /**
+   * The active statuses of the category that one edge of the version reaches from the status. Tickets of one product mostly share it: read once per request. A read that
+   * fails is forgotten, so the next ticket of the version reads it again instead of failing with it.
+   */
   private targetsOf(productId: string, workflowVersion: number, fromStatusId: string, category: StatusCategory, targets: TargetCache): Promise<readonly string[]> {
     const key = `${productId}|${workflowVersion}|${fromStatusId}|${category}`;
     let found = targets.get(key);
     if (found === undefined) {
       found = this.readTargets(productId, workflowVersion, fromStatusId, category);
+      found.catch(() => targets.delete(key));
       targets.set(key, found);
     }
     return found;
