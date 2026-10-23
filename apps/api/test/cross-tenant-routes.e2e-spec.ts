@@ -39,11 +39,17 @@ interface Probe {
    * product id appear in it. Every other answer that carries it leaks it.
    */
   readonly echoesForged?: true;
+  /** The exact body the answer must be, when its status alone does not prove the isolation (a 200 that reports each id of B as not found). */
+  readonly answers?: unknown;
 }
 
 const probe = (as: Caller, method: Method, path: string, status: number, body?: object): Probe => ({ as, method, path, status, ...(body !== undefined && { body }) });
 /** A probe whose answer lists the attacker's own rows of A (see `echoesForged`). */
 const ownRows = (p: Probe): Probe => ({ ...p, echoesForged: true });
+/** A probe whose answer must be exactly `body`. */
+const answering = (p: Probe, body: unknown): Probe => ({ ...p, answers: body });
+/** A bulk action's result for an id that names nothing in A: the same as an id that does not exist anywhere. */
+const notFoundIn = (ticketId: string) => ({ ticketId, outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
 const NOT_FOUND = 404;
 /** A personal notice stored in B, forged for the attacker of A (its recipient is A's platform admin): only the tenancy keeps it from A. */
 const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
@@ -374,11 +380,19 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'RELATED', ticketId: b.ticketId }, ticketIds: [b.ticketId, b.relatedTicketId], body: 'Hijack' }),
     probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'ESCALATION', escalationId: b.escalationId }, ticketIds: [b.ticketId], body: 'Hijack' }),
   ],
-  // ADR-0084: B's tickets are not found in A, one by one (200 with each refused); mixed with A's own, they neither leak nor make the action a mixed one.
+  // ADR-0084: B's tickets are not found in A, one by one (200 with each refused, as an unknown id); mixed with A's own, they neither leak nor make the action
+  // one of several products (the attacker's forged role in B's product would, if A read B's tickets). The snapshot below proves B's tickets did not change.
   'POST /v1/ticket-bulk-actions': (a, b) => [
-    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId, b.relatedTicketId], action: { type: 'SET_PRIORITY', priority: 'URGENT' } }),
-    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [a.ticketId, b.ticketId], action: { type: 'RELATE', mainTicketId: b.ticketId } }),
-    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId], action: { type: 'DISCARD', reason: 'SPAM' } }),
+    answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId, b.relatedTicketId], action: { type: 'SET_PRIORITY', priority: 'URGENT' } }), {
+      results: [notFoundIn(b.ticketId), notFoundIn(b.relatedTicketId)],
+    }),
+    answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [a.ticketId, b.ticketId], action: { type: 'SET_PRIORITY', priority: 'NORMAL' } }), {
+      results: [{ ticketId: a.ticketId, outcome: 'UNCHANGED' }, notFoundIn(b.ticketId)], // A's own ticket is worked on: NORMAL is what it has
+    }),
+    answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.relatedTicketId, b.ticketId], action: { type: 'RELATE', mainTicketId: b.ticketId } }), {
+      results: [notFoundIn(b.relatedTicketId), notFoundIn(b.ticketId)],
+    }),
+    answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId], action: { type: 'DISCARD', reason: 'SPAM' } }), { results: [notFoundIn(b.ticketId)] }),
   ],
   'GET /v1/common-replies/{id}': (_, b) => [probe('attacker', 'GET', `/v1/common-replies/${b.commonReplyId}`, NOT_FOUND)],
   'POST /v1/common-replies/{id}/cancel': (_, b) => [probe('attacker', 'POST', `/v1/common-replies/${b.commonReplyId}/cancel`, NOT_FOUND)],
@@ -545,6 +559,7 @@ describe.each<[string, WorldLocation]>([
       const echoed = `${p.path} ${JSON.stringify(p.body ?? {})}`;
       const leaked = [...b.secrets, B_ZENDESK.subdomain, B_ZENDESK.email, B_ZENDESK.zendeskId, zendeskOfB.runId].filter((secret) => !forged(p).has(secret) && !echoed.includes(secret) && JSON.stringify(res.body ?? '').includes(secret));
       expect({ probe: `${p.as} ${p.method} ${p.path}`, status: res.status, leaked }).toEqual({ probe: `${p.as} ${p.method} ${p.path}`, status: p.status, leaked: [] });
+      if (p.answers !== undefined) expect(res.body).toEqual(p.answers);
       expect(await world.snapshotOf(b.tenantId)).toEqual(before);
     }
   });
