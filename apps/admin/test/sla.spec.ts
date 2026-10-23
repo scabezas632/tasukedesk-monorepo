@@ -85,7 +85,9 @@ test.describe('the SLA of a product', () => {
     const tomas = await specialistOf(world);
     await signIn(page, tomas);
     const section = page.locator('[data-part="product-section"]');
-    await expect(section.getByRole('link')).toHaveText([message('shell.product.sla')]);
+    // The quick replies of their teams and their own sit next to the SLA, in another group (ADR-0080 §2).
+    await openProductGroups(page);
+    await expect(section.getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
     await section.getByRole('link', { name: message('shell.product.sla'), exact: true }).click();
     const summary = page.locator('[data-part="sla-summary"]');
     await expect(summary.locator('[data-part="sla-read-only"]')).toHaveText(message('config.sla.summary.readOnly'));
