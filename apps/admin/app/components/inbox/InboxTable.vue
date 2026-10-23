@@ -202,6 +202,30 @@ watch(
     width: 10.5rem;
   }
 
+  /* Beside an open ticket the «⋯» takes no column: the subject keeps its room. It rides over the end of the row, on the row's own background, shown while the pointer is on
+     the row or the focus is in it (the Tab after the number reaches it) and while its menu is open. The right click and Shift+F10 open the same menu all along. */
+  .inbox :deep(thead th.col-menu) {
+    width: 0;
+    padding: 0;
+  }
+
+  .inbox :deep(tr.row > td.row__menu) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: var(--space-1);
+    background: inherit;
+    opacity: 0;
+  }
+
+  .inbox :deep(tr.row:hover > td.row__menu),
+  .inbox :deep(tr.row:focus-within > td.row__menu),
+  .inbox :deep(tr.row > td.row__menu:has([aria-expanded='true'])) {
+    opacity: 1;
+  }
+
   /* 10.5 rem holds the stamp («Descartado», about 100px) but not its deadline beside it: the deadline goes under the stamp, at its start, instead of out of the cell. */
   .inbox :deep(.row__deadline) {
     display: block;
@@ -301,6 +325,12 @@ watch(
   .inbox :deep(.row > td.row__menu) {
     grid-area: menu;
     padding: 0;
+  }
+
+  /* On a phone the «⋯» is always there, in its own place on the first line. */
+  .inbox :deep(tr.row > td.row__menu) {
+    position: static;
+    opacity: 1;
   }
 }
 </style>

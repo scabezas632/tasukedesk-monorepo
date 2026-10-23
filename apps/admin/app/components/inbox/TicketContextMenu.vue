@@ -18,7 +18,7 @@ import UiMenu from '../ui/UiMenu.vue';
  * With the `moves` of the screen it ends with «Cambiar estado ›» (ADR-0064 §4, §7; on the board it is what «Mover a…» was): a submenu with the destinations of the ticket's own
  * workflow version, the same a drag highlights, read when it opens. A press asks the API through the moves, which wait for it and announce the result; nothing moves here. While the
  * destinations are read, when they could not be, when there are none, and for a ticket that never moves (discarded, closed), it says so in words. The submenu opens with a press,
- * Enter, Space or ArrowRight (and under a mouse that rests on it), keeps its own arrows, and ArrowLeft or Escape close it back onto its item. Beside the menu on a wide screen
+ * Enter, Space or ArrowRight (and under a mouse that rests on it; a press then keeps it open), keeps its own arrows, and ArrowLeft or Escape close it back onto its item. Beside the menu on a wide screen
  * (on the other side when there is no room), inside it on a phone.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; to: RouteLocationRaw; moves?: KanbanMoves }>(), { moves: undefined });
@@ -211,7 +211,7 @@ function onOpenChange(open: boolean): void {
           aria-haspopup="menu"
           :aria-expanded="statusOpen ? 'true' : 'false'"
           :aria-controls="statusOpen ? statusMenuId : undefined"
-          @click="statusOpen ? closeStatusMenu() : openStatusMenu()"
+          @click="openStatusMenu()"
           @keydown="onStatusItemKey"
           @pointerenter="onStatusItemHover"
         >
