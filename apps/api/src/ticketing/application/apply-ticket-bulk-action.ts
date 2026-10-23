@@ -16,18 +16,17 @@ import {
   TicketNotRestorableError,
   TicketRelationNotAllowedError,
   TicketsOfSeveralProductsError,
-  TransitionNotAllowedError,
 } from '../domain/ticketing.errors.js';
 import type { AssignTicket } from './assign-ticket.js';
 import type { ChangeTicketPriority } from './change-ticket-priority.js';
 import type { ChangeTicketTopic } from './change-ticket-topic.js';
 import type { DiscardTicket } from './discard-ticket.js';
-import { loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { RelateTickets } from './relate-tickets.js';
 import type { RestoreDiscardedTicket } from './restore-discarded-ticket.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
+import { loadTicketToMove } from './transition-ticket.js';
 import type { TransitionTicket } from './transition-ticket.js';
 
 /** ADR-0084 §2: a bulk action takes at most this many tickets. */
@@ -178,15 +177,12 @@ export class ApplyTicketBulkAction {
     }
   }
 
-  /** ADR-0084 §3, in the order of `TransitionTicket`: who works the ticket and whether it can move come before its workflow is read. */
+  /** ADR-0084 §3, in the order of `TransitionTicket` (its own first step): who works the ticket and whether it can move come before its workflow is read. */
   private async moveToCategory(base: { readonly actor: ActorRef; readonly ticketId: string; readonly correlationId?: string }, category: StatusCategory, targets: TargetCache): Promise<TicketBulkResult> {
     const { actor, ticketId } = base;
-    const loaded = await loadTicket(this.deps.tickets, ticketId);
+    const loaded = await loadTicketToMove(this.deps.tickets, this.deps.access, actor, ticketId);
     if (loaded.isErr()) return refused(ticketId, loaded.unwrapErr());
     const ticket = loaded.unwrap();
-    const viewer = this.deps.access.workerOf(actor, ticket);
-    if (viewer.isNone()) return refused(ticketId, new TicketNotFoundError());
-    if (viewer.unwrap() !== 'AGENT') return refused(ticketId, new TransitionNotAllowedError());
     const place = ticket.placeInWorkflow();
     if (place.isErr()) return refused(ticketId, place.unwrapErr());
     const { statusId, statusCategory, workflowVersion } = place.unwrap();

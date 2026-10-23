@@ -16,6 +16,21 @@ import type { TransitionValidatorName, WorkflowDirectory } from './ports/workflo
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
+/**
+ * Step 1 of a transition (below), shared with the bulk status by category (ADR-0084 §3) so the two cannot drift: the ticket, refused as not found to whoever
+ * does not work it (ADR-0063 §7: its current assignee too) and as not allowed to the customer who owns it. Whether the ticket can move at all is asked of the
+ * ticket itself (`placeInWorkflow`) by each caller, after its own check of the target.
+ */
+export async function loadTicketToMove(tickets: TicketRepository, access: TicketAccessPolicy, actor: ActorRef, ticketId: string): Promise<Result<Ticket, TicketNotFoundError | TransitionNotAllowedError>> {
+  const loaded = await loadTicket(tickets, ticketId);
+  if (loaded.isErr()) return loaded;
+  const ticket = loaded.unwrap();
+  const viewer = access.workerOf(actor, ticket);
+  if (viewer.isNone()) return Err(new TicketNotFoundError());
+  if (viewer.unwrap() !== 'AGENT') return Err(new TransitionNotAllowedError());
+  return Ok(ticket);
+}
+
 export interface TransitionTicketCommand {
   /** An agent, authenticated with a Tasuke access token. */
   readonly actor: ActorRef;
@@ -71,12 +86,9 @@ export class TransitionTicket {
   async execute(command: TransitionTicketCommand): Promise<Result<TransitionTicketResult, TransitionTicketError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<TransitionTicketResult, TransitionTicketError>> => {
-      const loaded = await loadTicket(this.tickets, command.ticketId);
+      const loaded = await loadTicketToMove(this.tickets, this.access, command.actor, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
-      const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too, under every condition
-      if (viewer.isNone()) return Err(new TicketNotFoundError());
-      if (viewer.unwrap() !== 'AGENT') return Err(new TransitionNotAllowedError());
       const toStatusId = canonicalUuid(command.toStatusId);
       if (toStatusId === undefined) return Err(new InvalidTicketDataError('statusId'));
       const place = ticket.placeInWorkflow();
