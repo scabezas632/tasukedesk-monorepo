@@ -19,6 +19,7 @@ import { EMPTY_DIRECTORY, createLookup } from '../../utils/directory';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { createTicketListStore } from '../../utils/ticket-list-store';
+import { ticketPath } from '../../utils/ticket-links';
 import { PAGE_SIZE } from '../../utils/ticket-query';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -144,7 +145,7 @@ const now = useNow();
 const productIds = computed(() => (store.value?.state.items ?? []).map((item) => item.productId));
 const { lookups } = useProductDirectories(productIds);
 const noDirectory = createLookup(EMPTY_DIRECTORY);
-const ticketLink = (item: TicketListItem): RouteLocationRaw => ({ path: `/inbox/${item.id}` });
+const ticketLink = (item: TicketListItem): RouteLocationRaw => ({ path: ticketPath(item.id) });
 
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh()]);
 </script>

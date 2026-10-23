@@ -2,6 +2,7 @@ import type { TicketActivityEntry } from '@tasuke/sdk';
 import type { Lookup } from './directory';
 import { bounceReasonKey } from './delivery';
 import { browserStorage } from './inbox-layout';
+import { ticketPath } from './ticket-links';
 import type { LayoutStorage } from './inbox-layout';
 
 /** ADR-0067 §1: the views of the «Actividad» area. «Conversación» is the messages and notes, «Historial» the facts only, «Todo» both by date. */
@@ -97,7 +98,6 @@ function targetOf(total: number, t: ActivityContext['t']): string {
 }
 
 const escalationLink = (escalationId: string): ActivityLink => ({ key: `${PREFIX}.link.escalation`, to: `/escalations/${encodeURIComponent(escalationId)}` });
-const ticketPath = (ticketId: string): string => `/inbox/${encodeURIComponent(ticketId)}`;
 
 /** The words of one fact: its line, its detail and where it leads. A type this panel does not know yet is told as a change (`/v1` only grows, ADR-0016). */
 export function describeFact(entry: TicketActivityEntry, context: ActivityContext): DescribedFact {

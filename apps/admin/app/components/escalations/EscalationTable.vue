@@ -2,6 +2,7 @@
 import type { EscalationSummary } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import type { QueueTicket } from '../../utils/escalations';
+import { ticketPath } from '../../utils/ticket-links';
 import QueueTable from '../queue/QueueTable.vue';
 import EscalationRow from './EscalationRow.vue';
 
@@ -27,7 +28,7 @@ const props = withDefaults(
 );
 const { t } = useI18n();
 /** Where a row goes: the escalation in a team's queue, its (first) ticket at its escalations in «Mis derivaciones». */
-const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ? `/escalations/${item.id}` : `/inbox/${item.ticketIds[0] ?? ''}#escalations`);
+const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ? `/escalations/${item.id}` : ticketPath(item.ticketIds[0] ?? '', { escalations: true }));
 </script>
 
 <template>

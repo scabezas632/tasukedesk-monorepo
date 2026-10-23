@@ -1,4 +1,5 @@
 import type { AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
+import { ticketPath } from './ticket-links';
 
 /** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text. */
 export interface BellItem {
@@ -52,7 +53,7 @@ const ESCALATION_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Where a notice takes the agent: its ticket in the inbox; an escalation notice, the ticket with its escalations in view. */
-export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string => `/inbox/${notice.ticketId}${ESCALATION_KINDS.has(notice.kind) ? '#escalations' : ''}`;
+export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string => ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind) });
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;
