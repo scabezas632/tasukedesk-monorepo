@@ -90,6 +90,19 @@ describe('opening the menu of a row', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('keeps the browser menu away from Shift+F10, even when the browser sends its own contextmenu with Shift held after it', () => {
+    const { open, triggers, root, link } = setup();
+    triggers.keydown(key({ key: 'F10', shiftKey: true, target: link, currentTarget: root }));
+    const native = pointer('contextmenu', { pointerType: 'mouse', target: link, currentTarget: root, shiftKey: true });
+    triggers.contextmenu(native);
+    expect(native.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledOnce();
+    const later = pointer('contextmenu', { pointerType: 'mouse', target: link, currentTarget: root, shiftKey: true });
+    triggers.pointerdown(pointer('pointerdown', { pointerType: 'mouse', target: link, currentTarget: root }));
+    triggers.contextmenu(later);
+    expect(later.defaultPrevented).toBe(false); // a later Shift+right click still gets the browser menu
+  });
+
   it('opens from the keyboard with Shift+F10 or the ContextMenu key, under its button', () => {
     const { open, triggers, root, link } = setup();
     const event = key({ key: 'F10', shiftKey: true, target: link, currentTarget: root });

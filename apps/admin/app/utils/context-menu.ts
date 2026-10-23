@@ -46,6 +46,8 @@ export function contextMenuTriggers(open: MenuOpener, timers: MenuTimers = brows
   let start: Point | undefined;
   /** This press already opened the menu: its tap is swallowed and a late `contextmenu` asks nothing. */
   let pressed = false;
+  /** A menu key opened the menu: the `contextmenu` a browser may still send for that key (Shift held, for Shift+F10) is the same opening, not a Shift+right click. */
+  let keyed = false;
 
   function stop(): void {
     if (pending !== undefined) timers.cancel(pending);
@@ -54,7 +56,13 @@ export function contextMenuTriggers(open: MenuOpener, timers: MenuTimers = brows
 
   return {
     contextmenu: (event: MouseEvent): void => {
-      if (inPanel(event) || event.shiftKey) return; // Shift+right click keeps the browser's own menu
+      if (inPanel(event)) return;
+      if (keyed) {
+        keyed = false;
+        event.preventDefault();
+        return;
+      }
+      if (event.shiftKey) return; // Shift+right click keeps the browser's own menu
       event.preventDefault();
       if (pressed) return;
       if (pending !== undefined) {
@@ -66,10 +74,12 @@ export function contextMenuTriggers(open: MenuOpener, timers: MenuTimers = brows
     keydown: (event: KeyboardEvent): void => {
       if (inPanel(event) || !isMenuKey(event)) return;
       event.preventDefault();
+      keyed = true;
       open(undefined, linkOf(event));
     },
     pointerdown: (event: PointerEvent): void => {
       pressed = false;
+      keyed = false;
       stop();
       if (event.pointerType !== 'touch' || !event.isPrimary || inPanel(event)) return;
       const point = { x: event.clientX, y: event.clientY };
