@@ -28,9 +28,11 @@ export class InMemoryTicketSearch implements TicketSearch {
 
   async search(criteria: TicketSearchCriteria): Promise<TicketSearchResult> {
     const { text, limit, ...filters } = criteria;
+    if (!Number.isInteger(limit) || limit < 1) throw new RangeError('A search limit is a positive integer'); // a bug of the caller, like the store adapters
     const asked = wordsOf(text);
-    if (asked.size === 0 || limit <= 0) return { ticketIds: [], engine: 'text' };
-    const candidates = await this.list.page({ ...filters, limit: this.tickets.snapshots().length }); // newest first: a stable sort keeps that order at equal relevance
+    const stored = this.tickets.snapshots().length;
+    if (asked.size === 0 || stored === 0) return { ticketIds: [], engine: 'text' }; // nothing to read, and a page of 0 is no page
+    const candidates = await this.list.page({ ...filters, limit: stored }); // every ticket, newest first: a stable sort keeps that order at equal relevance
     const relevanceOf = (row: TicketListRow): number => {
       const words = wordsOf(`${row.number} ${row.subject ?? ''} ${row.excerpt}`);
       return [...asked].filter((word) => words.has(word)).length;

@@ -29,9 +29,10 @@ export class MongoTextTicketSearch implements TicketSearch {
 
   async search(criteria: TicketSearchCriteria): Promise<TicketSearchResult> {
     const { text, limit, ...filters } = criteria;
+    if (!Number.isInteger(limit) || limit < 1) throw new RangeError('A search limit is a positive integer'); // a bug of the caller, like `searchIds`
     const words = textSearchOf(text);
     const filter = ticketListFilter(filters);
-    if (words === undefined || filter === undefined || limit <= 0) return { ticketIds: [], engine: 'text' };
+    if (words === undefined || filter === undefined) return { ticketIds: [], engine: 'text' };
     const docs = await this.tickets.driver.find(
       { ...filter, $text: { $search: words, $language: 'spanish' } },
       { projection: { _id: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE, createdAt: -1, _id: -1 }, limit },

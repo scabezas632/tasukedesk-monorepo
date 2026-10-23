@@ -6,7 +6,7 @@ import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/s
 import type { ActorRef, ProductMembership } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import type { TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
-import type { TicketSearch, TicketSearchCriteria } from '../../../application/ports/ticket-search.js';
+import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine } from '../../../application/ports/ticket-search.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketSnapshot } from '../../../domain/ticket.js';
@@ -17,11 +17,20 @@ export interface TicketSearchWorld {
   readonly search: TicketSearch;
   readonly tickets: TicketRepository;
   reset(): Promise<void>;
+  /** Waits until what was stored is searchable: an engine that indexes apart from the collection (Atlas Search) lags behind the writes. */
+  settle?(): Promise<void>;
 }
 
-/** What only a real text engine does (stemming); an adapter that matches whole words alone leaves these cases out, explicitly. */
+/** What only some engines do; an adapter without a capability leaves its cases out, explicitly. */
 export interface TicketSearchCapabilities {
+  /** The engine every answer names. */
+  readonly engine: TicketSearchEngine;
+  /** Other forms of a Spanish word (`facturas` finds «Factura»). */
   readonly stemming: boolean;
+  /** An accented word found without its accent once stemmed (`facturacion` finds «Facturación»): Atlas Search does, `$text` drops the accented suffix first. */
+  readonly accentedStems: boolean;
+  /** A prefix (`reemb`) and a typo (`reembolzo`) find the word (Atlas Search). */
+  readonly prefixesAndTypos: boolean;
 }
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000001aa';
@@ -75,6 +84,7 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
   };
   const find = async (text: string, criteria: Partial<TicketSearchCriteria> & { actor?: ActorRef } = {}): Promise<readonly string[]> => {
     const { actor = supervisorOfA, ...rest } = criteria;
+    await world.settle?.();
     return (await world.search.search({ scope: scopeOf(actor), text, limit: 50, ...rest })).ticketIds;
   };
 
@@ -88,7 +98,7 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
       expect(await find('TELEFONO')).toEqual([accented.id]);
       expect(await find('linea')).toEqual([accented.id]);
       expect(await find('contrasena')).toHaveLength(1);
-      expect((await world.search.search({ scope: scopeOf(supervisorOfA), text: 'reembolso', limit: 50 })).engine).toBe('text');
+      expect((await world.search.search({ scope: scopeOf(supervisorOfA), text: 'reembolso', limit: 50 })).engine).toBe(capabilities.engine);
     });
 
     it('finds a ticket by the digits of its number, as a word', async () => {
@@ -127,6 +137,39 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
       expect([...(await find('reembolso -factura'))].sort()).toEqual([invoice.id, refund.id].sort());
       expect(await find('"duplicada factura"')).toEqual([invoice.id]); // words in any order: no phrase
     });
+
+    it('finds nothing in an empty store', async () => {
+      expect(await find('factura')).toEqual([]);
+    });
+
+    it('answers a full page out of more matches than it holds, newest first at equal relevance', async () => {
+      const seeded: string[] = [];
+      for (let i = 0; i < 30; i += 1) seeded.push((await seed({ subject: 'Factura', minutes: i })).id);
+      expect(await find('factura', { limit: 25 })).toEqual(seeded.slice(5).reverse());
+    });
+
+    it('refuses a limit that is not a positive integer: a bug of the caller, never an empty answer', async () => {
+      for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        await expect(world.search.search({ scope: scopeOf(supervisorOfA), text: 'factura', limit })).rejects.toThrow(RangeError);
+      }
+    });
+
+    if (capabilities.accentedStems) {
+      it('finds an accented word typed without its accent (facturacion finds «Facturación»)', async () => {
+        const billing = await seed({ subject: 'Problema de facturación' });
+        await seed({ subject: 'Cambio de contraseña' });
+        expect(await find('facturacion')).toEqual([billing.id]);
+      });
+    }
+
+    if (capabilities.prefixesAndTypos) {
+      it('finds a word by its prefix and despite one typo', async () => {
+        const refund = await seed({ subject: 'Reembolso pendiente' });
+        await seed({ subject: 'Cambio de contraseña' });
+        expect(await find('reemb')).toEqual([refund.id]);
+        expect(await find('reembolzo')).toEqual([refund.id]);
+      });
+    }
 
     if (capabilities.stemming) {
       it('finds the other forms of a Spanish word (stemming)', async () => {
