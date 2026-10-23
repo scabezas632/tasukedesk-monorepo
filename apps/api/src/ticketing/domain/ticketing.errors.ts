@@ -4,7 +4,8 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
-  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets';
+  | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -29,7 +30,7 @@ export class TicketAlreadyExistsError extends DomainError {
 export class InvalidMessageDataError extends DomainError {
   readonly code = 'INVALID_MESSAGE_DATA';
   /** Only the name of the field: the body is whatever a person typed. */
-  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email') {
+  constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds') {
     super(`Invalid message data: ${field}`, { problemField: { field } });
   }
 }
@@ -252,7 +253,7 @@ export class TicketDiscardNotAllowedError extends DomainError {
 /** What an agent asked of the ticket list that cannot be answered: a field that is not what it says (a filter, the size of a page, the cursor). The message names the field only. */
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'number' | 'priority' | 'topicId' | 'topicScope' | 'companyId' | 'contactId') {
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'number' | 'zendeskNumber' | 'priority' | 'topicId' | 'topicScope' | 'companyId' | 'contactId') {
     super(`Invalid ticket query: ${field}`, { problemField: { field } });
   }
 }
@@ -394,48 +395,15 @@ export class ReplyDeliveryInProgressError extends DomainError {
 
 // Attachments (ADR-0049). Messages say what was refused, never the file's name (golden rule 7).
 
-/** A file the model refuses: no name left once cleaned, no bytes, no file at all in the request, or an id that is not one. */
-export class InvalidAttachmentError extends DomainError {
-  readonly code = 'INVALID_ATTACHMENT';
-  constructor(readonly reason: 'FILENAME' | 'EMPTY' | 'FILE_MISSING' | 'ID') {
-    super(`Invalid attachment: ${reason}`);
-  }
-}
-
-/** ADR-0049 §2: one file over the per-file limit, or the files of one message over the total of its direction. */
-export class AttachmentTooLargeError extends DomainError {
-  readonly code = 'ATTACHMENT_TOO_LARGE';
-  constructor(readonly scope: 'FILE' | 'MESSAGE') {
-    super(scope === 'FILE' ? 'The file is larger than the installation allows' : 'The files of the message are larger together than the installation allows');
-  }
-}
-
-/**
- * ADR-0049 §3: the content is not on the allowlist (`NOT_ALLOWED`), is something that runs or has macros, or is named as such (`DENIED`), or its name says
- * another type than its bytes (`MISMATCH`).
- */
-export class AttachmentTypeNotAllowedError extends DomainError {
-  readonly code = 'ATTACHMENT_TYPE_NOT_ALLOWED';
-  constructor(readonly reason: 'NOT_ALLOWED' | 'DENIED' | 'MISMATCH') {
-    super(`Attachment type not allowed: ${reason}`);
-  }
-}
-
-/** ADR-0049 §2: more files than a message may carry. */
-export class TooManyAttachmentsError extends DomainError {
-  readonly code = 'TOO_MANY_ATTACHMENTS';
-  constructor() {
-    super('The message carries more files than the installation allows');
-  }
-}
-
-/** A file that does not exist, or that whoever asks may not see: one answer for both (ADR-0049 §4). */
-export class AttachmentNotFoundError extends DomainError {
-  readonly code = 'ATTACHMENT_NOT_FOUND';
-  constructor() {
-    super('Attachment not found');
-  }
-}
+// The errors of a stored file are shared with the files of quick replies (ADR-0080 §7): one class, one code, one row of the Problem Details table.
+export {
+  AttachmentNotAvailableError,
+  AttachmentNotFoundError,
+  AttachmentTooLargeError,
+  AttachmentTypeNotAllowedError,
+  InvalidAttachmentError,
+  TooManyAttachmentsError,
+} from '../../shared/kernel/attachment-file.js';
 
 /**
  * ADR-0072 §8: a file whose retention ran out (or is running out), for whoever may read its message: its bytes and its name are gone. Whoever may not read the
@@ -445,17 +413,6 @@ export class AttachmentExpiredError extends DomainError {
   readonly code = 'ATTACHMENT_EXPIRED';
   constructor() {
     super('The attachment expired under the retention policy');
-  }
-}
-
-/**
- * A file that cannot join this message (it is not a pending upload of this agent on this ticket, or another message took it), or that cannot be served or
- * sent (the scanner is still at it, or found something: ADR-0049 §5).
- */
-export class AttachmentNotAvailableError extends DomainError {
-  readonly code = 'ATTACHMENT_NOT_AVAILABLE';
-  constructor() {
-    super('The attachment is not available');
   }
 }
 

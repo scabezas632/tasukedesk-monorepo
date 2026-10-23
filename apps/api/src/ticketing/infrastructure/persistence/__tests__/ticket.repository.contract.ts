@@ -388,6 +388,37 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
         expectOk(await world.repository.save(aTicket({ externalId: 'ext-1', source: 'WEB' })));
       });
 
+      // ADR-0078 §2: an imported ticket keeps source EMAIL (its replies leave by e-mail), the help desk it came from, and its source number as the key of a new pass.
+      it('persists an imported ticket with the help desk it came from, and finds it by its namespaced source number with source EMAIL', async () => {
+        sequence += 1;
+        const ticket = expectOk(
+          Ticket.import(
+            {
+              number: expectOk(TicketNumber.of('IBU', sequence)),
+              productId: PRODUCT,
+              ownerTeamId: TEAM,
+              status: { statusId: STATUS, statusCategory: StatusCategory.OPEN },
+              workflowVersion: 1,
+              importedFrom: 'ZENDESK',
+              externalId: '12345',
+              contactId: CONTACT,
+              contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+              firstMessageBody: 'My invoice is wrong',
+              messageCount: 2,
+              createdAt: new Date('2025-03-01T10:00:00.000Z'),
+              statusChangedAt: new Date('2025-03-02T10:00:00.000Z'),
+              lastMessageAt: new Date('2025-03-03T10:00:00.000Z'),
+            },
+            ctx,
+          ),
+        );
+        expectOk(await world.repository.save(ticket));
+        expect((await stored(ticket)).toSnapshot()).toEqual({ ...ticket.toSnapshot(), version: 1 });
+        const found = (await world.repository.findByExternalId(key('zendesk:12345', PRODUCT, 'EMAIL'))).unwrap();
+        expect(found.toSnapshot()).toMatchObject({ id: ticket.id, source: 'EMAIL', importedFrom: 'ZENDESK', externalId: 'zendesk:12345' });
+        expect((await world.repository.findByExternalId(key('12345', PRODUCT, 'EMAIL'))).isNone()).toBe(true); // only the namespaced key is the import's
+      });
+
       it('finds nobody for a product that is not an id, without asking the store', async () => {
         expect((await world.repository.findByExternalId(key('ext-1', 'ibu'))).isNone()).toBe(true);
       });

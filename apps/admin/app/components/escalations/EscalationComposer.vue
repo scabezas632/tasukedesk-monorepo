@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue';
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import type { RenderedCannedResponse } from '@tasuke/sdk';
+import { useQuickReplyDraft } from '../../composables/useQuickReplyDraft';
+import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
 import type { ComposerKind, EscalationAction } from '../../utils/escalations';
+import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
+import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 
@@ -15,10 +20,13 @@ const MODES: Record<ComposerKind, { readonly key: string; readonly part: string 
  * The foot of an escalation's activity: where an agent writes in it (ADR-0055 §4, ADR-0056 §1). `modes` are what the agent may write, the default first (`composerModes`): a note, the
  * team's question for the help desk, the help desk's answer to `question`, the one waiting. The words of each send button are the ones of Slack. `send` performs the action and says
  * whether it went through: the text clears then, and stays when it was refused (the parent says why). Ctrl+Enter or Cmd+Enter sends.
+ * A note of the escalation (`escalationId` given) offers the quick replies for escalation notes (ADR-0080 §9): their text only, since the note takes no files (§7). The question and
+ * the answer offer none.
  */
-const props = withDefaults(defineProps<{ modes: readonly ComposerKind[]; send: (action: EscalationAction) => Promise<boolean>; question?: string; busy?: boolean }>(), {
+const props = withDefaults(defineProps<{ modes: readonly ComposerKind[]; send: (action: EscalationAction) => Promise<boolean>; question?: string; busy?: boolean; escalationId?: string }>(), {
   question: undefined,
   busy: false,
+  escalationId: undefined,
 });
 const { t } = useI18n();
 const name = useId();
@@ -36,6 +44,26 @@ const text = ref('');
 const sending = ref(false);
 const key = computed(() => MODES[mode.value].key);
 const ready = computed(() => text.value.trim() !== '' && !props.busy && !sending.value);
+const input = useTemplateRef<{ control: HTMLInputElement | HTMLTextAreaElement | null }>('input');
+const field = computed(() => (input.value?.control ?? null) as HTMLTextAreaElement | null);
+const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
+const quickListId = `${name}-quick-replies`;
+const quickTarget = computed(() => (mode.value === 'note' && props.escalationId !== undefined ? { composer: 'ESCALATION_NOTE' as const, escalationId: props.escalationId } : undefined));
+const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useQuickReplyDraft(text, field, quickReplies);
+const onInsert = (rendered: RenderedCannedResponse): void => insert(rendered);
+const quickAttrs = computed(() =>
+  quickTarget.value === undefined
+    ? {}
+    : { 'aria-autocomplete': 'list', 'aria-controls': quickMode.value === 'shortcut' ? quickListId : undefined, 'aria-activedescendant': quickMode.value === 'shortcut' ? highlighted.value : undefined },
+);
+/** Leaving the note (or the escalation id going away) closes the picker and forgets what it said. */
+watch(quickTarget, (target) => {
+  if (target === undefined) reset();
+});
+function onTrack(): void {
+  if (quickTarget.value !== undefined) track();
+}
+
 /** The help desk chose a note while a question waits for it: a note does not answer it, so the team stays paused. Said at the moment it matters, with the way back. */
 const unanswered = computed(() => mode.value === 'note' && props.question !== undefined && props.modes.includes('provide-information'));
 
@@ -43,14 +71,19 @@ async function submit(): Promise<void> {
   if (!ready.value) return;
   sending.value = true;
   try {
-    if (await props.send({ kind: mode.value, text: text.value.trim() })) text.value = '';
+    if (await props.send({ kind: mode.value, text: text.value.trim() })) {
+      text.value = '';
+      reset();
+    }
   } catch {
     // A send that failed outright is one that did not go through: the text stays to try again.
   } finally {
     sending.value = false;
   }
 }
+/** The picker's keys (arrows, Enter, Escape) come first while a typed shortcut has it open. */
 function onKey(event: KeyboardEvent): void {
+  if (quickTarget.value !== undefined && quickKey(event)) return;
   if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
   event.preventDefault();
   void submit();
@@ -88,15 +121,48 @@ function onKey(event: KeyboardEvent): void {
       </label>
     </div>
     <UiInput
+      ref="input"
       v-model="text"
       class="composer__text"
       data-part="composer-text"
       :label="t(`escalations.composer.text.${key}`)"
       :hint="t(`escalations.composer.hint.${key}`)"
       :rows="3"
+      :control-attrs="quickAttrs"
       multiline
       @keydown="onKey"
+      @input="onTrack"
+      @click="onTrack"
+      @keyup="onTrack"
     />
+    <template v-if="quickTarget !== undefined">
+      <div class="composer__quick">
+        <UiButton
+          variant="quiet"
+          data-part="open-quick-replies"
+          :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+          :disabled="busy || sending"
+          @click="toggle"
+        >
+          {{ t('tickets.quickReplies.open') }}
+        </UiButton>
+        <span class="composer__quick-hint">{{ t('tickets.quickReplies.openHint') }}</span>
+      </div>
+      <QuickReplyPicker
+        v-if="quickMode !== undefined"
+        ref="quickReplies"
+        :target="quickTarget"
+        :query="quickQuery"
+        :list-id="quickListId"
+        @insert="onInsert"
+        @close="close"
+        @highlight="highlighted = $event"
+      />
+      <QuickReplySkipped
+        :items="skipped"
+        @dismiss="skipped = []"
+      />
+    </template>
     <p
       v-if="unanswered"
       class="composer__unanswered"
@@ -198,7 +264,17 @@ function onKey(event: KeyboardEvent): void {
   border-radius: var(--radius-sm);
 }
 
+.composer__quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 
+.composer__quick-hint {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
 
 .composer__foot {
   display: flex;

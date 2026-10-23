@@ -32,7 +32,7 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
     for (const messageId of messageIds) {
-      const row = this.rows.values().find((candidate) => candidate.email?.messageId === messageId);
+      const row = this.rows.values().find((candidate) => candidate.email?.messageId === messageId || (candidate.knownMessageIds ?? []).includes(messageId));
       if (row !== undefined) return Promise.resolve(Some(Message.fromSnapshot(row)));
     }
     return Promise.resolve(None);
@@ -60,7 +60,7 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
-    return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && row.author.type === 'AGENT'));
+    return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && (row.author.type === 'AGENT' || row.author.type === 'IMPORTED')));
   }
 
   clear(): void {

@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { useId, useTemplateRef } from 'vue';
 
-/** A text field with its label above it; an error is a sentence tied to the control, not a color. `multiline` makes it a text area. */
-const props = withDefaults(defineProps<{ label: string; modelValue: string; error?: string; hint?: string; multiline?: boolean; type?: string; required?: boolean; maxlength?: number; autocomplete?: string; rows?: number }>(), {
+/**
+ * A text field with its label above it; an error is a sentence tied to the control, not a color. `multiline` makes it a text area. `controlAttrs` go on the control itself (the
+ * ARIA of a list it drives, for instance), and `control` gives the parent the element, to read or place its caret.
+ */
+const props = withDefaults(defineProps<{ label: string; modelValue: string; error?: string; hint?: string; multiline?: boolean; type?: string; required?: boolean; maxlength?: number; autocomplete?: string; rows?: number; controlAttrs?: Readonly<Record<string, string | undefined>> }>(), {
   error: undefined,
   hint: undefined,
   multiline: false,
@@ -11,6 +14,7 @@ const props = withDefaults(defineProps<{ label: string; modelValue: string; erro
   maxlength: undefined,
   autocomplete: 'off',
   rows: 3,
+  controlAttrs: () => ({}),
 });
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
@@ -19,6 +23,8 @@ const errorId = `${id}-error`;
 const hintId = `${id}-hint`;
 const describedBy = (): string | undefined => [props.error ? errorId : '', props.hint ? hintId : ''].filter(Boolean).join(' ') || undefined;
 const onInput = (event: Event): void => emit('update:modelValue', (event.target as HTMLInputElement | HTMLTextAreaElement).value);
+const control = useTemplateRef<HTMLInputElement | HTMLTextAreaElement>('control');
+defineExpose({ control });
 </script>
 
 <template>
@@ -33,6 +39,7 @@ const onInput = (event: Event): void => emit('update:modelValue', (event.target 
     <textarea
       v-if="multiline"
       :id="id"
+      ref="control"
       class="field__control"
       :value="modelValue"
       :rows="rows"
@@ -40,11 +47,13 @@ const onInput = (event: Event): void => emit('update:modelValue', (event.target 
       :required="required || undefined"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="describedBy()"
+      v-bind="controlAttrs"
       @input="onInput"
     />
     <input
       v-else
       :id="id"
+      ref="control"
       class="field__control"
       :type="type"
       :value="modelValue"
@@ -53,6 +62,7 @@ const onInput = (event: Event): void => emit('update:modelValue', (event.target 
       :required="required || undefined"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="describedBy()"
+      v-bind="controlAttrs"
       @input="onInput"
     >
     <p

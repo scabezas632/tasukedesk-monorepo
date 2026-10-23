@@ -1,6 +1,6 @@
 import { ticketingEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PRIORITY, DISCARD_REASONS, isDiscardReason, isMessageVisibility, isTicketPriority, isTicketSource, MESSAGE_VISIBILITIES, TICKET_PRIORITIES, TICKET_SOURCES, TicketPriority } from '../ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, DISCARD_REASONS, IMPORT_SYSTEMS, isDiscardReason, isImportSystem, isMessageVisibility, isTicketPriority, isTicketSource, MESSAGE_VISIBILITIES, TICKET_PRIORITIES, TICKET_SOURCES, TicketPriority } from '../ticket-vocabulary.js';
 
 describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
   it('has the four fixed priorities, NORMAL by default', () => {
@@ -13,17 +13,22 @@ describe('the vocabulary of a ticket (docs/03, ADR-0020)', () => {
     expect(isTicketSource('SLACK')).toBe(false);
   });
 
+  it('knows the help desks a ticket can be imported from (ADR-0078 §1)', () => {
+    expect([...IMPORT_SYSTEMS]).toEqual(['ZENDESK']);
+  });
+
   it('has the two visibilities of a message (golden rule 2)', () => {
     expect([...MESSAGE_VISIBILITIES]).toEqual(['PUBLIC', 'INTERNAL']);
   });
 
   it('freezes the sets: nothing widens them at runtime', () => {
-    for (const set of [TICKET_PRIORITIES, TICKET_SOURCES, MESSAGE_VISIBILITIES, DISCARD_REASONS]) expect(Object.isFrozen(set)).toBe(true);
+    for (const set of [TICKET_PRIORITIES, TICKET_SOURCES, IMPORT_SYSTEMS, MESSAGE_VISIBILITIES, DISCARD_REASONS]) expect(Object.isFrozen(set)).toBe(true);
   });
 
   it.each([
     [isTicketPriority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], ['low', 'CRITICAL', '', 'NORMAL ']],
     [isTicketSource, ['WEB', 'EMAIL', 'API'], ['web', 'SLACK', '', 'API ']],
+    [isImportSystem, ['ZENDESK'], ['zendesk', 'FRESHDESK', '', 'ZENDESK ']],
     [isMessageVisibility, ['PUBLIC', 'INTERNAL'], ['public', 'PRIVATE', '', 'INTERNAL ']],
     [isDiscardReason, ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'], ['spam', 'OTHER', '', 'SPAM ']],
   ] as const)('%o accepts exactly its members, spelled exactly', (guard, accepted, refused) => {

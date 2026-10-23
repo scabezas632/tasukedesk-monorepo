@@ -7,9 +7,12 @@ import EscalationComposer from '../EscalationComposer.vue';
 
 type Send = (action: EscalationAction) => Promise<boolean>;
 
-const composer = (modes: readonly ComposerKind[], options: { send?: Send; question?: string; busy?: boolean } = {}) => {
+const composer = (modes: readonly ComposerKind[], options: { send?: Send; question?: string; busy?: boolean; escalationId?: string } = {}) => {
   const send = vi.fn<Send>(options.send ?? (() => Promise.resolve(true)));
-  const wrapper = mount(EscalationComposer, { props: { modes, send, question: options.question, busy: options.busy ?? false }, attachTo: document.body });
+  const wrapper = mount(EscalationComposer, {
+    props: { modes, send, question: options.question, busy: options.busy ?? false, escalationId: options.escalationId },
+    attachTo: document.body,
+  });
   return { wrapper, send };
 };
 const textOf = (wrapper: ReturnType<typeof composer>['wrapper']) => wrapper.get<HTMLTextAreaElement>('[data-part="composer-text"] textarea');
@@ -128,5 +131,79 @@ describe('the composer of an escalation', () => {
     await wrapper.get('[data-part="request-information"]').setValue(true);
     await wrapper.setProps({ modes: ['note'] }); // the question was sent: the escalation now waits for the help desk
     expect(sendOf(wrapper).text()).toBe(es.escalations.actions.note);
+  });
+});
+
+const offered = { id: 'r1', scope: 'PERSONAL', teamId: null, teamName: null, title: 'Avance', shortcut: 'avance', text: '', topicIds: [], usage: 'INTERNAL_ONLY', attachmentCount: 1, matchesTicketTopic: false };
+const rendered = { cannedResponseId: 'r1', text: 'Seguimos revisando.', attachments: [], skipped: [{ fileName: 'log.txt', reason: 'COMPOSER_WITHOUT_FILES' }] };
+const fetchReturning = (...values: unknown[]) => {
+  const fetchMock = vi.fn();
+  for (const value of values) fetchMock.mockResolvedValueOnce(value);
+  (globalThis as Record<string, unknown>).$fetch = fetchMock;
+  return fetchMock;
+};
+
+describe('the note of an escalation, with quick replies (ADR-0080 §7, §9)', () => {
+  it('inserts the text of a quick reply offered for escalation notes, says its files were not added, and sends it as the note', async () => {
+    const fetchMock = fetchReturning({ items: [offered] }, rendered);
+    const { wrapper, send } = composer(['note', 'request-information'], { escalationId: 'e1' });
+    await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=ESCALATION_NOTE&escalationId=e1');
+    (document.querySelector('[role="option"]') as HTMLElement).click();
+    await flushPromises();
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/canned-responses/r1/render', { method: 'POST', body: { composer: 'ESCALATION_NOTE', escalationId: 'e1' } });
+    expect(textOf(wrapper).element.value).toBe('Seguimos revisando.');
+    expect(wrapper.get('[data-part="quick-reply-skipped"]').text()).toContain('log.txt: las notas de la derivación no llevan archivos');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(send).toHaveBeenCalledWith({ kind: 'note', text: 'Seguimos revisando.' });
+    expect(wrapper.find('[data-part="quick-reply-skipped"]').exists()).toBe(false); // said until the note went out
+  });
+
+  it('opens the picker with / and a shortcut typed in the note, its keys first and Ctrl+Enter still sending once it is closed', async () => {
+    const fetchMock = fetchReturning({ items: [offered] });
+    const { wrapper, send } = composer(['note'], { escalationId: 'e1' });
+    const field = textOf(wrapper).element;
+    expect(field.getAttribute('aria-autocomplete')).toBe('list');
+    field.value = '/ava';
+    field.setSelectionRange(4, 4);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=ESCALATION_NOTE&escalationId=e1&q=ava');
+    expect(field.getAttribute('aria-controls')).toBe(document.querySelector('[role="listbox"]')?.id);
+    await textOf(wrapper).trigger('keydown', { key: 'Escape' });
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(field.getAttribute('aria-controls')).toBeNull();
+    await textOf(wrapper).trigger('keydown', { key: 'Enter', ctrlKey: true });
+    await flushPromises();
+    expect(send).toHaveBeenCalledWith({ kind: 'note', text: '/ava' });
+  });
+
+  it('offers no quick replies for the question or the answer, nor without the escalation', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn();
+    const { wrapper } = composer(['note', 'request-information'], { escalationId: 'e1' });
+    expect(wrapper.find('[data-part="open-quick-replies"]').exists()).toBe(true);
+    await wrapper.get('[data-part="request-information"]').setValue(true);
+    expect(wrapper.find('[data-part="open-quick-replies"]').exists()).toBe(false);
+    expect(textOf(wrapper).attributes('aria-autocomplete')).toBeUndefined();
+    const answer = composer(['provide-information', 'note'], { escalationId: 'e1', question: '¿Qué versión?' }).wrapper;
+    expect(answer.find('[data-part="open-quick-replies"]').exists()).toBe(false);
+    const unbound = composer(['note']).wrapper;
+    expect(unbound.find('[data-part="open-quick-replies"]').exists()).toBe(false);
+  });
+
+  it('forgets the picker and the skipped files when the agent leaves the note', async () => {
+    fetchReturning({ items: [offered] }, rendered);
+    const { wrapper } = composer(['note', 'request-information'], { escalationId: 'e1' });
+    await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+    await flushPromises();
+    (document.querySelector('[role="option"]') as HTMLElement).click();
+    await flushPromises();
+    expect(wrapper.find('[data-part="quick-reply-skipped"]').exists()).toBe(true);
+    await wrapper.get('[data-part="request-information"]').setValue(true);
+    await wrapper.get('[data-part="add-note"]').setValue(true);
+    expect(wrapper.find('[data-part="quick-reply-skipped"]').exists()).toBe(false);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
   });
 });

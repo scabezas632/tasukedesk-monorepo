@@ -1,5 +1,6 @@
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
-import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
+import type { ImportedSource } from '../../domain/ticket.js';
+import type { DiscardReason, ImportSystem, TicketOriginKind, TicketPriority, TicketSource } from '../../domain/ticket-vocabulary.js';
 import type { TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketCursor, TicketSort } from '../ticket-cursor.js';
 
@@ -64,6 +65,8 @@ export interface TicketListCriteria {
   readonly contactId?: string;
   /** The exact number people use (`IBU-1042`): at most one ticket, if the scope lets it through. */
   readonly number?: string;
+  /** ADR-0078 §5: the imported ticket of this help desk whose namespaced key (`zendesk:12345`, `importedExternalId`) is this one: at most one, if the scope lets it through. */
+  readonly imported?: { readonly from: ImportSystem; readonly externalId: string };
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. The scope and the filters are the same; the status filters read the place the ticket had. */
   readonly discarded?: boolean;
   /**
@@ -90,7 +93,7 @@ export interface TicketListCriteria {
  * does not need it, and the store does not even read it). A list shows product tickets in a workflow, or (when it is asked for) the discarded
  * ones (ADR-0024) with the place they had; one in triage has no product and is never listed.
  */
-export interface TicketListRow {
+export interface TicketListRow extends Partial<ImportedSource> {
   readonly id: string;
   readonly number: string;
   readonly productId: string;

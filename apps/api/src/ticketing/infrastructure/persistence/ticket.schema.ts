@@ -39,6 +39,8 @@ export interface TicketDoc extends VersionedDoc {
   topicId: Binary | null;
   source: string;
   externalId: string | null;
+  /** ADR-0078 §2: the help desk an imported ticket came from (`ZENDESK`), set once when it is imported. Absent for every other ticket. */
+  importedFrom?: string;
   contactId: Binary;
   contact: {
     companyId: Binary | null;
@@ -192,6 +194,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     topicId: { type: Schema.Types.UUID, required: false, default: null },
     source: { type: String, required: true },
     externalId: { type: String, required: false, default: null },
+    importedFrom: { type: String, required: false, default: undefined },
     contactId: { type: Schema.Types.UUID, required: true },
     contact: { type: ContactSchema, required: true },
     createdAt: { type: Date, required: true },

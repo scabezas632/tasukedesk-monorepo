@@ -290,6 +290,7 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
           <EscalationComposer
             :key="escalation.id"
             :modes="modes"
+            :escalation-id="escalation.id"
             :question="awaiting?.question"
             :busy="busy"
             :send="send"

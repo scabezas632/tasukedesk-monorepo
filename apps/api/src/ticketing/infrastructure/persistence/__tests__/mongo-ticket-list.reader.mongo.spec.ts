@@ -341,6 +341,17 @@ describe('MongoTicketListReader', () => {
       expect(text).not.toContain('COLLSCAN');
     });
 
+    // ADR-0078 §5: the Zendesk number of an imported ticket is a point read on the partial unique index of `externalId`, per product of the scope, whatever the sort.
+    it.each<[string, TicketVisibilityScope]>([
+      ['as a supervisor', everything],
+      ['as an agent of their teams', asAgent],
+    ])('the Zendesk number of an imported ticket, %s: the index of the external key', async (_, scope) => {
+      await seedForPlans();
+      const text = await plan({ scope, sort: 'triage', imported: { from: 'ZENDESK', externalId: 'zendesk:12345' } });
+      expect(text).not.toContain('COLLSCAN');
+      expect(text).toContain('tenantId_1_productId_1_source_1_externalId_1');
+    });
+
     // The triage sort reads in order through the index of its scope, with no sort stage and, for one product, the one that leads with the product.
     it.each<[string, Omit<TicketListCriteria, 'limit'>, string]>([
       ['one product', { scope: everything, sort: 'triage', productId: PRODUCT_A }, 'tenantId_1_productId_1_priorityRank_1_slaDueKey_1_lastMessageAt_1__id_1'],

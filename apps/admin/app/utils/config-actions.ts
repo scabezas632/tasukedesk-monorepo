@@ -182,8 +182,9 @@ export interface ConfigDeps {
 }
 
 /**
- * Sends one action and, when the API accepts it, says so and reads the configuration again. A refusal comes back as its code for the dialog to show; nothing is announced. A failed new
- * reading does not undo the change: the write went through, and the next reading shows it.
+ * Sends one action and, when the API accepts it, reads the configuration again and then says so: once the toast shows, the screen shows what was saved, so an edit made after
+ * it is not overwritten by the new reading. A refusal comes back as its code for the dialog to show; nothing is announced. A failed new reading does not undo the change: the
+ * write went through, it is announced, and the next reading shows it.
  */
 export async function runConfigAction(action: ConfigAction, { api, refresh, notify }: ConfigDeps): Promise<ConfigOutcome> {
   const request = requestOf(action);
@@ -192,11 +193,11 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
   } catch (error) {
     return { ok: false, code: problemCode(error) };
   }
-  notify(request.successKey);
   try {
     await refresh();
   } catch {
     // The change is made; what is on screen catches up with the next reading.
   }
+  notify(request.successKey);
   return { ok: true };
 }

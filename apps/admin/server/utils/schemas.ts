@@ -26,6 +26,8 @@ export const ticketListQuery = z
     assignee: oneOrMany(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
     sort: z.enum(['newest', 'oldest', 'priority', 'triage']).optional(),
     number: z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/).optional(),
+    /** ADR-0078 §5: the number an imported ticket had in Zendesk. */
+    zendeskNumber: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
     priority: oneOrMany(z.enum(PRIORITIES)).optional(),
     topicId: oneOrMany(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
@@ -287,6 +289,35 @@ export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
+
+/** A quick reply of a configuration page (ADR-0080): its id, and one of its own files. */
+export const cannedResponseParams = z.object({ id: uuid });
+export const cannedResponseFileParams = z.object({ id: uuid, attachmentId: uuid });
+const cannedResponseScope = z.enum(['PRODUCT', 'TEAM', 'PERSONAL']);
+const cannedResponseUsage = z.enum(['ANY', 'INTERNAL_ONLY']);
+// Coarse bounds, the API's on the wire: the API counts characters (80 for a title, 30 for a shortcut, 5,000 for a text) and names the field it refuses.
+const cannedResponseTitle = z.string().max(400);
+const cannedResponseShortcut = z.string().max(100).nullable();
+const cannedResponseTopics = z.array(uuid).max(20);
+const cannedResponseText = z.string().max(20_000);
+/** `GET /api/canned-responses/managed`: the replies of ONE owner (a product, a team or the agent), archived ones only with `includeArchived=true`. */
+export const cannedResponseManagedQuery = z.object({ productId: uuid, scope: cannedResponseScope, teamId: uuid.optional(), includeArchived: z.enum(['true', 'false']).optional() }).strict();
+/** `POST /api/canned-responses`: a new quick reply; who may create in that scope is the API's to judge. */
+export const createCannedResponseBody = z
+  .object({ productId: uuid, scope: cannedResponseScope, teamId: uuid.optional(), usage: cannedResponseUsage, title: cannedResponseTitle, shortcut: cannedResponseShortcut.optional(), topicIds: cannedResponseTopics.optional(), text: cannedResponseText })
+  .strict();
+/** `PATCH /api/canned-responses/:id`: only the fields given change; `shortcut: null` clears it. */
+export const updateCannedResponseBody = z
+  .object({ usage: cannedResponseUsage.optional(), title: cannedResponseTitle.optional(), shortcut: cannedResponseShortcut.optional(), topicIds: cannedResponseTopics.optional(), text: cannedResponseText.optional() })
+  .strict();
+
+const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
+/** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
+export const cannedResponseOfferedQuery = z
+  .object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional(), q: z.string().max(200).optional(), scope: cannedResponseScope.optional(), teamId: uuid.optional() })
+  .strict();
+/** `POST /api/canned-responses/:id/render`: the composer and the ticket or escalation the text is for (ADR-0080 §5). */
+export const renderCannedResponseBody = z.object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional() }).strict();
 
 /** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. A strict object names its unknown fields in one issue; each gets its own pointer. */
 export function validationProblem(error: ZodError): { readonly statusCode: 422; readonly data: { readonly code: 'VALIDATION_FAILED'; readonly errors: ReadonlyArray<{ readonly pointer: string; readonly detail: string }> } } {

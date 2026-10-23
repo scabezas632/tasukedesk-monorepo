@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { MAX_FILTER_VALUES, PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeNumber } from '../../utils/ticket-query';
+import { MAX_FILTER_VALUES, PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeSearch } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
@@ -114,7 +114,7 @@ function search(): void {
     numberError.value = false;
     return void emit('update:filters', without('number'));
   }
-  const number = normalizeNumber(text);
+  const number = normalizeSearch(text); // a Tasuke number, or the Zendesk number of an imported ticket (ADR-0078 §5)
   numberError.value = number === undefined;
   if (number !== undefined) emit('update:filters', { ...props.filters, number });
 }

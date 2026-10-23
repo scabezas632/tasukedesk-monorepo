@@ -11,7 +11,10 @@ import { TenantContext } from '../../../../shared/infrastructure/tenancy/tenant-
 import type { Clock } from '../../../../shared/kernel/clock.js';
 import { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { isCanonicalUuid } from '../../../../shared/kernel/uuid.js';
+import { CANNED_RESPONSE_ATTACHMENTS_COLLECTION } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
+import type { CannedResponseAttachmentDoc } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
 import type { AttachmentCopyCheckpoints, AttachmentCopySource, CopyableAttachment, StorePair } from '../../../application/attachment-store-copy.js';
+import { AttachmentState } from '../../../domain/attachment.js';
 import { ATTACHMENTS_COLLECTION } from '../../persistence/attachment.schema.js';
 import type { AttachmentDoc } from '../../persistence/attachment.schema.js';
 
@@ -33,10 +36,13 @@ interface StoreCopyDoc {
 
 /** A copyable row (`PENDING` or `LINKED`) always has its SHA-256: only an `EXPIRED` one lost it (ADR-0072 §8), and it has no content to copy. */
 type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
+/** A quick reply's own file always has its SHA-256 (ADR-0080 §7). */
+type CopyableCannedFile = Pick<CannedResponseAttachmentDoc, '_id' | 'type' | 'size' | 'sha256'>;
 
 /**
  * What `attachments copy-store` reads and writes in MongoDB, outside any tenant (like `migrate` and `doctor`, it serves the whole installation): the
- * organizations of the directory, the `attachments` rows of each one in its location, and the checkpoints. Every read of rows asks for the organization's
+ * organizations of the directory, the `attachments` rows and the quick replies' files (`canned_response_attachments`, ADR-0080 §7) of each one in its location,
+ * and the checkpoints. Every read of rows asks for the organization's
  * `tenantId`, so an organization of a shared database never sees another one's rows. It writes only its checkpoints.
  *
  * It answers the registry of the tenants' locations too, so the GridFS store finds each organization's database the way the API does.
@@ -68,26 +74,33 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
     return tenants.map((tenant) => TenantId(fromBinary(tenant._id as unknown as Binary)));
   }
 
+  /**
+   * The copyable `attachments` rows and the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file), merged in
+   * ONE `_id` order (UUIDv7, unique across both), so one checkpoint per organization covers both collections. Each is asked for its first `limit` after `after`,
+   * and the merge keeps the first `limit` of both: nothing is skipped.
+   */
   async rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]> {
     const connection = await this.connectionOf(tenantId);
-    const rows = await connection
-      .collection<CopyableRow>(ATTACHMENTS_COLLECTION)
-      .find(
-        { tenantId: toBinary(tenantId), state: { $in: [...states] }, ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) },
-        { projection: { _id: 1, type: 1, size: 1, sha256: 1 } },
-      )
-      .sort({ _id: 1 })
-      .limit(limit)
-      .toArray();
-    return rows.map((row) => ({ attachmentId: fromBinary(row._id), type: row.type, size: row.size, sha256: row.sha256 }));
+    const filter = { tenantId: toBinary(tenantId), ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
+    const projection = { _id: 1, type: 1, size: 1, sha256: 1 };
+    const [attachments, cannedFiles] = await Promise.all([
+      connection.collection<CopyableRow>(ATTACHMENTS_COLLECTION).find({ ...filter, state: { $in: [...states] } }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
+      connection.collection<CopyableCannedFile>(CANNED_RESPONSE_ATTACHMENTS_COLLECTION).find(filter, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
+    ]);
+    return [...attachments, ...cannedFiles]
+      .map((row) => ({ attachmentId: fromBinary(row._id), type: row.type, size: row.size, sha256: row.sha256 }))
+      .sort((a, b) => a.attachmentId.localeCompare(b.attachmentId))
+      .slice(0, limit);
   }
 
+  /** The state of an `attachments` row; a quick reply's file counts as `LINKED` (kept, copyable) while its row exists. */
   async stateOf(tenantId: TenantId, attachmentId: string): Promise<string | undefined> {
     const connection = await this.connectionOf(tenantId);
-    const row = await connection
-      .collection<Pick<AttachmentDoc, '_id' | 'state'>>(ATTACHMENTS_COLLECTION)
-      .findOne({ _id: toBinary(attachmentId), tenantId: toBinary(tenantId) }, { projection: { state: 1 } });
-    return row?.state;
+    const key = { _id: toBinary(attachmentId), tenantId: toBinary(tenantId) };
+    const row = await connection.collection<Pick<AttachmentDoc, '_id' | 'state'>>(ATTACHMENTS_COLLECTION).findOne(key, { projection: { state: 1 } });
+    if (row !== null) return row.state;
+    const cannedFile = await connection.collection<Pick<CannedResponseAttachmentDoc, '_id'>>(CANNED_RESPONSE_ATTACHMENTS_COLLECTION).findOne(key, { projection: { _id: 1 } });
+    return cannedFile === null ? undefined : AttachmentState.LINKED;
   }
 
   async lastCopied(tenantId: TenantId, pair: StorePair): Promise<string | undefined> {

@@ -65,7 +65,10 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   las notificaciones push de una PWA vienen después (Fase 6).
 - Relay del outbox + RabbitMQ (los eventos ya se persisten desde la Fase 1; ADR-0021).
 - Slack: hilo por ticket, notificaciones por producto, modal de respuesta, deshacer.
-- Respuestas rápidas.
+- Respuestas rápidas por producto, con alcance de producto, de equipo o personal
+  ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)). En esta entrega se usan desde el panel; el modal de Slack
+  solo enlaza al ticket en el panel. El selector en el modal de Slack queda para una entrega posterior, con su propia
+  decisión.
 - Vista kanban de la bandeja por estado, con alternancia tabla/kanban en el panel
   ([ADR-0064](adr/0064-vista-kanban-de-la-bandeja.md), implementada): una columna por estado del producto, con su
   conteo; `SOLVED` y `CLOSED` empiezan colapsadas. Arrastrar una tarjeta o usar «Mover a…» **es** una transición del
@@ -208,7 +211,10 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   del operador y el traslado a un cluster propio requieren ADRs propios.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
   [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6.
-- Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Requieren un ADR: el historial importado no
+- Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Zendesk: [ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md),
+  construido (comando `import zendesk`, sin publicar; guía en
+  [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md)); Freshdesk, Help Scout y Jira
+  siguen pendientes, como otros adaptadores del mismo puerto. El historial importado no
   pasa por `ReplyToCustomer` (camino de importación histórica), los tickets importados se mapean a
   categorías de estado y rigen las reglas de datos personales. La exportación (Fase 4) sigue siendo la
   exportación completa genérica.
@@ -227,7 +233,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   respuestas previas) son de uso extendido: ADR-0042 cubre el caso principal (servicio → problema) y el
   resto irá después en un ADR propio, con límites por producto, campos reutilizables y vista previa del
   formulario.
-- Macros (respuesta rápida + acciones).
+- Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización con Linear: especificada en [06](06-integraciones.md); fase por decidir, depende de
   derivaciones (Fase 3).

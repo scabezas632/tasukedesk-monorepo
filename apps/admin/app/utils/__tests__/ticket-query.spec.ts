@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber } from '../ticket-query';
+import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch } from '../ticket-query';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const OTHER = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -144,6 +144,33 @@ describe('the ticket number the agent types', () => {
 
   it.each(['', '1042', 'IBU-', 'IBU-0', 'TOOLONG-1', 'IBU-1042; drop', 'IBU-12345678901234567'])('does not read %j as a number', (typed) => {
     expect(normalizeNumber(typed)).toBeUndefined();
+  });
+
+  // ADR-0078 §5: an imported ticket is found by its Zendesk number, typed with the word «zendesk» in front so it never meets a Tasuke number (a prefix of two to five letters).
+  describe('the Zendesk number of an imported ticket', () => {
+    it.each([
+      ['zendesk 12345', 'Zendesk #12345'],
+      ['Zendesk #12345', 'Zendesk #12345'],
+      ['  ZENDESK:12345 ', 'Zendesk #12345'],
+      ['zendesk-12345', 'Zendesk #12345'],
+      ['zendesk12345', 'Zendesk #12345'],
+      ['ibu 1042', 'IBU-1042'],
+    ])('reads %j as %s', (typed, search) => {
+      expect(normalizeSearch(typed)).toBe(search);
+    });
+
+    it.each(['12345', 'zendesk', 'zendesk #0123', 'zendesk 12a', 'zendesk 12345; drop'])('does not read %j as a number', (typed) => {
+      expect(normalizeSearch(typed)).toBeUndefined();
+    });
+
+    it('asks the API for the Zendesk number, never for a Tasuke number, and keeps it in the address as it reads', () => {
+      const filters = filtersFromRoute({ q: 'zendesk 12345' });
+      expect(filters).toEqual({ ...DEFAULT_FILTERS, number: 'Zendesk #12345' });
+      expect(listParams('inbox', filters, 'p1')).toMatchObject({ zendeskNumber: '12345' });
+      expect(listParams('inbox', filters, 'p1')).not.toHaveProperty('number');
+      expect(listParams('inbox', { ...DEFAULT_FILTERS, number: 'IBU-7' }, 'p1')).not.toHaveProperty('zendeskNumber');
+      expect(filtersToRoute(filters)).toEqual({ q: 'Zendesk #12345' });
+    });
   });
 
   // ADR-0042: the filter by topic can take the subtopics too; without a topic the scope means nothing and is dropped.

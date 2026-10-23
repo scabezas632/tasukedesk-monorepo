@@ -37,9 +37,9 @@ describe('ContactKnownProductsHandler', () => {
     return { known, presence, handler: new ContactKnownProductsHandler(known, presence) };
   };
 
-  it('listens to the opening of a ticket and to its classification out of triage, under a consumer name of its own', () => {
+  it('listens to the opening of a ticket, to its import and to its classification out of triage, under a consumer name of its own', () => {
     const { handler } = make();
-    expect(handler.eventTypes).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-triaged']);
+    expect(handler.eventTypes).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-imported', 'ticketing.ticket-triaged']);
     expect(handler.consumer).toBe('contacts-known-products');
   });
 
@@ -53,6 +53,18 @@ describe('ContactKnownProductsHandler', () => {
     const { known, handler } = make();
     await handler.handle(envelope('ticketing.ticket-opened', opened(null)));
     expect(known.marked).toEqual([]);
+  });
+
+  // ADR-0078 §2: an imported ticket announces itself with its own event, and its requester becomes known in the product as with any ticket.
+  it('marks the requester of an imported ticket as known in its product', async () => {
+    const { known, handler } = make();
+    const imported = {
+      ticketId: TICKET, number: 'IBU-42', productId: PRODUCT, ownerTeamId: ID, statusId: ID, statusCategory: 'OPEN', workflowVersion: 1, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345',
+    };
+    await handler.handle(envelope('ticketing.ticket-imported', imported));
+    await handler.handle(envelope('ticketing.ticket-imported', imported)); // a redelivery only marks it again, which the set addition (and the inbox) make harmless
+    expect(known.marked).toEqual([[CONTACT, PRODUCT], [CONTACT, PRODUCT]]);
+    await expect(handler.handle(envelope('ticketing.ticket-imported', { ...imported, externalId: 'jane@acme.example.com' }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 
   it('marks the contact of a ticket classified into a product, asking ticketing whose ticket it is', async () => {

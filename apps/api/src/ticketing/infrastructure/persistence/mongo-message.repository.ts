@@ -14,13 +14,22 @@ import type { MessageRepository } from '../../domain/message.repository.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { MessageDoc } from './message.schema.js';
 
+/** What an imported author without a name reads as (its name cleared with the personal data): the neutral mark the panel shows for a missing name. */
+export const IMPORTED_AUTHOR_WITHOUT_NAME = '—';
+
+/** ADR-0078 §4: an imported author is a name kept with the personal data; every other author is a contact or an agent by id. */
+const authorOf = (doc: MessageDoc): MessageAuthor =>
+  doc.author.type === 'IMPORTED' || doc.author.id === undefined
+    ? { type: 'IMPORTED', displayName: doc.pii.authorName === undefined || doc.pii.authorName === '' ? IMPORTED_AUTHOR_WITHOUT_NAME : doc.pii.authorName }
+    : { type: doc.author.type as 'CONTACT' | 'AGENT', id: fromBinary(doc.author.id) };
+
 const toAggregate = (doc: MessageDoc): Message =>
   Message.fromSnapshot({
     id: fromBinary(doc._id),
     version: doc.version,
     ticketId: fromBinary(doc.ticketId),
     visibility: doc.visibility as MessageVisibility,
-    author: { type: doc.author.type as MessageAuthor['type'], id: fromBinary(doc.author.id) },
+    author: authorOf(doc),
     body: doc.pii.body,
     createdAt: doc.createdAt,
     reply:
@@ -57,6 +66,8 @@ const toAggregate = (doc: MessageDoc): Message =>
             inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
           },
         }),
+    ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
+    ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
   });
 
 export class MongoMessageRepository implements MessageRepository {
@@ -71,7 +82,7 @@ export class MongoMessageRepository implements MessageRepository {
       _id: toBinary(s.id),
       ticketId: toBinary(s.ticketId),
       visibility: s.visibility,
-      author: { type: s.author.type, id: toBinary(s.author.id) },
+      author: s.author.type === 'IMPORTED' ? { type: s.author.type } : { type: s.author.type, id: toBinary(s.author.id) },
       createdAt: s.createdAt,
       reply:
         s.reply === null
@@ -94,7 +105,10 @@ export class MongoMessageRepository implements MessageRepository {
         body: s.body,
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
+        ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),
       },
+      ...(s.externalId === undefined ? {} : { externalId: s.externalId }),
+      ...(s.knownMessageIds === undefined || s.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...s.knownMessageIds] }),
     };
     return this.writer.saveAggregate(this.messages, message, { aggregateType: 'Message', document });
   }
@@ -111,9 +125,10 @@ export class MongoMessageRepository implements MessageRepository {
 
   async findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>> {
     if (messageIds.length === 0) return None;
-    const docs = await this.messages.find({ 'email.messageId': { $in: [...messageIds] } });
+    // Each branch has its index: the unique `email.messageId` one and the partial `knownMessageIds` one (ADR-0078 §7).
+    const docs = await this.messages.find({ $or: [{ 'email.messageId': { $in: [...messageIds] } }, { knownMessageIds: { $in: [...messageIds] } }] });
     for (const messageId of messageIds) {
-      const doc = docs.find((candidate) => candidate.email?.messageId === messageId);
+      const doc = docs.find((candidate) => candidate.email?.messageId === messageId || (candidate.knownMessageIds ?? []).includes(messageId));
       if (doc !== undefined) return Some(toAggregate(doc));
     }
     return None;
@@ -129,8 +144,9 @@ export class MongoMessageRepository implements MessageRepository {
   async hasPublicAgentMessage(ticketId: string): Promise<boolean> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return false; // BSON UUIDs would throw on it
-    // The tenant and the ticket are the prefix of the thread's index, so this reads the messages of one ticket only.
-    return (await this.messages.findOne({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': 'AGENT' }, { projection: { _id: 1 } })) !== null;
+    // The tenant and the ticket are the prefix of the thread's index, so this reads the messages of one ticket only. An IMPORTED author is an agent of the
+    // help desk the ticket came from who matched nobody here (ADR-0078 §4): a public comment of theirs answered the ticket there.
+    return (await this.messages.findOne({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC, 'author.type': { $in: ['AGENT', 'IMPORTED'] } }, { projection: { _id: 1 } })) !== null;
   }
 
   async findCustomerVisibleByTicket(ticketId: string): Promise<readonly Message[]> {

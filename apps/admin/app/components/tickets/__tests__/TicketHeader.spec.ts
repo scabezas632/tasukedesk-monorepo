@@ -101,6 +101,12 @@ describe('the header of a ticket', () => {
     expect(wrapper.get('[data-part="status"]').text()).toBe('Nuevo');
   });
 
+  // ADR-0078 §5: an imported ticket shows the number it had in Zendesk beside its own; any other ticket shows nothing of it.
+  it('shows the Zendesk number of an imported ticket beside its own number', () => {
+    expect(header({ source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' }).get('[data-part="imported"]').text()).toBe('Zendesk #12345');
+    expect(header().find('[data-part="imported"]').exists()).toBe(false);
+  });
+
   // T7: the facts of the ticket (topic, team, priority, assignee, status) are the page's own block, given to the header to hold: the header keeps no copy of them.
   it('lays out the contact row, the history link, then the facts it is given, and no facts of its own', () => {
     const wrapper = mount(TicketHeader, {

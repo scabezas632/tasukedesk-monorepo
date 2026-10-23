@@ -125,6 +125,20 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(described.links).toEqual([]);
   });
 
+  // ADR-0078 §2: «Importado desde Zendesk #12345», by the system that imported it.
+  it('tells an imported ticket by the help desk it came from and its number there', () => {
+    const described = describeFact(entry({ type: 'TICKET_IMPORTED', importedFrom: 'ZENDESK', externalNumber: '12345' }, { type: 'SYSTEM', id: null }), context);
+    expect(text(described.summary)).toBe('Importado desde Zendesk #12345');
+    expect(text(described.detail)).toBe('El ticket se trajo con su historial desde Zendesk, donde era el #12345.');
+    expect(described.links).toEqual([]);
+    setLocale('en');
+    try {
+      expect(text(described.summary)).toBe('Imported from Zendesk #12345');
+    } finally {
+      setLocale('es');
+    }
+  });
+
   // ADR-0072 §9: how many files the retention deleted, by the system; never their names.
   it('tells the files the retention policy deleted by their count, in the singular for one', () => {
     const system = { type: 'SYSTEM' as const, id: null };

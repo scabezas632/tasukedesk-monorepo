@@ -243,6 +243,28 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     });
   });
 
+  // ADR-0078 §5: an imported ticket says where it came from and the number it had there, so the panel shows «Zendesk #12345». Absent for every other ticket.
+  describe('an imported ticket in the agent view', () => {
+    const imported = { ...agentView, source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' };
+
+    it('carries the help desk it came from and its number there, and nothing for a ticket opened here', () => {
+      expect(agentTicketViewSchema.parse(imported)).toEqual(imported);
+      expect(agentTicketViewSchema.parse(agentView)).not.toHaveProperty('importedFrom');
+    });
+
+    it.each([
+      ['a help desk that is not one it imports from', { importedFrom: 'FRESHDESK' }],
+      ['the stored key instead of the number', { externalNumber: 'zendesk:12345' }],
+      ['an empty number', { externalNumber: '' }],
+    ])('refuses %s', (_, override) => {
+      expect(agentTicketViewSchema.safeParse({ ...imported, ...override }).success).toBe(false);
+    });
+
+    it('never reaches the customer view', () => {
+      expect(ticketViewSchema.parse({ ...customerView, importedFrom: 'ZENDESK', externalNumber: '12345' })).toEqual(customerView);
+    });
+  });
+
   describe('discarding a ticket (POST /v1/tickets/:id/discard)', () => {
     it.each([['SPAM'], ['AUTOMATED'], ['NOT_SUPPORT']])('takes the reason %s and nothing else', (reason) => {
       expect(discardTicketRequestSchema.parse({ reason })).toEqual({ reason });
@@ -498,6 +520,9 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         ['a customer that is not an id', { contactId: 'jane@acme.example.com' }],
         ['a discarded flag that is not true or false', { discarded: 'yes' }],
         ['a discarded flag as a number', { discarded: 1 }],
+        ['a Zendesk number that is not a number', { zendeskNumber: 'IBU-1042' }],
+        ['a Zendesk number with its key prefix', { zendeskNumber: 'zendesk:12345' }],
+        ['a Zendesk number with zeros in front', { zendeskNumber: '012345' }],
         ['a breached flag that is not true or false', { breached: 'yes' }],
       ])('refuses %s', (_, query) => {
         expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
@@ -569,6 +594,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
       });
 
+      // ADR-0078 §5: an imported ticket is found by the number it had in Zendesk, a parameter of its own so it never meets a Tasuke number.
+      it('takes the number of a ticket in Zendesk', () => {
+        expect(listTicketsQuerySchema.parse({ zendeskNumber: '12345' }).zendeskNumber).toBe('12345');
+      });
+
       it('takes a limit of 1 and of 100, the bounds of a page', () => {
         expect(listTicketsQuerySchema.parse({ limit: '1' }).limit).toBe(1);
         expect(listTicketsQuerySchema.parse({ limit: '100' }).limit).toBe(100);
@@ -595,6 +625,14 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       discard: null,
       workflowVersion: 1,
     };
+
+    // ADR-0078 §5: an imported row says where it came from and the number it had there; a row of a ticket opened here says nothing of it.
+    it('carries where an imported row came from and its number there, and nothing for a ticket opened here', () => {
+      const imported = { ...item, source: 'EMAIL', importedFrom: 'ZENDESK', externalNumber: '12345' };
+      expect(ticketListSchema.parse({ items: [imported], nextCursor: null }).items[0]).toEqual(imported);
+      expect(ticketListSchema.parse({ items: [item], nextCursor: null }).items[0]).not.toHaveProperty('externalNumber');
+      expect(ticketListSchema.safeParse({ items: [{ ...imported, externalNumber: 'zendesk:12345' }], nextCursor: null }).success).toBe(false);
+    });
 
     // ADR-0064 §5: the version of the workflow the ticket is in, so the board reads where a card can move without reading each ticket; null for a discarded one.
     it('carries the workflow version of a row, null for a ticket in no workflow, and never leaves it out', () => {

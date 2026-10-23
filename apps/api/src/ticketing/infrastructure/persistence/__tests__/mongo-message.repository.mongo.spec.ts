@@ -96,6 +96,58 @@ describe('MongoMessageRepository', () => {
     expect(raw.visibility).toBe('INTERNAL');
   });
 
+  describe('an imported message (ADR-0078 §2, §4, §7)', () => {
+    const imported = (externalId: string, ticketId = TICKET, knownMessageIds: string[] = []): Message =>
+      expectOk(
+        Message.import(
+          { ticketId, visibility: 'PUBLIC', author: { type: 'IMPORTED', displayName: CANARY_BODY.slice(0, 40) }, body: 'Answered there', createdAt: new Date('2025-03-02T09:30:00.000Z'), externalId, knownMessageIds },
+          system(),
+        ),
+      );
+
+    it('keeps the author name under `pii`, and the source comment and the Message-IDs (ids, nothing personal) outside it', async () => {
+      await reset();
+      const message = imported('zendesk:901', TICKET, ['zd-1@acme.zendesk.com']);
+      expectOk(await repository.save(message));
+      const raw = (await messages.collection.findOne({ _id: new mongo.UUID(message.id) } as never)) as unknown as Record<string, unknown> & { pii: Record<string, unknown> };
+      expect(raw).toMatchObject({ author: { type: 'IMPORTED' }, externalId: 'zendesk:901', knownMessageIds: ['zd-1@acme.zendesk.com'] });
+      expect(raw.pii['authorName']).toMatch(/canary/i);
+      expect(JSON.stringify({ ...raw, pii: undefined })).not.toMatch(/canary/i);
+    });
+
+    it('reads an imported author stored without a name (cleared with the personal data) as the neutral «—», never an empty name', async () => {
+      await reset();
+      const message = imported('zendesk:902');
+      expectOk(await repository.save(message));
+      await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $unset: { 'pii.authorName': '' } });
+      expect((await repository.findById(message.id)).unwrap().toSnapshot().author).toEqual({ type: 'IMPORTED', displayName: '—' });
+      await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $set: { 'pii.authorName': '' } });
+      expect((await repository.findById(message.id)).unwrap().toSnapshot().author).toEqual({ type: 'IMPORTED', displayName: '—' });
+    });
+
+    it('stores a source comment once per ticket: a second message with it on the same ticket is refused by the store, on another ticket it is not', async () => {
+      await reset();
+      expectOk(await repository.save(imported('zendesk:903')));
+      await expect(repository.save(imported('zendesk:903'))).rejects.toThrow(/E11000/);
+      expectOk(await repository.save(imported('zendesk:903', '00000000-0000-7000-8000-0000000000a2')));
+      expect(await messages.countDocuments({ externalId: 'zendesk:903' })).toBe(2);
+    });
+
+    it('finds a message by a Message-ID it was sent with through the tenant-scoped multikey index, never a scan', async () => {
+      const indexes = await messages.collection.indexes();
+      expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, knownMessageIds: 1 }))).toMatchObject({ partialFilterExpression: { knownMessageIds: { $exists: true } } });
+      expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, ticketId: 1, externalId: 1 }))).toMatchObject({ unique: true, partialFilterExpression: { externalId: { $type: 'string' } } });
+      await reset();
+      for (let n = 0; n < 20; n += 1) expectOk(await repository.save(imported(`zendesk:${1000 + n}`, TICKET, [`zd-${n}@acme.zendesk.com`, `zd-${n}b@acme.zendesk.com`])));
+      expectOk(await repository.save(expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'x' }, system()))));
+      const plan = (await messages
+        .find({ tenantId: new mongo.UUID(TEST_TENANT_ID), knownMessageIds: { $in: ['zd-7b@acme.zendesk.com'] } })
+        .explain('executionStats')) as unknown as { executionStats: { nReturned: number; totalDocsExamined: number } };
+      expect(JSON.stringify(plan)).toContain('tenantId_1_knownMessageIds_1');
+      expect(plan.executionStats).toMatchObject({ nReturned: 1, totalDocsExamined: 1 });
+    });
+  });
+
   it('reads the thread of a ticket through an index, never a scan', async () => {
     const indexes = await messages.collection.indexes();
     expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, ticketId: 1, createdAt: 1, _id: 1 }))).toBeDefined();

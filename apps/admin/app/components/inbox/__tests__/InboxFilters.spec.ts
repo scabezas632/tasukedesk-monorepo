@@ -198,7 +198,15 @@ describe('the filter bar', () => {
     await wrapper.get('input[type="search"]').setValue('1042');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('update:filters')).toBeUndefined();
-    expect(wrapper.get('[data-part="error"]').text()).toBe('Escribe un número como MLS-1042');
+    expect(wrapper.get('[data-part="error"]').text()).toBe('Escribe un número como MLS-1042, o zendesk 12345 para un ticket importado');
+  });
+
+  // ADR-0078 §5: the Zendesk number of an imported ticket, with the word in front, is a search of its own, shown as the header shows it.
+  it('searches the Zendesk number of an imported ticket', async () => {
+    const wrapper = make();
+    await wrapper.get('input[type="search"]').setValue('zendesk 12345');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('update:filters')?.[0]?.[0]).toMatchObject({ number: 'Zendesk #12345' });
   });
 
   it('clears the number when the search is emptied and sent', async () => {

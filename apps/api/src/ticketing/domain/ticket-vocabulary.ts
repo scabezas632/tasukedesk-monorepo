@@ -34,6 +34,14 @@ export type TicketSource = (typeof TicketSource)[keyof typeof TicketSource];
 export const TICKET_SOURCES: readonly TicketSource[] = Object.freeze([TicketSource.WEB, TicketSource.EMAIL, TicketSource.API]);
 export const isTicketSource = (value: string): value is TicketSource => (TICKET_SOURCES as readonly string[]).includes(value);
 
+/** The help desks a ticket can be imported from (ADR-0078 §1), kept on the imported ticket (`importedFrom`) so that it can say «Zendesk #12345». */
+export const ImportSystem = {
+  ZENDESK: 'ZENDESK',
+} as const;
+export type ImportSystem = (typeof ImportSystem)[keyof typeof ImportSystem];
+export const IMPORT_SYSTEMS: readonly ImportSystem[] = Object.freeze([ImportSystem.ZENDESK]);
+export const isImportSystem = (value: string): value is ImportSystem => (IMPORT_SYSTEMS as readonly string[]).includes(value);
+
 /** Who may see a message (golden rule 2): `PUBLIC` is visible to the customer, `INTERNAL` never leaves through a customer channel. */
 export const MessageVisibility = {
   PUBLIC: 'PUBLIC',

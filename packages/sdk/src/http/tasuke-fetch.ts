@@ -53,10 +53,15 @@ export const tasukeResponse = async (path: string, options: RequestInit = {}): P
 };
 
 /**
- * The operations whose answer is a file (ADR-0049: `GET /v1/tickets/{id}/attachments/{attachmentId}`, `attachmentsDownload`): their body is read as a `Blob`,
+ * The operations whose answer is a file (ADR-0049: `GET /v1/tickets/{id}/attachments/{attachmentId}`, `attachmentsDownload`; ADR-0080 §7: a quick reply's own file,
+ * `cannedResponsesDownloadAttachment`): their body is read as a `Blob`,
  * whatever its type, so the bytes come back intact. Every other operation keeps the rule it always had: JSON parsed, anything else as text.
  */
-const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [{ method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ }];
+const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path: RegExp }> = [
+  { method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0080 §7: the own file of a quick reply (`cannedResponsesDownloadAttachment`).
+  { method: 'GET', path: /^\/v1\/canned-responses\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
+];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));
 
