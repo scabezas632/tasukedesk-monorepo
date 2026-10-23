@@ -2,15 +2,11 @@
 import { computed, reactive, ref } from 'vue';
 import type { ZendeskCatalog, ZendeskMapping } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
+import type { MappingTargets } from '../../utils/zendesk-import';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-/** What a product offers to the mapping: its teams and statuses, or why they cannot be read (ADR-0038 reads them to its members only). */
-export type MappingTargets =
-  | { readonly kind: 'ready'; readonly teams: ReadonlyArray<{ id: string; name: string }>; readonly statuses: ReadonlyArray<{ id: string; name: string; category: string }> }
-  | { readonly kind: 'forbidden' }
-  | { readonly kind: 'unavailable' };
 export interface MappingMailbox {
   readonly address: string;
   readonly productId: string | null;

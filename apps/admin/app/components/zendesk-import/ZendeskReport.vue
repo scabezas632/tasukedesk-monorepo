@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { ZendeskImportItem, ZendeskImportRun } from '@tasuke/sdk';
+import type { ZendeskImportRun } from '@tasuke/sdk';
 import type { PagedListState } from '../../utils/paged-list';
 import { problemCode } from '../../utils/problem';
+import type { ZendeskItemRow } from '../../utils/zendesk-import';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 
-/** An item of the report keyed by its Zendesk id, so the paged list can tell rows apart. */
-export type ZendeskItemRow = ZendeskImportItem & { readonly id: string };
 
 /**
  * ADR-0079 §5, the report of a run (presentational): one row per ticket with its Zendesk id, its Tasuke number, the outcome, the reason code and the files that were not

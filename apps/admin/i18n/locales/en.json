@@ -864,6 +864,7 @@
       "apiKeys": "API keys",
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
+      "zendeskImport": "Import from Zendesk",
       "installation": "Installation",
       "installationPages": {
         "general": "General",
@@ -3477,6 +3478,27 @@
         "brands": "Brands mapped: {count}"
       },
       "toast": "Migration finished. The Zendesk token was deleted."
+    },
+    "title": "Import from Zendesk",
+    "description": "Brings the tickets of a Zendesk account to the organization’s products: connect the account, map it, try a preview and import.",
+    "unavailable": "We could not read the state of the import.",
+    "stepsLabel": "Steps of the import",
+    "steps": {
+      "connect": "Connect",
+      "map": "Map",
+      "preview": "Preview",
+      "import": "Import",
+      "cutover": "Cutover",
+      "finish": "Finish"
+    },
+    "activeRun": {
+      "text": "A run is in progress: {kind}, {state}.",
+      "show": "Show progress"
+    },
+    "toast": {
+      "connected": "Zendesk account connected.",
+      "tested": "Test finished: {outcome}.",
+      "disconnected": "Zendesk account disconnected."
     }
   }
 }

@@ -864,6 +864,7 @@
       "apiKeys": "Claves de API",
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
+      "zendeskImport": "Importar desde Zendesk",
       "installation": "Instalación",
       "installationPages": {
         "general": "General",
@@ -3477,6 +3478,27 @@
         "brands": "Marcas mapeadas: {count}"
       },
       "toast": "Migración terminada. El token de Zendesk se borró."
+    },
+    "title": "Importar desde Zendesk",
+    "description": "Trae los tickets de una cuenta de Zendesk a los productos de la organización: conecta la cuenta, mapéala, prueba con una vista previa e importa.",
+    "unavailable": "No pudimos leer el estado de la importación.",
+    "stepsLabel": "Pasos de la importación",
+    "steps": {
+      "connect": "Conectar",
+      "map": "Mapear",
+      "preview": "Vista previa",
+      "import": "Importar",
+      "cutover": "Corte",
+      "finish": "Terminar"
+    },
+    "activeRun": {
+      "text": "Hay una corrida en curso: {kind}, {state}.",
+      "show": "Ver progreso"
+    },
+    "toast": {
+      "connected": "Cuenta de Zendesk conectada.",
+      "tested": "Prueba terminada: {outcome}.",
+      "disconnected": "Cuenta de Zendesk desconectada."
     }
   }
 }

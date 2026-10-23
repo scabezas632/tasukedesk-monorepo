@@ -1,10 +1,19 @@
-import type { ZendeskConnection, ZendeskImportRun, ZendeskImportSetup } from '@tasuke/sdk';
+import type { ZendeskConnection, ZendeskImportItem, ZendeskImportRun, ZendeskImportSetup } from '@tasuke/sdk';
 import { problemCode, problemField, problemMessageKey, problemReason } from './problem';
 
 /** The steps of «Importar desde Zendesk» (ADR-0079 §1), in their order: connect, map, preview, first pass, cutover and finish. */
 export const WIZARD_STEPS = ['connect', 'map', 'preview', 'import', 'cutover', 'finish'] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 export const isWizardStep = (value: unknown): value is WizardStep => typeof value === 'string' && (WIZARD_STEPS as readonly string[]).includes(value);
+
+/** What a product offers to the mapping: its teams and statuses, or why they cannot be read (ADR-0038 reads them to its members only). */
+export type MappingTargets =
+  | { readonly kind: 'ready'; readonly teams: ReadonlyArray<{ id: string; name: string }>; readonly statuses: ReadonlyArray<{ id: string; name: string; category: string }> }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'unavailable' };
+
+/** An item of a run's report keyed by its Zendesk id, so the paged list can tell rows apart. */
+export type ZendeskItemRow = ZendeskImportItem & { readonly id: string };
 
 /** How often the page asks for an active run (ADR-0079 §5: every few seconds while it is active). */
 export const RUN_POLL_MS = 3000;

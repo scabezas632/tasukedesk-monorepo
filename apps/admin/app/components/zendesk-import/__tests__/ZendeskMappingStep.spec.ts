@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { CATALOG, OTHER_PRODUCT_ID, PRODUCT_ID, STATUS_ID, TEAM_ID } from '../../../test-support/zendesk';
 import ZendeskMappingStep from '../ZendeskMappingStep.vue';
-import type { MappingTargets } from '../ZendeskMappingStep.vue';
+import type { MappingTargets } from '../../../utils/zendesk-import';
 
 const PRODUCTS = [
   { id: PRODUCT_ID, name: 'Acme Desk' },

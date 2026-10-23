@@ -7,7 +7,7 @@ import type { PagedListState } from '../../../utils/paged-list';
 import { aRun, RUN_ID } from '../../../test-support/zendesk';
 import ZendeskFinishStep from '../ZendeskFinishStep.vue';
 import ZendeskReport from '../ZendeskReport.vue';
-import type { ZendeskItemRow } from '../ZendeskReport.vue';
+import type { ZendeskItemRow } from '../../../utils/zendesk-import';
 import ZendeskRunHistory from '../ZendeskRunHistory.vue';
 
 const listOf = <T,>(items: T[], overrides: Partial<PagedListState<T>> = {}): PagedListState<T> => ({ items, nextCursor: null, status: 'ready', error: undefined, loadingMore: false, loadMoreError: undefined, stale: false, ...overrides });
