@@ -145,8 +145,10 @@ import { MyTicketsController } from './infrastructure/http/my-tickets.controller
 import { RepliesController } from './infrastructure/http/replies.controller.js';
 import { TicketsController } from './infrastructure/http/tickets.controller.js';
 import { RelatedTicketsController } from './infrastructure/http/related-tickets.controller.js';
+import { TicketBulkActionsController } from './infrastructure/http/ticket-bulk-actions.controller.js';
 import { CommonRepliesController } from './infrastructure/http/common-replies.controller.js';
 import { RelateTickets } from './application/relate-tickets.js';
+import { ApplyTicketBulkAction } from './application/apply-ticket-bulk-action.js';
 import type { TicketRelationDeps } from './application/relate-tickets.js';
 import { UnrelateTickets } from './application/unrelate-tickets.js';
 import { ListRelatedTickets } from './application/list-related-tickets.js';
@@ -264,7 +266,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController],
+  controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController, TicketBulkActionsController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
     { provide: TICKET_ACTIVITY_MODEL, useFactory: (models: TenantModels) => models.model<TicketActivityDoc>('TicketActivity', TicketActivitySchema), inject: [TENANT_MODELS] },
@@ -543,6 +545,24 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
         sla: TicketSlaKeeper,
       ) => new RestoreDiscardedTicket(tickets, statuses, intake, policy, uow, contexts, sla),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+    },
+    // ADR-0084: a bulk action runs the use cases of the single changes, one ticket at a time.
+    {
+      provide: ApplyTicketBulkAction,
+      useFactory: (
+        tickets: TicketRepository,
+        statuses: StatusDirectory,
+        workflows: WorkflowDirectory,
+        access: TicketAccessPolicy,
+        assign: AssignTicket,
+        changePriority: ChangeTicketPriority,
+        changeTopic: ChangeTicketTopic,
+        transition: TransitionTicket,
+        relate: RelateTickets,
+        discard: DiscardTicket,
+        restore: RestoreDiscardedTicket,
+      ) => new ApplyTicketBulkAction({ tickets, statuses, workflows, access, assign, changePriority, changeTopic, transition, relate, discard, restore }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
     {
       provide: GetTicket,

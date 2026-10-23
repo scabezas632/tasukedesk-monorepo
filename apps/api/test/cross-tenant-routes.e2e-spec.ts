@@ -374,6 +374,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'RELATED', ticketId: b.ticketId }, ticketIds: [b.ticketId, b.relatedTicketId], body: 'Hijack' }),
     probe('attacker', 'POST', '/v1/common-replies', NOT_FOUND, { group: { kind: 'ESCALATION', escalationId: b.escalationId }, ticketIds: [b.ticketId], body: 'Hijack' }),
   ],
+  // ADR-0084: B's tickets are not found in A, one by one (200 with each refused); mixed with A's own, they neither leak nor make the action a mixed one.
+  'POST /v1/ticket-bulk-actions': (a, b) => [
+    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId, b.relatedTicketId], action: { type: 'SET_PRIORITY', priority: 'URGENT' } }),
+    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [a.ticketId, b.ticketId], action: { type: 'RELATE', mainTicketId: b.ticketId } }),
+    probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId], action: { type: 'DISCARD', reason: 'SPAM' } }),
+  ],
   'GET /v1/common-replies/{id}': (_, b) => [probe('attacker', 'GET', `/v1/common-replies/${b.commonReplyId}`, NOT_FOUND)],
   'POST /v1/common-replies/{id}/cancel': (_, b) => [probe('attacker', 'POST', `/v1/common-replies/${b.commonReplyId}/cancel`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/priority': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/priority`, NOT_FOUND, { priority: 'URGENT' })],
