@@ -69,7 +69,8 @@ export class MongoSearchIndexCatalog implements SearchIndexCatalog {
         await commands.createSearchIndex({ name: index.name, type: 'search', definition });
         return;
       }
-      if (!sameDefinition(existing.latestDefinition, definition)) await commands.updateSearchIndex(index.name, definition);
+      // A FAILED build is not retried by Atlas: the same definition is issued again so that choosing Atlas again repairs it (T4 review).
+      if (existing.status === 'FAILED' || !sameDefinition(existing.latestDefinition, definition)) await commands.updateSearchIndex(index.name, definition);
     } catch (error) {
       if (isSearchUnavailable(error)) throw new SearchUnavailableError({ cause: error });
       throw error;

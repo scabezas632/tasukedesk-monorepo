@@ -14,6 +14,7 @@ const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '000
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
 const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000c1', scopes: [] };
+const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' };
 
 /** ADR-0082 §2: the engine the organization searches with and whether Atlas Search can serve it, as its administrator's panel page shows them. */
 describe('GetTicketSearchEngine', () => {
@@ -48,6 +49,7 @@ describe('GetTicketSearchEngine', () => {
     ['a product administrator', productAdmin],
     ['an agent', agent],
     ['a product API key', service],
+    ['the system (only an agent reads it, T4 review)', system],
   ])('is refused to %s: only the organization administrator reads it', async (_, actor) => {
     expectErr(await get.execute({ actor }), InsufficientRoleError);
   });

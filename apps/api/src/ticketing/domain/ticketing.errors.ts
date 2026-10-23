@@ -269,6 +269,17 @@ export class InvalidSearchTextError extends DomainError {
   }
 }
 
+/**
+ * ADR-0082 §2: the organization chose Atlas Search on a MongoDB that has none (Community). The panel shows the option disabled with this reason, so this is a
+ * request the panel would not make. The message is static.
+ */
+export class SearchEngineUnavailableError extends DomainError {
+  readonly code = 'SEARCH_ENGINE_UNAVAILABLE';
+  constructor() {
+    super('This MongoDB server has no Atlas Search');
+  }
+}
+
 /** A list of tickets is for agents (docs/04 "Consultas"): a customer, a service and the system are refused. */
 export class TicketListNotAllowedError extends DomainError {
   readonly code = 'TICKET_LIST_NOT_ALLOWED';

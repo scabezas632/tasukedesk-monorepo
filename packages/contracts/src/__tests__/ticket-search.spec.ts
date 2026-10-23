@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { searchTicketsRequestSchema, ticketSearchPageSchema } from '../index.js';
+import { chooseTicketSearchEngineRequestSchema, searchTicketsRequestSchema, ticketSearchEngineViewSchema, ticketSearchPageSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000c1';
 /** A text no issue may carry back: the search text is personal data (ADR-0082 §7). */
@@ -114,5 +114,44 @@ describe('ticketSearchPageSchema (a page of the matches, as rows of the list)', 
 
   it('declares a named component id for OpenAPI generation', () => {
     expect(z.globalRegistry.get(ticketSearchPageSchema)?.id).toBe('TicketSearchPage');
+  });
+});
+
+describe('ticketSearchEngineViewSchema (GET|PUT /v1/ticket-search/engine, ADR-0082 §2)', () => {
+  it.each(['missing', 'building', 'ready', 'failed', 'unknown'])('carries the engine and an Atlas index %s', (status) => {
+    const view = { engine: 'atlas', atlas: { available: true, status } };
+    expect(ticketSearchEngineViewSchema.parse(view)).toEqual(view);
+  });
+
+  it('strips who chose it and when: the audit trail keeps that', () => {
+    const parsed = ticketSearchEngineViewSchema.parse({ engine: 'text', atlas: { available: false, status: 'missing', indexName: 'tickets_search' }, chosenBy: ID, chosenAt: '2026-10-23T12:00:00.000Z' });
+    expect(parsed).toEqual({ engine: 'text', atlas: { available: false, status: 'missing' } });
+  });
+
+  it('refuses an engine or a status it does not know', () => {
+    expect(ticketSearchEngineViewSchema.safeParse({ engine: 'elastic', atlas: { available: true, status: 'ready' } }).success).toBe(false);
+    expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { available: true, status: 'STALE' } }).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(ticketSearchEngineViewSchema)?.id).toBe('TicketSearchEngineView');
+  });
+});
+
+describe('chooseTicketSearchEngineRequestSchema (PUT /v1/ticket-search/engine)', () => {
+  it.each(['text', 'atlas'])('takes the engine %s', (engine) => {
+    expect(chooseTicketSearchEngineRequestSchema.parse({ engine })).toEqual({ engine });
+  });
+
+  it.each([
+    ['no engine', {}],
+    ['an engine it does not know', { engine: 'elastic' }],
+    ['a field nobody declared (STRICT: a setting)', { engine: 'text', indexName: 'other' }],
+  ])('refuses %s', (_, body) => {
+    expect(chooseTicketSearchEngineRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('declares a named component id for OpenAPI generation', () => {
+    expect(z.globalRegistry.get(chooseTicketSearchEngineRequestSchema)?.id).toBe('ChooseTicketSearchEngineRequest');
   });
 });

@@ -14,7 +14,8 @@ import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
  */
 export interface TicketSearchEngineView {
   readonly engine: TicketSearchEngine;
-  readonly atlas: { readonly available: boolean; readonly status: SearchIndexStatus };
+  /** `unknown` only in the answer to a kept change whose catalog could not be read right after (`ChooseTicketSearchEngine`). */
+  readonly atlas: { readonly available: boolean; readonly status: SearchIndexStatus | 'unknown' };
 }
 
 /** The engine kept for the organization, the text indexes when it never chose. */
@@ -37,7 +38,7 @@ export class GetTicketSearchEngine {
   ) {}
 
   async execute(query: { readonly actor: ActorRef }): Promise<Result<TicketSearchEngineView, InsufficientRoleError>> {
-    if (!isTenantAdmin(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
+    if (query.actor.type !== 'AGENT' || !isTenantAdmin(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     return Ok(await viewOf(await engineOf(this.settings), this.catalog, this.index));
   }
 }

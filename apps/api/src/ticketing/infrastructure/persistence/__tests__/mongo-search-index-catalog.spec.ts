@@ -101,6 +101,16 @@ describe('MongoSearchIndexCatalog', () => {
       expect(collection.calls.map(([command]) => command)).toEqual(['listSearchIndexes']);
     });
 
+    // T4 review: choosing Atlas again must repair an index Atlas could not build, even when its definition did not change (a FAILED build is not retried by Atlas itself).
+    it('rebuilds a FAILED index whose definition is the same, so choosing Atlas again repairs it', async () => {
+      const collection = new FakeCollection([{ name: INDEX.name, status: 'FAILED', queryable: false, latestDefinition: INDEX.definition }]);
+
+      await catalogOf(collection).ensure(INDEX);
+
+      expect(collection.calls).toContainEqual(['updateSearchIndex', INDEX.name, INDEX.definition]);
+      expect(collection.calls.map(([command]) => command)).not.toContain('createSearchIndex');
+    });
+
     it('throws SearchUnavailableError on a store without search', async () => {
       await expect(catalogOf(new FakeCollection(NO_SEARCH)).ensure(INDEX)).rejects.toBeInstanceOf(SearchUnavailableError);
     });

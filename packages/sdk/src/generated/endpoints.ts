@@ -43,6 +43,7 @@ import type {
   ChangeTicketSubjectRequest,
   ChangeTicketTopicRequest,
   ChooseSlackChannelRequest,
+  ChooseTicketSearchEngineRequest,
   ChosenSlackChannel,
   ClientJwks,
   ClientKeyCreated,
@@ -188,6 +189,7 @@ import type {
   TicketList,
   TicketMessageRequest,
   TicketOpened,
+  TicketSearchEngineView,
   TicketSearchPage,
   TicketStatusCounts,
   TicketTransition,
@@ -4872,6 +4874,62 @@ export const tenantsBySlug = async (slug: string, options?: Parameters<typeof ta
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getTicketSearchEngineReadUrl = () => {
+
+
+
+
+  return `/v1/ticket-search/engine`
+}
+
+export const ticketSearchEngineRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketSearchEngineView> => {
+
+  return tasukeFetch<TicketSearchEngineView>(getTicketSearchEngineReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getTicketSearchEngineChooseUrl = () => {
+
+
+
+
+  return `/v1/ticket-search/engine`
+}
+
+export const ticketSearchEngineChoose = async (chooseTicketSearchEngineRequest: ChooseTicketSearchEngineRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<TicketSearchEngineView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<TicketSearchEngineView>(getTicketSearchEngineChooseUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chooseTicketSearchEngineRequest)
   }
 );}
 

@@ -1,4 +1,5 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import { SearchEngineUnavailableError } from '../domain/ticketing.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { isTenantAdmin } from '../../shared/kernel/actor-ref.js';
@@ -9,7 +10,6 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { engineOf, viewOf } from './get-ticket-search-engine.js';
 import type { TicketSearchEngineView } from './get-ticket-search-engine.js';
-import { SearchEngineUnavailableError } from './ports/search-index-catalog.js';
 import type { SearchIndexCatalog, SearchIndexDefinition } from './ports/search-index-catalog.js';
 import type { TicketSearchEngine } from './ports/ticket-search.js';
 import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
@@ -64,6 +64,18 @@ export class ChooseTicketSearchEngine {
       return Ok(undefined);
     });
     if (kept.isErr()) return kept;
-    return Ok(await viewOf(engine, this.catalog, this.index));
+    return Ok(await this.viewAfter(engine));
+  }
+
+  /**
+   * The answer to a change already kept (T4 review): a catalog that cannot be read now does not turn it into a failure. Atlas is then `unknown`: available when it was
+   * just chosen (the store said so a moment ago), not claimed otherwise; the panel reads the engine again for the rest.
+   */
+  private async viewAfter(engine: TicketSearchEngine): Promise<TicketSearchEngineView> {
+    try {
+      return await viewOf(engine, this.catalog, this.index);
+    } catch {
+      return { engine, atlas: { available: engine === 'atlas', status: 'unknown' } };
+    }
   }
 }

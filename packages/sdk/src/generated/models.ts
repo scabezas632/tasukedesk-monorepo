@@ -927,6 +927,18 @@ export interface ChooseSlackChannelRequest {
   channelId: string | null;
 }
 
+export type ChooseTicketSearchEngineRequestEngine = typeof ChooseTicketSearchEngineRequestEngine[keyof typeof ChooseTicketSearchEngineRequestEngine];
+
+
+export const ChooseTicketSearchEngineRequestEngine = {
+  text: 'text',
+  atlas: 'atlas',
+} as const;
+
+export interface ChooseTicketSearchEngineRequest {
+  engine: ChooseTicketSearchEngineRequestEngine;
+}
+
 /**
  * @nullable
  */
@@ -4709,6 +4721,35 @@ export interface TicketOpened {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   number: string;
+}
+
+export type TicketSearchEngineViewAtlasStatus = typeof TicketSearchEngineViewAtlasStatus[keyof typeof TicketSearchEngineViewAtlasStatus];
+
+
+export const TicketSearchEngineViewAtlasStatus = {
+  missing: 'missing',
+  building: 'building',
+  ready: 'ready',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export type TicketSearchEngineViewAtlas = {
+  available: boolean;
+  status: TicketSearchEngineViewAtlasStatus;
+};
+
+export type TicketSearchEngineViewEngine = typeof TicketSearchEngineViewEngine[keyof typeof TicketSearchEngineViewEngine];
+
+
+export const TicketSearchEngineViewEngine = {
+  text: 'text',
+  atlas: 'atlas',
+} as const;
+
+export interface TicketSearchEngineView {
+  atlas: TicketSearchEngineViewAtlas;
+  engine: TicketSearchEngineViewEngine;
 }
 
 export interface TicketSearchPage {

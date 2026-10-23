@@ -10,8 +10,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { SearchEngineUnavailableError } from '../../domain/ticketing.errors.js';
 import { ChooseTicketSearchEngine, SEARCH_ENGINE_CHOSEN } from '../choose-ticket-search-engine.js';
-import { SearchEngineUnavailableError } from '../ports/search-index-catalog.js';
 import type { SearchIndexDefinition } from '../ports/search-index-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -99,6 +99,28 @@ describe('ChooseTicketSearchEngine', () => {
     expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
 
     expect(catalog.ensured).toEqual([INDEX, INDEX]);
+  });
+
+  // T4 review: the choice is kept before the answer is built; a store that cannot say where the index stands right after must not turn a saved change into a failure.
+  describe('when the catalog cannot be read after the choice is kept', () => {
+    const down = (): Promise<never> => Promise.reject(new Error('connection reset'));
+
+    it('answers the kept Atlas choice with the status unknown', async () => {
+      catalog.status = down;
+
+      expect(expectOk(await choose.execute({ actor: admin, engine: 'atlas' }))).toEqual({ engine: 'atlas', atlas: { available: true, status: 'unknown' } });
+      expect(settings.setting?.engine).toBe('atlas');
+      expect(events.events).toHaveLength(1);
+    });
+
+    it('answers the kept text choice with Atlas unknown: neither available nor where its index stands', async () => {
+      await settings.chooseEngine('atlas', clock.now(), ADMIN_ID);
+      catalog.available = down;
+
+      expect(expectOk(await choose.execute({ actor: admin, engine: 'text' }))).toEqual({ engine: 'text', atlas: { available: false, status: 'unknown' } });
+      expect(settings.setting?.engine).toBe('text');
+      expect(events.events).toHaveLength(1);
+    });
   });
 
   it.each([

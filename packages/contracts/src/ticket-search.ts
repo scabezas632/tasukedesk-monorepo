@@ -56,3 +56,23 @@ export const ticketSearchPageSchema = z
   .object({ items: z.array(ticketListItemSchema), nextCursor: z.string().optional(), degraded: z.boolean(), truncated: z.boolean() })
   .meta({ id: 'TicketSearchPage' });
 export type TicketSearchPage = z.infer<typeof ticketSearchPageSchema>;
+
+/** ADR-0082 §2: the engines an organization can search tickets with: MongoDB's text indexes (the default, always there) or Atlas Search. */
+export const ticketSearchEngineSchema = z.enum(['text', 'atlas']);
+
+/**
+ * `GET|PUT /v1/ticket-search/engine` (ADR-0082 §2): the engine the organization chose (`text` while it never chose) and whether Atlas Search can serve it where its tickets
+ * live: `available` (the store has it; on MongoDB Community the panel shows the option disabled) and the status of the tickets index (`building` shows «preparando el índice»;
+ * `unknown`: a change was kept but the store could not tell where the index stands right after). Never who chose it: the audit trail keeps that.
+ */
+export const ticketSearchEngineViewSchema = z
+  .object({
+    engine: ticketSearchEngineSchema,
+    atlas: z.object({ available: z.boolean(), status: z.enum(['missing', 'building', 'ready', 'failed', 'unknown']) }),
+  })
+  .meta({ id: 'TicketSearchEngineView' });
+export type TicketSearchEngineView = z.infer<typeof ticketSearchEngineViewSchema>;
+
+/** `PUT /v1/ticket-search/engine`: the engine to search with. STRICT: a setting, where a field silently ignored would be a surprise. */
+export const chooseTicketSearchEngineRequestSchema = z.strictObject({ engine: ticketSearchEngineSchema }).meta({ id: 'ChooseTicketSearchEngineRequest' });
+export type ChooseTicketSearchEngineRequest = z.infer<typeof chooseTicketSearchEngineRequestSchema>;

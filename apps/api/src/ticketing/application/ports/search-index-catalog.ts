@@ -1,5 +1,3 @@
-import { DomainError } from '../../../shared/kernel/domain-error.js';
-
 /** An Atlas Search index as it is declared (ADR-0082 §2): its name and its definition, which the store keeps as given. */
 export interface SearchIndexDefinition {
   readonly name: string;
@@ -20,19 +18,8 @@ export type SearchIndexStatus = (typeof SEARCH_INDEX_STATUSES)[number];
 export interface SearchIndexCatalog {
   /** Whether the store can run Atlas Search at all (MongoDB Community cannot). Any other failure of the store is thrown. */
   available(): Promise<boolean>;
-  /** Creates the index, or updates its definition when it differs. Never drops one. Thrown on a store without search: ask `available()` first. */
+  /** Creates the index, or updates its definition when it differs or when its last build FAILED. Never drops one. Thrown on a store without search: ask `available()` first. */
   ensure(index: SearchIndexDefinition): Promise<void>;
   /** Where the index `name` stands; `missing` on a store without search, never thrown for it. */
   status(name: string): Promise<SearchIndexStatus>;
-}
-
-/**
- * ADR-0082 §2: the organization chose Atlas Search on a MongoDB that has none (Community). The panel shows the option disabled with this reason, so this is a
- * request the panel would not make. The message is static.
- */
-export class SearchEngineUnavailableError extends DomainError {
-  readonly code = 'SEARCH_ENGINE_UNAVAILABLE';
-  constructor() {
-    super('This MongoDB server has no Atlas Search');
-  }
 }

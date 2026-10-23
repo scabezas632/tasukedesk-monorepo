@@ -1364,6 +1364,22 @@
         ],
         "type": "object"
       },
+      "ChooseTicketSearchEngineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "enum": [
+              "text",
+              "atlas"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "type": "object"
+      },
       "ChosenSlackChannel": {
         "additionalProperties": false,
         "properties": {
@@ -9266,6 +9282,46 @@
         "required": [
           "id",
           "number"
+        ],
+        "type": "object"
+      },
+      "TicketSearchEngineView": {
+        "additionalProperties": false,
+        "properties": {
+          "atlas": {
+            "additionalProperties": false,
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "missing",
+                  "building",
+                  "ready",
+                  "failed",
+                  "unknown"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "available",
+              "status"
+            ],
+            "type": "object"
+          },
+          "engine": {
+            "enum": [
+              "text",
+              "atlas"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "atlas"
         ],
         "type": "object"
       },
@@ -25913,6 +25969,136 @@
         },
         "tags": [
           "Tenants"
+        ]
+      }
+    },
+    "/v1/ticket-search/engine": {
+      "get": {
+        "operationId": "ticketSearchEngineRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketSearchEngineView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "TicketSearchEngine"
+        ]
+      },
+      "put": {
+        "operationId": "ticketSearchEngineChoose",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseTicketSearchEngineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketSearchEngineView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "TicketSearchEngine"
         ]
       }
     },

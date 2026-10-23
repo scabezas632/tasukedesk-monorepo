@@ -58,6 +58,7 @@
     "TICKET_LIST_NOT_ALLOWED": "You do not have access to the inbox of this product.",
     "INVALID_TICKET_QUERY": "The filters are not valid. Clear them and try again.",
     "INVALID_SEARCH_TEXT": "Type from 3 to 200 characters to search.",
+    "SEARCH_ENGINE_UNAVAILABLE": "This MongoDB server has no Atlas Search.",
     "NOTE_NOT_ALLOWED": "You cannot add notes to this ticket.",
     "INVALID_MESSAGE_DATA": "The text is not valid: it cannot be empty or longer than 20,000 characters.",
     "PRIORITY_CHANGE_NOT_ALLOWED": "Only an agent of the ticket's product can change its priority.",

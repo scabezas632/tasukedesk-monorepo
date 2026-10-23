@@ -58,6 +58,7 @@
     "TICKET_LIST_NOT_ALLOWED": "No tienes acceso a la bandeja de este producto.",
     "INVALID_TICKET_QUERY": "Los filtros no son válidos. Límpialos e inténtalo de nuevo.",
     "INVALID_SEARCH_TEXT": "Escribe entre 3 y 200 caracteres para buscar.",
+    "SEARCH_ENGINE_UNAVAILABLE": "Este servidor de MongoDB no tiene Atlas Search.",
     "NOTE_NOT_ALLOWED": "No puedes añadir notas a este ticket.",
     "INVALID_MESSAGE_DATA": "El texto no es válido: no puede estar vacío ni pasar de 20.000 caracteres.",
     "PRIORITY_CHANGE_NOT_ALLOWED": "Solo un agente del producto del ticket puede cambiar su prioridad.",
