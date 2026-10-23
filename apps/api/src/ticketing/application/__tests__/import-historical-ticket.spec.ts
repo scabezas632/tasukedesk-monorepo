@@ -356,6 +356,31 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(await threadOf(first.ticketId)).toHaveLength(5);
     });
 
+    it('answers that a new pass would leave unchanged a ticket the source did not change, as the real run does', async () => {
+      const first = expectOk(await run());
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      const before = await ticketOf(first.ticketId);
+      expect(expectOk(await preview())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'unchanged' });
+      expect(expectOk(await preview({ priority: 'LOW' }))).toEqual({ outcome: 'would_update', ticketId: first.ticketId, number: 'IBU-1', comments: 0 });
+      expect(await ticketOf(first.ticketId)).toEqual(before);
+      nothingWritten();
+      expect(expectOk(await run())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'unchanged' });
+    });
+
+    it('answers that a new pass would leave alone a ticket that is CLOSED here, as the real run does', async () => {
+      statuses.set(PRODUCT, '00000000-0000-7000-8000-0000000000c7', StatusCategory.CLOSED);
+      const first = expectOk(await run({ statusCategory: StatusCategory.CLOSED }));
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      const later = { statusCategory: StatusCategory.CLOSED, comments: record().comments.concat(comment('90')) };
+      expect(expectOk(await preview(later))).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+      nothingWritten();
+      expect(expectOk(await run(later))).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+    });
+
     it('refuses any actor but the importer', async () => {
       expectErr(await preview({}, { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }), OpenTicketNotAllowedError);
     });
@@ -577,10 +602,14 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
 
       it('deletes the bytes it stored when the unit of work throws, and writes nothing', async () => {
         vi.spyOn(unitOfWork, 'run').mockRejectedValue(new Error('transaction aborted'));
+        const savedMessages = vi.spyOn(messages, 'save');
         await expect(run(twoFiles())).rejects.toThrow('transaction aborted');
         expect(forgotten()).toHaveLength(2);
         expect(store.deleted.every((key) => !store.has(key))).toBe(true);
-        expect(await messages.findByTicket('any')).toEqual([]);
+        expect(tickets.snapshots()).toEqual([]);
+        expect((await tickets.findByExternalId({ productId: PRODUCT, source: 'EMAIL', externalId: 'zendesk:12345' })).isNone()).toBe(true);
+        expect(savedMessages).not.toHaveBeenCalled();
+        expect(await attachments.findByIds(forgotten())).toEqual([]);
         expect(tickets.outbox).toEqual([]);
       });
 

@@ -18,7 +18,7 @@ import { Message } from '../domain/message.js';
 import type { MessageAuthor } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import { importedExternalId, Ticket } from '../domain/ticket.js';
-import type { StatusMove } from '../domain/ticket.js';
+import type { ImportRefreshInput, StatusMove } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { MessageVisibility, TicketSource } from '../domain/ticket-vocabulary.js';
@@ -77,11 +77,14 @@ export type ImportHistoricalTicketOutcome =
   | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: ImportSkipReason }
   | { readonly outcome: 'rejected'; readonly reason: ImportRejectionReason; readonly field?: string };
 
-/** What a dry run says would become of one ticket of the source (ADR-0078 §1): only the checks that write nothing, so a contact the import would refuse is not seen. */
+/**
+ * What a dry run says would become of one ticket of the source (ADR-0078 §1): only the checks that write nothing, so a contact the import would refuse is not
+ * seen. A ticket imported before gets the same answer a real pass gives it: left alone, left unchanged, or updated with how many comments.
+ */
 export type ImportHistoricalTicketPreview =
   | { readonly outcome: 'would_import'; readonly comments: number }
   | { readonly outcome: 'would_update'; readonly ticketId: string; readonly number: string; readonly comments: number }
-  | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: 'answered_in_tasuke' }
+  | { readonly outcome: 'skipped'; readonly ticketId: string; readonly number: string; readonly reason: ImportSkipReason }
   | ImportRejection;
 
 type ImportRejection = Extract<ImportHistoricalTicketOutcome, { outcome: 'rejected' }>;
@@ -178,8 +181,9 @@ export class ImportHistoricalTicket {
 
   /**
    * The dry run of `execute` (ADR-0078 §1): the same checks of the record, through the same ports, and whether the ticket would be created or refreshed, with
-   * how many comments it would get. It resolves no contact, reserves no number, downloads no file and writes nothing; it logs nothing either (the command's
-   * report says what it found).
+   * how many comments it would get. A ticket imported before is refreshed on a copy that is never saved, so the answer is the real pass's (`unchanged`,
+   * `not_modifiable` or `would_update`). It resolves no contact, reserves no number, downloads no file and writes nothing; it logs nothing either (the
+   * command's report says what it found).
    */
   async preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>> {
     const { actor, record } = command;
@@ -190,7 +194,14 @@ export class ImportHistoricalTicket {
     if (earlier.isNone()) return Ok({ outcome: 'would_import', comments: target.comments.length });
     const ticket = earlier.unwrap();
     const fresh = await this.freshComments(ticket, target);
-    if (fresh === 'answered_in_tasuke') return Ok({ outcome: 'skipped', ticketId: ticket.id, number: ticket.number, reason: fresh });
+    const skipped = (reason: ImportSkipReason) => Ok({ outcome: 'skipped' as const, ticketId: ticket.id, number: ticket.number, reason });
+    if (fresh === 'answered_in_tasuke') return skipped(fresh);
+    const changed = Ticket.fromSnapshot(ticket.toSnapshot()).refreshImport(refreshOf(record, target, fresh.length), this.contexts.create({ actor, correlationId: command.correlationId }));
+    if (changed.isErr()) {
+      const error = changed.unwrapErr();
+      return error instanceof TicketNotModifiableError ? skipped('not_modifiable') : Ok({ outcome: 'rejected', reason: 'invalid_data', field: error.field });
+    }
+    if (!changed.unwrap()) return skipped('unchanged');
     return Ok({ outcome: 'would_update', ticketId: ticket.id, number: ticket.number, comments: fresh.length });
   }
 
@@ -308,10 +319,7 @@ export class ImportHistoricalTicket {
     const added = stored.comments;
     const saved = await this.forgettingOnFailure(actor.tenantId, stored, async (): Promise<Result<boolean, InvalidTicketDataError | InvalidMessageDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError>> => {
       const ticket = Ticket.fromSnapshot(earlier.toSnapshot()); // built per attempt: the driver may run this again
-      const changed = ticket.refreshImport(
-        { status: target.status, priority: record.priority, subject: record.subject, statusChangedAt: record.statusChangedAt, addedMessages: added.length, lastMessageAt: lastWritten(target.comments, record.createdAt) },
-        ctx,
-      );
+      const changed = ticket.refreshImport(refreshOf(record, target, added.length), ctx);
       if (changed.isErr()) return changed;
       if (!changed.unwrap()) return Ok(false);
       const built = buildMessages(ticket.id, added, ctx);
@@ -505,6 +513,11 @@ interface ImportTarget {
   readonly externalId: string;
   readonly comments: ReadonlyArray<{ record: ImportedCommentRecord; externalId: string }>;
   readonly requesterEmail: string;
+}
+
+/** What a new pass asks of a ticket imported before: one place, so the dry run predicts what the real pass does. */
+function refreshOf(record: ImportedTicketRecord, target: ImportTarget, addedMessages: number): ImportRefreshInput {
+  return { status: target.status, priority: record.priority, subject: record.subject, statusChangedAt: record.statusChangedAt, addedMessages, lastMessageAt: lastWritten(target.comments, record.createdAt) };
 }
 
 /** The instant of the newest comment, never before the ticket was created. */
