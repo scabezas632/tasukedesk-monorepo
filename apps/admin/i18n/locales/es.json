@@ -2942,21 +2942,40 @@
       "takerLabel": "Tomada por",
       "redirectsLabel": "Redirecciones",
       "redirectsValue": "{count} de {max}",
-      "pending": "Pregunta pendiente",
       "activity": "Actividad",
       "helpDesk": "Mesa de ayuda",
       "unanswered": "Sin respuesta aún",
+      "awaitingAnswer": "Esperando respuesta de la mesa de ayuda",
       "note": "Nota interna",
       "redirected": "Redirigida de {from} a {team} · nivel {level}",
       "redirectReason": "Motivo: {reason}",
-      "asked": "{agent} preguntó el {date}",
-      "waiting": "Esperando la respuesta de la mesa de ayuda",
       "closure": {
         "RESOLVED": "Resuelta por {agent} el {date}",
         "RETURNED": "Devuelta por {agent} el {date}"
       },
       "actions": "Acciones de la derivación",
       "open": "Abrir la derivación"
+    },
+    "composer": {
+      "label": "Escribir en la derivación",
+      "mode": "Qué escribes",
+      "modes": {
+        "note": "Nota",
+        "requestInformation": "Pregunta para la mesa de ayuda",
+        "provideInformation": "Responder a la pregunta"
+      },
+      "text": {
+        "note": "Nota",
+        "requestInformation": "Pregunta",
+        "provideInformation": "Respuesta"
+      },
+      "hint": {
+        "note": "La ven la mesa de ayuda y el equipo de la derivación; no cambia la derivación. El cliente nunca la ve.",
+        "requestInformation": "La derivación queda esperando la respuesta de la mesa de ayuda y su SLA se pausa hasta entonces. El cliente no la ve.",
+        "provideInformation": "La recibe el equipo de la derivación, que vuelve a trabajarla. El cliente no la ve."
+      },
+      "answering": "Respondes a",
+      "shortcut": "Ctrl + Enter (⌘ + Enter en Mac) envía."
     },
     "actions": {
       "take": "Tomar",
@@ -2982,19 +3001,6 @@
         "submit": "Derivar",
         "related": "Este ticket tiene {count} ticket relacionado: también se vinculará a la derivación si lo admite (no si está resuelto, cerrado o descartado), y su cliente puede recibir el aviso de derivación. | Este ticket tiene {count} tickets relacionados: también se vincularán a la derivación los que lo admitan (no los resueltos, cerrados o descartados), y sus clientes pueden recibir el aviso de derivación."
       },
-      "requestInformation": {
-        "title": "Solicitar información",
-        "label": "Pregunta para la mesa de ayuda",
-        "hint": "La recibe la mesa de ayuda, nunca el cliente.",
-        "submit": "Enviar la pregunta"
-      },
-      "provideInformation": {
-        "title": "Responder a la derivación",
-        "label": "Respuesta",
-        "hint": "La recibe el equipo de la derivación; el cliente no la ve.",
-        "submit": "Responder",
-        "question": "Pregunta"
-      },
       "resolve": {
         "title": "Resolver la derivación",
         "label": "Nota de resolución",
@@ -3015,12 +3021,6 @@
         "team": "Equipo destino",
         "choose": "Elige un equipo",
         "noTeams": "No hay otro equipo de nivel 2 o superior al que redirigirla."
-      },
-      "note": {
-        "title": "Agregar nota",
-        "label": "Nota",
-        "hint": "La ven la mesa de ayuda y el equipo de la derivación; nunca el cliente.",
-        "submit": "Agregar"
       },
       "assign": {
         "title": "Asignar la derivación",

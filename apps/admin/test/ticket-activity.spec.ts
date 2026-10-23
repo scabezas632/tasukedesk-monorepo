@@ -100,7 +100,8 @@ test.describe('the activity of a ticket (ADR-0067)', () => {
       await expect(line).toHaveAttribute('aria-expanded', 'true');
       await expect(history(specialist).getByRole('textbox')).toHaveCount(0);
       await expect(history(specialist).getByRole('combobox')).toHaveCount(0);
-      await expect(detail(specialist).getByRole('textbox')).toHaveCount(0); // no reply, no note
+      await expect(detail(specialist).getByRole('textbox')).toHaveCount(1); // no reply, no ticket note: the one text box is the open escalation's composer
+      await expect(detail(specialist).locator('[data-part="composer"]').getByRole('textbox')).toHaveCount(1);
     });
     await other.close();
   });

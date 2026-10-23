@@ -1,25 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Team } from '@tasuke/sdk';
-import type { EscalationAction, TextActionKind } from '../../utils/escalations';
+import type { DialogActionKind, EscalationAction } from '../../utils/escalations';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-const KEYS: Record<TextActionKind, string> = {
-  'request-information': 'requestInformation',
-  'provide-information': 'provideInformation',
+const KEYS: Record<DialogActionKind, string> = {
   resolve: 'resolve',
   return: 'return',
   redirect: 'redirect',
-  note: 'note',
 };
 
 /**
- * One dialog for the actions on an escalation that need words: the question for the help desk, the help desk's answer (with the question it answers in sight), the resolution note,
- * the reason to return or redirect it (and the team to redirect it to), and a note. The text is required. It only asks: the parent sends the request and says here why the API refused.
+ * One dialog for the moves on an escalation that need words: the resolution note, the reason to return or redirect it (and the team to redirect it to). The text is required. It only
+ * asks: the parent sends the request and says here why the API refused. A note, a question and an answer are written in the composer of the activity instead.
  */
-const props = withDefaults(defineProps<{ kind: TextActionKind | undefined; teams?: readonly Team[]; question?: string; busy?: boolean; error?: string }>(), { teams: () => [], question: undefined, busy: false, error: undefined });
+const props = withDefaults(defineProps<{ kind: DialogActionKind | undefined; teams?: readonly Team[]; busy?: boolean; error?: string }>(), { teams: () => [], busy: false, error: undefined });
 const emit = defineEmits<{ submit: [action: EscalationAction]; close: [] }>();
 const { t } = useI18n();
 
@@ -35,7 +32,7 @@ watch(
   { immediate: true },
 );
 
-const key = computed(() => `escalations.dialog.${KEYS[props.kind ?? 'note']}`);
+const key = computed(() => `escalations.dialog.${KEYS[props.kind ?? 'resolve']}`);
 const options = computed(() => props.teams.map((team) => ({ value: team.id, label: `${team.name} · ${t('escalations.card.level', { level: team.level })}` })));
 const complete = computed(() => text.value.trim() !== '' && (props.kind !== 'redirect' || teamId.value !== ''));
 
@@ -57,18 +54,6 @@ function submit(): void {
     @submit="submit"
     @close="emit('close')"
   >
-    <blockquote
-      v-if="kind === 'provide-information' && question"
-      class="escalation-question"
-      data-part="question"
-    >
-      <p class="escalation-question__label">
-        {{ t('escalations.dialog.provideInformation.question') }}
-      </p>
-      <p class="escalation-question__text">
-        {{ question }}
-      </p>
-    </blockquote>
     <template v-if="kind === 'redirect'">
       <p
         v-if="teams.length === 0"
@@ -95,22 +80,3 @@ function submit(): void {
     />
   </ConfigDialog>
 </template>
-
-<style scoped>
-.escalation-question {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-sunken);
-  border-inline-start: 3px solid var(--color-line-strong);
-}
-
-.escalation-question__label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.escalation-question__text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>

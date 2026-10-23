@@ -10,7 +10,7 @@ import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isOriginTicket, isTextActionKind, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isDialogActionKind, isOriginTicket, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -83,6 +83,8 @@ async function submit(action: EscalationAction): Promise<void> {
   const from = queuePath.value;
   if ((await runner.run(target.id, action)) && action.kind === 'redirect') await navigateTo(from);
 }
+/** A note, a question or an answer written in the composer of the activity: whether it went through, so the composer clears its text. */
+const write = (action: EscalationAction): Promise<boolean> => (escalation.value === undefined ? Promise.resolve(false) : runner.run(escalation.value.id, action));
 const openAction = (kind: EscalationAction['kind']): void => {
   if (escalation.value !== undefined) runner.open(escalation.value.id, kind);
 };
@@ -115,7 +117,7 @@ async function unlink(): Promise<void> {
 const redirectTargets = computed(() => (escalation.value === undefined ? [] : escalationTargets(lookup.value.teams(), escalation.value.productId, escalation.value.teamId)));
 /** The dialog on screen, by what it asks: words (a text action), an assignee, or the confirmation of a release. */
 const dialogKind = computed(() => runner.state.dialog?.kind);
-const textKind = computed(() => (dialogKind.value !== undefined && isTextActionKind(dialogKind.value) ? dialogKind.value : undefined));
+const textKind = computed(() => (dialogKind.value !== undefined && isDialogActionKind(dialogKind.value) ? dialogKind.value : undefined));
 const assignees = computed(() => (escalation.value === undefined ? [] : escalationAssignees(lookup.value, escalation.value)));
 function assign(agentId: string): void {
   if (escalation.value !== undefined) void runner.run(escalation.value.id, { kind: 'assign', agentId });
@@ -188,6 +190,7 @@ function release(): void {
         :heading-level="2"
         staffing
         raised
+        :send="write"
         @take="runner.run(escalation.id, { kind: 'take' })"
         @act="openAction"
         @assign="openAction('assign')"
@@ -278,7 +281,6 @@ function release(): void {
         v-if="textKind !== undefined"
         :kind="textKind"
         :teams="redirectTargets"
-        :question="pendingQuestion(escalation)?.question"
         :busy="runner.state.busy"
         :error="runner.state.error"
         @submit="submit"

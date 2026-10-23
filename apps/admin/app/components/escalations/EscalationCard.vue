@@ -3,29 +3,42 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, escalationCapabilities, escalationStaffing, pendingQuestion } from '../../utils/escalations';
-import type { EscalationStaffing, TextActionKind } from '../../utils/escalations';
+import { REDIRECT_LIMIT, composerModes, escalationCapabilities, escalationStaffing, pendingQuestion } from '../../utils/escalations';
+import type { DialogActionKind, EscalationAction, EscalationStaffing } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
 import UiButton from '../ui/UiButton.vue';
+import EscalationComposer from './EscalationComposer.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
 import EscalationTimeline from './EscalationTimeline.vue';
 import RelatedLinkSkips from './RelatedLinkSkips.vue';
 
 /**
- * One escalation in full (ADR-0055): its state, who is in charge of it (the team, the level, who took it, how many times it was redirected), the question waiting for the help desk,
- * the reason and the summary, and its activity as one conversation (questions and answers, notes, redirects, how it closed), and how it stands against its level target (ADR-0058 §6)
- * at the `now` of its parent. The buttons are the actions the agent may take (`escalationCapabilities`), by weight: the main one first, the workflow next, staffing and notes last;
- * the API decides. Presentational: it asks its parent through events. Nothing of the customer is shown here (golden rule 7).
+ * One escalation in full (ADR-0055): its state, who is in charge of it (the team, the level, who took it, how many times it was redirected), the reason and the summary, and its
+ * activity as one conversation (questions and answers, notes, redirects, how it closed; the question waiting for the help desk marked in its place), and how it stands against its
+ * level target (ADR-0058 §6) at the `now` of its parent. The buttons are the moves the agent may make (`escalationCapabilities`), by weight: the main one first, the workflow next,
+ * staffing last; what is written (a note, a question, an answer) is written in the composer at the foot of the activity, which performs it through `send`. The API decides.
+ * Presentational: it asks its parent through events and `send`. Nothing of the customer is shown here (golden rule 7).
  * It lays itself out by its own width (a container query): one column in the ticket's side panel, the activity beside the tickets on the escalation page.
  */
 /**
+ * `send`: performs a note, a question or an answer written in the composer, and says whether it went through (the composer clears its text then).
  * `staffing`: the screen also offers «Asignar» and «Soltar» (ADR-0071 §8, §9), the escalation page; the ticket's panel does not.
  * `raised`: the card floats on the canvas with the panel's raised shadow (the escalation page); inside the ticket pane it keeps a plain edge.
  */
-const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lookup: Lookup; now: number; busy?: boolean; headingLevel?: 2 | 3 | 4; staffing?: boolean; raised?: boolean }>(), {
+const props = withDefaults(defineProps<{
+  escalation: Escalation;
+  me: AgentMe;
+  lookup: Lookup;
+  now: number;
+  send: (action: EscalationAction) => Promise<boolean>;
+  busy?: boolean;
+  headingLevel?: 2 | 3 | 4;
+  staffing?: boolean;
+  raised?: boolean;
+}>(), {
   busy: false,
   headingLevel: 3,
   staffing: false,
@@ -33,12 +46,11 @@ const props = withDefaults(defineProps<{ escalation: Escalation; me: AgentMe; lo
 });
 /** The headings inside the card are one level under its title. */
 const subheading = computed(() => props.headingLevel + 1);
-const emit = defineEmits<{ take: []; act: [kind: TextActionKind]; assign: []; release: [] }>();
+const emit = defineEmits<{ take: []; act: [kind: DialogActionKind]; assign: []; release: [] }>();
 const { t, locale } = useI18n();
 const limitId = useId();
 
 const capabilities = computed(() => escalationCapabilities(props.me, props.escalation));
-const question = computed(() => pendingQuestion(props.escalation));
 const team = (id: string | null): string => cellText(id, props.lookup.teamName(id));
 const agent = (id: string | null): string => cellText(id, props.lookup.agentName(id));
 const date = (iso: string): string => formatDateTime(iso, locale.value);
@@ -54,12 +66,12 @@ const takenLate = computed(() => {
   return at === undefined ? undefined : slaBadgeTitle({ tone: 'breached', clock: 'take', at }, (key, params) => (params === undefined ? t(key) : t(key, params)), date, LEVEL_SLA_TITLES);
 });
 const staffing = computed<EscalationStaffing>(() => (props.staffing ? escalationStaffing(props.me, props.escalation) : { assign: false, release: false }));
-const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATION' ? question.value : undefined));
-const workflow = computed(() => capabilities.value.requestInformation || capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
-const housekeeping = computed(() => staffing.value.assign || staffing.value.release || capabilities.value.note);
-/** «Dar información» lives in the pending question; without one to show, it stays in the toolbar so the help desk can still answer. */
-const answerInToolbar = computed(() => capabilities.value.provideInformation && awaiting.value === undefined);
-const anyAction = computed(() => answerInToolbar.value || capabilities.value.take || capabilities.value.resolve || workflow.value || housekeeping.value);
+/** The question the composer answers: the one waiting for the help desk. */
+const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATION' ? pendingQuestion(props.escalation) : undefined));
+const composer = computed(() => composerModes(capabilities.value));
+const workflow = computed(() => capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
+const housekeeping = computed(() => staffing.value.assign || staffing.value.release);
+const anyAction = computed(() => capabilities.value.take || capabilities.value.resolve || workflow.value || housekeeping.value);
 const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !== undefined || (props.escalation.relatedLinkSkips?.length ?? 0) > 0;
 </script>
 
@@ -152,41 +164,6 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         </p>
       </section>
 
-      <section
-        v-if="awaiting"
-        class="escalation__question"
-        data-part="pending-question"
-      >
-        <component
-          :is="`h${subheading}`"
-          class="label-caps escalation__question-title"
-        >
-          {{ t('escalations.card.pending') }}
-        </component>
-        <p class="escalation__question-meta">
-          {{ t('escalations.card.asked', { agent: agent(awaiting.askedBy), date: date(awaiting.askedAt) }) }}
-        </p>
-        <p class="escalation__text escalation__question-text">{{ awaiting.question }}</p>
-        <div
-          v-if="capabilities.provideInformation"
-          class="escalation__question-action"
-        >
-          <UiButton
-            data-part="provide-information"
-            :busy="busy"
-            @click="emit('act', 'provide-information')"
-          >
-            {{ t('escalations.actions.provideInformation') }}
-          </UiButton>
-        </div>
-        <p
-          v-else
-          class="escalation__question-meta"
-        >
-          {{ t('escalations.card.waiting') }}
-        </p>
-      </section>
-
       <div
         v-if="anyAction"
         class="escalation__actions"
@@ -194,17 +171,9 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         :aria-label="t('escalations.card.actions')"
       >
         <span
-          v-if="answerInToolbar || capabilities.take || capabilities.resolve || workflow"
+          v-if="capabilities.take || capabilities.resolve || workflow"
           class="escalation__action-set"
         >
-          <UiButton
-            v-if="answerInToolbar"
-            data-part="provide-information"
-            :busy="busy"
-            @click="emit('act', 'provide-information')"
-          >
-            {{ t('escalations.actions.provideInformation') }}
-          </UiButton>
           <UiButton
             v-if="capabilities.take"
             data-part="take"
@@ -220,15 +189,6 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
             @click="emit('act', 'resolve')"
           >
             {{ t('escalations.actions.resolve') }}
-          </UiButton>
-          <UiButton
-            v-if="capabilities.requestInformation"
-            variant="secondary"
-            data-part="request-information"
-            :busy="busy"
-            @click="emit('act', 'request-information')"
-          >
-            {{ t('escalations.actions.requestInformation') }}
           </UiButton>
           <UiButton
             v-if="capabilities.redirect || capabilities.redirectLimitReached"
@@ -272,15 +232,6 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
             @click="emit('release')"
           >
             {{ t('escalations.actions.release') }}
-          </UiButton>
-          <UiButton
-            v-if="capabilities.note"
-            variant="quiet"
-            data-part="add-note"
-            :busy="busy"
-            @click="emit('act', 'note')"
-          >
-            {{ t('escalations.actions.note') }}
           </UiButton>
         </span>
         <p
@@ -331,7 +282,20 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         :escalation="escalation"
         :lookup="lookup"
         :heading-level="subheading"
-      />
+      >
+        <template
+          v-if="composer.modes.length > 0"
+          #default
+        >
+          <EscalationComposer
+            :key="escalation.id"
+            :modes="composer.modes"
+            :question="awaiting?.question"
+            :busy="busy"
+            :send="send"
+          />
+        </template>
+      </EscalationTimeline>
     </div>
   </article>
 </template>
@@ -484,39 +448,7 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
   color: var(--color-ink-muted);
 }
 
-/* The question waiting for the help desk: the call to action of the card while it waits. */
-.escalation__question {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-md);
-}
-
-.escalation__question-title {
-  margin: 0;
-  color: var(--color-ink);
-}
-
-.escalation__question-meta {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink);
-}
-
-.escalation__question-text {
-  font-size: var(--text-md);
-  max-inline-size: 70ch;
-}
-
-.escalation__question-action {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* The toolbar by weight: the main action and the workflow first, staffing and notes apart at the end. Buttons keep their own width and wrap. */
+/* The toolbar by weight: the main action and the workflow first, staffing apart at the end. Buttons keep their own width and wrap. */
 .escalation__actions {
   display: flex;
   flex-wrap: wrap;
@@ -573,7 +505,7 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
   border-top: 1px solid var(--color-line);
 }
 
-/* Narrow (the ticket's side panel, a phone): the staffing and notes set starts its own line rather than hanging at the end of a wrapped row. */
+/* Narrow (the ticket's side panel, a phone): the staffing set starts its own line rather than hanging at the end of a wrapped row. */
 @container escalation (max-width: 30rem) {
   .escalation__action-set +.escalation__action-set--quiet {
     padding-inline-start: 0;
@@ -600,7 +532,6 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
 
   .escalation__head,
   .escalation__owner,
-  .escalation__question,
   .escalation__actions {
     grid-column: 1 / -1;
   }

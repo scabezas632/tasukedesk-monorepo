@@ -4,26 +4,33 @@ import type { Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
 import { escalationTimeline } from '../../utils/escalations';
+import type { EscalationTimelineItem } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 
 /**
- * The activity of an escalation as one conversation, oldest first (`escalationTimeline`): a question of the team it is at is a message, the help desk's answer sits under it in its own
- * column, a note is an internal-note card, a redirect and the closure are quiet lines of the history. Presentational; nothing of the customer is shown (golden rule 7).
- * The `questions`, `notes` and `legs` parts wrap the whole thread when the escalation carries any of them, so each still names where its entries are.
+ * The activity of an escalation as one conversation, oldest first (`escalationTimeline`), read like the ticket's: the team it is at speaks in the first column, the help desk in its own
+ * indented one (its answers, its notes); a note is an internal-note card, a redirect and the closure are quiet lines of the history. The question waiting for the help desk sits in its
+ * place in the thread, marked in words and with the warning ground (`pending-question`). The default slot is the foot of the activity (the composer); with it the activity shows even
+ * before anyone wrote. Each entry names its kind: `questions` (a question or its answer), `notes`, `legs` (a redirect), `closure`. Nothing of the customer is shown (golden rule 7).
  */
-const props = defineProps<{ escalation: Pick<Escalation, 'legs' | 'informationRequests' | 'notes' | 'closure'>; lookup: Lookup; headingLevel: number }>();
+const props = defineProps<{ escalation: Pick<Escalation, 'state' | 'ownerTeamId' | 'legs' | 'informationRequests' | 'notes' | 'closure'>; lookup: Lookup; headingLevel: number }>();
+defineSlots<{ default?: () => unknown }>();
 const { t, locale } = useI18n();
 
+const PARTS: Record<EscalationTimelineItem['kind'], string> = { question: 'questions', answer: 'questions', note: 'notes', redirect: 'legs', closure: 'closure' };
 const items = computed(() => escalationTimeline(props.escalation));
 const team = (id: string | null | undefined): string => (id === undefined ? '—' : cellText(id, props.lookup.teamName(id)));
 const agent = (id: string | null): string => cellText(id, props.lookup.agentName(id));
 const date = (iso: string): string => formatDateTime(iso, locale.value);
-const keyOf = (item: (typeof items.value)[number], index: number): string => `${item.kind}-${item.at}-${String(index)}`;
+const keyOf = (item: EscalationTimelineItem, index: number): string => `${item.kind}-${item.at}-${String(index)}`;
+/** A note of a member of the help desk that owns the ticket is said in the help desk's column; anyone else's (the team it is at, a supervisor) in the first one. */
+const deskMembers = computed(() => new Set(props.lookup.teams().find((candidate) => candidate.id === props.escalation.ownerTeamId)?.memberIds ?? []));
+const byDesk = (item: EscalationTimelineItem): boolean => item.kind === 'answer' || (item.kind === 'note' && deskMembers.value.has(item.note.authorId));
 </script>
 
 <template>
   <section
-    v-if="items.length > 0"
+    v-if="items.length > 0 || $slots.default"
     class="activity"
   >
     <component
@@ -32,104 +39,104 @@ const keyOf = (item: (typeof items.value)[number], index: number): string => `${
     >
       {{ t('escalations.card.activity') }}
     </component>
-    <div
-      class="activity__scope"
-      :data-part="escalation.informationRequests.length > 0 ? 'questions' : undefined"
+    <ol
+      v-if="items.length > 0"
+      class="activity__thread"
     >
-      <div
-        class="activity__scope"
-        :data-part="escalation.notes.length > 0 ? 'notes' : undefined"
+      <li
+        v-for="(item, index) in items"
+        :key="keyOf(item, index)"
+        :class="['activity__item', `activity__item--${item.kind}`, { 'activity__item--desk': byDesk(item) }]"
+        :data-part="PARTS[item.kind]"
       >
-        <div
-          class="activity__scope"
-          :data-part="escalation.legs.length > 1 ? 'legs' : undefined"
+        <article
+          v-if="item.kind === 'question'"
+          :class="['message', { 'message--pending': item.pending }]"
+          :data-part="item.pending ? 'pending-question' : undefined"
         >
-          <ol class="activity__thread">
-            <li
-              v-for="(item, index) in items"
-              :key="keyOf(item, index)"
-              :class="['activity__item', `activity__item--${item.kind}`]"
-              :data-part="item.kind === 'closure' ? 'closure' : undefined"
-            >
-              <article
-                v-if="item.kind === 'question'"
-                class="message"
-              >
-                <header class="message__head">
-                  <strong>{{ agent(item.request.askedBy) }}</strong>
-                  <span class="message__team">{{ team(item.teamId) }}</span>
-                  <time
-                    class="message__time"
-                    :datetime="item.at"
-                  >{{ date(item.at) }}</time>
-                </header>
-                <p class="message__body">{{ item.request.question }}</p>
-                <p
-                  v-if="item.request.answer === null"
-                  class="message__waiting"
-                >
-                  {{ t('escalations.card.unanswered') }}
-                </p>
-              </article>
-              <article
-                v-else-if="item.kind === 'answer'"
-                class="message message--reply"
-              >
-                <header class="message__head">
-                  <strong>{{ agent(item.request.answeredBy) }}</strong>
-                  <span class="message__desk">{{ t('escalations.card.helpDesk') }}</span>
-                  <time
-                    v-if="item.request.answeredAt !== null"
-                    class="message__time"
-                    :datetime="item.request.answeredAt"
-                  >{{ date(item.request.answeredAt) }}</time>
-                </header>
-                <p
-                  class="message__body"
-                  data-part="answer"
-                >{{ item.request.answer }}</p>
-              </article>
-              <article
-                v-else-if="item.kind === 'note'"
-                class="note"
-              >
-                <header class="message__head">
-                  <span class="note__label">{{ t('escalations.card.note') }}</span>
-                  <strong>{{ agent(item.note.authorId) }}</strong>
-                  <time
-                    class="note__time"
-                    :datetime="item.at"
-                  >{{ date(item.at) }}</time>
-                </header>
-                <p class="message__body">{{ item.note.body }}</p>
-              </article>
-              <div
-                v-else-if="item.kind === 'redirect'"
-                class="fact"
-              >
-                <p>
-                  {{ t('escalations.card.redirected', { from: team(item.fromTeamId), team: team(item.leg.teamId), level: item.leg.level }) }}
-                  · <time :datetime="item.at">{{ date(item.at) }}</time>
-                </p>
-                <p
-                  v-if="item.leg.reason"
-                  class="fact__text"
-                >
-                  {{ t('escalations.card.redirectReason', { reason: item.leg.reason }) }}
-                </p>
-              </div>
-              <div
-                v-else
-                class="fact fact--closure"
-              >
-                <p class="fact__lead">{{ t(`escalations.card.closure.${item.closure.kind}`, { agent: agent(item.closure.by), date: date(item.closure.at) }) }}</p>
-                <p class="fact__text fact__text--ink">{{ item.closure.text }}</p>
-              </div>
-            </li>
-          </ol>
+          <p
+            v-if="item.pending"
+            class="message__flag"
+          >
+            {{ t('escalations.card.awaitingAnswer') }}
+          </p>
+          <header class="message__head">
+            <strong>{{ agent(item.request.askedBy) }}</strong>
+            <span class="message__team">{{ team(item.teamId) }}</span>
+            <time
+              class="message__time"
+              :datetime="item.at"
+            >{{ date(item.at) }}</time>
+          </header>
+          <p class="message__body">{{ item.request.question }}</p>
+          <p
+            v-if="item.request.answer === null && !item.pending"
+            class="message__waiting"
+          >
+            {{ t('escalations.card.unanswered') }}
+          </p>
+        </article>
+        <article
+          v-else-if="item.kind === 'answer'"
+          class="message message--reply"
+        >
+          <header class="message__head">
+            <strong>{{ agent(item.request.answeredBy) }}</strong>
+            <span class="message__desk">{{ t('escalations.card.helpDesk') }}</span>
+            <time
+              v-if="item.request.answeredAt !== null"
+              class="message__time"
+              :datetime="item.request.answeredAt"
+            >{{ date(item.request.answeredAt) }}</time>
+          </header>
+          <p
+            class="message__body"
+            data-part="answer"
+          >{{ item.request.answer }}</p>
+        </article>
+        <article
+          v-else-if="item.kind === 'note'"
+          class="note"
+        >
+          <header class="message__head">
+            <span class="note__label">{{ t('escalations.card.note') }}</span>
+            <strong>{{ agent(item.note.authorId) }}</strong>
+            <span
+              v-if="byDesk(item)"
+              class="message__desk"
+            >{{ t('escalations.card.helpDesk') }}</span>
+            <time
+              class="note__time"
+              :datetime="item.at"
+            >{{ date(item.at) }}</time>
+          </header>
+          <p class="message__body">{{ item.note.body }}</p>
+        </article>
+        <div
+          v-else-if="item.kind === 'redirect'"
+          class="fact"
+        >
+          <p>
+            {{ t('escalations.card.redirected', { from: team(item.fromTeamId), team: team(item.leg.teamId), level: item.leg.level }) }}
+            · <time :datetime="item.at">{{ date(item.at) }}</time>
+          </p>
+          <p
+            v-if="item.leg.reason"
+            class="fact__text"
+          >
+            {{ t('escalations.card.redirectReason', { reason: item.leg.reason }) }}
+          </p>
         </div>
-      </div>
-    </div>
+        <div
+          v-else
+          class="fact fact--closure"
+        >
+          <p class="fact__lead">{{ t(`escalations.card.closure.${item.closure.kind}`, { agent: agent(item.closure.by), date: date(item.closure.at) }) }}</p>
+          <p class="fact__text fact__text--ink">{{ item.closure.text }}</p>
+        </div>
+      </li>
+    </ol>
+    <slot />
   </section>
 </template>
 
@@ -147,10 +154,6 @@ const keyOf = (item: (typeof items.value)[number], index: number): string => `${
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
-}
-
-.activity__scope {
-  display: contents;
 }
 
 .activity__thread {
@@ -173,10 +176,29 @@ const keyOf = (item: (typeof items.value)[number], index: number): string => `${
   border-radius: var(--radius-md);
 }
 
-/* The help desk's answer: its own column, as a reply in the ticket's thread. */
+/* The help desk's voice (its answers, its notes): its own column, as a reply in the ticket's thread. */
 .message--reply {
-  margin-inline-start: var(--space-5);
   background: var(--color-surface-sunken);
+}
+
+.activity__item--desk {
+  margin-inline-start: var(--space-5);
+}
+
+/* The question waiting for the help desk: the warning ground and edge of the panel's attention states, with the words that say it (never color alone). */
+.message--pending {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-line);
+}
+
+.message__flag {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-title);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink);
 }
 
 .message__head {

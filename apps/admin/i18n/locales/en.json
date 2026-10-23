@@ -2942,21 +2942,40 @@
       "takerLabel": "Taken by",
       "redirectsLabel": "Redirects",
       "redirectsValue": "{count} of {max}",
-      "pending": "Pending question",
       "activity": "Activity",
       "helpDesk": "Help desk",
       "unanswered": "No answer yet",
+      "awaitingAnswer": "Waiting for the help desk to answer",
       "note": "Internal note",
       "redirected": "Redirected from {from} to {team} · level {level}",
       "redirectReason": "Reason: {reason}",
-      "asked": "{agent} asked on {date}",
-      "waiting": "Waiting for the help desk to answer",
       "closure": {
         "RESOLVED": "Resolved by {agent} on {date}",
         "RETURNED": "Returned by {agent} on {date}"
       },
       "actions": "Escalation actions",
       "open": "Open the escalation"
+    },
+    "composer": {
+      "label": "Write on the escalation",
+      "mode": "What you write",
+      "modes": {
+        "note": "Note",
+        "requestInformation": "Question for the help desk",
+        "provideInformation": "Answer the question"
+      },
+      "text": {
+        "note": "Note",
+        "requestInformation": "Question",
+        "provideInformation": "Answer"
+      },
+      "hint": {
+        "note": "The help desk and the team of the escalation see it; it does not change the escalation. The customer never sees it.",
+        "requestInformation": "The escalation waits for the help desk to answer, and its SLA pauses until then. The customer does not see it.",
+        "provideInformation": "The team of the escalation receives it and gets back to work on it. The customer does not see it."
+      },
+      "answering": "You answer",
+      "shortcut": "Ctrl + Enter (⌘ + Enter on Mac) sends."
     },
     "actions": {
       "take": "Take",
@@ -2982,19 +3001,6 @@
         "submit": "Escalate",
         "related": "This ticket has {count} related ticket: it will be linked to the escalation too if it takes it (not when it is solved, closed or discarded), and its customer may get the escalation notice. | This ticket has {count} related tickets: the ones that take it will be linked to the escalation too (not the solved, closed or discarded ones), and their customers may get the escalation notice."
       },
-      "requestInformation": {
-        "title": "Request information",
-        "label": "Question for the help desk",
-        "hint": "The help desk receives it, never the customer.",
-        "submit": "Send the question"
-      },
-      "provideInformation": {
-        "title": "Answer the escalation",
-        "label": "Answer",
-        "hint": "The team of the escalation receives it; the customer does not see it.",
-        "submit": "Answer",
-        "question": "Question"
-      },
       "resolve": {
         "title": "Resolve the escalation",
         "label": "Resolution note",
@@ -3015,12 +3021,6 @@
         "team": "Target team",
         "choose": "Choose a team",
         "noTeams": "There is no other team of level 2 or higher to redirect it to."
-      },
-      "note": {
-        "title": "Add note",
-        "label": "Note",
-        "hint": "The help desk and the team of the escalation see it; never the customer.",
-        "submit": "Add"
       },
       "assign": {
         "title": "Assign the escalation",

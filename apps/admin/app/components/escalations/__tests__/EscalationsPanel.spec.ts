@@ -135,17 +135,18 @@ describe('«Derivar» (ADR-0055 §1)', () => {
 });
 
 describe('working an escalation from the ticket', () => {
-  it('lets the help desk answer the question of the specialists, with the question in sight', async () => {
+  it('lets the help desk answer the question of the specialists from the composer, with the question in sight', async () => {
     stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
     const wrapper = panel(deskTicket());
     await flushPromises();
-    await wrapper.get('[data-part="provide-information"]').trigger('click');
-    expect(wrapper.get('dialog [data-part="question"]').text()).toContain('¿Qué versión usa?');
-    await wrapper.get('dialog textarea').setValue('La 4.2');
-    await wrapper.get('dialog form').trigger('submit');
+    expect(wrapper.get('[data-part="pending-question"]').text()).toContain('¿Qué versión usa?');
+    expect(wrapper.get('[data-part="composer-question"]').text()).toContain('¿Qué versión usa?');
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
+    await wrapper.get('[data-part="composer-send"]').trigger('click');
     await flushPromises();
     expect(calls.find((call) => call.method === 'POST')).toEqual({ url: '/api/escalations/e1/provide-information', method: 'POST', body: { answer: 'La 4.2' } });
     expect(wrapper.emitted('changed')).toHaveLength(1);
+    expect(wrapper.find('dialog').exists()).toBe(false); // no dialog: it is written in the thread
     wrapper.unmount();
   });
 

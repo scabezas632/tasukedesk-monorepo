@@ -198,7 +198,8 @@ type EscalationClosure = NonNullable<Escalation['closure']>;
  */
 export type EscalationTimelineItem =
   /** `teamId`: the team the escalation was at when it asked, by its route; `undefined` when the escalation carries no route. */
-  | { readonly kind: 'question'; readonly at: string; readonly request: EscalationInformationRequest; readonly teamId: string | undefined }
+  /** `pending`: the question the help desk has to answer now, while the escalation waits for it (`pendingQuestion`). */
+  | { readonly kind: 'question'; readonly at: string; readonly request: EscalationInformationRequest; readonly teamId: string | undefined; readonly pending: boolean }
   | { readonly kind: 'answer'; readonly at: string; readonly request: EscalationInformationRequest }
   | { readonly kind: 'note'; readonly at: string; readonly note: EscalationNote }
   | { readonly kind: 'redirect'; readonly at: string; readonly leg: EscalationLeg; readonly fromTeamId: string }
@@ -209,11 +210,19 @@ const momentOf = (iso: string): number => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
+/** When an entry happened, or `undefined` when its moment cannot be read. */
+const timeOf = (iso: string): number | undefined => {
+  const parsed = Date.parse(iso);
+  return Number.isNaN(parsed) ? undefined : parsed;
+};
+
 /**
  * The activity of an escalation as one chronological thread, oldest first. The first leg is the escalation being opened, said apart, so only the redirects after it are entries; an
- * answer without its moment stays right under its question. Entries of the same moment keep the order route, questions with their answers, notes, closure.
+ * answer without its moment stays right under its question. Entries of the same moment keep the order route, questions with their answers, notes, closure. An entry whose moment
+ * cannot be read has no place in time: it goes after every dated one, in that same order, so the thread never depends on how the engine sorts what it cannot compare.
  */
-export function escalationTimeline(escalation: Pick<Escalation, 'legs' | 'informationRequests' | 'notes' | 'closure'>): EscalationTimelineItem[] {
+export function escalationTimeline(escalation: Pick<Escalation, 'state' | 'legs' | 'informationRequests' | 'notes' | 'closure'>): EscalationTimelineItem[] {
+  const waitingFor = escalation.state === 'AWAITING_INFORMATION' ? pendingQuestion(escalation) : undefined;
   const items: EscalationTimelineItem[] = [];
   escalation.legs.forEach((leg, index) => {
     const from = escalation.legs[index - 1];
@@ -221,15 +230,30 @@ export function escalationTimeline(escalation: Pick<Escalation, 'legs' | 'inform
   });
   for (const request of escalation.informationRequests) {
     const asking = [...escalation.legs].reverse().find((leg) => momentOf(leg.startedAt) <= momentOf(request.askedAt)) ?? escalation.legs[0];
-    items.push({ kind: 'question', at: request.askedAt, request, teamId: asking?.teamId });
+    items.push({ kind: 'question', at: request.askedAt, request, teamId: asking?.teamId, pending: request === waitingFor });
     if (request.answer !== null) items.push({ kind: 'answer', at: request.answeredAt ?? request.askedAt, request });
   }
   for (const note of escalation.notes) items.push({ kind: 'note', at: note.createdAt, note });
   if (escalation.closure !== null) items.push({ kind: 'closure', at: escalation.closure.at, closure: escalation.closure });
-  return items
-    .map((item, order) => ({ item, order, moment: momentOf(item.at) }))
-    .sort((a, b) => a.moment - b.moment || a.order - b.order)
-    .map(({ item }) => item);
+  const placed = items.map((item, order) => ({ item, order, moment: timeOf(item.at) }));
+  const dated = placed.filter((entry): entry is (typeof entry & { moment: number }) => entry.moment !== undefined).sort((a, b) => a.moment - b.moment || a.order - b.order);
+  const undated = placed.filter((entry) => entry.moment === undefined);
+  return [...dated, ...undated].map(({ item }) => item);
+}
+
+/** What the composer at the foot of an escalation's activity writes: a note, the team's question for the help desk, or the help desk's answer to the waiting question. */
+export type ComposerKind = Extract<TextActionKind, 'note' | 'request-information' | 'provide-information'>;
+
+/**
+ * The modes of the composer an agent may use (ADR-0055 §4, ADR-0056 §1), from what the panel offers: a note to both sides while it is open, a question to the team it is at while it
+ * works it, the answer to the help desk while a question waits for it. The answer comes first and is the default while it is offered; otherwise a note is. The API decides.
+ */
+export function composerModes(capabilities: Pick<EscalationCapabilities, 'note' | 'requestInformation' | 'provideInformation'>): { readonly modes: readonly ComposerKind[]; readonly initial: ComposerKind | undefined } {
+  const modes: ComposerKind[] = [];
+  if (capabilities.provideInformation) modes.push('provide-information');
+  if (capabilities.note) modes.push('note');
+  if (capabilities.requestInformation) modes.push('request-information');
+  return { modes, initial: modes[0] };
 }
 
 /** Everything an agent does to an escalation. The text is the question, the answer, the resolution note, the reason or the note, as the action needs. */
@@ -242,9 +266,11 @@ export type EscalationAction =
   | { readonly kind: 'redirect'; readonly text: string; readonly teamId: string };
 
 export type EscalationActionKind = EscalationAction['kind'];
-/** The actions that carry words, asked for in a dialog. */
+/** The actions that carry words. */
 export type TextActionKind = Exclude<EscalationActionKind, 'take' | 'assign' | 'release'>;
-export const isTextActionKind = (kind: EscalationActionKind): kind is TextActionKind => kind !== 'take' && kind !== 'assign' && kind !== 'release';
+/** The actions with words asked for in a dialog; the others with words (a note, a question, an answer) are written in the composer of the activity. */
+export type DialogActionKind = Exclude<TextActionKind, ComposerKind>;
+export const isDialogActionKind = (kind: EscalationActionKind): kind is DialogActionKind => kind === 'resolve' || kind === 'return' || kind === 'redirect';
 
 /**
  * What the queue shows of the ticket of an escalation (the BFF names it): its number, its subject and the start of its first customer message (ADR-0039; the team reads the whole conversation anyway,

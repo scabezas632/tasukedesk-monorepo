@@ -4,7 +4,7 @@ import type { AgentMe, AgentTicketView, Escalation, EscalationQueue, EscalationS
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { escalationTargets, escalationTicketsUrl, isOpenEscalation, isTextActionKind, linkCandidates, pendingQuestion, ticketLinkErrorKey } from '../../utils/escalations';
+import { escalationTargets, escalationTicketsUrl, isDialogActionKind, isOpenEscalation, linkCandidates, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -267,6 +267,7 @@ const submitAction = (action: EscalationAction): void => {
           :busy="runner.state.busy"
           :heading-level="4"
           @take="runner.run(escalation.id, { kind: 'take' })"
+          :send="(action) => runner.run(escalation.id, action)"
           @act="(kind) => runner.open(escalation.id, kind)"
         >
           <template #ticket>
@@ -305,9 +306,8 @@ const submitAction = (action: EscalationAction): void => {
     />
     <EscalationActionDialog
       v-if="runner.state.dialog !== undefined"
-      :kind="runner.state.dialog !== undefined && isTextActionKind(runner.state.dialog.kind) ? runner.state.dialog.kind : undefined"
+      :kind="runner.state.dialog !== undefined && isDialogActionKind(runner.state.dialog.kind) ? runner.state.dialog.kind : undefined"
       :teams="redirectTargets"
-      :question="acting === undefined ? undefined : pendingQuestion(acting)?.question"
       :busy="runner.state.busy"
       :error="runner.state.error"
       @submit="submitAction"

@@ -1,14 +1,24 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import type { EscalationAction } from '../../../utils/escalations';
 import EscalationCard from '../EscalationCard.vue';
 import { escalation, helpDesk, lookup, question, specialist, supervisor } from './fixtures';
 
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
-const card = (value: Escalation, me: AgentMe = specialist) => mount(EscalationCard, { props: { escalation: value, me, lookup, now: NOW }, attachTo: document.body });
+const sent = (): Promise<boolean> => Promise.resolve(true);
+const card = (value: Escalation, me: AgentMe = specialist, send: (action: EscalationAction) => Promise<boolean> = sent) =>
+  mount(EscalationCard, { props: { escalation: value, me, lookup, now: NOW, send }, attachTo: document.body });
 const actionsOf = (wrapper: ReturnType<typeof card>): string[] => wrapper.findAll('[role="group"] button').map((button) => button.attributes('data-part') ?? '');
+/** The modes the composer offers, by their parts; one mode shows no choice, so it is read from the form. */
+const modesOf = (wrapper: ReturnType<typeof card>): string[] => {
+  const composer = wrapper.find('[data-part="composer"]');
+  if (!composer.exists()) return [];
+  const options = composer.findAll('input[type="radio"]').map((option) => option.attributes('value') ?? '');
+  return options.length > 0 ? options : [composer.attributes('data-mode') ?? ''];
+};
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -90,8 +100,8 @@ describe('an escalation as the panel shows it', () => {
       { teamId: 'tech', level: 2, reason: 'Es un problema técnico', startedAt: '2026-10-13T12:00:00.000Z', takenAt: null, takenBy: null },
     ];
     const wrapper = card(escalation({ legs, redirectCount: 1 }));
-    const route = wrapper.get('[data-part="legs"]');
-    expect(route.findAll('li').map((item) => item.text())).toEqual([expect.stringMatching(/^Redirigida de Facturación a Tecnología · nivel 2 · .+Motivo: Es un problema técnico$/)]);
+    const route = wrapper.findAll('[data-part="legs"]');
+    expect(route.map((item) => item.text())).toEqual([expect.stringMatching(/^Redirigida de Facturación a Tecnología · nivel 2 · .+Motivo: Es un problema técnico$/)]);
     expect(card(escalation()).find('[data-part="legs"]').exists()).toBe(false); // a route of one leg is the escalation being opened
     wrapper.unmount();
   });
@@ -107,13 +117,15 @@ describe('an escalation as the panel shows it', () => {
         closure: { kind: 'RESOLVED', by: 'tomas', at: '2026-10-13T13:00:00.000Z', text: 'Corregido en la 4.3' },
       }),
     );
+    expect(wrapper.findAll('[data-part="questions"]').map((item) => item.classes('activity__item--question'))).toEqual([true, false]); // the question, then its answer
     expect(wrapper.get('[data-part="questions"]').text()).toContain('¿Qué versión usa?');
     expect(wrapper.get('[data-part="answer"]').text()).toBe('La 4.2');
     expect(wrapper.get('[data-part="notes"]').text()).toContain('Revisando los registros');
+    expect(wrapper.get('[data-part="notes"]').text()).not.toContain('¿Qué versión usa?'); // each part wraps only its own kind of entry
     expect(wrapper.get('[data-part="closure"]').text()).toContain('Resuelta por Tomás Técnico');
     expect(wrapper.get('[data-part="closure"]').text()).toContain('Corregido en la 4.3');
     expect(wrapper.find('[role="group"]').exists()).toBe(false); // a closed escalation offers nothing
-    const thread = wrapper.findAll('[data-part="questions"] li');
+    const thread = wrapper.findAll('.activity__thread > li');
     expect(thread.map((item) => item.classes().find((name) => name.startsWith('activity__item--')))).toEqual([
       'activity__item--question',
       'activity__item--note',
@@ -121,24 +133,53 @@ describe('an escalation as the panel shows it', () => {
       'activity__item--closure',
     ]);
     expect(thread[2]?.text()).toContain(es.escalations.card.helpDesk); // the answer is the help desk's voice
+    expect(thread[2]?.classes()).toContain('activity__item--desk'); // in its own column
+    expect(thread[1]?.classes()).not.toContain('activity__item--desk'); // Tomás is of the team it is at
     wrapper.unmount();
   });
 
-  it('says a question has no answer yet, and shows no activity before anyone wrote', () => {
-    const waiting = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }));
-    expect(waiting.get('[data-part="questions"]').text()).toContain(es.escalations.card.unanswered);
+  it('says the help desk\'s notes in the help desk\'s column', () => {
+    const wrapper = card(escalation({ notes: [{ id: 'n1', authorId: 'ada', body: 'El cliente usa Outlook', createdAt: '2026-10-13T11:10:00.000Z' }] }));
+    const note = wrapper.get('[data-part="notes"]');
+    expect(note.classes()).toContain('activity__item--desk');
+    expect(note.text()).toContain(es.escalations.card.helpDesk);
+    wrapper.unmount();
+  });
+
+  // The question waiting for the help desk sits in its place in the thread, marked in words; there is no separate callout above.
+  it('marks the question waiting for the help desk in the thread, and says an older one was never answered', () => {
+    const older = { ...question, id: 'q0', question: '¿Qué navegador?', askedAt: '2026-10-13T10:30:00.000Z' };
+    const waiting = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [older, question] }), helpDesk);
+    const pending = waiting.get('[data-part="pending-question"]');
+    expect(pending.element.closest('.activity__thread')).not.toBeNull();
+    expect(pending.text()).toContain(es.escalations.card.awaitingAnswer);
+    expect(pending.text()).toContain('¿Qué versión usa?');
+    expect(pending.text()).not.toContain(es.escalations.card.unanswered);
+    expect(waiting.findAll('[data-part="pending-question"]')).toHaveLength(1);
+    expect(waiting.get('[data-part="questions"]').text()).toContain(es.escalations.card.unanswered); // the older one
     expect(waiting.find('[data-part="answer"]').exists()).toBe(false);
-    const fresh = card(escalation());
-    expect(fresh.text()).not.toContain(es.escalations.card.activity);
+    const answered = card(escalation({ state: 'IN_PROGRESS', takerId: 'tomas', informationRequests: [{ ...question, answer: 'La 4.2', answeredAt: '2026-10-13T11:30:00.000Z', answeredBy: 'ada' }] }));
+    expect(answered.find('[data-part="pending-question"]').exists()).toBe(false);
     waiting.unmount();
+    answered.unmount();
+  });
+
+  it('shows no activity before anyone wrote to whoever cannot write in it', () => {
+    const closed = card(escalation({ state: 'RETURNED' }));
+    expect(closed.text()).not.toContain(es.escalations.card.activity);
+    const fresh = card(escalation());
+    expect(fresh.find('.activity__thread').exists()).toBe(false);
+    expect(fresh.find('[data-part="composer"]').exists()).toBe(true); // the foot of the activity, to write the first entry
+    closed.unmount();
     fresh.unmount();
   });
 });
 
 describe('the actions it offers (ADR-0055 §1)', () => {
-  it('offers the target team to take a pending one, redirect it, return it and add a note', async () => {
+  it('offers the target team to take a pending one, redirect it and return it, and to write a note', async () => {
     const wrapper = card(escalation());
-    expect(actionsOf(wrapper)).toEqual(['take', 'redirect', 'return', 'add-note']);
+    expect(actionsOf(wrapper)).toEqual(['take', 'redirect', 'return']);
+    expect(modesOf(wrapper)).toEqual(['note']);
     await wrapper.get('[data-part="take"]').trigger('click');
     await wrapper.get('[data-part="return"]').trigger('click');
     expect(wrapper.emitted('take')).toHaveLength(1);
@@ -146,9 +187,10 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
-  it('offers to resolve only to whoever took it, or to a supervisor of the team', () => {
+  it('offers to resolve only to whoever took it, or to a supervisor of the team, and a question for the help desk while it is worked', () => {
     const taken = escalation({ state: 'IN_PROGRESS', takerId: 'tomas' });
-    expect(actionsOf(card(taken))).toEqual(['resolve', 'request-information', 'redirect', 'return', 'add-note']);
+    expect(actionsOf(card(taken))).toEqual(['resolve', 'redirect', 'return']);
+    expect(modesOf(card(taken))).toEqual(['note', 'request-information']);
     expect(actionsOf(card(taken, supervisor))).toContain('resolve');
     expect(actionsOf(card(escalation({ state: 'IN_PROGRESS', takerId: 'sara' })))).not.toContain('resolve');
   });
@@ -164,34 +206,39 @@ describe('the actions it offers (ADR-0055 §1)', () => {
     wrapper.unmount();
   });
 
-  it('still lets the help desk answer from the toolbar when the waiting question is not there to show', () => {
-    const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [] }), helpDesk);
-    expect(wrapper.find('[data-part="pending-question"]').exists()).toBe(false);
-    expect(actionsOf(wrapper)).toEqual(['provide-information', 'add-note']);
+  it('lets the help desk answer the waiting question from the composer, by default, with the question quoted', async () => {
+    const send = vi.fn<(action: EscalationAction) => Promise<boolean>>(() => Promise.resolve(true));
+    const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), helpDesk, send);
+    expect(wrapper.find('[role="group"]').exists()).toBe(false); // nothing of the toolbar is the help desk's
+    expect(modesOf(wrapper)).toEqual(['provide-information', 'note']); // ADR-0056 §1: the help desk adds notes too
+    expect(wrapper.get('[data-part="composer-question"]').text()).toContain('¿Qué versión usa?');
+    expect(wrapper.get('[data-part="composer-send"]').text()).toBe(es.escalations.actions.provideInformation);
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
+    await wrapper.get('[data-part="composer"]').trigger('submit');
+    await flushPromises();
+    expect(send).toHaveBeenCalledWith({ kind: 'provide-information', text: 'La 4.2' });
     wrapper.unmount();
   });
 
-  it('shows the help desk the question waiting for it, with «Responder a la derivación» inside it', async () => {
-    const waiting = escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] });
-    const wrapper = card(waiting, helpDesk);
-    const pending = wrapper.get('[data-part="pending-question"]');
-    expect(pending.text()).toContain('¿Qué versión usa?');
-    expect(pending.get('[data-part="provide-information"]').text()).toBe('Responder a la derivación'); // the answer is asked where the question is
-    expect(actionsOf(wrapper)).toEqual(['add-note']); // ADR-0056 §1: the help desk adds notes too
-    await wrapper.get('[data-part="provide-information"]').trigger('click');
-    expect(wrapper.emitted('act')).toEqual([['provide-information']]);
-
-    const asTarget = card(waiting);
-    expect(asTarget.get('[data-part="pending-question"]').text()).toContain(es.escalations.card.waiting);
-    expect(actionsOf(asTarget)).toEqual(['add-note']);
+  it('still lets the help desk answer when the waiting question is not there to show', () => {
+    const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [] }), helpDesk);
+    expect(modesOf(wrapper)).toEqual(['provide-information', 'note']);
+    expect(wrapper.find('[data-part="composer-question"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
-  it('offers the help desk none of the target team\'s work, only a note while it is open (ADR-0056 §1)', async () => {
+  it('lets the team it is at only write notes while the help desk owes it an answer', () => {
+    const wrapper = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }));
+    expect(modesOf(wrapper)).toEqual(['note']);
+    wrapper.unmount();
+  });
+
+  it('offers the help desk none of the target team\'s work, only a note while it is open (ADR-0056 §1)', () => {
     const wrapper = card(escalation(), helpDesk);
-    expect(actionsOf(wrapper)).toEqual(['add-note']);
-    await wrapper.get('[data-part="add-note"]').trigger('click');
-    expect(wrapper.emitted('act')).toEqual([['note']]);
-    expect(card(escalation({ state: 'RESOLVED' }), helpDesk).find('[role="group"]').exists()).toBe(false);
+    expect(wrapper.find('[role="group"]').exists()).toBe(false);
+    expect(modesOf(wrapper)).toEqual(['note']);
+    expect(modesOf(card(escalation({ state: 'RESOLVED' }), helpDesk))).toEqual([]);
+    wrapper.unmount();
   });
 });
 
@@ -203,7 +250,7 @@ describe('the related tickets left out of an escalation', () => {
     expect(plain.find('[data-part="related-skips"]').exists()).toBe(false);
     plain.unmount();
     const skipped = mount(EscalationCard, {
-      props: { escalation: escalation({ originTicketId: 'tk1', relatedLinkSkips: [{ ticketId: 'tk2', reason: 'CLOSED' }] }), me: helpDesk, lookup, now: NOW },
+      props: { escalation: escalation({ originTicketId: 'tk1', relatedLinkSkips: [{ ticketId: 'tk2', reason: 'CLOSED' }] }), me: helpDesk, lookup, now: NOW, send: sent },
       attachTo: document.body,
       global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } },
     });
