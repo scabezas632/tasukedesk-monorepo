@@ -1,0 +1,21 @@
+import { describe } from 'vitest';
+import { InMemoryTicketSearch } from '../../../../../test/in-memory/in-memory-ticket-search.js';
+import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
+import { ticketSearchContract } from './ticket-search.contract.js';
+
+describe('InMemoryTicketSearch', () => {
+  const tickets = new InMemoryTicketRepository();
+  // Whole words only: no stemming, so the stemming cases are the Mongo adapter's alone.
+  ticketSearchContract(
+    () =>
+      Promise.resolve({
+        search: new InMemoryTicketSearch(tickets),
+        tickets,
+        reset: () => {
+          tickets.clear();
+          return Promise.resolve();
+        },
+      }),
+    { stemming: false },
+  );
+});
