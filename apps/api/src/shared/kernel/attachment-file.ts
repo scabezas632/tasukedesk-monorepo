@@ -57,3 +57,14 @@ export class AttachmentNotFoundError extends DomainError {
     super('Attachment not found');
   }
 }
+
+/**
+ * A file that cannot join this message (it is not a pending upload of this agent on this ticket, or another message took it), or that cannot be served,
+ * sent or copied (the scanner is still at it, or found something: ADR-0049 §5).
+ */
+export class AttachmentNotAvailableError extends DomainError {
+  readonly code = 'ATTACHMENT_NOT_AVAILABLE';
+  constructor() {
+    super('The attachment is not available');
+  }
+}

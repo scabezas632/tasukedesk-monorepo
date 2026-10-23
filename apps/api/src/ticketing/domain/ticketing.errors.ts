@@ -396,7 +396,14 @@ export class ReplyDeliveryInProgressError extends DomainError {
 // Attachments (ADR-0049). Messages say what was refused, never the file's name (golden rule 7).
 
 // The errors of a stored file are shared with the files of quick replies (ADR-0080 §7): one class, one code, one row of the Problem Details table.
-export { AttachmentNotFoundError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
+export {
+  AttachmentNotAvailableError,
+  AttachmentNotFoundError,
+  AttachmentTooLargeError,
+  AttachmentTypeNotAllowedError,
+  InvalidAttachmentError,
+  TooManyAttachmentsError,
+} from '../../shared/kernel/attachment-file.js';
 
 /**
  * ADR-0072 §8: a file whose retention ran out (or is running out), for whoever may read its message: its bytes and its name are gone. Whoever may not read the
@@ -406,17 +413,6 @@ export class AttachmentExpiredError extends DomainError {
   readonly code = 'ATTACHMENT_EXPIRED';
   constructor() {
     super('The attachment expired under the retention policy');
-  }
-}
-
-/**
- * A file that cannot join this message (it is not a pending upload of this agent on this ticket, or another message took it), or that cannot be served or
- * sent (the scanner is still at it, or found something: ADR-0049 §5).
- */
-export class AttachmentNotAvailableError extends DomainError {
-  readonly code = 'ATTACHMENT_NOT_AVAILABLE';
-  constructor() {
-    super('The attachment is not available');
   }
 }
 
