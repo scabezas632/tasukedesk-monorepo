@@ -65,7 +65,7 @@ function onTrack(): void {
 }
 
 /** The help desk chose a note while a question waits for it: a note does not answer it, so the team stays paused. Said at the moment it matters, with the way back. */
-const unanswered = computed(() => mode.value === 'note' && props.question !== undefined && props.modes.includes('provide-information'));
+const unanswered = computed(() => mode.value === 'note' && props.modes.includes('provide-information')); // the answer is offered only while a question waits, shown or not
 
 async function submit(): Promise<void> {
   if (!ready.value) return;

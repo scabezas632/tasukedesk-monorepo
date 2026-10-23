@@ -43,6 +43,12 @@ describe('the composer of an escalation', () => {
     expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false);
   });
 
+  it('warns about a note while the answer is offered, even when the waiting question is not there to show', async () => {
+    const { wrapper } = composer(['provide-information', 'note']);
+    await wrapper.get('[data-part="add-note"]').setValue(true);
+    expect(wrapper.get('[data-part="composer-unanswered"]').text()).toContain(es.escalations.composer.unanswered.text);
+  });
+
   it('does not warn about a note when no question waits for the help desk', async () => {
     const { wrapper } = composer(['note', 'request-information']);
     expect(wrapper.find('[data-part="composer-unanswered"]').exists()).toBe(false);

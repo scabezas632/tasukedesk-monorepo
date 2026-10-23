@@ -278,9 +278,10 @@ Al construir las páginas de configuración del panel (punto 9) se resolvieron a
 Al construir el selector de los compositores y el enlace del modal de Slack (puntos 6, 7 y 9) se resolvieron además estos puntos:
 
 20. **Dónde se abre (punto 9):** un botón «Respuestas rápidas» en el compositor de respuesta al cliente, en el de notas internas
-    y en el diálogo de nota de la derivación (desde el ticket y desde la página de la derivación). El selector se abre debajo
-    del texto, no flotando, para que funcione igual en un teléfono. Busca, filtra por alcance y por equipo, y muestra los
-    resultados en el orden de la API.
+    y en el compositor de la actividad de la derivación cuando escribe una nota, no al preguntar ni al responder (desde el
+    ticket y desde la página de la derivación; antes era el diálogo de nota, que el rediseño de 2026-10-23 reemplazó por ese
+    compositor). El selector se abre debajo del texto, no flotando, para que funcione igual en un teléfono. Busca, filtra
+    por alcance y por equipo, y muestra los resultados en el orden de la API.
 21. **Los equipos del filtro (punto 6):** son los de las respuestas que el selector ya recibió. La API solo ofrece las de los
     equipos del agente, así que el panel no lee otra lista; un equipo sin respuestas para ese compositor no aparece.
 22. **El atajo (punto 6):** `/` abre el selector solo al comienzo de una palabra (al inicio del texto o después de un espacio o
