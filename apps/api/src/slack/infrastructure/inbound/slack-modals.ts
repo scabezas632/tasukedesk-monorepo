@@ -85,11 +85,21 @@ export const changeStatusModal = (copy: SlackInboundCopy, context: ViewContext, 
 /** The context of a reply modal with the contact's name cut. */
 const replyContext = (context: ViewContext & { readonly contactName?: string }) => (context.contactName === undefined ? context : { ...context, contactName: cut(context.contactName, CONTACT_NAME_MAX) });
 
-/** "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. */
-export const replyComposeModal = (copy: SlackInboundCopy, context: ViewContext & { readonly contactName?: string }, statuses: readonly ModalOption[], initialText?: string): SlackBlock =>
+/**
+ * "Responder al cliente" (ADR-0054 §6): the text, and an optional status change; the next step is the preview. ADR-0080 §9: no quick reply picker here, a link to
+ * the ticket in the panel (`ticketUrl`, only its id) to use them there; without the panel's address, the same words without a link.
+ */
+export const replyComposeModal = (
+  copy: SlackInboundCopy,
+  context: ViewContext & { readonly contactName?: string },
+  statuses: readonly ModalOption[],
+  initialText?: string,
+  ticketUrl?: string,
+): SlackBlock =>
   modal(SlackView.REPLY_COMPOSE, copy.modal.reply, copy, replyContext(context), [
     text(copy.modal.replyText, ModalInput.REPLY_TEXT, REPLY_MAX, true, initialText),
     { type: 'context', elements: [{ type: 'plain_text', text: copy.modal.replyHint }] },
+    { type: 'context', elements: [ticketUrl === undefined ? { type: 'plain_text', text: copy.modal.quickRepliesNoPanel } : { type: 'mrkdwn', text: copy.modal.quickRepliesInPanel(ticketUrl) }] },
     ...(statuses.length === 0 ? [] : [select(copy.modal.statusOptional, ModalInput.STATUS, statuses, true)]),
   ]);
 

@@ -8,6 +8,7 @@ import { toBinary } from '../../../../../shared/infrastructure/persistence/uuid-
 import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { TenantId } from '../../../../../shared/kernel/tenant-id.js';
 import { AttachmentStoreCopy, COPYABLE_ATTACHMENT_STATES } from '../../../../application/attachment-store-copy.js';
+import { CANNED_RESPONSE_ATTACHMENTS_COLLECTION } from '../../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
 import { ATTACHMENTS_COLLECTION } from '../../../persistence/attachment.schema.js';
 import { GridFsAttachmentStore } from '../../gridfs-attachment.store.js';
 import { ATTACHMENT_STORE_COPIES_COLLECTION, MongoAttachmentCopyDatabase } from '../mongo-attachment-copy.database.js';
@@ -38,6 +39,23 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
     } as never);
   }
 
+  const cannedFilesOf = (tenantId: TenantId) => (tenantId === GLOBEX ? db.connection.useDb(globexDatabase, { useCache: true }) : db.connection).collection(CANNED_RESPONSE_ATTACHMENTS_COLLECTION);
+
+  /** A quick reply's own file (ADR-0080 §7): no state, kept as long as its row exists. */
+  async function cannedFile(tenantId: TenantId, n: number, content = `content ${n}`): Promise<void> {
+    const bytes = Buffer.from(content);
+    await cannedFilesOf(tenantId).insertOne({
+      _id: toBinary(idOf(n)),
+      tenantId: toBinary(tenantId),
+      cannedResponseId: toBinary(idOf(900)),
+      type: 'png',
+      size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      scanStatus: 'CLEAN',
+      pii: { filename: 'Jane Canary - logo.png' },
+    } as never);
+  }
+
   beforeAll(async () => {
     db = await openTestDatabase();
     globexDatabase = `${db.dbName}_globex`;
@@ -54,7 +72,7 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
     await db.close();
   });
   beforeEach(async () => {
-    await Promise.all([ACME, GLOBEX].map((tenantId) => attachmentsOf(tenantId).deleteMany({})));
+    await Promise.all([ACME, GLOBEX].flatMap((tenantId) => [attachmentsOf(tenantId).deleteMany({}), cannedFilesOf(tenantId).deleteMany({})]));
     await Promise.all([db.connection, db.connection.useDb(globexDatabase, { useCache: true })].map((connection) => connection.collection(ATTACHMENT_STORE_COPIES_COLLECTION).deleteMany({})));
   });
 
@@ -74,6 +92,28 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
     expect(await database.rowsAfter(GLOBEX, undefined, COPYABLE_ATTACHMENT_STATES, 10)).toEqual([
       { attachmentId: idOf(5), type: 'pdf', size: 9, sha256: createHash('sha256').update('content 5').digest('hex') },
     ]);
+  });
+
+  it('reads the files of the quick replies too, merged with the attachments in one _id order, so one checkpoint covers both (ADR-0080 §7)', async () => {
+    await row(ACME, 1, 'LINKED');
+    await cannedFile(ACME, 2);
+    await row(ACME, 3, 'DELETING');
+    await row(ACME, 4, 'PENDING');
+    await cannedFile(ACME, 5);
+    await cannedFile(GLOBEX, 6);
+
+    expect((await database.rowsAfter(ACME, undefined, COPYABLE_ATTACHMENT_STATES, 10)).map((found) => found.attachmentId)).toEqual([idOf(1), idOf(2), idOf(4), idOf(5)]);
+    expect((await database.rowsAfter(ACME, idOf(1), COPYABLE_ATTACHMENT_STATES, 2)).map((found) => found.attachmentId)).toEqual([idOf(2), idOf(4)]);
+    expect(await database.rowsAfter(ACME, idOf(4), COPYABLE_ATTACHMENT_STATES, 10)).toEqual([{ attachmentId: idOf(5), type: 'png', size: 9, sha256: createHash('sha256').update('content 5').digest('hex') }]);
+    expect((await database.rowsAfter(INITECH, undefined, COPYABLE_ATTACHMENT_STATES, 10))).toEqual([]);
+  });
+
+  it('answers a quick reply file as kept while its row exists, and gone once its reply deleted it', async () => {
+    await cannedFile(ACME, 2);
+    expect(await database.stateOf(ACME, idOf(2))).toBe('LINKED');
+    expect(await database.stateOf(INITECH, idOf(2))).toBeUndefined();
+    await cannedFilesOf(ACME).deleteMany({});
+    expect(await database.stateOf(ACME, idOf(2))).toBeUndefined();
   });
 
   it('never reads the rows of another organization of the same database', async () => {

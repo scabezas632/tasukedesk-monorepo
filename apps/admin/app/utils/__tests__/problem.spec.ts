@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemCode, problemMessageKey, problemReason } from '../problem';
+import { problemCode, problemField, problemMessageKey, problemReason } from '../problem';
 
 const catalog = new Set(['errors.TICKET_NOT_FOUND', 'errors.UNKNOWN', 'errors.VALIDATION_FAILED']);
 const has = (key: string): boolean => catalog.has(key);
@@ -47,5 +47,15 @@ describe('the message of a failed call', () => {
     expect(problemMessageKey('SOMETHING_NEW', has)).toBe('errors.UNKNOWN');
     expect(problemMessageKey('retryAfter', has)).toBe('errors.UNKNOWN');
     expect(problemMessageKey('../etc', has)).toBe('errors.UNKNOWN');
+  });
+});
+
+describe('problemField', () => {
+  it('reads the field a refusal names, where the code is read, and only a plain identifier', () => {
+    expect(problemField({ data: { data: { code: 'INVALID_CANNED_RESPONSE', field: 'topicIds' } } })).toBe('topicIds');
+    expect(problemField({ data: { code: 'X', field: 'title' } })).toBe('title');
+    expect(problemField({ data: { data: { code: 'X' } } })).toBeUndefined();
+    expect(problemField({ data: { data: { field: '/title' } } })).toBeUndefined();
+    expect(problemField(new Error('offline'))).toBeUndefined();
   });
 });

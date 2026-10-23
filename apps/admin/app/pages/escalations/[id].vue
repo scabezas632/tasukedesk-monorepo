@@ -258,6 +258,7 @@ function release(): void {
         :kind="textKind"
         :teams="redirectTargets"
         :question="pendingQuestion(escalation)?.question"
+        :escalation-id="escalation.id"
         :busy="runner.state.busy"
         :error="runner.state.error"
         @submit="submit"

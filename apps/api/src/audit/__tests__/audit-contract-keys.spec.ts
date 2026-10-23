@@ -1,5 +1,5 @@
 import {
-  contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
+  cannedResponsesEventSchemas, contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
 } from '@tasuke/contracts';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +23,7 @@ const registries: Record<string, z.ZodType> = {
   ...ticketingEventSchemas,
   ...escalationsEventSchemas,
   ...installationEventSchemas,
+  ...cannedResponsesEventSchemas,
 };
 
 interface ObjectSchema {

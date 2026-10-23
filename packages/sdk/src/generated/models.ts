@@ -748,6 +748,140 @@ export interface AttachmentRetentionPreview {
   count: number;
 }
 
+export type CannedResponseEffectiveUsage = typeof CannedResponseEffectiveUsage[keyof typeof CannedResponseEffectiveUsage];
+
+
+export const CannedResponseEffectiveUsage = {
+  ANY: 'ANY',
+  INTERNAL_ONLY: 'INTERNAL_ONLY',
+} as const;
+
+export type CannedResponseScope = typeof CannedResponseScope[keyof typeof CannedResponseScope];
+
+
+export const CannedResponseScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+  PERSONAL: 'PERSONAL',
+} as const;
+
+export type CannedResponseStatus = typeof CannedResponseStatus[keyof typeof CannedResponseStatus];
+
+
+export const CannedResponseStatus = {
+  ACTIVE: 'ACTIVE',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export type CannedResponseUsage = typeof CannedResponseUsage[keyof typeof CannedResponseUsage];
+
+
+export const CannedResponseUsage = {
+  ANY: 'ANY',
+  INTERNAL_ONLY: 'INTERNAL_ONLY',
+} as const;
+
+export interface CannedResponseAttachment {
+  fileName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  scanStatus: AttachmentScanStatus;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
+export interface CannedResponse {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  attachmentCount: number;
+  attachments: CannedResponseAttachment[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  effectiveUsage: CannedResponseEffectiveUsage;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  scope: CannedResponseScope;
+  /** @nullable */
+  shortcut: string | null;
+  status: CannedResponseStatus;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  teamId: string | null;
+  text: string;
+  title: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicIds: string[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  usage: CannedResponseUsage;
+}
+
+export interface CannedResponseCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export type CannedResponseHistoryEntryActorType = typeof CannedResponseHistoryEntryActorType[keyof typeof CannedResponseHistoryEntryActorType];
+
+
+export const CannedResponseHistoryEntryActorType = {
+  AGENT: 'AGENT',
+  CONTACT: 'CONTACT',
+  SERVICE: 'SERVICE',
+  SYSTEM: 'SYSTEM',
+} as const;
+
+export type CannedResponseHistoryEntryChange = typeof CannedResponseHistoryEntryChange[keyof typeof CannedResponseHistoryEntryChange];
+
+
+export const CannedResponseHistoryEntryChange = {
+  CREATED: 'CREATED',
+  UPDATED: 'UPDATED',
+  ARCHIVED: 'ARCHIVED',
+  RESTORED: 'RESTORED',
+  DELETED: 'DELETED',
+} as const;
+
+export type CannedResponseHistoryEntryActor = {
+  id: string;
+  type: CannedResponseHistoryEntryActorType;
+};
+
+export interface CannedResponseHistoryEntry {
+  actor: CannedResponseHistoryEntryActor;
+  change: CannedResponseHistoryEntryChange;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
+}
+
+export interface CannedResponseHistory {
+  items: CannedResponseHistoryEntry[];
+}
+
+export interface CannedResponseList {
+  items: CannedResponse[];
+}
+
+export type CannedResponseSkipReason = typeof CannedResponseSkipReason[keyof typeof CannedResponseSkipReason];
+
+
+export const CannedResponseSkipReason = {
+  SCAN_PENDING: 'SCAN_PENDING',
+  INFECTED: 'INFECTED',
+  COMPOSER_WITHOUT_FILES: 'COMPOSER_WITHOUT_FILES',
+  UPLOAD_NOT_ALLOWED: 'UPLOAD_NOT_ALLOWED',
+  NOT_AVAILABLE: 'NOT_AVAILABLE',
+} as const;
+
 export interface ChangeTeamLevelRequest {
   /**
      * @minimum 1
@@ -1192,6 +1326,46 @@ export interface CreateApiKeyRequest {
      * @maxItems 3
      */
   scopes: CreateApiKeyRequestScopesItem[];
+}
+
+export type CreateCannedResponseRequestScope = typeof CreateCannedResponseRequestScope[keyof typeof CreateCannedResponseRequestScope];
+
+
+export const CreateCannedResponseRequestScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+  PERSONAL: 'PERSONAL',
+} as const;
+
+export type CreateCannedResponseRequestUsage = typeof CreateCannedResponseRequestUsage[keyof typeof CreateCannedResponseRequestUsage];
+
+
+export const CreateCannedResponseRequestUsage = {
+  ANY: 'ANY',
+  INTERNAL_ONLY: 'INTERNAL_ONLY',
+} as const;
+
+export interface CreateCannedResponseRequest {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  scope: CreateCannedResponseRequestScope;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  shortcut?: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  teamId?: string;
+  /** @maxLength 20000 */
+  text: string;
+  /** @maxLength 400 */
+  title: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicIds?: string[];
+  usage: CreateCannedResponseRequestUsage;
 }
 
 export interface CreateCompanyRequest {
@@ -2460,6 +2634,53 @@ export interface NoteRequest {
   body: string;
 }
 
+export type OfferedCannedResponseScope = typeof OfferedCannedResponseScope[keyof typeof OfferedCannedResponseScope];
+
+
+export const OfferedCannedResponseScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+  PERSONAL: 'PERSONAL',
+} as const;
+
+export type OfferedCannedResponseUsage = typeof OfferedCannedResponseUsage[keyof typeof OfferedCannedResponseUsage];
+
+
+export const OfferedCannedResponseUsage = {
+  ANY: 'ANY',
+  INTERNAL_ONLY: 'INTERNAL_ONLY',
+} as const;
+
+export interface OfferedCannedResponse {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  attachmentCount: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  matchesTicketTopic: boolean;
+  scope: OfferedCannedResponseScope;
+  /** @nullable */
+  shortcut: string | null;
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  teamId: string | null;
+  /** @nullable */
+  teamName: string | null;
+  text: string;
+  title: string;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicIds: string[];
+  usage: OfferedCannedResponseUsage;
+}
+
+export interface OfferedCannedResponseList {
+  items: OfferedCannedResponse[];
+}
+
 export interface OidcAuthorization {
   authorizationUrl: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -3094,6 +3315,36 @@ export interface RenameTopicRequest {
      * @maxLength 100
      */
   name: string;
+}
+
+export type RenderCannedResponseRequestComposer = typeof RenderCannedResponseRequestComposer[keyof typeof RenderCannedResponseRequestComposer];
+
+
+export const RenderCannedResponseRequestComposer = {
+  CUSTOMER_REPLY: 'CUSTOMER_REPLY',
+  INTERNAL_NOTE: 'INTERNAL_NOTE',
+  ESCALATION_NOTE: 'ESCALATION_NOTE',
+} as const;
+
+export interface RenderCannedResponseRequest {
+  composer: RenderCannedResponseRequestComposer;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  escalationId?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId?: string;
+}
+
+export type RenderedCannedResponseSkippedItem = {
+  fileName: string;
+  reason: CannedResponseSkipReason;
+};
+
+export interface RenderedCannedResponse {
+  attachments: CannedResponseAttachment[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  cannedResponseId: string;
+  skipped: RenderedCannedResponseSkippedItem[];
+  text: string;
 }
 
 export interface ReplyCancelled {
@@ -4492,6 +4743,32 @@ export interface UnreadNotificationCount {
   unreadCount: number;
 }
 
+export type UpdateCannedResponseRequestUsage = typeof UpdateCannedResponseRequestUsage[keyof typeof UpdateCannedResponseRequestUsage];
+
+
+export const UpdateCannedResponseRequestUsage = {
+  ANY: 'ANY',
+  INTERNAL_ONLY: 'INTERNAL_ONLY',
+} as const;
+
+export interface UpdateCannedResponseRequest {
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  shortcut?: string | null;
+  /** @maxLength 20000 */
+  text?: string;
+  /** @maxLength 400 */
+  title?: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicIds?: string[];
+  usage?: UpdateCannedResponseRequestUsage;
+}
+
 export type UpdateIdentityProviderRequestClientAuthMethod = typeof UpdateIdentityProviderRequestClientAuthMethod[keyof typeof UpdateIdentityProviderRequestClientAuthMethod];
 
 
@@ -5194,6 +5471,93 @@ export type AuthSignInOptionsOfParams = {
  */
 tenant?: string;
 };
+
+export type CannedResponsesOfferedParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+ticketId?: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+escalationId?: string;
+composer: CannedResponsesOfferedComposer;
+/**
+ * @maxLength 200
+ */
+q?: string;
+scope?: CannedResponsesOfferedScope;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+teamId?: string;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+topicId?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+};
+
+export type CannedResponsesOfferedComposer = typeof CannedResponsesOfferedComposer[keyof typeof CannedResponsesOfferedComposer];
+
+
+export const CannedResponsesOfferedComposer = {
+  CUSTOMER_REPLY: 'CUSTOMER_REPLY',
+  INTERNAL_NOTE: 'INTERNAL_NOTE',
+  ESCALATION_NOTE: 'ESCALATION_NOTE',
+} as const;
+
+export type CannedResponsesOfferedScope = typeof CannedResponsesOfferedScope[keyof typeof CannedResponsesOfferedScope];
+
+
+export const CannedResponsesOfferedScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+  PERSONAL: 'PERSONAL',
+} as const;
+
+export type CannedResponsesManagedParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
+scope: CannedResponsesManagedScope;
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+teamId?: string;
+includeArchived?: string;
+};
+
+export type CannedResponsesManagedScope = typeof CannedResponsesManagedScope[keyof typeof CannedResponsesManagedScope];
+
+
+export const CannedResponsesManagedScope = {
+  PRODUCT: 'PRODUCT',
+  TEAM: 'TEAM',
+  PERSONAL: 'PERSONAL',
+} as const;
+
+export type CannedResponsesAddAttachmentBody = {
+  /** The file, with its name */
+  file: Blob | File;
+};
+
+export type CannedResponsesDownloadAttachmentParams = {
+disposition?: CannedResponsesDownloadAttachmentDisposition;
+};
+
+export type CannedResponsesDownloadAttachmentDisposition = typeof CannedResponsesDownloadAttachmentDisposition[keyof typeof CannedResponsesDownloadAttachmentDisposition];
+
+
+export const CannedResponsesDownloadAttachmentDisposition = {
+  attachment: 'attachment',
+  inline: 'inline',
+} as const;
 
 export type CompaniesListParams = {
 /**

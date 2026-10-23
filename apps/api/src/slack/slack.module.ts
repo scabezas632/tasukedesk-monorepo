@@ -304,6 +304,7 @@ class SlackHandlerRegistration implements OnModuleInit {
           copy,
           clock,
           logger,
+          panelUrl: config.panelUrl,
           home: new SlackHomeInteractions({
             tenantId: DEFAULT_TENANT_ID,
             actors,

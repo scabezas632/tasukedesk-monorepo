@@ -475,6 +475,14 @@ describe('translating what comes in from Slack', () => {
       expect(JSON.parse(view.private_metadata)).toEqual({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: PARENT_TS, contactName: 'Jane Customer' });
     });
 
+    // ADR-0080 §9: no quick reply picker in Slack in this delivery, a link to the ticket in the panel instead.
+    it('links the reply modal to the ticket in the panel, to use quick replies there', async () => {
+      const linked = new SlackInboundTranslator({ useCases, actors, audiences, threads, bindings, echoes, responder, copy, clock: new FakeClock(NOW), logger, home: { handle: () => Promise.resolve() }, panelUrl: 'https://panel.example.test' });
+      await linked.handle(press(SlackAction.REPLY));
+
+      expect(JSON.stringify(viewOf(responder).blocks)).toContain(JSON.stringify(copy.modal.quickRepliesInPanel(`https://panel.example.test/inbox/${TICKET}`)).slice(1, -1));
+    });
+
     it('tells a specialist to leave a note for the help desk instead (docs/06), and opens nothing', async () => {
       useCases.getTicket.next = Ok(agentView({ escalationAccess: true }));
       await translator.handle(press(SlackAction.REPLY, { userId: 'U0GRACE' }));

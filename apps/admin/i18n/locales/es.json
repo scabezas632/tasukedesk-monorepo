@@ -213,7 +213,17 @@
     "COMMON_REPLY_NOT_ALLOWED": "Solo la mesa de ayuda dueña de los tickets les envía una respuesta común.",
     "COMMON_REPLY_CANCEL_NOT_ALLOWED": "Solo quien envió la respuesta común puede deshacerla.",
     "COMMON_REPLY_TICKETS_REFUSED": "Los tickets elegidos no pueden recibir la respuesta común. Revisa la lista y vuelve a intentarlo.",
-    "REPLY_IN_COMMON_REPLY": "Esta respuesta es parte de una respuesta común: se deshace entera, desde la respuesta común."
+    "REPLY_IN_COMMON_REPLY": "Esta respuesta es parte de una respuesta común: se deshace entera, desde la respuesta común.",
+    "CANNED_RESPONSE_NOT_FOUND": "Esa respuesta rápida ya no existe o no es tuya.",
+    "CANNED_RESPONSE_NOT_ALLOWED": "No puedes cambiar las respuestas rápidas de este alcance.",
+    "CANNED_RESPONSE_NAME_TAKEN": "Ya hay otra respuesta rápida con ese título o ese atajo.",
+    "CANNED_RESPONSE_LIMIT_REACHED": "Se alcanzó el máximo de respuestas rápidas: 500 del producto, 200 por equipo y 100 personales, contando las archivadas.",
+    "CANNED_RESPONSE_ARCHIVED": "La respuesta rápida está archivada: restáurala para cambiarla.",
+    "CANNED_RESPONSE_NOT_ARCHIVED": "Archiva la respuesta rápida antes de eliminarla.",
+    "CANNED_RESPONSE_INTERNAL_ONLY": "Esa respuesta rápida es solo para notas internas.",
+    "CANNED_RESPONSE_TARGET_NOT_FOUND": "Ese ticket o esa derivación ya no está a tu alcance.",
+    "INVALID_CANNED_RESPONSE": "La respuesta rápida no se pudo guardar: revisa los campos.",
+    "INVALID_CANNED_RESPONSE_QUERY": "No se pudieron buscar las respuestas rápidas."
   },
   "tickets": {
     "priority": {
@@ -808,6 +818,45 @@
         "loading": "Leyendo los tickets de la derivación…",
         "empty": "Esta derivación no tiene tickets vinculados: no hay a quién responder."
       }
+    },
+    "quickReplies": {
+      "open": "Respuestas rápidas",
+      "openHint": "o escribe / y el atajo",
+      "label": "Respuestas rápidas",
+      "search": "Buscar por título, atajo o texto",
+      "scope": "Alcance",
+      "scopeAll": "Todas",
+      "scopes": {
+        "PERSONAL": "Personales",
+        "TEAM": "De equipo",
+        "PRODUCT": "Del producto"
+      },
+      "team": "Equipo",
+      "teamAll": "Todos mis equipos",
+      "results": "Respuestas rápidas que se pueden insertar",
+      "loading": "Buscando…",
+      "empty": "Ninguna respuesta rápida coincide.",
+      "inserting": "Insertando…",
+      "origin": {
+        "PERSONAL": "Personal",
+        "TEAM": "Equipo {team}",
+        "PRODUCT": "Producto"
+      },
+      "files": "{n} archivo | {n} archivos",
+      "topic": "Tema del ticket",
+      "keys": "↑ ↓ para elegir, Enter para insertar, Esc para cerrar.",
+      "close": "Cerrar respuestas rápidas",
+      "skipped": {
+        "title": "Estos archivos de la respuesta rápida no se agregaron:",
+        "item": "{name}: {reason}",
+        "dismiss": "Entendido",
+        "SCAN_PENDING": "el antivirus todavía lo está revisando",
+        "INFECTED": "el antivirus lo bloqueó",
+        "COMPOSER_WITHOUT_FILES": "las notas de la derivación no llevan archivos",
+        "UPLOAD_NOT_ALLOWED": "no puedes adjuntar archivos en este ticket",
+        "NOT_AVAILABLE": "el archivo ya no está disponible",
+        "UNKNOWN": "no se pudo agregar"
+      }
     }
   },
   "common": {
@@ -855,7 +904,10 @@
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
       "mailbox": "Casilla de correo",
-      "slack": "Slack"
+      "slack": "Slack",
+      "quickReplies": "Respuestas rápidas",
+      "teamQuickReplies": "Respuestas del equipo",
+      "myQuickReplies": "Mis respuestas rápidas"
     },
     "platform": {
       "title": "Organización",
@@ -1868,6 +1920,156 @@
       "renameTitle": "Renombrar {product}",
       "renameSubmit": "Guardar nombre",
       "renameText": "Los correos y el widget usan el nombre nuevo desde ahora. Los tickets conservan su número."
+    },
+    "quickReplies": {
+      "errors": {
+        "titleRequired": "Escribe un título.",
+        "titleTooLong": "El título admite hasta {max} caracteres.",
+        "shortcutInvalid": "El atajo usa solo minúsculas, números y guiones, sin espacios.",
+        "shortcutTooLong": "El atajo admite hasta {max} caracteres.",
+        "topicsTooMany": "Elige hasta {max} temas.",
+        "textUnknown": "Estos campos no existen: {fields}",
+        "textTooLong": "El texto admite hasta {max} caracteres.",
+        "textRequired": "Escribe el texto; solo puede quedar vacío si la respuesta lleva archivos."
+      },
+      "reasons": {
+        "REQUIRED": "Falta este dato.",
+        "TOO_LONG": "Es demasiado largo.",
+        "INVALID": "No tiene una forma válida.",
+        "UNKNOWN_FIELD": "Usa un campo que no existe.",
+        "MALFORMED": "Tiene un campo mal escrito: revisa sus llaves dobles."
+      },
+      "listTitle": "Respuestas rápidas",
+      "add": "Nueva respuesta rápida",
+      "limitReached": "Se alcanzó el máximo de {max}, contando las archivadas.",
+      "search": "Buscar por título, atajo o texto",
+      "showArchived": "Mostrar archivadas",
+      "count": "{count} de {max}",
+      "noMatch": "Ninguna respuesta rápida coincide con la búsqueda.",
+      "empty": {
+        "title": "Aún no hay respuestas rápidas",
+        "PRODUCT": "Las respuestas rápidas del producto se ofrecen a todos sus agentes al escribir una respuesta o una nota.",
+        "TEAM": "Las respuestas rápidas del equipo se ofrecen a sus miembros al escribir una respuesta o una nota.",
+        "PERSONAL": "Tus respuestas rápidas solo las ves tú, al escribir una respuesta o una nota en este producto."
+      },
+      "archivedTag": "Archivada",
+      "internalOnly": "Solo notas internas",
+      "fileCount": "{n} archivo | {n} archivos",
+      "topicsOf": "Temas: {topics}",
+      "noText": "Sin texto todavía",
+      "edit": "Editar",
+      "editOf": "Editar {title}",
+      "archive": "Archivar",
+      "archiveOf": "Archivar {title}",
+      "restore": "Restaurar",
+      "restoreOf": "Restaurar {title}",
+      "remove": "Eliminar",
+      "removeOf": "Eliminar {title}",
+      "delete": {
+        "title": "¿Eliminar «{title}»?",
+        "confirm": "Eliminar definitivamente",
+        "text": "Se elimina para siempre, con sus archivos; no se puede restaurar.",
+        "textPersonal": "Se elimina para siempre, con sus archivos. Si solo quieres dejar de verla, archívala.",
+        "sentStay": "Lo que ya se envió en los tickets no cambia."
+      },
+      "newTitle": "Nueva respuesta rápida",
+      "editTitle": "Editar «{title}»",
+      "title": "Título",
+      "shortcut": "Atajo (opcional)",
+      "shortcutHint": "Minúsculas, números y guiones, hasta {max} caracteres. En el compositor, escribe / y el atajo.",
+      "usageLabel": "Dónde se ofrece",
+      "usage": {
+        "ANY": "Respuestas al cliente y notas",
+        "INTERNAL_ONLY": "Solo notas internas"
+      },
+      "usageHint": "Una respuesta «Solo notas internas» nunca se inserta en una respuesta al cliente.",
+      "usageForced": "Las respuestas de un equipo especialista son siempre solo para notas internas: sus miembros no responden al cliente.",
+      "topics": "Temas (opcional)",
+      "topicsHint": "Se ofrece primero en los tickets de estos temas o de sus subtemas.",
+      "noTopics": "El producto todavía no tiene temas.",
+      "insertField": "Insertar un campo",
+      "field": {
+        "contactFirstName": "Nombre del cliente",
+        "ticketNumber": "Número del ticket",
+        "productName": "Nombre del producto",
+        "agentDisplayName": "Tu nombre"
+      },
+      "fieldHelpTitle": "Campos que puede usar el texto",
+      "fieldHelp": {
+        "contactFirstName": "El primer nombre del cliente; queda vacío si no lo sabemos.",
+        "ticketNumber": "El número del ticket, como IBU-1042.",
+        "productName": "El nombre del producto.",
+        "agentDisplayName": "El nombre visible de quien inserta la respuesta, como en la firma."
+      },
+      "fieldHelpNever": "Nunca el correo, el teléfono ni el nombre completo del cliente, el asunto del ticket ni nada de una derivación. Los campos se completan al insertar la respuesta, y el texto se puede editar antes de enviarlo.",
+      "text": "Texto",
+      "textHint": "Texto plano, hasta {max} caracteres. La firma la agrega cada respuesta al enviarse.",
+      "preview": "Así lo verá quien la inserte (datos de ejemplo)",
+      "sample": {
+        "firstName": "Ana"
+      },
+      "fixErrors": "Revisa los campos marcados.",
+      "create": "Crear respuesta rápida",
+      "save": "Guardar cambios",
+      "close": "Volver a la lista",
+      "files": {
+        "title": "Archivos",
+        "hint": "Hasta {max} archivos y 18 MB en total. Al insertar la respuesta se copian al borrador.",
+        "none": "Sin archivos.",
+        "add": "Añadir un archivo",
+        "remove": "Quitar",
+        "removeOf": "Quitar {name}",
+        "afterCreate": "Podrás añadir archivos cuando la respuesta rápida esté creada.",
+        "scan": {
+          "NOT_SCANNED": "Sin antivirus",
+          "PENDING": "En revisión del antivirus: todavía no se inserta",
+          "CLEAN": "Revisado",
+          "INFECTED": "Bloqueado por el antivirus: nunca se inserta"
+        },
+        "preview": "Ver",
+        "previewOf": "Ver {name} en otra pestaña",
+        "download": "Descargar",
+        "downloadOf": "Descargar {name}"
+      },
+      "toast": {
+        "created": "Respuesta rápida creada.",
+        "updated": "Respuesta rápida guardada.",
+        "archived": "Respuesta rápida archivada.",
+        "restored": "Respuesta rápida restaurada.",
+        "deleted": "Respuesta rápida eliminada.",
+        "fileAdded": "Archivo añadido.",
+        "fileRemoved": "Archivo quitado."
+      },
+      "product": {
+        "title": "Respuestas rápidas del producto",
+        "description": "Textos guardados que cualquier agente del producto inserta al responder o al escribir una nota, y edita antes de enviar."
+      },
+      "team": {
+        "title": "Respuestas rápidas del equipo",
+        "description": "Textos guardados que los miembros del equipo insertan al responder o al escribir una nota. Cualquier miembro del equipo los cambia, y el historial dice quién y cuándo.",
+        "team": "Equipo",
+        "noTeams": "No perteneces a ningún equipo de este producto",
+        "noTeamsText": "Las respuestas rápidas de un equipo son de sus miembros. Pídele al administrador del producto que te sume a uno."
+      },
+      "personal": {
+        "title": "Mis respuestas rápidas",
+        "description": "Textos guardados que solo tú ves y usas en este producto, al responder o al escribir una nota."
+      },
+      "historyAction": "Historial",
+      "historyOf": "Historial de {title}",
+      "history": {
+        "title": "Historial de «{title}»",
+        "none": "Todavía no hay cambios registrados.",
+        "unknownActor": "Alguien que ya no está en el producto",
+        "note": "El historial dice quién cambió la respuesta rápida y cuándo; nunca guarda su texto.",
+        "change": {
+          "CREATED": "Creada",
+          "UPDATED": "Modificada",
+          "ARCHIVED": "Archivada",
+          "RESTORED": "Restaurada",
+          "DELETED": "Eliminada"
+        }
+      }
     }
   },
   "platform": {

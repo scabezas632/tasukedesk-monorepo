@@ -125,7 +125,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   {
     file: 'ticketing/infrastructure/attachments/copy-store/mongo-attachment-copy.database.ts',
     classes: ['MongoAttachmentCopyDatabase'],
-    reason: "Reads the directory's tenants and each organization's attachment rows (always filtered by its tenantId), and writes only its own copy checkpoints.",
+    reason: "Reads the directory's tenants and each organization's attachment rows and quick reply files (always filtered by its tenantId), and writes only its own copy checkpoints.",
   },
   {
     file: 'ticketing/infrastructure/attachments/gridfs-attachment.store.ts',

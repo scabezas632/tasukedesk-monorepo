@@ -22,6 +22,47 @@ export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { escalationsEventSchemas } from './escalations-events.js';
 export type { EscalationsEventType } from './escalations-events.js';
+export { cannedResponsesEventSchemas } from './canned-responses-events.js';
+export type { CannedResponsesEventType } from './canned-responses-events.js';
+export {
+  cannedResponseComposerSchema,
+  cannedResponseAttachmentSchema,
+  cannedResponseCreatedSchema,
+  cannedResponseSkipReasonSchema,
+  cannedResponseHistoryEntrySchema,
+  cannedResponseHistorySchema,
+  cannedResponseListSchema,
+  cannedResponseSchema,
+  cannedResponseScopeSchema,
+  cannedResponseStatusSchema,
+  cannedResponseUsageSchema,
+  createCannedResponseRequestSchema,
+  DEFAULT_OFFERED_CANNED_RESPONSES,
+  listCannedResponsesQuerySchema,
+  listOfferedCannedResponsesQuerySchema,
+  MAX_CANNED_RESPONSE_TOPICS,
+  offeredCannedResponseListSchema,
+  offeredCannedResponseSchema,
+  renderCannedResponseRequestSchema,
+  renderedCannedResponseSchema,
+  updateCannedResponseRequestSchema,
+} from './canned-responses.js';
+export type {
+  CannedResponse,
+  CannedResponseAttachment,
+  CannedResponseCreated,
+  CannedResponseHistory,
+  CannedResponseHistoryEntry,
+  CannedResponseList,
+  CreateCannedResponseRequest,
+  ListCannedResponsesQuery,
+  ListOfferedCannedResponsesQuery,
+  OfferedCannedResponse,
+  OfferedCannedResponseList,
+  RenderCannedResponseRequest,
+  RenderedCannedResponse,
+  UpdateCannedResponseRequest,
+} from './canned-responses.js';
 export { emailEventSchemas } from './email-events.js';
 export {
   accessTokenSchema,

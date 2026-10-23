@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import NoteComposer from '../NoteComposer.vue';
 
 const make = (props: Record<string, unknown> = {}) => mount(NoteComposer, { props: { busy: false, ticketId: 't1', ...props }, attachTo: document.body });
@@ -89,6 +89,26 @@ describe('the internal note composer', () => {
   it('keeps to the 20,000 characters the API takes', () => {
     const wrapper = make();
     expect(wrapper.get('textarea').attributes('maxlength')).toBe('20000');
+    wrapper.unmount();
+  });
+
+  // ADR-0080 §7: an internal note takes the files of a quick reply too, including those of an INTERNAL_ONLY one.
+  it('inserts a quick reply offered for internal notes, with its files', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [{ id: 'r1', scope: 'TEAM', teamId: 'x', teamName: 'Facturación', title: 'Escalar', shortcut: null, text: '', topicIds: [], usage: 'INTERNAL_ONLY', attachmentCount: 1, matchesTicketTopic: false }] })
+      .mockResolvedValueOnce({ cannedResponseId: 'r1', text: 'Revisar factura', attachments: [{ id: 'c1', fileName: 'log.txt', size: 3, scanStatus: 'NOT_SCANNED' }], skipped: [] });
+    (globalThis as Record<string, unknown>).$fetch = fetchMock;
+    const wrapper = make();
+    await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=INTERNAL_NOTE&ticketId=t1');
+    await wrapper.get('[role="option"]').trigger('click');
+    await flushPromises();
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Revisar factura');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Revisar factura', ['c1']]]);
+    expect(wrapper.find('[data-part="quick-reply-skipped"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

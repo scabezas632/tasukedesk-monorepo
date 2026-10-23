@@ -14,7 +14,7 @@
 | Relación entre tickets | ticketing | `TicketRelation`: dos tickets del mismo producto relacionados sin derivación (ADR-0076 §1) |
 | Respuesta común | ticketing | `CommonReply`: un texto enviado como una respuesta por ticket a un grupo de tickets, con un solo «Deshacer» (ADR-0076) |
 | Contacto / Empresa | contacts | Solicitante y su empresa |
-| Respuesta rápida | canned-responses | Plantilla con variables, personal o de equipo, filtrable por tema |
+| Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Regla de automatización | automations | Evento o tiempo → condición → acción |
 | Tarea programada | scheduling | Trabajo con fecha de ejecución (`runAt`) |
 | Aviso personal | notifications | Aviso de un agente en el panel (SP-17): tipo, ticket (id y número), producto, leído o no. Sin texto ni datos del cliente |
@@ -657,7 +657,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Ticket relacionado / relacionar / desrelacionar | `TicketRelation` / `RelateTickets` / `UnrelateTickets` (eventos `ticketing.tickets-related`, `ticketing.tickets-unrelated`) |
 | Respuesta común / deshacer la respuesta común | `CommonReply` (`SendCommonReply`, evento `ticketing.common-reply-requested`) / `CancelCommonReply` |
 | Cancelar envío | `CancelReplyDelivery` |
-| Respuesta rápida | `CannedResponse` |
+| Respuesta rápida (de producto, de equipo, personal) | `CannedResponse` (`scope`: `PRODUCT`, `TEAM`, `PERSONAL`; [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Estado / categoría de estado | `Status` / `StatusCategory` |
 | Categoría (tema) de ticket | `Topic` (`topicId`; árbol de hasta tres niveles, ADR-0042) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |

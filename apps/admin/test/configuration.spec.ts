@@ -37,7 +37,7 @@ test.describe('the configuration of a product', () => {
       const section = page.locator('[data-part="product-section"]');
       await expect(section.getByRole('button')).toHaveText(['people', 'tickets', 'channels'].map((group) => new RegExp(message(`shell.product.groups.${group}`))));
       await openProductGroups(page);
-      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
     });
 
     await test.step('creates a team of level 2', async () => {
@@ -267,22 +267,24 @@ test.describe('the configuration of a product', () => {
   });
 
   test.describe('who sees it', () => {
-    test('a plain agent only reads the SLA in the Product section and is told the other screens are for administrators', async ({ page }) => {
+    test('a plain agent only reads the SLA and keeps quick replies in the Product section, and is told the other screens are for administrators', async ({ page }) => {
       const world = await seedWorkspace();
       const plain = await addAgent(world.productId, 'AGENT', 'Linus Agente');
       await signIn(page, plain);
       await expect(page.getByTestId('agent-name')).toHaveText('Linus Agente');
-      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText([message('shell.product.sla')]);
+      await openProductGroups(page);
+      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
       await page.goto('/product/teams');
       await expect(page.getByText(message('config.forbidden.title'))).toBeVisible();
       await expect(page.getByRole('button', { name: message('config.teams.add') })).toHaveCount(0);
     });
 
-    test('a supervisor does not get it either: only the SLA, to read', async ({ page }) => {
+    test('a supervisor does not get it either: only the SLA, to read, and the quick replies', async ({ page }) => {
       const world = await seedWorkspace();
       const supervisor = await addAgent(world.productId, 'SUPERVISOR', 'Sara Supervisora');
       await signIn(page, supervisor);
-      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText([message('shell.product.sla')]);
+      await openProductGroups(page);
+      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
     });
   });
 
@@ -290,7 +292,7 @@ test.describe('the configuration of a product', () => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await page.setViewportSize({ width: 360, height: 800 });
-    for (const path of ['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity', '/product/replies']) {
+    for (const path of ['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity', '/product/replies', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -395,48 +395,8 @@ export class ReplyDeliveryInProgressError extends DomainError {
 
 // Attachments (ADR-0049). Messages say what was refused, never the file's name (golden rule 7).
 
-/** A file the model refuses: no name left once cleaned, no bytes, no file at all in the request, or an id that is not one. */
-export class InvalidAttachmentError extends DomainError {
-  readonly code = 'INVALID_ATTACHMENT';
-  constructor(readonly reason: 'FILENAME' | 'EMPTY' | 'FILE_MISSING' | 'ID') {
-    super(`Invalid attachment: ${reason}`);
-  }
-}
-
-/** ADR-0049 §2: one file over the per-file limit, or the files of one message over the total of its direction. */
-export class AttachmentTooLargeError extends DomainError {
-  readonly code = 'ATTACHMENT_TOO_LARGE';
-  constructor(readonly scope: 'FILE' | 'MESSAGE') {
-    super(scope === 'FILE' ? 'The file is larger than the installation allows' : 'The files of the message are larger together than the installation allows');
-  }
-}
-
-/**
- * ADR-0049 §3: the content is not on the allowlist (`NOT_ALLOWED`), is something that runs or has macros, or is named as such (`DENIED`), or its name says
- * another type than its bytes (`MISMATCH`).
- */
-export class AttachmentTypeNotAllowedError extends DomainError {
-  readonly code = 'ATTACHMENT_TYPE_NOT_ALLOWED';
-  constructor(readonly reason: 'NOT_ALLOWED' | 'DENIED' | 'MISMATCH') {
-    super(`Attachment type not allowed: ${reason}`);
-  }
-}
-
-/** ADR-0049 §2: more files than a message may carry. */
-export class TooManyAttachmentsError extends DomainError {
-  readonly code = 'TOO_MANY_ATTACHMENTS';
-  constructor() {
-    super('The message carries more files than the installation allows');
-  }
-}
-
-/** A file that does not exist, or that whoever asks may not see: one answer for both (ADR-0049 §4). */
-export class AttachmentNotFoundError extends DomainError {
-  readonly code = 'ATTACHMENT_NOT_FOUND';
-  constructor() {
-    super('Attachment not found');
-  }
-}
+// The errors of a stored file are shared with the files of quick replies (ADR-0080 §7): one class, one code, one row of the Problem Details table.
+export { AttachmentNotFoundError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
 
 /**
  * ADR-0072 §8: a file whose retention ran out (or is running out), for whoever may read its message: its bytes and its name are gone. Whoever may not read the

@@ -9,17 +9,15 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
-import { Attachment, AttachmentState } from '../domain/attachment.js';
+import { AttachmentState } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
-import { MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { CommonReplyStatus } from '../domain/common-reply.js';
 import type { CommonReply, CommonReplyTicket } from '../domain/common-reply.js';
 import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
-import { expireTaskOf } from './attachment-expiry.js';
+import { CopyIntoPendingAttachment } from './copy-into-pending-attachment.js';
 import { moveReply } from './load-reply.js';
-import { purgeTaskOf } from './pending-attachments-purge.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import { deliveryKeyOf, deliveryTaskOf } from './reply-delivery-task.js';
@@ -112,7 +110,12 @@ type Prepared = 'DONE' | 'STOPPED' | { readonly skip: string };
  *   scheduler runs it all again; the closing run releases what was written.
  */
 export class RunCommonReply {
-  constructor(private readonly deps: RunCommonReplyDeps) {}
+  private readonly copier: CopyIntoPendingAttachment;
+
+  constructor(private readonly deps: RunCommonReplyDeps) {
+    const { attachments, store, scheduler, limits, clock, unitOfWork } = deps;
+    this.copier = new CopyIntoPendingAttachment({ attachments, store, scheduler, limits, clock, unitOfWork });
+  }
 
   async execute(command: RunCommonReplyCommand): Promise<void> {
     const found = await this.deps.replies.findById(command.commonReplyId);
@@ -157,38 +160,28 @@ export class RunCommonReply {
 
   /**
    * The ticket's own copies of the files (ADR-0076 §4): pending uploads of the author on that ticket, under the ids fixed in the record, so a run that starts
-   * again finds the copies it made. Retry-safe in any order of failure: the row of a copy and the cleanup that deletes a copy nobody linked (ADR-0049 §1) are
-   * written first, in one unit of work, so bytes never exist that no row names; then the bytes, which a store replaces when an id is written again, so a run
-   * after a failure in between writes them again. The row takes the size and hash of its source, and the bytes kept must match them. Err: the code to skip with.
+   * again finds the copies it made. Each copy is `CopyIntoPendingAttachment` (row and cleanup first, then the bytes, verified against the source), told when a
+   * run already wrote its row. Err: the code to skip with.
    */
   private async copyFiles(tenantId: TenantId, record: CommonReply, ticket: CommonReplyTicket): Promise<Result<string[], string>> {
     const sources = record.sourceAttachmentIds;
     if (sources.length === 0) return Ok([]);
-    const { attachments, store, scheduler, limits, clock, unitOfWork } = this.deps;
+    const { attachments } = this.deps;
     const made = new Map((await attachments.findByIds(ticket.attachmentIds)).map((attachment) => [attachment.id, attachment.toSnapshot()]));
     const originals = new Map((await attachments.findByIds(sources)).map((attachment) => [attachment.id, attachment.toSnapshot()]));
     for (const [index, copyId] of ticket.attachmentIds.entries()) {
       if (made.get(copyId)?.state === AttachmentState.LINKED) continue; // its reply was written: so were its bytes
       const source = originals.get(sources[index] as string);
       if (source === undefined || (source.state !== AttachmentState.PENDING && source.state !== AttachmentState.LINKED)) return Err('ATTACHMENT_NOT_AVAILABLE');
-      if (!made.has(copyId)) {
-        const now = clock.now();
-        const copy = Attachment.upload(
-          { id: copyId, ticketId: ticket.ticketId, agentId: record.authorId, filename: source.filename, type: source.type, size: source.size, sha256: source.sha256, scanStatus: source.scanStatus, uploadedAt: now },
-          limits,
-        );
-        if (copy.isErr()) return Err(copy.unwrapErr().code);
-        await unitOfWork.run(async () => {
-          await attachments.add(copy.unwrap());
-          await scheduler.schedule(purgeTaskOf(now));
-          await scheduler.schedule(expireTaskOf(now));
-          return Ok(undefined);
-        });
-      }
-      const bytes = await store.open({ tenantId, attachmentId: source.id });
-      if (bytes.isNone()) return Err('ATTACHMENT_NOT_AVAILABLE'); // the copy's row, without bytes, is purged with the pending uploads
-      const stored = await store.put({ tenantId, attachmentId: copyId }, bytes.unwrap(), { contentType: MEDIA_TYPE_OF[source.type] });
-      if (stored.sha256 !== source.sha256 || stored.size !== source.size) throw new Error('The copy of a file does not match its source'); // a broken store: retried
+      const copied = await this.copier.execute({
+        tenantId,
+        copyId,
+        ticketId: ticket.ticketId,
+        agentId: record.authorId,
+        source: { storeId: source.id, filename: source.filename, type: source.type, size: source.size, sha256: source.sha256, scanStatus: source.scanStatus },
+        rowWritten: made.has(copyId),
+      });
+      if (copied.isErr()) return Err(copied.unwrapErr().code);
     }
     return Ok([...ticket.attachmentIds]);
   }

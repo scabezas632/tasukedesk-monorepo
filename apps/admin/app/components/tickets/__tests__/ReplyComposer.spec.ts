@@ -100,5 +100,84 @@ describe('the reply composer (ADR-0008)', () => {
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toEqual([['¿Nos envías una captura?', [], true], ['¿Nos envías una captura?', [], false]]);
   });
-});
 
+  describe('with quick replies (ADR-0080 §6, §7)', () => {
+    const offered = { id: 'r1', scope: 'PRODUCT', teamId: null, teamName: null, title: 'Reembolso', shortcut: 'reembolso', text: '', topicIds: [], usage: 'ANY', attachmentCount: 1, matchesTicketTopic: false };
+    const rendered = {
+      cannedResponseId: 'r1',
+      text: 'Te devolvemos el dinero.',
+      attachments: [{ id: 'c1', fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }],
+      skipped: [{ fileName: 'virus.pdf', reason: 'INFECTED' }],
+    };
+    const field = (wrapper: ReturnType<typeof mount>) => wrapper.get('textarea').element as HTMLTextAreaElement;
+    async function type(wrapper: ReturnType<typeof mount>, text: string, caret = text.length): Promise<void> {
+      field(wrapper).value = text;
+      field(wrapper).setSelectionRange(caret, caret);
+      await wrapper.get('textarea').trigger('input');
+      await flushPromises();
+    }
+
+    it('inserts the chosen reply at the caret, with its files in the draft, and sends them with the reply', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce({ items: [offered] }).mockResolvedValueOnce(rendered);
+      (globalThis as Record<string, unknown>).$fetch = fetchMock;
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+      await type(wrapper, 'Hola Jane. Gracias', 10);
+      await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+      await flushPromises();
+      expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=CUSTOMER_REPLY&ticketId=t1');
+      await wrapper.get('[role="option"]').trigger('click');
+      await flushPromises();
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/canned-responses/r1/render', { method: 'POST', body: { composer: 'CUSTOMER_REPLY', ticketId: 't1' } });
+      expect(field(wrapper).value).toBe('Hola Jane.Te devolvemos el dinero. Gracias');
+      expect(field(wrapper).selectionStart).toBe(34);
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
+      expect(wrapper.get('[data-part="attachments"]').text()).toContain('guia.pdf');
+      expect(wrapper.get('[data-part="quick-reply-skipped"]').text()).toContain('virus.pdf: el antivirus lo bloqueó');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('submit')).toEqual([['Hola Jane.Te devolvemos el dinero. Gracias', ['c1'], false]]);
+      (wrapper.vm as unknown as { clear: () => void }).clear();
+      await nextTick();
+      expect(wrapper.find('[data-part="quick-reply-skipped"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('opens the picker with / and the shortcut at the start of a word, and puts the text in its place with Enter', async () => {
+      const fetchMock = vi.fn().mockResolvedValueOnce({ items: [offered] }).mockResolvedValueOnce(rendered);
+      (globalThis as Record<string, unknown>).$fetch = fetchMock;
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+      await type(wrapper, 'Hola /reem');
+      expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=CUSTOMER_REPLY&ticketId=t1&q=reem');
+      const textarea = wrapper.get('textarea');
+      expect(textarea.attributes('aria-controls')).toBe(wrapper.get('[role="listbox"]').attributes('id'));
+      expect(textarea.attributes('aria-activedescendant')).toBe(wrapper.get('[role="option"]').attributes('id'));
+      expect(wrapper.find('input[role="combobox"]').exists()).toBe(false);
+      await textarea.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(field(wrapper).value).toBe('Hola Te devolvemos el dinero.');
+      expect(wrapper.emitted('submit')).toBeUndefined();
+      expect(textarea.attributes('aria-activedescendant')).toBeUndefined();
+      wrapper.unmount();
+    });
+
+    it('closes the shortcut picker with Escape until the caret leaves that shortcut, and never on a slash inside a word', async () => {
+      (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ items: [offered] });
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+      await type(wrapper, 'y/o');
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
+      await type(wrapper, 'y/o /re');
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(true);
+      await wrapper.get('textarea').trigger('keydown', { key: 'Escape' });
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
+      await type(wrapper, 'y/o /ree');
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
+      await type(wrapper, 'y/o /ree /');
+      expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('offers no quick replies while the mailbox is read-only', () => {
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', locked: true } });
+      expect(wrapper.get('[data-part="open-quick-replies"]').attributes('disabled')).toBeDefined();
+    });
+  });
+});

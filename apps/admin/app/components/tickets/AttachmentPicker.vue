@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Attachment } from '@tasuke/sdk';
+import type { Attachment, CannedResponseAttachment } from '@tasuke/sdk';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import { useApi } from '../../composables/useApi';
 import { formatBytes, MAX_FILES, refusalOf } from '../../utils/attachments';
@@ -9,7 +9,8 @@ import UiButton from '../ui/UiButton.vue';
 /**
  * The files of a note or a reply being written (ADR-0049): chosen with the button or dropped on the field, each one is uploaded at once through the BFF and waits,
  * pending, for the message to be sent. What the API would refuse (too big, too many, a type it does not take) is said next to the file, with the words of its code.
- * The parent reads `attachmentIds()` when it sends, and empties it with `clear()` once the message is written.
+ * The parent reads `attachmentIds()` when it sends, and empties it with `clear()` once the message is written. `seed()` adds files already uploaded for this draft: the pending copies
+ * of a quick reply's files (ADR-0080 §7), which go with the message and can be removed like any other.
  */
 const props = defineProps<{ ticketId: string; disabled?: boolean }>();
 /** Every change of the list: the ids of the files that arrived, and whether one is still on its way (the message waits for it). */
@@ -22,7 +23,7 @@ interface Item {
   readonly name: string;
   readonly size: number;
   state: 'uploading' | 'ready' | 'failed';
-  attachment?: Attachment;
+  attachment?: Pick<Attachment, 'id' | 'scanStatus'>;
   code?: string;
 }
 
@@ -62,6 +63,19 @@ function add(files: FileList | readonly File[] | null | undefined): void {
   }
 }
 
+/** Files the API already copied as pending uploads of this ticket; one beyond the limit of a message is said and left out, as a chosen file would be. */
+function seed(copies: readonly CannedResponseAttachment[]): void {
+  for (const copy of copies) {
+    const kept = items.value.filter((other) => other.state !== 'failed').length;
+    const item = reactive<Item>({ key: `f${(counter += 1)}`, name: copy.fileName, size: copy.size, state: 'ready', attachment: { id: copy.id, scanStatus: copy.scanStatus } });
+    if (kept >= MAX_FILES) {
+      item.state = 'failed';
+      item.code = 'TOO_MANY_ATTACHMENTS';
+    }
+    items.value.push(item);
+  }
+}
+
 function onPick(event: Event): void {
   const target = event.target as HTMLInputElement;
   add(target.files);
@@ -83,6 +97,7 @@ watch(items, () => emit('change', { ids: attachmentIds(), uploading: uploading.v
 defineExpose({
   attachmentIds,
   uploading,
+  seed,
   clear: (): void => void (items.value = []),
 });
 </script>

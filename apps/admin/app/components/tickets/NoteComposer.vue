@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
+import type { CannedResponseAttachment, RenderedCannedResponse } from '@tasuke/sdk';
+import { useQuickReplyDraft } from '../../composables/useQuickReplyDraft';
+import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
+import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
+import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import UiButton from '../ui/UiButton.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
 
@@ -15,8 +20,17 @@ const { t } = useI18n();
 const id = useId();
 const body = ref('');
 const field = useTemplateRef<HTMLTextAreaElement>('field');
-const picker = useTemplateRef<{ clear: () => void }>('picker');
+const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void }>('picker');
+const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
+/** The quick replies of an internal note (ADR-0080 §3): those for any composer and the INTERNAL_ONLY ones, with their files (§7). */
+const quickTarget = computed(() => ({ composer: 'INTERNAL_NOTE' as const, ticketId: props.ticketId }));
+const quickListId = `${id}-quick-replies`;
+const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useQuickReplyDraft(body, field, quickReplies);
+function onInsert(rendered: RenderedCannedResponse): void {
+  insert(rendered);
+  picker.value?.seed(rendered.attachments);
+}
 /** Nothing to send: no text and no file, or a file still on its way. */
 const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
 
@@ -37,6 +51,7 @@ function send(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (quickKey(event)) return;
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     send();
@@ -48,6 +63,7 @@ defineExpose({
     body.value = '';
     sent.value = false;
     picker.value?.clear();
+    reset();
   },
   focus: (): void => field.value?.focus(),
 });
@@ -77,7 +93,39 @@ defineExpose({
       rows="3"
       maxlength="20000"
       :aria-describedby="`${id}-hint`"
+      aria-autocomplete="list"
+      :aria-controls="quickMode === 'shortcut' ? quickListId : undefined"
+      :aria-activedescendant="quickMode === 'shortcut' ? highlighted : undefined"
       @keydown="onKey"
+      @input="track"
+      @click="track"
+      @keyup="track"
+    />
+    <div class="composer__tools">
+      <UiButton
+        variant="quiet"
+        data-part="open-quick-replies"
+        :aria-expanded="quickMode === 'menu' ? 'true' : 'false'"
+        :disabled="busy"
+        @click="toggle"
+      >
+        {{ t('tickets.quickReplies.open') }}
+      </UiButton>
+      <span class="composer__hint">{{ t('tickets.quickReplies.openHint') }}</span>
+    </div>
+    <QuickReplyPicker
+      v-if="quickMode !== undefined"
+      ref="quickReplies"
+      :target="quickTarget"
+      :query="quickQuery"
+      :list-id="quickListId"
+      @insert="onInsert"
+      @close="close"
+      @highlight="highlighted = $event"
+    />
+    <QuickReplySkipped
+      :items="skipped"
+      @dismiss="skipped = []"
     />
     <AttachmentPicker
       ref="picker"
@@ -147,6 +195,13 @@ defineExpose({
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
+}
+
+.composer__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .composer__foot {
