@@ -274,5 +274,26 @@ export {
   sendCommonReplyRequestSchema,
 } from './common-replies.js';
 export type { CommonReply, CommonReplyGroup, CommonReplySent, CommonReplyTicket, SendCommonReplyRequest } from './common-replies.js';
-export { connectZendeskRequestSchema, ZENDESK_CONNECTION_TEST_OUTCOMES, zendeskCatalogSchema, zendeskConnectionSchema, zendeskConnectionStatusSchema, zendeskConnectionTestSchema } from './zendesk-import.js';
-export type { ConnectZendeskRequest, ZendeskCatalog, ZendeskConnectionStatus, ZendeskConnectionView } from './zendesk-import.js';
+export {
+  connectZendeskRequestSchema,
+  saveZendeskImportSetupRequestSchema,
+  ZENDESK_CONNECTION_TEST_OUTCOMES,
+  ZENDESK_MAPPING_PRIORITIES,
+  zendeskCatalogSchema,
+  zendeskConnectionSchema,
+  zendeskConnectionStatusSchema,
+  zendeskConnectionTestSchema,
+  zendeskImportSetupSchema,
+  zendeskImportSetupStatusSchema,
+  zendeskMappingSchema,
+} from './zendesk-import.js';
+export type {
+  ConnectZendeskRequest,
+  SaveZendeskImportSetupRequest,
+  ZendeskCatalog,
+  ZendeskConnectionStatus,
+  ZendeskConnectionView,
+  ZendeskImportSetupStatus,
+  ZendeskImportSetupView,
+  ZendeskMapping,
+} from './zendesk-import.js';

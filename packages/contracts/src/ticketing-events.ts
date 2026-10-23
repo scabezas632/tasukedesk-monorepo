@@ -245,4 +245,11 @@ export const ticketingEventSchemas = {
    */
   'ticketing.zendesk-import-connected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
   'ticketing.zendesk-import-disconnected': z.strictObject({ connectionId: id, subdomain: zendeskSubdomain }),
+  /**
+   * ADR-0079 §3, §8: an administrator saved the mapping of the import, in the editor or from the command's file (the administrator is the envelope's actor).
+   * The setup by id and where it came from: never the mapping (it names a mailbox).
+   */
+  'ticketing.zendesk-import-setup-changed': z.strictObject({ setupId: id, source: z.enum(['EDITOR', 'FILE']) }),
+  /** ADR-0079 §7, §8: the organization finished its migration (its token deleted, its mapping and runs read-only history). The setup by id only. */
+  'ticketing.zendesk-import-finished': z.strictObject({ setupId: id }),
 } as const;

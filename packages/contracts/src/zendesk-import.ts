@@ -59,3 +59,43 @@ export const zendeskCatalogSchema = z
   })
   .meta({ id: 'ZendeskCatalog' });
 export type ZendeskCatalog = z.infer<typeof zendeskCatalogSchema>;
+
+/** The Zendesk priorities a mapping can name, and the fixed Tasuke priorities (ADR-0020) they map to. */
+export const ZENDESK_MAPPING_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+const tasukePriority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const mappingZendeskId = z.string().regex(/^\d+$/, { error: 'zendesk_mapping.id.not_numeric' });
+const mappingTasukeId = z.uuid({ error: 'zendesk_mapping.id.not_uuid' });
+
+/**
+ * The mapping of the Zendesk import (ADR-0078 §3, ADR-0079 §3) in EXACTLY the format of the `import zendesk` command's `--mapping` file, which reads it with
+ * this schema too, so a file tried with the command and a run from the panel use the same thing. Strict, so a misspelt section is refused: each brand (by
+ * Zendesk id, as a JSON key) → the product and its connected support mailbox; optionally each group → a team, each custom status → a status, and the
+ * priorities that differ from the default. Messages are codes (`zendesk_mapping.*`), never a value.
+ */
+export const zendeskMappingSchema = z
+  .strictObject({
+    brands: z.record(mappingZendeskId, z.strictObject({ productId: mappingTasukeId, mailboxAddress: z.email({ error: 'zendesk_mapping.mailbox.not_email' }) })),
+    groups: z.record(mappingZendeskId, mappingTasukeId).optional(),
+    customStatuses: z.record(mappingZendeskId, mappingTasukeId).optional(),
+    priorities: z.partialRecord(z.enum(ZENDESK_MAPPING_PRIORITIES), tasukePriority).optional(),
+  })
+  .meta({ id: 'ZendeskMapping' });
+export type ZendeskMapping = z.infer<typeof zendeskMappingSchema>;
+
+/**
+ * `PUT /v1/imports/zendesk/setup` (ADR-0079 §3): the mapping of the editor. Tasuke checks what it names: 422 `ZENDESK_IMPORT_SETUP_REFUSED` (`field`: the
+ * section, `reason`) for a product that takes no tickets, a mailbox not connected to that product, a team or status of none of the mapped products; 409
+ * `ZENDESK_IMPORT_FINISHED` once the migration finished (until the organization connects again).
+ */
+export const saveZendeskImportSetupRequestSchema = z.strictObject({ mapping: zendeskMappingSchema }).meta({ id: 'SaveZendeskImportSetupRequest' });
+export type SaveZendeskImportSetupRequest = z.infer<typeof saveZendeskImportSetupRequestSchema>;
+
+/** The setup of the import: the mapping, when it was saved, when the migration finished (null while open), and whether a run can start from it (a brand). */
+export const zendeskImportSetupSchema = z
+  .strictObject({ mapping: zendeskMappingSchema, updatedAt: instant, finishedAt: instant.nullable(), complete: z.boolean() })
+  .meta({ id: 'ZendeskImportSetup' });
+export type ZendeskImportSetupView = z.infer<typeof zendeskImportSetupSchema>;
+
+/** `GET /v1/imports/zendesk/setup`: the setup, or `null` while the organization saved none. */
+export const zendeskImportSetupStatusSchema = z.strictObject({ setup: zendeskImportSetupSchema.nullable() }).meta({ id: 'ZendeskImportSetupStatus' });
+export type ZendeskImportSetupStatus = z.infer<typeof zendeskImportSetupStatusSchema>;

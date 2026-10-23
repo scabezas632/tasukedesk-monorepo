@@ -78,8 +78,15 @@ import {
   ZENDESK_IMPORT_RUN_MODEL,
   ZENDESK_IMPORT_RUN_REPOSITORY,
   ZENDESK_IMPORT_SERVICES,
+  ZENDESK_IMPORT_SETUP_MODEL,
+  ZENDESK_IMPORT_SETUP_REPOSITORY,
   ZENDESK_RUN_CONNECTIONS,
 } from '../../ticketing.tokens.js';
+import { ExportZendeskImportSetup, GetZendeskImportSetup, SaveZendeskImportSetup } from '../../application/zendesk-import-setup.js';
+import type { ZendeskImportSetupRepository } from '../../domain/zendesk-import-setup.repository.js';
+import { MongoZendeskImportSetupRepository } from '../persistence/mongo-zendesk-import-setup.repository.js';
+import { ZendeskImportSetupSchema } from '../persistence/zendesk-import-setup.schema.js';
+import type { ZendeskImportSetupDoc } from '../persistence/zendesk-import-setup.schema.js';
 import type { ZendeskImportItemReader, ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
 import { QueueZendeskImportRun } from '../../application/queue-zendesk-import-run.js';
 import type { ZendeskAccount } from '../../application/ports/zendesk-account.js';
@@ -135,6 +142,39 @@ export interface ZendeskImportServices {
 }
 
 const CONNECTION_USE_CASES = [ConnectZendesk, GetZendeskConnection, TestZendeskConnection, DisconnectZendesk, GetZendeskCatalog] as const;
+const SETUP_USE_CASES = [GetZendeskImportSetup, SaveZendeskImportSetup, ExportZendeskImportSetup] as const;
+
+/** The use cases of the setup of the import (ADR-0079 §3), with the questions they ask the other contexts about what a mapping names. */
+function setupUseCases() {
+  return [
+    { provide: GetZendeskImportSetup, useFactory: (setups: ZendeskImportSetupRepository) => new GetZendeskImportSetup(setups), inject: [ZENDESK_IMPORT_SETUP_REPOSITORY] },
+    { provide: ExportZendeskImportSetup, useFactory: (setups: ZendeskImportSetupRepository) => new ExportZendeskImportSetup(setups), inject: [ZENDESK_IMPORT_SETUP_REPOSITORY] },
+    {
+      provide: SaveZendeskImportSetup,
+      useFactory: (
+        setups: ZendeskImportSetupRepository,
+        connections: ZendeskImportConnectionRepository,
+        products: ProductIntakeDirectory,
+        teamRepository: TeamRepository,
+        mailboxRepository: SupportMailboxRepository,
+        statuses: StatusDirectory,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) =>
+        new SaveZendeskImportSetup({
+          setups,
+          connections,
+          products,
+          teams: new ProductsImportTeamDirectory(teamRepository),
+          mailboxes: new SupportMailboxImportDirectory(mailboxRepository),
+          statuses,
+          unitOfWork,
+          contexts,
+        }),
+      inject: [ZENDESK_IMPORT_SETUP_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, SUPPORT_MAILBOX_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+  ];
+}
 
 /** The use cases of the organization's Zendesk connection (ADR-0079 §2-3), built over the same dependencies. */
 function connectionUseCases() {
@@ -204,11 +244,19 @@ class ZendeskImportRunRegistration implements OnModuleInit {
     { provide: ZENDESK_FETCH, useValue: fetch },
     { provide: ZENDESK_ACCOUNT, useFactory: (clock: Clock, fetchImpl: typeof fetch): ZendeskAccount => new ZendeskClientAccount({ clock, fetchImpl }), inject: [CLOCK, ZENDESK_FETCH] },
     ...connectionUseCases(),
-    // ADR-0079 §2: the organization's sealed connection. The mapping still comes from ZENDESK_MAPPING_FILE until the setup of each organization exists (§3).
+    { provide: ZENDESK_IMPORT_SETUP_MODEL, useFactory: (models: TenantModels) => models.model<ZendeskImportSetupDoc>('ZendeskImportSetup', ZendeskImportSetupSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ZENDESK_IMPORT_SETUP_REPOSITORY,
+      useFactory: (model: Model<ZendeskImportSetupDoc>, tenantContext: TenantContext, writer: AggregateWriter): ZendeskImportSetupRepository =>
+        new MongoZendeskImportSetupRepository(new TenantScopedCollection(model, tenantContext), writer),
+      inject: [ZENDESK_IMPORT_SETUP_MODEL, TENANT_CONTEXT, AGGREGATE_WRITER],
+    },
+    ...setupUseCases(),
+    // ADR-0079 §2, §3: the organization's sealed connection and the mapping of its setup.
     {
       provide: ZENDESK_RUN_CONNECTIONS,
-      useFactory: (connections: ZendeskImportConnectionRepository, sealer: SecretSealer): ZendeskRunConnections => new StoredZendeskRunConnections(connections, sealer, process.env),
-      inject: [ZENDESK_IMPORT_CONNECTION_REPOSITORY, SECRET_SEALER],
+      useFactory: (connections: ZendeskImportConnectionRepository, setups: ZendeskImportSetupRepository, sealer: SecretSealer): ZendeskRunConnections => new StoredZendeskRunConnections(connections, setups, sealer),
+      inject: [ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY, SECRET_SEALER],
     },
     {
       provide: ZendeskImportRunBatch,
@@ -293,6 +341,6 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       ],
     },
   ],
-  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZendeskImportRunBatch, ...CONNECTION_USE_CASES],
+  exports: [ZENDESK_IMPORT_SERVICES, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY, ZendeskImportRunBatch, ...CONNECTION_USE_CASES, ...SETUP_USE_CASES],
 })
 export class ZendeskImportModule {}

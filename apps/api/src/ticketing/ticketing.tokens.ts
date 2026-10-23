@@ -72,3 +72,6 @@ export const ZENDESK_IMPORT_CONNECTION_REPOSITORY = Symbol('ZendeskImportConnect
 export const ZENDESK_ACCOUNT = Symbol('ZendeskAccount');
 /** The `fetch` the Zendesk connection reaches Zendesk with (tests answer it locally, no network). */
 export const ZENDESK_FETCH = Symbol('ZendeskFetch');
+export const ZENDESK_IMPORT_SETUP_MODEL = Symbol('ZendeskImportSetupModel');
+/** ADR-0079 §3: the setup (mapping) of the Zendesk import of the organization of the context. */
+export const ZENDESK_IMPORT_SETUP_REPOSITORY = Symbol('ZendeskImportSetupRepository');

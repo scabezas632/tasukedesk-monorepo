@@ -3,11 +3,14 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeSecretSealer } from '../../../../../test/fakes/fake-secret-sealer.js';
 import { InMemoryZendeskImportConnectionRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-connection.repository.js';
+import { InMemoryZendeskImportSetupRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-setup.repository.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { zendeskImportTokenContext } from '../../../application/zendesk-import-connection.js';
 import { ZendeskImportConnection } from '../../../domain/zendesk-import-connection.js';
+import { ZendeskImportSetup } from '../../../domain/zendesk-import-setup.js';
+import type { ZendeskImportMapping } from '../../../domain/zendesk-import-setup.js';
 import { EnvZendeskRunConnections, StoredZendeskRunConnections } from '../zendesk-run-connections.js';
 import type { ZendeskRunConnections } from '../zendesk-run-connections.js';
 
@@ -39,12 +42,12 @@ describe('EnvZendeskRunConnections', () => {
   });
 });
 
-/** ADR-0079 §2: an API-driven run reaches Zendesk with the organization's sealed connection; the mapping still comes from the file until the setup exists (P4). */
+/** ADR-0079 §2, §3: an API-driven run reaches Zendesk with the organization's sealed connection and the mapping of its setup (never the environment's). */
 describe('StoredZendeskRunConnections', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const ctx = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [], teamIds: [] } });
-  const read = (path: string) => (path === env.ZENDESK_MAPPING_FILE ? Promise.resolve(mappingFile) : Promise.reject(new Error('unexpected')));
   const sealer = new FakeSecretSealer();
+  const MAPPING = { brands: { '3601': { productId: PRODUCT, mailboxAddress: 'support@acme.example' } }, groups: { '3701': PRODUCT }, customStatuses: {}, priorities: { urgent: 'HIGH' } } as const;
 
   async function connected(): Promise<InMemoryZendeskImportConnectionRepository> {
     const repository = new InMemoryZendeskImportConnectionRepository();
@@ -52,26 +55,32 @@ describe('StoredZendeskRunConnections', () => {
     expectOk(await repository.save(expectOk(ZendeskImportConnection.connect({ subdomain: 'acme', email: 'admin@acme.example', token, requestsPerMinute: 400, testedAt: new Date() }, ctx()))));
     return repository;
   }
+  async function setUp(mapping: ZendeskImportMapping = MAPPING): Promise<InMemoryZendeskImportSetupRepository> {
+    const repository = new InMemoryZendeskImportSetupRepository();
+    expectOk(await repository.save(expectOk(ZendeskImportSetup.define(mapping, 'EDITOR', ctx()))));
+    return repository;
+  }
 
-  it('answers the stored connection, its token unsealed for the organization, with the mapping of the file', async () => {
-    const connections: ZendeskRunConnections = new StoredZendeskRunConnections(await connected(), sealer, { ZENDESK_MAPPING_FILE: env.ZENDESK_MAPPING_FILE }, read);
+  it('answers the stored connection, its token unsealed for the organization, with the mapping of the setup', async () => {
+    const connections: ZendeskRunConnections = new StoredZendeskRunConnections(await connected(), await setUp(), sealer);
 
     const found = (await connections.connectionFor(TEST_TENANT_ID)).unwrap();
 
     expect(found.connection).toEqual({ subdomain: 'acme', email: 'admin@acme.example', apiToken: 'stored-secret', requestsPerMinute: 400 });
     expect(found.mapping.brands.get(3601)).toEqual({ productId: PRODUCT, mailboxAddress: 'support@acme.example' });
+    expect(found.mapping.groups.get(3701)).toBe(PRODUCT);
+    expect(found.mapping.priorities).toMatchObject({ urgent: 'HIGH', low: 'LOW' });
   });
 
-  it('answers None without a connection, once disconnected, or without a mapping, never the environment\'s credentials', async () => {
-    const empty = new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), sealer, env, read);
-    expect((await empty.connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
-
+  it('answers None without a connection, without a setup, with a setup without brands, or once disconnected', async () => {
+    expect((await new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), await setUp(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
     const repository = await connected();
-    expect((await new StoredZendeskRunConnections(repository, sealer, {}, read).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, new InMemoryZendeskImportSetupRepository(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, await setUp({ ...MAPPING, brands: {} }), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
 
     const connection = (await repository.find()).unwrap();
     connection.disconnect(ctx());
     expectOk(await repository.save(connection));
-    expect((await new StoredZendeskRunConnections(repository, sealer, env, read).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, await setUp(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
   });
 });

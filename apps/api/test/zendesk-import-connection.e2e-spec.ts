@@ -1,7 +1,4 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { problemDetailsSchema, zendeskCatalogSchema, zendeskConnectionSchema, zendeskConnectionStatusSchema } from '@tasuke/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
@@ -11,7 +8,11 @@ import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { MONGO_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
-import { ZENDESK_RUN_CONNECTIONS } from '../src/ticketing/ticketing.tokens.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { ZendeskImportSetup } from '../src/ticketing/domain/zendesk-import-setup.js';
+import type { ZendeskImportSetupRepository } from '../src/ticketing/domain/zendesk-import-setup.repository.js';
+import { ZENDESK_IMPORT_SETUP_REPOSITORY, ZENDESK_RUN_CONNECTIONS } from '../src/ticketing/ticketing.tokens.js';
 import type { ZendeskRunConnections } from '../src/ticketing/infrastructure/import/zendesk-run-connections.js';
 import { FakeZendesk, at, json } from '../src/ticketing/infrastructure/import/zendesk/__tests__/fake-zendesk.js';
 import { createTestApp } from './support/app.js';
@@ -50,7 +51,7 @@ describe('the Zendesk connection: /v1/imports/zendesk', () => {
 
   beforeEach(async () => {
     zendesk = new FakeZendesk();
-    await Promise.all(['agents', 'zendesk_import_connections', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
+    await Promise.all(['agents', 'zendesk_import_connections', 'zendesk_import_setups', 'outbox'].map((name) => connection().collection(name).deleteMany({})));
     const adminId = await anAgent('Admin');
     await connection().collection('agents').updateOne({ displayName: 'Admin' }, { $set: { tenantAdmin: true } });
     admin = await tokenOf(adminId);
@@ -77,22 +78,19 @@ describe('the Zendesk connection: /v1/imports/zendesk', () => {
     expect(status.connection?.subdomain).toBe('acme');
   });
 
-  it('gives an API-driven run the unsealed connection of the organization, with the mapping of the file until the setup exists', async () => {
+  it('gives an API-driven run the unsealed connection of the organization with the mapping of its setup', async () => {
     zendesk.on(at('/api/v2/users/me.json'), json({ user: { id: 1, role: 'admin' } }));
     await http.put('/v1/imports/zendesk/connection').set(admin).send(body).expect(200);
-    const dir = await mkdtemp(join(tmpdir(), 'zendesk-mapping-'));
-    const file = join(dir, 'mapping.json');
-    await writeFile(file, JSON.stringify({ brands: { '3601': { productId: '0192f0a0-0000-7000-8000-000000000001', mailboxAddress: 'support@acme.example' } } }));
-    const previous = process.env['ZENDESK_MAPPING_FILE'];
-    process.env['ZENDESK_MAPPING_FILE'] = file;
-    try {
-      const found = await inTenant(TEST_TENANT_ID, () => app.get<ZendeskRunConnections>(ZENDESK_RUN_CONNECTIONS).connectionFor(TEST_TENANT_ID));
-      expect(found.unwrap().connection).toEqual({ subdomain: 'acme', email: 'admin@acme.example', apiToken: TOKEN, requestsPerMinute: 300 });
-    } finally {
-      if (previous === undefined) delete process.env['ZENDESK_MAPPING_FILE'];
-      else process.env['ZENDESK_MAPPING_FILE'] = previous;
-      await rm(dir, { recursive: true, force: true });
-    }
+    const brands = { '3601': { productId: '0192f0a0-0000-7000-8000-000000000001', mailboxAddress: 'support@acme.example' } };
+    await inTenant(TEST_TENANT_ID, async () => {
+      const ctx = app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: root });
+      expectOk(await app.get<ZendeskImportSetupRepository>(ZENDESK_IMPORT_SETUP_REPOSITORY).save(expectOk(ZendeskImportSetup.define({ brands, groups: {}, customStatuses: {}, priorities: {} }, 'EDITOR', ctx))));
+    });
+
+    const found = await inTenant(TEST_TENANT_ID, () => app.get<ZendeskRunConnections>(ZENDESK_RUN_CONNECTIONS).connectionFor(TEST_TENANT_ID));
+
+    expect(found.unwrap().connection).toEqual({ subdomain: 'acme', email: 'admin@acme.example', apiToken: TOKEN, requestsPerMinute: 300 });
+    expect(found.unwrap().mapping.brands.get(3601)).toEqual(brands['3601']);
   });
 
   it('refuses a token of a user who is not a Zendesk administrator with a field and a reason, and keeps nothing', async () => {

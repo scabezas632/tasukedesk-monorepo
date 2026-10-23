@@ -68,3 +68,46 @@ export class ZendeskUnavailableError extends DomainError {
     super('Zendesk could not be reached');
   }
 }
+
+/** A section of the import's mapping (ADR-0079 §3), as the command's file names it. */
+export type ZendeskImportSetupSection = 'brands' | 'groups' | 'customStatuses' | 'priorities';
+
+/** A mapping whose shape the model refuses (a key that is not a Zendesk id, a value that is not an id). Names the section, never a key or a value. */
+export class InvalidZendeskImportSetupError extends DomainError {
+  readonly code = 'INVALID_ZENDESK_IMPORT_SETUP';
+  constructor(readonly section: ZendeskImportSetupSection) {
+    super(`Invalid Zendesk import setup: ${section}`, { problemField: { field: section } });
+  }
+}
+
+/**
+ * Why Tasuke refuses a mapping (ADR-0079 §3): a brand's product takes no tickets (unknown, inactive, without a help desk), its mailbox is not a connected
+ * mailbox of that product, a group's team or a custom status's status belongs to none of the mapped products.
+ */
+export type ZendeskImportSetupRefusal = 'PRODUCT_NOT_READY' | 'MAILBOX_NOT_CONNECTED' | 'TEAM_NOT_OF_PRODUCT' | 'STATUS_NOT_OF_PRODUCT';
+
+export class ZendeskImportSetupRefusedError extends DomainError {
+  readonly code = 'ZENDESK_IMPORT_SETUP_REFUSED';
+  constructor(
+    readonly section: Exclude<ZendeskImportSetupSection, 'priorities'>,
+    readonly reason: ZendeskImportSetupRefusal,
+  ) {
+    super(`Zendesk import setup refused: ${section} ${reason}`, { problemField: { field: section, reason } });
+  }
+}
+
+/** A run needs a saved mapping with at least one brand (ADR-0079 §3). */
+export class ZendeskImportSetupIncompleteError extends DomainError {
+  readonly code = 'ZENDESK_IMPORT_SETUP_INCOMPLETE';
+  constructor() {
+    super('The Zendesk import has no mapping with a brand');
+  }
+}
+
+/** ADR-0079 §7: the migration finished; its mapping and runs are read-only history until the organization connects again. */
+export class ZendeskImportFinishedError extends DomainError {
+  readonly code = 'ZENDESK_IMPORT_FINISHED';
+  constructor() {
+    super('The Zendesk migration of the organization is finished');
+  }
+}

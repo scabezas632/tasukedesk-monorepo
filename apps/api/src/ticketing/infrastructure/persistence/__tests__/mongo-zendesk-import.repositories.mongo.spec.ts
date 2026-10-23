@@ -21,48 +21,60 @@ import { ZendeskImportRunAlreadyActiveError } from '../../../domain/zendesk-impo
 import { MongoZendeskImportConnectionRepository } from '../mongo-zendesk-import-connection.repository.js';
 import { MongoZendeskImportItemRepository } from '../mongo-zendesk-import-item.repository.js';
 import { MongoZendeskImportRunRepository } from '../mongo-zendesk-import-run.repository.js';
+import { MongoZendeskImportSetupRepository } from '../mongo-zendesk-import-setup.repository.js';
 import { ZendeskImportConnectionSchema } from '../zendesk-import-connection.schema.js';
 import type { ZendeskImportConnectionDoc } from '../zendesk-import-connection.schema.js';
 import { ZendeskImportItemSchema } from '../zendesk-import-item.schema.js';
 import type { ZendeskImportItemDoc } from '../zendesk-import-item.schema.js';
 import { ZendeskImportRunSchema } from '../zendesk-import-run.schema.js';
 import type { ZendeskImportRunDoc } from '../zendesk-import-run.schema.js';
+import { ZendeskImportSetupSchema } from '../zendesk-import-setup.schema.js';
+import type { ZendeskImportSetupDoc } from '../zendesk-import-setup.schema.js';
 import { zendeskImportConnectionRepositoryContract } from './zendesk-import-connection.repository.contract.js';
 import { zendeskImportItemRepositoryContract } from './zendesk-import-item.repository.contract.js';
 import { zendeskImportRunRepositoryContract } from './zendesk-import-run.repository.contract.js';
+import { zendeskImportSetupRepositoryContract } from './zendesk-import-setup.repository.contract.js';
 
 describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
   let db: TestDatabase;
   let runs: Model<ZendeskImportRunDoc>;
   let items: Model<ZendeskImportItemDoc>;
   let connections: Model<ZendeskImportConnectionDoc>;
+  let setups: Model<ZendeskImportSetupDoc>;
   let outbox: Model<OutboxDoc>;
   let tx: MongoTransactionRunner;
   let runRepository: MongoZendeskImportRunRepository;
   let itemRepository: MongoZendeskImportItemRepository;
   let connectionRepository: MongoZendeskImportConnectionRepository;
+  let setupRepository: MongoZendeskImportSetupRepository;
 
   beforeAll(async () => {
     db = await openTestDatabase();
     runs = db.connection.model<ZendeskImportRunDoc>('ZendeskImportRun', ZendeskImportRunSchema);
     items = db.connection.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema);
     connections = db.connection.model<ZendeskImportConnectionDoc>('ZendeskImportConnection', ZendeskImportConnectionSchema);
+    setups = db.connection.model<ZendeskImportSetupDoc>('ZendeskImportSetup', ZendeskImportSetupSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([runs.init(), items.init(), connections.init(), outbox.init()]);
+    await Promise.all([runs.init(), items.init(), connections.init(), setups.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema); // the real contracts
     tx = new MongoTransactionRunner(db.connection);
     runRepository = new MongoZendeskImportRunRepository(scoped(runs), new AggregateWriter(tx, outbox, new OutboxMapper(schemas)));
     itemRepository = new MongoZendeskImportItemRepository(scoped(items));
     connectionRepository = new MongoZendeskImportConnectionRepository(scoped(connections), new AggregateWriter(tx, outbox, new OutboxMapper(schemas)));
+    setupRepository = new MongoZendeskImportSetupRepository(scoped(setups), new AggregateWriter(tx, outbox, new OutboxMapper(schemas)));
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([runs.deleteMany({}), items.deleteMany({}), connections.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([runs.deleteMany({}), items.deleteMany({}), connections.deleteMany({}), setups.deleteMany({}), outbox.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
+
+  describe('MongoZendeskImportSetupRepository', () => {
+    zendeskImportSetupRepositoryContract(() => Promise.resolve({ repository: setupRepository, reset, events }));
+  });
 
   describe('MongoZendeskImportRunRepository', () => {
     zendeskImportRunRepositoryContract(() => Promise.resolve({ repository: runRepository, reset, events }));

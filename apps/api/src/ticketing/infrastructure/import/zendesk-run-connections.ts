@@ -7,6 +7,8 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { zendeskImportTokenContext } from '../../application/zendesk-import-connection.js';
 import { DEFAULT_ZENDESK_REQUESTS_PER_MINUTE } from '../../domain/zendesk-import-connection.js';
 import type { ZendeskImportConnectionRepository } from '../../domain/zendesk-import-connection.repository.js';
+import type { ZendeskImportSetupRepository } from '../../domain/zendesk-import-setup.repository.js';
+import { zendeskMappingFileOf } from '../../application/zendesk-import-setup.js';
 import { parseZendeskMapping } from './zendesk/zendesk-mapping.js';
 import type { ZendeskMapping } from './zendesk/zendesk-mapping.js';
 import { zendeskConnectionSchema } from './zendesk/zendesk.client.js';
@@ -56,7 +58,7 @@ const envSchema = z.object({
 /**
  * The installation's own environment for every organization: the `ZENDESK_*` variables of the command and `ZENDESK_MAPPING_FILE`, the path of a mapping file
  * in the command's format. None when a variable is missing or invalid, or the file cannot be read or is not a valid mapping. The API's runs use the
- * organization's sealed connection instead (`StoredZendeskRunConnections`).
+ * organization's sealed connection and setup instead (`StoredZendeskRunConnections`).
  */
 export class EnvZendeskRunConnections implements ZendeskRunConnections {
   constructor(
@@ -82,25 +84,26 @@ export class EnvZendeskRunConnections implements ZendeskRunConnections {
 }
 
 /**
- * The runs the API drives (ADR-0079 §2): the organization's own connection, its token unsealed for this run only (`zendesk-import:<organization>`), never
- * kept or logged. Until the setup of each organization exists (ADR-0079 §3, a later slice), the mapping is the file `ZENDESK_MAPPING_FILE` names. None when
- * the organization has no connection (never connected, disconnected, migration finished) or there is no valid mapping: the run fails with
- * `CONNECTION_UNAVAILABLE`. It reads the connection of the organization of the context, which the scheduler sets to the run's.
+ * The runs the API drives (ADR-0079 §2, §3): the organization's own connection, its token unsealed for this run only (`zendesk-import:<organization>`), never
+ * kept or logged, and the mapping of its setup read the way the command reads its file (`parseZendeskMapping`), so both import the same. None when the
+ * organization has no connection (never connected, disconnected, migration finished) or no setup with a brand: the run fails with
+ * `CONNECTION_UNAVAILABLE`. It reads the stores of the organization of the context, which the scheduler sets to the run's.
  */
 export class StoredZendeskRunConnections implements ZendeskRunConnections {
   constructor(
     private readonly connections: ZendeskImportConnectionRepository,
+    private readonly setups: ZendeskImportSetupRepository,
     private readonly sealer: SecretSealer,
-    private readonly env: NodeJS.ProcessEnv,
-    private readonly read: (path: string) => Promise<string> = readUtf8,
   ) {}
 
   async connectionFor(tenantId: TenantId): Promise<Option<ZendeskRunConnection>> {
     const found = await this.connections.find();
     const stored = found.isSome() ? found.unwrap().credentials : undefined;
     if (stored === undefined) return None;
-    const mapping = await mappingFromFile(this.env, this.read);
-    if (mapping.isNone()) return None;
+    const setup = await this.setups.find();
+    if (setup.isNone() || !setup.unwrap().isComplete) return None;
+    const mapping = parseZendeskMapping(zendeskMappingFileOf(setup.unwrap().mapping));
+    if (mapping.isErr()) return None;
     const apiToken = await this.sealer.unseal(stored.token, zendeskImportTokenContext(tenantId));
     return Some({ connection: { subdomain: stored.subdomain, email: stored.email, apiToken, requestsPerMinute: stored.requestsPerMinute }, mapping: mapping.unwrap() });
   }

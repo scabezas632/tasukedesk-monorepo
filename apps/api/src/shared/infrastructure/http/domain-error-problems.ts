@@ -1,9 +1,13 @@
 import {
   InvalidZendeskConnectionError,
   InvalidZendeskImportRunError,
+  InvalidZendeskImportSetupError,
   ZendeskConnectionRefusedError,
+  ZendeskImportFinishedError,
   ZendeskImportRunAlreadyActiveError,
   ZendeskImportRunStateError,
+  ZendeskImportSetupIncompleteError,
+  ZendeskImportSetupRefusedError,
   ZendeskNotConnectedError,
   ZendeskUnavailableError,
 } from '../../../ticketing/domain/zendesk-import.errors.js';
@@ -446,6 +450,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // A state of the organization (no connection) the request conflicts with, like SlackNotConnectedError.
   [ZendeskNotConnectedError, 409, 'Zendesk not connected'],
   [ZendeskUnavailableError, 503, 'Zendesk unavailable'],
+  // ADR-0079 §3, §7: the mapping (its shape, what Tasuke refuses of it, a run without one) and a migration that finished.
+  [InvalidZendeskImportSetupError, 422, 'Invalid Zendesk import setup'],
+  [ZendeskImportSetupRefusedError, 422, 'Zendesk import setup refused'],
+  [ZendeskImportSetupIncompleteError, 409, 'Zendesk import setup incomplete'],
+  [ZendeskImportFinishedError, 409, 'Zendesk import finished'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
