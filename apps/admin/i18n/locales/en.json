@@ -855,7 +855,8 @@
       "identity": "Customer identity",
       "replies": "Replies",
       "mailbox": "Mailbox",
-      "slack": "Slack"
+      "slack": "Slack",
+      "quickReplies": "Quick replies"
     },
     "platform": {
       "title": "Organization",
@@ -1886,6 +1887,107 @@
         "INVALID": "It does not have a valid form.",
         "UNKNOWN_FIELD": "It uses a field that does not exist.",
         "MALFORMED": "It has a badly written field: check its double braces."
+      },
+      "listTitle": "Quick replies",
+      "add": "New quick reply",
+      "limitReached": "The most of {max} was reached, archived ones included.",
+      "search": "Search by title, shortcut or text",
+      "showArchived": "Show archived",
+      "count": "{count} of {max}",
+      "noMatch": "No quick reply matches the search.",
+      "empty": {
+        "title": "No quick replies yet",
+        "PRODUCT": "The product's quick replies are offered to all its agents when they write a reply or a note.",
+        "TEAM": "The team's quick replies are offered to its members when they write a reply or a note.",
+        "PERSONAL": "Only you see your quick replies, when you write a reply or a note in this product."
+      },
+      "archivedTag": "Archived",
+      "internalOnly": "Internal notes only",
+      "fileCount": "{n} file | {n} files",
+      "topicsOf": "Topics: {topics}",
+      "noText": "No text yet",
+      "edit": "Edit",
+      "editOf": "Edit {title}",
+      "archive": "Archive",
+      "archiveOf": "Archive {title}",
+      "restore": "Restore",
+      "restoreOf": "Restore {title}",
+      "remove": "Delete",
+      "removeOf": "Delete {title}",
+      "delete": {
+        "title": "Delete «{title}»?",
+        "confirm": "Delete for good",
+        "text": "It is deleted for good, with its files; it cannot be restored.",
+        "textPersonal": "It is deleted for good, with its files. To only stop seeing it, archive it.",
+        "sentStay": "What was already sent in tickets does not change."
+      },
+      "newTitle": "New quick reply",
+      "editTitle": "Edit «{title}»",
+      "title": "Title",
+      "shortcut": "Shortcut (optional)",
+      "shortcutHint": "Lowercase letters, digits and hyphens, up to {max} characters. In the composer, type / and the shortcut.",
+      "usageLabel": "Where it is offered",
+      "usage": {
+        "ANY": "Replies to the customer and notes",
+        "INTERNAL_ONLY": "Internal notes only"
+      },
+      "usageHint": "An «Internal notes only» reply is never inserted in a reply to the customer.",
+      "usageForced": "A specialist team's replies are always for internal notes only: its members do not reply to the customer.",
+      "topics": "Topics (optional)",
+      "topicsHint": "It is offered first on the tickets of these topics or their subtopics.",
+      "noTopics": "The product has no topics yet.",
+      "insertField": "Insert a field",
+      "field": {
+        "contactFirstName": "Customer's first name",
+        "ticketNumber": "Ticket number",
+        "productName": "Product name",
+        "agentDisplayName": "Your name"
+      },
+      "fieldHelpTitle": "Fields the text may use",
+      "fieldHelp": {
+        "contactFirstName": "The customer's first name; empty when we do not know it.",
+        "ticketNumber": "The ticket's number, such as IBU-1042.",
+        "productName": "The product's name.",
+        "agentDisplayName": "The display name of whoever inserts the reply, as in the signature."
+      },
+      "fieldHelpNever": "Never the customer's e-mail, phone or full name, the ticket's subject or anything about an escalation. The fields are filled when the reply is inserted, and the text can be edited before it is sent.",
+      "text": "Text",
+      "textHint": "Plain text, up to {max} characters. Each reply adds the signature when it is sent.",
+      "preview": "What whoever inserts it will see (sample data)",
+      "sample": {
+        "firstName": "Ana"
+      },
+      "fixErrors": "Check the marked fields.",
+      "create": "Create quick reply",
+      "save": "Save changes",
+      "close": "Back to the list",
+      "files": {
+        "title": "Files",
+        "hint": "Up to {max} files and 18 MB in all. Inserting the reply copies them into the draft.",
+        "none": "No files.",
+        "add": "Add a file",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "afterCreate": "You can add files once the quick reply is created.",
+        "scan": {
+          "NOT_SCANNED": "No antivirus",
+          "PENDING": "Being checked by the antivirus: not inserted yet",
+          "CLEAN": "Checked",
+          "INFECTED": "Blocked by the antivirus: never inserted"
+        }
+      },
+      "toast": {
+        "created": "Quick reply created.",
+        "updated": "Quick reply saved.",
+        "archived": "Quick reply archived.",
+        "restored": "Quick reply restored.",
+        "deleted": "Quick reply deleted.",
+        "fileAdded": "File added.",
+        "fileRemoved": "File removed."
+      },
+      "product": {
+        "title": "Product quick replies",
+        "description": "Saved texts any agent of the product inserts when replying or writing a note, and edits before sending."
       }
     }
   },

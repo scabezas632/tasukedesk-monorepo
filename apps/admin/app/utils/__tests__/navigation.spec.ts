@@ -28,7 +28,7 @@ describe('the entries a role is entitled to', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack']);
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
@@ -38,7 +38,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/identity', '/product/replies', '/product/mailbox', '/product/slack']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/identity', '/product/replies', '/product/quick-replies', '/product/mailbox', '/product/slack']);
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -90,7 +90,7 @@ describe('the navigation by role', () => {
 
   it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
     const nav = navigation(everything, P1);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack']);
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
     expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes']);
     expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
@@ -147,7 +147,7 @@ describe('the groups of the product configuration', () => {
     expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
       ['people', ['teams', 'identity']],
       ['tickets', ['statuses', 'workflow', 'topics', 'sla']],
-      ['channels', ['replies', 'mailbox', 'slack']],
+      ['channels', ['replies', 'quickReplies', 'mailbox', 'slack']],
     ]);
   });
 

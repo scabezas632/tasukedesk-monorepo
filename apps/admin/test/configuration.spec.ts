@@ -37,7 +37,7 @@ test.describe('the configuration of a product', () => {
       const section = page.locator('[data-part="product-section"]');
       await expect(section.getByRole('button')).toHaveText(['people', 'tickets', 'channels'].map((group) => new RegExp(message(`shell.product.groups.${group}`))));
       await openProductGroups(page);
-      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'replies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'replies', 'quickReplies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
     });
 
     await test.step('creates a team of level 2', async () => {

@@ -14,7 +14,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -50,7 +50,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   return {
     // The product administrator configures the product; any other member reads its SLA (ADR-0038: the configuration is readable by every member of the product).
     product: administersProduct(me, productId)
-      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'mailbox', 'slack'])
+      ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'mailbox', 'slack'])
       : memberOfProduct(me, productId)
         ? items('product', ['sla'])
         : [],
@@ -89,7 +89,7 @@ export function navigation(me: AgentMe, productId: string | undefined, built: Re
 export const PRODUCT_GROUPS = [
   { id: 'people', entries: ['teams', 'identity'] },
   { id: 'tickets', entries: ['statuses', 'workflow', 'topics', 'sla'] },
-  { id: 'channels', entries: ['replies', 'mailbox', 'slack'] },
+  { id: 'channels', entries: ['replies', 'quickReplies', 'mailbox', 'slack'] },
 ] as const;
 export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id'];
 
