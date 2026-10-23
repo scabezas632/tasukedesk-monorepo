@@ -1135,6 +1135,7 @@
       "unassigned": "{number} is now unassigned.",
       "refused": "{number} could not be assigned: {reason}",
       "me": "Assign to me",
+      "loading": "Loading people…",
       "still": {
         "discarded": "A discarded ticket does not change assignee.",
         "closed": "A closed ticket does not change assignee."

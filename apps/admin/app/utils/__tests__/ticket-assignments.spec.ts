@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { computed, nextTick, ref } from 'vue';
 import type { AgentMe, ProductAgent } from '@tasuke/sdk';
 import { createLookup } from '../directory';
-import { assignChoiceText, assignmentText, createTicketAssignments } from '../ticket-assignments';
-import type { AssignableTicket } from '../ticket-assignments';
+import { assignChoiceText, assignmentText, assignNoteKey, createTicketAssignments } from '../ticket-assignments';
+import type { AssignableTicket, AssignChoice } from '../ticket-assignments';
 
 const PRODUCT = 'p';
 const agent = (id: string, displayName: string, active = true): ProductAgent => ({ id, displayName, active });
@@ -18,7 +19,7 @@ function setup(assign: (ticketId: string, agentId: string | null) => Promise<unk
   const assignments = createTicketAssignments({ me: () => viewer, lookup: () => lookup, assign: assignSpy, refresh });
   return { assignments, refresh, assign: assignSpy };
 }
-const shape = (choices: ReturnType<ReturnType<typeof setup>['assignments']['choices']>) => choices.map((choice) => [choice.kind, choice.agentId, choice.current, choice.disabled]);
+const shape = (choices: AssignChoice[] | undefined) => (choices ?? []).map((choice) => [choice.kind, choice.agentId, choice.current, choice.disabled]);
 
 describe('who a ticket of the inbox can be given to', () => {
   it('is the viewer first («Asignarme»), then the other active agents of the product by name, then nobody', () => {
@@ -29,7 +30,7 @@ describe('who a ticket of the inbox can be given to', () => {
       ['agent', 'ce', false, false],
       ['nobody', null, true, false],
     ]);
-    expect(assignments.choices(ticket()).map((choice) => choice.name)).toEqual(['Ada', 'Bruno', 'Celia', '']);
+    expect(assignments.choices(ticket())?.map((choice) => choice.name)).toEqual(['Ada', 'Bruno', 'Celia', '']);
   });
 
   it('marks the current assignee, and keeps one who is no longer active as a choice that cannot be pressed', () => {
@@ -48,9 +49,26 @@ describe('who a ticket of the inbox can be given to', () => {
 
   it('offers no «Asignarme» to a viewer who is not an active agent of the product (a platform admin without a role, say)', () => {
     const { assignments } = setup(undefined, me({ id: 'outsider' }));
-    expect(assignments.choices(ticket()).map((choice) => choice.kind)).toEqual(['agent', 'agent', 'agent', 'nobody']);
-    const unread = createTicketAssignments({ me: () => undefined, lookup: () => lookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
-    expect(unread.choices(ticket()).map((choice) => choice.kind)).toEqual(['agent', 'agent', 'agent', 'nobody']); // the signed-in agent is not read yet
+    expect(shape(assignments.choices(ticket())).map(([kind]) => kind)).toEqual(['agent', 'agent', 'agent', 'nobody']);
+  });
+
+  it('is not known while the signed-in agent is not read yet, and is everyone once they are, «Asignarme» and an inactive current assignee included', async () => {
+    const viewer = ref<AgentMe>();
+    const assignments = createTicketAssignments({ me: () => viewer.value, lookup: () => lookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const item = ticket({ assigneeId: 'gone' });
+    const lines = computed(() => assignments.choices(item));
+    expect(lines.value).toBeUndefined();
+    expect(assignNoteKey(assignments, item)).toBe('inbox.assign.loading');
+    viewer.value = me();
+    await nextTick();
+    expect(shape(lines.value)).toEqual([
+      ['me', 'me', false, false],
+      ['agent', 'bo', false, false],
+      ['agent', 'ce', false, false],
+      ['agent', 'gone', true, true],
+      ['nobody', null, false, false],
+    ]);
+    expect(assignNoteKey(assignments, item)).toBeUndefined();
   });
 
   // Invariant: a CLOSED or discarded ticket takes no change (409 TICKET_NOT_MODIFIABLE); the list offers no assignee for it and says why.
@@ -61,6 +79,9 @@ describe('who a ticket of the inbox can be given to', () => {
     const { assignments, assign } = setup();
     expect(assignments.still(item)).toBe(why);
     expect(assignments.choices(item)).toEqual([]);
+    expect(assignNoteKey(assignments, item)).toBe(`inbox.assign.still.${why}`);
+    const unread = createTicketAssignments({ me: () => undefined, lookup: () => lookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    expect(assignNoteKey(unread, item)).toBe(`inbox.assign.still.${why}`); // why it takes no change does not wait for the signed-in agent
     expect(await assignments.assign(item, 'bo')).toBe(false);
     expect(assign).not.toHaveBeenCalled();
   });

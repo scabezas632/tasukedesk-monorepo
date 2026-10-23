@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { nextTick, ref } from 'vue';
 import type { AgentMe, Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
@@ -301,6 +301,19 @@ describe('assigning a ticket from its menu', () => {
     expect(gone?.text()).toBe(`Gonzalo ${es.inbox.row.inactive}`);
     expect(gone?.attributes('aria-checked')).toBe('true');
     expect(gone?.attributes('disabled')).toBeDefined();
+  });
+
+  it('says the people are read while the signed-in agent is not, then lists them, «Asignarme» first', async () => {
+    const signedIn = ref<AgentMe>();
+    const assignments = createTicketAssignments({ me: () => signedIn.value, lookup: () => lookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const wrapper = menu({ item: item({ assigneeId: 'gone' }), assignments });
+    await openSubmenu(wrapper);
+    expect(wrapper.get('[data-part="assign-note"]').text()).toBe(es.inbox.assign.loading);
+    expect(choices(wrapper)).toHaveLength(0);
+    signedIn.value = viewer;
+    await flushPromises();
+    expect(wrapper.find('[data-part="assign-note"]').exists()).toBe(false);
+    expect(choices(wrapper).map((choice) => choice.attributes('data-agent-id'))).toEqual(['me', 'bo', 'gone', 'none']);
   });
 
   it('keeps its own arrows, and closes back onto its item', async () => {

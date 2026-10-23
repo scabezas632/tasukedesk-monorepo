@@ -66,12 +66,16 @@ export function createTicketAssignments({ me, lookup, assign, refresh }: TicketA
   let said = 0;
   const still = (item: AssignableTicket): StillReason | undefined => (item.discard != null ? 'discarded' : item.statusCategory === 'CLOSED' ? 'closed' : undefined);
 
-  /** The lines of the picker of a ticket: «Asignarme», the others by name, «Sin asignar»; none for a ticket that takes no change. Without the signed-in agent (still read), no «Asignarme». */
-  function choices(item: AssignableTicket): AssignChoice[] {
+  /**
+   * The lines of the picker of a ticket: «Asignarme», the others by name, «Sin asignar»; none for a ticket that takes no change. `undefined` while the signed-in agent is not read: who
+   * «Asignarme» is, and the inactive current assignee `assignTargets` keeps, are not known yet (read through `me`, so a screen follows when they arrive).
+   */
+  function choices(item: AssignableTicket): AssignChoice[] | undefined {
     if (still(item) !== undefined) return [];
     const viewer = me();
-    const agents = viewer === undefined ? lookup().activeAgents() : assignTargets(viewer, factsOf(item), lookup());
-    const self = agents.find((agent) => agent.id === viewer?.id && agent.active);
+    if (viewer === undefined) return undefined;
+    const agents = assignTargets(viewer, factsOf(item), lookup());
+    const self = agents.find((agent) => agent.id === viewer.id && agent.active);
     const line = (kind: 'me' | 'agent', agent: (typeof agents)[number]): AssignChoice => ({ kind, agentId: agent.id, name: agent.displayName, current: agent.id === item.assigneeId, disabled: !agent.active });
     return [
       ...(self === undefined ? [] : [line('me', self)]),
@@ -116,6 +120,16 @@ export function createTicketAssignments({ me, lookup, assign, refresh }: TicketA
 export type TicketAssignments = ReturnType<typeof createTicketAssignments>;
 
 type Translate = (key: string, params?: Record<string, string>) => string;
+
+/**
+ * The words (a key of the catalog) of an assignee picker with nothing to press, or `undefined` when it lists people: a ticket that takes no change says why, then while the signed-in
+ * agent is read. Shared by «Asignar a ›» of the ticket menu and the assignee picker of a row or a card.
+ */
+export function assignNoteKey(assignments: Pick<TicketAssignments, 'still' | 'choices'>, item: AssignableTicket): string | undefined {
+  const still = assignments.still(item);
+  if (still !== undefined) return `inbox.assign.still.${still}`;
+  return assignments.choices(item) === undefined ? 'inbox.assign.loading' : undefined;
+}
 
 /** The words of a line of an assignee picker: «Asignarme», the agent's name (marked when no longer active), or «Sin asignar». */
 export function assignChoiceText(choice: AssignChoice, t: (key: string) => string): string {

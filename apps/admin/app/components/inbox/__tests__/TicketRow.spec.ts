@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import { createLookup } from '../../../utils/directory';
 import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
@@ -354,6 +355,23 @@ describe('the pickers of a row of the inbox', () => {
     await choices[1]?.trigger('click');
     await flushPromises();
     expect(assign).toHaveBeenCalledWith('tk1', 'bo');
+  });
+
+  it('says the people are read while the signed-in agent is not, then lists them with the focus on the first', async () => {
+    const signedIn = ref<AgentMe>();
+    const assignments = createTicketAssignments({ me: () => signedIn.value, lookup: () => pickerLookup, assign: () => Promise.resolve(), refresh: () => Promise.resolve() });
+    const { wrapper } = inInbox({}, { assignments });
+    (assigneePicker(wrapper).element as HTMLElement).focus();
+    await assigneePicker(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="picker-assign-note"]').text()).toBe(es.inbox.assign.loading);
+    expect(wrapper.findAll('[data-part="picker-assign-target"]')).toHaveLength(0);
+    signedIn.value = viewer;
+    await flushPromises();
+    const choices = wrapper.findAll('[data-part="picker-assign-target"]');
+    expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno Baja', es.inbox.row.unassigned]);
+    expect(wrapper.find('[data-part="picker-assign-note"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(choices[0]?.element);
   });
 
   /** Destinations that are read when the picker opens: the gate opens when the test says so. */

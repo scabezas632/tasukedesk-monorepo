@@ -1135,6 +1135,7 @@
       "unassigned": "{number} quedó sin asignar.",
       "refused": "{number} no se pudo asignar: {reason}",
       "me": "Asignarme",
+      "loading": "Cargando personas…",
       "still": {
         "discarded": "Un ticket descartado no cambia de asignado.",
         "closed": "Un ticket cerrado no cambia de asignado."

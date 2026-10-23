@@ -5,7 +5,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import type { LayerMenuHandle } from '../../utils/context-menu';
 import { moveNoteKey } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
-import { assignChoiceText } from '../../utils/ticket-assignments';
+import { assignChoiceText, assignNoteKey } from '../../utils/ticket-assignments';
 import type { AssignChoice, TicketAssignments } from '../../utils/ticket-assignments';
 import type { Point } from '../../utils/swipe';
 import { ticketUrl } from '../../utils/ticket-links';
@@ -24,7 +24,8 @@ import UiMenu from '../ui/UiMenu.vue';
  * Enter, Space or ArrowRight (and under a mouse that rests on it; a press then keeps it open), keeps its own arrows, and ArrowLeft or Escape close it back onto its item. Beside the menu on a wide screen
  * (on the other side when there is no room), inside it on a phone.
  * With the `assignments` of the screen it adds «Asignar a ›» (ADR-0063 §3), a submenu of the same kind: «Asignarme», the other active agents of the product and «Sin asignar», the
- * current one checked (`menuitemradio`); a press asks the API through the assignments, which wait for it and announce the result. A ticket that takes no assignee says so in words.
+ * current one checked (`menuitemradio`); a press asks the API through the assignments, which wait for it and announce the result. While the signed-in agent is read, and for a
+ * ticket that takes no assignee, it says so in words.
  * One submenu is open at a time.
  */
 const props = withDefaults(defineProps<{ item: TicketListItem; to: RouteLocationRaw; moves?: KanbanMoves; assignments?: TicketAssignments }>(), { moves: undefined, assignments: undefined });
@@ -71,10 +72,10 @@ const statusNote = computed(() => {
 
 const choices = computed(() => props.assignments?.choices(props.item) ?? []);
 const assigning = computed(() => props.assignments !== undefined && props.item.id in props.assignments.state.assigning);
-/** The words of «Asignar a» for a ticket that takes no assignee (discarded, closed), or none. */
+/** The words of «Asignar a» with no one to press: while the signed-in agent is read, or for a ticket that takes no assignee (discarded, closed); none when it lists people. */
 const assignNote = computed(() => {
-  const still = props.assignments?.still(props.item);
-  return still === undefined ? undefined : t(`inbox.assign.still.${still}`);
+  const key = props.assignments === undefined ? undefined : assignNoteKey(props.assignments, props.item);
+  return key === undefined ? undefined : t(key);
 });
 const choiceText = (choice: AssignChoice): string => assignChoiceText(choice, t);
 
