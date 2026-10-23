@@ -118,6 +118,24 @@ describe('running an action', () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it('says it worked only once the configuration was read again, so what the screen shows is what was saved', async () => {
+    let reread!: () => void;
+    const refresh = vi.fn(() => new Promise<void>((resolve) => (reread = resolve)));
+    const notify = vi.fn();
+    const running = runConfigAction({ kind: 'topic.add', productId: P, name: 'Pagos' }, { api: vi.fn().mockResolvedValue(undefined), refresh, notify });
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(notify).not.toHaveBeenCalled();
+    reread();
+    expect(await running).toEqual({ ok: true });
+    expect(notify).toHaveBeenCalledWith('config.toast.topicAdded');
+  });
+
+  it('still says it worked when the new reading failed', async () => {
+    const notify = vi.fn();
+    await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api: vi.fn().mockResolvedValue(undefined), refresh: vi.fn().mockRejectedValue(new Error('down')), notify });
+    expect(notify).toHaveBeenCalledWith('config.toast.topicArchived');
+  });
+
   it('sends no body when the action has none', async () => {
     const api = vi.fn().mockResolvedValue(undefined);
     await runConfigAction({ kind: 'topic.archive', topicId: 'tp' }, { api, refresh: vi.fn().mockResolvedValue(undefined), notify: vi.fn() });
