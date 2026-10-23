@@ -24,7 +24,14 @@ const { t, te } = useI18n();
 const id = useId();
 
 const form = ref<QuickReplyForm>(props.reply === undefined ? emptyQuickReplyForm() : quickReplyForm(props.reply));
-if (props.forcedInternal) form.value.usage = 'INTERNAL_ONLY';
+/**
+ * A specialist team's reply is offered for notes only (ADR-0078 §3): the select shows it and cannot change. A new one is saved INTERNAL_ONLY; one already saved keeps its
+ * usage, since the API derives the effective one from the team's level, which can change.
+ */
+const usage = computed({
+  get: () => (props.forcedInternal ? 'INTERNAL_ONLY' : form.value.usage),
+  set: (value: string) => void (form.value.usage = value === 'INTERNAL_ONLY' ? 'INTERNAL_ONLY' : 'ANY'),
+});
 const localErrors = ref<QuickReplyErrors>({});
 const refusal = ref<QuickReplyRefusal>();
 const busy = ref(false);
@@ -91,7 +98,7 @@ async function insert(field: QuickReplyField): Promise<void> {
 async function submit(): Promise<void> {
   if (busy.value) return;
   refusal.value = undefined;
-  const result = quickReplyValues(form.value, { hasFiles: (props.reply?.attachments.length ?? 0) > 0, forcedInternal: props.forcedInternal });
+  const result = quickReplyValues(form.value, { hasFiles: (props.reply?.attachments.length ?? 0) > 0, forcedInternal: props.forcedInternal && props.reply === undefined });
   if (!result.ok) {
     localErrors.value = result.errors;
     return;
@@ -145,7 +152,7 @@ async function submit(): Promise<void> {
       />
       <div class="qr-editor__usage">
         <UiSelect
-          v-model="form.usage"
+          v-model="usage"
           :label="t('config.quickReplies.usageLabel')"
           :options="usageOptions"
           :disabled="forcedInternal"

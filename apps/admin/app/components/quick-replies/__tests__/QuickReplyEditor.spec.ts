@@ -142,6 +142,14 @@ describe('the form of a quick reply (ADR-0078 §4, §6)', () => {
     expect(calls.save).toHaveBeenCalledWith(undefined, expect.objectContaining({ usage: 'INTERNAL_ONLY' }));
   });
 
+  it('keeps the usage a specialist team\'s reply was saved with: it is derived from the team\'s level, which can change (ADR-0078 §3)', async () => {
+    const save = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const { wrapper } = make({ reply: { ...REPLY, scope: 'TEAM', teamId: 'tech', usage: 'ANY', effectiveUsage: 'INTERNAL_ONLY' }, forcedInternal: true, calls: actions(save) });
+    expect((field(wrapper, 'quick-reply-usage').element as HTMLSelectElement).value).toBe('INTERNAL_ONLY');
+    await submit(wrapper);
+    expect(save).toHaveBeenCalledWith('r1', expect.objectContaining({ usage: 'ANY' }));
+  });
+
   it('adds files only to a saved reply, and shows each one with what the scanner said', () => {
     expect(make().wrapper.find('[data-part="quick-reply-files"]').exists()).toBe(false);
     expect(make().wrapper.text()).toContain(copy.files.afterCreate);
