@@ -245,6 +245,19 @@ describe('a session bound to its organization (S9)', () => {
     expect((await browse(jar, 'acme.desk.test', '/api/me')).status).toBe(200);
   });
 
+  // ADR-0079 §1: the Zendesk import belongs to the organization, not to the installation: a hosted panel serves it (no refuseOnHostedPanel).
+  it('serves the Zendesk import of the organization on its subdomain', async () => {
+    api.setMe({ tenant: ACME_TENANT });
+    api.stub('GET', '/v1/imports/zendesk/runs/current', { status: 200, body: { run: null } });
+    const jar = new Jar();
+    await signIn(jar, 'acme.desk.test');
+
+    const answer = await browse(jar, 'acme.desk.test', '/api/imports/zendesk/runs/current');
+
+    expect(answer.status).toBe(200);
+    expect(json(answer)).toEqual({ run: null });
+  });
+
   it('refuses a sign-in whose agent belongs to another organization, and ends the API session it opened', async () => {
     api.setMe({ tenant: { ...ACME_TENANT, slug: 'globex' } });
     const jar = new Jar();
