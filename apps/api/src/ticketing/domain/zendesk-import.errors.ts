@@ -40,11 +40,11 @@ export class InvalidZendeskConnectionError extends DomainError {
 }
 
 /**
- * Zendesk refused the credentials (ADR-0079 §2): it did not authenticate them (`UNAUTHORIZED`), the account was not found (`NOT_FOUND`), the token's user is not
- * an administrator (`NOT_ADMIN`), or the answer was not the one expected (`UNEXPECTED_RESPONSE`). Names the field the administrator should check and a closed
- * reason, never a provider message.
+ * Zendesk refused the credentials (ADR-0079 §2): it did not authenticate them (`UNAUTHORIZED`), the account was not found (`NOT_FOUND`) or the token's user is
+ * not an administrator (`NOT_ADMIN`). Names the field the administrator should check and a closed reason, never a provider message. An answer that was not
+ * the one expected is no refusal of the credentials: `ZendeskUnexpectedResponseError`.
  */
-export type ZendeskConnectionRefusal = 'UNAUTHORIZED' | 'NOT_FOUND' | 'NOT_ADMIN' | 'UNEXPECTED_RESPONSE';
+export type ZendeskConnectionRefusal = 'UNAUTHORIZED' | 'NOT_FOUND' | 'NOT_ADMIN';
 
 export class ZendeskConnectionRefusedError extends DomainError {
   readonly code = 'ZENDESK_CONNECTION_REFUSED';
@@ -58,6 +58,17 @@ export class ZendeskNotConnectedError extends DomainError {
   readonly code = 'ZENDESK_NOT_CONNECTED';
   constructor() {
     super('The organization has no Zendesk connection');
+  }
+}
+
+/**
+ * Zendesk answered something the import does not expect (a changed schema, a malformed or oversized body, a next page on another host, too many pages,
+ * `users/me` without a user): the credentials may be fine, so it names no field. A 502, never a provider message.
+ */
+export class ZendeskUnexpectedResponseError extends DomainError {
+  readonly code = 'ZENDESK_UNEXPECTED_RESPONSE';
+  constructor() {
+    super('Zendesk answered unexpectedly');
   }
 }
 

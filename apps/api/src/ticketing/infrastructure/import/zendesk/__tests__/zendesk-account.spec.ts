@@ -116,5 +116,14 @@ describe('ZendeskClientAccount', () => {
 
       expect((await account().catalog(CONNECTION)).unwrapErr()).toBe('UNEXPECTED_RESPONSE');
     });
+
+    it('answers a custom status with neither an agent label nor a name as an unexpected response, like a brand or group without one', async () => {
+      zendesk
+        .on(at(BRANDS), json({ brands: [{ id: 3601, name: 'Acme' }], meta: { has_more: false }, links: { next: null } }))
+        .on(at(GROUPS), json({ groups: [], next_page: null }))
+        .on(at(STATUSES), json({ custom_statuses: [{ id: 3801, active: true, status_category: 'hold' }] }));
+
+      expect((await account().catalog(CONNECTION)).unwrapErr()).toBe('UNEXPECTED_RESPONSE');
+    });
   });
 });

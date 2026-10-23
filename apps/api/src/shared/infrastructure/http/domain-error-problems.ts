@@ -11,6 +11,7 @@ import {
   ZendeskImportSetupRefusedError,
   ZendeskNotConnectedError,
   ZendeskUnavailableError,
+  ZendeskUnexpectedResponseError,
 } from '../../../ticketing/domain/zendesk-import.errors.js';
 import {
   AssigneeNotInTeamError,
@@ -451,6 +452,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // A state of the organization (no connection) the request conflicts with, like SlackNotConnectedError.
   [ZendeskNotConnectedError, 409, 'Zendesk not connected'],
   [ZendeskUnavailableError, 503, 'Zendesk unavailable'],
+  // Zendesk answered what the import does not expect: an upstream fault, not refused credentials (P3 review).
+  [ZendeskUnexpectedResponseError, 502, 'Zendesk unexpected response'],
   // ADR-0079 §3, §7: the mapping (its shape, what Tasuke refuses of it, a run without one) and a migration that finished.
   [InvalidZendeskImportSetupError, 422, 'Invalid Zendesk import setup'],
   [ZendeskImportSetupRefusedError, 422, 'Zendesk import setup refused'],

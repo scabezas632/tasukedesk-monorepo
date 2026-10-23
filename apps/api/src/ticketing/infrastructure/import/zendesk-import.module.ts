@@ -320,7 +320,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
     // ADR-0079 §2, §3: the organization's sealed connection and the mapping of its setup.
     {
       provide: ZENDESK_RUN_CONNECTIONS,
-      useFactory: (connections: ZendeskImportConnectionRepository, setups: ZendeskImportSetupRepository, sealer: SecretSealer): ZendeskRunConnections => new StoredZendeskRunConnections(connections, setups, sealer),
+      useFactory: (connections: ZendeskImportConnectionRepository, setups: ZendeskImportSetupRepository, sealer: SecretSealer): ZendeskRunConnections => new StoredZendeskRunConnections(connections, setups, sealer, new NestAppLogger(StoredZendeskRunConnections.name)),
       inject: [ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY, SECRET_SEALER],
     },
     {

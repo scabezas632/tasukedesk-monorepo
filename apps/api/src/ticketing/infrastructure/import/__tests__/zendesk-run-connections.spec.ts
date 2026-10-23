@@ -47,6 +47,7 @@ describe('StoredZendeskRunConnections', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
   const ctx = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000e1', tenantAdmin: true, memberships: [], teamIds: [] } });
   const sealer = new FakeSecretSealer();
+  const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
   const MAPPING = { brands: { '3601': { productId: PRODUCT, mailboxAddress: 'support@acme.example' } }, groups: { '3701': PRODUCT }, customStatuses: {}, priorities: { urgent: 'HIGH' } } as const;
 
   async function connected(): Promise<InMemoryZendeskImportConnectionRepository> {
@@ -62,7 +63,7 @@ describe('StoredZendeskRunConnections', () => {
   }
 
   it('answers the stored connection, its token unsealed for the organization, with the mapping of the setup', async () => {
-    const connections: ZendeskRunConnections = new StoredZendeskRunConnections(await connected(), await setUp(), sealer);
+    const connections: ZendeskRunConnections = new StoredZendeskRunConnections(await connected(), await setUp(), sealer, silent);
 
     const found = (await connections.connectionFor(TEST_TENANT_ID)).unwrap();
 
@@ -73,14 +74,27 @@ describe('StoredZendeskRunConnections', () => {
   });
 
   it('answers None without a connection, without a setup, with a setup without brands, or once disconnected', async () => {
-    expect((await new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), await setUp(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(new InMemoryZendeskImportConnectionRepository(), await setUp(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
     const repository = await connected();
-    expect((await new StoredZendeskRunConnections(repository, new InMemoryZendeskImportSetupRepository(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
-    expect((await new StoredZendeskRunConnections(repository, await setUp({ ...MAPPING, brands: {} }), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, new InMemoryZendeskImportSetupRepository(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, await setUp({ ...MAPPING, brands: {} }), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
 
     const connection = (await repository.find()).unwrap();
     connection.disconnect(ctx());
     expectOk(await repository.save(connection));
-    expect((await new StoredZendeskRunConnections(repository, await setUp(), sealer).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+    expect((await new StoredZendeskRunConnections(repository, await setUp(), sealer, silent).connectionFor(TEST_TENANT_ID)).isNone()).toBe(true);
+  });
+
+  // P3 review: a sealed token that no longer opens (an unknown or rotated-out key) must fail the run as CONNECTION_UNAVAILABLE, not throw on every retry.
+  it('answers None when the token does not open, logging the run and the class of the fault only', async () => {
+    const lines: Array<[string, Record<string, unknown> | undefined]> = [];
+    const logger = { info: () => undefined, warn: (event: string, fields?: Record<string, unknown>) => void lines.push([event, fields]), error: () => undefined };
+    const broken = { available: true, seal: (plain: string, context: string) => sealer.seal(plain, context), unseal: () => Promise.reject(new Error('no key k0 for v1.sealed-token-abc')) };
+
+    const found = await new StoredZendeskRunConnections(await connected(), await setUp(), broken, logger).connectionFor(TEST_TENANT_ID, { runId: 'run-1' });
+
+    expect(found.isNone()).toBe(true);
+    expect(lines).toEqual([['zendesk_import_connection_unsealable', { runId: 'run-1', reason: 'Error' }]]);
+    expect(JSON.stringify(lines)).not.toContain('sealed-token');
   });
 });

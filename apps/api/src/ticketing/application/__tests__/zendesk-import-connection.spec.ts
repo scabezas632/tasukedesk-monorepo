@@ -14,7 +14,7 @@ import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import { ZENDESK_IMPORT_CONNECTED, ZENDESK_IMPORT_DISCONNECTED } from '../../domain/zendesk-import-connection.js';
 import type { ZendeskConnectionTestOutcome } from '../../domain/zendesk-import-connection.js';
-import { InvalidZendeskConnectionError, ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError } from '../../domain/zendesk-import.errors.js';
+import { InvalidZendeskConnectionError, ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError, ZendeskUnexpectedResponseError } from '../../domain/zendesk-import.errors.js';
 import type { ZendeskAccount, ZendeskAccountCatalog, ZendeskAccountFailure, ZendeskCredentials } from '../ports/zendesk-account.js';
 import { ConnectZendesk, DisconnectZendesk, GetZendeskCatalog, GetZendeskConnection, TestZendeskConnection, zendeskImportTokenContext } from '../zendesk-import-connection.js';
 import type { ConnectZendeskCommand, ZendeskImportConnectionDeps } from '../zendesk-import-connection.js';
@@ -108,12 +108,22 @@ describe('the Zendesk connection of an organization', () => {
       expect(connections.stored()).toBeUndefined();
     });
 
-    it.each(['UNAUTHORIZED', 'NOT_FOUND', 'NOT_ADMIN', 'UNEXPECTED_RESPONSE'] as const)('refuses credentials Zendesk answers %s for, and keeps nothing', async (outcome) => {
+    it.each(['UNAUTHORIZED', 'NOT_FOUND', 'NOT_ADMIN'] as const)('refuses credentials Zendesk answers %s for, and keeps nothing', async (outcome) => {
       account.outcome = outcome;
 
       const error = expectErr(await connect(), ZendeskConnectionRefusedError);
       expect(error.problemField).toEqual({ field: outcome === 'NOT_FOUND' ? 'subdomain' : 'apiToken', reason: outcome });
       expect(error.message).not.toContain(SECRET);
+      expect(sealer.sealedContexts).toEqual([]);
+      expect(connections.stored()).toBeUndefined();
+    });
+
+    // P3 review: an answer Zendesk was not expected to give (schema drift, a malformed or oversized body, users/me without a user) is no refusal of the token.
+    it('answers an unexpected answer of Zendesk as its own problem, naming no field, and keeps nothing', async () => {
+      account.outcome = 'UNEXPECTED_RESPONSE';
+
+      const error = expectErr(await connect(), ZendeskUnexpectedResponseError);
+      expect(error.problemField).toBeUndefined();
       expect(sealer.sealedContexts).toEqual([]);
       expect(connections.stored()).toBeUndefined();
     });
@@ -160,6 +170,17 @@ describe('the Zendesk connection of an organization', () => {
       expect(view.lastTest).toEqual({ at: clock.now(), outcome: 'UNAUTHORIZED' });
       expect(connections.stored()?.lastTest).toEqual({ at: clock.now(), outcome: 'UNAUTHORIZED' });
       expect(connections.outbox).toHaveLength(1);
+    });
+
+    // P3 review: a sealed token that no longer opens (an unknown or rotated-out key) is a fault of the installation: it surfaces, never as a test outcome.
+    it('lets a token that does not open surface as a fault, keeping no outcome of a test that never ran', async () => {
+      expectOk(await connect());
+      account.seen.length = 0;
+      deps = { ...deps, sealer: { available: true, seal: (plain, context) => sealer.seal(plain, context), unseal: () => Promise.reject(new Error('unknown key k0')) } };
+
+      await expect(new TestZendeskConnection(deps).execute({ actor: admin })).rejects.toThrow('unknown key k0');
+      expect(account.seen).toEqual([]);
+      expect(connections.stored()?.lastTest?.outcome).toBe('OK');
     });
 
     it('refuses without a connection, and anybody but the administrator', async () => {
@@ -215,11 +236,18 @@ describe('the Zendesk connection of an organization', () => {
       expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskUnavailableError);
     });
 
-    it.each(['UNAUTHORIZED', 'NOT_FOUND', 'UNEXPECTED_RESPONSE'] as const)('answers a %s failure of Zendesk as refused credentials with that reason', async (failure) => {
+    it.each(['UNAUTHORIZED', 'NOT_FOUND'] as const)('answers a %s failure of Zendesk as refused credentials with that reason', async (failure) => {
       expectOk(await connect());
       account.catalogAnswer = Err(failure);
 
       expect(expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskConnectionRefusedError).reason).toBe(failure);
+    });
+
+    it('answers an unexpected answer of Zendesk as its own problem, not as refused credentials', async () => {
+      expectOk(await connect());
+      account.catalogAnswer = Err('UNEXPECTED_RESPONSE');
+
+      expectErr(await new GetZendeskCatalog(deps).execute({ actor: admin }), ZendeskUnexpectedResponseError);
     });
   });
 });

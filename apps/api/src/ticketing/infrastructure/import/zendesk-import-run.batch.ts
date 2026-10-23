@@ -140,7 +140,7 @@ export class ZendeskImportRunBatch {
       logger.info('zendesk_import_run_began', { runId: run.id, dryRun: run.dryRun, includeClosed: run.includeClosed });
     }
 
-    const connection = await this.deps.connections.connectionFor(input.tenantId);
+    const connection = await this.deps.connections.connectionFor(input.tenantId, { runId: run.id });
     if (connection.isNone()) return this.failRun(run, 'CONNECTION_UNAVAILABLE', ctx);
     const client = this.clientOf(run.id, connection.unwrap().connection);
     const attachments = new ZendeskAttachmentSource(client);

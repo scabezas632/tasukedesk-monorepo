@@ -12,7 +12,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { checkZendeskConnectionFields, ZendeskImportConnection } from '../domain/zendesk-import-connection.js';
 import type { ZendeskConnectionTest } from '../domain/zendesk-import-connection.js';
 import type { ZendeskImportConnectionRepository } from '../domain/zendesk-import-connection.repository.js';
-import { ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError } from '../domain/zendesk-import.errors.js';
+import { ZendeskConnectionRefusedError, ZendeskNotConnectedError, ZendeskUnavailableError, ZendeskUnexpectedResponseError } from '../domain/zendesk-import.errors.js';
 import type { InvalidZendeskConnectionError } from '../domain/zendesk-import.errors.js';
 import type { ZendeskAccount, ZendeskAccountCatalog, ZendeskCredentials } from './ports/zendesk-account.js';
 
@@ -80,6 +80,7 @@ export type ConnectZendeskError =
   | InvalidZendeskConnectionError
   | SecretSealingNotConfiguredError
   | ZendeskConnectionRefusedError
+  | ZendeskUnexpectedResponseError
   | ZendeskUnavailableError
   | ConcurrencyError;
 
@@ -104,6 +105,7 @@ export class ConnectZendesk {
 
     const outcome = await this.deps.account.test({ ...fields, apiToken: command.apiToken });
     if (outcome === 'UNAVAILABLE') return Err(new ZendeskUnavailableError());
+    if (outcome === 'UNEXPECTED_RESPONSE') return Err(new ZendeskUnexpectedResponseError());
     if (outcome !== 'OK') return Err(new ZendeskConnectionRefusedError(outcome));
     const sealed = await this.deps.sealer.seal(command.apiToken, zendeskImportTokenContext(ctx.tenantId));
     if (sealed.isErr()) return sealed;
@@ -179,7 +181,7 @@ export class DisconnectZendesk {
   }
 }
 
-export type GetZendeskCatalogError = InsufficientRoleError | ZendeskNotConnectedError | ZendeskConnectionRefusedError | ZendeskUnavailableError;
+export type GetZendeskCatalogError = InsufficientRoleError | ZendeskNotConnectedError | ZendeskConnectionRefusedError | ZendeskUnexpectedResponseError | ZendeskUnavailableError;
 
 /** ADR-0079 §3: the brands, groups and custom statuses of the connected account, read with its stored credentials for the mapping editor. */
 export class GetZendeskCatalog {
@@ -193,6 +195,7 @@ export class GetZendeskCatalog {
     const catalog = await this.deps.account.catalog(loaded.unwrap().credentials);
     if (catalog.isOk()) return Ok(catalog.unwrap());
     const failure = catalog.unwrapErr();
-    return Err(failure === 'UNAVAILABLE' ? new ZendeskUnavailableError() : new ZendeskConnectionRefusedError(failure));
+    if (failure === 'UNAVAILABLE') return Err(new ZendeskUnavailableError());
+    return Err(failure === 'UNEXPECTED_RESPONSE' ? new ZendeskUnexpectedResponseError() : new ZendeskConnectionRefusedError(failure));
   }
 }

@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import { classifyError } from '../../../shared/infrastructure/safe-error-code.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { SecretSealer } from '../../../shared/application/secret-sealer.js';
@@ -25,7 +27,8 @@ export interface ZendeskRunConnection {
  * migration finished and the token was deleted): the run fails with `CONNECTION_UNAVAILABLE`. The connection carries a secret: never logged or stored by the run.
  */
 export interface ZendeskRunConnections {
-  connectionFor(tenantId: TenantId): Promise<Option<ZendeskRunConnection>>;
+  /** `context.runId`: the run asking, for the log line of a connection that cannot be used (never a credential). */
+  connectionFor(tenantId: TenantId, context?: { readonly runId: string }): Promise<Option<ZendeskRunConnection>>;
 }
 
 /** The one connection the `import zendesk` command was given (its `ZENDESK_*` variables and `--mapping` file), for the run it drives in the foreground. */
@@ -87,16 +90,18 @@ export class EnvZendeskRunConnections implements ZendeskRunConnections {
  * The runs the API drives (ADR-0079 §2, §3): the organization's own connection, its token unsealed for this run only (`zendesk-import:<organization>`), never
  * kept or logged, and the mapping of its setup read the way the command reads its file (`parseZendeskMapping`), so both import the same. None when the
  * organization has no connection (never connected, disconnected, migration finished) or no setup with a brand: the run fails with
- * `CONNECTION_UNAVAILABLE`. It reads the stores of the organization of the context, which the scheduler sets to the run's.
+ * `CONNECTION_UNAVAILABLE`, and so does a sealed token that no longer opens (an unknown or rotated-out key: logged with the run id and the class of the
+ * fault only). It reads the stores of the organization of the context, which the scheduler sets to the run's.
  */
 export class StoredZendeskRunConnections implements ZendeskRunConnections {
   constructor(
     private readonly connections: ZendeskImportConnectionRepository,
     private readonly setups: ZendeskImportSetupRepository,
     private readonly sealer: SecretSealer,
+    private readonly logger: AppLogger,
   ) {}
 
-  async connectionFor(tenantId: TenantId): Promise<Option<ZendeskRunConnection>> {
+  async connectionFor(tenantId: TenantId, context?: { readonly runId: string }): Promise<Option<ZendeskRunConnection>> {
     const found = await this.connections.find();
     const stored = found.isSome() ? found.unwrap().credentials : undefined;
     if (stored === undefined) return None;
@@ -104,7 +109,13 @@ export class StoredZendeskRunConnections implements ZendeskRunConnections {
     if (setup.isNone() || !setup.unwrap().isComplete) return None;
     const mapping = parseZendeskMapping(zendeskMappingFileOf(setup.unwrap().mapping));
     if (mapping.isErr()) return None;
-    const apiToken = await this.sealer.unseal(stored.token, zendeskImportTokenContext(tenantId));
+    let apiToken: string;
+    try {
+      apiToken = await this.sealer.unseal(stored.token, zendeskImportTokenContext(tenantId));
+    } catch (error) {
+      this.logger.warn('zendesk_import_connection_unsealable', { ...(context === undefined ? {} : { runId: context.runId }), reason: classifyError(error).name });
+      return None;
+    }
     return Some({ connection: { subdomain: stored.subdomain, email: stored.email, apiToken, requestsPerMinute: stored.requestsPerMinute }, mapping: mapping.unwrap() });
   }
 }

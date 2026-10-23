@@ -57,6 +57,8 @@ export class ZendeskClientAccount implements ZendeskAccount {
     if (groups.isErr()) return Err(failureOf(groups.unwrapErr()));
     const statuses = await client.customStatuses();
     if (statuses.isErr()) return Err(failureOf(statuses.unwrapErr()));
+    // A custom status is named by its agent label, else its name; one with neither is refused as an unexpected answer, as a brand or group without a name.
+    if (statuses.unwrap().some((status) => (status.agent_label ?? status.name ?? '') === '')) return Err('UNEXPECTED_RESPONSE');
     return Ok({
       brands: brands.unwrap().map((brand): ZendeskCatalogEntry => ({ id: brand.id, name: brand.name, ...(typeof brand.active === 'boolean' ? { active: brand.active } : {}) })),
       groups: groups.unwrap().map((group): ZendeskCatalogEntry => ({ id: group.id, name: group.name, active: group.deleted !== true })),

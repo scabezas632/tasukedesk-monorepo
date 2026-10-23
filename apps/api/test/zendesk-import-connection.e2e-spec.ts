@@ -104,6 +104,17 @@ describe('the Zendesk connection: /v1/imports/zendesk', () => {
     expect(await connection().collection('zendesk_import_connections').countDocuments()).toBe(0);
   });
 
+  it('answers an answer Zendesk was not expected to give as a 502 of its own, naming no field, and keeps nothing', async () => {
+    zendesk.on(at('/api/v2/users/me.json'), json({ users: [] }));
+
+    const res = await http.put('/v1/imports/zendesk/connection').set(admin).send(body).expect(502);
+
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem).toMatchObject({ code: 'ZENDESK_UNEXPECTED_RESPONSE' });
+    expect(problem).not.toHaveProperty('field');
+    expect(await connection().collection('zendesk_import_connections').countDocuments()).toBe(0);
+  });
+
   it('tests the stored credentials again, reads the catalog and disconnects', async () => {
     zendesk
       .on(at('/api/v2/users/me.json'), json({ user: { id: 1, role: 'admin' } }), json({}, 401))
