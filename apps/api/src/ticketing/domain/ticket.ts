@@ -245,6 +245,23 @@ export function importedExternalId(system: ImportSystem, sourceId: string): stri
   return SOURCE_ID.test(id) ? cleanExternalId(`${system.toLowerCase()}:${id}`) : undefined;
 }
 
+/** Where an imported ticket came from and the number it had there (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it. */
+export interface ImportedSource {
+  readonly importedFrom: ImportSystem;
+  readonly externalNumber: string;
+}
+
+/**
+ * The source of an imported ticket from what it keeps (`importedFrom` and its namespaced `externalId`), the inverse of `importedExternalId`; `undefined` for every
+ * other ticket, a ticket a product opened with a key that only looks like an imported one included (it has no `importedFrom`).
+ */
+export function importedSourceOf(importedFrom: ImportSystem | undefined, externalId: string | null): ImportedSource | undefined {
+  if (importedFrom === undefined || externalId === null) return undefined;
+  const prefix = `${importedFrom.toLowerCase()}:`;
+  const externalNumber = externalId.startsWith(prefix) ? externalId.slice(prefix.length) : '';
+  return SOURCE_ID.test(externalNumber) ? { importedFrom, externalNumber } : undefined;
+}
+
 /** A real instant, not later than `now`: history happened before it is imported. */
 const isPastInstant = (instant: Date, now: Date): boolean => instant instanceof Date && !Number.isNaN(instant.getTime()) && instant <= now;
 

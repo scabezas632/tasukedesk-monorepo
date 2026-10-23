@@ -127,6 +127,30 @@ describe('import zendesk through the app', () => {
     expect(zendesk.requestsTo('/attachments/token/abc/')).toEqual([]); // a new pass never downloads a file again
   });
 
+  // ADR-0078 §1, §10: the cutover pass, without --include-closed, still brings the solution of a ticket an earlier pass imported.
+  it('moves an imported ticket to the SOLVED category when it is solved in Zendesk before the next pass, and leaves out a solved one never imported', async () => {
+    const ticketId = await firstPass();
+    zendesk = new FakeZendesk();
+    const solvedComments = [...comments, zdComment({ id: 5004, author_id: 2, plain_body: 'Fixed in the next invoice', created_at: '2026-09-02T09:00:00Z' })];
+    zendeskHas(solvedComments, { cursor: 'c2', from: { cursor: 'c1' } }, zdTicket({ id: 101, group_id: null, status: 'solved', updated_at: '2026-09-02T10:00:00Z' }));
+    zendesk.on(at(INCREMENTAL, { cursor: 'c1' }), json(incrementalPage([zdTicket({ id: 101, group_id: null, status: 'solved', updated_at: '2026-09-02T10:00:00Z' }), zdTicket({ id: 102, group_id: null, status: 'solved' })], 'c2', true)));
+
+    expect(await run('--dry-run')).toBe(0);
+    expect(report()['tickets']).toEqual([
+      { zendeskId: '101', outcome: 'would_update', number: 'AAA-1', comments: 1, sideConversations: 1 },
+      { zendeskId: '102', outcome: 'left_out', reason: 'not_open' },
+    ]);
+    expect(await run()).toBe(0);
+    expect(report()['tickets']).toEqual([
+      { zendeskId: '101', outcome: 'updated', number: 'AAA-1', comments: 1, sideConversations: 1 },
+      { zendeskId: '102', outcome: 'left_out', reason: 'not_open' },
+    ]);
+    expect(await w.stored(ticketId)).toMatchObject({ state: 'PRODUCT', statusCategory: 'SOLVED', messageCount: 4 });
+    expect(await w.connection.collection('messages').distinct('externalId', { ticketId: (await w.stored(ticketId))?._id })).toContain('zendesk:5004');
+    expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
+    expect(zendesk.requestsTo('/api/v2/tickets/102/comments.json')).toEqual([]); // never imported: not read at all
+  });
+
   it('writes nothing in a dry run, to the database or the attachment store, and reports what would be imported', async () => {
     const counts = async (): Promise<Record<string, number>> => {
       const listed: Array<{ name: string }> = (await w.connection.db?.listCollections().toArray()) ?? [];

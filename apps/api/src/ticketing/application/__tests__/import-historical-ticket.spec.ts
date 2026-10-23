@@ -6,6 +6,7 @@ import {
   FakeContactDirectory,
   FakeImportAgentDirectory,
   FakeImportMailboxDirectory,
+  FakeOpenEscalationsReader,
   FakeProductIntakeDirectory,
   FakeProductTeamDirectory,
   FakeStatusDirectory,
@@ -137,6 +138,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let source: FakeImportAttachmentSource;
   let scanner: { scan: (content: Uint8Array) => Promise<ScanStatus> };
   let unitOfWork: InMemoryUnitOfWork;
+  let escalations: FakeOpenEscalationsReader;
   let useCase: ImportHistoricalTicket;
   const ids = new FakeIdGenerator();
 
@@ -179,8 +181,9 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     source = new FakeImportAttachmentSource();
     scanner = { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) };
     unitOfWork = new InMemoryUnitOfWork();
+    escalations = new FakeOpenEscalationsReader();
     const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
-    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger);
+    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger);
   });
 
   const run = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.execute({ actor, record: record(override), correlationId: 'import-run-1' });
@@ -356,6 +359,31 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       expect(await threadOf(first.ticketId)).toHaveLength(5);
     });
 
+    it('answers that a new pass would leave unchanged a ticket the source did not change, as the real run does', async () => {
+      const first = expectOk(await run());
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      const before = await ticketOf(first.ticketId);
+      expect(expectOk(await preview())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'unchanged' });
+      expect(expectOk(await preview({ priority: 'LOW' }))).toEqual({ outcome: 'would_update', ticketId: first.ticketId, number: 'IBU-1', comments: 0 });
+      expect(await ticketOf(first.ticketId)).toEqual(before);
+      nothingWritten();
+      expect(expectOk(await run())).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'unchanged' });
+    });
+
+    it('answers that a new pass would leave alone a ticket that is CLOSED here, as the real run does', async () => {
+      statuses.set(PRODUCT, '00000000-0000-7000-8000-0000000000c7', StatusCategory.CLOSED);
+      const first = expectOk(await run({ statusCategory: StatusCategory.CLOSED }));
+      if (first.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      const later = { statusCategory: StatusCategory.CLOSED, comments: record().comments.concat(comment('90')) };
+      expect(expectOk(await preview(later))).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+      nothingWritten();
+      expect(expectOk(await run(later))).toEqual({ outcome: 'skipped', ticketId: first.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+    });
+
     it('refuses any actor but the importer', async () => {
       expectErr(await preview({}, { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }), OpenTicketNotAllowedError);
     });
@@ -436,6 +464,133 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       if (outcome.outcome !== 'imported') throw new Error('not imported');
       expect(expectOk(await run({ statusCategory: StatusCategory.CLOSED, comments: record().comments.concat(comment('90')) }))).toEqual({ outcome: 'skipped', ticketId: outcome.ticketId, number: 'IBU-1', reason: 'not_modifiable' });
       expect(await threadOf(outcome.ticketId)).toHaveLength(4);
+    });
+
+    // ADR-0078 §8: the retention window of a ticket a later pass resolves counts from that pass, never from the source's date nor from the first import.
+    it.each([StatusCategory.SOLVED, StatusCategory.CLOSED])('starts the retention of an open ticket a later pass moves to %s at that pass', async (statusCategory) => {
+      statuses.set(PRODUCT, '00000000-0000-7000-8000-0000000000c7', StatusCategory.CLOSED);
+      const { ticketId } = await first();
+      clock.advance({ minutes: 60 });
+      const refreshedAt = clock.now();
+      expect(expectOk(await run({ statusCategory, statusChangedAt: at(95), comments: record().comments.concat(comment('90')) }))).toMatchObject({ outcome: 'updated' });
+      expect(await ticketOf(ticketId)).toMatchObject({ state: { statusCategory }, statusChangedAt: at(95), retentionStartsAt: refreshedAt });
+    });
+
+    it('keeps no retention start when a later pass keeps the ticket open', async () => {
+      const { ticketId } = await first();
+      clock.advance({ minutes: 60 });
+      expect(expectOk(await run({ statusCategory: StatusCategory.OPEN, statusChangedAt: at(95), comments: record().comments.concat(comment('90')) }))).toMatchObject({ outcome: 'updated' });
+      expect(await ticketOf(ticketId)).toMatchObject({ state: { statusCategory: 'OPEN' }, retentionStartsAt: null });
+    });
+
+    it('leaves alone a ticket discarded here as not modifiable, even when a pass would solve it while it has open escalations, and the dry run says the same', async () => {
+      const outcome = expectOk(await run({ statusCategory: StatusCategory.NEW })); // only a NEW ticket can be discarded
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      const { ticketId } = outcome;
+      const ticket = (await tickets.findById(ticketId)).unwrap();
+      expectOk(ticket.discard('SPAM', new DefaultDomainContextFactory(clock, ids).create({ actor: importer })));
+      expectOk(await tickets.save(ticket));
+      escalations.open(ticketId);
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      const before = await ticketOf(ticketId);
+      source.files.set('f9', PNG);
+      for (const statusCategory of [StatusCategory.SOLVED, StatusCategory.OPEN]) {
+        const later = record({ statusCategory, comments: record().comments.concat(comment('90', { attachments: [file('f9')] })) });
+        expect(expectOk(await useCase.preview({ actor: importer, record: later }))).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+        expect(expectOk(await useCase.execute({ actor: importer, record: later }))).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'not_modifiable' });
+      }
+      expect(await ticketOf(ticketId)).toEqual(before);
+      expect(await threadOf(ticketId)).toHaveLength(4);
+      expect(tickets.outbox).toEqual([]);
+      expect(contacts.resolveCalls).toEqual([]); // known before any contact is resolved or file downloaded
+      expect(source.asked).toEqual([]);
+    });
+  });
+
+  // ADR-0078 §1, §10: without --include-closed the source hands a solved or closed ticket over only to refresh one an earlier pass imported.
+  describe('a ticket solved or closed in the source, handed over only if it was imported before (onlyIfImported)', () => {
+    const solvedLater = (override: Partial<ImportedTicketRecord> = {}): Partial<ImportedTicketRecord> => ({
+      onlyIfImported: true,
+      statusCategory: StatusCategory.SOLVED,
+      statusChangedAt: at(95),
+      comments: record().comments.concat(comment('90', { author: { kind: 'AGENT', email: 'ada@acme.example.com', name: 'Ada' } })),
+      ...override,
+    });
+    const first = async () => {
+      const outcome = expectOk(await run());
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      tickets.outbox.length = 0;
+      contacts.resolveCalls.length = 0;
+      return outcome;
+    };
+
+    it('leaves out one that was never imported: nothing is created, resolved, downloaded or numbered, and the dry run says the same', async () => {
+      source.files.set('f1', PNG);
+      const neverImported = solvedLater({ comments: [comment('1', { attachments: [file('f1')] })] });
+      expect(expectOk(await useCase.preview({ actor: importer, record: record(neverImported) }))).toEqual({ outcome: 'left_out', reason: 'not_imported' });
+      expect(expectOk(await run(neverImported))).toEqual({ outcome: 'left_out', reason: 'not_imported' });
+      expect(tickets.outbox).toEqual([]);
+      expect(contacts.resolveCalls).toEqual([]);
+      expect(source.asked).toEqual([]);
+      expect((await tickets.findByExternalId({ productId: PRODUCT, source: 'EMAIL', externalId: 'zendesk:12345' })).isNone()).toBe(true);
+      expect(expectOk(await run({ sourceId: '777' }))).toMatchObject({ number: 'IBU-1' });
+    });
+
+    it('leaves out one never imported before checking it, so a record that would be rejected is still only left out', async () => {
+      expect(expectOk(await run(solvedLater({ requester: { name: SECRET_NAME } })))).toEqual({ outcome: 'left_out', reason: 'not_imported' });
+      expect(logger.warnings).toEqual([]);
+    });
+
+    it('moves one imported before to the SOLVED category with its new comments, as the dry run predicts', async () => {
+      const { ticketId } = await first();
+      expect(expectOk(await useCase.preview({ actor: importer, record: record(solvedLater()) }))).toEqual({ outcome: 'would_update', ticketId, number: 'IBU-1', comments: 1 });
+      expect(expectOk(await run(solvedLater()))).toEqual({ outcome: 'updated', ticketId, number: 'IBU-1', comments: 1, attachmentsSkipped: [] });
+      expect(await ticketOf(ticketId)).toMatchObject({ state: { statusId: SOLVED_STATUS, statusCategory: 'SOLVED' }, statusChangedAt: at(95), messageCount: 5 });
+      expect(tickets.outbox).toEqual([]);
+    });
+
+    it('leaves alone one answered in Tasuke since', async () => {
+      const { ticketId } = await first();
+      const ctx = new DefaultDomainContextFactory(clock, ids).create({ actor: importer });
+      expectOk(await messages.save(expectOk(Message.internalNote({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Picked up here' }, ctx))));
+      const before = await ticketOf(ticketId);
+      expect(expectOk(await run(solvedLater()))).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'answered_in_tasuke' });
+      expect(await ticketOf(ticketId)).toEqual(before);
+    });
+
+    it('answers whether a ticket of the source was imported before, by product and source id', async () => {
+      await first();
+      expect(await useCase.wasImported({ system: 'ZENDESK', sourceId: '12345', productId: PRODUCT })).toBe(true);
+      expect(await useCase.wasImported({ system: 'ZENDESK', sourceId: '12345', productId: OTHER_PRODUCT })).toBe(false);
+      expect(await useCase.wasImported({ system: 'ZENDESK', sourceId: '999', productId: PRODUCT })).toBe(false);
+      expect(await useCase.wasImported({ system: 'ZENDESK', sourceId: 'not-an-id', productId: 'nope' })).toBe(false);
+    });
+  });
+
+  // Golden rule 6: a refresh never moves a ticket to SOLVED (or CLOSED) while it has open escalations; it is left for a later pass.
+  describe('a new pass that would solve a ticket with open escalations (golden rule 6)', () => {
+    it('leaves it alone, comments included, and the dry run says the same', async () => {
+      statuses.set(PRODUCT, '00000000-0000-7000-8000-0000000000c7', StatusCategory.CLOSED);
+      const outcome = expectOk(await run());
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      const { ticketId } = outcome;
+      escalations.open(ticketId);
+      const before = await ticketOf(ticketId);
+      for (const statusCategory of [StatusCategory.SOLVED, StatusCategory.CLOSED]) {
+        const later = record({ statusCategory, comments: record().comments.concat(comment('90')) });
+        expect(expectOk(await useCase.preview({ actor: importer, record: later }))).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'open_escalations' });
+        expect(expectOk(await useCase.execute({ actor: importer, record: { ...later, onlyIfImported: true } }))).toEqual({ outcome: 'skipped', ticketId, number: 'IBU-1', reason: 'open_escalations' });
+      }
+      expect(await ticketOf(ticketId)).toEqual(before);
+      expect(await threadOf(ticketId)).toHaveLength(4);
+    });
+
+    it('still refreshes it when the pass does not solve it', async () => {
+      const outcome = expectOk(await run());
+      if (outcome.outcome !== 'imported') throw new Error('not imported');
+      escalations.open(outcome.ticketId);
+      expect(expectOk(await run({ priority: 'LOW', comments: record().comments.concat(comment('90')) }))).toMatchObject({ outcome: 'updated', comments: 1 });
     });
   });
 
@@ -577,10 +732,14 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
 
       it('deletes the bytes it stored when the unit of work throws, and writes nothing', async () => {
         vi.spyOn(unitOfWork, 'run').mockRejectedValue(new Error('transaction aborted'));
+        const savedMessages = vi.spyOn(messages, 'save');
         await expect(run(twoFiles())).rejects.toThrow('transaction aborted');
         expect(forgotten()).toHaveLength(2);
         expect(store.deleted.every((key) => !store.has(key))).toBe(true);
-        expect(await messages.findByTicket('any')).toEqual([]);
+        expect(tickets.snapshots()).toEqual([]);
+        expect((await tickets.findByExternalId({ productId: PRODUCT, source: 'EMAIL', externalId: 'zendesk:12345' })).isNone()).toBe(true);
+        expect(savedMessages).not.toHaveBeenCalled();
+        expect(await attachments.findByIds(forgotten())).toEqual([]);
         expect(tickets.outbox).toEqual([]);
       });
 

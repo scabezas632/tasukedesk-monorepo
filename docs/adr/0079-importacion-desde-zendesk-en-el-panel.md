@@ -1,0 +1,178 @@
+# ADR-0079: Importación desde Zendesk en el panel
+
+- Estado: Propuesta
+- Fecha: 2026-10-23
+- Modifica a: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) («Fuera de alcance»: la pantalla de importación en el
+  panel deja de estar fuera; el comando `import zendesk` se mantiene y pasa a usar el mismo motor)
+- Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler), [ADR-0017](0017-roles-y-permisos.md) (roles),
+  [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría), [ADR-0030](0030-workspace-multi-tenant.md)
+  (organizaciones y panel gestionado), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§4 secretos
+  sellados), [ADR-0048](0048-canal-de-correo.md) (casillas), [ADR-0052](0052-instalacion-sin-friccion.md) (instalación),
+  [12](../12-modelo-de-producto.md) (los importadores son núcleo libre)
+
+## Contexto
+ADR-0078 dejó la importación desde Zendesk como un comando que corre quien opera la instalación. Sirve para una migración
+única en una instalación propia, pero no para que una organización se mude sola, y no existe en el panel gestionado, donde
+la organización no tiene acceso a la línea de comandos. Lo que hay hoy (2026-10-23):
+
+- **Secretos:** `SecretSealer` sella con un sobre AES-256-GCM por secreto, con contexto como dato adicional y llaves
+  rotables por `SECRET_SEALING_KEYS` / `SECRET_SEALING_ACTIVE_KEY_ID`
+  (`apps/api/src/shared/infrastructure/secrets/envelope-secret-sealer.ts:36-56`, ADR-0046 §4). Ya lo usan el refresh token
+  de Gmail, los secretos de los proveedores de identidad y los tokens de Slack. El token de Zendesk, en cambio, vive solo en
+  el entorno del comando (`zendesk-import.command.ts:32-39`).
+- **Tareas largas:** el scheduler de Mongo toma tareas con un lease de 60 s y latido de 20 s, entrega al menos una vez y
+  corre en cada proceso con `SCHEDULER_ENABLED` (`scheduled-task-runner.ts:70,118-136`). No guarda progreso
+  (`scheduled-task.schema.ts:40-60`). Las tareas largas actuales se parten en lotes que se reprograman, como
+  `ticketing.expire-attachments` (`attachment-expiry.ts:71-84`).
+- **El comando lee toda la exportación a memoria** antes de importar, para numerar por fecha de creación
+  (`zendesk-import.run.ts:113-126`). Con los abiertos alcanza; con `--include-closed` en una cuenta grande, no.
+- **Permisos:** quien administra la organización es `TENANT_ADMIN` (ADR-0030, antes `PLATFORM_ADMIN` de ADR-0017), y el
+  caso de uso lo verifica con `isTenantAdmin` (`apps/api/src/shared/kernel/actor-ref.ts:76`).
+- **Panel gestionado:** las rutas de instalación responden 404 en modo `HOSTED` (`refuseOnHostedPanel`,
+  `apps/admin/server/utils/installation-setup.ts:16-19`), pero las de cada organización, como casillas y proveedores de
+  identidad, no. El panel solo importa `@tasuke/sdk` y el BFF ya sabe recibir un archivo
+  (`apps/admin/server/api/tickets/[id]/attachments.post.ts`) y transmitir una descarga
+  (`.../attachments/[attachmentId].get.ts`).
+- **Campana de avisos:** cada aviso exige `ticketId`, `ticketNumber` y `productId`
+  (`apps/api/src/notifications/domain/agent-notification.ts:55-68`). Un aviso de «importación terminada» no entra sin
+  cambiar el modelo.
+- **Salida a internet:** la NetworkPolicy del chart no restringe la salida
+  (`deploy/helm/tasuke-desk/templates/networkpolicy.yaml:6`). El cliente de Zendesk solo habla con
+  `https://<subdominio>.zendesk.com` (`zendesk.client.ts`).
+
+## Decisión
+
+### 1. Quién y dónde
+- La importación es una función de la **organización**, no de la instalación: la administra `TENANT_ADMIN`, existe en los
+  modos `SINGLE` y `HOSTED`, y sus rutas del BFF no usan `refuseOnHostedPanel`.
+- Vive en la sección de plataforma del panel, en «Importar desde Zendesk», como un asistente de pasos: conectar, mapear,
+  vista previa, primera pasada, corte y terminar.
+- Cada caso de uso verifica `isTenantAdmin` y devuelve `InsufficientRoleError` si no corresponde (regla de oro 9). La
+  importación sigue corriendo como actor `SYSTEM` con motivo `import`, y la corrida guarda qué administrador la inició.
+
+### 2. Conexión con Zendesk
+- El administrador ingresa subdominio, correo y token de API de un administrador de Zendesk. La API los prueba con una
+  llamada barata de solo lectura (ver «Verificación pendiente») y guarda el token **sellado** con `SecretSealer`, con
+  contexto `zendesk-import:<organización>`. Sin llave de sellado configurada, la conexión se rechaza con
+  `SECRET_SEALING_NOT_CONFIGURED`, como las casillas.
+- El token nunca vuelve al panel: la pantalla muestra solo el subdominio, el correo, cuándo se conectó y si la última
+  prueba anduvo.
+- Se puede desconectar en cualquier momento, y **terminar la migración borra el token** (punto 7).
+
+### 3. Mapeo en pantalla
+- El mapeo de ADR-0078 deja de ser solo un archivo y pasa a ser un agregado `ZendeskImportSetup` por organización:
+  - marca → producto y casilla conectada de ese producto;
+  - grupo → equipo (opcional; sin grupo o sin mapear va a la mesa de ayuda del producto, como en el comando);
+  - estado personalizado → estado del producto;
+  - prioridades.
+- La pantalla trae de Zendesk, a través de la API, las marcas, los grupos y los estados personalizados, y ofrece selectores
+  con los productos, equipos, casillas y estados de Tasuke. Una marca sin producto queda marcada y sus tickets se informan
+  como fuera de la importación.
+- El mapeo se puede **exportar e importar como el JSON del comando**, así una prueba con el comando y una corrida desde el
+  panel usan exactamente lo mismo.
+
+### 4. Corridas en segundo plano con un motor compartido
+- «Vista previa» y «Importar» crean una corrida, el agregado `ZendeskImportRun`, con estado `QUEUED`, `RUNNING`,
+  `COMPLETED`, `FAILED` o `CANCELLED`, la opción de incluir cerrados y los contadores. Solo puede haber **una corrida
+  activa por organización**, garantizado por un índice único parcial.
+- La corrida avanza en lotes con una tarea del scheduler, `ticketing.zendesk-import-run`, que se reprograma, igual que
+  `ticketing.expire-attachments`:
+  1. **Recolección:** cada lote lee una página de la exportación incremental y guarda por ticket solo lo mínimo en
+     `zendesk_import_items`: el id de Zendesk, la fecha de creación y el estado de Zendesk. Al final queda guardado el
+     cursor.
+  2. **Importación:** cada lote toma los siguientes N ítems pendientes **por fecha de creación**, vuelve a pedir cada
+     ticket a Zendesk por su id y llama a `ImportHistoricalTicket` (o a `preview` en la vista previa). Guarda el resultado
+     de cada ítem y actualiza los contadores.
+- Así la numeración sigue en orden de creación **sin cargar la exportación a memoria**: se resuelve el límite que el
+  comando tiene con `--include-closed`.
+- Cada lote es idempotente, porque la importación ya lo es (ADR-0078 §2). Un lote repetido después de un lease vencido no
+  duplica nada.
+- **Cancelar** marca la corrida, y el próximo lote la cierra como `CANCELLED` sin deshacer lo ya importado.
+- **Pausa por límites:** una respuesta 429 de Zendesk reprograma el lote para cuando indique `Retry-After`, sin gastar un
+  intento (`DEFERRED`).
+- **El comando `import zendesk` pasa a usar el mismo motor:** crea una corrida y la avanza en primer plano. Mantiene sus
+  opciones y su informe, y deja de leer todo a memoria.
+
+### 5. Informe en el panel
+- La pantalla de la corrida muestra el progreso (recolectados, importados, actualizados, salteados, rechazados) y una tabla
+  por ticket con filtros por resultado: número de Zendesk, número de Tasuke, resultado y motivo. Los adjuntos que no
+  entraron aparecen con su nombre de archivo.
+- La pantalla consulta el estado cada pocos segundos mientras la corrida está activa. No hay aviso en la campana en esta
+  versión (ver «Preguntas abiertas»).
+- **El progreso no vive en la página.** La corrida corre en el servidor, y sus contadores y el resultado de cada ítem están
+  en la base. Recargar, cerrar la pestaña o entrar desde otro equipo no la afecta: al abrir el asistente, el panel pide la
+  corrida activa de la organización y muestra el paso y el progreso donde van. Lo mismo vale para otro administrador de la
+  organización que entre mientras tanto: ve la misma corrida, y puede cancelarla.
+- Un reinicio de la API tampoco la pierde: el lote en curso vuelve a quedar disponible cuando vence su lease, lo toma otro
+  proceso y lo repite sin duplicar (punto 4).
+- El informe se puede descargar como JSON (la misma forma que `--report`) o como CSV, transmitido por el BFF.
+- Regla de oro 7: ni la tabla ni la descarga muestran correos, teléfonos, asuntos ni textos. Solo ids, números, motivos y
+  nombres de archivo.
+
+### 6. Corte desde el panel
+- El paso de corte explica el cambio de casilla (ADR-0078 §7), con los textos de la guía del operador, y lanza la pasada
+  incremental desde el cursor guardado de la última corrida completa.
+- Un ticket ya importado que se resolvió en Zendesk entre pasadas se actualiza (ADR-0078, T9 del importador). Uno cerrado
+  que nunca se importó queda afuera, salvo que la corrida incluya cerrados.
+
+### 7. Terminar la migración
+- «Terminar migración» borra el token sellado, cierra el asistente y deja el mapeo y las corridas como historia de solo
+  lectura. Una organización que necesite volver a importar tiene que conectarse de nuevo.
+- Los ítems de las corridas se borran después de un plazo (ver «Preguntas abiertas»); los contadores de cada corrida
+  quedan.
+
+### 8. Auditoría
+Cada paso registra un evento sin secretos ni datos personales, que alimenta `audit_entries` (ADR-0021):
+`ticketing.zendesk-import-connected`, `-disconnected`, `-setup-changed`, `-run-started`, `-run-finished` (con resultado y
+contadores) y `-finished`.
+
+### 9. Panel gestionado
+- En el modo `HOSTED` la API de cada organización sale a `https://<subdominio>.zendesk.com`. La guía de operación del
+  servicio lo documenta como salida necesaria, y no se agrega una lista de destinos permitidos en esta versión.
+- Para que una organización grande no se lleve todo el scheduler, las tareas de importación tienen un **tope de
+  concurrencia propio por proceso** (por defecto 1). El presupuesto de pedidos por minuto es de cada conexión de Zendesk,
+  configurable al conectar y con 200 por defecto, como `ZENDESK_REQUESTS_PER_MINUTE`.
+
+## Preguntas abiertas
+1. ¿Cuánto se conservan los ítems de una corrida terminada? Propuesta: 90 días, igual que la retención de adjuntos por
+   defecto.
+2. ¿Hace falta avisar cuando termina una corrida (campana con un tipo nuevo de aviso sin ticket, o un correo al
+   administrador), o alcanza con la pantalla?
+3. ¿Puede iniciar una corrida un `PRODUCT_ADMIN` de los productos mapeados, o solo `TENANT_ADMIN`? Propuesta: solo
+   `TENANT_ADMIN`, porque la corrida cruza productos y guarda una credencial de la organización.
+4. ¿El panel ofrece «incluir cerrados» desde la primera versión, o solo abiertos como pidió la primera organización?
+
+## Verificación pendiente
+- La llamada de prueba de la conexión (por ejemplo `GET /api/v2/users/me`) y qué devuelve para un token que no es de
+  administrador.
+- Los endpoints de marcas, grupos y estados personalizados (`/api/v2/brands`, `/api/v2/groups`,
+  `/api/v2/custom_statuses`) y su paginación.
+- Pedir un ticket por id con sus comentarios en la fase de importación: confirmar que un ticket archivado se lee igual.
+- Si el scheduler admite un tope de concurrencia por tipo de tarea; si no, este ADR lo suma.
+
+## Consecuencias
+- Una organización se puede mudar desde Zendesk sola, también en el servicio gestionado, sin pedirle nada a quien opera la
+  instalación.
+- El motor por lotes con recolección e importación ordenada reemplaza la lectura a memoria del comando, que deja de tener
+  ese límite.
+- Tasuke guarda una credencial de terceros más, sellada como las demás y borrada al terminar la migración.
+- Se suman dos colecciones (`zendesk_import_runs`, `zendesk_import_items`) y una tarea del scheduler. Sus índices los crea
+  el esquema al arrancar, como en ADR-0078.
+- El contrato público suma rutas de administración de la importación. Son altas, no rupturas.
+
+## Rollout
+1. Spike de la verificación pendiente contra una cuenta de prueba de Zendesk.
+2. Motor por lotes (`ZendeskImportRun`, ítems, tarea del scheduler) y el comando migrado a ese motor, con las pruebas del
+   comando sin cambios.
+3. Conexión sellada y `ZendeskImportSetup` con exportar e importar JSON, en la API y el SDK.
+4. Asistente del panel: conectar, mapear, vista previa, importar, informe y descarga.
+5. Corte y terminar migración; guía del operador y guía para administradores de la organización.
+
+## Alternativas consideradas
+- **Solo el comando:** es lo que hay. No sirve en el servicio gestionado ni para que una organización se mude sola.
+- **Subir el JSON de mapeo sin editor:** es más barato, pero obliga al administrador a conocer los ids de Zendesk y de
+  Tasuke. Queda como opción dentro del editor (punto 3), no como la única forma.
+- **Correr la importación dentro del pedido HTTP:** una corrida dura minutos u horas y no puede depender de una pestaña
+  abierta ni de un timeout del BFF.
+- **Guardar la exportación completa y ordenar en memoria, como el comando:** no escala con `--include-closed` y se pierde
+  si el proceso se reinicia. La recolección en `zendesk_import_items` resuelve las dos cosas.

@@ -26,6 +26,9 @@ class FakeImporter {
     this.previewed.push(command);
     return Promise.resolve(Ok({ outcome: 'would_import', comments: command.record.comments.length }));
   }
+  wasImported(): Promise<boolean> {
+    return Promise.resolve(false); // nothing was imported before: solved and closed tickets stay left out
+  }
 }
 
 describe('import zendesk (the command, ADR-0078 §1, §10)', () => {

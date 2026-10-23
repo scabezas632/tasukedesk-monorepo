@@ -25,6 +25,11 @@ export interface ZendeskReadOptions {
   readonly start: ExportPosition;
   /** Solved and closed tickets too (§1: off by default). */
   readonly includeClosed: boolean;
+  /**
+   * Without `includeClosed`, whether an earlier pass imported a solved or closed ticket (by the product its brand maps to): only those are read, and handed
+   * over `onlyIfImported` so their new status and comments reach Tasuke (§10). Absent: every solved or closed ticket is left out.
+   */
+  readonly wasImported?: (ticket: { readonly productId: string; readonly sourceId: string }) => Promise<boolean>;
 }
 
 /** Why a ticket of the export was left out; the report counts these by Zendesk id, never by content. */
@@ -51,7 +56,7 @@ const stripAngles = (messageId: string): string => messageId.trim().replace(/^<+
 
 /**
  * Reads the tickets of a Zendesk account for the importer (ADR-0078): walks the incremental cursor export, keeps the open ones (or every one with
- * `includeClosed`) whose brand the mapping knows, and normalizes each into an `ImportedTicketRecord` with its comments, their authors, the
+ * `includeClosed`; without it, the solved or closed ones an earlier pass imported, to refresh them) whose brand the mapping knows, and normalizes each into an `ImportedTicketRecord` with its comments, their authors, the
  * Message-IDs of the e-mails Zendesk sent with them (§7), their files (§8) and the count of side conversations. Users are asked in batches and kept for the
  * run. A failure that the client's retries could not overcome ends the reading with that failure, before the cursor of its page: a new run resumes there.
  */
@@ -71,7 +76,7 @@ export class ZendeskTicketSource {
       }
       const { tickets, afterCursor, endOfStream } = page.unwrap();
       for (const ticket of tickets) {
-        const item = await this.itemOf(ticket, options.includeClosed);
+        const item = await this.itemOf(ticket, options);
         yield item;
         if (item.isErr()) return;
       }
@@ -86,14 +91,16 @@ export class ZendeskTicketSource {
     }
   }
 
-  private async itemOf(ticket: ZendeskTicket, includeClosed: boolean): Promise<Result<ZendeskSourceItem, ZendeskFailure>> {
+  private async itemOf(ticket: ZendeskTicket, options: ZendeskReadOptions): Promise<Result<ZendeskSourceItem, ZendeskFailure>> {
     const sourceId = String(ticket.id);
     const skip = (reason: ZendeskSkipReason) => Ok<ZendeskSourceItem>({ kind: 'SKIPPED', sourceId, reason });
     if (ticket.status === 'deleted') return skip('deleted');
     const category = CATEGORY_OF[ticket.status];
     if (category === undefined) return skip('unknown_status');
-    if (!includeClosed && !OPEN_CATEGORIES.has(category)) return skip('not_open');
     const brand = ticket.brand_id === null || ticket.brand_id === undefined ? undefined : this.deps.mapping.brands.get(ticket.brand_id);
+    // Solved or closed without `includeClosed`: read (comments and all) only when an earlier pass imported it, to refresh it; otherwise left out as before.
+    const onlyIfImported = !options.includeClosed && !OPEN_CATEGORIES.has(category);
+    if (onlyIfImported && (brand === undefined || options.wasImported === undefined || !(await options.wasImported({ productId: brand.productId, sourceId })))) return skip('not_open');
     if (brand === undefined) return skip('unmapped_brand');
     // No group, or one the mapping does not name: no team, so the import gives the ticket to the product's help desk (ADR-0025).
     const ownerTeamId = ticket.group_id === null || ticket.group_id === undefined ? undefined : this.deps.mapping.groups.get(ticket.group_id);
@@ -138,6 +145,7 @@ export class ZendeskTicketSource {
         .map((comment) => this.commentOf(comment, comment.public ? (messageIds.get(comment.id) ?? []) : []))
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       sideConversationCount: sideConversationCount.unwrap(),
+      ...(onlyIfImported ? { onlyIfImported: true } : {}),
     };
     return Ok({ kind: 'TICKET', record });
   }

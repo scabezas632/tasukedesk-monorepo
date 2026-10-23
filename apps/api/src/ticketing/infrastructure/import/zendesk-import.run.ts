@@ -11,6 +11,7 @@ import type {
   ImportHistoricalTicketPreview,
 } from '../../application/import-historical-ticket.js';
 import type { ImportedTicketRecord } from '../../application/ports/ticket-import.source.js';
+import { ImportSystem } from '../../domain/ticket-vocabulary.js';
 import type { ZendeskReadOptions, ZendeskSkipReason, ZendeskSourceItem } from './zendesk/zendesk-ticket.source.js';
 import type { ExportPosition, ZendeskFailure } from './zendesk/zendesk.client.js';
 
@@ -26,6 +27,7 @@ export interface ZendeskImportSource {
 export interface HistoricalTicketImporter {
   execute(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketOutcome, ImportHistoricalTicketError>>;
   preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>>;
+  wasImported(ref: Pick<ImportedTicketRecord, 'system' | 'sourceId' | 'productId'>): Promise<boolean>;
 }
 
 export interface ZendeskImportOptions {
@@ -96,6 +98,12 @@ interface ReadTicket {
 const createdFirst = (a: ReadTicket, b: ReadTicket): number =>
   a.record.createdAt.getTime() - b.record.createdAt.getTime() || Number(a.record.sourceId) - Number(b.record.sourceId) || a.record.sourceId.localeCompare(b.record.sourceId);
 
+/**
+ * A refresh-only ticket (solved or closed in Zendesk) the use case found no earlier import of: left out as the source leaves one out (`not_open`), so the
+ * report reads as if the source had known it.
+ */
+const NEVER_IMPORTED = (zendeskId: string): ZendeskImportReportTicket => ({ zendeskId, outcome: 'left_out', reason: 'not_open' satisfies ZendeskSkipReason });
+
 const increment = (counts: Record<string, number>, key: string): void => {
   counts[key] = (counts[key] ?? 0) + 1;
 };
@@ -114,7 +122,9 @@ export class ZendeskImportRun {
     const leftOut: ZendeskImportReportTicket[] = [];
     const cursors: Array<{ cursor: string; endOfStream: boolean; afterTickets: number }> = [];
     let sourceFailure: ZendeskFailure | undefined;
-    for await (const item of this.deps.source.read({ start: options.start, includeClosed: options.includeClosed })) {
+    // Without --include-closed a solved or closed ticket is read only when an earlier pass imported it, to refresh it (§10).
+    const wasImported = (ticket: { readonly productId: string; readonly sourceId: string }) => this.deps.importer.wasImported({ system: ImportSystem.ZENDESK, ...ticket });
+    for await (const item of this.deps.source.read({ start: options.start, includeClosed: options.includeClosed, wasImported })) {
       if (item.isErr()) {
         sourceFailure = item.unwrapErr();
         break;
@@ -202,6 +212,8 @@ export class ZendeskImportRun {
         return { zendeskId, outcome: 'skipped', number: done.number, reason: done.reason };
       case 'rejected':
         return { zendeskId, outcome: 'rejected', reason: done.reason, ...(done.field === undefined ? {} : { field: done.field }) };
+      case 'left_out':
+        return NEVER_IMPORTED(zendeskId);
     }
   }
 
@@ -219,6 +231,8 @@ export class ZendeskImportRun {
         return { zendeskId, outcome: 'skipped', number: seen.number, reason: seen.reason };
       case 'rejected':
         return { zendeskId, outcome: 'rejected', reason: seen.reason, ...(seen.field === undefined ? {} : { field: seen.field }) };
+      case 'left_out':
+        return NEVER_IMPORTED(zendeskId);
     }
   }
 

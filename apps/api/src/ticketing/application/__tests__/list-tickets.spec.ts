@@ -456,6 +456,19 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(expectOk(await run(supervisor, { number: 'IBU-999' })).items).toEqual([]);
     });
 
+    // ADR-0078 §5: the number a ticket had in Zendesk finds the imported ticket by its namespaced key, within the scope, and its row tells where it came from.
+    it('finds an imported ticket by its Zendesk number only if the agent may see it', async () => {
+      const asImport = { source: 'EMAIL' as const, importedFrom: 'ZENDESK' as const };
+      const [mine, theirs] = [await seed({ ...asImport, externalId: 'zendesk:12345' }), await seed({ ...asImport, productId: OTHER_PRODUCT, externalId: 'zendesk:777' })];
+      const asked = vi.spyOn(reader, 'page');
+      const found = expectOk(await run(ada, { zendeskNumber: '12345' })).items;
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ imported: { from: 'ZENDESK', externalId: 'zendesk:12345' } });
+      expect(found.map((i) => i.id)).toEqual([mine]);
+      expect(found[0]).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '12345' });
+      expect(expectOk(await run(ada, { zendeskNumber: '777' })).items).toEqual([]); // not theirs to see
+      expect(expectOk(await run(agent(ADA, 'AGENT', [], OTHER_PRODUCT), { zendeskNumber: '777' })).items.map((i) => i.id)).toEqual([theirs]);
+    });
+
     it('narrows by priority and by topic', async () => {
       const [urgent, topical] = [await seed({ priority: 'URGENT' }), await seed({ topicId: TOPIC })];
       await seed({ topicId: OTHER_TOPIC });
@@ -505,6 +518,8 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     it.each([
       ['a number that is not a ticket number', { number: '1042' }, 'number'],
       ['a number in lower case', { number: 'ibu-1042' }, 'number'],
+      ['a Zendesk number that is not a number', { zendeskNumber: 'IBU-1042' }, 'zendeskNumber'],
+      ['a Zendesk number with its key prefix', { zendeskNumber: 'zendesk:12345' }, 'zendeskNumber'],
       ['a priority outside the four', { priorities: ['CRITICAL'] }, 'priority'],
       ['a topic that is not an id', { topicIds: ['billing'] }, 'topicId'],
       ['a topic scope without a topic', { topicScope: 'subtree' }, 'topicScope'],

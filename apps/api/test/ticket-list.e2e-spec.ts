@@ -6,6 +6,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
 import { DiscardTicket } from '../src/ticketing/application/discard-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { JOHN, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 import { excerptOf } from '../src/ticketing/domain/ticket.js';
@@ -298,6 +299,18 @@ describe('tickets through the app: the list', () => {
       // Several values of a filter, as in the list: any of them.
       expect(((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}&assignee=me&assignee=unassigned`).expect(200)).body as Counts).counts[0]?.count).toBe(2);
       expect(b).toBeDefined();
+    });
+
+    // ADR-0078 §5: the board narrowed by the number a ticket had in Zendesk counts that imported ticket only, as the list shows it.
+    it('narrows the counts by the Zendesk number of an imported ticket', async () => {
+      const [imported] = await openMany(2);
+      await w.connection.collection('tickets').updateOne({ _id: toBinary(imported as string) }, { $set: { source: 'EMAIL', importedFrom: 'ZENDESK', externalId: 'zendesk:12345' } });
+      const statusNew = await statusOf('NEW');
+      const countFor = async (zendesk: string) => ((await counts(w.agent(w.ada), `?productId=${w.productA}&statusIds=${statusNew}${zendesk}`).expect(200)).body as Counts).counts[0]?.count;
+      expect(await countFor('')).toBe(2);
+      expect(await countFor('&zendeskNumber=12345')).toBe(1);
+      expect(await countFor('&zendeskNumber=777')).toBe(0);
+      expect(idsOf(await pageOf(w.agent(w.ada), `?productId=${w.productA}&statusId=${statusNew}&zendeskNumber=12345`))).toEqual([imported]);
     });
 
     // The scope of the list, in the query: every count is what the same agent lists. ADR-0063: an agent of another team of the product lists (so counts) the help desk's

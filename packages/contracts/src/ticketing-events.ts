@@ -26,7 +26,13 @@ const slaClock = z.enum(['FIRST_RESPONSE', 'RESOLUTION']);
 /** The target of a customer clock in business minutes, as the product set it for the ticket's priority: a whole number, never zero. */
 const slaTargetMinutes = z.number().int().min(1);
 /** The help desks a ticket can be imported from (ADR-0078 §1): a closed set. */
-const importSystem = z.enum(['ZENDESK']);
+export const importSystemSchema = z.enum(['ZENDESK']);
+const importSystem = importSystemSchema;
+/**
+ * The number an imported ticket had in its help desk (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it: the source's id without the namespace
+ * of the stored key. A pattern, never free text.
+ */
+export const importedExternalNumberSchema = z.string().regex(/^[A-Za-z0-9._-]{1,192}$/);
 /** A ticket number `{PREFIX}-{sequence}` (ADR-0018), as the panel shows it: a pattern, never free text. */
 const ticketNumber = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
 /** The key of an imported ticket (ADR-0078 §2): the source's id, namespaced by its help desk, of letters, digits, dots, dashes and underscores only. */

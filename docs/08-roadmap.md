@@ -208,7 +208,10 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   del operador y el traslado a un cluster propio requieren ADRs propios.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
   [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6.
-- Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Zendesk: [ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md). El historial importado no
+- Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Zendesk: [ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md),
+  construido (comando `import zendesk`, sin publicar; guía en
+  [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md)); Freshdesk, Help Scout y Jira
+  siguen pendientes, como otros adaptadores del mismo puerto. El historial importado no
   pasa por `ReplyToCustomer` (camino de importación histórica), los tickets importados se mapean a
   categorías de estado y rigen las reglas de datos personales. La exportación (Fase 4) sigue siendo la
   exportación completa genérica.

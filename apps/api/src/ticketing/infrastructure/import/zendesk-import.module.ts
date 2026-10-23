@@ -44,6 +44,7 @@ import type { AttachmentRepository } from '../../domain/attachment.repository.js
 import type { AttachmentStore } from '../../application/ports/attachment.store.js';
 import type { ImportAttachmentSource } from '../../application/ports/import-attachment.source.js';
 import type { MalwareScanner } from '../../application/ports/malware.scanner.js';
+import type { OpenEscalationsReader } from '../../application/ports/open-escalations.reader.js';
 import type { ProductIntakeDirectory } from '../../application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../application/ports/status.directory.js';
 import type { TeamDirectory } from '../../application/ports/team.directory.js';
@@ -56,6 +57,7 @@ import {
   EMAIL_CONVERSATION_REPOSITORY,
   MALWARE_SCANNER,
   MESSAGE_REPOSITORY,
+  OPEN_ESCALATIONS_READER,
   TICKET_NUMBER_SEQUENCE,
   TICKET_REPOSITORY,
   ZENDESK_IMPORT_SERVICES,
@@ -107,6 +109,7 @@ export interface ZendeskImportServices {
         tenantContext: TenantContext,
         tenants: TenantRepository,
         clock: Clock,
+        escalations: OpenEscalationsReader,
       ): ZendeskImportServices => {
         const agents = new IdentityImportAgentDirectory(new TenantScopedCollection(agentModel, tenantContext));
         const productTeams = new ProductsImportTeamDirectory(teamRepository);
@@ -115,7 +118,7 @@ export interface ZendeskImportServices {
         return {
           clock,
           importerFor: (source) =>
-            new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name)),
+            new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name)),
           organizationOf: async (idOrSlug) => {
             const id = canonicalUuid(idOrSlug);
             const found = id === undefined ? await tenants.findBySlug(idOrSlug.trim().toLowerCase()) : await tenants.findById(TenantId(id));
@@ -127,7 +130,7 @@ export interface ZendeskImportServices {
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, TICKET_TEAM_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_CONTACT_DIRECTORY, AGENT_MODEL,
         SUPPORT_MAILBOX_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, attachmentsConfig.KEY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
-        TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK,
+        TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK, OPEN_ESCALATIONS_READER,
       ],
     },
   ],

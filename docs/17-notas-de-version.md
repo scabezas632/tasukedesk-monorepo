@@ -12,6 +12,33 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## v0.5.0 (sin publicar)
+
+### Qué trae
+
+**Importador desde Zendesk** ([ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md))
+
+- **Cambiarse desde Zendesk sin empezar de cero.** El comando `import zendesk` de la API trae los tickets abiertos de
+  una cuenta de Zendesk (con `--include-closed`, también los resueltos y cerrados) con su historial, sus fechas y sus
+  adjuntos, sin enviar nada a los clientes ni disparar acuses, SLA, Slack o avisos. Los tickets abiertos se siguen
+  respondiendo en Tasuke, y una respuesta del cliente a un correo viejo de Zendesk se hila en el ticket importado. Tiene
+  modo de prueba (`--dry-run`), informe y corte en dos pasadas. Paso a paso en
+  [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md).
+- **El número de Zendesk, visible y buscable.** El ticket muestra «Zendesk #12345» y la búsqueda del panel lo encuentra
+  con `zendesk 12345` (en la API, `GET /v1/tickets?zendeskNumber=12345`).
+
+### Cambios que rompen
+
+- **Un autor nuevo en los mensajes** (`GET /v1/tickets/{id}`): un mensaje importado de otra mesa de ayuda cuyo autor no
+  se emparejó con un agente tiene `author: { type: "IMPORTED", displayName }`, sin `id`. Un cliente que asuma que el
+  autor es siempre `CONTACT` o `AGENT` debe tratar ese caso.
+- **Un valor nuevo en el historial** (`GET /v1/tickets/{id}/activity`): la entrada `TICKET_IMPORTED`, con
+  `importedFrom` y `externalNumber` («Importado desde Zendesk #12345»). Un cliente debe ignorar los valores que no conoce.
+
+Estos cambios en `/v1` se aceptan mientras Tasuke Desk está en `0.x` y `/v1` no tiene consumidores
+publicados ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
+la comprobación de compatibilidad los ignora solo frente a `v0.4.0`.
+
 ## 0.4.0 — 2026-10-21
 
 Publicada desde la etiqueta `v0.4.0` (commit `a3e14f70`). Las referencias de las imágenes y del chart están en

@@ -3,7 +3,8 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { isTicketPriority } from '../domain/ticket-vocabulary.js';
+import { importedExternalId } from '../domain/ticket.js';
+import { ImportSystem, isTicketPriority } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError, TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import type { EscalatedTicketsReader } from './ports/escalated-tickets.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -14,6 +15,8 @@ import type { TicketSlaReadout } from './ticket-sla-readout.js';
 
 /** A ticket number as people write it: the prefix in capitals, a dash, the sequence without zeros in front. */
 const TICKET_NUMBER = /^[A-Z]{2,5}-[1-9][0-9]{0,14}$/;
+/** ADR-0078 §5: a Zendesk ticket number: digits only, without zeros in front, so it is never a Tasuke number (a prefix of letters) nor the stored key. */
+const ZENDESK_NUMBER = /^[1-9][0-9]{0,18}$/;
 /** ADR-0042: what a filter by topic takes: that topic alone (the default) or the topic with its subtopics. */
 const TOPIC_SCOPES: ReadonlySet<string> = new Set(['topic', 'subtree']);
 /**
@@ -58,6 +61,8 @@ export interface TicketListFilterQuery {
   readonly assignees?: readonly string[];
   /** The exact number people use (`IBU-1042`, in capitals). */
   readonly number?: string;
+  /** ADR-0078 §5: the number an imported ticket had in Zendesk (`12345`): the ticket imported from Zendesk with it. */
+  readonly zendeskNumber?: string;
   readonly priorities?: readonly string[];
   readonly topicIds?: readonly string[];
   /** ADR-0042: `subtree` lists the tickets of each topic AND of every topic under it; `topic` (the default) only the ones of those topics. Needs a topic. */
@@ -162,6 +167,9 @@ export class TicketListFilters {
     const assignees = query.assignees === undefined ? undefined : valuesOf(query.assignees, (text) => this.assigneeOf(text, agentId), (a) => (a === 'UNASSIGNED' ? a : a.agentId));
     if (query.assignees !== undefined && assignees === undefined) return Err(new InvalidTicketQueryError('assignee'));
     if (query.number !== undefined && !TICKET_NUMBER.test(query.number)) return Err(new InvalidTicketQueryError('number'));
+    // The key the import keeps (`zendesk:12345`, ADR-0078 §2) is what the partial unique index on `externalId` holds: the lookup is a point read within the scope.
+    const zendeskKey = query.zendeskNumber === undefined || !ZENDESK_NUMBER.test(query.zendeskNumber) ? undefined : importedExternalId(ImportSystem.ZENDESK, query.zendeskNumber);
+    if (query.zendeskNumber !== undefined && zendeskKey === undefined) return Err(new InvalidTicketQueryError('zendeskNumber'));
     const priorities = query.priorities === undefined ? undefined : valuesOf(query.priorities, (text) => (isTicketPriority(text) ? text : undefined));
     if (query.priorities !== undefined && priorities === undefined) return Err(new InvalidTicketQueryError('priority'));
     const topicIds = query.topicIds === undefined ? undefined : valuesOf(query.topicIds, canonicalUuid);
@@ -180,6 +188,7 @@ export class TicketListFilters {
       ...(statusId === undefined ? {} : { statusId }),
       ...(assignees === undefined ? {} : { assignees }),
       ...(query.number === undefined ? {} : { number: query.number }),
+      ...(zendeskKey === undefined ? {} : { imported: { from: ImportSystem.ZENDESK, externalId: zendeskKey } }),
       ...(priorities === undefined ? {} : { priorities }),
       ...(topicIds === undefined ? {} : { topicIds }),
       ...(companyId === undefined ? {} : { companyId }),

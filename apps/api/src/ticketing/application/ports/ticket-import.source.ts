@@ -62,4 +62,9 @@ export interface ImportedTicketRecord {
   readonly statusChangedAt: Date;
   readonly comments: readonly ImportedCommentRecord[];
   readonly sideConversationCount: number;
+  /**
+   * Handed over only to refresh a ticket imported before (ADR-0078 §1, §10): solved or closed in the source, which a pass without them reads only for the
+   * tickets an earlier pass brought. When none was imported nothing is created.
+   */
+  readonly onlyIfImported?: boolean;
 }
