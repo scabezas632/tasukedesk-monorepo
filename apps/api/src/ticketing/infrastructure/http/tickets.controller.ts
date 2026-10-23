@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -29,6 +29,8 @@ import { ListTickets } from '../../application/list-tickets.js';
 import { CountTicketsByStatus } from '../../application/count-tickets-by-status.js';
 import { OpenTicket } from '../../application/open-ticket.js';
 import { RestoreDiscardedTicket } from '../../application/restore-discarded-ticket.js';
+import { SearchTickets } from '../../application/search-tickets.js';
+import type { TicketListItem } from '../../application/list-tickets.js';
 import { SplitTicket } from '../../application/split-ticket.js';
 import { TransitionTicket } from '../../application/transition-ticket.js';
 import { ContactOrAgentGuard, ServiceOrContactGuard, TicketActor } from './intake-guards.js';
@@ -61,6 +63,15 @@ const contactToWire = ({ addressBounce, ...contact }: AgentTicketView['contact']
 
 /** A file of a message on the wire: its expiry instant as ISO text (ADR-0072 §8). */
 const attachmentToWire = (file: AttachmentView): Attachment => ({ ...file, expiredAt: file.expiredAt === null ? null : iso(file.expiredAt) });
+
+/** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
+const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][number] => ({
+  ...row,
+  ...slaToWire(sla),
+  createdAt: iso(row.createdAt),
+  lastMessageAt: iso(row.lastMessageAt),
+  discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
+});
 
 /**
  * The wire shape of a view: dates as ISO text. The response schema (`@ApiOk`) is an allowlist and strips what it does not declare,
@@ -123,6 +134,7 @@ export class TicketsController {
     private readonly splitTicket: SplitTicket,
     private readonly countByStatus: CountTicketsByStatus,
     private readonly getTicketActivity: GetTicketActivity,
+    private readonly searchTickets: SearchTickets,
   ) {}
 
   /**
@@ -191,15 +203,48 @@ export class TicketsController {
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
+    return { items: page.items.map(rowToWire), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * ADR-0082 §5: the tickets an agent may list whose subject, excerpt or number has the words of `q`, most relevant first, with the filters of the list (as JSON values). A READ
+   * whose text travels in the body, never in a URL, so it is a POST answered with 200. At most 200 matches, a page of 25 (up to 50) at a time, with the cursor it answered;
+   * `truncated` says more match, `degraded` that the organization chose Atlas Search and the text indexes answered. The text is personal data (§7): it is never logged nor
+   * repeated in a problem (a refused one is a 422 naming `#/q`). Declared before `:id`, as `status-counts`.
+   */
+  @Post('search')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketSearchPageSchema, { description: 'A page of the tickets that match (a read: nothing is written)' })
+  @ApiProblems(401, 403, 422, 500) // like the list: no 503
+  async search(@Body({ schema: searchTicketsRequestSchema }) body: SearchTicketsRequest, @CurrentActor() actor: AgentActorRef): Promise<WireTicketSearchPage> {
+    const page = orProblem(
+      await this.searchTickets.execute({
+        actor,
+        text: body.q,
+        ...(body.productId === undefined ? {} : { productId: body.productId }),
+        ...(body.ownerTeamId === undefined ? {} : { ownerTeamIds: body.ownerTeamId }),
+        ...(body.statusCategory === undefined ? {} : { statusCategories: body.statusCategory }),
+        ...(body.statusId === undefined ? {} : { statusId: body.statusId }),
+        ...(body.assignee === undefined ? {} : { assignees: body.assignee }),
+        ...(body.priority === undefined ? {} : { priorities: body.priority }),
+        ...(body.topicId === undefined ? {} : { topicIds: body.topicId }),
+        ...(body.topicScope === undefined ? {} : { topicScope: body.topicScope }),
+        ...(body.companyId === undefined ? {} : { companyId: body.companyId }),
+        ...(body.contactId === undefined ? {} : { contactId: body.contactId }),
+        ...(body.discarded === undefined ? {} : { discarded: body.discarded }),
+        ...(body.breached === undefined ? {} : { breached: body.breached }),
+        ...(body.slaAtRisk === undefined ? {} : { slaAtRisk: body.slaAtRisk }),
+        ...(body.syncRole === undefined ? {} : { syncRole: body.syncRole }),
+        ...(body.pageSize === undefined ? {} : { limit: body.pageSize }),
+        ...(body.cursor === undefined ? {} : { cursor: body.cursor }),
+      }),
+    );
     return {
-      items: page.items.map(({ sla, ...row }) => ({
-        ...row,
-        ...slaToWire(sla),
-        createdAt: iso(row.createdAt),
-        lastMessageAt: iso(row.lastMessageAt),
-        discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
-      })),
-      nextCursor: page.nextCursor,
+      items: page.items.map(rowToWire),
+      ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+      degraded: page.degraded,
+      truncated: page.truncated,
     };
   }
 

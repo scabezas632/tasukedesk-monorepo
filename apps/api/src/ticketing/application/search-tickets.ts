@@ -3,10 +3,9 @@ import { counter, GaugeReadTimeoutError, histogram } from '../../shared/applicat
 import type { Metrics, TimeLimit } from '../../shared/application/metrics.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
-import { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
+import { InvalidSearchTextError, InvalidTicketQueryError } from '../domain/ticketing.errors.js';
 import type { TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { engineOf } from './get-ticket-search-engine.js';
 import type { TicketListItem } from './list-tickets.js';
@@ -46,14 +45,6 @@ export const TICKET_SEARCHES = counter('tasuke_ticket_searches_total', 'Ticket t
 export const TICKET_SEARCH_DURATION = histogram('tasuke_ticket_search_duration_seconds', 'Seconds a ticket text search took, rows read included, by the engine that answered.', { engine: { oneOf: TICKET_SEARCH_ENGINES } }, [
   0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5,
 ]);
-
-/** ADR-0082 §5: a search text shorter than 3 or longer than 200 characters once trimmed. The message is static: it never repeats the text (personal data, §7). */
-export class InvalidSearchTextError extends DomainError {
-  readonly code = 'INVALID_SEARCH_TEXT';
-  constructor() {
-    super(`A search text has from ${String(MIN_SEARCH_TEXT)} to ${String(MAX_SEARCH_TEXT)} characters`);
-  }
-}
 
 /** The text, the filters of the list (ADR-0082 §5: the same as `GET /v1/tickets`, without the exact lookups by number, which are their own path) and the page. */
 export interface SearchTicketsQuery extends Omit<TicketListFilterQuery, 'number' | 'zendeskNumber'> {

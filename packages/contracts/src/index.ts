@@ -305,6 +305,8 @@ export { listTicketActivityQuerySchema, TICKET_ACTIVITY_TYPES, ticketActivityEnt
 export type { ListTicketActivityQuery, TicketActivityEntry, TicketActivityPage, TicketActivityType } from './ticket-activity.js';
 export { MAX_RELATED_TICKETS, relatedTicketListSchema, relatedTicketSchema, relateTicketRequestSchema, ticketsRelatedSchema, ticketsUnrelatedSchema } from './ticket-relations.js';
 export type { RelatedTicket, RelatedTicketList, RelateTicketRequest, TicketsRelated, TicketsUnrelated } from './ticket-relations.js';
+export { MAX_SEARCH_PAGE_SIZE, MAX_SEARCH_TEXT, MIN_SEARCH_TEXT, searchTicketsRequestSchema, ticketSearchPageSchema } from './ticket-search.js';
+export type { SearchTicketsRequest, TicketSearchPage } from './ticket-search.js';
 export {
   MAX_COMMON_REPLY_TICKETS,
   commonReplyGroupSchema,

@@ -19,12 +19,12 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
+import { InvalidSearchTextError, InvalidTicketQueryError, TicketListNotAllowedError } from '../../domain/ticketing.errors.js';
 import type { EscalatedTicketsReader } from '../ports/escalated-tickets.reader.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
-import { InvalidSearchTextError, SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
+import { SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
 import type { SearchTicketsQuery } from '../search-tickets.js';
 import { encodeSearchCursor } from '../search-tickets-cursor.js';
 

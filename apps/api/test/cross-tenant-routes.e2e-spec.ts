@@ -305,6 +305,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}`, 200),
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&statusIds=${b.statusId}`, 200),
   ],
+  // ADR-0082 §5: the text search reads through the tenant chokepoint, like the list: B's tickets (whose subjects say «Canary Subject») never come back to A.
+  'POST /v1/tickets/search': (_, b) => [
+    probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject' }),
+    probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', productId: b.productId }),
+  ],
   'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
   // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
   'POST /v1/tickets/{id}/escalations': (a, b) => [

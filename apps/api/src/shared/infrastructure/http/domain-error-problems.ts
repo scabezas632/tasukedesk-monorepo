@@ -163,6 +163,7 @@ import {
   AssignmentNotAllowedError,
   InvalidMessageDataError,
   InvalidTicketDataError,
+  InvalidSearchTextError,
   InvalidTicketQueryError,
   MessageNotFoundError,
   MessageNotSplittableError,
@@ -396,6 +397,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CustomerCompanyLinkNotAllowedError, 403, 'Customer company link not allowed'],
   [LinkedCompanyNotFoundError, 404, 'Company to link not found'],
   [InvalidTicketQueryError, 422, 'Invalid ticket query'],
+  // ADR-0082 §5: a search text out of its bounds; the problem names `q`, never the text.
+  [InvalidSearchTextError, 422, 'Invalid search text'],
   [TicketListNotAllowedError, 403, 'Ticket list not allowed'],
   // The personal notices of agents (SP-17).
   [NotificationsNotAllowedError, 403, 'Notifications not allowed'],
