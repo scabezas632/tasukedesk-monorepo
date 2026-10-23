@@ -1,3 +1,4 @@
+import { compareZendeskIds, zendeskIdsRefusal } from '../../src/ticketing/application/ports/zendesk-import-item.repository.js';
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
@@ -11,7 +12,7 @@ import { TenantRows } from './tenant-rows.js';
 
 /** Unique per organization, run and Zendesk id, as the Mongo index (the rows themselves are kept apart by tenant too). */
 const keyOf = (runId: string, zendeskId: string): string => `${testTenants.current()}:${runId}:${zendeskId}`;
-const byCreation = (a: ZendeskImportItem, b: ZendeskImportItem): number => a.createdAt.getTime() - b.createdAt.getTime() || Number(a.zendeskId) - Number(b.zendeskId);
+const byCreation = (a: ZendeskImportItem, b: ZendeskImportItem): number => a.createdAt.getTime() - b.createdAt.getTime() || compareZendeskIds(a.zendeskId, b.zendeskId);
 const copy = (item: ZendeskImportItem): ZendeskImportItem => ({ ...item, createdAt: new Date(item.createdAt), attachmentsSkipped: item.attachmentsSkipped.map((file) => ({ ...file })) });
 
 /** Same contract as the Mongo repository and reader: one item per run and Zendesk id, oldest first. */
@@ -19,6 +20,8 @@ export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRep
   private readonly rows = new TenantRows<ZendeskImportItem>();
 
   addCollected(runId: string, tickets: readonly CollectedZendeskTicket[]): Promise<readonly CollectedZendeskTicket[]> {
+    const refusal = zendeskIdsRefusal(tickets);
+    if (refusal !== undefined) return Promise.reject(refusal);
     const stored: CollectedZendeskTicket[] = [];
     for (const ticket of tickets) {
       if (this.rows.get(keyOf(runId, ticket.zendeskId)) !== undefined) continue;
@@ -62,7 +65,7 @@ export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRep
 
   listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]> {
     const isAfter = (item: ZendeskImportItem): boolean =>
-      after === undefined || item.createdAt.getTime() > after.createdAt.getTime() || (item.createdAt.getTime() === after.createdAt.getTime() && Number(item.zendeskId) > Number(after.zendeskId));
+      after === undefined || item.createdAt.getTime() > after.createdAt.getTime() || (item.createdAt.getTime() === after.createdAt.getTime() && compareZendeskIds(item.zendeskId, after.zendeskId) > 0);
     return Promise.resolve(
       this.rows
         .values()

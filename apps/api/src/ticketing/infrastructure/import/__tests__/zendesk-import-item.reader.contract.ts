@@ -41,6 +41,14 @@ export function zendeskImportItemReaderContract(make: () => Promise<ZendeskImpor
     expect(await world.reader.listAfter(RUN, { createdAt: new Date('2026-09-03T10:00:00Z'), zendeskId: '7' }, 2)).toEqual([]);
   });
 
+  it('pages on ids beyond the precision of a JavaScript number without skipping or repeating one', async () => {
+    const [low, high] = ['12345678901234567', '12345678901234568'];
+    await world.repository.addCollected(RUN, [open(high, '2026-09-04T10:00:00Z'), open(low, '2026-09-04T10:00:00Z')]);
+    const page = await world.reader.listAfter(RUN, { createdAt: new Date('2026-09-03T10:00:00Z'), zendeskId: '7' }, 1);
+    expect(page.map((item) => item.zendeskId)).toEqual([low]);
+    expect((await world.reader.listAfter(RUN, { createdAt: new Date('2026-09-04T10:00:00Z'), zendeskId: low }, 5)).map((item) => item.zendeskId)).toEqual([high]);
+  });
+
   it('lists nothing of another organization', async () => {
     expect(await inTenant(OTHER_TENANT_ID, () => world.reader.listAfter(RUN, undefined, 10))).toEqual([]);
   });

@@ -14,14 +14,14 @@ interface SkippedAttachmentDoc {
 }
 
 /**
- * One ticket of the export in one run (ADR-0079 §4): its Zendesk id (a number, so it sorts as one), creation time and status, and once handled its outcome
+ * One ticket of the export in one run (ADR-0079 §4): its Zendesk id (decimal digits zero-padded to 20, so it sorts as the number and keeps every digit), creation time and status, and once handled its outcome
  * with the report's facts. The names of the files that were not imported are the only personal field and live apart under `pii` (ADR-0078 §8).
  * `_id` is the driver's: an item is addressed by its run and Zendesk id, never by its own id.
  */
 export interface ZendeskImportItemDoc {
   tenantId: Binary;
   runId: Binary;
-  zendeskId: number;
+  zendeskId: string;
   createdAt: Date;
   zendeskStatus: string;
   onlyIfImported: boolean;
@@ -39,7 +39,7 @@ export const ZendeskImportItemSchema = new Schema<ZendeskImportItemDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
     runId: { type: Schema.Types.UUID, required: true },
-    zendeskId: { type: Number, required: true },
+    zendeskId: { type: String, required: true },
     createdAt: { type: Date, required: true },
     zendeskStatus: { type: String, required: true },
     onlyIfImported: { type: Boolean, required: true },

@@ -6,7 +6,6 @@ import { scoped } from '../../../../../test/support/tenant.js';
 import { MongoZendeskImportItemRepository } from '../../persistence/mongo-zendesk-import-item.repository.js';
 import { ZendeskImportItemSchema } from '../../persistence/zendesk-import-item.schema.js';
 import type { ZendeskImportItemDoc } from '../../persistence/zendesk-import-item.schema.js';
-import { MongoZendeskImportItemReader } from '../mongo-zendesk-import-item.reader.js';
 import { zendeskImportItemReaderContract } from './zendesk-import-item.reader.contract.js';
 
 describe('Mongo Zendesk import item reader (ADR-0079 §5)', () => {
@@ -22,13 +21,15 @@ describe('Mongo Zendesk import item reader (ADR-0079 §5)', () => {
     await db.close();
   });
 
-  zendeskImportItemReaderContract(() =>
-    Promise.resolve({
-      repository: new MongoZendeskImportItemRepository(scoped(items)),
-      reader: new MongoZendeskImportItemReader(scoped(items)),
+  // The repository is the reader too: one mapping of the stored items.
+  zendeskImportItemReaderContract(() => {
+    const repository = new MongoZendeskImportItemRepository(scoped(items));
+    return Promise.resolve({
+      repository,
+      reader: repository,
       reset: async () => {
         await items.deleteMany({});
       },
-    }),
-  );
+    });
+  });
 });

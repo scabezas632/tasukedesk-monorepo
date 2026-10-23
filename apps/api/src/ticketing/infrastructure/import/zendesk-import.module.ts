@@ -90,7 +90,6 @@ import type { HistoricalTicketImporter } from './zendesk-import-run.batch.js';
 import { ZendeskImportRunTaskHandler } from './zendesk-import-run.task-handler.js';
 import { EnvZendeskRunConnections, fixedZendeskRunConnections } from './zendesk-run-connections.js';
 import type { ZendeskRunConnection, ZendeskRunConnections } from './zendesk-run-connections.js';
-import { MongoZendeskImportItemReader } from './mongo-zendesk-import-item.reader.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
 
@@ -114,7 +113,7 @@ export interface ZendeskImportServices {
   /** Queues the run (one active per organization); it schedules no batch. */
   readonly queueRun: Pick<QueueZendeskImportRun, 'execute'>;
   /** The batches of a run with the command's connection instead of the organization's, logging to the command's output. */
-  engineFor(run: ZendeskForegroundRun): Pick<ZendeskImportRunBatch, 'advance' | 'giveUp'>;
+  engineFor(run: ZendeskForegroundRun): Pick<ZendeskImportRunBatch, 'advance' | 'giveUp' | 'requestCancel'>;
   findRun(runId: string): Promise<Option<ZendeskImportRun>>;
   /** The items of a run, a page at a time (the report). */
   readonly items: ZendeskImportItemReader;
@@ -224,7 +223,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
               ...(sleep === undefined ? {} : { sleep }),
             }),
           findRun: (runId) => runs.findById(runId),
-          items: new MongoZendeskImportItemReader(new TenantScopedCollection(itemModel, tenantContext)),
+          items: new MongoZendeskImportItemRepository(new TenantScopedCollection(itemModel, tenantContext)),
           organizationOf: async (idOrSlug) => {
             const id = canonicalUuid(idOrSlug);
             const found = id === undefined ? await tenants.findBySlug(idOrSlug.trim().toLowerCase()) : await tenants.findById(TenantId(id));

@@ -39,6 +39,8 @@ export const ZENDESK_IMPORT_RUN_FAILURE_REASONS = [
   'ZENDESK_UNAVAILABLE',
   'CONNECTION_UNAVAILABLE',
   'RETRIES_EXHAUSTED',
+  /** A write of the run was refused for a reason a new batch does not change (not a stale write): the run ends instead of looping. */
+  'WRITE_REFUSED',
 ] as const;
 export type ZendeskImportRunFailureReason = (typeof ZENDESK_IMPORT_RUN_FAILURE_REASONS)[number];
 

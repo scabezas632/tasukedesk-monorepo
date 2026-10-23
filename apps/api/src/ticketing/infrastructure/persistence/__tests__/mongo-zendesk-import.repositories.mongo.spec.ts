@@ -75,6 +75,23 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
       expect(await runs.countDocuments()).toBe(1);
     });
 
+    it.each([
+      ['a cursor start without its cursor', { kind: 'CURSOR', cursor: 'c' }, { 'start.cursor': null }],
+      ['a cursor start with an empty cursor', { kind: 'CURSOR', cursor: 'c' }, { 'start.cursor': '' }],
+      ['a time start without its time', { kind: 'START_TIME', startTime: new Date('2025-01-01T00:00:00Z') }, { 'start.startTime': null }],
+      ['a failure reason the model does not have', { kind: 'CURSOR', cursor: 'c' }, { failureReason: 'SOMETHING_ELSE' }],
+    ] as const)('fails loudly on a stored run with %s instead of making one up', async (_, start, corruption) => {
+      await reset();
+      const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+      const ctx = contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } }));
+      const run = expectOk(ZendeskImportRun.queue({ dryRun: false, includeClosed: false, start }, ctx));
+      expectOk(await runRepository.save(run));
+      await runs.collection.updateOne({}, { $set: corruption });
+
+      await expect(runRepository.findById(run.id)).rejects.toThrow(`The stored Zendesk import run ${run.id} is corrupt`);
+      await expect(runRepository.findActive()).rejects.toThrow('is corrupt');
+    });
+
     it('builds the unique partial index of the active run per organization', async () => {
       const indexes = await runs.collection.indexes();
       expect(indexes.find((index) => index.unique === true && index.key['tenantId'] === 1)).toMatchObject({ key: { tenantId: 1 }, partialFilterExpression: { active: true } });
@@ -97,7 +114,7 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
       await itemRepository.addCollected(run, [{ zendeskId: '42', createdAt: new Date(), zendeskStatus: 'open', onlyIfImported: false }]);
       await itemRepository.recordResult(run, '42', { outcome: 'imported', number: 'IBU-1', comments: 1, attachmentsSkipped: [{ commentId: '7', fileName: 'scan.pdf', reason: 'too_large' }] });
       const [doc] = await items.find().lean();
-      expect(doc?.zendeskId).toBe(42);
+      expect(doc?.zendeskId).toBe('00000000000000000042'); // a fixed-width decimal string: lossless, and sorts as the number
       expect(doc?.pii.attachmentsSkipped).toEqual([{ commentId: '7', fileName: 'scan.pdf', reason: 'too_large' }]);
       expect(Object.keys(doc ?? {})).not.toContain('attachmentsSkipped');
     });

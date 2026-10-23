@@ -3,7 +3,6 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type { AppLogger, LogFields } from '../../../shared/application/app-logger.js';
 import { classifyError } from '../../../shared/infrastructure/safe-error-code.js';
-import type { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../application/import-historical-ticket.js';
@@ -24,6 +23,11 @@ const USAGE_ERROR = 64;
 const FAILED = 1;
 /** The lowest request rate of a Zendesk plan (Team): a safe default when the operator does not say. */
 const DEFAULT_REQUESTS_PER_MINUTE = 200;
+/** How long an interrupted command waits for the batch in flight before it asks for the cancel anyway and exits (a second signal stops the wait). */
+export const INTERRUPT_GRACE_MS = 30_000;
+
+/** The signals that interrupt the command: it cancels its run instead of leaving it in progress. */
+export type InterruptSignal = 'SIGINT' | 'SIGTERM';
 
 export const ZENDESK_IMPORT_USAGE = [
   'usage: import zendesk --organization <id|slug> --mapping <file> (--start <ISO date> | --state <file>) [--state <file>] [--include-closed] [--dry-run] [--report <file>]',
@@ -35,6 +39,7 @@ export const ZENDESK_IMPORT_USAGE = [
   '  --dry-run       check every ticket and report what would happen; writes no ticket (not even the state file): only the run and its report lines',
   '  --report        JSON file for the operator: counts, Zendesk id -> Tasuke number or outcome, files not imported',
   'Each invocation is a stored run of the import engine, driven here until it ends; an organization has one run in progress at a time.',
+  'SIGINT or SIGTERM (Ctrl+C) lets the batch in flight finish (up to 30 s), cancels the run and exits with 1.',
   'environment: ZENDESK_SUBDOMAIN, ZENDESK_EMAIL, ZENDESK_API_TOKEN, ZENDESK_REQUESTS_PER_MINUTE (default 200), plus the API\'s own (MONGODB_URI, ...)',
 ].join('\n');
 
@@ -76,6 +81,8 @@ export interface ZendeskImportCommandIo {
   readonly fetchImpl?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly correlationId?: () => string;
+  /** The process's SIGINT and SIGTERM: `on` listens until the function it answers is called. */
+  readonly signals?: { on(listener: (signal: InterruptSignal) => void): () => void };
   /** Boots the application (its database, the use case): only after every argument, variable and file was checked. */
   open(): Promise<{ readonly services: ZendeskImportServices; close(): Promise<void> }>;
 }
@@ -190,7 +197,7 @@ async function startOf(io: ZendeskImportCommandIo, args: CommandArgs): Promise<E
  * of a Zendesk account into one organization, as the `SYSTEM` actor with reason `import`. It checks the arguments, the variables and the mapping before it
  * opens anything, then queues a run of the import engine from `--start` or the cursor in `--state` and drives it here until it ends (the export is collected
  * into stored items, never held in memory), refusing while the organization has another run in progress. It writes the operator's report from the run and
- * saves its cursor only when the run is complete (never in a dry run). Answers 0 when the run completed and no ticket failed (rejected and skipped ones
+ * saves its cursor only when the run is complete (never in a dry run). SIGINT or SIGTERM cancels the run (`drive`) instead of leaving it in progress. Answers 0 when the run completed and no ticket failed (rejected and skipped ones
  * included: the report lists them), 1 otherwise, 64 for a usage error. Prints ids, codes and counts only (golden rule 7).
  */
 export async function runZendeskImportCommand(args: readonly string[], io: ZendeskImportCommandIo = defaultIo()): Promise<number> {
@@ -301,49 +308,124 @@ async function queueAndDrive(
     ...(io.fetchImpl === undefined ? {} : { fetchImpl: io.fetchImpl }),
     ...(io.sleep === undefined ? {} : { sleep: io.sleep }),
   });
-  await drive(engine, { runId, tenantId }, services.clock, io.sleep ?? wait, log);
+  const interruption = listenForInterruption(io.signals);
+  try {
+    await drive(engine, { runId, tenantId }, { clock: services.clock, sleep: io.sleep ?? wait, log, interruption });
+  } finally {
+    interruption.dispose();
+  }
   const found = await services.findRun(runId);
   if (found.isNone()) throw new Error('The run of the import is missing');
   const run = found.unwrap().toSnapshot();
   return { run, report: await buildZendeskImportReport(run, services.items) };
 }
 
+/** A signal the command received, once: `signalled` settles on the first, `forced` on the second (stop waiting for the batch in flight). */
+interface Interruption {
+  readonly signal: InterruptSignal | undefined;
+  readonly signalled: Promise<void>;
+  readonly forced: Promise<void>;
+  dispose(): void;
+}
+
+function listenForInterruption(signals: ZendeskImportCommandIo['signals']): Interruption {
+  let received: InterruptSignal | undefined;
+  let count = 0;
+  let onFirst = (): void => undefined;
+  let onSecond = (): void => undefined;
+  const signalled = new Promise<void>((resolve) => {
+    onFirst = resolve;
+  });
+  const forced = new Promise<void>((resolve) => {
+    onSecond = resolve;
+  });
+  const dispose = signals?.on((signal) => {
+    count += 1;
+    received ??= signal;
+    if (count === 1) onFirst();
+    else onSecond();
+  });
+  return {
+    get signal() {
+      return received;
+    },
+    signalled,
+    forced,
+    dispose: () => dispose?.(),
+  };
+}
+
+interface DriveContext {
+  readonly clock: Clock;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly log: AppLogger;
+  readonly interruption: Interruption;
+}
+
 /**
  * Calls the engine until the run ends, as the scheduler would: at once after a batch, after the pause Zendesk asked for (counting since when it keeps
- * pausing, so the engine bounds it), and on a fault gives the run up (FAILED, `RETRIES_EXHAUSTED`) at once instead of retrying it.
+ * pausing, so the engine bounds it), and on a fault gives the run up (FAILED, `RETRIES_EXHAUSTED`) at once instead of retrying it. A run that cannot be
+ * given up either (the database is gone) is logged as left active; the stale-run handling reclaims it.
+ *
+ * Interrupted (SIGINT, SIGTERM): a pause ends at once; the batch in flight may finish within `INTERRUPT_GRACE_MS` (a second signal stops the wait); then
+ * the run is asked to cancel and, when the batch finished, one more batch closes it as CANCELLED. Never a new batch of work after the signal.
  */
-async function drive(
-  engine: ReturnType<ZendeskImportServices['engineFor']>,
-  target: { readonly runId: string; readonly tenantId: TenantId },
-  clock: Clock,
-  sleep: (ms: number) => Promise<void>,
-  log: AppLogger,
-): Promise<void> {
-  let deferredSince: Date | undefined;
-  for (;;) {
-    let outcome: TaskOutcome;
+async function drive(engine: ReturnType<ZendeskImportServices['engineFor']>, target: { readonly runId: string; readonly tenantId: TenantId }, context: DriveContext): Promise<void> {
+  const { clock, sleep, log, interruption } = context;
+  const giveUp = async (): Promise<void> => {
     try {
-      outcome = await engine.advance({ ...target, ...(deferredSince === undefined ? {} : { deferredSince }) });
+      await engine.giveUp(target);
+    } catch (error) {
+      log.error('zendesk_import_run_left_active', { runId: target.runId, reason: classified(error) });
+    }
+  };
+  /** The signal arrived: asks for the cancel and, when no batch is in flight any more, runs the batch that closes the run. */
+  const cancel = async (batchFinished: boolean): Promise<void> => {
+    log.warn('zendesk_import_interrupted', { runId: target.runId, signal: interruption.signal ?? 'unknown', finished: batchFinished });
+    const requested = await engine.requestCancel(target);
+    if (!requested || !batchFinished) return;
+    try {
+      await engine.advance(target);
     } catch (error) {
       log.error('zendesk_import_failed', { error: classified(error), runId: target.runId });
-      await engine.giveUp(target);
-      return;
+      await giveUp();
     }
+  };
+  const interrupted = (): boolean => interruption.signal !== undefined;
+  /** Sleeps, ending at once when the command is interrupted. */
+  const pause = (ms: number): Promise<void> => Promise.race([sleep(ms), interruption.signalled]);
+
+  // One grace for the run, from the first signal: the batch in flight when it arrived gets it, never a new one.
+  const graceOver = interruption.signalled.then(() => Promise.race([sleep(INTERRUPT_GRACE_MS), interruption.forced])).then(() => 'GRACE_OVER' as const);
+  let deferredSince: Date | undefined;
+  for (;;) {
+    if (interrupted()) return cancel(true);
+    const batch = engine.advance({ ...target, ...(deferredSince === undefined ? {} : { deferredSince }) }).then(
+      (outcome) => ({ outcome }),
+      (error: unknown) => ({ error }),
+    );
+    const settled = await Promise.race([batch, graceOver]);
+    if (settled === 'GRACE_OVER') return cancel(false);
+    if ('error' in settled) {
+      log.error('zendesk_import_failed', { error: classified(settled.error), runId: target.runId });
+      return giveUp();
+    }
+    const { outcome } = settled;
     const until = (at: Date): number => Math.max(0, at.getTime() - clock.now().getTime());
     switch (outcome.kind) {
       case 'COMPLETED':
         return;
       case 'DEFERRED':
         deferredSince ??= clock.now();
-        await sleep(until(outcome.until));
+        await pause(until(outcome.until));
         break;
       case 'RESCHEDULED':
         deferredSince = undefined;
-        if (until(outcome.runAt) > 0) await sleep(until(outcome.runAt));
+        if (until(outcome.runAt) > 0) await pause(until(outcome.runAt));
         break;
-      case 'RETRY': // the engine never asks for it: a fault is thrown
-        await engine.giveUp(target);
-        return;
+      case 'RETRY': // the engine never asks for it (a fault is thrown); should it, the run is not left active
+        log.warn('zendesk_import_run_given_up', { runId: target.runId, reason: 'RETRY_REQUESTED' });
+        return giveUp();
     }
   }
 }
@@ -355,6 +437,15 @@ function defaultIo(): ZendeskImportCommandIo {
   return {
     env: process.env,
     out: process.stdout,
+    signals: {
+      on: (listener) => {
+        const handlers = (['SIGINT', 'SIGTERM'] as const).map((signal) => [signal, () => listener(signal)] as const);
+        for (const [signal, handler] of handlers) process.on(signal, handler);
+        return () => {
+          for (const [signal, handler] of handlers) process.off(signal, handler);
+        };
+      },
+    },
     files: {
       read: (path) => readFile(path, 'utf8'),
       write: async (path, content) => {

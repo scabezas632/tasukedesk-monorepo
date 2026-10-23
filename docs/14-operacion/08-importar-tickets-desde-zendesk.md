@@ -254,7 +254,7 @@ adjuntos ni el archivo de estado; solo guarda la ejecución y su resultado por t
 | `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`) |
 | `sideConversations` | Cuántos tickets tenían conversaciones laterales y cuántas eran (no se importan) |
 | `cursor`, `cursorSaved` | El cursor desde el que sigue la próxima pasada (solo si `complete` es `true`) y si se guardó en el archivo de estado |
-| `failureReason` | Por qué falló la ejecución, si falló: `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` (token, correo o permisos), `ZENDESK_NOT_FOUND`, `ZENDESK_REJECTED`, `ZENDESK_MALFORMED`, `ZENDESK_TOO_LARGE`, o `RETRIES_EXHAUSTED` (Zendesk siguió sin responder, o un error del lado de Tasuke) |
+| `failureReason` | Por qué falló la ejecución, si falló: `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` (token, correo o permisos), `ZENDESK_NOT_FOUND`, `ZENDESK_REJECTED`, `ZENDESK_MALFORMED`, `ZENDESK_TOO_LARGE`, `RETRIES_EXHAUSTED` (Zendesk siguió sin responder, o un error del lado de Tasuke) o `WRITE_REFUSED` (la base de datos rechazó guardar la ejecución por un motivo que reintentar no cambia) |
 
 Motivos que hay que revisar antes de seguir:
 
@@ -332,9 +332,13 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
 
 - **Memoria:** la exportación no se lee entera en memoria; se guarda por páginas en la base de datos y los tickets se
   importan por lotes. Con `--include-closed` en una cuenta grande la pasada solo tarda más.
-- **Un proceso cortado deja la ejecución en curso:** si el comando se interrumpe (Ctrl+C, el contenedor o el pod se
-  borran), su ejecución sigue figurando en curso y la organización no puede empezar otra hasta que se cierre. Dejar
-  terminar cada pasada.
+- **Interrumpir el comando cancela la ejecución:** con Ctrl+C (`SIGINT`) o `SIGTERM` (lo que mandan `docker stop` y
+  Kubernetes al borrar el pod) el comando deja terminar el lote en curso (hasta 30 segundos; una segunda señal deja de
+  esperar), pide cancelar la ejecución, la cierra como `CANCELLED`, escribe el informe y termina con 1 sin guardar el
+  cursor. Si el lote no termina a tiempo, la ejecución queda en curso con la cancelación pedida y la línea
+  `zendesk_import_interrupted` lo dice con `finished=false`. Un proceso matado sin señal (`SIGKILL`, el nodo que se cae)
+  deja la ejecución en curso y la organización no puede empezar otra hasta que se cierre: en Kubernetes, dar al pod un
+  `terminationGracePeriodSeconds` de al menos 40.
 - **Duración:** cada ticket se pide además por su id, con sus comentarios y las notificaciones de cada uno, así que manda
   el límite por minuto del plan. Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas; con solo los
   abiertos, una fracción de eso.

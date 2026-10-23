@@ -7,7 +7,7 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ZendeskImportRunAlreadyActiveError } from '../../domain/zendesk-import.errors.js';
-import { ACTIVE_ZENDESK_IMPORT_RUN_STATES, ZendeskImportRun } from '../../domain/zendesk-import-run.js';
+import { ACTIVE_ZENDESK_IMPORT_RUN_STATES, ZENDESK_IMPORT_RUN_FAILURE_REASONS, ZendeskImportRun } from '../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunFailureReason, ZendeskImportRunSnapshot, ZendeskImportRunStart } from '../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
 import { ZENDESK_IMPORT_ACTIVE_RUN_INDEX_KEY } from './zendesk-import-run.schema.js';
@@ -15,8 +15,24 @@ import type { ZendeskImportRunDoc } from './zendesk-import-run.schema.js';
 
 const AGGREGATE_TYPE = 'ZendeskImportRun';
 
-const startOf = (doc: ZendeskImportRunDoc['start']): ZendeskImportRunStart =>
-  doc.kind === 'CURSOR' ? { kind: 'CURSOR', cursor: doc.cursor ?? '' } : { kind: 'START_TIME', startTime: doc.startTime ?? new Date(Number.NaN) };
+/** A document the writer never produces (a bad write, a manual edit): a fault the request or task fails on, never a run made up from defaults. */
+const corrupt = (doc: ZendeskImportRunDoc, what: string): Error => new Error(`The stored Zendesk import run ${fromBinary(doc._id)} is corrupt: ${what}`);
+
+function startOf(doc: ZendeskImportRunDoc): ZendeskImportRunStart {
+  const { start } = doc;
+  if (start.kind === 'CURSOR') {
+    if (typeof start.cursor !== 'string' || start.cursor.trim() === '') throw corrupt(doc, 'a cursor start without its cursor');
+    return { kind: 'CURSOR', cursor: start.cursor };
+  }
+  if (!(start.startTime instanceof Date) || Number.isNaN(start.startTime.getTime())) throw corrupt(doc, 'a time start without its time');
+  return { kind: 'START_TIME', startTime: start.startTime };
+}
+
+function failureReasonOf(doc: ZendeskImportRunDoc): ZendeskImportRunFailureReason | null {
+  if (doc.failureReason === null) return null;
+  if (!(ZENDESK_IMPORT_RUN_FAILURE_REASONS as readonly string[]).includes(doc.failureReason)) throw corrupt(doc, 'a failure reason the model does not have');
+  return doc.failureReason as ZendeskImportRunFailureReason;
+}
 
 const toAggregate = (doc: ZendeskImportRunDoc): ZendeskImportRun =>
   ZendeskImportRun.fromSnapshot({
@@ -24,7 +40,7 @@ const toAggregate = (doc: ZendeskImportRunDoc): ZendeskImportRun =>
     version: doc.version,
     dryRun: doc.dryRun,
     includeClosed: doc.includeClosed,
-    start: startOf(doc.start),
+    start: startOf(doc),
     cursor: doc.cursor,
     state: doc.state,
     phase: doc.phase,
@@ -34,7 +50,7 @@ const toAggregate = (doc: ZendeskImportRunDoc): ZendeskImportRun =>
     queuedAt: doc.queuedAt,
     startedAt: doc.startedAt,
     finishedAt: doc.finishedAt,
-    failureReason: doc.failureReason as ZendeskImportRunFailureReason | null,
+    failureReason: failureReasonOf(doc),
   });
 
 function toDocument(s: ZendeskImportRunSnapshot): Omit<ZendeskImportRunDoc, 'version' | 'tenantId'> {

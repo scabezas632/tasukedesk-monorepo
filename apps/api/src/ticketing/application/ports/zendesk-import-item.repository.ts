@@ -25,9 +25,30 @@ export interface ZendeskImportItemResult {
   readonly attachmentsSkipped?: readonly ZendeskImportSkippedAttachment[];
 }
 
+/** The longest Zendesk id an item keeps: Zendesk's ids are unsigned 64-bit numbers, at most 20 digits. */
+export const ZENDESK_ID_MAX_DIGITS = 20;
+const ZENDESK_ID = /^[1-9]\d{0,19}$/;
+
+/** A Zendesk id as items hold it: a positive whole number written in decimal digits with no leading zero, so that one id has exactly one spelling. */
+export const isZendeskId = (value: string): boolean => ZENDESK_ID.test(value);
+
+/**
+ * The order of two Zendesk ids as numbers, without converting them (a JavaScript number loses ids beyond 2^53): a shorter id is smaller, and ids of the
+ * same length compare digit by digit.
+ */
+export const compareZendeskIds = (a: string, b: string): number => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The refusal of a page holding an id that is not one (a broken source: the export's ids are numbers), checked before anything of it is stored: a fault
+ * the adapter throws, never a partial page. `undefined` when every id is one.
+ */
+export function zendeskIdsRefusal(tickets: readonly { readonly zendeskId: string }[]): RangeError | undefined {
+  return tickets.every((ticket) => isZendeskId(ticket.zendeskId)) ? undefined : new RangeError('A Zendesk id is a positive whole number in decimal digits');
+}
+
 /** One ticket of the export, as the collection phase stores it: only what ordering and the report need (ADR-0079 §4), never its content. */
 export interface CollectedZendeskTicket {
-  /** The Zendesk id: digits only. */
+  /** The Zendesk id: decimal digits with no leading zero (`isZendeskId`). */
   readonly zendeskId: string;
   readonly createdAt: Date;
   /** Zendesk's status word when it was collected (new, open, ..., deleted). */
@@ -58,10 +79,11 @@ export interface ZendeskImportItem extends Omit<CollectedZendeskTicket, 'leftOut
 export interface ZendeskImportItemRepository {
   /**
    * Stores the tickets of a page that the run does not have yet (`pending`, or `left_out` with their reason); a ticket it has already (a page read again
-   * after a lost lease, or a ticket the export repeats) is left as it is. Answers the ones it stored.
+   * after a lost lease, or a ticket the export repeats) is left as it is. Answers the ones it stored. A page holding an id that is not one
+   * (`isZendeskId`) throws a `RangeError` and stores none of it.
    */
   addCollected(runId: string, tickets: readonly CollectedZendeskTicket[]): Promise<readonly CollectedZendeskTicket[]>;
-  /** The next `limit` pending items of the run, oldest first by Zendesk creation time, then by Zendesk id (numerically). */
+  /** The next `limit` pending items of the run, oldest first by Zendesk creation time, then by Zendesk id (numerically, `compareZendeskIds`). */
   nextPending(runId: string, limit: number): Promise<readonly ZendeskImportItem[]>;
   /** Stores the result of a pending item. False, and nothing written, when it is not pending (another run of the batch got there first). */
   recordResult(runId: string, zendeskId: string, result: ZendeskImportItemResult): Promise<boolean>;

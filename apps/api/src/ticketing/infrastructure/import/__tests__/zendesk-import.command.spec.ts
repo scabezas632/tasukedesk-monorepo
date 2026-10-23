@@ -5,6 +5,7 @@ import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit
 import { InMemoryZendeskImportItemRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-item.repository.js';
 import { InMemoryZendeskImportRunRepository } from '../../../../../test/in-memory/in-memory-zendesk-import-run.repository.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TaskOutcome } from '../../../../shared/application/scheduled-task-handler.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
@@ -46,6 +47,21 @@ class FakeImporter {
   }
 }
 
+/** The process's signals, played: a test sends one when it wants. */
+class FakeSignals {
+  readonly listeners = new Set<(signal: 'SIGINT' | 'SIGTERM') => void>();
+  on(listener: (signal: 'SIGINT' | 'SIGTERM') => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+  send(signal: 'SIGINT' | 'SIGTERM'): void {
+    for (const listener of this.listeners) listener(signal);
+  }
+}
+
+/** The grace the command gives the batch in flight once interrupted: a sleep this long never ends unless a test lets it. */
+const GRACE_MS = 30_000;
+
 describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-0079 §4)', () => {
   let clock: FakeClock;
   let zendesk: FakeZendesk;
@@ -59,6 +75,10 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
   let closed: number;
   let ranIn: TenantId[];
   let sleep: (ms: number) => Promise<void>;
+  let fetchImpl: typeof fetch;
+  let signals: FakeSignals;
+  /** Wraps the engine the command drives (a test that needs a fault the real batch cannot produce). */
+  let engineOf: (engine: ReturnType<ZendeskImportServices['engineFor']>) => ReturnType<ZendeskImportServices['engineFor']>;
 
   const services = (): ZendeskImportServices => {
     const unitOfWork = new InMemoryUnitOfWork();
@@ -72,8 +92,8 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
         return work();
       },
       queueRun: queue,
-      engineFor: ({ connection, logger, fetchImpl, sleep: wait }) =>
-        new ZendeskImportRunBatch({ runs, items, connections: fixedZendeskRunConnections(connection), importerFor: () => importer, unitOfWork, contexts, clock, logger, ...(fetchImpl === undefined ? {} : { fetchImpl }), ...(wait === undefined ? {} : { sleep: wait }) }),
+      engineFor: ({ connection, logger, fetchImpl: fetching, sleep: wait }) =>
+        engineOf(new ZendeskImportRunBatch({ runs, items, connections: fixedZendeskRunConnections(connection), importerFor: () => importer, unitOfWork, contexts, clock, logger, ...(fetching === undefined ? {} : { fetchImpl: fetching }), ...(wait === undefined ? {} : { sleep: wait }) })),
       findRun: (runId) => runs.findById(runId),
       items,
     };
@@ -88,8 +108,9 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
         return Promise.resolve();
       },
     },
-    fetchImpl: zendesk.fetch,
+    fetchImpl,
     sleep,
+    signals,
     correlationId: () => 'corr-1',
     open: () => {
       opened += 1;
@@ -124,6 +145,9 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     closed = 0;
     ranIn = [];
     sleep = () => Promise.resolve();
+    fetchImpl = zendesk.fetch;
+    signals = new FakeSignals();
+    engineOf = (engine) => engine;
   });
 
   describe('refuses before it connects anywhere', () => {
@@ -277,6 +301,99 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     expect(report()).toMatchObject({ state: 'FAILED', failureReason: 'RETRIES_EXHAUSTED', complete: false, counts: { failed: 1 } });
     expect(report()['tickets']).toEqual([{ zendeskId: '101', outcome: 'not_attempted' }]);
     expect((await runs.findActive()).isNone()).toBe(true);
+  });
+
+  describe('interrupted (SIGINT, SIGTERM)', () => {
+    const args = ['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01', '--state', 'state.json', '--report', 'report.json'];
+    /** Sends `signal` when the command first asks Zendesk for `path`. */
+    const signalOn = (path: string, signal: 'SIGINT' | 'SIGTERM') => {
+      let sent = false;
+      fetchImpl = (input, init) => {
+        if (!sent && new URL(String(input instanceof Request ? input.url : input)).pathname === path) {
+          sent = true;
+          signals.send(signal);
+        }
+        return zendesk.fetch(input, init);
+      };
+    };
+
+    it.each(['SIGINT', 'SIGTERM'] as const)('on %s finishes the batch in flight, cancels the run and answers 1, saving no cursor', async (signal) => {
+      oneTicket();
+      sleep = (ms) => (ms >= GRACE_MS ? new Promise<void>(() => undefined) : Promise.resolve());
+      signalOn(INCREMENTAL, signal);
+
+      expect(await run(args)).toBe(1);
+
+      expect(importer.executed).toEqual([]); // the page in flight was collected; no batch began after the signal
+      expect(report()).toMatchObject({ state: 'CANCELLED', complete: false, cursorSaved: false, counts: { read: 1, imported: 0 } });
+      expect(report()['tickets']).toEqual([{ zendeskId: '101', outcome: 'not_attempted' }]);
+      expect(files.has('state.json')).toBe(false);
+      expect((await runs.findActive()).isNone()).toBe(true);
+      expect(printed()).toMatch(new RegExp(`zendesk_import_interrupted runId=\\S+ signal=${signal}`));
+      expect(signals.listeners.size).toBe(0);
+    });
+
+    it('waits for the batch in flight a bounded time only: then it asks for the cancel and answers 1, the run left to end on its own', async () => {
+      oneTicket();
+      const hung = '/api/v2/tickets/101/comments.json';
+      fetchImpl = (input, init) => {
+        if (new URL(String(input instanceof Request ? input.url : input)).pathname === hung) {
+          signals.send('SIGINT');
+          return new Promise<Response>(() => undefined); // the batch never finishes
+        }
+        return zendesk.fetch(input, init);
+      };
+
+      expect(await run(args)).toBe(1);
+
+      const [active] = [...(await runs.findActive()).map((found) => found.toSnapshot()).match({ Some: (snapshot) => [snapshot], None: () => [] })];
+      expect(active).toMatchObject({ state: 'RUNNING', cancelRequested: true });
+      expect(printed()).toContain('zendesk_import_interrupted');
+      expect(printed()).toContain('finished=false');
+    });
+
+    it('ends a pause at once when interrupted, without waiting it out', async () => {
+      oneTicket();
+      zendesk.on(at(INCREMENTAL), json({ error: 'slow down' }, 429, { 'retry-after': '3600' }));
+      const waits: number[] = [];
+      sleep = (ms) => {
+        waits.push(ms);
+        if (ms === 3_600_000) signals.send('SIGINT');
+        return ms >= GRACE_MS ? new Promise<void>(() => undefined) : Promise.resolve();
+      };
+
+      expect(await run(args)).toBe(1);
+
+      expect(waits).toContain(3_600_000);
+      expect(report()).toMatchObject({ state: 'CANCELLED' });
+    });
+  });
+
+  describe('when the run cannot be given up', () => {
+    it('logs the run left active with the code of the fault, never its message, and answers 1', async () => {
+      oneTicket();
+      engineOf = (engine) => ({
+        advance: () => Promise.reject(new Error('connection reset by 10.0.0.7')),
+        giveUp: () => Promise.reject(Object.assign(new Error('pool closed for mongodb://user:pw@db'), { name: 'MongoNetworkError' })),
+        requestCancel: (target) => engine.requestCancel(target),
+      });
+
+      expect(await run(['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01'])).toBe(1);
+
+      expect(printed()).toMatch(/zendesk_import_run_left_active runId=\S+ reason=MongoNetworkError/);
+      expect(printed()).not.toContain('pool closed');
+      expect(printed()).not.toContain('10.0.0.7');
+    });
+
+    it('logs why it gives up a run whose batch asked to be retried, then fails it', async () => {
+      oneTicket();
+      engineOf = (engine) => ({ advance: () => Promise.resolve(TaskOutcome.retry()), giveUp: (target) => engine.giveUp(target), requestCancel: (target) => engine.requestCancel(target) });
+
+      expect(await run(['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01', '--report', 'report.json'])).toBe(1);
+
+      expect(printed()).toMatch(/zendesk_import_run_given_up runId=\S+ reason=RETRY_REQUESTED/);
+      expect(report()).toMatchObject({ state: 'FAILED', failureReason: 'RETRIES_EXHAUSTED' });
+    });
   });
 
   it('runs a dry run through the checks only: no import, no saved cursor, and a report of what would happen', async () => {

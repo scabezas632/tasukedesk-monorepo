@@ -39,6 +39,7 @@ const zendeskImportRunFailureReason = z.enum([
   'ZENDESK_UNAVAILABLE',
   'CONNECTION_UNAVAILABLE',
   'RETRIES_EXHAUSTED',
+  'WRITE_REFUSED',
 ]);
 /** A count of a run (tickets or files): a whole number, zero or more. */
 const count = z.number().int().min(0);

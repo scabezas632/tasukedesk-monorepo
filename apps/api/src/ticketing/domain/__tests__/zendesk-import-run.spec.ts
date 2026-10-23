@@ -1,3 +1,4 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -6,6 +7,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import {
+  ZENDESK_IMPORT_RUN_FAILURE_REASONS,
   ZENDESK_IMPORT_RUN_FINISHED,
   ZENDESK_IMPORT_RUN_STARTED,
   ZendeskImportRun,
@@ -37,6 +39,12 @@ const running = (overrides: Partial<ZendeskImportRunQueueRequest> = {}): Zendesk
 
 /** ADR-0079 §4: a run of the Zendesk import, advanced in batches by a scheduler task; its counters and state live in the database. */
 describe('ZendeskImportRun', () => {
+  // The domain owns the failure reasons and the event contract mirrors them (zod-4): a code added to one and not to the other fails here.
+  it('has the same failure reasons as the finished event declares', () => {
+    const reason = ticketingEventSchemas['ticketing.zendesk-import-run-finished'].shape.reason.unwrap();
+    expect([...reason.options]).toEqual([...ZENDESK_IMPORT_RUN_FAILURE_REASONS]);
+  });
+
   it('is queued by the administrator who started it, with zero counters, and records that it started (ids and closed words only)', () => {
     const run = queued({ dryRun: true, includeClosed: true });
     expect(run.toSnapshot()).toMatchObject({

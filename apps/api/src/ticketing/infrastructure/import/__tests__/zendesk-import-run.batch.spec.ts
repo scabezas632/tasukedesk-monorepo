@@ -12,6 +12,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { Err, None, Ok, Some } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { ZendeskImportRunAlreadyActiveError } from '../../../domain/zendesk-import.errors.js';
 import type { ImportHistoricalTicketCommand, ImportHistoricalTicketError, ImportHistoricalTicketOutcome, ImportHistoricalTicketPreview } from '../../../application/import-historical-ticket.js';
 import type { ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
 import { ZENDESK_IMPORT_RUN_FINISHED, ZendeskImportRun } from '../../../domain/zendesk-import-run.js';
@@ -277,6 +278,51 @@ describe('ZendeskImportRunBatch', () => {
       await batch.giveUp({ runId, tenantId: TEST_TENANT_ID });
 
       expect(stored(runId)).toMatchObject({ state: 'FAILED', failureReason: 'RETRIES_EXHAUSTED' });
+    });
+  });
+
+  describe('writes of the run', () => {
+    /** The run repository, refusing its next `times` saves with `error` (then writing as usual). */
+    const refuseSaves = (error: () => ConcurrencyError | ZendeskImportRunAlreadyActiveError, times: number) => {
+      let left = times;
+      const save = runs.save.bind(runs);
+      runs.save = (run) => {
+        if (left === 0) return save(run);
+        left -= 1;
+        return Promise.resolve(Err(error()));
+      };
+    };
+
+    it('runs the batch again at once after a stale write: another batch moved the run', async () => {
+      const runId = await queue();
+      refuseSaves(() => new ConcurrencyError('ZendeskImportRun', runId), 1);
+
+      expect(await advance(runId)).toEqual(TaskOutcome.rescheduled(clock.now()));
+
+      expect(stored(runId)).toMatchObject({ state: 'QUEUED' });
+    });
+
+    it('fails the run with WRITE_REFUSED when a write is refused for a reason no new batch changes, instead of rescheduling it at once', async () => {
+      const runId = await queue();
+      zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
+      expect(await advance(runId)).toEqual(TaskOutcome.rescheduled(clock.now())); // began and collected
+      refuseSaves(() => new ZendeskImportRunAlreadyActiveError(), 1);
+      fetchable(1);
+
+      expect(await advance(runId)).toEqual(TaskOutcome.completed());
+
+      expect(stored(runId)).toMatchObject({ state: 'FAILED', failureReason: 'WRITE_REFUSED', counters: { imported: 0 } });
+      expect(logger.warnings).toContainEqual({ event: 'zendesk_import_run_write_refused', fields: { runId, error: 'ZENDESK_IMPORT_RUN_ALREADY_ACTIVE' } });
+    });
+
+    it('completes the task and logs the run left active when even failing it is refused: no batch loops on it', async () => {
+      const runId = await queue();
+      refuseSaves(() => new ZendeskImportRunAlreadyActiveError(), 2);
+
+      expect(await advance(runId)).toEqual(TaskOutcome.completed());
+
+      expect(stored(runId)).toMatchObject({ state: 'QUEUED' });
+      expect(logger.errors.map((line) => line.event)).toContain('zendesk_import_run_left_active');
     });
   });
 

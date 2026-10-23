@@ -4,6 +4,7 @@ import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainContext, DomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
@@ -80,6 +81,12 @@ export interface AdvanceZendeskImportRun {
   readonly deferredSince?: Date;
 }
 
+/**
+ * How a write of the run went: saved (the run as written), stale (another batch moved the run: running the batch again reads it as it is now) or refused
+ * for a reason a new batch does not change (a transition the run refuses, a store's refusal other than a stale write), with that refusal's code.
+ */
+type Persisted = { readonly kind: 'SAVED'; readonly run: ZendeskImportRun } | { readonly kind: 'STALE' } | { readonly kind: 'REFUSED'; readonly code: string };
+
 /** What a batch does with one Zendesk ticket, once loaded. */
 type Loaded = { readonly kind: 'RESULT'; readonly result: ZendeskImportItemResult } | { readonly kind: 'FAILURE'; readonly failure: ZendeskFailure };
 
@@ -100,7 +107,9 @@ const tallyLeftOut = (tickets: readonly { readonly leftOut?: string }[]): Record
  *   run that died before storing its outcome is found already imported.
  * - Zendesk asked to slow down (429) or unavailable: DEFERRED until Retry-After (a minute without it), spending no attempt; after `ZENDESK_PAUSE_LIMIT_MS`
  *   of pauses in a row, FAILED. Any other refusal of Zendesk (a malformed answer, a revoked token) fails the run with a reason code.
- * - Otherwise RESCHEDULED at once for the next batch. A fault (the database) is thrown: the task retries it, and `giveUp` fails the run after the last attempt.
+ * - Otherwise RESCHEDULED at once for the next batch, and so is a stale write of the run (another batch moved it). A write refused for any other reason
+ *   fails the run (`WRITE_REFUSED`) instead of rescheduling it at once for ever. A fault (the database) is thrown: the task retries it, and `giveUp` fails the
+ *   run after the last attempt.
  *
  * Logs carry the run id, Zendesk ids, codes and counts only (golden rule 7): never a subject, an address, the cursor or the token.
  */
@@ -126,8 +135,8 @@ export class ZendeskImportRunBatch {
     if (run.cancelRequested) return this.close(run, ctx, (fresh) => fresh.cancel(ctx));
     if (run.runState === 'QUEUED') {
       const begun = await this.persist(run, (fresh) => fresh.begin(ctx).map(() => undefined));
-      if (begun === undefined) return TaskOutcome.rescheduled(ctx.now);
-      run = begun;
+      if (begun.kind !== 'SAVED') return this.notSaved(run, begun, ctx);
+      run = begun.run;
       logger.info('zendesk_import_run_began', { runId: run.id, dryRun: run.dryRun, includeClosed: run.includeClosed });
     }
 
@@ -166,6 +175,20 @@ export class ZendeskImportRunBatch {
     await this.failRun(found.unwrap(), 'RETRIES_EXHAUSTED', ctx);
   }
 
+  /**
+   * Asks the run to cancel (the `import zendesk` command, interrupted): the next batch closes it as CANCELLED. A stale write is tried again; false when the
+   * run is missing, already finished, or the write is refused.
+   */
+  async requestCancel(input: Omit<AdvanceZendeskImportRun, 'deferredSince'>): Promise<boolean> {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const found = await this.deps.runs.findById(input.runId);
+      if (found.isNone() || !found.unwrap().isActive) return false;
+      const persisted = await this.persist(found.unwrap(), (fresh) => fresh.requestCancel().map(() => undefined));
+      if (persisted.kind !== 'STALE') return persisted.kind === 'SAVED';
+    }
+    return false;
+  }
+
   private async collect(
     run: ZendeskImportRun,
     source: ZendeskTicketSource,
@@ -185,7 +208,7 @@ export class ZendeskImportRunBatch {
       leftOut = Object.values(leftOutCounts).reduce((sum, count) => sum + count, 0);
       return fresh.recordPage({ cursor: afterCursor, endOfStream, collected: stored.length, leftOut: leftOutCounts });
     });
-    if (saved === undefined) return TaskOutcome.rescheduled(ctx.now);
+    if (saved.kind !== 'SAVED') return this.notSaved(run, saved, ctx);
     this.deps.logger.info('zendesk_import_run_page_collected', { runId: run.id, read: tickets.length, collected, leftOut, endOfStream });
     return TaskOutcome.rescheduled(ctx.now);
   }
@@ -211,8 +234,8 @@ export class ZendeskImportRunBatch {
         if (!recorded) return Ok(undefined); // another run of the batch stored it first: its counters are counted
         return fresh.recordItem({ outcome: result.outcome, ...(result.reason === undefined ? {} : { reason: result.reason }), attachmentsSkipped: result.attachmentsSkipped?.length ?? 0, sideConversations: result.sideConversations ?? 0 });
       });
-      if (saved === undefined) return TaskOutcome.rescheduled(ctx.now);
-      current = saved;
+      if (saved.kind !== 'SAVED') return this.notSaved(current, saved, ctx);
+      current = saved.run;
       if (recorded) this.deps.logger.info('zendesk_import_run_item', { runId: run.id, zendeskId: item.zendeskId, outcome: result.outcome, ...(result.reason === undefined ? {} : { reason: result.reason }), ...(result.error === undefined ? {} : { error: result.error }) });
     }
     return TaskOutcome.rescheduled(ctx.now);
@@ -295,12 +318,31 @@ export class ZendeskImportRunBatch {
     return this.close(run, ctx, (fresh) => fresh.fail(reason, ctx));
   }
 
-  /** Ends the run (completed, failed or cancelled) and logs how. A stale write runs the batch again, which reads the run as it is now. */
-  private async close(run: ZendeskImportRun, ctx: DomainContext, end: (fresh: ZendeskImportRun) => Result<void, unknown>): Promise<TaskOutcome> {
+  /** A write that did not happen: a stale one runs the batch again at once; a refused one fails the run (`WRITE_REFUSED`). */
+  private notSaved(run: ZendeskImportRun, persisted: Exclude<Persisted, { kind: 'SAVED' }>, ctx: DomainContext): Promise<TaskOutcome> {
+    if (persisted.kind === 'STALE') return Promise.resolve(TaskOutcome.rescheduled(ctx.now));
+    return this.close(run, ctx, (fresh) => fresh.fail('WRITE_REFUSED', ctx), { failWhenRefused: false });
+  }
+
+  /**
+   * Ends the run (completed, failed or cancelled) and logs how. A stale write runs the batch again, which reads the run as it is now. A refused one fails the
+   * run (`WRITE_REFUSED`); when even that is refused the task completes and the run is logged as left active, never rescheduled at once in a loop.
+   */
+  private async close(
+    run: ZendeskImportRun,
+    ctx: DomainContext,
+    end: (fresh: ZendeskImportRun) => Result<void, unknown>,
+    { failWhenRefused }: { readonly failWhenRefused: boolean } = { failWhenRefused: true },
+  ): Promise<TaskOutcome> {
     const closed = await this.persist(run, end);
-    if (closed === undefined) return TaskOutcome.rescheduled(ctx.now);
+    if (closed.kind === 'STALE') return TaskOutcome.rescheduled(ctx.now);
+    if (closed.kind === 'REFUSED') {
+      if (failWhenRefused) return this.notSaved(run, closed, ctx);
+      this.deps.logger.error('zendesk_import_run_left_active', { runId: run.id, error: closed.code });
+      return TaskOutcome.completed();
+    }
     this.clients.delete(run.id);
-    const { state, counters, failureReason } = closed.toSnapshot();
+    const { state, counters, failureReason } = closed.run.toSnapshot();
     const sum = (counts: Readonly<Record<string, number>>): number => Object.values(counts).reduce((total, count) => total + count, 0);
     this.deps.logger.info('zendesk_import_run_finished', {
       runId: run.id,
@@ -322,10 +364,10 @@ export class ZendeskImportRunBatch {
 
   /**
    * Applies `change` to a fresh copy of the run and saves it, in ONE unit of work with whatever `change` writes (items): the work may run again after a
-   * transient error, so it always starts from the run as it was loaded. Answers the run as saved, or `undefined` when the write was stale or refused
-   * (another batch moved the run: the caller reschedules and the next batch reads it again).
+   * transient error, so it always starts from the run as it was loaded. Answers the run as saved; a stale write (`ConcurrencyError`: another batch moved
+   * the run) apart from any other refusal (of the run's transition or of the store), which no new batch changes.
    */
-  private async persist(run: ZendeskImportRun, change: (fresh: ZendeskImportRun) => Promise<Result<void, unknown>> | Result<void, unknown>): Promise<ZendeskImportRun | undefined> {
+  private async persist(run: ZendeskImportRun, change: (fresh: ZendeskImportRun) => Promise<Result<void, unknown>> | Result<void, unknown>): Promise<Persisted> {
     const snapshot = run.toSnapshot();
     let saved: ZendeskImportRun | undefined;
     const result = await this.deps.unitOfWork.run(async (): Promise<Result<void, unknown>> => {
@@ -338,11 +380,15 @@ export class ZendeskImportRunBatch {
       return Ok(undefined);
     });
     if (result.isErr() || saved === undefined) {
-      this.deps.logger.warn('zendesk_import_run_write_refused', { runId: run.id, error: (result.isErr() ? (result.unwrapErr() as { code?: string }).code : undefined) ?? 'unknown' });
-      return undefined;
+      const error = result.isErr() ? result.unwrapErr() : undefined;
+      if (error instanceof ConcurrencyError) return { kind: 'STALE' };
+      const code = (error as { code?: unknown } | undefined)?.code;
+      const refusal = typeof code === 'string' ? code : 'unknown';
+      this.deps.logger.warn('zendesk_import_run_write_refused', { runId: run.id, error: refusal });
+      return { kind: 'REFUSED', code: refusal };
     }
     // The repository wrote version + 1: the next change of this batch is conditional on it.
-    return ZendeskImportRun.fromSnapshot({ ...saved.toSnapshot(), version: snapshot.version + 1 });
+    return { kind: 'SAVED', run: ZendeskImportRun.fromSnapshot({ ...saved.toSnapshot(), version: snapshot.version + 1 }) };
   }
 
   private contextOf(input: Pick<AdvanceZendeskImportRun, 'runId' | 'tenantId'>): DomainContext {
