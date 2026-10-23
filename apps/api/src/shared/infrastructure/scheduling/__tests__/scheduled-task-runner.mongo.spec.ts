@@ -390,6 +390,65 @@ describe('ScheduledTaskRunner', () => {
       for (const id of cappedIds) expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
     });
 
+    it('gives back a capped task two lanes claimed at once, its attempt returned, and leaves the full type out of the next claim', async () => {
+      const claims: Array<Record<string, unknown>> = [];
+      const excludesCapped = (filter: Record<string, unknown>): boolean => JSON.stringify(filter['type'] ?? null) === JSON.stringify({ $nin: ['test.capped'] });
+      // The first two claims are held until both were asked, so both lanes claim a capped task before either takes its place: the race, made certain.
+      const bothAsked = latch();
+      const findOneAndUpdate = model.findOneAndUpdate.bind(model);
+      vi.spyOn(model, 'findOneAndUpdate').mockImplementation(((filter: Record<string, unknown>, update: unknown, options: unknown) => {
+        claims.push(filter);
+        const nth = claims.length;
+        if (nth === 2) bothAsked.open();
+        const query = findOneAndUpdate(filter, update as never, options as never);
+        return { exec: async () => (nth <= 2 ? bothAsked.promise.then(() => query.exec()) : query.exec()) };
+      }) as never);
+      let running = 0;
+      let peak = 0;
+      registry.register({
+        type: 'test.capped',
+        concurrency: 1,
+        handle: async () => {
+          running += 1;
+          peak = Math.max(peak, running);
+          // Holds until the lane that lost the race claimed again: that claim must have left the full type out.
+          await vi.waitFor(() => expect(claims.some(excludesCapped)).toBe(true), EVENTUALLY);
+          running -= 1;
+          return TaskOutcome.completed();
+        },
+      });
+      const ids = await Promise.all(Array.from({ length: 2 }, () => due({ type: 'test.capped' })));
+
+      // Both run in the pass: the one given back is claimed again once the first run released its place.
+      expect(await makeRunner('worker-1', { concurrency: 2 }).runDue()).toBe(2);
+
+      expect(peak).toBe(1);
+      expect(claims.slice(0, 2).some(excludesCapped)).toBe(false);
+      // One attempt each: the claim that found the type full gave its attempt back.
+      for (const id of ids) expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED, attempts: 1 });
+    });
+
+    it('releases the place of a capped type whatever its run ended with, so the next task of the type runs in the same pass', async () => {
+      const ran: unknown[] = [];
+      registry.register({
+        type: 'test.capped',
+        concurrency: 1,
+        handle: (run) => {
+          ran.push(run.payload['n']);
+          return run.payload['n'] === 1 ? Promise.reject(new Error('transient')) : Promise.resolve(TaskOutcome.completed());
+        },
+      });
+      const first = await due({ type: 'test.capped', payload: { n: 1 } });
+      clock.advance({ seconds: 1 });
+      const second = await due({ type: 'test.capped', payload: { n: 2 } });
+
+      expect(await makeRunner('worker-1', { concurrency: 1 }).runDue()).toBe(2);
+
+      expect(ran).toEqual([1, 2]);
+      expect(await stored(first)).toMatchObject({ status: ScheduledTaskStatus.PENDING, attempts: 1 }); // retried later by its policy
+      expect(await stored(second)).toMatchObject({ status: ScheduledTaskStatus.COMPLETED });
+    });
+
     it('runs at most `concurrency` tasks at once', async () => {
       let active = 0;
       let peak = 0;
