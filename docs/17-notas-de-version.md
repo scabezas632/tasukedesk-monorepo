@@ -27,6 +27,31 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 - **El número de Zendesk, visible y buscable.** El ticket muestra «Zendesk #12345» y la búsqueda del panel lo encuentra
   con `zendesk 12345` (en la API, `GET /v1/tickets?zendeskNumber=12345`).
 
+**Importación desde Zendesk en el panel** ([ADR-0079](adr/0079-importacion-desde-zendesk-en-el-panel.md))
+
+- **Una organización se muda sola, también en el servicio gestionado.** El administrador de la organización
+  (`TENANT_ADMIN`) tiene en el panel «Importar desde Zendesk»: conecta la cuenta con un token de API (guardado sellado,
+  nunca vuelve al panel), mapea marcas, grupos, estados personalizados y prioridades en pantalla (o con el JSON del
+  comando), prueba con una vista previa, importa (con «incluir cerrados» como opción avanzada), hace la pasada de corte y
+  termina la migración, que borra el token. Paso a paso en
+  [Importar desde Zendesk en el panel](14-operacion/09-importar-desde-zendesk-en-el-panel.md).
+- **Corridas en segundo plano.** Cada vista previa o importación es una corrida que avanza por lotes en el planificador,
+  sigue aunque se recargue la página o se reinicie la API, y muestra su progreso, su informe por ticket (descarga en
+  JSON o CSV) y el historial de corridas. Una sola corrida activa por organización, compartida con el comando. Una
+  corrida que pasa 3 horas sin avanzar se cierra como `ABANDONED`; el detalle por ticket se borra a los 90 días.
+- **El comando `import zendesk` usa el mismo motor:** ya no lee la exportación entera en memoria, guarda cada ejecución
+  (visible en el panel) y su informe suma `runId`, `state` y `failureReason`. `SIGINT` o `SIGTERM` cancelan la ejecución
+  después del lote en curso. Detalle en [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md).
+- **Requisitos de la instalación** para la importación desde el panel: clave maestra de secretos
+  (`SECRET_SEALING_KEYS`), el planificador encendido en algún proceso de la API y salida HTTPS a `*.zendesk.com`.
+- **Los tokens de API de Zendesk vencen:** Zendesk borra los que no se usan en 30 días y todos dejan de funcionar el
+  2027-04-30. La migración tiene que terminar antes; la conexión por OAuth está pendiente.
+- API (altas, no rupturas), bajo `/v1/imports/zendesk`: `GET`/`PUT`/`DELETE /connection`, `POST /connection/test`,
+  `GET /catalog`, `GET /targets`, `GET`/`PUT /setup`, `POST /setup/import`, `GET /setup/export`, `POST`/`GET /runs`,
+  `GET /runs/current`, `GET /runs/{id}`, `POST /runs/{id}/cancel`, `GET /runs/{id}/items`, `GET /runs/{id}/report`
+  (`?format=json|csv`) y `POST /finish`. Todas exigen `TENANT_ADMIN`. El SDK suma sus métodos, entre ellos
+  `zendeskImportReportOpen`, que abre el informe como flujo.
+
 ### Cambios que rompen
 
 - **Un autor nuevo en los mensajes** (`GET /v1/tickets/{id}`): un mensaje importado de otra mesa de ayuda cuyo autor no

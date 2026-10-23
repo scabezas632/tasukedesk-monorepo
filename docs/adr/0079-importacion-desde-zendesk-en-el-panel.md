@@ -153,6 +153,37 @@ Ninguna. El dueño del producto decidió las cuatro el **2026-10-23**:
 - Pedir un ticket por id con sus comentarios en la fase de importación: confirmar que un ticket archivado se lee igual.
 - Si el scheduler admite un tope de concurrencia por tipo de tarea; si no, este ADR lo suma.
 
+## Actualización (2026-10-23): modificada durante la implementación
+Detalles de la implementación que precisan lo decidido arriba sin cambiar sus decisiones.
+
+- **Lectura de los destinos del mapeo** (§3): `GET /v1/imports/zendesk/targets` entrega a `TENANT_ADMIN` los productos
+  que reciben tickets, con sus equipos, estados y casillas conectadas, aunque no tenga rol en ningún producto. Las
+  lecturas de productos son de sus miembros (ADR-0038), y quien administra la organización no siempre lo es; el caso de
+  uso lee con el lector de equipos del contexto de productos, no con sus casos de uso de lectura.
+- **Corridas abandonadas** (§4): cada corrida activa tiene su propia tarea de control
+  (`ticketing.zendesk-import-sweep`, cada 10 minutos). Una corrida cuyo lote está pendiente o tomado nunca se abandona;
+  una del panel sin lote vuelve a recibir uno mientras avanzó en las últimas 3 horas; pasado ese plazo sin avance (o una
+  del comando, que nunca tiene lote, tras 3 horas sin avance) falla con `ABANDONED` y libera a la organización. Las 3
+  horas superan la pausa más larga de un lote por Zendesk (2 horas, que hace fallar la corrida con
+  `RETRIES_EXHAUSTED`). Los ítems se borran a los 90 días en lotes de 500 (§7).
+- **Mapeo que una corrida no puede leer** (§3, §4): el mapeo guardado se valida con el mismo esquema que lee la corrida,
+  y una corrida que aun así no lo puede leer falla con `MAPPING_INVALID`; una sin conexión (desconectada o migración
+  terminada) falla con `CONNECTION_UNAVAILABLE`. Otros motivos: `WRITE_REFUSED` (la base rechaza guardar la corrida) y
+  `ABANDONED`.
+- **Informe transmitido** (§5): la API y el BFF transmiten el informe en JSON o CSV a medida que leen los ítems, sin
+  cargarlo entero en memoria; el SDK lo abre como flujo (`zendeskImportReportOpen`).
+- **Mapeo de una migración terminada** (§7): queda de solo lectura hasta que la organización se conecta de nuevo
+  (`ZENDESK_IMPORT_FINISHED`); terminar e iniciar una corrida escriben los dos el mapeo, así una carrera entre ellos
+  termina en conflicto y no en una corrida sin token.
+- **Desde dónde lee una corrida** (§4, §6): una vista previa y una primera importación leen la exportación desde el
+  principio. Solo una importación real sigue desde el cursor de la última importación completa, y solo si tiene la
+  misma opción de incluir cerrados: la otra salteó (o tomó) los cerrados antes de su cursor.
+- **Seguimiento: OAuth antes del 2027-04-30.** Zendesk retira los tokens de API: desde el 2026-07-28 borra los que no se
+  usaron en 30 días, y el 2027-04-30 todos dejan de funcionar y exige tokens de acceso OAuth
+  ([Zendesk](https://support.zendesk.com/hc/en-us/articles/8843683464346-Important-update-Password-access-for-APIs-will-soon-be-removed)).
+  La conexión de §2 (y el comando de ADR-0078) tienen que pasar a OAuth antes de esa fecha, con su propio ADR. Hasta
+  entonces, las guías piden no dejar pasar 30 días entre corridas.
+
 ## Consecuencias
 - Una organización se puede mudar desde Zendesk sola, también en el servicio gestionado, sin pedirle nada a quien opera la
   instalación.

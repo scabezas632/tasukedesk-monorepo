@@ -14,7 +14,10 @@ de la API, y recorre el cambio completo: preparar el mapeo, probar sin escribir 
 casilla de soporte. Las reglas detrás de cada paso están en
 [ADR-0078](../adr/0078-importador-de-tickets-desde-zendesk.md). El comando usa el mismo motor de importación que el panel
 ([ADR-0079](../adr/0079-importacion-desde-zendesk-en-el-panel.md)): cada vez que se corre crea una ejecución que queda
-guardada en la base de datos.
+guardada en la base de datos y se ve en el panel. Un administrador de la organización puede hacer la misma migración
+desde el panel, sin línea de comandos: [Importar desde Zendesk en el panel](09-importar-desde-zendesk-en-el-panel.md).
+Para eso la instalación necesita lo que dice
+[Lo que necesita la instalación para el panel](#lo-que-necesita-la-instalación-para-el-panel).
 
 Requiere una versión **posterior a 0.4.0** ([Notas de versión](../17-notas-de-version.md)). Cada paso trae las dos
 variantes: **Compose** (el kit en `/opt/tasuke`) y **Kubernetes** (EKS con el chart, release `tasuke-desk` en el espacio
@@ -59,7 +62,14 @@ de nombres `tasuke`). Los valores entre `<…>` son de cada instalación.
 - [ ] **Un token de API de Zendesk de un administrador.** En el Admin Center de Zendesk, en la sección de la API de
   Zendesk: habilitar el acceso por token y crear uno. El comando necesita también el correo de ese administrador y el
   subdominio de la cuenta (`acme` en `acme.zendesk.com`). El token da acceso de lectura a toda la cuenta: tratarlo como
-  una contraseña y revocarlo al terminar.
+  una contraseña y revocarlo al terminar. En el Admin Center: «Apps and integrations» › «APIs» › «API configuration»
+  para permitir el acceso por token, y «API tokens» › «Add API token» para crearlo.
+- [ ] **Tener en cuenta que Zendesk retira los tokens de API**
+  ([Managing API token access](https://support.zendesk.com/hc/en-us/articles/4408889192858-Managing-API-token-access-to-the-Zendesk-API)):
+  desde el 2026-07-28 borra solo un token que no se usó en 30 días, así que entre una pasada y la siguiente no deben
+  pasar 30 días; y el **2027-04-30 todos los tokens de API dejan de funcionar**
+  ([aviso de Zendesk](https://support.zendesk.com/hc/en-us/articles/8843683464346-Important-update-Password-access-for-APIs-will-soon-be-removed)).
+  El importador solo se conecta con token de API: la migración tiene que terminar antes de esa fecha.
 
 ### Qué se importa de cada ticket
 
@@ -167,10 +177,14 @@ importa los ítems del más antiguo al más nuevo. Así la exportación nunca se
 la ejecución guardada.
 
 - Una organización tiene **una sola ejecución en curso** a la vez, la lance el comando o el panel. Si ya hay una, el
-  comando termina con 1 y `the organization already has a Zendesk import run in progress`, sin leer nada de Zendesk.
+  comando termina con 1 y `the organization already has a Zendesk import run in progress`, sin leer nada de Zendesk; el
+  panel tampoco deja iniciar otra mientras corre la del comando.
 - El planificador de la API no toma las ejecuciones del comando: solo las avanza el proceso que las creó.
-- Las ejecuciones y su resultado por ticket quedan guardados (también los de una prueba con `--dry-run`); el panel los
-  mostrará cuando tenga su pantalla de importación (ADR-0079).
+- Las ejecuciones y su resultado por ticket quedan guardados (también los de una prueba con `--dry-run`) y aparecen en
+  «Corridas» de la pantalla «Importar desde Zendesk» del panel, con su informe y su descarga en JSON o CSV.
+- Una ejecución del comando que pasa **3 horas sin avanzar** (el proceso murió sin poder cerrarla) se cierra sola como
+  `FAILED` con `ABANDONED`, y la organización puede empezar otra.
+- El resultado por ticket se borra **90 días** después de que termina la ejecución; los totales quedan.
 
 ### Códigos de salida
 
@@ -254,7 +268,22 @@ adjuntos ni el archivo de estado; solo guarda la ejecución y su resultado por t
 | `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`) |
 | `sideConversations` | Cuántos tickets tenían conversaciones laterales y cuántas eran (no se importan) |
 | `cursor`, `cursorSaved` | El cursor desde el que sigue la próxima pasada (solo si `complete` es `true`) y si se guardó en el archivo de estado |
-| `failureReason` | Por qué falló la ejecución, si falló: `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` (token, correo o permisos), `ZENDESK_NOT_FOUND`, `ZENDESK_REJECTED`, `ZENDESK_MALFORMED`, `ZENDESK_TOO_LARGE`, `RETRIES_EXHAUSTED` (Zendesk siguió sin responder, o un error del lado de Tasuke) o `WRITE_REFUSED` (la base de datos rechazó guardar la ejecución por un motivo que reintentar no cambia) |
+| `failureReason` | Por qué falló la ejecución, si falló (ver [Motivos de falla](#motivos-de-falla-de-una-ejecución)) |
+
+#### Motivos de falla de una ejecución
+
+Son los mismos para el comando y para el panel:
+
+| `failureReason` | Qué pasó |
+|---|---|
+| `ZENDESK_UNAUTHORIZED`, `ZENDESK_FORBIDDEN` | Token, correo o permisos: el token se revocó, Zendesk lo borró por no usarlo en 30 días, o el usuario no es administrador |
+| `ZENDESK_NOT_FOUND`, `ZENDESK_REJECTED`, `ZENDESK_MALFORMED`, `ZENDESK_TOO_LARGE` | Zendesk no encontró la cuenta, rechazó un pedido o respondió algo que no se pudo leer |
+| `ZENDESK_UNAVAILABLE` | Zendesk no estuvo disponible |
+| `RETRIES_EXHAUSTED` | Zendesk siguió sin responder (también después de dos horas seguidas de pausas), o un error del lado de Tasuke |
+| `CONNECTION_UNAVAILABLE` | La ejecución no encontró la conexión con Zendesk: en el panel, la cuenta se desconectó o la migración terminó mientras corría |
+| `MAPPING_INVALID` | El mapeo guardado no es uno que una ejecución pueda leer; en el panel, guardarlo de nuevo |
+| `WRITE_REFUSED` | La base de datos rechazó guardar la ejecución por un motivo que reintentar no cambia |
+| `ABANDONED` | Pasó 3 horas sin avanzar y ningún proceso la tenía tomada: el comando murió sin cerrarla, o los lotes de una corrida del panel murieron una y otra vez sin avanzarla |
 
 Motivos que hay que revisar antes de seguir:
 
@@ -337,8 +366,8 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
   esperar), pide cancelar la ejecución, la cierra como `CANCELLED`, escribe el informe y termina con 1 sin guardar el
   cursor. Si el lote no termina a tiempo, la ejecución queda en curso con la cancelación pedida y la línea
   `zendesk_import_interrupted` lo dice con `finished=false`. Un proceso matado sin señal (`SIGKILL`, el nodo que se cae)
-  deja la ejecución en curso y la organización no puede empezar otra hasta que se cierre: en Kubernetes, dar al pod un
-  `terminationGracePeriodSeconds` de al menos 40.
+  deja la ejecución en curso y la organización no puede empezar otra hasta que se cierre sola como `ABANDONED`, a las 3
+  horas sin avanzar: en Kubernetes, dar al pod un `terminationGracePeriodSeconds` de al menos 40.
 - **Duración:** cada ticket se pide además por su id, con sus comentarios y las notificaciones de cada uno, así que manda
   el límite por minuto del plan. Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas; con solo los
   abiertos, una fracción de eso.
@@ -346,20 +375,38 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
   hasta que el cliente escriba por correo a Tasuke: no hay un correo del cliente recibido por Tasuke al que responder.
 - **Los relojes de SLA no son retroactivos:** un ticket importado arranca sin relojes; el siguiente mensaje del cliente
   los arranca como en cualquier ticket.
+- **El token de API tiene fecha de vencimiento:** Zendesk borra un token sin uso en 30 días y todos dejan de funcionar el
+  2027-04-30 (ver el [paso 1](#paso-1-preparar-tasuke-y-zendesk)). La conexión por OAuth está pendiente.
 - **Verificación pendiente contra una cuenta real:** algunos detalles de Zendesk que el ADR lista en «Verificación
   pendiente» (cuánto conserva Zendesk los registros de notificaciones, la forma exacta de sus `Message-ID`) no están
   confirmados. Hacer la prueba y una primera pasada con días de margen, y probar el hilado con el correo de prueba del
   paso 5 antes de cambiar la casilla.
 
+## Lo que necesita la instalación para el panel
+
+La importación desde el panel corre en la API, en segundo plano. Quien opera la instalación se asegura de que:
+
+| Qué | Por qué | Cómo se comprueba |
+|---|---|---|
+| **Clave maestra de secretos** (`SECRET_SEALING_KEYS`, `SECRET_SEALING_ACTIVE_KEY_ID`; [Arranque y verificación](../13-instalacion/04-arranque-y-verificacion.md)) | El token de Zendesk se guarda sellado con ella. Sin clave, conectar responde `SECRET_SEALING_NOT_CONFIGURED`. Perder la clave es perder el token guardado: el administrador tiene que conectar de nuevo | Conectar Zendesk desde el panel funciona |
+| **Planificador de tareas encendido** en algún proceso de la API (`SCHEDULER_ENABLED`, `true` por defecto) | Las corridas del panel avanzan por lotes con la tarea `ticketing.zendesk-import-run`, y la limpieza y el control de corridas abandonadas también son tareas. Sin planificador, una corrida queda «En cola» | La alerta «Scheduler atrasado» de [Salud y métricas](04-salud-y-metricas.md) no salta |
+| **Salida HTTPS a `*.zendesk.com`** desde los procesos de la API | La API habla con `https://<subdominio>.zendesk.com` de cada organización. En el modo `hosted`, la de cada organización que importe | Desde el contenedor de la API, `https://<subdominio>.zendesk.com` responde |
+
+Cada proceso de la API corre **una corrida de importación a la vez** (las de varias organizaciones se turnan), y cada
+conexión tiene su propio límite de pedidos por minuto, que elige el administrador al conectar (200 por defecto). Las
+corridas del panel sobreviven a un reinicio o una actualización de la API: el lote en curso se repite sin duplicar.
+
 ## Datos personales
 
-- Las credenciales de Zendesk viven solo en el entorno del proceso (en Kubernetes, en un Secret que se borra al
-  terminar); nunca en el mapeo, el informe ni los logs.
+- Las credenciales de Zendesk del comando viven solo en el entorno del proceso (en Kubernetes, en un Secret que se borra
+  al terminar); nunca en el mapeo, el informe ni los logs. Las del panel se guardan selladas con la clave maestra y se
+  borran al terminar la migración.
 - El informe y el archivo de estado se escriben con permisos `0600` (solo los lee quien corrió el comando). El informe
   contiene nombres de archivos de clientes (`attachmentsSkipped`): guardarlo como un dato personal y borrarlo cuando ya no
   haga falta.
 - La ejecución guardada tiene, por ticket, el resultado del informe: identificadores, códigos y conteos, y aparte los
-  nombres de los archivos que no se importaron. ADR-0079 prevé borrar ese detalle a los 90 días y conservar los totales.
+  nombres de los archivos que no se importaron. Ese detalle se borra a los 90 días de que termina la ejecución; los
+  totales quedan.
 - Las líneas que escribe el comando llevan solo identificadores (de Zendesk y de Tasuke), códigos y conteos.
 - El importador no publica nada en Slack, Linear ni avisos internos.
 
