@@ -10,6 +10,9 @@ import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRe
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
 import type { ProductSlaTerms, SlaTermsDirectory } from '../../src/ticketing/application/ports/sla-terms.directory.js';
 import type { StatusDirectory } from '../../src/ticketing/application/ports/status.directory.js';
+import type { ImportAgentDirectory, ImportedAgentMatch } from '../../src/ticketing/application/ports/import-agent.directory.js';
+import type { ImportMailboxDirectory } from '../../src/ticketing/application/ports/import-mailbox.directory.js';
+import type { ProductTeamDirectory } from '../../src/ticketing/application/ports/product-team.directory.js';
 import { SlaNoticeTasks } from '../../src/ticketing/application/sla-notice-tasks.js';
 import { TicketSlaKeeper } from '../../src/ticketing/application/ticket-sla-keeper.js';
 import type { Scheduler } from '../../src/shared/application/scheduler.js';
@@ -197,6 +200,53 @@ export class FakeTeamDirectory implements TeamDirectory {
   }
 }
 
+/** The teams of each product, set by the test (ADR-0078 §3); any other pair is no team of that product. */
+export class FakeProductTeamDirectory implements ProductTeamDirectory {
+  private readonly teams = new Set<string>();
+  /** Every question, in order. */
+  readonly asked: Array<{ productId: string; teamId: string }> = [];
+
+  add(productId: string, teamId: string): void {
+    this.teams.add(`${productId}|${teamId}`);
+  }
+
+  isTeamOf(productId: string, teamId: string): Promise<boolean> {
+    this.asked.push({ productId, teamId });
+    return Promise.resolve(this.teams.has(`${productId}|${teamId}`));
+  }
+}
+
+/** The agents of the organization by address, active or not, set by the test (ADR-0078 §4); the lookup ignores letter case, as the identity context does. */
+export class FakeImportAgentDirectory implements ImportAgentDirectory {
+  private readonly byEmail = new Map<string, ImportedAgentMatch>();
+  readonly asked: string[] = [];
+
+  add(email: string, agentId: string, active = true): void {
+    this.byEmail.set(email.toLowerCase(), { agentId, active });
+  }
+
+  findByEmail(email: string): Promise<Option<ImportedAgentMatch>> {
+    this.asked.push(email);
+    const found = this.byEmail.get(email.trim().toLowerCase());
+    return Promise.resolve(found === undefined ? None : Some(found));
+  }
+}
+
+/** The support mailboxes per product, by address, set by the test; records what it was asked. */
+export class FakeImportMailboxDirectory implements ImportMailboxDirectory {
+  private readonly mailboxes = new Map<string, boolean>();
+  readonly asked: Array<{ productId: string; address: string }> = [];
+
+  connect(productId: string, address: string, connected = true): void {
+    this.mailboxes.set(`${productId}|${address.toLowerCase()}`, connected);
+  }
+
+  isConnectedMailboxOf(productId: string, address: string): Promise<boolean> {
+    this.asked.push({ productId, address });
+    return Promise.resolve(this.mailboxes.get(`${productId}|${address.trim().toLowerCase()}`) === true);
+  }
+}
+
 /** Reply settings per product, set by the test; a product it was not told about does not exist. */
 export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
   private readonly settings = new Map<string, ProductReplySettings>();
@@ -327,16 +377,31 @@ export class FakeContactDirectory implements ContactDirectory {
     this.failure = error;
   }
 
+  private readonly failures = new Map<string, ResolveRequesterError>();
+  private readonly hidden = new Set<string>();
+
+  /** Only this address fails to resolve, with this error. */
+  failFor(email: string, error: ResolveRequesterError): void {
+    this.failures.set(email.trim().toLowerCase(), error);
+  }
+
+  /** The contact of this id resolves but has no snapshot, as a contact deleted in between would. */
+  hideSnapshotOf(contactId: string): void {
+    this.hidden.add(contactId);
+  }
+
   resolve(command: { readonly actor: ActorRef; readonly requester: RequesterClaims; readonly senderAuthenticated?: boolean }): Promise<Result<{ contactId: string }, ResolveRequesterError>> {
     this.resolveCalls.push({ actor: command.actor, requester: command.requester, senderAuthenticated: command.senderAuthenticated === true });
     if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
     const email = command.requester.email.trim().toLowerCase();
+    const failure = this.failures.get(email);
+    if (failure !== undefined) return Promise.resolve(Err(failure));
     const known = this.byEmail.get(email) ?? this.add({ contactId: this.ids.next(), email, displayName: command.requester.displayName ?? email.split('@')[0] ?? email });
     return Promise.resolve(Ok({ contactId: known.contactId }));
   }
 
   snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
-    const contact = this.byId.get(contactId);
+    const contact = this.hidden.has(contactId) ? undefined : this.byId.get(contactId);
     return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
   }
 

@@ -542,6 +542,22 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ids({ number: 'IBU-1' })).not.toContain(b); // exact: IBU-1 is not a prefix match of IBU-10
       });
 
+      // ADR-0078 §5: an imported ticket is found by the number it had in Zendesk (its namespaced key), within the scope, and its row says where it came from.
+      it('finds an imported ticket by its Zendesk key, only if the scope lets it through, and its row tells where it came from', async () => {
+        const asImport = { source: 'EMAIL' as const, importedFrom: 'ZENDESK' as const };
+        const [a, b] = [await seed({ ...asImport, externalId: 'zendesk:12345' }), await seed({ ...asImport, ownerTeamId: TEAM_2, externalId: 'zendesk:777' })];
+        const opened = await seed({ externalId: 'zendesk:12345' }); // a product's own key that only looks like one: never an imported ticket
+        const zendesk = (externalId: string) => ({ imported: { from: 'ZENDESK' as const, externalId } });
+        expect(await ids(zendesk('zendesk:12345'))).toEqual([a]);
+        expect(await ids(zendesk('zendesk:777'), agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([]);
+        expect(await ids(zendesk('zendesk:1234'))).toEqual([]); // exact, never a prefix
+        expect(await ids(zendesk('12345'))).toEqual([]);
+        const rows = await world.reader.page({ scope: teamScopeOf(everyone), limit: 50 });
+        expect(rows.find((row) => row.id === a)).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '12345' });
+        expect(rows.find((row) => row.id === b)).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '777' });
+        expect(rows.find((row) => row.id === opened)).not.toHaveProperty('externalNumber');
+      });
+
       it('narrows by priority and by topic, and by both, never widening the scope', async () => {
         const [urgent1, urgent2, normal1, normal2] = [
           await seed({ priority: 'URGENT', topicId: TOPIC_1 }),
@@ -683,6 +699,18 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await counts(everyone, { productId: PRODUCT_A, statusCategories: ['NEW'] }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
         expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 2 }]); // the discarded one is not in a workflow
         expect(await counts(everyone, { productId: PRODUCT_A, discarded: true }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+      });
+
+      // ADR-0078 §5: the counts take the Zendesk key of the list too, so the board narrowed by a Zendesk number counts that ticket only.
+      it('takes the Zendesk key of an imported ticket, exact and never a product\'s own key that only looks like one', async () => {
+        const asImport = { source: 'EMAIL' as const, importedFrom: 'ZENDESK' as const, ...inOpen };
+        await seed({ ...asImport, externalId: 'zendesk:12345' });
+        await seed({ ...asImport, externalId: 'zendesk:777' });
+        await seed({ ...inOpen, externalId: 'zendesk:12345' });
+        const zendesk = (externalId: string) => ({ productId: PRODUCT_A, imported: { from: 'ZENDESK' as const, externalId } });
+        expect(await counts(everyone, { productId: PRODUCT_A }, [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 3 }]);
+        expect(await counts(everyone, zendesk('zendesk:12345'), [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 1 }]);
+        expect(await counts(everyone, zendesk('zendesk:1234'), [STATUS_OPEN])).toEqual([{ statusId: STATUS_OPEN, count: 0 }]);
       });
 
       it('counts nothing for a status or a filter that is not an id, never a fault', async () => {

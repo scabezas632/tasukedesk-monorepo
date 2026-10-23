@@ -21,6 +21,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
+import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
@@ -255,6 +256,28 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(expectOk(await receive.execute(email({ referencedNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
       expect(expectOk(await receive.execute(email({ plusNumbers: ['IBU-1'] })))).toMatchObject({ kind: 'ADDED', ticketId: first.ticketId });
       expect(expectOk(await receive.execute(email({ subject: 'Re: IBU-1 My order' }))).kind).toBe('OPENED');
+    });
+
+    // ADR-0078 §7: after the cutover, an answer to an old notification of the other help desk joins the ticket imported from it.
+    it('joins a ticket imported from another help desk by a Message-ID imported with one of its messages', async () => {
+      const importCtx = new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } });
+      const createdAt = new Date('2025-03-01T10:00:00.000Z');
+      const imported = expectOk(
+        Ticket.import(
+          {
+            number: expectOk(TicketNumber.of('IBU', 900)), productId: PRODUCT, ownerTeamId: TEAM, status: { statusId: NEW_STATUS, statusCategory: StatusCategory.NEW }, workflowVersion: 1, importedFrom: 'ZENDESK', externalId: '12345',
+            contactId: (await contacts.resolve({ actor: importCtx.actor, requester: { email: 'jane@example.org' } })).unwrap().contactId, contact: { displayName: 'Jane Doe', email: 'jane@example.org', companyId: null },
+            firstMessageBody: 'Wrong invoice', messageCount: 1, createdAt, statusChangedAt: createdAt, lastMessageAt: createdAt,
+          },
+          importCtx,
+        ),
+      );
+      expectOk(await tickets.save(imported));
+      expectOk(await messages.save(expectOk(Message.import({ ticketId: imported.id, visibility: 'PUBLIC', author: { type: 'IMPORTED', displayName: 'Ada' }, body: 'Answered there', createdAt, knownMessageIds: ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com'] }, importCtx))));
+      const outcome = expectOk(await receive.execute(email({ references: ['unknown@x', 'zd-2@acme.zendesk.com'], subject: 'Re: Wrong invoice' })));
+      expect(outcome).toMatchObject({ kind: 'ADDED', ticketId: imported.id });
+      // A copy of that notification reaching the mailbox (a forward during the cutover) is the imported message itself: received once.
+      expect(expectOk(await receive.execute(email({ messageId: 'zd-1@acme.zendesk.com' })))).toEqual({ kind: 'DUPLICATE' });
     });
 
     it('lets a person in copy join with their own contact, and keeps the ticket\'s contact', async () => {

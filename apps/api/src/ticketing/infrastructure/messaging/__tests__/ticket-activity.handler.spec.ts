@@ -154,6 +154,17 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const type of ['ticketing.tickets-related', 'ticketing.tickets-unrelated', 'ticketing.common-reply-requested']) expect(TICKET_THREAD_EVENT_TYPES).not.toContain(type);
   });
 
+  // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk and the number it had there, never the stored key nor anything else of the payload.
+  it('writes an imported ticket with where it came from and its number there', async () => {
+    const payload = { ticketId: TICKET, number: 'IBU-7', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'OPEN', workflowVersion: 2, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' };
+    const system: ActorSummary = { type: 'SYSTEM', id: 'zendesk-import' };
+    expect(await project(envelope('ticketing.ticket-imported', payload, system))).toEqual([line({ type: 'TICKET_IMPORTED', importedFrom: 'ZENDESK', externalNumber: '12345' }, TICKET, { type: 'SYSTEM', id: null })]);
+  });
+
+  it('keeps an import out of the ticket threads: Slack reacts to no imported ticket (ADR-0078 §2)', () => {
+    expect(TICKET_THREAD_EVENT_TYPES).not.toContain('ticketing.ticket-imported');
+  });
+
   it('names the system without an id, and keeps the id of any other actor', async () => {
     const breached = (actor: ActorSummary) => project(envelope('ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' }, actor));
     expect((await breached({ type: 'SYSTEM', id: 'sla-notices' }))[0]?.actor).toEqual({ type: 'SYSTEM', id: null });
@@ -176,7 +187,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(32);
+    expect(types).toHaveLength(33);
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

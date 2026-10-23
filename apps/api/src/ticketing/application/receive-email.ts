@@ -124,7 +124,7 @@ export interface ReceiveEmailDeps {
 /** The prefix of the tickets that have no product yet (ADR-0018). */
 const TRIAGE_PREFIX = 'TRI';
 /** The body of an e-mail that brought neither text nor a file it could keep: a message is never empty. */
-const NO_TEXT = '(sin texto)';
+export const NO_TEXT = '(sin texto)';
 const MAX_SUBJECT = 200;
 
 interface KeptFile {

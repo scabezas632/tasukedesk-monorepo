@@ -134,6 +134,19 @@ describe('SendSystemNotice: the escalation notice (ADR-0053 §4-5)', () => {
     expect(channel.handed[0]?.thread).toMatchObject({ inReplyTo: 'later@example.org', references: [expect.stringMatching(/^first-/) as string, 'later@example.org'] });
   });
 
+  // ADR-0078 §6: an imported message stands for the notifications the customer got from the other help desk, as for a reply (DeliverReply); older than the
+  // e-mail that reached Tasuke, so they come first.
+  it('answers the imported notifications of a ticket brought from another help desk, never those of an internal comment', async () => {
+    const opened = await escalated();
+    const importCtx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } });
+    const imported = (visibility: 'PUBLIC' | 'INTERNAL', knownMessageIds: string[]) =>
+      expectOk(Message.import({ ticketId: opened.ticketId, visibility, author: { type: 'IMPORTED', displayName: 'Zed Agent' }, body: 'Answered there', createdAt: new Date('2026-10-01T00:00:00.000Z'), knownMessageIds }, importCtx()));
+    expectOk(await messages.save(imported('PUBLIC', ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com'])));
+    expectOk(await messages.save(imported('INTERNAL', ['internal@acme.zendesk.com'])));
+    await run(opened.ticketId);
+    expect(channel.handed[0]?.thread).toMatchObject({ inReplyTo: expect.stringMatching(/^first-/) as string, references: ['zd-1@acme.zendesk.com', 'zd-2@acme.zendesk.com', expect.stringMatching(/^first-/) as string] });
+  });
+
   it.each([
     ['the first word of the name', 'Ana María Pérez', 'Hola Ana: '],
     ['no first name when the contact is known by its address only', 'jane@example.org', 'Hola : '],

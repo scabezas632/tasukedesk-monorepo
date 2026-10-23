@@ -45,6 +45,7 @@ const TOLD: Record<FactType, true> = {
   ATTACHMENTS_EXPIRED: true,
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
+  TICKET_IMPORTED: true,
 };
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
@@ -191,6 +192,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'TICKET_UNRELATED':
       // ADR-0076 §1: the fact names the other ticket by id only; the line says it and the link opens it.
       return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.relatedTicket`, to: ticketPath(entry.relatedTicketId) }]);
+    case 'TICKET_IMPORTED': {
+      // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by its name, the number it had there.
+      const imported = { system: t(`tickets.imported.system.${entry.importedFrom}`), number: entry.externalNumber };
+      return said(entry.type, imported, imported);
+    }
     case 'SUBJECT_CHANGED':
     case 'ACKNOWLEDGEMENT_SENT':
     case 'ESCALATION_NOTICE_SENT':

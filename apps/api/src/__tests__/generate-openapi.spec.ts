@@ -81,7 +81,7 @@ describe('generateOpenApi', () => {
       const { paths } = await documentOf();
       const operation = paths['/v1/tickets']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }> };
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
-        [['assignee', false], ['breached', false], ['companyId', false], ['contactId', false], ['cursor', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['slaAtRisk', false], ['sort', false], ['statusCategory', false], ['statusId', false], ['syncRole', false], ['topicId', false], ['topicScope', false]],
+        [['assignee', false], ['breached', false], ['companyId', false], ['contactId', false], ['cursor', false], ['discarded', false], ['limit', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', false], ['slaAtRisk', false], ['sort', false], ['statusCategory', false], ['statusId', false], ['syncRole', false], ['topicId', false], ['topicScope', false], ['zendeskNumber', false]],
       );
     });
 
@@ -90,7 +90,7 @@ describe('generateOpenApi', () => {
       const { paths, components } = await documentOf();
       const operation = paths['/v1/tickets/status-counts']?.['get'] as unknown as { parameters: Array<{ in: string; name: string; required?: boolean }>; responses: Record<string, { content: Record<string, { schema: { $ref?: string } }> }> };
       expect(operation.parameters.filter((p) => p.in === 'query').map((p) => [p.name, p.required ?? false]).sort()).toEqual(
-        [['assignee', false], ['breached', false], ['companyId', false], ['contactId', false], ['discarded', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', true], ['slaAtRisk', false], ['statusCategory', false], ['statusIds', false], ['syncRole', false], ['topicId', false], ['topicScope', false]],
+        [['assignee', false], ['breached', false], ['companyId', false], ['contactId', false], ['discarded', false], ['number', false], ['ownerTeamId', false], ['priority', false], ['productId', true], ['slaAtRisk', false], ['statusCategory', false], ['statusIds', false], ['syncRole', false], ['topicId', false], ['topicScope', false], ['zendeskNumber', false]],
       );
       expect(operation.responses['200']?.content['application/json']?.schema.$ref).toBe('#/components/schemas/TicketStatusCounts');
       expect(components.schemas['TicketStatusCount']).toMatchObject({ required: ['statusId', 'count', 'capped'] });

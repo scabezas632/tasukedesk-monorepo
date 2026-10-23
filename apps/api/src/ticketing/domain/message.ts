@@ -4,13 +4,26 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { MessageVisibility } from './ticket-vocabulary.js';
+import { cleanExternalId } from './ticket.js';
+import { isMessageVisibility, MessageVisibility } from './ticket-vocabulary.js';
 import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplyInCommonReplyError, ReplySendNowNotAllowedError } from './ticketing.errors.js';
 
-export interface MessageAuthor {
-  /** Customers write public messages; agents write internal notes and, through `ReplyToCustomer` only, replies (golden rules 1 and 2). */
+/**
+ * Who wrote a message. Customers write public messages; agents write internal notes and, through `ReplyToCustomer` only, replies (golden rules 1 and 2). An
+ * `IMPORTED` author wrote it in another help desk and matched no agent here (ADR-0078 §4): only the name it showed there, never an id, so it is never an actor
+ * and never resolved as an agent or a contact. `id?: never` keeps `author.id` readable (as `undefined`) on the union. PERSONAL DATA: the display name.
+ */
+export type MessageAuthor = PersonAuthor | ImportedAuthor;
+
+export interface PersonAuthor {
   type: 'CONTACT' | 'AGENT';
   id: string;
+}
+
+export interface ImportedAuthor {
+  type: 'IMPORTED';
+  displayName: string;
+  id?: never;
 }
 
 export interface MessageSnapshot {
@@ -28,6 +41,13 @@ export interface MessageSnapshot {
   attachmentIds: readonly string[];
   /** What the e-mail channel knows of the message (ADR-0048 §4, §6): a customer's mail, or a reply once it left by e-mail. Absent for every other message. */
   email?: EmailDetails;
+  /** ADR-0078 §2: the id of the comment an imported message was in its source help desk, so that a new pass adds only new comments. Absent for every other message. */
+  externalId?: string;
+  /**
+   * ADR-0078 §7: the `Message-ID`s (without angle brackets) of the e-mails the source help desk sent with an imported comment, so that a customer's answer to
+   * one of them threads here. Absent for every other message, and when there are none.
+   */
+  knownMessageIds?: readonly string[];
 }
 
 /** Why a file of an inbound e-mail was not kept (ADR-0048 §6, ADR-0049 §2-3): the message still enters, and says so to the agents. */
@@ -72,6 +92,14 @@ export type EmailDetailsInput = Omit<EmailDetails, 'signatureStart' | 'inlineIma
 /** RFC 5322 allows 998 characters a line: a longer id is no Message-ID. */
 const MAX_EMAIL_MESSAGE_ID = 998;
 const MAX_REJECTED_ATTACHMENTS = 100;
+/** One per recipient of a notification of the source help desk: generous for a comment, small enough not to fill a document. */
+const MAX_KNOWN_MESSAGE_IDS = 100;
+const MAX_AUTHOR_NAME = 200;
+const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+
+/** A `Message-ID` as a message keeps it: without angle brackets, not blank, on one line and no longer than RFC 5322 allows. */
+const isEmailMessageId = (messageId: unknown): messageId is string =>
+  typeof messageId === 'string' && messageId.trim() !== '' && messageId.length <= MAX_EMAIL_MESSAGE_ID && !/[\s<>]/.test(messageId);
 
 /**
  * The details in the one form a message keeps them, or `undefined` when they break a rule (the caller says the field `email`). The ADR-0073 offsets are
@@ -79,7 +107,7 @@ const MAX_REJECTED_ATTACHMENTS = 100;
  */
 function cleanEmailDetails(details: EmailDetailsInput, body: string, attachmentIds: readonly string[]): EmailDetails | undefined {
   const { messageId, senderAuthenticated, quoteStart, truncated, rejectedAttachments } = details;
-  if (typeof messageId !== 'string' || messageId.trim() === '' || messageId.length > MAX_EMAIL_MESSAGE_ID || /[\s<>]/.test(messageId)) return undefined;
+  if (!isEmailMessageId(messageId)) return undefined;
   if (typeof senderAuthenticated !== 'boolean' || typeof truncated !== 'boolean') return undefined;
   if (quoteStart !== null && (!Number.isSafeInteger(quoteStart) || quoteStart < 0 || quoteStart > body.length)) return undefined;
   if (!Array.isArray(rejectedAttachments) || rejectedAttachments.length > MAX_REJECTED_ATTACHMENTS) return undefined;
@@ -246,6 +274,22 @@ export interface ScheduleReplyInput {
   readonly heldBy?: ReplyHold;
 }
 
+/**
+ * What importing a comment takes (ADR-0078 §2-§4, §7): its ticket, visibility, author (a matched contact or agent, or the name of one that matched nobody),
+ * text, files and the instant it was written; and, when known, its id in the source help desk and the `Message-ID`s it was e-mailed with.
+ */
+export interface ImportMessageInput {
+  readonly ticketId: string;
+  readonly visibility: string;
+  readonly author: MessageAuthor;
+  readonly body: string;
+  readonly createdAt: Date;
+  readonly attachmentIds?: readonly string[];
+  readonly externalId?: string;
+  readonly knownMessageIds?: readonly string[];
+  readonly id?: string;
+}
+
 export const CUSTOMER_MESSAGE_ADDED = 'ticketing.customer-message-added';
 export const INTERNAL_NOTE_ADDED = 'ticketing.internal-note-added';
 export const REPLY_SCHEDULED = 'ticketing.reply-scheduled';
@@ -288,7 +332,7 @@ export class Message extends AggregateRoot<string> {
     // `productId` is null only for an e-mail on a ticket that is still in triage (ADR-0018): the event says so.
     const message = Message.create(
       MessageVisibility.PUBLIC,
-      { ticketId: input.ticketId, ...(input.productId === null ? {} : { productId: input.productId }), body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email },
+      { ticketId: input.ticketId, ...(input.productId === null ? {} : { productId: input.productId }), body: input.body, author: { type: 'CONTACT', id: input.contactId }, attachmentIds: input.attachmentIds ?? [], email: input.email },
       input.id ?? ctx.nextId(),
       ctx,
     );
@@ -307,7 +351,7 @@ export class Message extends AggregateRoot<string> {
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.id)) return invalid('messageId');
-    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id, ctx);
+    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, author: { type: 'CONTACT', id: input.contactId }, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id, ctx);
   }
 
   /**
@@ -316,7 +360,7 @@ export class Message extends AggregateRoot<string> {
    */
   static receivedOnDiscarded(input: { ticketId: string; contactId: string; body: string; email: EmailDetailsInput; attachmentIds?: readonly string[]; id?: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
-    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, authorType: 'CONTACT', authorId: input.contactId, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id ?? ctx.nextId(), ctx);
+    return Message.create(MessageVisibility.PUBLIC, { ticketId: input.ticketId, body: input.body, author: { type: 'CONTACT', id: input.contactId }, attachmentIds: input.attachmentIds ?? [], email: input.email }, input.id ?? ctx.nextId(), ctx);
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
@@ -324,7 +368,7 @@ export class Message extends AggregateRoot<string> {
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
     const message = Message.create(
       MessageVisibility.INTERNAL,
-      { ticketId: input.ticketId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [], email: input.email },
+      { ticketId: input.ticketId, body: input.body, author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [], email: input.email },
       ctx.nextId(),
       ctx,
     );
@@ -342,7 +386,7 @@ export class Message extends AggregateRoot<string> {
     if (!(input.sendAt instanceof Date) || Number.isNaN(input.sendAt.getTime())) return invalid('sendAt');
     const message = Message.create(
       MessageVisibility.PUBLIC,
-      { ticketId: input.ticketId, productId: input.productId, body: input.body, authorType: 'AGENT', authorId: input.agentId, attachmentIds: input.attachmentIds ?? [] },
+      { ticketId: input.ticketId, productId: input.productId, body: input.body, author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [] },
       ctx.nextId(),
       ctx,
     );
@@ -350,6 +394,38 @@ export class Message extends AggregateRoot<string> {
     const created = message.unwrap();
     created.state.reply = { productId: input.productId, status: DeliveryStatus.SCHEDULED, sendAt: new Date(input.sendAt), sentAt: null, failureReason: null, effectsAppliedAt: null, channelWaitSince: null, channelWarnedAt: null, signature: input.signature, senderName: input.senderName, awaitCustomerReply: input.awaitCustomerReply === true, sendNumber: 1, deliveryDelayedAt: null, bounceCode: null, ...holdOf(input.heldBy) };
     created.recordReply(REPLY_SCHEDULED, input.productId, { visibility: MessageVisibility.PUBLIC }, ctx);
+    return Ok(created);
+  }
+
+  /**
+   * A comment brought from another help desk with its ticket (ADR-0078): written at its own instant, PUBLIC or INTERNAL as it was there (golden rule 2), by a
+   * matched contact or agent or by an `IMPORTED` author. It records no event, so no handler of a new message reacts, and it is never a reply: nothing is
+   * scheduled or delivered (golden rules 1 and 4). Only the import use case builds one.
+   */
+  static import(input: ImportMessageInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    if (!isMessageVisibility(input.visibility)) return invalid('visibility');
+    let author: MessageAuthor;
+    if (input.author.type === 'IMPORTED') {
+      const displayName = typeof input.author.displayName === 'string' ? input.author.displayName.trim() : '';
+      if (displayName === '' || displayName.length > MAX_AUTHOR_NAME || CONTROL_OR_SEPARATOR.test(displayName)) return invalid('author');
+      author = { type: 'IMPORTED', displayName };
+    } else {
+      author = { type: input.author.type, id: input.author.id };
+    }
+    if (!(input.createdAt instanceof Date) || Number.isNaN(input.createdAt.getTime()) || input.createdAt > ctx.now) return invalid('createdAt');
+    let externalId: string | undefined;
+    if (input.externalId !== undefined) {
+      externalId = cleanExternalId(input.externalId);
+      if (externalId === undefined) return invalid('externalId');
+    }
+    const knownMessageIds = [...new Set(input.knownMessageIds ?? [])];
+    if (knownMessageIds.length > MAX_KNOWN_MESSAGE_IDS || !knownMessageIds.every(isEmailMessageId)) return invalid('knownMessageIds');
+    const message = Message.create(input.visibility, { ticketId: input.ticketId, body: input.body, author, attachmentIds: input.attachmentIds ?? [], createdAt: input.createdAt }, input.id ?? ctx.nextId(), ctx);
+    if (message.isErr()) return message;
+    const created = message.unwrap();
+    if (externalId !== undefined) created.state.externalId = externalId;
+    if (knownMessageIds.length > 0) created.state.knownMessageIds = knownMessageIds;
     return Ok(created);
   }
 
@@ -370,13 +446,24 @@ export class Message extends AggregateRoot<string> {
     return this.state.author.type === 'CONTACT' && this.state.visibility === MessageVisibility.PUBLIC && this.state.createdAt >= instant;
   }
 
-  get authorId(): string {
+  /** ADR-0078 §2: the id of the comment an imported message was in its source help desk; `undefined` for a message written here. */
+  get externalId(): string | undefined {
+    return this.state.externalId;
+  }
+
+  /** The contact or agent who wrote it; `undefined` for an `IMPORTED` author, who is nobody here (ADR-0078 §4). */
+  get authorId(): string | undefined {
     return this.state.author.id;
   }
 
   /** The `Message-ID` the message has in an e-mail conversation (ADR-0048 §4), or `undefined`. */
   get emailMessageId(): string | undefined {
     return this.state.email?.messageId;
+  }
+
+  /** ADR-0078 §7: the `Message-ID`s of the e-mails the source help desk sent with an imported message, oldest first; empty for a message written here. */
+  get knownMessageIds(): readonly string[] {
+    return this.state.knownMessageIds ?? [];
   }
 
   /**
@@ -488,7 +575,7 @@ export class Message extends AggregateRoot<string> {
     const sent = emailMessageId === undefined ? undefined : cleanEmailDetails({ messageId: emailMessageId, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] }, this.state.body, this.state.attachmentIds);
     if (sent !== undefined) this.state.email = sent;
     this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.SENT, sentAt: ctx.now, channelWaitSince: null, channelWarnedAt: null });
-    this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.state.author.id }, ctx);
+    this.recordReply(REPLY_DELIVERED, undefined, { authorId: this.replyAuthorId() }, ctx);
     return Ok(undefined);
   }
 
@@ -537,7 +624,7 @@ export class Message extends AggregateRoot<string> {
     const skipped = this.reportSkip(report.sendNumber);
     if (skipped !== undefined) return { applied: false, skipped };
     this.moveTo({ ...(this.state.reply as ReplyDetails), status: DeliveryStatus.FAILED, failureReason: ReplyFailureReason.BOUNCED, bounceCode: report.code });
-    this.recordReply(REPLY_BOUNCED, undefined, { authorId: this.state.author.id, contactId: report.contactId, reason: report.code }, ctx);
+    this.recordReply(REPLY_BOUNCED, undefined, { authorId: this.replyAuthorId(), contactId: report.contactId, reason: report.code }, ctx);
     return { applied: true };
   }
 
@@ -585,6 +672,13 @@ export class Message extends AggregateRoot<string> {
     this.state.reply = reply;
   }
 
+  /** The agent who wrote a reply: only `scheduleReply` builds one, always with an agent, so any other author is a bug. */
+  private replyAuthorId(): string {
+    const { author } = this.state;
+    if (author.type === 'IMPORTED') throw new Error(`The reply ${this.id} has no agent author`);
+    return author.id;
+  }
+
   /** Called on a reply only: its details name the product. */
   private recordReply(type: string, productId: string | undefined, extra: Record<string, string>, ctx: DomainContext): void {
     const product = productId ?? (this.state.reply as ReplyDetails).productId;
@@ -593,20 +687,20 @@ export class Message extends AggregateRoot<string> {
 
   private static create(
     visibility: MessageVisibility,
-    input: { ticketId: string; body: string; authorType: MessageAuthor['type']; authorId: string; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput | undefined },
+    input: { ticketId: string; body: string; author: MessageAuthor; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput | undefined; createdAt?: Date },
     id: string,
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
     const attachmentIds = [...(input.attachmentIds ?? [])];
     if (!isCanonicalUuid(input.ticketId)) return invalid('ticketId');
     if (input.productId !== undefined && !isCanonicalUuid(input.productId)) return invalid('productId');
-    if (!isCanonicalUuid(input.authorId)) return invalid('authorId');
+    if (input.author.type !== 'IMPORTED' && !isCanonicalUuid(input.author.id)) return invalid('authorId');
     if (attachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId)) || new Set(attachmentIds).size !== attachmentIds.length) return invalid('attachmentIds');
     if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body))) return invalid('body');
     const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body, attachmentIds);
     if (email === undefined) return invalid('email');
     return Ok(
-      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: { type: input.authorType, id: input.authorId }, body: input.body, createdAt: ctx.now, reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
+      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: input.author, body: input.body, createdAt: new Date(input.createdAt ?? ctx.now), reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
     );
   }
 }
@@ -627,6 +721,7 @@ function copy(snapshot: MessageSnapshot): MessageSnapshot {
           },
         }),
     author: { ...snapshot.author },
+    ...(snapshot.knownMessageIds === undefined ? {} : { knownMessageIds: [...snapshot.knownMessageIds] }),
     createdAt: new Date(snapshot.createdAt),
     reply:
       reply === null

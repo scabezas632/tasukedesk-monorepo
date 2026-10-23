@@ -1,0 +1,201 @@
+import { Err, Ok } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import type { ImportedCommentAuthor, ImportedCommentRecord, ImportedTicketRecord } from '../../../application/ports/ticket-import.source.js';
+import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabulary.js';
+import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
+import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
+import type { ExportPosition, ZendeskClient, ZendeskFailure } from './zendesk.client.js';
+import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
+
+/** Zendesk's status → Tasuke's category (ADR-0078 §3, golden rule 5). `deleted` and anything unknown are not here: they are never imported. */
+const CATEGORY_OF: Readonly<Record<string, StatusCategory>> = Object.freeze({
+  new: StatusCategory.NEW,
+  open: StatusCategory.OPEN,
+  pending: StatusCategory.WAITING_CUSTOMER,
+  hold: StatusCategory.ON_HOLD,
+  solved: StatusCategory.SOLVED,
+  closed: StatusCategory.CLOSED,
+});
+const OPEN_CATEGORIES: ReadonlySet<StatusCategory> = new Set([StatusCategory.NEW, StatusCategory.OPEN, StatusCategory.WAITING_CUSTOMER, StatusCategory.ON_HOLD]);
+const DEFAULT_PAGE_SIZE = 100;
+
+export interface ZendeskReadOptions {
+  /** A start time for the first pass, or the cursor the previous run saved (§10). */
+  readonly start: ExportPosition;
+  /** Solved and closed tickets too (§1: off by default). */
+  readonly includeClosed: boolean;
+  /**
+   * Without `includeClosed`, whether an earlier pass imported a solved or closed ticket (by the product its brand maps to): only those are read, and handed
+   * over `onlyIfImported` so their new status and comments reach Tasuke (§10). Absent: every solved or closed ticket is left out.
+   */
+  readonly wasImported?: (ticket: { readonly productId: string; readonly sourceId: string }) => Promise<boolean>;
+}
+
+/** Why a ticket of the export was left out; the report counts these by Zendesk id, never by content. */
+export type ZendeskSkipReason = 'deleted' | 'not_open' | 'unknown_status' | 'unmapped_brand' | 'gone';
+
+/**
+ * What the source hands out, in the order of the export: a ticket ready for `ImportHistoricalTicket`, a ticket it left out, and after each page the
+ * cursor to resume from once everything before it was handled.
+ */
+export type ZendeskSourceItem =
+  | { readonly kind: 'TICKET'; readonly record: ImportedTicketRecord }
+  | { readonly kind: 'SKIPPED'; readonly sourceId: string; readonly reason: ZendeskSkipReason }
+  | { readonly kind: 'CURSOR'; readonly cursor: string; readonly endOfStream: boolean };
+
+export interface ZendeskTicketSourceDeps {
+  readonly client: ZendeskClient;
+  readonly mapping: ZendeskMapping;
+  readonly attachments: ZendeskAttachmentSource;
+  /** Tickets per export page (Zendesk allows up to 1000); smaller pages mean finer resume points. */
+  readonly pageSize?: number;
+}
+
+const stripAngles = (messageId: string): string => messageId.trim().replace(/^<+/, '').replace(/>+$/, '').trim();
+
+/**
+ * Reads the tickets of a Zendesk account for the importer (ADR-0078): walks the incremental cursor export, keeps the open ones (or every one with
+ * `includeClosed`; without it, the solved or closed ones an earlier pass imported, to refresh them) whose brand the mapping knows, and normalizes each into an `ImportedTicketRecord` with its comments, their authors, the
+ * Message-IDs of the e-mails Zendesk sent with them (§7), their files (§8) and the count of side conversations. Users are asked in batches and kept for the
+ * run. A failure that the client's retries could not overcome ends the reading with that failure, before the cursor of its page: a new run resumes there.
+ */
+export class ZendeskTicketSource {
+  private readonly users = new Map<number, ZendeskUser | null>();
+  private sideConversationsUnavailable = false;
+
+  constructor(private readonly deps: ZendeskTicketSourceDeps) {}
+
+  async *read(options: ZendeskReadOptions): AsyncGenerator<Result<ZendeskSourceItem, ZendeskFailure>> {
+    let position: ExportPosition = options.start;
+    for (;;) {
+      const page = await this.deps.client.incrementalTickets(position, this.deps.pageSize ?? DEFAULT_PAGE_SIZE);
+      if (page.isErr()) {
+        yield page;
+        return;
+      }
+      const { tickets, afterCursor, endOfStream } = page.unwrap();
+      for (const ticket of tickets) {
+        const item = await this.itemOf(ticket, options);
+        yield item;
+        if (item.isErr()) return;
+      }
+      if (afterCursor === null) {
+        // The last page may carry no cursor; a page that says more follows must name where: stopping there would look like a finished export.
+        if (!endOfStream) yield Err({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
+        return;
+      }
+      yield Ok({ kind: 'CURSOR', cursor: afterCursor, endOfStream });
+      if (endOfStream) return;
+      position = { cursor: afterCursor };
+    }
+  }
+
+  private async itemOf(ticket: ZendeskTicket, options: ZendeskReadOptions): Promise<Result<ZendeskSourceItem, ZendeskFailure>> {
+    const sourceId = String(ticket.id);
+    const skip = (reason: ZendeskSkipReason) => Ok<ZendeskSourceItem>({ kind: 'SKIPPED', sourceId, reason });
+    if (ticket.status === 'deleted') return skip('deleted');
+    const category = CATEGORY_OF[ticket.status];
+    if (category === undefined) return skip('unknown_status');
+    const brand = ticket.brand_id === null || ticket.brand_id === undefined ? undefined : this.deps.mapping.brands.get(ticket.brand_id);
+    // Solved or closed without `includeClosed`: read (comments and all) only when an earlier pass imported it, to refresh it; otherwise left out as before.
+    const onlyIfImported = !options.includeClosed && !OPEN_CATEGORIES.has(category);
+    if (onlyIfImported && (brand === undefined || options.wasImported === undefined || !(await options.wasImported({ productId: brand.productId, sourceId })))) return skip('not_open');
+    if (brand === undefined) return skip('unmapped_brand');
+    // No group, or one the mapping does not name: no team, so the import gives the ticket to the product's help desk (ADR-0025).
+    const ownerTeamId = ticket.group_id === null || ticket.group_id === undefined ? undefined : this.deps.mapping.groups.get(ticket.group_id);
+
+    const comments = await this.deps.client.comments(ticket.id);
+    if (comments.isErr()) return comments.unwrapErr().kind === 'NOT_FOUND' ? skip('gone') : (comments);
+    const notifications = await this.deps.client.emailNotifications(ticket.id);
+    if (notifications.isErr()) return notifications;
+    const sideConversationCount = await this.sideConversationCount(ticket.id);
+    if (sideConversationCount.isErr()) return sideConversationCount;
+    const known = await this.knowUsers([ticket.requester_id, ticket.assignee_id, ...comments.unwrap().map((comment) => comment.author_id)]);
+    if (known.isErr()) return known;
+
+    const messageIds = new Map<number, string[]>();
+    for (const { commentId, messageId } of notifications.unwrap()) {
+      const bare = stripAngles(messageId);
+      const ids = messageIds.get(commentId) ?? [];
+      if (bare !== '' && !ids.includes(bare)) ids.push(bare);
+      messageIds.set(commentId, ids);
+    }
+
+    const requester = this.user(ticket.requester_id);
+    const assignee = this.user(ticket.assignee_id);
+    const statusId = ticket.custom_status_id === null || ticket.custom_status_id === undefined ? undefined : this.deps.mapping.customStatuses.get(ticket.custom_status_id);
+    const record: ImportedTicketRecord = {
+      system: ImportSystem.ZENDESK,
+      sourceId,
+      productId: brand.productId,
+      ...(ownerTeamId === undefined ? {} : { ownerTeamId }),
+      statusCategory: category,
+      ...(statusId === undefined ? {} : { statusId }),
+      subject: ticket.subject ?? null,
+      priority: ticket.priority ? (this.deps.mapping.priorities[ticket.priority as ZendeskPriority] ?? DEFAULT_PRIORITY) : DEFAULT_PRIORITY,
+      mailboxAddress: brand.mailboxAddress,
+      requester: { ...(requester?.email ? { email: requester.email } : {}), name: requester?.name ?? '' },
+      ...(assignee?.email ? { assigneeEmail: assignee.email } : {}),
+      createdAt: new Date(ticket.created_at),
+      // The export has no documented time of the last status change: the last update stands in for it (ADR-0078 «Verificación pendiente»).
+      statusChangedAt: new Date(ticket.updated_at),
+      comments: comments
+        .unwrap()
+        .map((comment) => this.commentOf(comment, comment.public ? (messageIds.get(comment.id) ?? []) : []))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+      sideConversationCount: sideConversationCount.unwrap(),
+      ...(onlyIfImported ? { onlyIfImported: true } : {}),
+    };
+    return Ok({ kind: 'TICKET', record });
+  }
+
+  /** Message-IDs only for public comments: they are the e-mails the customer may answer (§7). Body: the plain text when Zendesk has it. */
+  private commentOf(comment: ZendeskComment, notificationMessageIds: readonly string[]): ImportedCommentRecord {
+    const attachments = (comment.attachments ?? []).map((attachment) => {
+      const sourceId = String(attachment.id);
+      this.deps.attachments.remember(sourceId, attachment.content_url);
+      return { sourceId, fileName: attachment.file_name, contentType: attachment.content_type ?? 'application/octet-stream', size: attachment.size };
+    });
+    return {
+      sourceId: String(comment.id),
+      public: comment.public,
+      author: this.authorOf(comment.author_id),
+      body: comment.plain_body ?? comment.body ?? '',
+      createdAt: new Date(comment.created_at),
+      notificationMessageIds,
+      attachments,
+    };
+  }
+
+  /** An end user or an agent (admins are agents). One Zendesk no longer has is an agent known by its id only: never mistaken for the customer. */
+  private authorOf(userId: number): ImportedCommentAuthor {
+    const user = this.user(userId);
+    if (user === undefined) return { kind: 'AGENT', name: `Zendesk user ${userId}` };
+    return { kind: user.role === 'end-user' ? 'END_USER' : 'AGENT', ...(user.email ? { email: user.email } : {}), name: user.name ?? '' };
+  }
+
+  private user(userId: number | null | undefined): ZendeskUser | undefined {
+    return userId === null || userId === undefined ? undefined : (this.users.get(userId) ?? undefined);
+  }
+
+  private async knowUsers(ids: readonly (number | null | undefined)[]): Promise<Result<void, ZendeskFailure>> {
+    const missing = [...new Set(ids.filter((id): id is number => typeof id === 'number' && id > 0 && !this.users.has(id)))].sort((a, b) => a - b);
+    if (missing.length === 0) return Ok(undefined);
+    const found = await this.deps.client.users(missing);
+    if (found.isErr()) return found;
+    for (const id of missing) this.users.set(id, null);
+    for (const user of found.unwrap()) this.users.set(user.id, user);
+    return Ok(undefined);
+  }
+
+  /** Without the Collaboration add-on Zendesk answers 403 (then it is not asked again this run) or 404: no side conversations. */
+  private async sideConversationCount(ticketId: number): Promise<Result<number, ZendeskFailure>> {
+    if (this.sideConversationsUnavailable) return Ok(0);
+    const count = await this.deps.client.sideConversationCount(ticketId);
+    if (count.isOk()) return count;
+    const failure = count.unwrapErr();
+    if (failure.kind === 'FORBIDDEN') this.sideConversationsUnavailable = true;
+    return failure.kind === 'FORBIDDEN' || failure.kind === 'NOT_FOUND' ? Ok(0) : Err(failure);
+  }
+}

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
-import { bounceCodeSchema } from './ticketing-events.js';
+import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -80,6 +80,8 @@ export const ticketActivityEntrySchema = z
     /** ADR-0076 §1: the ticket was related with (or unrelated from) `relatedTicketId`; the fact is on both tickets, each naming the other. */
     fact('TICKET_RELATED', { relatedTicketId: id }),
     fact('TICKET_UNRELATED', { relatedTicketId: id }),
+    /** ADR-0078 §2: the ticket was brought from another help desk with its history («Importado desde Zendesk #12345»): which one, and the number it had there. */
+    fact('TICKET_IMPORTED', { importedFrom: importSystemSchema, externalNumber: importedExternalNumberSchema }),
   ])
   .meta({ id: 'TicketActivityEntry' });
 export type TicketActivityEntry = z.infer<typeof ticketActivityEntrySchema>;

@@ -136,6 +136,15 @@ describe('the conversation', () => {
     expect(wrapper.get('[data-part="author"]').text()).toBe('—');
     expect(wrapper.text()).not.toContain('ghost-agent');
   });
+
+  // ADR-0078 §4: a comment imported from another help desk whose author matched no agent keeps only the name it had there.
+  it('names an imported author by the name it had in the other help desk, and never takes it for the agent reading', () => {
+    const imported = { ...ticket().messages[2]!, author: { type: 'IMPORTED' as const, displayName: 'Former Agent' } };
+    const wrapper = make({ messages: [imported], meId: 'a2', canReply: true });
+    expect(wrapper.get('[data-part="author"]').text()).toBe('Former Agent');
+    const scheduled = { ...imported, reply: { status: 'SCHEDULED' as const, sendAt: '2026-10-08T10:00:10.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null } };
+    expect(make({ messages: [scheduled], meId: 'a2', canReply: true, now: Date.parse('2026-10-08T10:00:03.000Z') }).find('[data-part="undo"]').exists()).toBe(false);
+  });
 });
 
 describe('splitting a message into a new ticket', () => {

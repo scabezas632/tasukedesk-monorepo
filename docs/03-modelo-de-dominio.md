@@ -664,6 +664,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Transición | `Transition` |
 | Flujo | `Workflow` |
 | Fuente de ingreso | `TicketSource` (`WEB`, `EMAIL`, `API`) |
+| Importación / ticket importado (desde otra mesa de ayuda, ADR-0078) | `ImportHistoricalTicket` (`Ticket.import`; `importedFrom` `ZENDESK`, `externalId` `zendesk:<id>`, `source` `EMAIL`; evento `ticketing.ticket-imported`) |
+| Autor importado (de un mensaje importado, sin agente en Tasuke) | autor `IMPORTED` de `Message` (solo `displayName`; nunca es un actor) |
 | Envío diferido | delayed delivery (`DeliveryStatus`) |
 | Tarea programada | `ScheduledTask` |
 | Cola de triage | `PENDING_TRIAGE` (estado de sistema, ticket sin producto) |

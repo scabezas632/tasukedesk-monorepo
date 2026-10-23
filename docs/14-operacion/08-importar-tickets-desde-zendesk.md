@@ -1,0 +1,352 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Importar tickets desde Zendesk"
+description: "Paso a paso para traer los tickets de una cuenta de Zendesk a una organización de Tasuke Desk y cambiar de mesa de ayuda sin que los clientes lo noten: mapeo, prueba, corte en dos pasadas y casilla de soporte."
+slug: guias/operacion/importar-tickets-desde-zendesk
+sidebar:
+  order: 2.08
+---
+
+# Importar tickets desde Zendesk
+
+Esta guía lleva los tickets de una cuenta de Zendesk a una organización de Tasuke Desk con el comando `import zendesk`
+de la API, y recorre el cambio completo: preparar el mapeo, probar sin escribir nada, importar en dos pasadas y mover la
+casilla de soporte. Las reglas detrás de cada paso están en
+[ADR-0078](../adr/0078-importador-de-tickets-desde-zendesk.md).
+
+Requiere una versión **posterior a 0.4.0** ([Notas de versión](../17-notas-de-version.md)). Cada paso trae las dos
+variantes: **Compose** (el kit en `/opt/tasuke`) y **Kubernetes** (EKS con el chart, release `tasuke-desk` en el espacio
+de nombres `tasuke`). Los valores entre `<…>` son de cada instalación.
+
+## Qué se obtiene y qué no
+
+| | |
+|---|---|
+| Tickets | Por defecto, **solo los abiertos** de Zendesk (`new`, `open`, `pending`, `hold`), más los resueltos y cerrados que una pasada anterior ya importó, para actualizarlos. Con `--include-closed`, también todos los resueltos y cerrados |
+| Cada ticket | Un número nuevo de Tasuke (`IBU-1042`) en el orden en que se crearon en Zendesk, con sus fechas originales, sus comentarios públicos (mensajes públicos) e internos (notas internas), su estado por categoría, su prioridad y su asunto. El número de Zendesk queda visible («Zendesk #12345») y se puede buscar |
+| Efectos | **Ninguno.** No sale ningún correo al cliente, ni acuse de recibo, ni aviso a agentes, ni mensaje de Slack, y no arranca ningún reloj de SLA. El historial del ticket registra «Importado desde Zendesk #12345» |
+| Después | Un ticket abierto importado es un ticket normal: se responde desde el panel y la respuesta sale por correo en la misma conversación que el cliente ya tenía con Zendesk |
+| No se importa | Macros, disparadores, automatizaciones, vistas, políticas de SLA, encuestas, centro de ayuda, etiquetas, campos personalizados ni conversaciones laterales (el informe solo cuenta cuántos tickets las tenían) |
+
+## El recorrido
+
+| Paso | Qué se hace | Cómo se sabe que salió bien |
+|---|---|---|
+| [1. Preparar](#paso-1-preparar-tasuke-y-zendesk) | Productos, equipos, agentes y casillas en Tasuke; token de Zendesk | La casilla de cada producto aparece **Conectada** |
+| [2. Mapeo](#paso-2-el-archivo-de-mapeo) | Escribir el archivo que dice a qué producto va cada marca de Zendesk | El comando lo acepta |
+| [3. Prueba](#paso-3-prueba-sin-escribir-nada) | `--dry-run` | El informe no tiene rechazos inesperados |
+| [4. Primera pasada](#paso-4-primera-pasada-días-antes-del-corte) | Importación completa, días antes del corte | Código de salida 0; los tickets aparecen en el panel |
+| [5. Corte](#paso-5-el-corte) | Pasada incremental desde el archivo de estado y cambio de la casilla | Código de salida 0; un correo de prueba se hila en Tasuke |
+
+## Paso 1: preparar Tasuke y Zendesk
+
+- [ ] **Un respaldo reciente** de la base ([Respaldo y restauración](02-respaldo-y-restauracion.md)).
+- [ ] **El diagnóstico pasa hoy**: `docker compose run --rm api doctor` o `helm test tasuke-desk -n tasuke --logs`
+  ([Diagnóstico](05-diagnostico-y-limites.md#diagnóstico)).
+- [ ] **Un producto de Tasuke por cada marca de Zendesk** que se vaya a importar, con su mesa de ayuda (la crea el
+  producto) y, si se van a mapear grupos, los equipos de cada producto.
+- [ ] **Los agentes, con el mismo correo que tienen en Zendesk.** Así cada comentario de un agente queda a su nombre, y el
+  asignado de un ticket se conserva. Un agente de Zendesk que no existe en Tasuke no se crea: sus comentarios quedan con
+  el nombre que tenían en Zendesk y sin cuenta detrás. Un agente desactivado en Tasuke sigue siendo el autor de sus
+  comentarios.
+- [ ] **La casilla de soporte de cada producto, conectada** (modo **Activa** o **Solo lectura**):
+  [Conectar la casilla de soporte](../13-instalacion/07-gmail-y-slack.md#conectar-la-casilla-de-soporte-gmail) en Compose,
+  o [en Kubernetes](../15-despliegue-en-kubernetes/05-producto-gmail-y-slack.md#conectar-la-casilla-de-soporte-gmail). Es
+  la casilla desde la que saldrán las respuestas a los tickets importados; tiene que seguir conectada durante todo el
+  cambio.
+- [ ] **Un token de API de Zendesk de un administrador.** En el Admin Center de Zendesk, en la sección de la API de
+  Zendesk: habilitar el acceso por token y crear uno. El comando necesita también el correo de ese administrador y el
+  subdominio de la cuenta (`acme` en `acme.zendesk.com`). El token da acceso de lectura a toda la cuenta: tratarlo como
+  una contraseña y revocarlo al terminar.
+
+### Qué se importa de cada ticket
+
+| De Zendesk | En Tasuke |
+|---|---|
+| Marca (`brand_id`) | El producto que dice el mapeo. Un ticket de una marca sin mapear no se importa (`unmapped_brand`) |
+| Grupo (`group_id`) | El equipo que dice el mapeo, si es de ese producto. Un ticket **sin grupo o con un grupo sin mapear** va a la mesa de ayuda del producto |
+| Estado | La categoría: `new` → `NEW`, `open` → `OPEN`, `pending` → `WAITING_CUSTOMER`, `hold` → `ON_HOLD`, `solved` → `SOLVED`, `closed` → `CLOSED`. Va al estado por defecto de esa categoría en el producto, salvo que el mapeo asocie el estado personalizado de Zendesk a un estado concreto |
+| Prioridad | `low` → `LOW`, `normal` → `NORMAL`, `high` → `HIGH`, `urgent` → `URGENT`, o lo que diga el mapeo |
+| Asignado | El agente con ese correo, solo si está **activo y es miembro del equipo dueño**; si no, el ticket queda sin asignar en la cola del equipo |
+| Solicitante y otros usuarios finales | Contactos, por correo. Un ticket cuyo solicitante no tiene correo no se importa: no se podría responder por correo |
+| Comentario público / privado | Mensaje público / nota interna, con su fecha original |
+| Adjuntos | Se descargan y se guardan en el almacén de adjuntos, con los límites de cantidad, tamaño y tipo de cualquier correo. Uno que no se pudo traer no impide importar el ticket: solo figura en el informe |
+
+## Paso 2: el archivo de mapeo
+
+Un archivo JSON, obligatorio. Las claves son identificadores de Zendesk (números, entre comillas); los valores, de Tasuke.
+El comando rechaza una sección mal escrita o un campo de más, nombrando dónde está el error.
+
+| Sección | Obligatoria | Qué dice |
+|---|---|---|
+| `brands` | Sí | Cada marca → `productId` (el producto de Tasuke) y `mailboxAddress` (la dirección de su casilla de soporte en Tasuke, o uno de sus alias) |
+| `groups` | No | Cada grupo → el id de un equipo de ese producto. Lo que no esté aquí va a la mesa de ayuda del producto |
+| `customStatuses` | No | Cada estado personalizado de Zendesk → el id de un estado activo del producto **de la misma categoría**. Si no coincide, el ticket va al estado por defecto de la categoría |
+| `priorities` | No | Solo las prioridades que cambian, por ejemplo `"urgent": "HIGH"` |
+
+```json
+{
+  "brands": {
+    "360001234567": {
+      "productId": "0192f0c4-7d3e-7c1a-9b2f-1a2b3c4d5e6f",
+      "mailboxAddress": "soporte@acme.example.com"
+    }
+  },
+  "groups": {
+    "360009876543": "0192f0c4-8a11-7e22-8c33-6f5e4d3c2b1a"
+  },
+  "customStatuses": {
+    "11223344": "0192f0c4-9b44-7f55-9d66-0a1b2c3d4e5f"
+  },
+  "priorities": {
+    "urgent": "HIGH"
+  }
+}
+```
+
+**Los identificadores de Zendesk** se leen con su API, con el mismo token:
+
+```bash
+curl -s -u "<correo del administrador>/token:<token>" https://<subdominio>.zendesk.com/api/v2/brands.json
+curl -s -u "<correo del administrador>/token:<token>" https://<subdominio>.zendesk.com/api/v2/groups.json
+curl -s -u "<correo del administrador>/token:<token>" https://<subdominio>.zendesk.com/api/v2/custom_statuses.json
+```
+
+**Los identificadores de Tasuke** se leen en la base de la organización (`tasuke` por defecto), con `mongosh`; cada uno
+aparece como `UUID('…')` y en el mapeo va el texto de adentro:
+
+```javascript
+db.products.find({}, { name: 1 })
+db.teams.find({}, { name: 1, productId: 1, level: 1 })   // level 1: la mesa de ayuda
+db.status_catalogs.find({}, { "statuses.id": 1, "statuses.name": 1, "statuses.category": 1, "statuses.archived": 1 })
+```
+
+`mailboxAddress` tiene que ser la casilla **conectada de ese producto** (o un alias suyo): si no existe, es de otro
+producto o no está conectada, el ticket se rechaza con `unknown_mailbox`. Es la casilla desde la que saldrán sus
+respuestas.
+
+## Cómo se corre el comando
+
+```text
+import zendesk --organization <id|slug> --mapping <archivo> (--start <fecha ISO> | --state <archivo>)
+               [--state <archivo>] [--include-closed] [--dry-run] [--report <archivo>]
+```
+
+| Opción | Qué hace |
+|---|---|
+| `--organization` | La organización a la que van los tickets: su id o su slug (`default` en una instalación de una sola organización) |
+| `--mapping` | El archivo de mapeo |
+| `--start` | Primera pasada: lee los tickets que Zendesk **modificó desde esa fecha** (ISO 8601, por ejemplo `2015-01-01` o `2015-01-01T00:00:00Z`) |
+| `--state` | Archivo con el cursor de la exportación. Si existe, la pasada sigue desde ese cursor (y `--start` se ignora); al terminar guarda el cursor nuevo |
+| `--include-closed` | También los tickets resueltos y cerrados |
+| `--dry-run` | Revisa cada ticket y dice qué pasaría, sin escribir nada (tampoco el archivo de estado) |
+| `--report` | Archivo JSON con el informe para quien opera |
+| `--help` | Muestra el uso y termina con 0 |
+
+Variables de entorno, además de las de la API (`MONGODB_URI` y las demás, que ya tiene el contenedor):
+
+| Variable | Valor |
+|---|---|
+| `ZENDESK_SUBDOMAIN` | El subdominio de la cuenta (`acme`) |
+| `ZENDESK_EMAIL` | El correo del administrador dueño del token |
+| `ZENDESK_API_TOKEN` | El token. **Secreto:** nunca se muestra, se registra ni se escribe en el informe |
+| `ZENDESK_REQUESTS_PER_MINUTE` | Pedidos por minuto a Zendesk. Por defecto `200`, el límite del plan más bajo (Team); se puede subir hasta el límite del plan (400 Professional, 700 Enterprise). La exportación incremental tiene además su propio límite de 10 por minuto, que el comando respeta solo |
+
+El comando respeta `Retry-After` cuando Zendesk lo pide y reintenta los errores pasajeros. Mientras corre escribe una
+línea por evento (`zendesk_import_started`, `zendesk_import_finished` con los totales, y una línea por ticket que falló),
+con identificadores, códigos y conteos: nunca un correo, un asunto ni un texto.
+
+### Códigos de salida
+
+| Código | Significado |
+|---|---|
+| `0` | La exportación se leyó hasta el final y cada ticket quedó resuelto: importado, actualizado, omitido o rechazado (el informe lista los rechazados y omitidos) |
+| `1` | Algo falló: la configuración, el mapeo, la organización, Zendesk o algún ticket. El cursor solo avanza hasta el último punto en que todo lo anterior quedó resuelto; volver a correr retoma desde ahí |
+| `64` | Error de uso: falta una opción o un valor no es válido |
+
+### Compose
+
+La imagen no tiene un rol `import`: se corre `node dist/main.js` dentro del contenedor de la API, en una carpeta montada
+para el mapeo, el estado y el informe. El contenedor corre con el usuario `node` (uid 1000), que tiene que poder escribir
+en ella:
+
+```bash
+cd /opt/tasuke
+mkdir -p zendesk && cp mapping.json zendesk/ && sudo chown -R 1000:1000 zendesk && chmod 700 zendesk
+export ZENDESK_SUBDOMAIN=acme ZENDESK_EMAIL=<correo del administrador>
+read -rs ZENDESK_API_TOKEN && export ZENDESK_API_TOKEN   # pegar el token: no queda en el historial de la terminal
+
+docker compose run --rm -v "$PWD/zendesk:/import" \
+  -e ZENDESK_SUBDOMAIN -e ZENDESK_EMAIL -e ZENDESK_API_TOKEN \
+  api node dist/main.js import zendesk --organization default --mapping /import/mapping.json \
+  --start 2015-01-01 --state /import/state.json --report /import/report.json --dry-run
+```
+
+`-e NOMBRE` sin valor pasa al contenedor el valor de la terminal, así el token no aparece en la línea de comandos. El
+comando corre junto a la API en marcha; no hace falta detenerla.
+
+### Kubernetes
+
+El chart no trae un Job ni valores para la importación. Se corre en un pod temporal con la misma especificación del pod
+de la API (imagen, entorno, ServiceAccount, contexto de seguridad), como el Job de
+[attachments copy-store](06-cambiar-el-almacen-de-adjuntos.md#pasos-en-kubernetes), pero que espera en lugar de terminar,
+para poder copiar los archivos. El sistema de archivos del pod es de solo lectura salvo `/tmp` (64 MiB por defecto,
+`tmpVolume.sizeLimit`), que alcanza para el mapeo, el estado y el informe. Requiere `jq`:
+
+```bash
+# 1. Las credenciales de Zendesk, en un Secret (zendesk.env con ZENDESK_SUBDOMAIN, ZENDESK_EMAIL y ZENDESK_API_TOKEN).
+kubectl create secret generic tasuke-zendesk-import -n tasuke --from-env-file=zendesk.env && shred -u zendesk.env
+
+# 2. El pod temporal: las etiquetas son otras a propósito, para que el Service de la API no le envíe tráfico.
+kubectl get deployment tasuke-desk-api -n tasuke -o json | jq '
+  {apiVersion: "v1", kind: "Pod",
+   metadata: {name: "tasuke-desk-zendesk-import", namespace: .metadata.namespace,
+     labels: {"app.kubernetes.io/component": "zendesk-import"}},
+   spec: (.spec.template.spec
+     | .restartPolicy = "Never"
+     | .containers = [.containers[0]
+         | .args = ["sleep", "86400"]
+         | .envFrom = ((.envFrom // []) + [{secretRef: {name: "tasuke-zendesk-import"}}])
+         | del(.ports, .startupProbe, .livenessProbe, .readinessProbe, .lifecycle)])}' \
+  | kubectl apply -f -
+kubectl wait -n tasuke --for=condition=Ready pod/tasuke-desk-zendesk-import
+
+# 3. El mapeo adentro, el comando, y el informe y el estado afuera.
+kubectl exec -i -n tasuke tasuke-desk-zendesk-import -- sh -c 'cat > /tmp/mapping.json' < mapping.json
+kubectl exec -n tasuke tasuke-desk-zendesk-import -- node dist/main.js import zendesk --organization default \
+  --mapping /tmp/mapping.json --start 2015-01-01 --state /tmp/state.json --report /tmp/report.json --dry-run
+kubectl exec -n tasuke tasuke-desk-zendesk-import -- cat /tmp/report.json > report.json
+kubectl exec -n tasuke tasuke-desk-zendesk-import -- cat /tmp/state.json > state.json   # después de una pasada real
+```
+
+`/tmp` se pierde con el pod: **guardar `state.json` afuera después de cada pasada real**. Para la pasada del corte, si el
+pod ya no existe, se crea de nuevo y se copia el estado adentro igual que el mapeo. Al terminar todo:
+`kubectl delete pod tasuke-desk-zendesk-import -n tasuke` y `kubectl delete secret tasuke-zendesk-import -n tasuke`.
+
+## Paso 3: prueba sin escribir nada
+
+Correr el comando con `--dry-run` y `--report` (los ejemplos de arriba). La prueba revisa cada ticket con las mismas
+comprobaciones que la importación (producto, equipo, casilla, estado, comentarios) y no escribe nada: ni tickets, ni
+contactos, ni adjuntos, ni el archivo de estado.
+
+| Campo del informe | Qué es |
+|---|---|
+| `complete` | La exportación se leyó hasta el final y cada ticket quedó resuelto |
+| `counts` | `read` (leídos), `wouldImport` y `wouldUpdate` en una prueba, `imported` y `updated` en una pasada real, y `skipped`, `rejected` y `leftOut` por motivo, `failed` |
+| `tickets` | Una línea por ticket de Zendesk (`zendeskId`): resultado, número de Tasuke si lo tiene, comentarios escritos o por escribir, motivo |
+| `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`) |
+| `sideConversations` | Cuántos tickets tenían conversaciones laterales y cuántas eran (no se importan) |
+| `cursor`, `cursorSaved` | El cursor alcanzado y si se guardó en el archivo de estado |
+| `sourceFailure` | Por qué no se pudo seguir leyendo Zendesk, si pasó (por ejemplo `UNAUTHORIZED`: token o correo equivocados) |
+
+Motivos que hay que revisar antes de seguir:
+
+| Dónde | Motivo | Qué hacer |
+|---|---|---|
+| `leftOut` | `unmapped_brand` | Falta esa marca en `brands`, si se quería importar |
+| `leftOut` | `not_open`, `deleted`, `unknown_status`, `gone` | Resuelto o cerrado y nunca importado (sin `--include-closed`), eliminado, con un estado desconocido o ya inexistente en Zendesk: no se importa |
+| `rejected` | `unknown_product`, `unknown_team`, `unknown_mailbox`, `unmapped_status` | Corregir el mapeo, o el producto en Tasuke (casilla conectada, un estado de esa categoría) |
+| `rejected` | `requester_without_email` | El solicitante no tiene correo en Zendesk: no se puede importar |
+| `rejected` | `no_comments`, `invalid_data` (con `field`) | Datos de Zendesk que Tasuke no acepta; el campo dice cuál |
+| `skipped` | `answered_in_tasuke`, `not_modifiable`, `unchanged`, `open_escalations` | Solo en una segunda pasada: ver el paso 5 |
+
+**Lo que la prueba no ve:** no resuelve los contactos, así que un ticket cuyo correo de usuario final Tasuke no acepta
+aparece como `would_import` y la pasada real lo rechaza con `invalid_data` y `field: contact`.
+
+## Paso 4: primera pasada, días antes del corte
+
+Una importación completa mientras se sigue atendiendo en Zendesk: el mismo comando sin `--dry-run`, con `--start` y
+`--state`. La exportación incremental de Zendesk lee los tickets **modificados** desde `--start`: para no dejar afuera un
+ticket abierto que nadie tocó en mucho tiempo, usar una fecha anterior a la creación de la cuenta de Zendesk.
+
+- Al terminar, el archivo de estado guarda el cursor. **No borrarlo ni editarlo:** la pasada del corte sigue desde ahí.
+- Los tickets aparecen en el panel con su número nuevo. Para encontrar uno por su número de Zendesk, escribir en la
+  búsqueda `zendesk 12345` (también vale `Zendesk #12345`); el encabezado del ticket muestra «Zendesk #12345».
+- Un ticket rechazado **también mueve el cursor**: la pasada siguiente no lo vuelve a leer salvo que cambie en Zendesk.
+  Después de corregir el mapeo, se reimporta con una pasada con `--start` (una fecha anterior al ticket) **sin** el
+  archivo de estado del corte, o con otro: la pasada no duplica lo que ya se importó.
+- Un ticket que falló (`failed` o `not_attempted`) no mueve el cursor más allá de él: basta con volver a correr el mismo
+  comando.
+- Los archivos de `attachmentsSkipped` hay que recuperarlos a mano desde Zendesk si hacen falta.
+
+Volver a correr es seguro en cualquier momento: un ticket ya importado nunca se duplica.
+
+## Paso 5: el corte
+
+### 1. La pasada incremental
+
+El mismo comando, ahora solo con `--state` (y `--report`). Trae los tickets nuevos y, en los ya importados, agrega solo
+los comentarios nuevos y actualiza el estado, la prioridad y el asunto. Un ticket importado se deja como está cuando:
+
+| Motivo en `skipped` | Por qué |
+|---|---|
+| `answered_in_tasuke` | Alguien ya escribió en él desde Tasuke (una respuesta o una nota): desde ahí Tasuke es la fuente de verdad |
+| `not_modifiable` | Está cerrado o descartado en Tasuke |
+| `unchanged` | No cambió en Zendesk |
+| `open_escalations` | Se resolvió en Zendesk, pero en Tasuke tiene derivaciones abiertas: no se resuelve mientras sigan abiertas (regla de oro 6). Cerrarlas o resolverlo en Tasuke; una pasada posterior también lo actualiza |
+
+Un ticket que se resolvió o cerró en Zendesk después de la primera pasada **se actualiza en esta**, aunque no se use
+`--include-closed`: pasa al estado resuelto o cerrado y suma los comentarios nuevos (salvo los motivos de la tabla). Un
+ticket resuelto o cerrado que la primera pasada no importó sigue fuera (`leftOut: not_open`) y no se le piden sus
+comentarios a Zendesk. La prueba (`--dry-run`) predice lo mismo: `would_update` para el primero y `not_open` para el
+segundo.
+
+Desde que termina esta pasada, se deja de responder en Zendesk.
+
+### 2. La casilla de soporte
+
+Las respuestas de los clientes tienen que llegar a la casilla de Tasuke, no a Zendesk. Tasuke guardó los `Message-ID` de
+los correos que Zendesk envió con cada comentario, así que una respuesta a un correo viejo de Zendesk se hila en el
+ticket importado, sin importar cuánto tiempo pasó.
+
+| La dirección de soporte | Qué hacer en el corte |
+|---|---|
+| **De dominio propio** (`soporte@acme.example.com`, una cuenta de Google Workspace) | Quitar el reenvío de esa casilla hacia Zendesk, para que el correo quede en la casilla que Tasuke lee. Si estaba en **Solo lectura**, pasarla a **Activa** ([casilla](../13-instalacion/07-gmail-y-slack.md#3-en-tasuke)). Las respuestas a correos de Zendesk ya van a esa dirección |
+| **Alojada en Zendesk** (`soporte@acme.zendesk.com`) | Los clientes responden a Zendesk: configurar en Zendesk un reenvío de ese correo a la casilla de Tasuke y **mantener la cuenta de Zendesk activa** mientras queden clientes respondiendo a esos correos. El reenvío tiene que conservar las cabeceras `In-Reply-To` y `References` del mensaje original; si no, la respuesta abre un ticket nuevo. Las respuestas que Tasuke envía salen desde la casilla de Tasuke, así que la conversación sigue allí |
+
+Comprobar con un correo de prueba: responder desde una cuenta propia a un correo viejo de Zendesk de un ticket importado
+abierto; en menos de un minuto aparece en ese ticket, no como uno nuevo.
+
+Una respuesta a un correo que no se pudo vincular abre un ticket nuevo, como cualquier correo; la mesa de ayuda lo
+relaciona con el original. Para mover cada conversación al hilo de Tasuke, un agente puede responder los tickets abiertos
+después del corte (una respuesta normal, o la respuesta común de [ADR-0076](../adr/0076-respuesta-comun-a-tickets-relacionados.md) entre tickets relacionados); el importador nunca envía nada.
+
+## Límites
+
+- **La exportación entera se lee en memoria** antes de importar (los tickets se importan del más antiguo al más nuevo).
+  Con solo los abiertos el volumen es chico; con `--include-closed` en una cuenta grande es un límite real: la memoria del
+  contenedor de la API (en Kubernetes, la del pod temporal) tiene que alcanzar para todos los tickets con sus comentarios.
+- **Duración:** cada ticket pide además sus comentarios y las notificaciones de cada uno, así que manda el límite por
+  minuto del plan. Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas; con solo los
+  abiertos, una fracción de eso.
+- **El aviso de derivación de [ADR-0053](../adr/0053-aviso-al-cliente-al-derivar.md) no sale en un ticket importado**
+  hasta que el cliente escriba por correo a Tasuke: no hay un correo del cliente recibido por Tasuke al que responder.
+- **Los relojes de SLA no son retroactivos:** un ticket importado arranca sin relojes; el siguiente mensaje del cliente
+  los arranca como en cualquier ticket.
+- **Verificación pendiente contra una cuenta real:** algunos detalles de Zendesk que el ADR lista en «Verificación
+  pendiente» (cuánto conserva Zendesk los registros de notificaciones, la forma exacta de sus `Message-ID`) no están
+  confirmados. Hacer la prueba y una primera pasada con días de margen, y probar el hilado con el correo de prueba del
+  paso 5 antes de cambiar la casilla.
+
+## Datos personales
+
+- Las credenciales de Zendesk viven solo en el entorno del proceso (en Kubernetes, en un Secret que se borra al
+  terminar); nunca en el mapeo, el informe ni los logs.
+- El informe y el archivo de estado se escriben con permisos `0600` (solo los lee quien corrió el comando). El informe
+  contiene nombres de archivos de clientes (`attachmentsSkipped`): guardarlo como un dato personal y borrarlo cuando ya no
+  haga falta.
+- Las líneas que escribe el comando llevan solo identificadores (de Zendesk y de Tasuke), códigos y conteos.
+- El importador no publica nada en Slack, Linear ni avisos internos.
+
+## Errores comunes
+
+| Síntoma | Causa | Qué hacer |
+|---|---|---|
+| Termina con 64 y muestra el uso | Falta `--organization`, `--mapping`, o `--start`/`--state`; una fecha no es ISO 8601 | Revisar las opciones |
+| `import zendesk: invalid or missing environment variables: …` | Falta una variable `ZENDESK_*` o tiene un valor inválido | Pasarla al contenedor (`-e`, o el Secret en Kubernetes) |
+| `import zendesk: The Zendesk mapping file is invalid: /brands/… (…)` | Una sección o un campo del mapeo está mal | Corregir lo que nombra (un id de Zendesk no numérico, un id de Tasuke que no es un UUID, una dirección inválida) |
+| `the state file does not exist yet: the first run needs --start` | Se pasó `--state` con un archivo que todavía no existe y sin `--start` | Primera pasada: agregar `--start` |
+| `there is no organization with that id or slug` | `--organization` no corresponde a ninguna organización | En una sola organización, `default` |
+| Termina con 1 y `sourceFailure.kind` es `UNAUTHORIZED` o `FORBIDDEN` | Token, correo o subdominio equivocados, o el usuario no es administrador | Revisar las variables y el token |
+| `EACCES` al escribir el informe o el estado (Compose) | La carpeta montada no es del usuario 1000 | `sudo chown -R 1000:1000 zendesk` |
+| Todos los tickets rechazados con `unknown_mailbox` | La casilla del producto no está conectada, o `mailboxAddress` no es su dirección ni un alias | Conectarla, o corregir el mapeo |

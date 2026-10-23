@@ -15,7 +15,10 @@ export interface MessageRepository {
    * any ticket (the key is unique in the organization). Inside a larger unit of work the duplicate aborts that transaction, so the caller answers it as a replay.
    */
   saveReceived(message: Message): Promise<Result<void, ConcurrencyError | EmailAlreadyReceivedError>>;
-  /** The message of the organization whose `Message-ID` is the first of `messageIds` that one has (compared exactly), or `None`. */
+  /**
+   * The message of the organization whose `Message-ID` is the first of `messageIds` that one has (compared exactly), or `None`. A message imported from another
+   * help desk has the `Message-ID`s of the notifications sent with it there (`knownMessageIds`, ADR-0078 §7): each counts as one of its own.
+   */
   findByEmailMessageId(messageIds: readonly string[]): Promise<Option<Message>>;
   /**
    * One message of either visibility, by its id (ADR-0035 section 5: an agent splits one message out of a thread). Any spelling of a valid id finds it; a value
@@ -36,7 +39,8 @@ export interface MessageRepository {
   /**
    * Whether an AGENT wrote a PUBLIC message on the ticket, in any delivery state (a cancelled reply counts: ADR-0024). Such a ticket has been
    * answered and is not spam. Any spelling of a valid ticket id finds them; a value that is not an id has none. Nothing creates such a
-   * message but `ReplyToCustomer` (golden rule 1).
+   * message but `ReplyToCustomer` (golden rule 1), and the import (ADR-0078), whose public comments of an agent there, matched (`AGENT`) or not
+   * (`IMPORTED`), answered the ticket in the help desk it came from.
    */
   hasPublicAgentMessage(ticketId: string): Promise<boolean>;
 }

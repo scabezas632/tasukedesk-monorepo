@@ -11,8 +11,8 @@ import type { SlaClockGoal, SlaClockSnapshot, SlaClockState } from './sla-clock.
 import type { TicketNumber } from './ticket-number.js';
 import { clockCalendarOf, copyTicketSla, rearmedNotices, lastCalendarChangeOf, slaClockOf, slaGoalOf, SlaNoticeKind, slaNoticeInstantOf, slaNoticeKeyOf } from './ticket-sla.js';
 import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
-import { DEFAULT_PRIORITY, isDiscardReason, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { DiscardReason, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
+import { DEFAULT_PRIORITY, isDiscardReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
+import type { DiscardReason, ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
@@ -46,8 +46,13 @@ export interface TicketSnapshot {
   priority: TicketPriority;
   topicId: string | null;
   source: TicketSource;
-  /** The sender's own id for the request (an API id, a widget submission id), unique per product and source: the key of idempotent intake. */
+  /**
+   * The sender's own id for the request (an API id, a widget submission id), unique per product and source: the key of idempotent intake. For an imported
+   * ticket, its number in the help desk it came from, namespaced by that help desk (`zendesk:12345`, `importedExternalId`): the key of an idempotent import.
+   */
   externalId: string | null;
+  /** The help desk an imported ticket came from (ADR-0078 §2), so that it can say «Zendesk #12345»; absent for every other ticket. */
+  importedFrom?: ImportSystem;
   contactId: string;
   contact: TicketContactSnapshot;
   createdAt: Date;
@@ -145,7 +150,49 @@ export interface OpenInTriageInput {
   readonly subject?: string | null;
 }
 
+/**
+ * What importing a ticket takes (ADR-0078 §2-§5): its new number, its product and owner team, the status its source state maps to (with the category), the
+ * workflow version in force, its number in the source help desk, and the history the source tells: when it was created, last changed status and last had a
+ * message, and how many messages it brings. An assignee only when one was matched to an active agent (§4); no topic (not mapped in this version).
+ */
+export interface ImportTicketInput {
+  readonly number: TicketNumber;
+  readonly productId: string;
+  readonly ownerTeamId: string;
+  readonly status: StatusMove;
+  readonly workflowVersion: number;
+  readonly importedFrom: string;
+  /** Its id in the source help desk, as the source gives it; the ticket keeps it namespaced (`importedExternalId`). */
+  readonly externalId: string;
+  readonly assigneeId?: string | null;
+  readonly priority?: string;
+  readonly subject?: string | null;
+  readonly contactId: string;
+  readonly contact: TicketContactSnapshot;
+  /** The text of the first message: the ticket keeps an excerpt of it, as `open` does. */
+  readonly firstMessageBody: string;
+  readonly messageCount: number;
+  readonly createdAt: Date;
+  readonly statusChangedAt: Date;
+  readonly lastMessageAt: Date;
+}
+
+/**
+ * What a new pass of the import brings for a ticket it imported before (ADR-0078 §2, §10): the status its source state maps to now, the priority and subject
+ * the source has now, when the source last changed its status, and how many comments it added since (with the instant of the newest).
+ */
+export interface ImportRefreshInput {
+  readonly status: StatusMove;
+  readonly priority: string;
+  readonly subject: string | null;
+  readonly statusChangedAt: Date;
+  readonly addedMessages: number;
+  readonly lastMessageAt: Date;
+}
+
 export const TICKET_OPENED = 'ticketing.ticket-opened';
+/** ADR-0078 §2: a ticket was imported with its history. Its own event, never `ticket-opened`, so that no handler of a new ticket reacts. Ids and facts only. */
+export const TICKET_IMPORTED = 'ticketing.ticket-imported';
 export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
 /** ADR-0063 §3: the ticket was left without an assignee; its own event, so that `ticketing.ticket-assigned` keeps `to` an id. */
 export const TICKET_UNASSIGNED = 'ticketing.ticket-unassigned';
@@ -180,8 +227,43 @@ export const EXCERPT_LENGTH = 140;
 const MAX_NAME = 200;
 const MAX_EMAIL = 254;
 const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** The id of a ticket in its source help desk (ADR-0078): letters, digits, dots, dashes and underscores, never free text (the event contract bounds it). */
+const SOURCE_ID = /^[A-Za-z0-9._-]+$/;
 
 const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => Err(new InvalidTicketDataError(field));
+
+/** The requester's snapshot is named and addressed, within the limits, and its company is an id or none. */
+const isValidContact = ({ displayName, email, companyId }: TicketContactSnapshot): boolean =>
+  displayName.trim() !== '' && displayName.length <= MAX_NAME && email.trim() !== '' && email.length <= MAX_EMAIL && (companyId === null || isCanonicalUuid(companyId));
+
+/**
+ * The key an imported ticket keeps as its `externalId` (ADR-0078 §2): the source's id prefixed by the help desk it came from (`zendesk:12345`), so that it can
+ * never meet the id of a request opened here. `undefined` when the id cannot be one (`cleanExternalId`). The import use case looks a ticket up by it.
+ */
+export function importedExternalId(system: ImportSystem, sourceId: string): string | undefined {
+  const id = sourceId.trim();
+  return SOURCE_ID.test(id) ? cleanExternalId(`${system.toLowerCase()}:${id}`) : undefined;
+}
+
+/** Where an imported ticket came from and the number it had there (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it. */
+export interface ImportedSource {
+  readonly importedFrom: ImportSystem;
+  readonly externalNumber: string;
+}
+
+/**
+ * The source of an imported ticket from what it keeps (`importedFrom` and its namespaced `externalId`), the inverse of `importedExternalId`; `undefined` for every
+ * other ticket, a ticket a product opened with a key that only looks like an imported one included (it has no `importedFrom`).
+ */
+export function importedSourceOf(importedFrom: ImportSystem | undefined, externalId: string | null): ImportedSource | undefined {
+  if (importedFrom === undefined || externalId === null) return undefined;
+  const prefix = `${importedFrom.toLowerCase()}:`;
+  const externalNumber = externalId.startsWith(prefix) ? externalId.slice(prefix.length) : '';
+  return SOURCE_ID.test(externalNumber) ? { importedFrom, externalNumber } : undefined;
+}
+
+/** A real instant, not later than `now`: history happened before it is imported. */
+const isPastInstant = (instant: Date, now: Date): boolean => instant instanceof Date && !Number.isNaN(instant.getTime()) && instant <= now;
 
 /**
  * The sender's id for a request in the one form a ticket keeps it, or `undefined` when it cannot be an id: trimmed, not empty, at
@@ -268,10 +350,8 @@ export class Ticket extends AggregateRoot<string> {
       if (cleaned === undefined) return invalid('externalId');
       externalId = cleaned;
     }
+    if (!isValidContact(input.contact)) return invalid('contact');
     const { displayName, email, companyId } = input.contact;
-    const named = displayName.trim() !== '' && displayName.length <= MAX_NAME;
-    const addressed = email.trim() !== '' && email.length <= MAX_EMAIL;
-    if (!named || !addressed || (companyId !== null && !isCanonicalUuid(companyId))) return invalid('contact');
     const origin = cleanOrigin(input.origin ?? null);
     if (origin === undefined) return invalid('origin');
     let subject: string | null = null;
@@ -342,8 +422,8 @@ export class Ticket extends AggregateRoot<string> {
     if (input.source !== TicketSource.EMAIL) return invalid('source');
     if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
     if (!isCanonicalUuid(input.firstMessageId)) return invalid('messageId');
+    if (!isValidContact(input.contact)) return invalid('contact');
     const { displayName, email, companyId } = input.contact;
-    if (displayName.trim() === '' || displayName.length > MAX_NAME || email.trim() === '' || email.length > MAX_EMAIL || (companyId !== null && !isCanonicalUuid(companyId))) return invalid('contact');
     let subject: string | null = null;
     if (input.subject !== undefined && input.subject !== null) {
       const cleaned = cleanSubject(input.subject);
@@ -387,8 +467,102 @@ export class Ticket extends AggregateRoot<string> {
     return Ok(ticket);
   }
 
+  /**
+   * A ticket brought from another help desk with its history (ADR-0078 §2): created at its own instant, in the status its source state maps to (by category,
+   * golden rule 5), on the workflow version in force, with source `EMAIL` (its replies leave by e-mail), `importedFrom` and its namespaced source number as
+   * `externalId`. It records `ticketing.ticket-imported` and
+   * never `ticket-opened`, so nothing that reacts to a new ticket runs: no acknowledgement, no SLA clocks (§6: they are not retroactive), no Slack thread and no
+   * notice. A ticket imported SOLVED or CLOSED starts the retention of its attachments at the import (§8), not at its historic date. It brings no escalation
+   * (golden rule 6). Whether the product, team, status and assignee exist and fit is the use case's to check.
+   */
+  static import(input: ImportTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
+    if (input.number.isTriage()) return invalid('number'); // an imported ticket always has a product
+    if (!isCanonicalUuid(input.productId)) return invalid('productId');
+    if (!isCanonicalUuid(input.ownerTeamId)) return invalid('ownerTeamId');
+    if (!isCanonicalUuid(input.status.statusId)) return invalid('statusId');
+    if (!isStatusCategory(input.status.statusCategory)) return invalid('statusCategory');
+    if (!Number.isSafeInteger(input.workflowVersion) || input.workflowVersion < 1) return invalid('workflowVersion');
+    if (!isImportSystem(input.importedFrom)) return invalid('importedFrom');
+    const externalId = importedExternalId(input.importedFrom, input.externalId);
+    if (externalId === undefined) return invalid('externalId');
+    const assigneeId = input.assigneeId ?? null;
+    if (assigneeId !== null && !isCanonicalUuid(assigneeId)) return invalid('assigneeId');
+    const priority = input.priority ?? DEFAULT_PRIORITY;
+    if (!isTicketPriority(priority)) return invalid('priority');
+    let subject: string | null = null;
+    if (input.subject !== undefined && input.subject !== null) {
+      const cleaned = cleanSubject(input.subject);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
+    if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
+    if (!isValidContact(input.contact)) return invalid('contact');
+    if (!Number.isSafeInteger(input.messageCount) || input.messageCount < 1) return invalid('messageCount');
+    const { createdAt, statusChangedAt, lastMessageAt } = input;
+    if (!isPastInstant(createdAt, ctx.now)) return invalid('createdAt');
+    if (!isPastInstant(statusChangedAt, ctx.now) || statusChangedAt < createdAt) return invalid('statusChangedAt');
+    if (!isPastInstant(lastMessageAt, ctx.now) || lastMessageAt < createdAt) return invalid('lastMessageAt');
+
+    const { statusId, statusCategory } = input.status;
+    const state: TicketState = { type: TicketStateType.PRODUCT, statusId, statusCategory, workflowVersion: input.workflowVersion };
+    const { displayName, email, companyId } = input.contact;
+    const ticket = new Ticket({
+      id: ctx.nextId(),
+      version: 0,
+      number: input.number.toString(),
+      productId: input.productId,
+      ownerTeamId: input.ownerTeamId,
+      assigneeId,
+      state,
+      priority,
+      topicId: null,
+      source: TicketSource.EMAIL, // Zendesk answered by e-mail, and the source decides the channel of a reply (§2): the contact's address is required
+      externalId,
+      importedFrom: input.importedFrom,
+      contactId: input.contactId,
+      contact: { companyId, displayName, email },
+      createdAt: new Date(createdAt),
+      firstResponseAt: null,
+      lastMessageAt: new Date(lastMessageAt),
+      statusChangedAt: new Date(statusChangedAt),
+      retentionStartsAt: isResolved(state) ? ctx.now : null, // §8: the retention window counts from the import
+      messageCount: input.messageCount,
+      origin: null,
+      subject,
+      originalSubject: subject,
+      excerpt: excerptOf(input.firstMessageBody),
+      sla: null,
+    });
+    ticket.record(
+      eventOf(
+        TICKET_IMPORTED,
+        { type: 'Ticket', id: ticket.id, productId: input.productId },
+        {
+          ticketId: ticket.id,
+          number: ticket.number,
+          productId: input.productId,
+          ownerTeamId: input.ownerTeamId,
+          statusId,
+          statusCategory,
+          workflowVersion: input.workflowVersion,
+          contactId: input.contactId,
+          assigneeId,
+          importedFrom: input.importedFrom,
+          externalId,
+        },
+        ctx,
+      ),
+    );
+    return Ok(ticket);
+  }
+
   static fromSnapshot(snapshot: TicketSnapshot): Ticket {
     return new Ticket(copy(snapshot));
+  }
+
+  /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
+  get importedFrom(): ImportSystem | undefined {
+    return this.state.importedFrom;
   }
 
   /** `{PREFIX}-{sequence}`: for people, never a reference between aggregates. */
@@ -424,6 +598,46 @@ export class Ticket extends AggregateRoot<string> {
   /** The ticket this one continues or was split from (ADR-0035), as a copy; `null` for a ticket opened by a request of its own. */
   get origin(): TicketOrigin | null {
     return this.state.origin === null ? null : { ...this.state.origin };
+  }
+
+  /**
+   * A new pass of the import over a ticket it brought before (ADR-0078 §2): the source's status (with its date of change), priority and subject, and the
+   * comments it added since. The ticket stays on the workflow version it was pinned to. It records no event: the source changed, nobody here did, so nothing
+   * that reacts to a change of status, priority or subject runs (no notice, no SLA, no Slack). The retention of its attachments follows the status as in any
+   * move (§8). `false` when nothing changed. A CLOSED ticket is immutable and a discarded one takes nothing. Whether the ticket was answered here since (then
+   * it is not refreshed at all) and whether the status is the product's are the use case's to check.
+   */
+  refreshImport(input: ImportRefreshInput, ctx: DomainContext): Result<boolean, InvalidTicketDataError | TicketNotModifiableError> {
+    if (this.state.importedFrom === undefined) return invalid('importedFrom');
+    const current = this.state.state;
+    if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
+    if (current.type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    if (current.statusCategory === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
+    if (!isCanonicalUuid(input.status.statusId)) return invalid('statusId');
+    if (!isStatusCategory(input.status.statusCategory)) return invalid('statusCategory');
+    if (!isTicketPriority(input.priority)) return invalid('priority');
+    let subject: string | null = null;
+    if (input.subject !== null) {
+      const cleaned = cleanSubject(input.subject);
+      if (cleaned === undefined) return invalid('subject');
+      subject = cleaned;
+    }
+    if (!Number.isSafeInteger(input.addedMessages) || input.addedMessages < 0) return invalid('messageCount');
+    const { createdAt } = this.state;
+    if (!isPastInstant(input.statusChangedAt, ctx.now) || input.statusChangedAt < createdAt) return invalid('statusChangedAt');
+    if (!isPastInstant(input.lastMessageAt, ctx.now) || input.lastMessageAt < createdAt) return invalid('lastMessageAt');
+
+    const moved = current.statusId !== input.status.statusId;
+    if (!moved && input.priority === this.state.priority && subject === this.state.subject && input.addedMessages === 0) return Ok(false);
+    let { state, statusChangedAt, retentionStartsAt, lastMessageAt } = this.state;
+    if (moved) {
+      state = { type: TicketStateType.PRODUCT, statusId: input.status.statusId, statusCategory: input.status.statusCategory, workflowVersion: current.workflowVersion };
+      statusChangedAt = new Date(input.statusChangedAt);
+      retentionStartsAt = isResolved(state) ? (isResolved(current) ? (retentionStartsAt ?? ctx.now) : ctx.now) : null;
+    }
+    if (input.lastMessageAt > lastMessageAt) lastMessageAt = new Date(input.lastMessageAt);
+    this.state = { ...this.state, state, statusChangedAt, retentionStartsAt, lastMessageAt, priority: input.priority, subject, messageCount: this.state.messageCount + input.addedMessages };
+    return Ok(true);
   }
 
   /**
