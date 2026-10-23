@@ -13,6 +13,7 @@ const AGENT = '00000000-0000-7000-8000-0000000000e1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const COMPANY = '00000000-0000-7000-8000-0000000000ee';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a3';
+const RUN = '00000000-0000-7000-8000-0000000000a9';
 
 const valid = {
   'ticketing.ticket-opened': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 1, priority: 'NORMAL', source: 'API', contactId: CONTACT, topicId: TOPIC, messageId: MESSAGE },
@@ -52,6 +53,9 @@ const valid = {
   'ticketing.tickets-unrelated': { ticketId: TICKET, relatedTicketId: OTHER_TICKET, productId: PRODUCT },
   // ADR-0076 §4: a common reply was sent: the record, the product and how many tickets, never its text nor the tickets.
   'ticketing.common-reply-requested': { commonReplyId: MESSAGE, productId: PRODUCT, ticketCount: 3 },
+  // ADR-0079 §8: a run of the Zendesk import was queued, and finished: the run by id, closed words and numbers, never a ticket, a cursor or a credential.
+  'ticketing.zendesk-import-run-started': { runId: RUN, dryRun: false, includeClosed: false, from: 'START_TIME', startedBy: 'AGENT' },
+  'ticketing.zendesk-import-run-finished': { runId: RUN, status: 'COMPLETED', dryRun: false, reason: null, counters: { collected: 10, imported: 6, updated: 1, skipped: 1, rejected: 1, leftOut: 1, failed: 0, wouldImport: 0, wouldUpdate: 0, attachmentsSkipped: 2, sideConversations: 1 } },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -83,6 +87,14 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['a number that is not one', 'ticketing.ticket-imported', { number: 'Wrong invoice' }],
     ['a help desk outside the closed set', 'ticketing.ticket-imported', { importedFrom: 'FRESHDESK' }],
     ['a subject', 'ticketing.ticket-imported', { subject: 'Wrong invoice' }],
+    ['the cursor of the export', 'ticketing.zendesk-import-run-started', { cursor: 'eyJvIjoibmljZV9pZCJ9' }],
+    ['a starter outside the closed set', 'ticketing.zendesk-import-run-started', { startedBy: 'admin@acme.example.com' }],
+    ['a start outside the closed set', 'ticketing.zendesk-import-run-started', { from: '2025-01-01' }],
+    ['an active state as how a run finished', 'ticketing.zendesk-import-run-finished', { status: 'RUNNING' }],
+    ['a provider message as the reason', 'ticketing.zendesk-import-run-finished', { reason: '401 Couldn\'t authenticate you' }],
+    ['a negative count', 'ticketing.zendesk-import-run-finished', { counters: { ...valid['ticketing.zendesk-import-run-finished'].counters, imported: -1 } }],
+    ['the counts by reason instead of totals', 'ticketing.zendesk-import-run-finished', { counters: { ...valid['ticketing.zendesk-import-run-finished'].counters, skipped: { already_imported: 1 } } }],
+    ['a Zendesk id', 'ticketing.zendesk-import-run-finished', { zendeskIds: ['12345'] }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

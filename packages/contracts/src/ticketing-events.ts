@@ -28,6 +28,20 @@ const slaTargetMinutes = z.number().int().min(1);
 /** The help desks a ticket can be imported from (ADR-0078 §1): a closed set. */
 export const importSystemSchema = z.enum(['ZENDESK']);
 const importSystem = importSystemSchema;
+/** Why a run of the Zendesk import failed (ADR-0079 §4): a closed set of codes. */
+const zendeskImportRunFailureReason = z.enum([
+  'ZENDESK_UNAUTHORIZED',
+  'ZENDESK_FORBIDDEN',
+  'ZENDESK_NOT_FOUND',
+  'ZENDESK_REJECTED',
+  'ZENDESK_MALFORMED',
+  'ZENDESK_TOO_LARGE',
+  'ZENDESK_UNAVAILABLE',
+  'CONNECTION_UNAVAILABLE',
+  'RETRIES_EXHAUSTED',
+]);
+/** A count of a run (tickets or files): a whole number, zero or more. */
+const count = z.number().int().min(0);
 /**
  * The number an imported ticket had in its help desk (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it: the source's id without the namespace
  * of the stored key. A pattern, never free text.
@@ -187,4 +201,38 @@ export const ticketingEventSchemas = {
    * product by id and how many tickets were chosen: never the text, a ticket or a customer (golden rule 7).
    */
   'ticketing.common-reply-requested': z.strictObject({ commonReplyId: id, productId: id, ticketCount: z.number().int().min(1).max(200) }),
+  /**
+   * ADR-0079 §8: a run of the Zendesk import was queued, from the panel (`startedBy: AGENT`, the administrator is the envelope's actor) or by the command
+   * (`SYSTEM`). Whether it is a preview, whether it includes closed tickets, and whether it starts from a time or a saved cursor: never the cursor itself.
+   */
+  'ticketing.zendesk-import-run-started': z.strictObject({
+    runId: id,
+    dryRun: z.boolean(),
+    includeClosed: z.boolean(),
+    from: z.enum(['START_TIME', 'CURSOR']),
+    startedBy: z.enum(['AGENT', 'SYSTEM']),
+  }),
+  /**
+   * ADR-0079 §8: a run finished (`status`), with the code of why it failed (`reason`, a closed set, never a provider message) and its counters as totals.
+   * Never a Zendesk id, a ticket number, a file name or anything of a customer (golden rule 7).
+   */
+  'ticketing.zendesk-import-run-finished': z.strictObject({
+    runId: id,
+    status: z.enum(['COMPLETED', 'FAILED', 'CANCELLED']),
+    dryRun: z.boolean(),
+    reason: zendeskImportRunFailureReason.nullable(),
+    counters: z.strictObject({
+      collected: count,
+      imported: count,
+      updated: count,
+      skipped: count,
+      rejected: count,
+      leftOut: count,
+      failed: count,
+      wouldImport: count,
+      wouldUpdate: count,
+      attachmentsSkipped: count,
+      sideConversations: count,
+    }),
+  }),
 } as const;

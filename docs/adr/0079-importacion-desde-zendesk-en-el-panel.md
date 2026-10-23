@@ -1,6 +1,8 @@
 # ADR-0079: Importación desde Zendesk en el panel
 
-- Estado: Propuesta
+- Estado: Aceptada
+- Decidida por: el dueño del producto (decisión del 2026-10-23: las cuatro preguntas abiertas y la aceptación del
+  ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-23
 - Modifica a: [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) («Fuera de alcance»: la pantalla de importación en el
   panel deja de estar fuera; el comando `import zendesk` se mantiene y pasa a usar el mismo motor)
@@ -134,13 +136,14 @@ contadores) y `-finished`.
   configurable al conectar y con 200 por defecto, como `ZENDESK_REQUESTS_PER_MINUTE`.
 
 ## Preguntas abiertas
-1. ¿Cuánto se conservan los ítems de una corrida terminada? Propuesta: 90 días, igual que la retención de adjuntos por
-   defecto.
-2. ¿Hace falta avisar cuando termina una corrida (campana con un tipo nuevo de aviso sin ticket, o un correo al
-   administrador), o alcanza con la pantalla?
-3. ¿Puede iniciar una corrida un `PRODUCT_ADMIN` de los productos mapeados, o solo `TENANT_ADMIN`? Propuesta: solo
-   `TENANT_ADMIN`, porque la corrida cruza productos y guarda una credencial de la organización.
-4. ¿El panel ofrece «incluir cerrados» desde la primera versión, o solo abiertos como pidió la primera organización?
+Ninguna. El dueño del producto decidió las cuatro el **2026-10-23**:
+
+1. Los ítems de una corrida terminada se borran a los **90 días**, como la retención de adjuntos por defecto; los
+   contadores de la corrida quedan (punto 7).
+2. En esta versión el aviso es solo la pantalla de la corrida; la campana queda para después, porque su modelo exige un
+   ticket.
+3. Solo `TENANT_ADMIN` conecta, mapea y lanza corridas (punto 1).
+4. El panel ofrece «incluir cerrados» como opción avanzada, apagada por defecto (punto 4).
 
 ## Verificación pendiente
 - La llamada de prueba de la conexión (por ejemplo `GET /api/v2/users/me`) y qué devuelve para un token que no es de

@@ -1,3 +1,4 @@
+import { InvalidZendeskImportRunError, ZendeskImportRunAlreadyActiveError, ZendeskImportRunStateError } from '../../../ticketing/domain/zendesk-import.errors.js';
 import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
@@ -427,6 +428,10 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CommonReplyTicketsRefusedError, 409, 'Common reply tickets refused'],
   [TicketNotUnlinkableError, 409, 'Ticket not unlinkable'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
+  // ADR-0079 §4: a run of the Zendesk import; one active run per organization, and a finished run changes no more.
+  [InvalidZendeskImportRunError, 400, 'Invalid Zendesk import run'],
+  [ZendeskImportRunAlreadyActiveError, 409, 'Zendesk import run already active'],
+  [ZendeskImportRunStateError, 409, 'Zendesk import run state conflict'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
