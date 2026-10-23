@@ -79,12 +79,20 @@ const { t, locale } = useI18n();
         </UiButton>
       </li>
     </ul>
+    <p
+      v-if="runs.loadMoreError !== undefined"
+      class="zd-history__muted"
+      role="alert"
+    >
+      {{ t('zendeskImport.report.history.moreError') }}
+    </p>
     <div
       v-if="runs.nextCursor !== null"
       class="cfg-card__foot"
     >
       <UiButton
         variant="secondary"
+        data-part="history-more"
         :busy="runs.loadingMore"
         @click="emit('loadMore')"
       >

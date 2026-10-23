@@ -68,10 +68,41 @@ describe('a run step of the Zendesk import (ADR-0079 §4, §5, §6)', () => {
     wrapper.unmount();
   });
 
-  it('blocks a start while a run of another step is active', () => {
+  it('blocks a start while a run of another step is active', async () => {
     const wrapper = make({ otherActive: true });
     expect(wrapper.get('[data-part="zendesk-start"]').attributes('aria-disabled') ?? wrapper.get('[data-part="zendesk-start"]').attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain(es.zendeskImport.run.busy);
+
+    await wrapper.get('[data-part="zendesk-start"]').trigger('click');
+
+    expect(wrapper.emitted('start')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  // P5 review: a confirmation left open must not cancel a run that ended meanwhile, or another run the step now shows.
+  it.each([
+    ['ends', () => aRun({ state: 'COMPLETED', finishedAt: '2026-10-23T13:00:00.000Z' })],
+    ['is replaced by another run', () => aRun({ id: '9b2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a99' })],
+  ])('closes the cancel confirmation when the run %s', async (_, next) => {
+    const wrapper = make({ run: aRun() });
+    await wrapper.get('[data-part="zendesk-cancel"]').trigger('click');
+    expect(wrapper.find('dialog[open]').exists()).toBe(true);
+
+    await wrapper.setProps({ run: next() });
+
+    expect(wrapper.find('dialog[open]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  // P5 review: a counter the API did not send (an older answer) reads as zero instead of breaking the step.
+  it('shows a missing counter as zero', () => {
+    const counters: Partial<ReturnType<typeof aRun>['counters']> = { ...aRun().counters };
+    delete counters.leftOut;
+    delete counters.attachmentsSkipped;
+    const wrapper = make({ run: aRun({ counters: counters as never }) });
+
+    expect(wrapper.get('[data-part="counter-leftOut"]').text()).toContain('0');
+    expect(wrapper.get('[data-part="counter-attachmentsSkipped"]').text()).toContain('0');
     wrapper.unmount();
   });
 

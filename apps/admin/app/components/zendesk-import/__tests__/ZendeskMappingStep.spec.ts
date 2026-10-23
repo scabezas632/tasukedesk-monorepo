@@ -57,6 +57,31 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
     wrapper.unmount();
   });
 
+  // P5 review: the form was seeded once; a mapping that arrives later (the setup read again, a file imported) must replace it.
+  it('takes a new saved mapping when it arrives', async () => {
+    const wrapper = make();
+    expect(wrapper.get('[data-part="brand-360001"]').text()).toContain(es.zendeskImport.map.brands.incomplete);
+
+    await wrapper.setProps({ mapping: { ...SAVED, groups: { '200': TEAM_ID } }, savedAt: '2026-10-23T11:00:00.000Z' });
+
+    expect(wrapper.get('[data-part="brand-360001"]').text()).not.toContain(es.zendeskImport.map.brands.incomplete);
+    expect((select(wrapper, 'group-200').element as HTMLSelectElement).value).toBe(TEAM_ID);
+    wrapper.unmount();
+  });
+
+  // P5 review: a group or status left pointing at a product no brand maps any more is dropped before saving (the API would refuse it).
+  it('drops the groups and statuses of a product no brand maps any more before saving', async () => {
+    const wrapper = make({ mapping: { ...SAVED, groups: { '200': TEAM_ID }, customStatuses: { '300': STATUS_ID } } });
+
+    await select(wrapper, 'brand-product-360001').setValue('');
+    await select(wrapper, 'brand-product-360002').setValue(OTHER_PRODUCT_ID);
+    await select(wrapper, 'brand-mailbox-360002').setValue('labs@acme.test');
+    await wrapper.get('[data-part="zendesk-save-mapping"]').trigger('click');
+
+    expect(wrapper.emitted('save')).toEqual([[{ brands: { '360002': { productId: OTHER_PRODUCT_ID, mailboxAddress: 'labs@acme.test' } } }]]);
+    wrapper.unmount();
+  });
+
   it('does not save a brand with a product and no mailbox', async () => {
     const wrapper = make({ targets: TARGETS.map((product) => (product.id === OTHER_PRODUCT_ID ? { ...product, mailboxes: [] } : product)) });
 

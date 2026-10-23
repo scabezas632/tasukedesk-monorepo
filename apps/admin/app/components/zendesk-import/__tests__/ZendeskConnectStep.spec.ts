@@ -45,10 +45,19 @@ describe('the connection step of the Zendesk import (ADR-0079 §2)', () => {
     wrapper.unmount();
   });
 
-  it('does not send a form with an empty field', async () => {
+  // P5 review: an empty required field said nothing; each one now says it is needed, tied to its control.
+  it('does not send a form with an empty field, and says which fields are needed', async () => {
     const wrapper = make(null);
-    await fill(wrapper, { subdomain: 'acme', email: '', token: 't' });
+    await fill(wrapper, { subdomain: 'acme', email: '', token: '' });
+
     expect(wrapper.emitted('connect')).toBeUndefined();
+    expect(wrapper.get('[data-part="zendesk-email"]').text()).toContain(es.zendeskImport.connect.form.required);
+    expect(wrapper.get('[data-part="zendesk-token"]').text()).toContain(es.zendeskImport.connect.form.required);
+    expect(wrapper.get('[data-part="zendesk-subdomain"]').text()).not.toContain(es.zendeskImport.connect.form.required);
+
+    await fill(wrapper, { subdomain: 'acme', email: 'admin@acme.test', token: 't' });
+    expect(wrapper.text()).not.toContain(es.zendeskImport.connect.form.required);
+    expect(wrapper.emitted('connect')).toHaveLength(1);
     wrapper.unmount();
   });
 

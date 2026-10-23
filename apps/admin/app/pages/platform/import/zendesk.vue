@@ -29,7 +29,7 @@ import type { PagedList } from '../../../utils/paged-list';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode } from '../../../utils/problem';
 import { pushToast } from '../../../utils/toasts';
-import { availableSteps, initialStep, isMigrationFinished, isRunActive, RUN_POLL_MS, runKind, WIZARD_STEPS, zendeskProblemText } from '../../../utils/zendesk-import';
+import { availableSteps, initialStep, isMigrationFinished, isRunActive, RUN_POLL_MS, runKind, runZendeskAction, WIZARD_STEPS, zendeskProblemText } from '../../../utils/zendesk-import';
 import type { RunKind, WizardFacts, WizardStep, ZendeskItemRow } from '../../../utils/zendesk-import';
 
 const { t, te } = useI18n();
@@ -117,17 +117,20 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), ...(entitled.va
 const busy = ref(false);
 async function act<T>(call: () => Promise<T>, success: (answer: T) => string, after: () => Promise<unknown> = () => Promise.resolve()): Promise<boolean> {
   busy.value = true;
-  try {
-    const answer = await call();
-    pushToast({ kind: 'success', message: success(answer) });
-  } catch (error) {
-    pushToast({ kind: 'error', message: zendeskProblemText(error, t, te) });
-    return false;
-  } finally {
-    busy.value = false;
-  }
-  await after();
-  return true;
+  return runZendeskAction(
+    async () => {
+      try {
+        return await call();
+      } finally {
+        busy.value = false;
+      }
+    },
+    {
+      success: (answer) => pushToast({ kind: 'success', message: success(answer) }),
+      failure: (error) => pushToast({ kind: 'error', message: zendeskProblemText(error, t, te) }),
+      after,
+    },
+  );
 }
 
 // §2: the token goes to the BFF once and is never kept here.
@@ -330,7 +333,7 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
           :reason="reason"
           @filter="filterItems"
           @load-more="items.loadMore()"
-          @retry="items.load()"
+          @retry="items.load({ outcome, reason })"
         />
         <ZendeskRunHistory
           :runs="runs.state"

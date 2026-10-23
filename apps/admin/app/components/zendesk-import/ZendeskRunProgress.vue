@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ZendeskImportRun } from '@tasuke/sdk';
 import { formatDate, formatDateTime } from '../../utils/format';
 import { isRunActive } from '../../utils/zendesk-import';
@@ -20,9 +20,10 @@ const IMPORT: readonly Counter[] = ['collected', 'imported', 'updated', 'skipped
 
 const active = computed(() => isRunActive(props.run));
 const sum = (counts: Readonly<Record<string, number>>): number => Object.values(counts).reduce((total, count) => total + count, 0);
+/** A counter the answer lacks (an older API) reads as zero, never breaking the step. */
 const counters = computed(() =>
   (props.run.dryRun ? PREVIEW : IMPORT).map((name) => {
-    const value = props.run.counters[name];
+    const value = (props.run.counters as Partial<ZendeskImportRun['counters']> | undefined)?.[name] ?? 0;
     return { name, total: typeof value === 'number' ? value : sum(value), reasons: typeof value === 'number' ? [] : Object.entries(value).filter(([, count]) => count > 0) };
   }),
 );
@@ -37,6 +38,10 @@ const failure = computed(() => {
   return t(te(key) ? key : 'zendeskImport.run.failure.default');
 });
 const confirming = ref(false);
+// A confirmation left open never cancels a run that ended meanwhile, nor another run the step now shows.
+watch([() => props.run.id, active], ([id, isActive], [previousId]) => {
+  if (id !== previousId || !isActive) confirming.value = false;
+});
 function confirmCancel(): void {
   confirming.value = false;
   emit('cancel');

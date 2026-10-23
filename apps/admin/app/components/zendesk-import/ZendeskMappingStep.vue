@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { ZendeskCatalog, ZendeskImportTargetProduct, ZendeskMapping } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
 import ConfigCard from '../config/ConfigCard.vue';
@@ -33,15 +33,25 @@ const ZENDESK_PRIORITIES: readonly ZendeskPriority[] = ['low', 'normal', 'high',
 const DEFAULT_PRIORITY: Readonly<Record<ZendeskPriority, Priority>> = { low: 'LOW', normal: 'NORMAL', high: 'HIGH', urgent: 'URGENT' };
 const PRIORITIES: readonly Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 
-const saved = props.mapping;
-const brands = reactive<Record<string, { productId: string; mailboxAddress: string }>>(
-  Object.fromEntries(Object.entries(saved?.brands ?? {}).map(([id, brand]) => [id, { productId: brand.productId, mailboxAddress: brand.mailboxAddress }])),
-);
-const groups = reactive<Record<string, string>>({ ...(saved?.groups ?? {}) });
-const statuses = reactive<Record<string, string>>({ ...(saved?.customStatuses ?? {}) });
-const priorities = reactive<Record<ZendeskPriority, Priority>>({ ...DEFAULT_PRIORITY, ...(saved?.priorities ?? {}) });
+const brands = reactive<Record<string, { productId: string; mailboxAddress: string }>>({});
+const groups = reactive<Record<string, string>>({});
+const statuses = reactive<Record<string, string>>({});
+const priorities = reactive<Record<ZendeskPriority, Priority>>({ ...DEFAULT_PRIORITY });
 const tried = ref(false);
 const fileError = ref<string | undefined>();
+const replace = <V,>(target: Record<string, V>, entries: Record<string, V>): void => {
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, entries);
+};
+/** The form starts over from a saved mapping, as the other configuration panels do: a new reading (the setup saved again, a file imported) replaces what is shown. */
+const load = (saved: ZendeskMapping | null): void => {
+  replace(brands, Object.fromEntries(Object.entries(saved?.brands ?? {}).map(([id, brand]) => [id, { productId: brand.productId, mailboxAddress: brand.mailboxAddress }])));
+  replace(groups, { ...(saved?.groups ?? {}) });
+  replace(statuses, { ...(saved?.customStatuses ?? {}) });
+  Object.assign(priorities, { ...DEFAULT_PRIORITY, ...(saved?.priorities ?? {}) });
+  tried.value = false;
+};
+watch(() => props.mapping, load, { immediate: true });
 
 /** The brands of the account, and those of the mapping the account no longer lists (a file may name one), by their id. */
 const brandRows = computed(() => [
@@ -81,13 +91,19 @@ const setChoice = (section: Record<string, string>, id: string, value: string): 
   else section[id] = value;
 };
 
-/** The mapping in the command's format: the mapped brands, the groups and statuses with a choice, and the priorities that differ from the default. */
+/** The choices whose team or status belongs to a product a brand still maps: one of a product no brand maps any more is dropped (the API would refuse it). */
+const offered = (section: Readonly<Record<string, string>>, options: ReadonlyArray<{ value: string }>): Record<string, string> =>
+  Object.fromEntries(Object.entries(section).filter(([, id]) => options.some((option) => option.value === id)));
+
+/** The mapping in the command's format: the mapped brands, the groups and statuses with a choice still offered, and the priorities that differ from the default. */
 function mappingOf(): ZendeskMapping {
   const differing = ZENDESK_PRIORITIES.filter((priority) => priorities[priority] !== DEFAULT_PRIORITY[priority]);
+  const chosenGroups = offered(groups, teamOptions.value);
+  const chosenStatuses = offered(statuses, statusOptions.value);
   return {
     brands: Object.fromEntries(Object.entries(brands).filter(([id]) => isMapped(id)).map(([id, brand]) => [id, { productId: brand.productId, mailboxAddress: brand.mailboxAddress }])),
-    ...(Object.keys(groups).length === 0 ? {} : { groups: { ...groups } }),
-    ...(Object.keys(statuses).length === 0 ? {} : { customStatuses: { ...statuses } }),
+    ...(Object.keys(chosenGroups).length === 0 ? {} : { groups: chosenGroups }),
+    ...(Object.keys(chosenStatuses).length === 0 ? {} : { customStatuses: chosenStatuses }),
     ...(differing.length === 0 ? {} : { priorities: Object.fromEntries(differing.map((priority) => [priority, priorities[priority]])) }),
   };
 }

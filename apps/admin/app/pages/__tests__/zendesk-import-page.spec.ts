@@ -242,4 +242,43 @@ describe('the «Importar desde Zendesk» page', () => {
     expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);
     wrapper.unmount();
   });
+
+  // P5 review: the page recovers once the read of the run answers again (the page's retry; the watcher also retries by itself).
+  it('recovers from a failed read of the run when asked to retry', async () => {
+    failures['GET /api/imports/zendesk/runs/current'] = problem('API_UNREACHABLE');
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.API_UNREACHABLE);
+
+    delete failures['GET /api/imports/zendesk/runs/current'];
+    await wrapper.findAll('button').find((button) => button.text() === es.common.retry)?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain(es.errors.API_UNREACHABLE);
+    expect(current(wrapper)).toBe('step-preview');
+    wrapper.unmount();
+  });
+
+  // P5 review: reading the report again after a failure keeps the outcome and reason it was filtered by.
+  it('keeps the filters of the report when it is read again after a failure', async () => {
+    runs = [aRun({ state: 'COMPLETED', dryRun: true })];
+    const wrapper = mountPage();
+    await flushPromises();
+    const filtered = `/api/imports/zendesk/runs/${RUN_ID}/items?limit=25&outcome=imported&reason=no_requester`;
+    failures[`GET ${filtered}`] = problem('API_UNREACHABLE');
+
+    await wrapper.get('[data-part="report-outcome"] select').setValue('imported');
+    await wrapper.get('[data-part="report-reason"] input').setValue('no_requester');
+    await wrapper.get('[data-part="zendesk-report"] form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('[data-part="report-retry"]').exists()).toBe(true);
+
+    delete failures[`GET ${filtered}`];
+    await wrapper.get('[data-part="report-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(asked(filtered)).toBe(2);
+    expect(calls.at(-1)?.url).toBe(filtered);
+    wrapper.unmount();
+  });
 });

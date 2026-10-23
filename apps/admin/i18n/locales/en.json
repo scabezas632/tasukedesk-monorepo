@@ -3255,6 +3255,7 @@
         "requestsPerMinute": "Requests per minute to Zendesk",
         "requestsPerMinuteHint": "Between 1 and 2500; 200 by default. Lower it if other integrations share the account’s limit.",
         "requestsPerMinuteInvalid": "Type a whole number between 1 and 2500.",
+        "required": "Fill in this field.",
         "submit": "Connect"
       },
       "confirm": {
@@ -3458,7 +3459,8 @@
         "shown": "On screen",
         "more": "Show more runs",
         "none": "There are no runs yet.",
-        "loadError": "We could not read the runs."
+        "loadError": "We could not read the runs.",
+        "moreError": "We could not read more runs."
       }
     },
     "finish": {

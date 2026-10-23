@@ -3255,6 +3255,7 @@
         "requestsPerMinute": "Pedidos por minuto a Zendesk",
         "requestsPerMinuteHint": "Entre 1 y 2500; por defecto, 200. Bájalo si otras integraciones comparten el límite de la cuenta.",
         "requestsPerMinuteInvalid": "Escribe un número entero entre 1 y 2500.",
+        "required": "Completa este campo.",
         "submit": "Conectar"
       },
       "confirm": {
@@ -3458,7 +3459,8 @@
         "shown": "En pantalla",
         "more": "Ver más corridas",
         "none": "Todavía no hay corridas.",
-        "loadError": "No pudimos leer las corridas."
+        "loadError": "No pudimos leer las corridas.",
+        "moreError": "No pudimos leer más corridas."
       }
     },
     "finish": {

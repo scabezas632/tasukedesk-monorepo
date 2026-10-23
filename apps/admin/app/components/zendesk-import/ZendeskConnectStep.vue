@@ -23,6 +23,12 @@ const email = ref('');
 const apiToken = ref('');
 const rpm = ref('');
 const rpmError = ref<string | undefined>();
+/** A send was tried: from then on each empty required field says it is needed. */
+const tried = ref(false);
+const requiredError = (value: string): string | undefined => (tried.value && value.trim() === '' ? t('zendeskImport.connect.form.required') : undefined);
+const subdomainError = computed(() => requiredError(subdomain.value));
+const emailError = computed(() => requiredError(email.value));
+const tokenError = computed(() => requiredError(apiToken.value));
 const confirming = ref(false);
 const showForm = computed(() => props.connection === null || editing.value);
 
@@ -31,12 +37,14 @@ function openForm(): void {
   email.value = props.connection?.email ?? '';
   rpm.value = props.connection === null ? '' : String(props.connection.requestsPerMinute);
   apiToken.value = '';
+  tried.value = false;
   editing.value = true;
 }
 function closeForm(): void {
   editing.value = false;
   apiToken.value = '';
   rpmError.value = undefined;
+  tried.value = false;
 }
 
 /** The request budget, when given: a whole number within the API's range. `null` is a value the form refuses; `undefined` leaves the API's default. */
@@ -50,7 +58,9 @@ function requestsPerMinute(): number | null | undefined {
 function submit(): void {
   const budget = requestsPerMinute();
   rpmError.value = budget === null ? t('zendeskImport.connect.form.requestsPerMinuteInvalid') : undefined;
+  tried.value = true;
   if (budget === null || subdomain.value.trim() === '' || email.value.trim() === '' || apiToken.value === '') return;
+  tried.value = false;
   const value: ConnectZendeskRequest = { subdomain: subdomain.value.trim(), email: email.value.trim(), apiToken: apiToken.value, ...(budget === undefined ? {} : { requestsPerMinute: budget }) };
   apiToken.value = ''; // never kept in the form once sent: a failed connection is typed again
   editing.value = false;
@@ -136,6 +146,7 @@ const lastTest = computed(() => {
         data-part="zendesk-subdomain"
         :label="t('zendeskImport.connect.form.subdomain')"
         :hint="t('zendeskImport.connect.form.subdomainHint')"
+        :error="subdomainError"
         autocomplete="off"
         :maxlength="63"
         required
@@ -145,6 +156,7 @@ const lastTest = computed(() => {
         data-part="zendesk-email"
         type="email"
         :label="t('zendeskImport.connect.form.email')"
+        :error="emailError"
         autocomplete="off"
         :maxlength="254"
         required
@@ -155,6 +167,7 @@ const lastTest = computed(() => {
         type="password"
         :label="t('zendeskImport.connect.form.token')"
         :hint="t('zendeskImport.connect.form.tokenHint')"
+        :error="tokenError"
         autocomplete="new-password"
         :maxlength="512"
         required

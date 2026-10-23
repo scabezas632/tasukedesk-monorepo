@@ -80,3 +80,27 @@ export function zendeskProblemText(error: unknown, t: Translate, has: (key: stri
   const own = `zendeskImport.errors.${code}`;
   return t(/^[A-Z][A-Z0-9_]*$/.test(code) && has(own) ? own : problemMessageKey(code, has));
 }
+
+/**
+ * An action of the wizard: the call, then its success or its failure said once, then (only after a success) the reads that follow it. Those reads run inside this
+ * handling: one that fails neither escapes as a rejection nor turns a done action into a failure (each read shows its own state). True when the call was done.
+ */
+export async function runZendeskAction<T>(
+  call: () => Promise<T>,
+  handlers: { readonly success: (answer: T) => void; readonly failure: (error: unknown) => void; readonly after?: () => Promise<unknown> },
+): Promise<boolean> {
+  let answer: T;
+  try {
+    answer = await call();
+  } catch (error) {
+    handlers.failure(error);
+    return false;
+  }
+  handlers.success(answer);
+  try {
+    await handlers.after?.();
+  } catch {
+    // the read shows its own failure where it is used
+  }
+  return true;
+}

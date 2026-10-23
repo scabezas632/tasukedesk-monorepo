@@ -169,6 +169,31 @@ describe('the mapping of the import', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  // P5 review: a body sent in chunks has no content-length; the cap holds on the bytes actually read instead of refusing every such body.
+  it('imports a mapping file sent in chunks (no content-length) under the cap, and refuses one over it once the cap is read', async () => {
+    api.stub('POST', '/v1/imports/zendesk/setup/import', { status: 200, body: { complete: true, finishedAt: null, mapping: MAPPING, updatedAt: '2026-10-23T11:00:00.000Z' } });
+    const chunked = (text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let at = 0; at < bytes.length; at += 64 * 1024) controller.enqueue(bytes.slice(at, at + 64 * 1024));
+          controller.close();
+        },
+      });
+      return send(jar, '/api/imports/zendesk/setup/import', { method: 'POST', body, duplex: 'half', headers: { origin: panelOrigin(), 'x-tasuke-csrf': '1', 'content-type': 'application/json' } } as RequestInit);
+    };
+
+    const imported = await chunked(JSON.stringify(MAPPING));
+    expect(imported.status).toBe(200);
+    expect(callTo('POST', '/v1/imports/zendesk/setup/import')?.body).toEqual(MAPPING);
+
+    api.clearCalls();
+    const tooLarge = await chunked(JSON.stringify({ ...MAPPING, padding: 'x'.repeat(300 * 1024) }));
+    expect(tooLarge.status).toBe(413);
+    expect(await tooLarge.json()).toMatchObject({ data: { code: 'ZENDESK_MAPPING_TOO_LARGE' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('answers the export of the mapping as a download with fixed headers', async () => {
     api.stub('GET', '/v1/imports/zendesk/setup/export', { status: 200, body: MAPPING });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { i18n } from '../../test-support/setup';
 import { aConnection, aRun, aSetup } from '../../test-support/zendesk';
-import { availableSteps, initialStep, isMigrationFinished, isRunActive, runKind, zendeskProblemText } from '../zendesk-import';
+import { availableSteps, initialStep, isMigrationFinished, isRunActive, runKind, runZendeskAction, zendeskProblemText } from '../zendesk-import';
 import type { WizardFacts } from '../zendesk-import';
 
 const SETUP = aSetup();
@@ -93,5 +93,32 @@ describe('the sentence of a refusal', () => {
     expect(zendeskProblemText(problem({ code: 'ZENDESK_IMPORT_RUN_ALREADY_ACTIVE' }), t, te)).toBe(t('zendeskImport.errors.ZENDESK_IMPORT_RUN_ALREADY_ACTIVE'));
     expect(zendeskProblemText(problem({ code: 'INSUFFICIENT_ROLE' }), t, te)).toBe(t('errors.INSUFFICIENT_ROLE'));
     expect(zendeskProblemText(new Error('boom'), t, te)).toBe(t('errors.UNKNOWN'));
+  });
+});
+
+// P5 review: the reads that follow an action ran outside its error handling: one that failed escaped as a rejection after the success was already said.
+describe('an action of the wizard', () => {
+  it('says the success, then runs the reads that follow it, and answers true', async () => {
+    const said: string[] = [];
+    const done = await runZendeskAction(() => Promise.resolve(7), { success: (answer) => said.push(`ok ${answer}`), failure: () => said.push('failed'), after: () => Promise.resolve(said.push('read')) });
+
+    expect(done).toBe(true);
+    expect(said).toEqual(['ok 7', 'read']);
+  });
+
+  it('says the failure and runs no read when the action is refused', async () => {
+    const said: string[] = [];
+    const done = await runZendeskAction(() => Promise.reject(new Error('refused')), { success: () => said.push('ok'), failure: () => said.push('failed'), after: () => Promise.resolve(said.push('read')) });
+
+    expect(done).toBe(false);
+    expect(said).toEqual(['failed']);
+  });
+
+  it('keeps a read that fails after a done action inside: no rejection, no failure said (the read shows its own state)', async () => {
+    const said: string[] = [];
+    const done = await runZendeskAction(() => Promise.resolve(1), { success: () => said.push('ok'), failure: () => said.push('failed'), after: () => Promise.reject(new Error('offline')) });
+
+    expect(done).toBe(true);
+    expect(said).toEqual(['ok']);
   });
 });
