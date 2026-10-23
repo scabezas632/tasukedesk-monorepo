@@ -28,6 +28,8 @@ export interface AssignTicketCommand {
  */
 export interface AssignTicketResult {
   readonly assigneeId: string | null;
+  /** `false` when the ticket already had that assignee (or nobody) and nothing was written: what a bulk action reports as unchanged (ADR-0084 §4). */
+  readonly changed: boolean;
 }
 
 export type AssignTicketError =
@@ -71,9 +73,9 @@ export class AssignTicket {
       const category = await categoryOfTicket(this.statuses, ticket);
       const changed = assigneeId === null ? ticket.unassign(category, ctx) : ticket.assign(assigneeId, category, ctx);
       if (changed.isErr()) return changed;
-      if (ticket.peekEvents().length === 0) return Ok({ assigneeId }); // already so: nothing to write, and the same answer
+      if (ticket.peekEvents().length === 0) return Ok({ assigneeId, changed: false }); // already so: nothing to write, and the same answer
       const saved = await this.tickets.save(ticket);
-      return saved.isErr() ? saved : Ok({ assigneeId });
+      return saved.isErr() ? saved : Ok({ assigneeId, changed: true });
     });
   }
 }

@@ -21,6 +21,11 @@ export interface ChangeTicketPriorityCommand {
   readonly correlationId?: string;
 }
 
+/** `changed` is `false` when the ticket already had that priority and nothing was written: what a bulk action reports as unchanged (ADR-0084 §4). */
+export interface ChangeTicketPriorityResult {
+  readonly changed: boolean;
+}
+
 export type ChangeTicketPriorityError = TicketNotFoundError | PriorityChangeNotAllowedError | InvalidTicketDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
 
 /**
@@ -39,9 +44,9 @@ export class ChangeTicketPriority {
     private readonly sla: TicketSlaKeeper,
   ) {}
 
-  async execute(command: ChangeTicketPriorityCommand): Promise<Result<void, ChangeTicketPriorityError>> {
+  async execute(command: ChangeTicketPriorityCommand): Promise<Result<ChangeTicketPriorityResult, ChangeTicketPriorityError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, ChangeTicketPriorityError>> => {
+    return this.unitOfWork.run(async (): Promise<Result<ChangeTicketPriorityResult, ChangeTicketPriorityError>> => {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
@@ -50,9 +55,10 @@ export class ChangeTicketPriority {
 
       const changed = ticket.changePriority(command.priority, await categoryOfTicket(this.statuses, ticket), ctx);
       if (changed.isErr()) return changed;
-      if (ticket.peekEvents().length === 0) return Ok(undefined); // the priority it already has: nothing to write
+      if (ticket.peekEvents().length === 0) return Ok({ changed: false }); // the priority it already has: nothing to write
       await this.sla.recalculate(ticket, ctx); // ADR-0059 §2: the targets in force now for the new priority, from the start of the clocks
-      return this.tickets.save(ticket);
+      const saved = await this.tickets.save(ticket);
+      return saved.isErr() ? saved : Ok({ changed: true });
     });
   }
 }

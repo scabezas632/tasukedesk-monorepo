@@ -77,7 +77,7 @@ describe('ChangeTicketPriority (A7, ADR-0063: every agent of the product sets ho
   });
 
   it('sets the priority and records the change, with the two priorities and ids only', async () => {
-    expectOk(await change.execute({ actor: ada, ticketId, priority: 'URGENT', correlationId: 'corr-1' }));
+    expect(expectOk(await change.execute({ actor: ada, ticketId, priority: 'URGENT', correlationId: 'corr-1' }))).toEqual({ changed: true });
     expect(await stored()).toMatchObject({ version: 2, priority: 'URGENT' });
     expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
       ['ticketing.ticket-priority-changed', { type: 'AGENT', id: ADA }, 'corr-1', { ticketId, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }],
@@ -85,7 +85,7 @@ describe('ChangeTicketPriority (A7, ADR-0063: every agent of the product sets ho
   });
 
   it('writes nothing for the priority the ticket already has', async () => {
-    expectOk(await change.execute({ actor: ada, ticketId, priority: 'NORMAL' }));
+    expect(expectOk(await change.execute({ actor: ada, ticketId, priority: 'NORMAL' }))).toEqual({ changed: false }); // a bulk action reports it as unchanged (ADR-0084 §4)
     expect(await stored()).toMatchObject({ version: 1 });
     expect(tickets.outbox).toEqual([]);
   });

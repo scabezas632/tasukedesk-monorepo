@@ -22,6 +22,11 @@ export interface ChangeTicketTopicCommand {
   readonly correlationId?: string;
 }
 
+/** `changed` is `false` when the ticket already had that topic and nothing was written: what a bulk action reports as unchanged (ADR-0084 §4). */
+export interface ChangeTicketTopicResult {
+  readonly changed: boolean;
+}
+
 export type ChangeTicketTopicError =
   | TicketNotFoundError
   | TopicChangeNotAllowedError
@@ -47,9 +52,9 @@ export class ChangeTicketTopic {
     private readonly contexts: DomainContextFactory,
   ) {}
 
-  async execute(command: ChangeTicketTopicCommand): Promise<Result<void, ChangeTicketTopicError>> {
+  async execute(command: ChangeTicketTopicCommand): Promise<Result<ChangeTicketTopicResult, ChangeTicketTopicError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return this.unitOfWork.run(async (): Promise<Result<void, ChangeTicketTopicError>> => {
+    return this.unitOfWork.run(async (): Promise<Result<ChangeTicketTopicResult, ChangeTicketTopicError>> => {
       const loaded = await loadTicket(this.tickets, command.ticketId);
       if (loaded.isErr()) return loaded;
       const ticket = loaded.unwrap();
@@ -61,10 +66,11 @@ export class ChangeTicketTopic {
       const topicId = typeof command.topicId === 'string' ? (canonicalUuid(command.topicId) ?? command.topicId) : command.topicId;
       const changed = ticket.changeTopic(topicId, await categoryOfTicket(this.statuses, ticket), ctx);
       if (changed.isErr()) return changed;
-      if (ticket.peekEvents().length === 0) return Ok(undefined); // the topic it already has: nothing to write
+      if (ticket.peekEvents().length === 0) return Ok({ changed: false }); // the topic it already has: nothing to write
       const productId = ticket.toSnapshot().productId;
       if (productId === null || !(await this.topics.isActiveTopicOf(productId, topicId))) return Err(new TopicNotAvailableError());
-      return this.tickets.save(ticket);
+      const saved = await this.tickets.save(ticket);
+      return saved.isErr() ? saved : Ok({ changed: true });
     });
   }
 }
