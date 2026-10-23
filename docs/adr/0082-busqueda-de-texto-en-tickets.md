@@ -2,8 +2,8 @@
 
 - Estado: Propuesta
 - Decidida por: el dueño del producto (decisiones de producto del 2026-10-23, pendientes de la aceptación del ADR): el
-  puerto con dos adaptadores (índices de texto de MongoDB y Atlas Search), el motor elegido desde el panel a nivel de
-  instalación y nunca por organización, el índice de texto siempre creado como respaldo, la excepción acotada a
+  puerto con dos adaptadores (índices de texto de MongoDB y Atlas Search), el motor elegido desde el panel en ambos
+  modos de instalación, el índice de texto siempre creado como respaldo, la excepción acotada a
   `TenantScopedCollection`, el texto en el cuerpo de un `POST`, las tres fases (asunto y número; cuerpos de mensajes,
   notas internas incluidas; nombre del contacto) y que el texto buscado nunca llega a logs ni telemetría. Lo que este
   ADR tuvo que decidir sin él está en «Preguntas abiertas»
@@ -76,13 +76,14 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   filtros, tope; ids ordenados), así que un adaptador a Meilisearch u OpenSearch se agrega sin cambiar la API ni el
   caso de uso (ver Fuera de alcance).
 
-### 2. El motor se elige a nivel de instalación, nunca por organización
-- Es una **configuración de la instalación**, no de una organización: en el modo alojado un administrador de una
-  organización no puede elegir el motor de todas.
-- **Instalación propia:** el administrador de la organización (`platformAdmin`) lo elige en Plataforma › Instalación
-  (ADR-0052 §5), con dos opciones: «Índices de texto de MongoDB» (por defecto) y «Atlas Search».
-- **Modo alojado:** lo fija el operador del servicio por la configuración de la instalación (`TICKET_SEARCH_ENGINE`
-  *(propuesto)*); ningún administrador de organización lo ve ni lo cambia (ver Preguntas abiertas).
+### 2. La instalación dice qué motores hay; cada organización elige el suyo desde el panel
+- Se separan dos cosas. **Qué motores existen es un hecho de la instalación**: los índices (de texto y de Atlas Search)
+  cubren la colección entera, para todas las organizaciones, y nadie los crea por organización. **Cuál se usa es una
+  elección de consulta**, y por eso puede ser de cada organización sin que una decida por las demás.
+- El administrador de la organización (`platformAdmin`, `TENANT_ADMIN` en el código) lo elige desde el panel, en la
+  configuración de su organización, en los dos modos de instalación, con dos opciones: «Índices de texto de MongoDB»
+  (por defecto) y «Atlas Search». En la instalación propia hay una sola organización, así que equivale a elegirlo para
+  la instalación; en el modo alojado cada organización elige el suyo y el operador del servicio no interviene.
 - **Antes de ofrecer Atlas Search, la aplicación comprueba que existe** (una consulta de índices de búsqueda sobre la
   colección de tickets). En MongoDB Community la opción se muestra deshabilitada con el motivo («este servidor de
   MongoDB no tiene Atlas Search»), con una clave i18n.
@@ -214,16 +215,19 @@ Pendiente: este ADR todavía no se implementó.
   decisión del 2026-10-15. Descartada.
 - **Un pipeline de agregación general en `TenantScopedCollection`:** abriría `$lookup` y `$unionWith`, que pueden leer
   sin el filtro del tenant. Descartada a favor del método de forma fija.
-- **Elegir el motor por organización:** en el modo alojado una organización elegiría por todas, o habría índices por
-  organización. Descartada por el dueño del producto.
+- **Fijar el motor por configuración del operador en el modo alojado** (`TICKET_SEARCH_ENGINE`): dejaría la elección
+  fuera del panel. Descartada por el dueño del producto, que la quiere desde el panel en los dos modos.
+- **Un motor único para toda la instalación:** en el modo alojado obligaría a que una organización elija por todas, o a
+  un panel del operador que no existe. Descartada: como los índices cubren todas las organizaciones, la elección puede
+  ser de cada una.
 - **Excluir las notas internas de la fase B:** quien busca ya ve las notas, y el resultado no muestra su texto; dejarlas
   fuera haría que un agente no encuentre lo que su equipo escribió. Descartada por el dueño del producto.
 
 ## Preguntas abiertas
 Decididas en este ADR sin el dueño del producto, para confirmar al aceptarlo:
-1. **Quién elige el motor en el modo alojado** (punto 2): Plataforma › Instalación es solo de la instalación propia
-   (ADR-0052 §5) y en el modo alojado `platformAdmin` administra una sola organización (ADR-0030 §4). Se propone que
-   allí lo fije el operador del servicio por configuración (`TICKET_SEARCH_ENGINE`) y que el panel no lo muestre.
+1. **Dónde vive la opción en el panel** (punto 2): el dueño del producto decidió que se elige desde el panel en los
+   dos modos; este ADR la pone en la configuración de la organización y no en Plataforma › Instalación, que en el modo
+   alojado responde 404 (ADR-0052 §5). Confirmar la pantalla exacta al implementarla.
 2. **Valores** (punto 5): largo mínimo de 3 y máximo de 200 caracteres, tope de 200 tickets por búsqueda, páginas de 25
    (hasta 50), 1.000 candidatos en Atlas, orden solo por relevancia y sin recuento total.
 3. **El extracto** (`pii.excerpt`) entra en la fase A junto con el asunto, porque ya está en el ticket y suele decir más
