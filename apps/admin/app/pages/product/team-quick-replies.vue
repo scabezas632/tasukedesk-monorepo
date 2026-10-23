@@ -12,7 +12,7 @@ import type { QuickReplyOwner } from '../../utils/quick-replies';
 
 const { t } = useI18n();
 /**
- * The quick replies of a team (ADR-0078 §2, §9): any active member of the team manages them, and so does the PRODUCT_ADMIN, who picks among every team of the product. The
+ * The quick replies of a team (ADR-0080 §2, §9): any active member of the team manages them, and so does the PRODUCT_ADMIN, who picks among every team of the product. The
  * page is every member's: the configuration screens are closed to who does not administer the product, so this one opens once the product's directory is read. A specialist
  * team's replies are always for internal notes.
  */

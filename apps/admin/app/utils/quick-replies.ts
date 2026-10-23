@@ -5,12 +5,12 @@ import { problemCode, problemField, problemReason } from './problem';
 import { fillTemplate, templateTooLong, unknownTemplateFields } from './template-fields';
 
 /**
- * The quick replies of a product (ADR-0078) as their configuration pages edit them: one owner per page (the product, a team, the agent), a closed set of fields, the limits
+ * The quick replies of a product (ADR-0080) as their configuration pages edit them: one owner per page (the product, a team, the agent), a closed set of fields, the limits
  * of a title, a shortcut and a text, and the files of one reply. The panel checks only the shape the API takes and says it before saving; who may manage which reply, unique
  * names and the limits per owner are the API's to say, and its refusals are said on the field they name.
  */
 
-/** ADR-0078 §4: the fields a quick reply may hold. Never the contact's address, phone or full name, the ticket's subject, a message nor the team. */
+/** ADR-0080 §4: the fields a quick reply may hold. Never the contact's address, phone or full name, the ticket's subject, a message nor the team. */
 export const QUICK_REPLY_FIELDS = ['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName'] as const;
 export type QuickReplyField = (typeof QUICK_REPLY_FIELDS)[number];
 
@@ -18,9 +18,9 @@ export const MAX_QUICK_REPLY_TEXT = 5000;
 export const MAX_QUICK_REPLY_TITLE = 80;
 export const MAX_QUICK_REPLY_SHORTCUT = 30;
 export const MAX_QUICK_REPLY_TOPICS = 20;
-/** ADR-0078 §6: replies per owner, archived ones included. */
+/** ADR-0080 §6: replies per owner, archived ones included. */
 export const QUICK_REPLY_LIMITS: Readonly<Record<CannedResponseScope, number>> = { PRODUCT: 500, TEAM: 200, PERSONAL: 100 };
-/** ADR-0078 §7: what one reply that goes out may carry (ADR-0049 §2), so a quick reply fits whole in one. */
+/** ADR-0080 §7: what one reply that goes out may carry (ADR-0049 §2), so a quick reply fits whole in one. */
 export const MAX_QUICK_REPLY_FILES = 10;
 export const MAX_QUICK_REPLY_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_QUICK_REPLY_BYTES = 18 * 1024 * 1024;
@@ -65,7 +65,7 @@ const characters = (text: string): number => [...text].length;
 
 /**
  * The values of the form as the API keeps them (trimmed, NFC, no shortcut as `null`), or what is wrong on each field. The text may be empty only when the reply has files;
- * a specialist team's reply is always INTERNAL_ONLY (ADR-0078 §3), so the scope forces it.
+ * a specialist team's reply is always INTERNAL_ONLY (ADR-0080 §3), so the scope forces it.
  */
 export function quickReplyValues(form: QuickReplyForm, options: { readonly hasFiles: boolean; readonly forcedInternal: boolean }): { readonly ok: true; readonly values: QuickReplyValues } | { readonly ok: false; readonly errors: QuickReplyErrors } {
   const errors: QuickReplyErrors = {};
@@ -85,7 +85,7 @@ export function quickReplyValues(form: QuickReplyForm, options: { readonly hasFi
   return { ok: true, values: { title, shortcut: shortcut === '' ? null : shortcut, usage: options.forcedInternal ? 'INTERNAL_ONLY' : form.usage, topicIds: [...form.topicIds], text } };
 }
 
-/** The text with sample values, filled in one pass as the API fills it at insert time (ADR-0078 §5). */
+/** The text with sample values, filled in one pass as the API fills it at insert time (ADR-0080 §5). */
 export const previewQuickReply = (text: string, values: Readonly<Record<QuickReplyField, string>>): string => fillTemplate(text, values);
 
 /** A refusal of the API: its code, the field of the form it names (when it is one) and the fixed reason of an invalid one. */
@@ -117,10 +117,10 @@ export function shownQuickReplies(items: readonly CannedResponse[], filter: { re
 /** Whether the owner can keep one more reply: its archived ones count (the API's rule). Read with the archived replies listed. */
 export const canAddQuickReply = (items: readonly unknown[], scope: CannedResponseScope): boolean => items.length < QUICK_REPLY_LIMITS[scope];
 
-/** ADR-0078 §8: a personal reply is deleted directly; a product or team one only once archived. */
+/** ADR-0080 §8: a personal reply is deleted directly; a product or team one only once archived. */
 export const canDeleteQuickReply = (reply: Pick<CannedResponse, 'scope' | 'status'>): boolean => reply.scope === 'PERSONAL' || reply.status === 'ARCHIVED';
 
-/** ADR-0078 §3: the replies of a specialist team are always INTERNAL_ONLY; the help desk's choose. */
+/** ADR-0080 §3: the replies of a specialist team are always INTERNAL_ONLY; the help desk's choose. */
 export const forcedInternal = (owner: QuickReplyOwner, teams: ReadonlyArray<Pick<Team, 'id' | 'helpDesk'>>): boolean =>
   owner.scope === 'TEAM' && teams.find((team) => team.id === owner.teamId)?.helpDesk !== true;
 
@@ -209,6 +209,6 @@ export function memberScreenState(base: ScreenState, input: { readonly member: b
   return { state: input.directoryReady ? 'ready' : 'loading' };
 }
 
-/** ADR-0078 §2: the teams whose replies the agent manages here: every team of the product for its PRODUCT_ADMIN, else the agent's own; the help desk first, then by name. */
+/** ADR-0080 §2: the teams whose replies the agent manages here: every team of the product for its PRODUCT_ADMIN, else the agent's own; the help desk first, then by name. */
 export const teamChoices = (teams: readonly Team[], agentTeamIds: readonly string[], administers: boolean): Team[] =>
   teamRows(administers ? teams : teams.filter((team) => agentTeamIds.includes(team.id)));

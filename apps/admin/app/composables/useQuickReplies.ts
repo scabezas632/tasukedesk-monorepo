@@ -15,14 +15,14 @@ export interface QuickReplyActions {
   readonly remove: (id: string) => Promise<QuickReplyOutcome>;
   readonly upload: (id: string, file: File) => Promise<QuickReplyOutcome>;
   readonly removeFile: (id: string, fileId: string) => Promise<QuickReplyOutcome>;
-  /** ADR-0078 §10: who changed a product or team reply and when. */
+  /** ADR-0080 §10: who changed a product or team reply and when. */
   readonly history: (id: string) => Promise<CannedResponseHistory>;
 }
 
 type Api = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
 
 /**
- * The quick replies of one owner (the product, a team, the agent) on its configuration page: read with the archived ones (the limit of the owner counts them, ADR-0078 §6),
+ * The quick replies of one owner (the product, a team, the agent) on its configuration page: read with the archived ones (the limit of the owner counts them, ADR-0080 §6),
  * read again for another owner or product and after every change the API took, which `notify` says with a message of the catalog. A refusal goes back to the caller as it is.
  */
 export function quickReplyStore(api: Api, productId: Ref<string | undefined>, owner: Ref<QuickReplyOwner | undefined>, notify: (key: string) => void) {

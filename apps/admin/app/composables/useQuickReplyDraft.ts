@@ -10,7 +10,7 @@ export interface QuickReplyPickerHandle {
 }
 
 /**
- * A composer's side of the quick reply picker (ADR-0078 §6): its button opens and closes it, a `/` and a shortcut typed at the start of a word open it filtered by what follows the
+ * A composer's side of the quick reply picker (ADR-0080 §6): its button opens and closes it, a `/` and a shortcut typed at the start of a word open it filtered by what follows the
  * slash (`/` alone lists them all), and a chosen reply's text goes where the caret was, in place of the `/shortcut` when it was typed. The text stays the agent's to edit; nothing
  * is sent. The files the reply could not bring are kept in `skipped` until the next insertion or `reset()`.
  *

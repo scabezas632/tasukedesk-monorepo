@@ -16,7 +16,7 @@ import QuickReplyEditor from './QuickReplyEditor.vue';
 import QuickReplyHistory from './QuickReplyHistory.vue';
 
 /**
- * The quick replies of one owner on its configuration page (ADR-0078 §6, §8, §9): the product's, a team's or the agent's own. Found by title, shortcut or text; the archived
+ * The quick replies of one owner on its configuration page (ADR-0080 §6, §8, §9): the product's, a team's or the agent's own. Found by title, shortcut or text; the archived
  * ones on request. Each says its shortcut, whether it is for notes only and how many files it has; it is edited in place of the list, archived and restored, and deleted
  * after a question: a personal one directly, a product or team one only once archived. The limit of the owner counts the archived ones, as the API does.
  */
@@ -27,7 +27,7 @@ const props = defineProps<{
   topics: readonly Topic[];
   productName: string;
   agentName: string;
-  /** ADR-0078 §10: whether each reply offers its history (product and team replies). */
+  /** ADR-0080 §10: whether each reply offers its history (product and team replies). */
   history: boolean;
   agents: readonly ProductAgent[];
   actions: QuickReplyActions;
@@ -63,7 +63,7 @@ async function run(action: (replyId: string) => Promise<{ ok: boolean; code?: st
   }
 }
 
-/** The reply whose history is open (ADR-0078 §10): product and team replies only, a personal one is never audited. */
+/** The reply whose history is open (ADR-0080 §10): product and team replies only, a personal one is never audited. */
 const historyOf = ref<CannedResponse>();
 const offersHistory = (reply: CannedResponse): boolean => props.history && reply.scope !== 'PERSONAL';
 

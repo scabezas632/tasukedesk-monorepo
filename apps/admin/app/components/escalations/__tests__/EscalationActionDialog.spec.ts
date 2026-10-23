@@ -8,7 +8,7 @@ const rendered = { cannedResponseId: 'r1', text: 'Seguimos revisando.', attachme
 const make = (props: { kind: 'note' | 'resolve'; escalationId?: string }) => mount(EscalationActionDialog, { props, attachTo: document.body });
 const field = () => document.querySelector('textarea') as HTMLTextAreaElement;
 
-describe('the note of an escalation, with quick replies (ADR-0078 §7, §9)', () => {
+describe('the note of an escalation, with quick replies (ADR-0080 §7, §9)', () => {
   it('inserts the text of a quick reply offered for escalation notes, and says its files were not added', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({ items: [offered] }).mockResolvedValueOnce(rendered);
     (globalThis as Record<string, unknown>).$fetch = fetchMock;

@@ -2,7 +2,7 @@
 const PASSED_HEADERS = ['content-type', 'content-length', 'content-disposition', 'x-content-type-options', 'content-security-policy', 'cache-control'] as const;
 
 /**
- * One of a quick reply's own files (`GET /v1/canned-responses/{id}/attachments/{attachmentId}`, ADR-0078 §7), streamed through with the agent's session like a ticket's
+ * One of a quick reply's own files (`GET /v1/canned-responses/{id}/attachments/{attachmentId}`, ADR-0080 §7), streamed through with the agent's session like a ticket's
  * file: the browser never sees the API, its token or the store. `?disposition=inline` asks for the preview of a raster image; the API decides whether it is one, and
  * answers 409 for a file the scanner holds back.
  */

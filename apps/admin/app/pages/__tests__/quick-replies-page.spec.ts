@@ -6,7 +6,7 @@ import es from '../../../i18n/locales/es.json';
 import { toasts } from '../../utils/toasts';
 import QuickRepliesPage from '../product/quick-replies.vue';
 
-/** «Producto › Respuestas rápidas» outside Nuxt (ADR-0078 §9): the product's replies, read with the archived ones, for its administrator only. */
+/** «Producto › Respuestas rápidas» outside Nuxt (ADR-0080 §9): the product's replies, read with the archived ones, for its administrator only. */
 const PRODUCT = 'p1';
 const REPLY = {
   id: 'r1', productId: PRODUCT, scope: 'PRODUCT', teamId: null, usage: 'ANY', effectiveUsage: 'ANY', title: 'Reembolso', shortcut: null, topicIds: [], text: 'Hola',
@@ -41,7 +41,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('the quick replies of a product (ADR-0078 §9)', () => {
+describe('the quick replies of a product (ADR-0080 §9)', () => {
   it('reads the product\'s replies with the archived ones and lists them', async () => {
     const wrapper = mount(QuickRepliesPage, { attachTo: document.body });
     await flushPromises();

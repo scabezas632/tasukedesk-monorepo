@@ -10,7 +10,7 @@ const replyRow = (page: Page, title: string): Locator => page.locator('[data-par
 const action = (page: Page, key: string, title: string): Locator => page.getByRole('button', { name: message(`config.quickReplies.${key}`, { title }), exact: true });
 
 /**
- * The quick replies of a product (ADR-0078 §8, §9), on the real API: its administrator creates one with a field and a shortcut, sees the preview with sample values, changes
+ * The quick replies of a product (ADR-0080 §8, §9), on the real API: its administrator creates one with a field and a shortcut, sees the preview with sample values, changes
  * it, reads its history, archives it (an active product reply cannot be deleted) and deletes it for good after a question.
  */
 test.describe('the quick replies of a product', () => {
@@ -98,7 +98,7 @@ test.describe('the quick replies of a product', () => {
   });
 
   /**
-   * ADR-0078 §5-§7 in the reply composer: `/` and the shortcut propose the reply, Enter puts its text (fields resolved for this ticket) in place of the shortcut and its file
+   * ADR-0080 §5-§7 in the reply composer: `/` and the shortcut propose the reply, Enter puts its text (fields resolved for this ticket) in place of the shortcut and its file
    * among the draft's as a pending copy, and the reply leaves with both. Nothing is sent before the agent sends it.
    */
   test('an agent types /shortcut in a reply, inserts the quick reply with its file and sends it @critical', async ({ page }) => {

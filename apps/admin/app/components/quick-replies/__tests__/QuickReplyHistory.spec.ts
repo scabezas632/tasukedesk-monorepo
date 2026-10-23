@@ -24,7 +24,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('the history of a product or team quick reply (ADR-0078 §10)', () => {
+describe('the history of a product or team quick reply (ADR-0080 §10)', () => {
   it('says each change, newest first, with who made it and never the text', async () => {
     const load = vi.fn(() => Promise.resolve(HISTORY));
     const wrapper = mount(QuickReplyHistory, { props: { replyId: 'r1', agents: AGENTS, load } });

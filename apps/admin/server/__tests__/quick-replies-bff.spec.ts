@@ -7,7 +7,7 @@ import { startFakeApi } from './support/fake-api';
 import { panelTestEnv } from './support/panel-env';
 
 /**
- * The routes of the quick replies' configuration pages (ADR-0078 §9) as the panel meets them: the built Nuxt server against a stand-in for the API. They check the SHAPE of a
+ * The routes of the quick replies' configuration pages (ADR-0080 §9) as the panel meets them: the built Nuxt server against a stand-in for the API. They check the SHAPE of a
  * request, pass it to the API through the SDK as the agent, and forward the answer or the Problem Details as they are; who may manage which reply is the API's to judge.
  */
 const api = await startFakeApi();
@@ -41,7 +41,7 @@ beforeEach(async () => {
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
 const reply = { productId: PRODUCT, scope: 'TEAM', teamId: TEAM, usage: 'ANY', title: 'Reembolso', shortcut: 'reembolso', topicIds: [], text: 'Hola {{contact.firstName}}' };
 
-describe('the quick replies of a configuration page (ADR-0078)', () => {
+describe('the quick replies of a configuration page (ADR-0080)', () => {
   it('lists the replies of one owner, archived ones on request', async () => {
     const list = { items: [] };
     api.stub('GET', `/v1/canned-responses/managed?productId=${PRODUCT}&scope=TEAM&teamId=${TEAM}&includeArchived=true`, { status: 200, body: list });

@@ -10,7 +10,7 @@ import type { QuickReplyOwner } from '../../utils/quick-replies';
 
 const { t } = useI18n();
 /**
- * «Mis respuestas rápidas» (ADR-0078 §2, §9): the agent's own quick replies in the product in use. Nobody else sees them, not even the PRODUCT_ADMIN; they are not audited,
+ * «Mis respuestas rápidas» (ADR-0080 §2, §9): the agent's own quick replies in the product in use. Nobody else sees them, not even the PRODUCT_ADMIN; they are not audited,
  * so there is no history, and they are archived or deleted directly. Every member of the product has the page.
  */
 const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();

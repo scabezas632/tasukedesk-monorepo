@@ -15,7 +15,7 @@ const offered = (teamId: string | null, teamName: string | null) => ({
   matchesTicketTopic: false,
 });
 
-describe('the quick reply picker of a composer (ADR-0078 §6)', () => {
+describe('the quick reply picker of a composer (ADR-0080 §6)', () => {
   it('asks the BFF for the replies of a ticket composer, with only the filters that are set', () => {
     expect(offeredUrl({ composer: 'CUSTOMER_REPLY', ticketId: 't 1' }, { query: '', scope: '', teamId: '' })).toBe('/api/canned-responses?composer=CUSTOMER_REPLY&ticketId=t+1');
     expect(offeredUrl({ composer: 'INTERNAL_NOTE', ticketId: 't1' }, { query: ' reem ', scope: 'TEAM', teamId: 'team-1' })).toBe(

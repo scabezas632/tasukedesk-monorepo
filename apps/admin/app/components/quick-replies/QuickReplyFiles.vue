@@ -8,7 +8,7 @@ import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFile
 import UiButton from '../ui/UiButton.vue';
 
 /**
- * The own files of a saved quick reply (ADR-0078 §7): each with its size and what the scanner said (a pending or infected one is never inserted in a ticket), removed one
+ * The own files of a saved quick reply (ADR-0080 §7): each with its size and what the scanner said (a pending or infected one is never inserted in a ticket), removed one
  * at a time, and one more added from the agent's device. One the scanner let through is downloaded through the BFF, and an image previewed. What the API would refuse (10 files, 10 MB each, 18 MB together) is said before uploading; the API still judges
  * the type, the size and the scanner, and its refusal is said here.
  */

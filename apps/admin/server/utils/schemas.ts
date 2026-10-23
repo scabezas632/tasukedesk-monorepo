@@ -288,7 +288,7 @@ export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
 
-/** A quick reply of a configuration page (ADR-0078): its id, and one of its own files. */
+/** A quick reply of a configuration page (ADR-0080): its id, and one of its own files. */
 export const cannedResponseParams = z.object({ id: uuid });
 export const cannedResponseFileParams = z.object({ id: uuid, attachmentId: uuid });
 const cannedResponseScope = z.enum(['PRODUCT', 'TEAM', 'PERSONAL']);
@@ -310,11 +310,11 @@ export const updateCannedResponseBody = z
   .strict();
 
 const cannedResponseComposer = z.enum(['CUSTOMER_REPLY', 'INTERNAL_NOTE', 'ESCALATION_NOTE']);
-/** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0078 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
+/** `GET /api/canned-responses`: the replies a composer's picker offers (ADR-0080 §6); which of `ticketId` / `escalationId` goes with which composer is the API's to judge. */
 export const cannedResponseOfferedQuery = z
   .object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional(), q: z.string().max(200).optional(), scope: cannedResponseScope.optional(), teamId: uuid.optional() })
   .strict();
-/** `POST /api/canned-responses/:id/render`: the composer and the ticket or escalation the text is for (ADR-0078 §5). */
+/** `POST /api/canned-responses/:id/render`: the composer and the ticket or escalation the text is for (ADR-0080 §5). */
 export const renderCannedResponseBody = z.object({ composer: cannedResponseComposer, ticketId: uuid.optional(), escalationId: uuid.optional() }).strict();
 
 /** A 422 that points at the fields (JSON pointers) and never repeats what was sent: a request can carry personal data. A strict object names its unknown fields in one issue; each gets its own pointer. */

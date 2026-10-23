@@ -23,7 +23,7 @@ const KEYS: Record<TextActionKind, string> = {
 /**
  * One dialog for the actions on an escalation that need words: the question for the help desk, the help desk's answer (with the question it answers in sight), the resolution note,
  * the reason to return or redirect it (and the team to redirect it to), and a note. The text is required. It only asks: the parent sends the request and says here why the API refused.
- * A note of the escalation (`escalationId` given) offers the quick replies for escalation notes (ADR-0078 §9): their text only, since the note takes no files (§7).
+ * A note of the escalation (`escalationId` given) offers the quick replies for escalation notes (ADR-0080 §9): their text only, since the note takes no files (§7).
  */
 const props = withDefaults(defineProps<{ kind: TextActionKind | undefined; teams?: readonly Team[]; question?: string; busy?: boolean; error?: string; escalationId?: string }>(), {
   teams: () => [],

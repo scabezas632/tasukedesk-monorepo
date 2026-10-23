@@ -14,7 +14,7 @@ import UiSelect from '../ui/UiSelect.vue';
 import QuickReplyFiles from './QuickReplyFiles.vue';
 
 /**
- * The form of a quick reply (ADR-0078 §3-§7): its title, an optional shortcut, its usage (forced to internal notes for a specialist team), the topics of the product it
+ * The form of a quick reply (ADR-0080 §3-§7): its title, an optional shortcut, its usage (forced to internal notes for a specialist team), the topics of the product it
  * belongs to, and its text with the fields it may use, inserted from a picker and previewed with sample values as the agent will see them when inserting it. The files go
  * to a saved reply. The form checks only the shape; the API judges the rest and its refusal is said on the field it names.
  */
@@ -25,7 +25,7 @@ const id = useId();
 
 const form = ref<QuickReplyForm>(props.reply === undefined ? emptyQuickReplyForm() : quickReplyForm(props.reply));
 /**
- * A specialist team's reply is offered for notes only (ADR-0078 §3): the select shows it and cannot change. A new one is saved INTERNAL_ONLY; one already saved keeps its
+ * A specialist team's reply is offered for notes only (ADR-0080 §3): the select shows it and cannot change. A new one is saved INTERNAL_ONLY; one already saved keeps its
  * usage, since the API derives the effective one from the team's level, which can change.
  */
 const usage = computed({

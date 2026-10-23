@@ -8,7 +8,7 @@ import type { PickerTeam, QuickReplyFilter, QuickReplyTarget } from '../../utils
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * The quick replies a composer may insert (ADR-0078 §6): searched by title, shortcut and text, narrowed by scope and by one of the agent's teams, in the order the API gives (the
+ * The quick replies a composer may insert (ADR-0080 §6): searched by title, shortcut and text, narrowed by scope and by one of the agent's teams, in the order the API gives (the
  * ticket's topic first). Each result says where it comes from (its scope and, for a team's, the team) and how many files it carries. Choosing one asks the API for its text with the
  * fields resolved and its files copied (§5, §7) and hands that to the composer, which puts it in the draft: nothing is sent.
  *

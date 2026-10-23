@@ -49,7 +49,7 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   const readsContacts = me.memberships.length > 0;
   return {
     // The product administrator configures the product; any other member reads its SLA (ADR-0038: the configuration is readable by every member of the product) and keeps
-    // the quick replies of their teams and their own (ADR-0078 §2: any active member of a team manages its replies; a personal one is its owner's).
+    // the quick replies of their teams and their own (ADR-0080 §2: any active member of a team manages its replies; a personal one is its owner's).
     product: administersProduct(me, productId)
       ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'identity', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'])
       : memberOfProduct(me, productId)

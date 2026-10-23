@@ -60,7 +60,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('the quick replies of one owner (ADR-0078 §6, §8, §9)', () => {
+describe('the quick replies of one owner (ADR-0080 §6, §8, §9)', () => {
   it('lists the active replies with their shortcut, usage and files, and counts them against the limit', () => {
     const { wrapper } = make();
     expect(rows(wrapper).map((element) => element.attributes('data-reply-id'))).toEqual(['r1']);

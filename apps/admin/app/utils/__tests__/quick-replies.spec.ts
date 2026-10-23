@@ -46,7 +46,7 @@ const reply = (overrides: Partial<CannedResponse> = {}): CannedResponse => ({
 });
 const refusal = (code: string, members: Record<string, string> = {}) => Object.assign(new Error(code), { data: { data: { code, ...members } } });
 
-describe('the fields of a quick reply (ADR-0078 §4)', () => {
+describe('the fields of a quick reply (ADR-0080 §4)', () => {
   it('offers exactly the four fields the API takes, never an address, the subject or the team', () => {
     expect([...QUICK_REPLY_FIELDS]).toEqual(['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName']);
   });
@@ -125,13 +125,13 @@ describe('the list of a configuration page', () => {
     expect(canAddQuickReply(Array.from({ length: 100 }, () => reply()), 'TEAM')).toBe(true);
   });
 
-  it('deletes a personal reply directly and a product or team reply only once archived (ADR-0078 §8)', () => {
+  it('deletes a personal reply directly and a product or team reply only once archived (ADR-0080 §8)', () => {
     expect(canDeleteQuickReply(reply({ scope: 'PERSONAL' }))).toBe(true);
     expect(canDeleteQuickReply(reply({ scope: 'TEAM' }))).toBe(false);
     expect(canDeleteQuickReply(reply({ scope: 'PRODUCT', status: 'ARCHIVED' }))).toBe(true);
   });
 
-  it('forces INTERNAL_ONLY on the replies of a specialist team, never on the help desk\'s (ADR-0078 §3)', () => {
+  it('forces INTERNAL_ONLY on the replies of a specialist team, never on the help desk\'s (ADR-0080 §3)', () => {
     expect(forcedInternal({ scope: 'TEAM', teamId: 'tech' }, [{ id: 'tech', helpDesk: false }])).toBe(true);
     expect(forcedInternal({ scope: 'TEAM', teamId: 'desk' }, [{ id: 'desk', helpDesk: true }])).toBe(false);
     expect(forcedInternal({ scope: 'PRODUCT' }, [])).toBe(false);
@@ -143,7 +143,7 @@ describe('the list of a configuration page', () => {
   });
 });
 
-describe('the files of a quick reply (ADR-0078 §7)', () => {
+describe('the files of a quick reply (ADR-0080 §7)', () => {
   const file = (size: number) => ({ id: 'f', fileName: 'a.pdf', size, scanStatus: 'CLEAN' as const });
 
   it('refuses before uploading what the API would refuse: 10 files, 10 MB each, 18 MB together, no empty file', () => {
@@ -194,7 +194,7 @@ describe('the calls of a configuration page', () => {
   });
 });
 
-describe('the history of a product or team reply (ADR-0078 §10)', () => {
+describe('the history of a product or team reply (ADR-0080 §10)', () => {
   it('names who made each change from the product\'s agents, and nobody for an actor it does not know', () => {
     const entries = [
       { change: 'UPDATED' as const, actor: { type: 'AGENT' as const, id: 'a1' }, occurredAt: '2026-10-22T13:00:00.000Z' },

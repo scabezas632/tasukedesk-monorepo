@@ -22,7 +22,7 @@ const target = { composer: 'CUSTOMER_REPLY', ticketId: 't1' } as const;
 type Exposed = { onKey: (event: KeyboardEvent) => boolean };
 const key = (name: string) => new KeyboardEvent('keydown', { key: name, cancelable: true });
 
-describe('the quick reply picker of a composer (ADR-0078 §6)', () => {
+describe('the quick reply picker of a composer (ADR-0080 §6)', () => {
   const fetchMock = vi.fn();
   (globalThis as Record<string, unknown>).$fetch = fetchMock;
   afterEach(() => fetchMock.mockReset());

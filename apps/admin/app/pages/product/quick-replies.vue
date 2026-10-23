@@ -6,7 +6,7 @@ import { useQuickReplies } from '../../composables/useQuickReplies';
 import type { QuickReplyOwner } from '../../utils/quick-replies';
 
 const { t } = useI18n();
-// ADR-0078 §2, §9: the product's quick replies are its PRODUCT_ADMIN's to manage; every agent of the product is offered them in its composers.
+// ADR-0080 §2, §9: the product's quick replies are its PRODUCT_ADMIN's to manage; every agent of the product is offered them in its composers.
 const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
 const { agent } = useWorkspace();
 const owner = computed<QuickReplyOwner | undefined>(() => (baseState.value === 'ready' ? { scope: 'PRODUCT' } : undefined));

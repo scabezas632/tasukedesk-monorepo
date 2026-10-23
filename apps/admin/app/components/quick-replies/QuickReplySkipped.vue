@@ -2,7 +2,7 @@
 import type { RenderedCannedResponseSkippedItem } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 
-/** The files a quick reply could not bring into the draft (ADR-0078 §7), each with the reason in words: held by the scanner, a composer without files, no right to upload, gone. */
+/** The files a quick reply could not bring into the draft (ADR-0080 §7), each with the reason in words: held by the scanner, a composer without files, no right to upload, gone. */
 defineProps<{ items: readonly RenderedCannedResponseSkippedItem[] }>();
 const emit = defineEmits<{ dismiss: [] }>();
 const { t, te } = useI18n();

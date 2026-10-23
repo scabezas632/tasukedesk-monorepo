@@ -92,7 +92,7 @@ describe('the internal note composer', () => {
     wrapper.unmount();
   });
 
-  // ADR-0078 §7: an internal note takes the files of a quick reply too, including those of an INTERNAL_ONLY one.
+  // ADR-0080 §7: an internal note takes the files of a quick reply too, including those of an INTERNAL_ONLY one.
   it('inserts a quick reply offered for internal notes, with its files', async () => {
     const fetchMock = vi
       .fn()

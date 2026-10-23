@@ -1,5 +1,5 @@
 /**
- * One more file of a quick reply (`POST /v1/canned-responses/{id}/attachments`, ADR-0078 §7), passed on to the API with the agent's session. The BFF refuses a body far
+ * One more file of a quick reply (`POST /v1/canned-responses/{id}/attachments`, ADR-0080 §7), passed on to the API with the agent's session. The BFF refuses a body far
  * over the per-file limit before reading it; the API reads the file again, judges its type, its size and the reply's limits (10 files, 18 MB), and answers what it kept.
  */
 export default defineEventHandler(async (event) => {

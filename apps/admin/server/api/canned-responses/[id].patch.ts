@@ -1,4 +1,4 @@
-/** Changes the fields given of a quick reply (`PATCH /v1/canned-responses/{id}`, ADR-0078 §6). */
+/** Changes the fields given of a quick reply (`PATCH /v1/canned-responses/{id}`, ADR-0080 §6). */
 export default defineEventHandler(async (event) => {
   const { id } = parseShape(cannedResponseParams, getRouterParams(event));
   const body = parseShape(updateCannedResponseBody, await readBody(event));

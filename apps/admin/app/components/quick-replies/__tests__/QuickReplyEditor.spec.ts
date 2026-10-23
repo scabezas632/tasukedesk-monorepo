@@ -61,7 +61,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('the form of a quick reply (ADR-0078 §4, §6)', () => {
+describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
   it('creates a reply with its title, shortcut, usage, topics and text, trimmed', async () => {
     const { wrapper, calls } = make();
     await field(wrapper, 'quick-reply-title').setValue('  Saludo ');
@@ -132,7 +132,7 @@ describe('the form of a quick reply (ADR-0078 §4, §6)', () => {
     expect(wrapper.emitted('done')).toHaveLength(1);
   });
 
-  it('keeps a specialist team\'s reply for notes only, and says why (ADR-0078 §3)', async () => {
+  it('keeps a specialist team\'s reply for notes only, and says why (ADR-0080 §3)', async () => {
     const { wrapper, calls } = make({ forcedInternal: true });
     expect(field(wrapper, 'quick-reply-usage').attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain(copy.usageForced);
@@ -162,7 +162,7 @@ describe('the form of a quick reply (ADR-0078 §4, §6)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the usage a specialist team\'s reply was saved with: it is derived from the team\'s level, which can change (ADR-0078 §3)', async () => {
+  it('keeps the usage a specialist team\'s reply was saved with: it is derived from the team\'s level, which can change (ADR-0080 §3)', async () => {
     const save = vi.fn(() => Promise.resolve({ ok: true as const }));
     const { wrapper } = make({ reply: { ...REPLY, scope: 'TEAM', teamId: 'tech', usage: 'ANY', effectiveUsage: 'INTERNAL_ONLY' }, forcedInternal: true, calls: actions(save) });
     expect((field(wrapper, 'quick-reply-usage').element as HTMLSelectElement).value).toBe('INTERNAL_ONLY');

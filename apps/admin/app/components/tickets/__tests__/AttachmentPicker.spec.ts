@@ -59,7 +59,7 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect((wrapper.vm as unknown as Picker).attachmentIds()).toEqual([]);
   });
 
-  // ADR-0078 §7: the files of a quick reply arrive as pending copies the API already made; they go with the message like any other, and can be taken out of the draft.
+  // ADR-0080 §7: the files of a quick reply arrive as pending copies the API already made; they go with the message like any other, and can be taken out of the draft.
   it('takes the pending copies of a quick reply as files that arrived, which can be removed', async () => {
     const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
     const picker = wrapper.vm as unknown as Picker;

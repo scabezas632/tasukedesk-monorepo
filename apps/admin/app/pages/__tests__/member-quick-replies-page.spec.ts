@@ -7,7 +7,7 @@ import MyQuickRepliesPage from '../product/my-quick-replies.vue';
 import TeamQuickRepliesPage from '../product/team-quick-replies.vue';
 
 /**
- * The quick replies every member of the product keeps (ADR-0078 §2, §9), outside Nuxt: those of their teams, and their own. The configuration screens answer `forbidden` to
+ * The quick replies every member of the product keeps (ADR-0080 §2, §9), outside Nuxt: those of their teams, and their own. The configuration screens answer `forbidden` to
  * who does not administer the product; these pages open to any member once the product's directory is read.
  */
 const PRODUCT = 'p1';
@@ -42,7 +42,7 @@ afterEach(() => {
 
 const managedCalls = (): string[] => api.mock.calls.map(([url]) => url as string).filter((url) => url.startsWith('/api/canned-responses/managed?'));
 
-describe('the quick replies of a team (ADR-0078 §2)', () => {
+describe('the quick replies of a team (ADR-0080 §2)', () => {
   it('opens to a member on the replies of their own team, a specialist one kept for internal notes', async () => {
     const wrapper = mount(TeamQuickRepliesPage, { attachTo: document.body });
     await flushPromises();
@@ -80,7 +80,7 @@ describe('the quick replies of a team (ADR-0078 §2)', () => {
   });
 });
 
-describe('«Mis respuestas rápidas» (ADR-0078 §2)', () => {
+describe('«Mis respuestas rápidas» (ADR-0080 §2)', () => {
   it('opens to any member on their own replies, with nothing to say they have none yet', async () => {
     const wrapper = mount(MyQuickRepliesPage, { attachTo: document.body });
     await flushPromises();

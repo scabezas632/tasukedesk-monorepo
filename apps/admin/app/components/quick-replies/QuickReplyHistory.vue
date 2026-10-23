@@ -8,7 +8,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 
 /**
- * The history of a product or team quick reply (ADR-0078 §10): who changed it, what kind of change and when, newest first, read from its audit entries. Never its title or its
+ * The history of a product or team quick reply (ADR-0080 §10): who changed it, what kind of change and when, newest first, read from its audit entries. Never its title or its
  * text. An agent the product's directory cannot name is said as such, never by an id.
  */
 const props = defineProps<{ replyId: string; agents: readonly ProductAgent[]; load: (id: string) => Promise<CannedResponseHistory> }>();

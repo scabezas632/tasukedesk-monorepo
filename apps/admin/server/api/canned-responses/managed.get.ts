@@ -1,4 +1,4 @@
-/** The quick replies of one owner for its configuration page (`GET /v1/canned-responses/managed`, ADR-0078 §9): a product's, a team's or the agent's own. */
+/** The quick replies of one owner for its configuration page (`GET /v1/canned-responses/managed`, ADR-0080 §9): a product's, a team's or the agent's own. */
 export default defineEventHandler(async (event) => {
   const { productId, scope, teamId, includeArchived } = parseShape(cannedResponseManagedQuery, getQuery(event));
   return callApi(event, (client, options) =>

@@ -101,7 +101,7 @@ describe('the reply composer (ADR-0008)', () => {
     expect(wrapper.emitted('submit')).toEqual([['¿Nos envías una captura?', [], true], ['¿Nos envías una captura?', [], false]]);
   });
 
-  describe('with quick replies (ADR-0078 §6, §7)', () => {
+  describe('with quick replies (ADR-0080 §6, §7)', () => {
     const offered = { id: 'r1', scope: 'PRODUCT', teamId: null, teamName: null, title: 'Reembolso', shortcut: 'reembolso', text: '', topicIds: [], usage: 'ANY', attachmentCount: 1, matchesTicketTopic: false };
     const rendered = {
       cannedResponseId: 'r1',

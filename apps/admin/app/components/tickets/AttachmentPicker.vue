@@ -10,7 +10,7 @@ import UiButton from '../ui/UiButton.vue';
  * The files of a note or a reply being written (ADR-0049): chosen with the button or dropped on the field, each one is uploaded at once through the BFF and waits,
  * pending, for the message to be sent. What the API would refuse (too big, too many, a type it does not take) is said next to the file, with the words of its code.
  * The parent reads `attachmentIds()` when it sends, and empties it with `clear()` once the message is written. `seed()` adds files already uploaded for this draft: the pending copies
- * of a quick reply's files (ADR-0078 §7), which go with the message and can be removed like any other.
+ * of a quick reply's files (ADR-0080 §7), which go with the message and can be removed like any other.
  */
 const props = defineProps<{ ticketId: string; disabled?: boolean }>();
 /** Every change of the list: the ids of the files that arrived, and whether one is still on its way (the message waits for it). */

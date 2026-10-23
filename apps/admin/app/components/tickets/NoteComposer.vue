@@ -23,7 +23,7 @@ const field = useTemplateRef<HTMLTextAreaElement>('field');
 const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
-/** The quick replies of an internal note (ADR-0078 §3): those for any composer and the INTERNAL_ONLY ones, with their files (§7). */
+/** The quick replies of an internal note (ADR-0080 §3): those for any composer and the INTERNAL_ONLY ones, with their files (§7). */
 const quickTarget = computed(() => ({ composer: 'INTERNAL_NOTE' as const, ticketId: props.ticketId }));
 const quickListId = `${id}-quick-replies`;
 const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useQuickReplyDraft(body, field, quickReplies);
