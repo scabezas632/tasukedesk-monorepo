@@ -12,7 +12,9 @@ sidebar:
 Esta guía lleva los tickets de una cuenta de Zendesk a una organización de Tasuke Desk con el comando `import zendesk`
 de la API, y recorre el cambio completo: preparar el mapeo, probar sin escribir nada, importar en dos pasadas y mover la
 casilla de soporte. Las reglas detrás de cada paso están en
-[ADR-0078](../adr/0078-importador-de-tickets-desde-zendesk.md).
+[ADR-0078](../adr/0078-importador-de-tickets-desde-zendesk.md). El comando usa el mismo motor de importación que el panel
+([ADR-0079](../adr/0079-importacion-desde-zendesk-en-el-panel.md)): cada vez que se corre crea una ejecución que queda
+guardada en la base de datos.
 
 Requiere una versión **posterior a 0.4.0** ([Notas de versión](../17-notas-de-version.md)). Cada paso trae las dos
 variantes: **Compose** (el kit en `/opt/tasuke`) y **Kubernetes** (EKS con el chart, release `tasuke-desk` en el espacio
@@ -137,9 +139,9 @@ import zendesk --organization <id|slug> --mapping <archivo> (--start <fecha ISO>
 | `--organization` | La organización a la que van los tickets: su id o su slug (`default` en una instalación de una sola organización) |
 | `--mapping` | El archivo de mapeo |
 | `--start` | Primera pasada: lee los tickets que Zendesk **modificó desde esa fecha** (ISO 8601, por ejemplo `2015-01-01` o `2015-01-01T00:00:00Z`) |
-| `--state` | Archivo con el cursor de la exportación. Si existe, la pasada sigue desde ese cursor (y `--start` se ignora); al terminar guarda el cursor nuevo |
+| `--state` | Archivo con el cursor de la exportación. Si existe, la pasada sigue desde ese cursor (y `--start` se ignora); al terminar guarda el cursor nuevo, si la ejecución se completó sin tickets fallidos |
 | `--include-closed` | También los tickets resueltos y cerrados |
-| `--dry-run` | Revisa cada ticket y dice qué pasaría, sin escribir nada (tampoco el archivo de estado) |
+| `--dry-run` | Revisa cada ticket y dice qué pasaría, sin escribir tickets, contactos ni adjuntos (tampoco el archivo de estado). Solo guarda la ejecución y su resultado por ticket |
 | `--report` | Archivo JSON con el informe para quien opera |
 | `--help` | Muestra el uso y termina con 0 |
 
@@ -152,9 +154,23 @@ Variables de entorno, además de las de la API (`MONGODB_URI` y las demás, que 
 | `ZENDESK_API_TOKEN` | El token. **Secreto:** nunca se muestra, se registra ni se escribe en el informe |
 | `ZENDESK_REQUESTS_PER_MINUTE` | Pedidos por minuto a Zendesk. Por defecto `200`, el límite del plan más bajo (Team); se puede subir hasta el límite del plan (400 Professional, 700 Enterprise). La exportación incremental tiene además su propio límite de 10 por minuto, que el comando respeta solo |
 
-El comando respeta `Retry-After` cuando Zendesk lo pide y reintenta los errores pasajeros. Mientras corre escribe una
-línea por evento (`zendesk_import_started`, `zendesk_import_finished` con los totales, y una línea por ticket que falló),
-con identificadores, códigos y conteos: nunca un correo, un asunto ni un texto.
+El comando respeta `Retry-After` cuando Zendesk lo pide: espera lo indicado (un minuto si Zendesk no lo dice) y sigue;
+después de dos horas seguidas de pausas, la ejecución falla con `RETRIES_EXHAUSTED`. Mientras corre escribe una línea por
+evento (`zendesk_import_started`, una por página leída y una por ticket, `zendesk_import_run_finished` con los totales y
+`zendesk_import_finished`), con identificadores, códigos y conteos: nunca un correo, un asunto ni un texto.
+
+### La ejecución guardada
+
+Cada vez que se corre, el comando crea una **ejecución** de importación en la base de datos y la avanza ahí mismo, por
+lotes, hasta que termina: primero guarda cada página de la exportación como ítems (uno por ticket de Zendesk) y después
+importa los ítems del más antiguo al más nuevo. Así la exportación nunca se tiene entera en memoria, y el informe sale de
+la ejecución guardada.
+
+- Una organización tiene **una sola ejecución en curso** a la vez, la lance el comando o el panel. Si ya hay una, el
+  comando termina con 1 y `the organization already has a Zendesk import run in progress`, sin leer nada de Zendesk.
+- El planificador de la API no toma las ejecuciones del comando: solo las avanza el proceso que las creó.
+- Las ejecuciones y su resultado por ticket quedan guardados (también los de una prueba con `--dry-run`); el panel los
+  mostrará cuando tenga su pantalla de importación (ADR-0079).
 
 ### Códigos de salida
 
@@ -226,18 +242,19 @@ pod ya no existe, se crea de nuevo y se copia el estado adentro igual que el map
 ## Paso 3: prueba sin escribir nada
 
 Correr el comando con `--dry-run` y `--report` (los ejemplos de arriba). La prueba revisa cada ticket con las mismas
-comprobaciones que la importación (producto, equipo, casilla, estado, comentarios) y no escribe nada: ni tickets, ni
-contactos, ni adjuntos, ni el archivo de estado.
+comprobaciones que la importación (producto, equipo, casilla, estado, comentarios) y no escribe tickets, contactos,
+adjuntos ni el archivo de estado; solo guarda la ejecución y su resultado por ticket.
 
 | Campo del informe | Qué es |
 |---|---|
-| `complete` | La exportación se leyó hasta el final y cada ticket quedó resuelto |
-| `counts` | `read` (leídos), `wouldImport` y `wouldUpdate` en una prueba, `imported` y `updated` en una pasada real, y `skipped`, `rejected` y `leftOut` por motivo, `failed` |
-| `tickets` | Una línea por ticket de Zendesk (`zendeskId`): resultado, número de Tasuke si lo tiene, comentarios escritos o por escribir, motivo |
+| `runId`, `state` | La ejecución guardada y cómo terminó: `COMPLETED`, `FAILED` o `CANCELLED` |
+| `complete` | La ejecución terminó (`COMPLETED`, la exportación se leyó hasta el final) y ningún ticket falló |
+| `counts` | `read` (todos los tickets que entregó la exportación, también los que quedaron fuera), `wouldImport` y `wouldUpdate` en una prueba, `imported` y `updated` en una pasada real, y `skipped`, `rejected` y `leftOut` por motivo, `failed` (los que fallaron y los que la ejecución no llegó a intentar) |
+| `tickets` | Una línea por ticket de Zendesk (`zendeskId`), en el orden de creación en Zendesk: resultado, número de Tasuke si lo tiene, comentarios escritos o por escribir, motivo |
 | `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`) |
 | `sideConversations` | Cuántos tickets tenían conversaciones laterales y cuántas eran (no se importan) |
-| `cursor`, `cursorSaved` | El cursor alcanzado y si se guardó en el archivo de estado |
-| `sourceFailure` | Por qué no se pudo seguir leyendo Zendesk, si pasó (por ejemplo `UNAUTHORIZED`: token o correo equivocados) |
+| `cursor`, `cursorSaved` | El cursor desde el que sigue la próxima pasada (solo si `complete` es `true`) y si se guardó en el archivo de estado |
+| `failureReason` | Por qué falló la ejecución, si falló: `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` (token, correo o permisos), `ZENDESK_NOT_FOUND`, `ZENDESK_REJECTED`, `ZENDESK_MALFORMED`, `ZENDESK_TOO_LARGE`, o `RETRIES_EXHAUSTED` (Zendesk siguió sin responder, o un error del lado de Tasuke) |
 
 Motivos que hay que revisar antes de seguir:
 
@@ -265,8 +282,8 @@ ticket abierto que nadie tocó en mucho tiempo, usar una fecha anterior a la cre
 - Un ticket rechazado **también mueve el cursor**: la pasada siguiente no lo vuelve a leer salvo que cambie en Zendesk.
   Después de corregir el mapeo, se reimporta con una pasada con `--start` (una fecha anterior al ticket) **sin** el
   archivo de estado del corte, o con otro: la pasada no duplica lo que ya se importó.
-- Un ticket que falló (`failed` o `not_attempted`) no mueve el cursor más allá de él: basta con volver a correr el mismo
-  comando.
+- Si un ticket falló (`failed` o `not_attempted`), la pasada no guarda el cursor: basta con volver a correr el mismo
+  comando, que sigue desde el cursor anterior.
 - Los archivos de `attachmentsSkipped` hay que recuperarlos a mano desde Zendesk si hacen falta.
 
 Volver a correr es seguro en cualquier momento: un ticket ya importado nunca se duplica.
@@ -313,11 +330,13 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
 
 ## Límites
 
-- **La exportación entera se lee en memoria** antes de importar (los tickets se importan del más antiguo al más nuevo).
-  Con solo los abiertos el volumen es chico; con `--include-closed` en una cuenta grande es un límite real: la memoria del
-  contenedor de la API (en Kubernetes, la del pod temporal) tiene que alcanzar para todos los tickets con sus comentarios.
-- **Duración:** cada ticket pide además sus comentarios y las notificaciones de cada uno, así que manda el límite por
-  minuto del plan. Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas; con solo los
+- **Memoria:** la exportación no se lee entera en memoria; se guarda por páginas en la base de datos y los tickets se
+  importan por lotes. Con `--include-closed` en una cuenta grande la pasada solo tarda más.
+- **Un proceso cortado deja la ejecución en curso:** si el comando se interrumpe (Ctrl+C, el contenedor o el pod se
+  borran), su ejecución sigue figurando en curso y la organización no puede empezar otra hasta que se cierre. Dejar
+  terminar cada pasada.
+- **Duración:** cada ticket se pide además por su id, con sus comentarios y las notificaciones de cada uno, así que manda
+  el límite por minuto del plan. Con 400 pedidos por minuto, unos 100 000 tickets llevan del orden de 8 a 10 horas; con solo los
   abiertos, una fracción de eso.
 - **El aviso de derivación de [ADR-0053](../adr/0053-aviso-al-cliente-al-derivar.md) no sale en un ticket importado**
   hasta que el cliente escriba por correo a Tasuke: no hay un correo del cliente recibido por Tasuke al que responder.
@@ -335,6 +354,8 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
 - El informe y el archivo de estado se escriben con permisos `0600` (solo los lee quien corrió el comando). El informe
   contiene nombres de archivos de clientes (`attachmentsSkipped`): guardarlo como un dato personal y borrarlo cuando ya no
   haga falta.
+- La ejecución guardada tiene, por ticket, el resultado del informe: identificadores, códigos y conteos, y aparte los
+  nombres de los archivos que no se importaron. ADR-0079 prevé borrar ese detalle a los 90 días y conservar los totales.
 - Las líneas que escribe el comando llevan solo identificadores (de Zendesk y de Tasuke), códigos y conteos.
 - El importador no publica nada en Slack, Linear ni avisos internos.
 
@@ -347,6 +368,7 @@ después del corte (una respuesta normal, o la respuesta común de [ADR-0076](..
 | `import zendesk: The Zendesk mapping file is invalid: /brands/… (…)` | Una sección o un campo del mapeo está mal | Corregir lo que nombra (un id de Zendesk no numérico, un id de Tasuke que no es un UUID, una dirección inválida) |
 | `the state file does not exist yet: the first run needs --start` | Se pasó `--state` con un archivo que todavía no existe y sin `--start` | Primera pasada: agregar `--start` |
 | `there is no organization with that id or slug` | `--organization` no corresponde a ninguna organización | En una sola organización, `default` |
-| Termina con 1 y `sourceFailure.kind` es `UNAUTHORIZED` o `FORBIDDEN` | Token, correo o subdominio equivocados, o el usuario no es administrador | Revisar las variables y el token |
+| Termina con 1 y `failureReason` es `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` | Token, correo o subdominio equivocados, o el usuario no es administrador | Revisar las variables y el token |
+| `the organization already has a Zendesk import run in progress` | Otra ejecución de la organización está en curso (otra pasada del comando o una lanzada desde el panel) | Esperar a que termine |
 | `EACCES` al escribir el informe o el estado (Compose) | La carpeta montada no es del usuario 1000 | `sudo chown -R 1000:1000 zendesk` |
 | Todos los tickets rechazados con `unknown_mailbox` | La casilla del producto no está conectada, o `mailboxAddress` no es su dirección ni un alias | Conectarla, o corregir el mapeo |
