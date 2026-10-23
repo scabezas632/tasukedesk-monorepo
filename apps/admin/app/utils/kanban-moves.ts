@@ -2,12 +2,18 @@ import { reactive } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { Lookup } from './directory';
 import { problemCode, problemReason } from './problem';
-import { transitionsFrom } from './transitions';
+import { refusalMessageKey, transitionsFrom } from './transitions';
 import type { Move, MoveRefusal } from './transitions';
 import type { WorkflowVersions } from './workflow-versions';
 
-/** What a move needs of a card: the ticket, where it is, and the workflow version it lives in (`null` outside a workflow, ADR-0064 §5). */
-export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'>;
+/**
+ * What a move needs of a ticket: the ticket, where it is, and the workflow version it lives in (`null` outside a workflow, ADR-0064 §5); its category and its discard, when known,
+ * say whether it can move at all.
+ */
+export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'> & Partial<Pick<TicketListItem, 'statusCategory' | 'discard'>>;
+
+/** Why a ticket does not move whatever its workflow says: a discarded or `CLOSED` ticket never changes status (the API refuses it too). */
+export type StillReason = 'discarded' | 'closed';
 
 /** What the board says aloud after a move: it went through, or the API refused it with a code (and a reason, when it names one). `id` changes every time, so the same words said twice are announced twice. */
 export type MoveAnnouncement =
@@ -37,15 +43,16 @@ export interface KanbanMovesDeps {
 const without = <V>(record: Record<string, V>, key: string): Record<string, V> => Object.fromEntries(Object.entries(record).filter(([entry]) => entry !== key));
 
 /**
- * The moves of the cards of the kanban board (ADR-0064 §4, §7). The destinations of a card are the edges of ITS OWN workflow version that leave its status, to a status that is not
- * archived (`transitionsFrom`, as in the detail); a card outside a workflow has none. A move asks the API and waits for it: the card is «moving» until it answers, then the two
+ * The moves of the tickets of the inbox, the cards of the kanban board and the rows of the table (ADR-0064 §4, §7). The destinations of a card are the edges of ITS OWN workflow version that leave its status, to a status that is not
+ * archived (`transitionsFrom`, as in the detail); a card outside a workflow has none, nor a discarded or closed one (`still`). A move asks the API and waits for it: the card is «moving» until it answers, then the two
  * columns are read again; a refusal leaves the card where it was, with the code of the reason. The conditions and validators of an edge are never weighed here: the API does that.
  */
 export function createKanbanMoves({ workflows, lookup, transition, refresh }: KanbanMovesDeps) {
   const state = reactive<KanbanMovesState>({ moving: {}, failures: {}, versions: {}, announcement: undefined });
   let said = 0;
   const keyOf = (item: MovableTicket): string => `${item.productId}:${String(item.workflowVersion)}`;
-  const movable = (item: MovableTicket): boolean => item.workflowVersion !== null;
+  const still = (item: MovableTicket): StillReason | undefined => (item.discard != null ? 'discarded' : item.statusCategory === 'CLOSED' ? 'closed' : undefined);
+  const movable = (item: MovableTicket): boolean => item.workflowVersion !== null && still(item) === undefined;
 
   /** Reads the workflow versions of the movable cards that are not read or being read yet; one that failed is asked for again. */
   async function prepare(items: readonly MovableTicket[]): Promise<void> {
@@ -53,7 +60,7 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
     for (const item of items) {
       const number = item.workflowVersion;
       const key = keyOf(item);
-      if (number === null || state.versions[key] === 'loading' || state.versions[key] === 'ready') continue;
+      if (number === null || !movable(item) || state.versions[key] === 'loading' || state.versions[key] === 'ready') continue;
       state.versions[key] = 'loading';
       loads.push(
         workflows.load(item.productId, number).then(
@@ -67,9 +74,10 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
 
   /** The destinations of a card, or `undefined` while its workflow version is not read. */
   function targets(item: MovableTicket): Move[] | undefined {
-    if (item.workflowVersion === null) return [];
+    const number = item.workflowVersion;
+    if (number === null || !movable(item)) return [];
     if (state.versions[keyOf(item)] !== 'ready') return undefined; // read through the reactive state, so a screen follows the load
-    const workflow = workflows.peek(item.productId, item.workflowVersion);
+    const workflow = workflows.peek(item.productId, number);
     return workflow === undefined ? undefined : transitionsFrom(workflow, item.statusId, lookup()).filter((move) => move.statusId !== item.statusId);
   }
 
@@ -110,6 +118,7 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
   return {
     state,
     movable,
+    still,
     prepare,
     targets,
     /** The workflow version of the card could not be read: its destinations are unknown. */
@@ -119,3 +128,16 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
 }
 
 export type KanbanMoves = ReturnType<typeof createKanbanMoves>;
+
+type Translate = (key: string, params?: Record<string, string>) => string;
+
+/** The words of a refused move: the reason the API gave, chosen by its code and validator (`refusalMessageKey`). */
+export const refusalText = (refusal: MoveRefusal, t: Translate, has: (key: string) => boolean): string => t(refusalMessageKey(refusal, has));
+
+/** What the board or the table says aloud after a move: nothing before the first, the destination it reached, or the destination it did not with the reason. */
+export function announcementText(said: MoveAnnouncement | undefined, t: Translate, has: (key: string) => boolean): string {
+  if (said === undefined) return '';
+  return said.kind === 'moved'
+    ? t('inbox.kanban.move.moved', { number: said.number, status: said.status })
+    : t('inbox.kanban.move.refused', { number: said.number, status: said.status, reason: refusalText(said, t, has) });
+}

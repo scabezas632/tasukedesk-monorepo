@@ -275,6 +275,16 @@ describe('a menu laid over the page', () => {
     expect(Number.parseFloat(element.style.top) + 150).toBeLessThanOrEqual(window.innerHeight);
   });
 
+  it('moves back inside the window when what is in it grew', async () => {
+    const wrapper = layered();
+    await opener(wrapper).openAt({ x: 10, y: window.innerHeight - 120 });
+    const element = panel(wrapper).element as HTMLElement;
+    element.getBoundingClientRect = () => ({ left: 0, right: 200, top: 0, bottom: 300, width: 200, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    await (wrapper.vm as unknown as { fit: () => Promise<void> }).fit();
+    await nextTick();
+    expect(Number.parseFloat(element.style.top) + 300).toBeLessThanOrEqual(window.innerHeight);
+  });
+
   it('gives the focus back on Escape to what opened it, not to its own button', async () => {
     const wrapper = layered();
     const row = document.createElement('a');

@@ -1072,8 +1072,6 @@
       "staleColumn": "No se pudo actualizar esta columna. Estás viendo datos anteriores.",
       "noColumns": "No hay estados para mostrar con este filtro.",
       "move": {
-        "trigger": "Mover a…",
-        "label": "Mover {number} a otro estado",
         "loading": "Cargando destinos…",
         "failed": "No se pudieron leer los destinos.",
         "none": "No hay estados a los que moverlo.",
@@ -1089,7 +1087,13 @@
       "copyNumber": "Copiar número",
       "urlCopied": "URL de {number} copiada.",
       "numberCopied": "{number} copiado.",
-      "copyFailed": "No se pudo copiar: el navegador no dio acceso al portapapeles."
+      "copyFailed": "No se pudo copiar: el navegador no dio acceso al portapapeles.",
+      "changeStatus": "Cambiar estado",
+      "changeStatusOf": "Cambiar el estado de {number}",
+      "still": {
+        "discarded": "Un ticket descartado no cambia de estado.",
+        "closed": "Un ticket cerrado no cambia de estado."
+      }
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",

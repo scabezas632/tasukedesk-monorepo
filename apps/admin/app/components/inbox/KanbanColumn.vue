@@ -17,7 +17,7 @@ import KanbanCard from './KanbanCard.vue';
  * as a named list, «Ver más» while there is a next page, and a button that collapses or opens it. A collapsed column is only its header, with the count when the board holds a fresh
  * one for it (an archived column), and no cards.
  * For the moves (ADR-0064 §4): the region carries `data-status-id` and `data-archived` (an archived status is never a destination), attributes such as drop listeners fall through to it,
- * and the `card` slot lets the board draw each card (with its «Mover a…» and drag handlers).
+ * and the `card` slot lets the board draw each card (with its menu, which changes the status, and its drag handlers).
  */
 const props = defineProps<{
   column: BoardColumn;

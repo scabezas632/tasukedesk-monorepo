@@ -4,6 +4,7 @@ import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
+import { changeStatusFromMenu } from './support/ticket-menu';
 
 /** The statuses a product starts with, in the order of the board: by category in the order a ticket travels, by name inside one (ADR-0064 §2). */
 const BOARD_ORDER = ['Nuevo', 'En progreso', 'Pendiente de comunicar', 'Esperando cliente', 'En revisión interna', 'Resuelto', 'Cerrado'];
@@ -95,7 +96,7 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     });
   });
 
-  test('moves a card with «Mover a…» and by dragging it, waiting for the API, and says so aloud @critical', async ({ page }) => {
+  test('moves a card with «Cambiar estado» in its menu and by dragging it, waiting for the API, and says so aloud @critical', async ({ page }) => {
     const { world, column, id } = await boardWorld();
     const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
     const second = await world.openTicket({ body: 'No me llega el correo de confirmación', subject: 'Sin correo' });
@@ -103,9 +104,8 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await openBoard(page);
     await expect(card(column(page, 'Nuevo'), first.id)).toBeVisible();
 
-    await test.step('«Mover a…» offers the destinations of its workflow and moves the card there', async () => {
-      await card(page, first.id).locator('[data-part="move-trigger"]').click();
-      await card(page, first.id).locator(`[data-part="move-target"][data-status-id="${id('En progreso')}"]`).click();
+    await test.step('«Cambiar estado» in the menu of the card offers the destinations of its workflow and moves the card there', async () => {
+      await changeStatusFromMenu(card(page, first.id), id('En progreso'));
       await expect(card(column(page, 'En progreso'), first.id)).toBeVisible();
       await expect(card(column(page, 'Nuevo'), first.id)).toHaveCount(0);
       await expect(announcer(page)).toHaveText(message('inbox.kanban.move.moved', { number: first.number, status: 'En progreso' }));
@@ -144,8 +144,7 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await signIn(page, world.agent);
     await openBoard(page);
     await expect(card(column(page, 'En progreso'), ticket.id)).toBeVisible();
-    await card(page, ticket.id).locator('[data-part="move-trigger"]').click();
-    await card(page, ticket.id).locator(`[data-part="move-target"][data-status-id="${id('Resuelto')}"]`).click();
+    await changeStatusFromMenu(card(page, ticket.id), id('Resuelto'));
 
     const error = page.locator(`[data-part="move-error"][data-for="${ticket.id}"]`);
     // ADR-0064 §4: the API names the validator (`reason: NO_OPEN_ESCALATIONS`), so the board says the open escalations, not the general refusal.

@@ -12,7 +12,7 @@ import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import KanbanBoard from '../KanbanBoard.vue';
 
 /**
- * ADR-0064 §4 and §7: a card moves by dragging it to a column or with «Mover a…». Only the destinations of the ticket's own workflow version take the drop, the card waits for the API,
+ * ADR-0064 §4 and §7: a card moves by dragging it to a column or with «Cambiar estado» in its menu (what «Mover a…» was). Only the destinations of the ticket's own workflow version take the drop, the card waits for the API,
  * a refusal leaves it where it was with the reason in words, and the result is announced.
  */
 const status = (id: string, name: string, category: Status['category'], archived = false): Status => ({ id, name, category, archived, syncRole: null });
@@ -73,6 +73,13 @@ async function setup(transition: (ticketId: string, statusId: string) => Promise
 const card = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], id: string) => wrapper.get(`[data-ticket-id="${id}"]`);
 const column = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], statusId: string) => wrapper.get(`section[data-status-id="${statusId}"]`);
 const announcer = (wrapper: Awaited<ReturnType<typeof setup>>['wrapper']) => wrapper.get('[data-part="move-announcer"]');
+/** Opens the menu of a card and its «Cambiar estado» submenu. */
+async function openStatusMenu(wrapper: Awaited<ReturnType<typeof setup>>['wrapper'], id: string): Promise<void> {
+  await card(wrapper, id).get('[data-part="ticket-menu"]').trigger('click');
+  await flushPromises();
+  await card(wrapper, id).get('[data-part="menu-change-status"]').trigger('click');
+  await flushPromises();
+}
 /**
  * The data of the drag in progress: the browser keeps one data transfer for a whole drag, from `dragstart` to `drop`. `dragstart` starts it over; a test replaces it to model
  * something else dropped (a file) while the board still thinks a card is dragged.
@@ -144,12 +151,13 @@ describe('the columns of the kanban board', () => {
 });
 
 describe('moving a card on the kanban board', () => {
-  it('lets a card in a workflow be dragged, and not one in none, which has no «Mover a…» either', async () => {
+  it('lets a card in a workflow be dragged, and not one in none, whose menu has no destination to offer either', async () => {
     const { wrapper } = await setup();
     expect(card(wrapper, 't1').attributes('draggable')).toBe('true');
-    expect(card(wrapper, 't1').find('[data-part="move-trigger"]').exists()).toBe(true);
     expect(card(wrapper, 't2').attributes('draggable')).toBe('false');
-    expect(card(wrapper, 't2').find('[data-part="move-trigger"]').exists()).toBe(false);
+    await openStatusMenu(wrapper, 't2');
+    expect(card(wrapper, 't2').findAll('[data-part="move-target"]')).toHaveLength(0);
+    expect(card(wrapper, 't2').get('[data-part="move-note"]').text()).toBe(es.inbox.kanban.move.none);
   });
 
   it('highlights while dragging only the columns its workflow version reaches, never an archived one, and only those take the drop', async () => {
@@ -224,9 +232,9 @@ describe('moving a card on the kanban board', () => {
     expect(announcer(wrapper).text()).toBe(`UNO-1 no se movió a En progreso: ${reason}`);
   });
 
-  it('moves a card with «Mover a…», which lists the same destinations', async () => {
+  it('moves a card with «Cambiar estado» in its menu, which lists the same destinations a drag highlights', async () => {
     const { wrapper, transition } = await setup();
-    await card(wrapper, 't1').get('[data-part="move-trigger"]').trigger('click');
+    await openStatusMenu(wrapper, 't1');
     const targets = card(wrapper, 't1').findAll('[data-part="move-target"]');
     expect(targets.map((target) => target.text())).toEqual(['En progreso']);
     await targets[0]?.trigger('click');

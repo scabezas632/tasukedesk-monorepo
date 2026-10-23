@@ -11,7 +11,7 @@ import UiButton from './UiButton.vue';
  * A list of actions in the panel goes in an element with the class `menu__items`: one column, every item as wide as the panel with its text at the start of the line.
  * `layer` lays the panel over the page (the browser's top layer where it has one), so no table or card clips it: under the end of the button when it is pressed, or at the point
  * `openAt` is given (a right click, a long press), kept inside the window. `openAt` also takes what to give the focus back to (the row that opened it) instead of the button, and always
- * moves the focus into the panel. A layer closes when the page scrolls or the window resizes under it, which would leave it pointing at nothing. A nested list in the panel (a submenu)
+ * moves the focus into the panel; `fit` moves an open layer back inside the window when what is in it grew. A layer closes when the page scrolls or the window resizes under it, which would leave it pointing at nothing. A nested list in the panel (a submenu)
  * is marked `data-menu-nested`: it keeps its own keys, and the arrows of the panel skip it. `panelRole: 'menu'` names the panel a menu (its items are then `menuitem`s).
  */
 const props = withDefaults(
@@ -81,6 +81,16 @@ async function place(point: { x: number; y: number }, alignEnd = false): Promise
   if (x + width > window.innerWidth - EDGE) x = point.x - width;
   if (y + height > window.innerHeight - EDGE) y = point.y - height;
   position.value = { x: Math.max(EDGE, Math.min(x, window.innerWidth - width - EDGE)), y: Math.max(EDGE, Math.min(y, window.innerHeight - height - EDGE)) };
+}
+
+/** Moves an open layer back inside the window after what is in it grew (a submenu that opened in it). */
+async function fit(): Promise<void> {
+  await nextTick();
+  const element = panel.value;
+  const at = position.value;
+  if (element === null || at === undefined) return;
+  const { width, height } = element.getBoundingClientRect();
+  position.value = { x: Math.max(EDGE, Math.min(at.x, window.innerWidth - width - EDGE)), y: Math.max(EDGE, Math.min(at.y, window.innerHeight - height - EDGE)) };
 }
 
 /** Under the end of the button, for a layer opened by pressing it. */
@@ -181,7 +191,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onMoved);
 });
 
-defineExpose({ openAt, close });
+defineExpose({ openAt, close, fit });
 </script>
 
 <template>

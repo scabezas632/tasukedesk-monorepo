@@ -9,6 +9,7 @@ import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { restoreDeadline } from '../../utils/triage';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import type { KanbanMoves } from '../../utils/kanban-moves';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import QueueRow from '../queue/QueueRow.vue';
@@ -21,7 +22,7 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
  * category, which means the same in every product, instead of a dash.
  * In the inbox a row carries the context menu of its ticket (`menu`): its «⋯» button in a last cell, and the same menu at the pointer on a right click (instead of the browser's), at
- * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus.
+ * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus. With the table's `moves` it changes the status as well.
  */
 const props = withDefaults(
   defineProps<{
@@ -35,8 +36,9 @@ const props = withDefaults(
     productName?: string;
     statusFallback?: 'dash' | 'category';
     menu?: boolean;
+    moves?: KanbanMoves;
   }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false },
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined },
 );
 const { t, locale } = useI18n();
 
@@ -162,6 +164,7 @@ const rowListeners = computed(() =>
         ref="ticketMenu"
         :item="item"
         :to="to"
+        :moves="moves"
       />
     </td>
   </QueueRow>

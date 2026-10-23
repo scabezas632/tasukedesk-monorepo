@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
+import { announcementText } from '../../utils/kanban-moves';
+import type { KanbanMoves } from '../../utils/kanban-moves';
+import { pushToast } from '../../utils/toasts';
 import type { Sort } from '../../utils/ticket-query';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import QueueTable from '../queue/QueueTable.vue';
@@ -12,7 +16,9 @@ import TicketRow from './TicketRow.vue';
  * The inbox as a white table on the canvas (`QueueTable`): one dense line per ticket, the priority tape first. Whoever shows it
  * says where a ticket opens (`ticketLink`). The pages of a company and of a contact show it too: tickets of every product of the viewer, each named from its product's directory (`lookups`, else `lookup`; `products` adds their column), in an order with no toggle
  * (no `sort`), and on the page of one customer without the client (`hideClient`). The columns give way by the width of the nearest `queue` container (`container: queue / inline-size`), which
- * the page sets. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only.
+ * the page sets. The inbox gives every row the context menu of its ticket (`menu`), in a last column named for assistive technology only; with the page's `moves` the menu
+ * changes the status too (ADR-0064 §4, as the board does): the workflow versions of the rows are read ahead, a move waits for the API, what it reached is said in a polite live
+ * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status).
  */
 const props = withDefaults(
   defineProps<{
@@ -29,100 +35,135 @@ const props = withDefaults(
     hideClient?: boolean;
     statusFallback?: 'dash' | 'category';
     menu?: boolean;
+    moves?: KanbanMoves;
   }>(),
-  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false },
+  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false, moves: undefined },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 /** The product of a row when the table names products: its name, or a dash for one the viewer cannot name. */
 const productName = (id: string): string | undefined => (props.products === undefined ? undefined : (props.products.find((product) => product.id === id)?.name ?? UNKNOWN));
+
+const has = (key: string): boolean => te(key);
+watch(
+  () => props.items,
+  (items) => void props.moves?.prepare(items),
+  { immediate: true },
+);
+/** The polite words are for a move that went through; a refusal is an alert of its own, said once. */
+const moved = computed(() => {
+  const said = props.moves?.state.announcement;
+  return said?.kind === 'moved' ? announcementText(said, t, has) : '';
+});
+watch(
+  () => props.moves?.state.announcement,
+  (said) => {
+    if (said?.kind === 'refused') pushToast({ kind: 'error', message: announcementText(said, t, has) });
+  },
+);
 </script>
 
 <template>
-  <QueueTable
-    class="inbox"
-    :class="{ 'inbox--menu': menu }"
-    :label="label ?? t('inbox.table.label')"
-  >
-    <template #head>
-      <UiSortHeader
-        v-if="sort !== undefined"
-        class="col-tape"
-        :label="t('inbox.table.priority')"
-        :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
-        @sort="$emit('toggle-priority-sort')"
+  <!-- The live region sits beside the table, outside its rows; the wrapper adds no box of its own. -->
+  <div class="inbox-table">
+    <p
+      v-if="moves !== undefined"
+      class="sr-only"
+      aria-live="polite"
+      data-part="move-announcer"
+    >
+      <span :key="moves.state.announcement?.id ?? 0">{{ moved }}</span>
+    </p>
+    <QueueTable
+      class="inbox"
+      :class="{ 'inbox--menu': menu }"
+      :label="label ?? t('inbox.table.label')"
+    >
+      <template #head>
+        <UiSortHeader
+          v-if="sort !== undefined"
+          class="col-tape"
+          :label="t('inbox.table.priority')"
+          :direction="sort === 'priority' || sort === 'triage' ? 'descending' : 'none'"
+          @sort="$emit('toggle-priority-sort')"
+        />
+        <th
+          v-else
+          class="col-tape"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.priority') }}
+        </th>
+        <th
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.summary') }}
+        </th>
+        <th
+          v-if="!hideClient"
+          class="col-client"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.client') }}
+        </th>
+        <th
+          class="col-seal"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.status') }}
+        </th>
+        <th
+          v-if="products !== undefined"
+          class="col-product"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('contacts.history.columns.product') }}
+        </th>
+        <th
+          class="col-assignee"
+          scope="col"
+          role="columnheader"
+        >
+          {{ t('inbox.table.assignee') }}
+        </th>
+        <th
+          v-if="menu"
+          class="col-menu"
+          scope="col"
+          role="columnheader"
+        >
+          <span class="sr-only">{{ t('inbox.table.actions') }}</span>
+        </th>
+      </template>
+      <TicketRow
+        v-for="item in items"
+        :key="item.id"
+        :item="item"
+        :lookup="lookups?.get(item.productId) ?? lookup"
+        :now="now"
+        :selected="item.id === selectedId"
+        :hide-company="hideCompany"
+        :hide-client="hideClient"
+        :product-name="productName(item.productId)"
+        :status-fallback="statusFallback"
+        :to="ticketLink(item)"
+        :menu="menu"
+        :moves="moves"
       />
-      <th
-        v-else
-        class="col-tape"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('inbox.table.priority') }}
-      </th>
-      <th
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('inbox.table.summary') }}
-      </th>
-      <th
-        v-if="!hideClient"
-        class="col-client"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('inbox.table.client') }}
-      </th>
-      <th
-        class="col-seal"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('inbox.table.status') }}
-      </th>
-      <th
-        v-if="products !== undefined"
-        class="col-product"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('contacts.history.columns.product') }}
-      </th>
-      <th
-        class="col-assignee"
-        scope="col"
-        role="columnheader"
-      >
-        {{ t('inbox.table.assignee') }}
-      </th>
-      <th
-        v-if="menu"
-        class="col-menu"
-        scope="col"
-        role="columnheader"
-      >
-        <span class="sr-only">{{ t('inbox.table.actions') }}</span>
-      </th>
-    </template>
-    <TicketRow
-      v-for="item in items"
-      :key="item.id"
-      :item="item"
-      :lookup="lookups?.get(item.productId) ?? lookup"
-      :now="now"
-      :selected="item.id === selectedId"
-      :hide-company="hideCompany"
-      :hide-client="hideClient"
-      :product-name="productName(item.productId)"
-      :status-fallback="statusFallback"
-      :to="ticketLink(item)"
-      :menu="menu"
-    />
-  </QueueTable>
+    </QueueTable>
+  </div>
 </template>
 
 <style scoped>
+.inbox-table {
+  display: contents;
+}
+
 .col-client {
   width: 15rem; /* "Constructora Andes · Jane Customer" on one line when the list is wide */
 }

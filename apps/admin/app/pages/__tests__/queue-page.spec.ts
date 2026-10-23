@@ -29,6 +29,7 @@ const item = (id: string, number: string) => ({
   lastMessageAt: '2026-10-08T08:00:00.000Z',
   messageCount: 1,
   discard: null,
+  workflowVersion: 1,
 });
 
 const directory: Directory = { defaultNewStatusId: 's-new', statuses: [{ id: 's-new', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [], companies: [] };
@@ -51,7 +52,9 @@ beforeEach(() => {
   listQueries = [];
   workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
   directoryState = { error: ref(undefined), refresh: vi.fn() };
-  const api = vi.fn((_url: string, options?: { query?: unknown }) => {
+  const api = vi.fn((url: string, options?: { query?: unknown }) => {
+    // The menus of the rows read the workflow version of the tickets ahead (ADR-0064 §4): not a read of the list.
+    if (url.includes('/workflow-versions/')) return Promise.resolve({ id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] });
     listQueries.push(options?.query);
     listCalls += 1;
     const next = listOutcome.shift();

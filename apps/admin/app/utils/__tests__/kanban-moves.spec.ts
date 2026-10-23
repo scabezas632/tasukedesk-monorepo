@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Status, WorkflowVersion } from '@tasuke/sdk';
 import { createLookup } from '../directory';
-import { createKanbanMoves } from '../kanban-moves';
+import { announcementText, createKanbanMoves } from '../kanban-moves';
 import type { MovableTicket } from '../kanban-moves';
 import { createWorkflowVersions } from '../workflow-versions';
 
@@ -139,3 +139,39 @@ describe('the moves of a card on the kanban board', () => {
     expect(moves.state.announcement?.id).not.toBe(first);
   });
 });
+
+// Invariant: a CLOSED or discarded ticket does not move. The API refuses it anyway; the screens offer no destination for it and say why.
+describe('a ticket that does not move', () => {
+  it.each([
+    ['discarded', ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } })],
+    ['closed', ticket({ statusCategory: 'CLOSED' })],
+  ])('is still when it is %s: not movable, no destinations, and no move asked for', async (why, item) => {
+    const { moves, transition } = setup();
+    await moves.prepare([item]);
+    expect(moves.still(item)).toBe(why);
+    expect(moves.movable(item)).toBe(false);
+    expect(moves.targets(item)).toEqual([]);
+    expect(await moves.move(item, 'open')).toBe(false);
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('is not still while it is open, nor solved', () => {
+    const { moves } = setup();
+    expect(moves.still(ticket({ statusCategory: 'OPEN' }))).toBeUndefined();
+    expect(moves.still(ticket({ statusCategory: 'SOLVED' }))).toBeUndefined();
+  });
+});
+
+describe('what is said aloud after a move', () => {
+  const t = (key: string, params: Record<string, string> = {}) => `${key}(${Object.entries(params).map(([name, value]) => `${name}=${value}`).join(',')})`;
+  const has = (key: string) => key.startsWith('errors.');
+
+  it('is nothing before any move, the move with its destination, or the refusal with its reason in words', () => {
+    expect(announcementText(undefined, t, has)).toBe('');
+    expect(announcementText({ id: 1, kind: 'moved', ticketId: 't1', number: 'UNO-1', status: 'Resuelto' }, t, has)).toBe('inbox.kanban.move.moved(number=UNO-1,status=Resuelto)');
+    expect(announcementText({ id: 2, kind: 'refused', ticketId: 't1', number: 'UNO-1', status: 'Resuelto', code: 'TRANSITION_VALIDATION_FAILED', reason: 'NO_OPEN_ESCALATIONS' }, t, has)).toBe(
+      'inbox.kanban.move.refused(number=UNO-1,status=Resuelto,reason=escalations.panel.solvedBlocked())',
+    );
+  });
+});
+

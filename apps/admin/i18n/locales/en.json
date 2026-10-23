@@ -1072,8 +1072,6 @@
       "staleColumn": "Couldn't refresh this column. You're seeing older data.",
       "noColumns": "There are no statuses to show with this filter.",
       "move": {
-        "trigger": "Move to…",
-        "label": "Move {number} to another status",
         "loading": "Loading destinations…",
         "failed": "Couldn't load the destinations.",
         "none": "There is no status to move it to.",
@@ -1089,7 +1087,13 @@
       "copyNumber": "Copy number",
       "urlCopied": "{number} URL copied.",
       "numberCopied": "{number} copied.",
-      "copyFailed": "Could not copy: the browser gave no access to the clipboard."
+      "copyFailed": "Could not copy: the browser gave no access to the clipboard.",
+      "changeStatus": "Change status",
+      "changeStatusOf": "Change the status of {number}",
+      "still": {
+        "discarded": "A discarded ticket does not change status.",
+        "closed": "A closed ticket does not change status."
+      }
     },
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",

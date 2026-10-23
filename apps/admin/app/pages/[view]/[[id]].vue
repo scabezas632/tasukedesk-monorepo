@@ -90,6 +90,9 @@ const moves = shallowRef<KanbanMoves>();
 /** The workflow versions of the page: the board's cards and the open detail share them; a published version never changes, so the page reads each once. */
 const workflows = createWorkflowVersions((product, number) => api<WorkflowVersion>(workflowVersionUrl(product, number)));
 
+/** ADR-0064 §4: a move (from the board or from the menu of a ticket in the table) is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9). */
+const transition = (ticketId: string, statusId: string): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } });
+
 /**
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
  * directory, whose statuses are its columns.
@@ -114,18 +117,16 @@ watch(
         fetchCounts: async (statusIds) => (await api<TicketStatusCounts>('/api/tickets/status-counts', { query: countParams(current, selected, product, statusIds) })).counts,
       });
       const created = board.value;
-      // ADR-0064 §4: a move is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9); then the two columns and the counts are read again.
-      moves.value = createKanbanMoves({
-        workflows,
-        lookup: () => lookup.value,
-        transition: (ticketId, statusId) => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } }),
-        refresh: (statusIds) => created.refreshColumns(statusIds),
-      });
+      // After a move the two columns and the counts are read again.
+      moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: (statusIds) => created.refreshColumns(statusIds) });
       void created.start();
       return;
     }
-    store.value = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
-    void store.value.load();
+    const list = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
+    store.value = list;
+    // After a move from the menu of a row the list is read again, after any read in flight (which may predate the move).
+    moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: () => list.refresh({ queue: true }) });
+    void list.load();
   },
   { immediate: true },
 );
@@ -418,6 +419,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :ticket-link="rowLink"
             :sort="filters.sort"
             menu
+            :moves="moves"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

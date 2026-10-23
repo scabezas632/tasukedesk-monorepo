@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { PropType } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { TicketListItem } from '@tasuke/sdk';
+import type { TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
+import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { toasts } from '../../../utils/toasts';
+import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import InboxTable from '../InboxTable.vue';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
@@ -105,6 +108,62 @@ describe('the menus of the rows of the inbox', () => {
   it('has none unless the screen asks for them', () => {
     const wrapper = table();
     expect(wrapper.find('[data-part="ticket-menu"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+/** ADR-0064 §4 in the table: «Cambiar estado» in the menu of a row moves its ticket through the same moves as the board, waiting for the API, and the result is said. */
+describe('changing a status from the table', () => {
+  const statuses = [
+    { id: 's1', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null },
+    { id: 's2', name: 'Resuelto', category: 'SOLVED', archived: false, syncRole: null },
+  ] as const;
+  const moveLookup = createLookup({ defaultNewStatusId: 's1', statuses: [...statuses], topics: [], teams: [], agents: [], companies: [] });
+  const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [{ fromStatusId: 's1', toStatusId: 's2', conditions: {}, validators: [] }] } as unknown as WorkflowVersion;
+  const refusal = (code: string, reason?: string) => Object.assign(new Error(code), { data: { statusCode: 409, data: { code, ...(reason !== undefined && { reason }) } } });
+
+  function setup(transition: () => Promise<unknown> = () => Promise.resolve(undefined)) {
+    const fetchVersion = vi.fn(() => Promise.resolve(WORKFLOW));
+    const refresh = vi.fn(() => Promise.resolve());
+    const transitionSpy = vi.fn(transition);
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(fetchVersion), lookup: () => moveLookup, transition: transitionSpy, refresh });
+    const wrapper = table({ lookup: moveLookup, menu: true, moves });
+    return { wrapper, fetchVersion, refresh, transition: transitionSpy };
+  }
+  async function moveFirstRow(wrapper: ReturnType<typeof table>): Promise<void> {
+    const row = wrapper.get('[data-ticket-id="a"]');
+    await row.get('[data-part="ticket-menu"]').trigger('click');
+    await flushPromises();
+    await row.get('[data-part="menu-change-status"]').trigger('click');
+    await flushPromises();
+    await row.get('[data-part="move-target"][data-status-id="s2"]').trigger('click');
+    await flushPromises();
+  }
+
+  it('reads the workflow versions of the rows ahead, once per version', async () => {
+    const { wrapper, fetchVersion } = setup();
+    await flushPromises();
+    expect(fetchVersion).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('moves the ticket of a row through the API, then reads the list again and says so aloud', async () => {
+    const { wrapper, transition, refresh } = setup();
+    await moveFirstRow(wrapper);
+    expect(transition).toHaveBeenCalledWith('a', 's2');
+    expect(refresh).toHaveBeenCalled();
+    const announcer = wrapper.get('[data-part="move-announcer"]');
+    expect(announcer.attributes('aria-live')).toBe('polite');
+    expect(announcer.text()).toBe('IBU-1 se movió a Resuelto.');
+    wrapper.unmount();
+  });
+
+  it('says a refusal in an alert with the reason of the API, the open escalations when that is the validator (golden rule 6)', async () => {
+    toasts.value = [];
+    const { wrapper } = setup(() => Promise.reject(refusal('TRANSITION_VALIDATION_FAILED', 'NO_OPEN_ESCALATIONS')));
+    await moveFirstRow(wrapper);
+    expect(toasts.value).toEqual([expect.objectContaining({ kind: 'error', message: `IBU-1 no se movió a Resuelto: ${es.escalations.panel.solvedBlocked}` })]);
+    expect(wrapper.get('[data-part="move-announcer"]').text()).toBe(''); // the alert says it; the polite region does not say it twice
     wrapper.unmount();
   });
 });

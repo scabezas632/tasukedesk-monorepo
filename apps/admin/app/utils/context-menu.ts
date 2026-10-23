@@ -8,6 +8,11 @@ export interface MenuHandle {
   readonly openAt: (point?: Point, back?: HTMLElement | null) => Promise<void>;
 }
 
+/** A layered `UiMenu`: it also moves its open panel back inside the window when what is in it grew. */
+export interface LayerMenuHandle extends MenuHandle {
+  readonly fit: () => Promise<void>;
+}
+
 /** How long a finger rests before a press is a long press, and how far it may wander meanwhile (beyond it, the list is being scrolled). */
 const LONG_PRESS_MS = 500;
 const TOLERANCE_PX = 10;

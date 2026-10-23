@@ -5,6 +5,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { contextMenuTriggers } from '../../utils/context-menu';
 import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
+import type { KanbanMoves } from '../../utils/kanban-moves';
 import { ticketAssignee, ticketCompany } from '../../utils/ticket-people';
 import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
@@ -15,12 +16,16 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
  * link that opens the ticket, its hit area stretched over the card) with the SLA badge, the subject and the start of the message, the company with the contact, and the assignee.
  * No e-mail or phone of the customer, ever (golden rule 7).
- * For the moves (ADR-0064 §4, §7): `moving` marks a card whose move waits for the API, the `actions` slot holds «Mover a…», and the root carries the ticket and status ids; attributes
+ * For the moves (ADR-0064 §4, §7): `moving` marks a card whose move waits for the API, its menu offers «Cambiar estado» with the board's `moves`, the `actions` slot holds what
+ * else a screen adds to the foot, and the root carries the ticket and status ids; attributes
  * such as `draggable` and drag listeners fall through to the root. The link is not draggable itself, so a drag that starts on it drags the card.
  * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
  * ContextMenu key on the card.
  */
-const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean }>(), { moving: false });
+const props = withDefaults(defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves }>(), {
+  moving: false,
+  moves: undefined,
+});
 const { t } = useI18n();
 
 const company = computed(() => ticketCompany(props.item, props.lookup));
@@ -104,6 +109,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
             ref="ticketMenu"
             :item="item"
             :to="to"
+            :moves="moves"
           />
         </div>
       </div>

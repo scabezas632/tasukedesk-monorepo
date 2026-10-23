@@ -4,20 +4,18 @@ import type { TicketListItem } from '@tasuke/sdk';
 import type { LocationQueryRaw } from 'vue-router';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanBoard } from '../../utils/kanban-board';
+import { announcementText, refusalText } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { View } from '../../utils/navigation';
 import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
-import { refusalMessageKey } from '../../utils/transitions';
-import type { MoveRefusal } from '../../utils/transitions';
 import UiState from '../ui/UiState.vue';
 import KanbanCard from './KanbanCard.vue';
 import KanbanColumn from './KanbanColumn.vue';
-import KanbanMoveMenu from './KanbanMoveMenu.vue';
 
 /**
  * The inbox as a kanban board (ADR-0064): a named group of columns, one per status, that scrolls sideways on a narrow screen. It draws the board the page created and wires each
  * column's toggle, «Ver más» and retry to it.
- * A card moves by dragging it to a column or with its «Mover a…» (§4, §7): while a card is dragged, only the columns its own workflow version reaches are highlighted and take the
+ * A card moves by dragging it to a column or with «Cambiar estado» in its menu (§4, §7; what «Mover a…» was, folded into the menu of the ticket): while a card is dragged, only the columns its own workflow version reaches are highlighted and take the
  * drop; the others do not. The move waits for the API (the card is busy), a refusal stays on the card in words, and the result is announced in a polite live region.
  * A card dragged near the left or right edge of the columns scrolls them that way, faster the closer it is, so a column out of sight can be reached without letting go.
  */
@@ -152,18 +150,12 @@ onBeforeUnmount(() => pageObserver?.disconnect());
 /** The board appears once the directory has statuses: measured then too. */
 watch(columnsElement, () => measureColumnsTop(), { flush: 'post' });
 
-const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
+const has = (key: string): boolean => te(key);
 const failureOf = (item: TicketListItem): string | undefined => {
   const failure = props.moves.state.failures[item.id];
-  return failure === undefined ? undefined : reasonOf(failure);
+  return failure === undefined ? undefined : refusalText(failure, t, has);
 };
-const announcement = computed(() => {
-  const said = props.moves.state.announcement;
-  if (said === undefined) return '';
-  return said.kind === 'moved'
-    ? t('inbox.kanban.move.moved', { number: said.number, status: said.status })
-    : t('inbox.kanban.move.refused', { number: said.number, status: said.status, reason: reasonOf(said) });
-});
+const announcement = computed(() => announcementText(props.moves.state.announcement, t, has));
 </script>
 
 <template>
@@ -232,21 +224,10 @@ const announcement = computed(() => {
             :to="to"
             :moving="busy(item)"
             :draggable="draggable(item)"
+            :moves="moves"
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"
-          >
-            <template
-              v-if="moves.movable(item)"
-              #actions
-            >
-              <KanbanMoveMenu
-                :number="item.number"
-                :targets="moves.targets(item)"
-                :failed="moves.targetsFailed(item)"
-                @move="(statusId) => moves.move(item, statusId)"
-              />
-            </template>
-          </KanbanCard>
+          />
           <p
             v-if="failureOf(item) !== undefined"
             class="kanban__failure"

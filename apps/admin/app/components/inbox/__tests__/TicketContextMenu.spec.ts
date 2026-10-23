@@ -2,9 +2,12 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import type { TicketListItem } from '@tasuke/sdk';
+import type { Status, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import { createLookup } from '../../../utils/directory';
+import { createKanbanMoves } from '../../../utils/kanban-moves';
 import { toasts } from '../../../utils/toasts';
+import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import TicketContextMenu from '../TicketContextMenu.vue';
 
 const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
@@ -132,3 +135,105 @@ describe('the menu of a ticket in the inbox', () => {
     expect(document.activeElement).toBe(link);
   });
 });
+
+/**
+ * «Cambiar estado ›» (ADR-0064 §4, §7): the destinations of the ticket's own workflow version, the same a drag on the board highlights, in a submenu. A press asks the API through the
+ * moves of the screen (`createKanbanMoves`), which waits for the answer and announces it; a ticket with nowhere to go, or that never moves (discarded, closed), says so in words.
+ */
+describe('changing the status from the menu of a ticket', () => {
+  const status = (id: string, name: string, category: Status['category']): Status => ({ id, name, category, archived: false, syncRole: null });
+  const lookup = createLookup({
+    defaultNewStatusId: 's-new',
+    statuses: [status('s-new', 'Nuevo', 'NEW'), status('s-open', 'En progreso', 'OPEN'), status('s-done', 'Resuelto', 'SOLVED')],
+    topics: [],
+    teams: [],
+    agents: [],
+    companies: [],
+  });
+  const edge = (fromStatusId: string, toStatusId: string) => ({ fromStatusId, toStatusId, conditions: {}, validators: [] });
+  const WORKFLOW = { id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [edge('s-new', 's-done'), edge('s-new', 's-open')] } as unknown as WorkflowVersion;
+
+  function withMoves(fetch: () => Promise<WorkflowVersion> = () => Promise.resolve(WORKFLOW), ticket: TicketListItem = item()) {
+    const transition = vi.fn<(ticketId: string, statusId: string) => Promise<unknown>>(() => Promise.resolve(undefined));
+    const moves = createKanbanMoves({ workflows: createWorkflowVersions(fetch), lookup: () => lookup, transition, refresh: () => Promise.resolve() });
+    return { wrapper: menu({ item: ticket, moves }), transition, moves };
+  }
+  const parent = (wrapper: ReturnType<typeof menu>) => wrapper.get('[data-part="menu-change-status"]');
+  const targets = (wrapper: ReturnType<typeof menu>) => wrapper.findAll('[data-part="move-target"]');
+  async function openSubmenu(wrapper: ReturnType<typeof menu>): Promise<void> {
+    await trigger(wrapper).trigger('click');
+    await flushPromises();
+    await parent(wrapper).trigger('click');
+    await flushPromises();
+  }
+
+  it('is one more item, last, that says it opens a submenu', async () => {
+    const { wrapper } = withMoves();
+    await trigger(wrapper).trigger('click');
+    expect(items(wrapper).at(-1)?.text()).toContain(es.inbox.menu.changeStatus);
+    expect(parent(wrapper).attributes('aria-haspopup')).toBe('menu');
+    expect(parent(wrapper).attributes('aria-expanded')).toBe('false');
+    expect(targets(wrapper)).toHaveLength(0);
+  });
+
+  it('lists the destinations of its workflow in their order, with the focus on the first, and moves the ticket to the one pressed', async () => {
+    const { wrapper, transition } = withMoves();
+    await openSubmenu(wrapper);
+    expect(parent(wrapper).attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get('[data-part="status-menu"]').attributes('role')).toBe('menu');
+    expect(wrapper.get('[data-part="status-menu"]').attributes('aria-label')).toBe('Cambiar el estado de UNO-1');
+    expect(targets(wrapper).map((target) => target.text())).toEqual(['En progreso', 'Resuelto']);
+    expect(targets(wrapper).map((target) => target.attributes('data-status-id'))).toEqual(['s-open', 's-done']);
+    expect(document.activeElement).toBe(targets(wrapper)[0]?.element);
+    await targets(wrapper)[1]?.trigger('click');
+    await flushPromises();
+    expect(transition).toHaveBeenCalledWith('t1', 's-done');
+    expect(items(wrapper)).toHaveLength(0); // the menu closes once the move is asked for
+  });
+
+  it('opens with ArrowRight (Enter and Space press it) and closes with ArrowLeft or Escape, back on its item, the menu still open', async () => {
+    const { wrapper } = withMoves();
+    await trigger(wrapper).trigger('click');
+    await flushPromises();
+    (parent(wrapper).element as HTMLElement).focus();
+    await parent(wrapper).trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(document.activeElement).toBe(targets(wrapper)[0]?.element);
+    await targets(wrapper)[0]?.trigger('keydown', { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(targets(wrapper)[1]?.element);
+    await targets(wrapper)[1]?.trigger('keydown', { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(targets(wrapper)[0]?.element); // around, inside the submenu
+    await targets(wrapper)[0]?.trigger('keydown', { key: 'ArrowLeft' });
+    await flushPromises();
+    expect(targets(wrapper)).toHaveLength(0);
+    expect(document.activeElement).toBe(parent(wrapper).element);
+    await parent(wrapper).trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    await targets(wrapper)[0]?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(targets(wrapper)).toHaveLength(0);
+    expect(items(wrapper).length).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(parent(wrapper).element);
+  });
+
+  it.each([
+    ['while the destinations are read', () => new Promise<WorkflowVersion>(() => undefined), item(), es.inbox.kanban.move.loading],
+    ['when they could not be read', () => Promise.reject(new Error('offline')), item(), es.inbox.kanban.move.failed],
+    ['when the ticket is in no workflow', undefined, item({ workflowVersion: null }), es.inbox.kanban.move.none],
+    ['for a discarded ticket, which never moves', undefined, item({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } }), es.inbox.menu.still.discarded],
+    ['for a closed ticket, which never moves', undefined, item({ statusCategory: 'CLOSED' }), es.inbox.menu.still.closed],
+  ])('says so %s, with no destination to press', async (_, fetch, ticket, text) => {
+    const { wrapper, transition } = withMoves(fetch, ticket);
+    await openSubmenu(wrapper);
+    expect(targets(wrapper)).toHaveLength(0);
+    expect(wrapper.get('[data-part="move-note"]').text()).toBe(text);
+    expect(transition).not.toHaveBeenCalled();
+  });
+
+  it('has no status to change on a screen that gives it no moves', async () => {
+    const wrapper = menu();
+    await trigger(wrapper).trigger('click');
+    expect(wrapper.find('[data-part="menu-change-status"]').exists()).toBe(false);
+  });
+});
+
