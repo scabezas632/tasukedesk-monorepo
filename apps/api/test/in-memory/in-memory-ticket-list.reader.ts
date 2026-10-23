@@ -1,4 +1,4 @@
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import { canSeeInScope } from '../../src/ticketing/application/ticket-visibility.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { customerSubjectOf, importedSourceOf } from '../../src/ticketing/domain/ticket.js';
@@ -135,6 +135,18 @@ export class InMemoryTicketListReader implements TicketListReader {
       .sort(order)
       .slice(0, criteria.limit);
     return Promise.resolve(rows.map(rowOf));
+  }
+
+  /** ADR-0082 §5: the page's query (the same scope and filters) narrowed to the ids, in their order, each once; a value that is not an id answers nothing, like the store. */
+  async rowsByIds(criteria: TicketRowsCriteria, ids: readonly string[]): Promise<readonly TicketListRow[]> {
+    const wanted = [...new Set(ids.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined))];
+    const all = this.tickets.snapshots().length;
+    if (wanted.length === 0 || all === 0) return []; // nothing to read, and a page of 0 is no page
+    const rows = new Map((await this.page({ ...criteria, limit: all })).map((row) => [row.id, row]));
+    return wanted.flatMap((id) => {
+      const row = rows.get(id);
+      return row === undefined ? [] : [row];
+    });
   }
 
   /** ADR-0064 §5: the page's query for each status, every ticket of it, cut at the cap: the same scope and filters as `page`, so a count never holds what a page would not show. */

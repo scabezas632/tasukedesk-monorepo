@@ -1,7 +1,7 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
+import type { ContactTicketListCriteria, CustomerTicketListRow, OpenTicketsOfContactCriteria, TicketCountCriteria, TicketListCriteria, TicketListReader, TicketListRow, TicketRowsCriteria, TicketStatusCountRow, TicketVisibilityScope } from '../../application/ports/ticket-list.reader.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { customerSubjectOf, importedSourceOf } from '../../domain/ticket.js';
 import { isImportSystem, PRIORITY_RANK } from '../../domain/ticket-vocabulary.js';
@@ -312,5 +312,18 @@ export class MongoTicketListReader implements TicketListReader {
     // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$lt` on it, and the keyset needs it on `_id`.
     const docs = await this.tickets.driver.find(filter, { projection: TICKET_LIST_PROJECTION, sort: TICKET_LIST_SORTS[criteria.sort ?? 'newest'], limit: criteria.limit });
     return docs.map(rowOf);
+  }
+
+  /** ADR-0082 §5: the page's query (`ticketListFilter`) narrowed to the ids, with the page's projection; the store has no order for an `$in`, so the ids give it. */
+  async rowsByIds(criteria: TicketRowsCriteria, ids: readonly string[]): Promise<readonly TicketListRow[]> {
+    const wanted = [...new Set(ids.map((id) => canonicalUuid(id)).filter((id): id is string => id !== undefined))];
+    const filter = ticketListFilter(criteria);
+    if (wanted.length === 0 || filter === undefined) return [];
+    const docs = await this.tickets.driver.find({ $and: [filter, { _id: { $in: wanted.map(toBinary) } }] }, { projection: TICKET_LIST_PROJECTION });
+    const rows = new Map(docs.map((doc) => [fromBinary(doc._id), doc]));
+    return wanted.flatMap((id) => {
+      const doc = rows.get(id);
+      return doc === undefined ? [] : [rowOf(doc)];
+    });
   }
 }
