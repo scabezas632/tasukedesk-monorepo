@@ -303,6 +303,8 @@ describe('a menu laid over the page', () => {
     const wrapper = layered();
     await opener(wrapper).openAt({ x: 10, y: 10 });
     panel(wrapper).element.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(true);
     document.dispatchEvent(new Event('scroll'));
     await nextTick();
     expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);

@@ -36,7 +36,7 @@ const inPanel = (event: Event): boolean => event.target instanceof Element && ev
 const linkOf = (event: Event): HTMLElement | null => (event.currentTarget instanceof Element ? event.currentTarget.querySelector<HTMLElement>('[data-part="number"]') : null);
 
 /**
- * The listeners of a row or a card of the inbox that open its context menu, three ways to the same menu: a right click (instead of the browser's menu), Shift+F10 or the ContextMenu
+ * The listeners of a row or a card of the inbox that open its context menu, three ways to the same menu: a right click (instead of the browser's menu, which a right click with Shift held still gets), Shift+F10 or the ContextMenu
  * key on the focused row, and a long press of a finger. A long press does not stop the list from scrolling (the finger moving, or the browser cancelling the pointer, is no press),
  * and the tap that ends it is swallowed so it does not open the ticket as well. A touch browser that sends its own `contextmenu` for the same press opens the menu once.
  * `click` belongs on the capture phase, so it runs before the link it swallows.
@@ -54,7 +54,7 @@ export function contextMenuTriggers(open: MenuOpener, timers: MenuTimers = brows
 
   return {
     contextmenu: (event: MouseEvent): void => {
-      if (inPanel(event)) return;
+      if (inPanel(event) || event.shiftKey) return; // Shift+right click keeps the browser's own menu
       event.preventDefault();
       if (pressed) return;
       if (pending !== undefined) {

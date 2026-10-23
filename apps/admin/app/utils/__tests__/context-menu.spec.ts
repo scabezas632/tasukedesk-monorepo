@@ -34,9 +34,10 @@ function host() {
   return { root, link };
 }
 /** An event as the browser sends it to the row; it records whether a listener cancelled it or stopped it. */
-const pointer = (type: string, init: { x?: number; y?: number; pointerType?: string; target: Element; currentTarget: Element; isPrimary?: boolean }) => {
+const pointer = (type: string, init: { x?: number; y?: number; pointerType?: string; target: Element; currentTarget: Element; isPrimary?: boolean; shiftKey?: boolean }) => {
   const event = {
     type,
+    shiftKey: init.shiftKey ?? false,
     clientX: init.x ?? 0,
     clientY: init.y ?? 0,
     pointerType: init.pointerType ?? 'touch',
@@ -79,6 +80,14 @@ describe('opening the menu of a row', () => {
     triggers.contextmenu(event);
     expect(event.defaultPrevented).toBe(true);
     expect(open).toHaveBeenCalledWith({ x: 40, y: 60 }, link);
+  });
+
+  it('leaves the browser menu to a right click with Shift held', () => {
+    const { open, triggers, root, link } = setup();
+    const event = pointer('contextmenu', { x: 40, y: 60, pointerType: 'mouse', target: link, currentTarget: root, shiftKey: true });
+    triggers.contextmenu(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('opens from the keyboard with Shift+F10 or the ContextMenu key, under its button', () => {
