@@ -365,19 +365,19 @@ describe('the modes of the escalation composer', () => {
   const none = { take: false, requestInformation: false, provideInformation: false, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: false, link: false, unlink: false };
 
   it('offers a note to anyone who may add one, and a note is the default', () => {
-    expect(composerModes({ ...none, note: true })).toEqual({ modes: ['note'], initial: 'note' });
+    expect(composerModes({ ...none, note: true })).toEqual(['note']);
   });
 
   it('lets the team it is at turn the text into a question for the help desk, a note still being the default', () => {
-    expect(composerModes({ ...none, note: true, requestInformation: true })).toEqual({ modes: ['note', 'request-information'], initial: 'note' });
+    expect(composerModes({ ...none, note: true, requestInformation: true })).toEqual(['note', 'request-information']);
   });
 
   it('answers the waiting question by default for the help desk, a note still being possible', () => {
-    expect(composerModes({ ...none, note: true, provideInformation: true })).toEqual({ modes: ['provide-information', 'note'], initial: 'provide-information' });
+    expect(composerModes({ ...none, note: true, provideInformation: true })).toEqual(['provide-information', 'note']);
   });
 
   it('offers nothing to whoever may not write', () => {
-    expect(composerModes(none)).toEqual({ modes: [], initial: undefined });
+    expect(composerModes(none)).toEqual([]);
   });
 });
 

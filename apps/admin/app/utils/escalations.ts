@@ -248,12 +248,12 @@ export type ComposerKind = Extract<TextActionKind, 'note' | 'request-information
  * The modes of the composer an agent may use (ADR-0055 §4, ADR-0056 §1), from what the panel offers: a note to both sides while it is open, a question to the team it is at while it
  * works it, the answer to the help desk while a question waits for it. The answer comes first and is the default while it is offered; otherwise a note is. The API decides.
  */
-export function composerModes(capabilities: Pick<EscalationCapabilities, 'note' | 'requestInformation' | 'provideInformation'>): { readonly modes: readonly ComposerKind[]; readonly initial: ComposerKind | undefined } {
+export function composerModes(capabilities: Pick<EscalationCapabilities, 'note' | 'requestInformation' | 'provideInformation'>): readonly ComposerKind[] {
   const modes: ComposerKind[] = [];
   if (capabilities.provideInformation) modes.push('provide-information');
   if (capabilities.note) modes.push('note');
   if (capabilities.requestInformation) modes.push('request-information');
-  return { modes, initial: modes[0] };
+  return modes;
 }
 
 /** Everything an agent does to an escalation. The text is the question, the answer, the resolution note, the reason or the note, as the action needs. */

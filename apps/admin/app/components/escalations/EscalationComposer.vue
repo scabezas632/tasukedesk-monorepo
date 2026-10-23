@@ -44,6 +44,8 @@ async function submit(): Promise<void> {
   sending.value = true;
   try {
     if (await props.send({ kind: mode.value, text: text.value.trim() })) text.value = '';
+  } catch {
+    // A send that failed outright is one that did not go through: the text stays to try again.
   } finally {
     sending.value = false;
   }

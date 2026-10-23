@@ -149,6 +149,19 @@ describe('working an escalation from the ticket', () => {
     wrapper.unmount();
   });
 
+  it('says why the API refused what was written in the composer, in a toast, and keeps the text', async () => {
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    refuse = 'INVALID_ESCALATION_TRANSITION';
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
+    await wrapper.get('[data-part="composer-send"]').trigger('click');
+    await flushPromises();
+    expect(toasts.value.map((toast) => toast.message)).toContain(es.errors.INVALID_ESCALATION_TRANSITION);
+    expect(wrapper.get<HTMLTextAreaElement>('[data-part="composer-text"] textarea').element.value).toBe('La 4.2');
+    wrapper.unmount();
+  });
+
   it('lets the target team take it in one click', async () => {
     stored = [escalation()];
     const wrapper = panel(deskTicket({ escalationAccess: true }), specialist);

@@ -68,7 +68,7 @@ const takenLate = computed(() => {
 const staffing = computed<EscalationStaffing>(() => (props.staffing ? escalationStaffing(props.me, props.escalation) : { assign: false, release: false }));
 /** The question the composer answers: the one waiting for the help desk. */
 const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATION' ? pendingQuestion(props.escalation) : undefined));
-const composer = computed(() => composerModes(capabilities.value));
+const modes = computed(() => composerModes(capabilities.value));
 const workflow = computed(() => capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
 const housekeeping = computed(() => staffing.value.assign || staffing.value.release);
 const anyAction = computed(() => capabilities.value.take || capabilities.value.resolve || workflow.value || housekeeping.value);
@@ -284,12 +284,12 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         :heading-level="subheading"
       >
         <template
-          v-if="composer.modes.length > 0"
+          v-if="modes.length > 0"
           #default
         >
           <EscalationComposer
             :key="escalation.id"
-            :modes="composer.modes"
+            :modes="modes"
             :question="awaiting?.question"
             :busy="busy"
             :send="send"

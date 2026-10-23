@@ -93,6 +93,15 @@ describe('the composer of an escalation', () => {
     expect(textOf(wrapper).element.value).toBe('La 4.2');
   });
 
+  it('treats a send that failed outright as not sent: the text stays and the composer is ready again', async () => {
+    const { wrapper } = composer(['note'], { send: () => Promise.reject(new Error('network')) });
+    await textOf(wrapper).setValue('Revisando');
+    await textOf(wrapper).trigger('keydown', { key: 'Enter', ctrlKey: true });
+    await flushPromises();
+    expect(textOf(wrapper).element.value).toBe('Revisando');
+    expect(sendOf(wrapper).attributes('aria-busy')).toBeUndefined();
+  });
+
   it('sends with Ctrl+Enter or Cmd+Enter, and a plain Enter is a new line', async () => {
     const { wrapper, send } = composer(['note']);
     await textOf(wrapper).setValue('Revisando');
