@@ -1,0 +1,45 @@
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { ZendeskImportRun } from '../domain/zendesk-import-run.js';
+import type { ZendeskImportRunStart } from '../domain/zendesk-import-run.js';
+import type { ZendeskImportRunRepository } from '../domain/zendesk-import-run.repository.js';
+import { ZendeskImportRunAlreadyActiveError } from '../domain/zendesk-import.errors.js';
+import type { InvalidZendeskImportRunError } from '../domain/zendesk-import.errors.js';
+
+export interface QueueZendeskImportRunCommand {
+  /** The `SYSTEM` actor with reason `import` of the organization (the `import zendesk` command). The panel's start adds its own policy (ADR-0079 §1). */
+  readonly actor: Extract<ActorRef, { readonly type: 'SYSTEM' }>;
+  readonly dryRun: boolean;
+  readonly includeClosed: boolean;
+  readonly start: ZendeskImportRunStart;
+  readonly correlationId: string;
+}
+
+export type QueueZendeskImportRunError = InvalidZendeskImportRunError | ZendeskImportRunAlreadyActiveError | ConcurrencyError;
+
+/**
+ * Queues a run of the Zendesk import engine (ADR-0079 §4) for the organization of the actor. It schedules no batch: the `import zendesk` command drives the
+ * run in the foreground itself, so the API's scheduler never takes it. An organization has at most one run queued or running: the check here gives the
+ * answer early, and the repository's unique index settles a race.
+ */
+export class QueueZendeskImportRun {
+  constructor(
+    private readonly runs: ZendeskImportRunRepository,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+  ) {}
+
+  async execute(command: QueueZendeskImportRunCommand): Promise<Result<{ readonly runId: string }, QueueZendeskImportRunError>> {
+    const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    if ((await this.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
+    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed: command.includeClosed, start: command.start }, ctx);
+    if (queued.isErr()) return Err(queued.unwrapErr());
+    const run = queued.unwrap();
+    const saved = await this.unitOfWork.run(() => this.runs.save(run));
+    return saved.isErr() ? Err(saved.unwrapErr()) : Ok({ runId: run.id });
+  }
+}

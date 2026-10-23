@@ -4,9 +4,9 @@ import { StatusCategory } from '../../../../../shared/kernel/status-category.js'
 import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
 import { parseZendeskMapping } from '../zendesk-mapping.js';
 import { ZendeskTicketSource } from '../zendesk-ticket.source.js';
-import type { ZendeskReadOptions, ZendeskSourceItem } from '../zendesk-ticket.source.js';
+import type { ZendeskReadOptions, ZendeskTicketItem } from '../zendesk-ticket.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
-import type { ZendeskFailure } from '../zendesk.client.js';
+import type { ExportPosition, ZendeskFailure } from '../zendesk.client.js';
 import {
   AGENT,
   BRAND_ID,
@@ -20,7 +20,7 @@ import {
   at,
   commentsPage,
   fakeSleeper,
-  incrementalPage,
+  incrementalPage as exportPage,
   json,
   notificationsPage,
   zdComment,
@@ -31,7 +31,7 @@ const INCREMENTAL = '/api/v2/incremental/tickets/cursor.json';
 const USERS = '/api/v2/users/show_many.json';
 const NOTIFICATIONS = '/api/v2/email_notifications.json';
 
-type Outcome = { readonly items: ZendeskSourceItem[]; readonly failure?: ZendeskFailure };
+type Outcome = { readonly items: ZendeskTicketItem[]; readonly cursors: string[]; readonly failure?: ZendeskFailure };
 
 describe('ZendeskTicketSource', () => {
   let zendesk: FakeZendesk;
@@ -44,13 +44,35 @@ describe('ZendeskTicketSource', () => {
     customStatuses: { '9001': STATUS_ID },
   }).unwrap();
 
-  async function read(options: ZendeskReadOptions): Promise<Outcome> {
-    const items: ZendeskSourceItem[] = [];
-    for await (const result of source.read(options)) {
-      if (result.isErr()) return { items, failure: result.unwrapErr() };
-      items.push(result.unwrap());
+  /** Every ticket of the export page: what `/api/v2/tickets/{id}.json` answers when the engine asks for it again. */
+  let exported: Map<number, Record<string, unknown>>;
+  const incrementalPage = (pageTickets: Array<Record<string, unknown>>, afterCursor: string | null, endOfStream: boolean) => {
+    for (const ticket of pageTickets) exported.set(Number(ticket['id']), ticket);
+    return exportPage(pageTickets, afterCursor, endOfStream);
+  };
+
+  /** The export as the engine reads it (ADR-0079 §4): the heads of each page, then each ticket not left out asked again by its id. */
+  async function read(options: ZendeskReadOptions & { readonly start: ExportPosition }): Promise<Outcome> {
+    const items: ZendeskTicketItem[] = [];
+    const cursors: string[] = [];
+    let position: ExportPosition = options.start;
+    for (;;) {
+      const page = await source.page(position, options);
+      if (page.isErr()) return { items, cursors, failure: page.unwrapErr() };
+      const { tickets: heads, afterCursor, endOfStream } = page.unwrap();
+      for (const head of heads) {
+        if (head.leftOut !== undefined) {
+          items.push({ kind: 'SKIPPED', sourceId: head.zendeskId, reason: head.leftOut });
+          continue;
+        }
+        const item = await source.ticketById(head.zendeskId, options);
+        if (item.isErr()) return { items, cursors, failure: item.unwrapErr() };
+        items.push(item.unwrap());
+      }
+      if (afterCursor === null || endOfStream) return { items, cursors: afterCursor === null ? cursors : [...cursors, afterCursor] };
+      cursors.push(afterCursor);
+      position = { cursor: afterCursor };
     }
-    return { items };
   }
   const tickets = (outcome: Outcome) => outcome.items.flatMap((item) => (item.kind === 'TICKET' ? [item.record] : []));
   const skipped = (outcome: Outcome) => outcome.items.flatMap((item) => (item.kind === 'SKIPPED' ? [[item.sourceId, item.reason]] : []));
@@ -66,6 +88,14 @@ describe('ZendeskTicketSource', () => {
   beforeEach(() => {
     const clock = new FakeClock();
     zendesk = new FakeZendesk();
+    exported = new Map();
+    zendesk.on(
+      (url) => /^\/api\/v2\/tickets\/\d+\.json$/.test(url.pathname),
+      (url) => {
+        const ticket = exported.get(Number(/(\d+)\.json$/.exec(url.pathname)?.[1]));
+        return ticket === undefined ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ ticket }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    );
     const client = new ZendeskClient(CONNECTION, { clock, sleep: fakeSleeper(clock).sleep, fetchImpl: zendesk.fetch });
     attachments = new ZendeskAttachmentSource(client);
     source = new ZendeskTicketSource({ client, mapping, attachments });
@@ -152,7 +182,7 @@ describe('ZendeskTicketSource', () => {
         ],
       },
     ]);
-    expect(outcome.items.at(-1)).toEqual({ kind: 'CURSOR', cursor: 'c1', endOfStream: true });
+    expect(outcome.cursors).toEqual(['c1']);
     expect(attachments.knows('77')).toBe(true);
   });
 
@@ -207,6 +237,7 @@ describe('ZendeskTicketSource', () => {
     expect(asked).toEqual([
       { productId: PRODUCT_ID, sourceId: '2' },
       { productId: PRODUCT_ID, sourceId: '3' },
+      { productId: PRODUCT_ID, sourceId: '2' }, // asked again when the ticket is read by id to be imported
     ]);
     expect(zendesk.requestsTo('/api/v2/tickets/3/comments.json')).toHaveLength(0);
   });
@@ -264,7 +295,8 @@ describe('ZendeskTicketSource', () => {
 
     const outcome = await read({ start: { startTime: new Date('2026-01-01T00:00:00Z') }, includeClosed: false });
 
-    expect(outcome.items.map((item) => (item.kind === 'TICKET' ? item.record.sourceId : item.kind === 'CURSOR' ? `cursor:${item.cursor}` : item.kind))).toEqual(['1', 'cursor:c1', '2', 'cursor:c2']);
+    expect(tickets(outcome).map((record) => record.sourceId)).toEqual(['1', '2']);
+    expect(outcome.cursors).toEqual(['c1', 'c2']);
 
     zendesk.requests.length = 0;
     const resumed = await read({ start: { cursor: 'c1' }, includeClosed: false });
@@ -322,24 +354,13 @@ describe('ZendeskTicketSource', () => {
     expect(skipped(await read({ start: { cursor: 'c0' }, includeClosed: false }))).toEqual([['1', 'gone']]);
   });
 
-  it('fails when the export says it has more but gives no cursor to go on from, instead of stopping as if it were done', async () => {
-    zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], null, false)));
-    quietTicket(1);
-
-    const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
-
-    expect(tickets(outcome).map((record) => record.sourceId)).toEqual(['1']);
-    expect(outcome.failure).toEqual({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
-    expect(outcome.items.some((item) => item.kind === 'CURSOR')).toBe(false);
-  });
-
   it('ends quietly when the last page of the export carries no cursor', async () => {
     zendesk.on(at(INCREMENTAL), json(incrementalPage([], null, true)));
 
-    expect(await read({ start: { cursor: 'c0' }, includeClosed: false })).toEqual({ items: [] });
+    expect(await read({ start: { cursor: 'c0' }, includeClosed: false })).toEqual({ items: [], cursors: [] });
   });
 
-  it('stops with the failure when Zendesk stays unavailable, before handing out the cursor of that page', async () => {
+  it('hands back the failure when Zendesk stays unavailable for a ticket, before the cursor of its page counts', async () => {
     zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], 'c1', true)));
     quietTicket(1);
     zendesk.on(at('/api/v2/tickets/1/comments.json'), json({}, 500));
@@ -347,7 +368,7 @@ describe('ZendeskTicketSource', () => {
     const outcome = await read({ start: { cursor: 'c0' }, includeClosed: false });
 
     expect(outcome.failure).toMatchObject({ kind: 'UNAVAILABLE', endpoint: 'ticket_comments' });
-    expect(outcome.items.some((item) => item.kind === 'CURSOR')).toBe(false);
+    expect(outcome.cursors).toEqual([]);
   });
 
   // ADR-0079 §4: the collection phase stores one export page as light heads; the import phase asks again for each ticket by its id.
@@ -392,7 +413,7 @@ describe('ZendeskTicketSource', () => {
       expect((await source.page({ cursor: 'c0' }, { includeClosed: false })).unwrapErr()).toEqual({ kind: 'MALFORMED', endpoint: 'incremental_tickets', issues: ['after_cursor: missing'] });
     });
 
-    it('reads one ticket by id into the same record the export reading builds', async () => {
+    it('reads one ticket by id into its record', async () => {
       zendesk
         .on(at('/api/v2/tickets/1.json'), json({ ticket: zdTicket({ id: 1, custom_status_id: 9001 }) }))
         .on(at('/api/v2/tickets/1/comments.json'), json(commentsPage([zdComment({ id: 11 })])))

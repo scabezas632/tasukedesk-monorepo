@@ -68,3 +68,15 @@ export interface ZendeskImportItemRepository {
   /** The item of the run with this Zendesk id. */
   find(runId: string, zendeskId: string): Promise<ZendeskImportItem | undefined>;
 }
+
+/** Where a listing of the items of a run goes on from: the last item it handed out. */
+export interface ZendeskImportItemPosition {
+  readonly createdAt: Date;
+  readonly zendeskId: string;
+}
+
+/** The items of a run in the order of the import (Zendesk creation time, then Zendesk id numerically), a page at a time: the report of a run (ADR-0079 §5). */
+export interface ZendeskImportItemReader {
+  /** Up to `limit` items of the run after `after` (from the first when absent). */
+  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]>;
+}

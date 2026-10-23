@@ -22,6 +22,9 @@ export interface ZendeskRunConnections {
   connectionFor(tenantId: TenantId): Promise<Option<ZendeskRunConnection>>;
 }
 
+/** The one connection the `import zendesk` command was given (its `ZENDESK_*` variables and `--mapping` file), for the run it drives in the foreground. */
+export const fixedZendeskRunConnections = (connection: ZendeskRunConnection): ZendeskRunConnections => ({ connectionFor: () => Promise.resolve(Some(connection)) });
+
 /** The lowest request rate of a Zendesk plan (Team): the default of the command and of a connection (ADR-0079 §9). */
 const DEFAULT_REQUESTS_PER_MINUTE = 200;
 

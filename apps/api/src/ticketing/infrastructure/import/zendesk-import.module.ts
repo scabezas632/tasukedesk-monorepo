@@ -73,7 +73,11 @@ import {
   ZENDESK_IMPORT_SERVICES,
   ZENDESK_RUN_CONNECTIONS,
 } from '../../ticketing.tokens.js';
-import type { ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
+import type { ZendeskImportItemReader, ZendeskImportItemRepository } from '../../application/ports/zendesk-import-item.repository.js';
+import { QueueZendeskImportRun } from '../../application/queue-zendesk-import-run.js';
+import type { ZendeskImportRun } from '../../domain/zendesk-import-run.js';
+import type { AppLogger } from '../../../shared/application/app-logger.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
 import { MongoZendeskImportItemRepository } from '../persistence/mongo-zendesk-import-item.repository.js';
 import { MongoZendeskImportRunRepository } from '../persistence/mongo-zendesk-import-run.repository.js';
@@ -82,14 +86,23 @@ import type { ZendeskImportItemDoc } from '../persistence/zendesk-import-item.sc
 import { ZendeskImportRunSchema } from '../persistence/zendesk-import-run.schema.js';
 import type { ZendeskImportRunDoc } from '../persistence/zendesk-import-run.schema.js';
 import { ZendeskImportRunBatch } from './zendesk-import-run.batch.js';
+import type { HistoricalTicketImporter } from './zendesk-import-run.batch.js';
 import { ZendeskImportRunTaskHandler } from './zendesk-import-run.task-handler.js';
-import { EnvZendeskRunConnections } from './zendesk-run-connections.js';
-import type { ZendeskRunConnections } from './zendesk-run-connections.js';
+import { EnvZendeskRunConnections, fixedZendeskRunConnections } from './zendesk-run-connections.js';
+import type { ZendeskRunConnection, ZendeskRunConnections } from './zendesk-run-connections.js';
+import { MongoZendeskImportItemReader } from './mongo-zendesk-import-item.reader.js';
 import { attachmentsConfig } from '../attachments/attachments.config.js';
-import type { HistoricalTicketImporter } from './zendesk-import.run.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
 
-/** What the `import zendesk` command needs from the application (ADR-0078 §1): the use case for a run's files, the organization, and its tenant. */
+/** The engine of one run the `import zendesk` command drives in the foreground: the connection it was given, and where its log lines go. */
+export interface ZendeskForegroundRun {
+  readonly connection: ZendeskRunConnection;
+  readonly logger: AppLogger;
+  readonly fetchImpl?: typeof fetch;
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+/** What the `import zendesk` command needs from the application (ADR-0078 §1, ADR-0079 §4): the organization, its tenant and the engine of the runs. */
 export interface ZendeskImportServices {
   readonly clock: Clock;
   /** `ImportHistoricalTicket` with the source of this run's files (built per run: the source holds the run's credentials and the files it saw). */
@@ -98,6 +111,13 @@ export interface ZendeskImportServices {
   organizationOf(idOrSlug: string): Promise<TenantId | undefined>;
   /** Runs `work` inside the organization's tenant: every store the use case reaches is scoped to it (ADR-0030). */
   inOrganization<T>(tenantId: TenantId, work: () => Promise<T>): Promise<T>;
+  /** Queues the run (one active per organization); it schedules no batch. */
+  readonly queueRun: Pick<QueueZendeskImportRun, 'execute'>;
+  /** The batches of a run with the command's connection instead of the organization's, logging to the command's output. */
+  engineFor(run: ZendeskForegroundRun): Pick<ZendeskImportRunBatch, 'advance' | 'giveUp'>;
+  findRun(runId: string): Promise<Option<ZendeskImportRun>>;
+  /** The items of a run, a page at a time (the report). */
+  readonly items: ZendeskImportItemReader;
 }
 
 /** Registers the batches of the Zendesk import runs (ADR-0079 §4) before the runner starts. */
@@ -114,7 +134,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
 }
 
 /**
- * The application side of `import zendesk` (ADR-0078): `ImportHistoricalTicket` wired as the API wires its siblings, with the import's own adapters in the
+ * The application side of `import zendesk` (ADR-0078, ADR-0079 §4): `ImportHistoricalTicket` wired as the API wires its siblings, with the import's own adapters in the
  * contexts that answer them (the agent by address in identity, the team of a product in products, the connected mailbox in e-mail). A module of its own
  * because e-mail imports ticketing: wiring the mailbox question inside `TicketingModule` would be a cycle. It also holds the batched engine of the runs
  * (ADR-0079 §4): their repositories, the connection of each organization and the handler of `ticketing.zendesk-import-run`.
@@ -176,15 +196,35 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         tenants: TenantRepository,
         clock: Clock,
         escalations: OpenEscalationsReader,
+        runs: ZendeskImportRunRepository,
+        items: ZendeskImportItemRepository,
+        itemModel: Model<ZendeskImportItemDoc>,
       ): ZendeskImportServices => {
         const agents = new IdentityImportAgentDirectory(new TenantScopedCollection(agentModel, tenantContext));
         const productTeams = new ProductsImportTeamDirectory(teamRepository);
         const mailboxes = new SupportMailboxImportDirectory(mailboxRepository);
         const files = { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] };
+        const importerFor = (source: ImportAttachmentSource): HistoricalTicketImporter =>
+          new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name));
         return {
           clock,
-          importerFor: (source) =>
-            new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name)),
+          importerFor,
+          queueRun: new QueueZendeskImportRun(runs, unitOfWork, contexts),
+          engineFor: ({ connection, logger, fetchImpl, sleep }) =>
+            new ZendeskImportRunBatch({
+              runs,
+              items,
+              connections: fixedZendeskRunConnections(connection),
+              importerFor,
+              unitOfWork,
+              contexts,
+              clock,
+              logger,
+              ...(fetchImpl === undefined ? {} : { fetchImpl }),
+              ...(sleep === undefined ? {} : { sleep }),
+            }),
+          findRun: (runId) => runs.findById(runId),
+          items: new MongoZendeskImportItemReader(new TenantScopedCollection(itemModel, tenantContext)),
           organizationOf: async (idOrSlug) => {
             const id = canonicalUuid(idOrSlug);
             const found = id === undefined ? await tenants.findBySlug(idOrSlug.trim().toLowerCase()) : await tenants.findById(TenantId(id));
@@ -196,7 +236,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, TICKET_TEAM_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_CONTACT_DIRECTORY, AGENT_MODEL,
         SUPPORT_MAILBOX_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, attachmentsConfig.KEY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
-        TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK, OPEN_ESCALATIONS_READER,
+        TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK, OPEN_ESCALATIONS_READER, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_ITEM_MODEL,
       ],
     },
   ],

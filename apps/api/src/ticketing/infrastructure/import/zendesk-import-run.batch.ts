@@ -8,7 +8,14 @@ import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../application/import-historical-ticket.js';
-import type { ImportHistoricalTicketCommand } from '../../application/import-historical-ticket.js';
+import type {
+  ImportHistoricalTicketCommand,
+  ImportHistoricalTicketError,
+  ImportHistoricalTicketOutcome,
+  ImportHistoricalTicketPreview,
+} from '../../application/import-historical-ticket.js';
+import type { ImportedTicketRecord } from '../../application/ports/ticket-import.source.js';
+import type { OpenTicketNotAllowedError } from '../../domain/ticketing.errors.js';
 import type { ImportAttachmentSource } from '../../application/ports/import-attachment.source.js';
 import type { ZendeskImportItem, ZendeskImportItemRepository, ZendeskImportItemResult } from '../../application/ports/zendesk-import-item.repository.js';
 import { ImportSystem } from '../../domain/ticket-vocabulary.js';
@@ -20,7 +27,6 @@ import { ZendeskTicketSource } from './zendesk/zendesk-ticket.source.js';
 import type { ZendeskSkipReason } from './zendesk/zendesk-ticket.source.js';
 import { ZendeskClient } from './zendesk/zendesk.client.js';
 import type { ZendeskFailure } from './zendesk/zendesk.client.js';
-import type { HistoricalTicketImporter } from './zendesk-import.run.js';
 import type { ZendeskRunConnections } from './zendesk-run-connections.js';
 
 /** Items imported per batch: each is a few calls to Zendesk and one import, so a batch stays well within the scheduler's lease. */
@@ -42,6 +48,13 @@ const FAILURE_REASON_OF: Readonly<Record<Exclude<ZendeskFailure['kind'], 'UNAVAI
   MALFORMED: 'ZENDESK_MALFORMED',
   TOO_LARGE: 'ZENDESK_TOO_LARGE',
 };
+
+/** The use case `ImportHistoricalTicket`, as a batch calls it. */
+export interface HistoricalTicketImporter {
+  execute(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketOutcome, ImportHistoricalTicketError>>;
+  preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>>;
+  wasImported(ref: Pick<ImportedTicketRecord, 'system' | 'sourceId' | 'productId'>): Promise<boolean>;
+}
 
 export interface ZendeskImportRunBatchDeps {
   readonly runs: ZendeskImportRunRepository;

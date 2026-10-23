@@ -1,6 +1,8 @@
 import type {
   CollectedZendeskTicket,
   ZendeskImportItem,
+  ZendeskImportItemPosition,
+  ZendeskImportItemReader,
   ZendeskImportItemRepository,
   ZendeskImportItemResult,
 } from '../../src/ticketing/application/ports/zendesk-import-item.repository.js';
@@ -12,8 +14,8 @@ const keyOf = (runId: string, zendeskId: string): string => `${testTenants.curre
 const byCreation = (a: ZendeskImportItem, b: ZendeskImportItem): number => a.createdAt.getTime() - b.createdAt.getTime() || Number(a.zendeskId) - Number(b.zendeskId);
 const copy = (item: ZendeskImportItem): ZendeskImportItem => ({ ...item, createdAt: new Date(item.createdAt), attachmentsSkipped: item.attachmentsSkipped.map((file) => ({ ...file })) });
 
-/** Same contract as the Mongo repository: one item per run and Zendesk id, oldest first. */
-export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRepository {
+/** Same contract as the Mongo repository and reader: one item per run and Zendesk id, oldest first. */
+export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRepository, ZendeskImportItemReader {
   private readonly rows = new TenantRows<ZendeskImportItem>();
 
   addCollected(runId: string, tickets: readonly CollectedZendeskTicket[]): Promise<readonly CollectedZendeskTicket[]> {
@@ -56,5 +58,18 @@ export class InMemoryZendeskImportItemRepository implements ZendeskImportItemRep
   find(runId: string, zendeskId: string): Promise<ZendeskImportItem | undefined> {
     const item = this.rows.get(keyOf(runId, zendeskId));
     return Promise.resolve(item === undefined ? undefined : copy(item));
+  }
+
+  listAfter(runId: string, after: ZendeskImportItemPosition | undefined, limit: number): Promise<readonly ZendeskImportItem[]> {
+    const isAfter = (item: ZendeskImportItem): boolean =>
+      after === undefined || item.createdAt.getTime() > after.createdAt.getTime() || (item.createdAt.getTime() === after.createdAt.getTime() && Number(item.zendeskId) > Number(after.zendeskId));
+    return Promise.resolve(
+      this.rows
+        .values()
+        .filter((item) => item.runId === runId && isAfter(item))
+        .sort(byCreation)
+        .slice(0, limit)
+        .map(copy),
+    );
   }
 }
