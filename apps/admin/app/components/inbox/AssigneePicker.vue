@@ -21,6 +21,7 @@ const assigning = computed(() => props.item.id in props.assignments.state.assign
   <TicketPicker
     part="assignee-picker"
     :label="t('inbox.picker.assignee', { number: item.number, name: text })"
+    :ready="() => choices.length > 0"
   >
     <template #trigger>
       <span

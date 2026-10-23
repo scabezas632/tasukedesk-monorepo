@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, useTemplateRef } from 'vue';
+import { nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { LayerMenuHandle } from '../../utils/context-menu';
 import UiMenu from '../ui/UiMenu.vue';
 
@@ -7,24 +7,38 @@ import UiMenu from '../ui/UiMenu.vue';
  * The shell of a picker of a ticket in the inbox list (the status seal and the assignee of a row or a card): a quiet button that wears what the cell shows (`trigger`) and opens, right
  * there, a menu of choices over the page (`UiMenu`'s `layer`, so no table or card clips it). The focus goes into it, the arrows, Home, End and Escape work, and it goes back to the
  * button when the menu closes; a choice goes through `choose`, given to the default slot, which closes the menu first. The button stays above the link that covers the row or the card,
- * so a press on it opens the picker, not the ticket; the right click, the long press and Shift+F10 still reach the row, which opens the ticket menu. `refit` moves the menu back inside
- * the window after its choices arrived, and puts the focus on the first one if it was not in the menu yet.
+ * so a press on it opens the picker, not the ticket; the right click, the long press and Shift+F10 still reach the row, which opens the ticket menu. `ready` says whether the choices
+ * are in the panel (until then it shows a note in words); it is asked only while the picker is open, so a closed one reads nothing. When they arrive in an open picker, the menu
+ * moves back inside the window and the focus goes to the first one, unless the user already put it somewhere else; a picker closed before they arrived stays closed.
  */
-defineProps<{ label: string; part: string }>();
+const props = defineProps<{ label: string; part: string; ready: () => boolean }>();
 const emit = defineEmits<{ open: [] }>();
 const menu = useTemplateRef<LayerMenuHandle & { $el: HTMLElement }>('menu');
+const open = ref(false);
 
-async function refit(): Promise<void> {
+/** The choices arrived in an open picker: fit it to them, and give the first one the focus if it is still on the button, on the page or on the note (the user did not move it). */
+async function settle(): Promise<void> {
   await nextTick();
+  if (!open.value) return;
   await menu.value?.fit();
-  const panel = menu.value?.$el.querySelector<HTMLElement>('[data-part="menu-panel"]');
-  if (panel == null || panel.contains(document.activeElement)) return;
-  panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+  const root = menu.value?.$el;
+  const panel = root?.querySelector<HTMLElement>('[data-part="menu-panel"]');
+  if (root == null || panel == null || !open.value) return;
+  const at = document.activeElement;
+  const moved = at !== null && at !== document.body && (!root.contains(at) || (panel.contains(at) && at !== panel));
+  if (!moved) panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
 }
-defineExpose({ refit });
+/** Only a picker that opened without its choices and now has them settles: one that opened with them already has the focus on the first (`focus-on-open`). */
+watch(
+  () => (open.value ? props.ready() : undefined),
+  (ready, was) => {
+    if (ready === true && was === false) void settle();
+  },
+);
 
-const onOpenChange = (open: boolean): void => {
-  if (open) emit('open');
+const onOpenChange = (next: boolean): void => {
+  open.value = next;
+  if (next) emit('open');
 };
 </script>
 

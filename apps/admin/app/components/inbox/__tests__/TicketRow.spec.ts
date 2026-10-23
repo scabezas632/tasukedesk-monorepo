@@ -356,6 +356,61 @@ describe('the pickers of a row of the inbox', () => {
     expect(assign).toHaveBeenCalledWith('tk1', 'bo');
   });
 
+  /** Destinations that are read when the picker opens: the gate opens when the test says so. */
+  function slowMoves() {
+    let release: () => void = () => undefined;
+    const workflows = createWorkflowVersions(() => new Promise<WorkflowVersion>((resolve) => (release = () => resolve(WORKFLOW))));
+    const moves = createKanbanMoves({ workflows, lookup: () => pickerLookup, transition: () => Promise.resolve(undefined), refresh: () => Promise.resolve() });
+    return { moves, release: () => release() };
+  }
+  async function openSeal(wrapper: ReturnType<typeof inInbox>['wrapper']): Promise<void> {
+    (statusPicker(wrapper).element as HTMLElement).focus();
+    await statusPicker(wrapper).trigger('click');
+    await flushPromises();
+  }
+
+  it('says the destinations are read, then puts the focus on the first when they arrive, even when another part of the screen started the read', async () => {
+    const { moves, release } = slowMoves();
+    const { wrapper } = inInbox({}, { moves });
+    void moves.prepare([item()]); // the ticket menu asked first
+    await openSeal(wrapper);
+    expect(wrapper.get('[data-part="picker-status-note"]').text()).toBe(es.inbox.kanban.move.loading);
+    release();
+    await flushPromises();
+    const targets = wrapper.findAll('[data-part="picker-status-target"]');
+    expect(targets.map((target) => target.text())).toEqual(['Resuelto']);
+    expect(document.activeElement).toBe(targets[0]?.element);
+  });
+
+  it('leaves the focus where the user put it while the destinations were read', async () => {
+    const { moves, release } = slowMoves();
+    const { wrapper } = inInbox({}, { moves });
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    await openSeal(wrapper);
+    elsewhere.focus(); // Tab out of the open picker
+    release();
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="picker-status-target"]')).toHaveLength(1);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('stays closed, and leaves the focus alone, when it was closed before the destinations arrived', async () => {
+    const { moves, release } = slowMoves();
+    const { wrapper } = inInbox({}, { moves });
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    await openSeal(wrapper);
+    await wrapper.get('[data-part="menu-panel"]').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    elsewhere.focus();
+    release();
+    await flushPromises();
+    expect(wrapper.find('[data-part="menu-panel"]').exists()).toBe(false);
+    expect(statusPicker(wrapper).attributes('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it('closes on Escape with the focus back on its button, and asks nothing', async () => {
     const { wrapper, assign } = inInbox();
     await assigneePicker(wrapper).trigger('click');
