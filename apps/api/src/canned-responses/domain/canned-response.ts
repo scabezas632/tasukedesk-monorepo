@@ -1,4 +1,5 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
 import { parseCannedResponseTemplate } from '../../shared/kernel/canned-response-template.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -61,6 +62,18 @@ export const CANNED_RESPONSE_ARCHIVED = 'canned-responses.canned-response-archiv
 export const CANNED_RESPONSE_RESTORED = 'canned-responses.canned-response-restored';
 export const CANNED_RESPONSE_DELETED = 'canned-responses.canned-response-deleted';
 
+/** One of a quick reply's own files as the reply keeps it (ADR-0078 §7): its id and its size; its name, type and scan result are its row's. */
+export interface CannedResponseFileRef {
+  readonly id: string;
+  readonly size: number;
+}
+
+/** ADR-0078 §7: a quick reply carries at most what one reply that goes out may carry (ADR-0049 §2), so that it fits in one whole. The installation's limits. */
+export interface CannedResponseFileLimits {
+  readonly maxFiles: number;
+  readonly maxTotalBytes: number;
+}
+
 /** What an author writes: the same shape to create and to edit. */
 export interface CannedResponseContent {
   readonly usage: CannedResponseUsage;
@@ -88,8 +101,8 @@ export interface CannedResponseSnapshot {
   topicIds: string[];
   /** A template of `CANNED_RESPONSE_FIELDS` (ADR-0078 §4); empty only when the reply carries files. Never in an event, a log or the audit trail. */
   text: string;
-  /** Its own files (ADR-0078 §7), added with the files of the reply. */
-  attachmentIds: string[];
+  /** Its own files (ADR-0078 §7), in the order they were added: their ids and sizes, what its limits need. Their names and bytes are elsewhere. */
+  attachments: CannedResponseFileRef[];
   status: CannedResponseStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -163,9 +176,10 @@ const sameContent = (a: ParsedContent, b: ParsedContent): boolean =>
   a.usage === b.usage && a.title === b.title && a.shortcut === b.shortcut && a.text === b.text && a.topicIds.length === b.topicIds.length && a.topicIds.every((id, i) => b.topicIds[i] === id);
 
 const copyOwner = (owner: CannedResponseOwner): CannedResponseOwner => ({ ...owner });
+const copyFile = (file: CannedResponseFileRef): CannedResponseFileRef => ({ id: file.id, size: file.size });
 
 /**
- * ADR-0078: a quick reply, saved text (and, later, files) of ONE product that an agent inserts in a composer and edits before sending. It never sends anything
+ * ADR-0078: a quick reply, saved text (and its own files) of ONE product that an agent inserts in a composer and edits before sending. It never sends anything
  * by itself. Its own aggregate: the rules that span replies (a title or shortcut unique per owner among the active ones, the limits per owner) are decided by
  * the use cases and backed by unique indexes. Events carry ids, the scope and the team only: never the title, the shortcut or the text (golden rule 7).
  */
@@ -189,7 +203,7 @@ export class CannedResponse extends AggregateRoot<string> {
       productId,
       owner: owner.unwrap(),
       ...content.unwrap(),
-      attachmentIds: [],
+      attachments: [],
       status: CannedResponseStatus.ACTIVE,
       createdAt: ctx.now,
       updatedAt: ctx.now,
@@ -199,7 +213,7 @@ export class CannedResponse extends AggregateRoot<string> {
   }
 
   static fromSnapshot(snapshot: CannedResponseSnapshot): CannedResponse {
-    return new CannedResponse({ ...snapshot, owner: copyOwner(snapshot.owner), topicIds: [...snapshot.topicIds], attachmentIds: [...snapshot.attachmentIds] });
+    return new CannedResponse({ ...snapshot, owner: copyOwner(snapshot.owner), topicIds: [...snapshot.topicIds], attachments: snapshot.attachments.map(copyFile) });
   }
 
   get productId(): string {
@@ -247,11 +261,42 @@ export class CannedResponse extends AggregateRoot<string> {
   /** ADR-0078 §6, §8: replaces the whole content. An archived reply is restored first. Changes nothing, and records nothing, when the content is the same. */
   update(content: CannedResponseContent, ctx: DomainContext): Result<void, InvalidCannedResponseError | CannedResponseArchivedError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
-    const parsed = parseContent(content, this.state.attachmentIds.length);
+    const parsed = parseContent(content, this.state.attachments.length);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
     if (sameContent(next, this.state)) return Ok(undefined);
     this.state = { ...this.state, ...next, updatedAt: ctx.now };
+    this.emit(CANNED_RESPONSE_UPDATED, ctx);
+    return Ok(undefined);
+  }
+
+  /** The ids of its own files, in the order they were added. */
+  get attachmentIds(): string[] {
+    return this.state.attachments.map((file) => file.id);
+  }
+
+  /**
+   * ADR-0078 §7: one more of its own files, already stored and scanned. Together they keep within what one reply that goes out may carry (ADR-0049 §2): at most
+   * `maxFiles` files and `maxTotalBytes` bytes. An archived reply is restored first. Records the updated event: editing its files is editing it (ADR-0078 §10).
+   */
+  attach(file: CannedResponseFileRef, limits: CannedResponseFileLimits, ctx: DomainContext): Result<void, CannedResponseArchivedError | TooManyAttachmentsError | AttachmentTooLargeError> {
+    if (this.isArchived) return Err(new CannedResponseArchivedError());
+    const files = this.state.attachments;
+    if (files.length >= limits.maxFiles) return Err(new TooManyAttachmentsError());
+    if (files.reduce((total, current) => total + current.size, 0) + file.size > limits.maxTotalBytes) return Err(new AttachmentTooLargeError('MESSAGE'));
+    this.state = { ...this.state, attachments: [...files, copyFile(file)], updatedAt: ctx.now };
+    this.emit(CANNED_RESPONSE_UPDATED, ctx);
+    return Ok(undefined);
+  }
+
+  /** ADR-0078 §7: removes one of its own files (any letter case of its id). The last file of a reply without text stays: the reply would be empty. */
+  detach(fileId: string, ctx: DomainContext): Result<void, CannedResponseArchivedError | AttachmentNotFoundError | InvalidCannedResponseError> {
+    if (this.isArchived) return Err(new CannedResponseArchivedError());
+    const id = canonicalUuid(fileId);
+    const files = this.state.attachments;
+    if (id === undefined || !files.some((file) => file.id === id)) return Err(new AttachmentNotFoundError());
+    if (files.length === 1 && this.state.text === '') return invalid('text', 'REQUIRED');
+    this.state = { ...this.state, attachments: files.filter((file) => file.id !== id), updatedAt: ctx.now };
     this.emit(CANNED_RESPONSE_UPDATED, ctx);
     return Ok(undefined);
   }
@@ -282,7 +327,7 @@ export class CannedResponse extends AggregateRoot<string> {
   }
 
   toSnapshot(): CannedResponseSnapshot {
-    return { ...this.state, version: this.version, owner: copyOwner(this.state.owner), topicIds: [...this.state.topicIds], attachmentIds: [...this.state.attachmentIds] };
+    return { ...this.state, version: this.version, owner: copyOwner(this.state.owner), topicIds: [...this.state.topicIds], attachments: this.state.attachments.map(copyFile) };
   }
 
   private emit(type: string, ctx: DomainContext): void {

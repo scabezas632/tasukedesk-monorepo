@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attachmentScanStatusSchema } from './tickets.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -56,6 +57,15 @@ export type UpdateCannedResponseRequest = z.infer<typeof updateCannedResponseReq
 export const listCannedResponsesQuerySchema = z.strictObject({ productId: id, scope: cannedResponseScopeSchema, teamId: id.optional(), includeArchived: z.stringbool().optional() });
 export type ListCannedResponsesQuery = z.infer<typeof listCannedResponsesQuerySchema>;
 
+/**
+ * One of a quick reply's own files (ADR-0078 §7): its id, the name it was uploaded with, its size and what the scanner said. A `PENDING` or `INFECTED` file is
+ * never inserted in a ticket. Never its hash nor where its bytes are.
+ */
+export const cannedResponseAttachmentSchema = z
+  .object({ id, fileName: z.string(), size: z.number().int().min(0), scanStatus: attachmentScanStatusSchema })
+  .meta({ id: 'CannedResponseAttachment' });
+export type CannedResponseAttachment = z.infer<typeof cannedResponseAttachmentSchema>;
+
 /** One quick reply as its configuration page lists it: its stored `usage` and its `effectiveUsage` now (a specialist team's reply is INTERNAL_ONLY, ADR-0078 §3). */
 export const cannedResponseSchema = z
   .object({
@@ -71,6 +81,8 @@ export const cannedResponseSchema = z
     text: z.string(),
     status: cannedResponseStatusSchema,
     attachmentCount: z.number().int().min(0),
+    /** Its own files, in the order they were added. */
+    attachments: z.array(cannedResponseAttachmentSchema),
     createdAt: instant,
     updatedAt: instant,
   })

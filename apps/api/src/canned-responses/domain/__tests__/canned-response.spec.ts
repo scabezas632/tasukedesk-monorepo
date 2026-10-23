@@ -19,6 +19,7 @@ import {
   cannedResponseTitleKey,
 } from '../canned-response.js';
 import type { CannedResponseContent, CannedResponseOwner, CreateCannedResponseInput } from '../canned-response.js';
+import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../../shared/kernel/attachment-file.js';
 import { CannedResponseArchivedError, CannedResponseNotArchivedError, InvalidCannedResponseError } from '../canned-response.errors.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -64,7 +65,7 @@ describe('CannedResponse', () => {
         shortcut: 'reembolso-2',
         topicIds: [TOPIC_A, TOPIC_B],
         text: SECRET_TEXT,
-        attachmentIds: [],
+        attachments: [],
         status: 'ACTIVE',
         createdAt: clock.now(),
         updatedAt: clock.now(),
@@ -217,6 +218,68 @@ describe('CannedResponse', () => {
       expectOk(reply.delete(ctx()));
       expectOk(reply.delete(ctx()));
       expect(reply.pullEvents()).toHaveLength(1);
+    });
+  });
+
+  describe('files (ADR-0078 §7)', () => {
+    const MIB = 1024 * 1024;
+    const limits = { maxFiles: 10, maxTotalBytes: 18 * MIB };
+    const file = (n: number, size = MIB) => ({ id: `00000000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`, size });
+
+    it('attaches a file and records the updated event with ids only', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1), limits, ctx()));
+      expect(reply.toSnapshot().attachments).toEqual([file(1)]);
+      const [event] = reply.pullEvents();
+      expect(event).toMatchObject({ type: CANNED_RESPONSE_UPDATED, payload: { cannedResponseId: reply.id, productId: PRODUCT, scope: 'TEAM', teamId: TEAM } });
+    });
+
+    it('keeps at most ten files: the eleventh is refused and nothing is recorded', () => {
+      const reply = created();
+      for (let n = 1; n <= 10; n += 1) expectOk(reply.attach(file(n), limits, ctx()));
+      reply.pullEvents();
+      expectErr(reply.attach(file(11), limits, ctx()), TooManyAttachmentsError);
+      expect(reply.toSnapshot().attachments).toHaveLength(10);
+      expect(reply.pullEvents()).toEqual([]);
+    });
+
+    it('keeps at most 18 MB together, the total of a reply that goes out', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1, 10 * MIB), limits, ctx()));
+      expectOk(reply.attach(file(2, 8 * MIB), limits, ctx()));
+      const refused = expectErr(reply.attach(file(3, 1), limits, ctx()), AttachmentTooLargeError);
+      expect(refused.scope).toBe('MESSAGE');
+    });
+
+    it('refuses files on an archived reply: restore it first', () => {
+      const reply = created();
+      expectOk(reply.archive(ctx()));
+      expectErr(reply.attach(file(1), limits, ctx()), CannedResponseArchivedError);
+      expectErr(reply.detach(file(1).id, ctx()), CannedResponseArchivedError);
+    });
+
+    it('detaches one of its files, by any letter case of its id', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1), limits, ctx()));
+      expectOk(reply.attach(file(2), limits, ctx()));
+      reply.pullEvents();
+      expectOk(reply.detach(file(1).id.toUpperCase(), ctx()));
+      expect(reply.toSnapshot().attachments).toEqual([file(2)]);
+      expect(reply.pullEvents().map((event) => event.type)).toEqual([CANNED_RESPONSE_UPDATED]);
+    });
+
+    it('refuses to detach a file it does not have', () => {
+      expectErr(created().detach(file(1).id, ctx()), AttachmentNotFoundError);
+    });
+
+    it('lets the text be empty while it carries a file, and not once the last one goes', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1), limits, ctx()));
+      expectOk(reply.update(content({ text: '' }), ctx()));
+      expect(reply.toSnapshot().text).toBe('');
+      const refused = expectErr(reply.detach(file(1).id, ctx()), InvalidCannedResponseError);
+      expect(refused).toMatchObject({ field: 'text', reason: 'REQUIRED' });
+      expect(reply.toSnapshot().attachments).toEqual([file(1)]);
     });
   });
 

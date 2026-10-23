@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cannedResponseAttachmentSchema,
   cannedResponseHistorySchema,
   cannedResponseListSchema,
   createCannedResponseRequestSchema,
@@ -61,9 +62,15 @@ describe('quick reply contracts (ADR-0078)', () => {
   // golden rules 2 and 7: the responses are allowlists, so nothing a use case hands over by mistake leaves.
   it('strips what the responses do not declare', () => {
     expect(offeredCannedResponseListSchema.parse({ items: [{ ...offered, contactEmail: 'jane@example.test' }] }).items[0]).not.toHaveProperty('contactEmail');
-    const listed = { ...offered, productId: PRODUCT, effectiveUsage: 'ANY', status: 'ACTIVE', createdAt: '2026-10-22T12:00:00.000Z', updatedAt: '2026-10-22T12:00:00.000Z' };
+    const listed = { ...offered, productId: PRODUCT, effectiveUsage: 'ANY', status: 'ACTIVE', attachments: [], createdAt: '2026-10-22T12:00:00.000Z', updatedAt: '2026-10-22T12:00:00.000Z' };
     expect(cannedResponseListSchema.parse({ items: [listed] }).items[0]).not.toHaveProperty('teamName');
     const history = cannedResponseHistorySchema.parse({ items: [{ change: 'UPDATED', actor: { type: 'AGENT', id: TEAM }, occurredAt: '2026-10-22T12:00:00.000Z', text: 'secret' }] });
     expect(history.items[0]).not.toHaveProperty('text');
+  });
+
+  it('describes a reply\'s own file by id, name, size and scan result, never its hash or where it is stored (ADR-0078 §7)', () => {
+    const file = cannedResponseAttachmentSchema.parse({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN', sha256: 'a'.repeat(64), tenantId: TEAM });
+    expect(file).toEqual({ id: REPLY, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN' });
+    expect(cannedResponseAttachmentSchema.safeParse({ id: REPLY, fileName: 'x', size: 10, scanStatus: 'MAYBE' }).success).toBe(false);
   });
 });

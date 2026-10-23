@@ -63,6 +63,14 @@ export function cannedResponseRepositoryContract(make: () => Promise<CannedRespo
     expect(loaded.owner).toEqual(owner);
   });
 
+  it('keeps the ids and sizes of its own files in the order they were added (ADR-0078 §7)', async () => {
+    const loaded = await stored();
+    const files = [{ id: '00000000-0000-7000-8000-000000000102', size: 2048 }, { id: '00000000-0000-7000-8000-000000000101', size: 10 }];
+    for (const file of files) expectOk(loaded.attach(file, { maxFiles: 10, maxTotalBytes: 18 * 1024 * 1024 }, ctx()));
+    expectOk(await world.repository.save(loaded));
+    expect((await world.repository.findById(loaded.id)).unwrap().toSnapshot().attachments).toEqual(files);
+  });
+
   it('finds a reply by any letter case of its id, and nothing for a value that is not an id', async () => {
     const loaded = await stored();
     expect((await world.repository.findById(loaded.id.toUpperCase())).isSome()).toBe(true);

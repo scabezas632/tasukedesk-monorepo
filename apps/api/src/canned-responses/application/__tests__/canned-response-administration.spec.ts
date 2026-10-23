@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeCannedResponseProductDirectory, FakeCannedResponseTeamDirectory, FakeCannedResponseTopicDirectory } from '../../../../test/fakes/fake-canned-response-directories.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeCannedResponseFileStore } from '../../../../test/fakes/fake-canned-response-file.store.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { InMemoryCannedResponseAttachmentRepository } from '../../../../test/fakes/in-memory-canned-response-attachment.repository.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryCannedResponseRepository } from '../../../../test/fakes/in-memory-canned-response.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -70,6 +73,10 @@ describe('quick reply administration (ADR-0078 §2, §6, §8)', () => {
       policy: new CannedResponsePolicy(),
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), new FakeIdGenerator()),
+      files: new InMemoryCannedResponseAttachmentRepository(),
+      fileStore: new FakeCannedResponseFileStore(),
+      fileLimits: { maxFiles: 10, maxTotalBytes: 18 * 1024 * 1024 },
+      logger: new FakeAppLogger(),
     };
   });
 

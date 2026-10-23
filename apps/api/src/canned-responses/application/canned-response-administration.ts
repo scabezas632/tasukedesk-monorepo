@@ -1,9 +1,11 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import {
   CannedResponseLimitReachedError,
@@ -14,9 +16,11 @@ import {
 } from '../domain/canned-response.errors.js';
 import type { CannedResponseArchivedError, CannedResponseNotArchivedError } from '../domain/canned-response.errors.js';
 import { CannedResponse, CannedResponseScope, MAX_CANNED_RESPONSES } from '../domain/canned-response.js';
-import type { CannedResponseContent, CannedResponseOwner } from '../domain/canned-response.js';
+import type { CannedResponseContent, CannedResponseFileLimits, CannedResponseOwner } from '../domain/canned-response.js';
+import type { CannedResponseAttachmentRepository } from '../domain/canned-response-attachment.repository.js';
 import type { CannedResponseRepository } from '../domain/canned-response.repository.js';
 import type { CannedResponsePolicy } from './canned-response.policy.js';
+import type { CannedResponseFileStore } from './ports/canned-response-file.store.js';
 import type { CannedResponseProductDirectory } from './ports/canned-response-product.directory.js';
 import type { CannedResponseTeamDirectory } from './ports/canned-response-team.directory.js';
 import type { CannedResponseTopicDirectory } from './ports/canned-response-topic.directory.js';
@@ -30,6 +34,28 @@ export interface CannedResponseAdministrationDeps {
   readonly policy: CannedResponsePolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  /** The rows of the replies' own files (ADR-0078 §7). */
+  readonly files: CannedResponseAttachmentRepository;
+  /** Their bytes, in the attachment store (ticketing's, with the rules of ADR-0049). */
+  readonly fileStore: CannedResponseFileStore;
+  /** What one reply that goes out may carry (ADR-0049 §2): what a quick reply may carry too. */
+  readonly fileLimits: CannedResponseFileLimits;
+  /** For the bytes a store could not delete once their rows were gone: a line with ids, for an operator. */
+  readonly logger: AppLogger;
+}
+
+/**
+ * Deletes the bytes of files whose rows are already gone (committed). Idempotent; a store that fails leaves bytes nobody points to, which is logged by id (never
+ * the name) and does not fail the change that committed.
+ */
+export async function deleteFileBytes(deps: Pick<CannedResponseAdministrationDeps, 'fileStore' | 'logger'>, tenantId: TenantId, cannedResponseId: string, attachmentIds: readonly string[]): Promise<void> {
+  for (const attachmentId of attachmentIds) {
+    try {
+      await deps.fileStore.delete(tenantId, attachmentId);
+    } catch {
+      deps.logger.warn('canned_response_file_delete_failed', { cannedResponseId, attachmentId });
+    }
+  }
 }
 
 export interface CreateCannedResponseCommand extends CannedResponseContent {
@@ -52,8 +78,8 @@ export interface CannedResponseCommand {
 /** ADR-0078 §6: only the fields named change; a missing one keeps its value (`shortcut: null` clears it). */
 export type UpdateCannedResponseCommand = CannedResponseCommand & Partial<CannedResponseContent>;
 
-type SaveError = ConcurrencyError | CannedResponseNameTakenError;
-type AccessError = CannedResponseNotFoundError | CannedResponseNotAllowedError;
+export type SaveError = ConcurrencyError | CannedResponseNameTakenError;
+export type AccessError = CannedResponseNotFoundError | CannedResponseNotAllowedError;
 export type CreateCannedResponseError = CannedResponseNotAllowedError | InvalidCannedResponseError | CannedResponseLimitReachedError | SaveError;
 export type UpdateCannedResponseError = AccessError | InvalidCannedResponseError | CannedResponseArchivedError | SaveError;
 export type ArchiveCannedResponseError = AccessError | SaveError;
@@ -125,7 +151,7 @@ export class CreateCannedResponse {
  * The one shape of every change to an existing reply: load it, hide it from whoever may not see it (404: nobody learns it exists, ADR-0078 §9), refuse whoever
  * sees it and may not manage it (403), let the aggregate decide, check what needs a read, and save it with its events. A change that records nothing saves nothing.
  */
-abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
+export abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
   constructor(protected readonly deps: CannedResponseAdministrationDeps) {}
 
   protected abstract decide(reply: CannedResponse, command: C, ctx: DomainContext): Result<void, E>;
@@ -133,7 +159,12 @@ abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
   /** What the change needs checked against the other replies or the products context before it is saved. */
   protected abstract check(reply: CannedResponse): Promise<Result<void, E>>;
 
-  async execute(command: C): Promise<Result<void, E | AccessError | SaveError>> {
+  execute(command: C): Promise<Result<void, E | AccessError | SaveError>> {
+    return this.change(command, () => Promise.resolve());
+  }
+
+  /** The change, with `saved`: what else it writes in the same unit of work once the reply is saved. */
+  protected change(command: C, saved: (reply: CannedResponse) => Promise<void>): Promise<Result<void, E | AccessError | SaveError>> {
     return this.deps.unitOfWork.run(async (): Promise<Result<void, E | AccessError | SaveError>> => {
       const found = await this.deps.replies.findById(command.cannedResponseId);
       if (found.isNone()) return Err(new CannedResponseNotFoundError());
@@ -145,7 +176,9 @@ abstract class CannedResponseChange<C extends CannedResponseCommand, E> {
       if (decided.isErr() || reply.peekEvents().length === 0) return decided;
       const checked = await this.check(reply);
       if (checked.isErr()) return checked;
-      return this.deps.replies.save(reply);
+      const written = await this.deps.replies.save(reply);
+      if (written.isOk()) await saved(reply);
+      return written;
     });
   }
 }
@@ -193,8 +226,23 @@ export class RestoreCannedResponse extends CannedResponseChange<CannedResponseCo
   }
 }
 
-/** ADR-0078 §8: the definitive delete, of an archived product or team reply, or of a personal reply. Its own files go with it (once they exist, ADR-0078 §7). */
+/**
+ * ADR-0078 §7-§8: the definitive delete, of an archived product or team reply, or of a personal reply. Its own files go with it: their rows in the delete's unit of
+ * work, their bytes once it committed. Copies already sent on tickets are attachments of those tickets and are not touched (ADR-0072 retention).
+ */
 export class DeleteCannedResponse extends CannedResponseChange<CannedResponseCommand, CannedResponseNotArchivedError> {
+  override async execute(command: CannedResponseCommand): Promise<Result<void, CannedResponseNotArchivedError | AccessError | SaveError>> {
+    let removed: { readonly cannedResponseId: string; readonly attachmentIds: readonly string[] } | undefined;
+    const outcome = await this.change(command, async (reply) => {
+      const rows = await this.deps.files.listOf([reply.id]); // its rows, whatever the reply listed: none stays behind
+      const attachmentIds = [...new Set([...reply.attachmentIds, ...rows.map((row) => row.id)])];
+      await this.deps.files.remove(attachmentIds);
+      removed = { cannedResponseId: reply.id, attachmentIds };
+    });
+    if (outcome.isOk() && removed !== undefined) await deleteFileBytes(this.deps, command.actor.tenantId, removed.cannedResponseId, removed.attachmentIds);
+    return outcome;
+  }
+
   protected decide(reply: CannedResponse, _command: CannedResponseCommand, ctx: DomainContext): Result<void, CannedResponseNotArchivedError> {
     return reply.delete(ctx);
   }

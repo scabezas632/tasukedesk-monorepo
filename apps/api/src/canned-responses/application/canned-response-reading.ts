@@ -14,6 +14,8 @@ import {
 import { CannedResponseComposer, CannedResponseScope, CannedResponseUsage, cannedResponseTitleKey, isOfferedIn } from '../domain/canned-response.js';
 import type { CannedResponse, CannedResponseOwner, CannedResponseSnapshot, CannedResponseStatus } from '../domain/canned-response.js';
 import type { CannedResponseRepository } from '../domain/canned-response.repository.js';
+import type { CannedResponseAttachmentRepository } from '../domain/canned-response-attachment.repository.js';
+import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 import type { CannedResponsePolicy } from './canned-response.policy.js';
 import type { CannedResponseAgentDirectory } from './ports/canned-response-agent.directory.js';
 import type { CannedResponseProductDirectory } from './ports/canned-response-product.directory.js';
@@ -31,6 +33,16 @@ export interface CannedResponseReadingDeps {
   readonly targets: CannedResponseTargetDirectory;
   readonly history: CannedResponseHistory;
   readonly policy: CannedResponsePolicy;
+  /** The rows of the replies' own files (ADR-0078 §7). */
+  readonly files: CannedResponseAttachmentRepository;
+}
+
+/** One of a reply's own files as its configuration page shows it (ADR-0078 §7): never its bytes, which the store keeps. */
+export interface ListedCannedResponseAttachment {
+  readonly id: string;
+  readonly fileName: string;
+  readonly size: number;
+  readonly scanStatus: ScanStatus;
 }
 
 /** ADR-0078 §6: how many replies the picker answers by default, and at most. */
@@ -139,7 +151,7 @@ export class ListOfferedCannedResponses {
           shortcut: reply.shortcut,
           topicIds: reply.topicIds,
           text: reply.text,
-          attachmentCount: reply.attachmentIds.length,
+          attachmentCount: reply.attachments.length,
           matchesTicketTopic: reply.topicIds.some((id) => lineage.has(id)),
         };
       })
@@ -233,6 +245,8 @@ export interface ListedCannedResponse {
   readonly text: string;
   readonly status: CannedResponseStatus;
   readonly attachmentCount: number;
+  /** Its own files, in the order they were added. */
+  readonly attachments: readonly ListedCannedResponseAttachment[];
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -255,6 +269,7 @@ export class ListCannedResponses {
     if (!this.deps.policy.canSee(actor, productId, owner.unwrap())) return Err(new CannedResponseNotAllowedError());
     const replies = await this.deps.replies.listByOwners(productId, [owner.unwrap()], { includeArchived: command.includeArchived === true });
     const teams = await teamsById(this.deps, [teamIdOf(owner.unwrap())].filter((id) => id !== null));
+    const rows = new Map((await this.deps.files.listOf(replies.map((reply) => reply.id))).map((file) => [file.id, file.toSnapshot()]));
     return Ok(
       replies
         .map((reply: CannedResponse) => reply.toSnapshot())
@@ -271,7 +286,11 @@ export class ListCannedResponses {
           topicIds: reply.topicIds,
           text: reply.text,
           status: reply.status,
-          attachmentCount: reply.attachmentIds.length,
+          attachmentCount: reply.attachments.length,
+          attachments: reply.attachments.flatMap(({ id }) => {
+            const row = rows.get(id);
+            return row === undefined ? [] : [{ id, fileName: row.filename, size: row.size, scanStatus: row.scanStatus }];
+          }),
           createdAt: reply.createdAt,
           updatedAt: reply.updatedAt,
         })),

@@ -12,7 +12,10 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { CANNED_RESPONSE_MODEL, CANNED_RESPONSE_REPOSITORY } from './canned-responses.tokens.js';
+import { CANNED_RESPONSE_ATTACHMENT_MODEL, CANNED_RESPONSE_ATTACHMENT_REPOSITORY, CANNED_RESPONSE_MODEL, CANNED_RESPONSE_REPOSITORY } from './canned-responses.tokens.js';
+import { CannedResponseAttachmentSchema } from './infrastructure/persistence/canned-response-attachment.schema.js';
+import type { CannedResponseAttachmentDoc } from './infrastructure/persistence/canned-response-attachment.schema.js';
+import { MongoCannedResponseAttachmentRepository } from './infrastructure/persistence/mongo-canned-response-attachment.repository.js';
 import { CannedResponseSchema } from './infrastructure/persistence/canned-response.schema.js';
 import type { CannedResponseDoc } from './infrastructure/persistence/canned-response.schema.js';
 import { MongoCannedResponseRepository } from './infrastructure/persistence/mongo-canned-response.repository.js';
@@ -37,8 +40,19 @@ class CannedResponseEventRegistration implements OnModuleInit {
       useFactory: (model: Model<CannedResponseDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoCannedResponseRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [CANNED_RESPONSE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0078 §7: the rows of the replies' own files; their bytes are in the attachment store.
+    {
+      provide: CANNED_RESPONSE_ATTACHMENT_MODEL,
+      useFactory: (models: TenantModels) => models.model<CannedResponseAttachmentDoc>('CannedResponseAttachment', CannedResponseAttachmentSchema),
+      inject: [TENANT_MODELS],
+    },
+    {
+      provide: CANNED_RESPONSE_ATTACHMENT_REPOSITORY,
+      useFactory: (model: Model<CannedResponseAttachmentDoc>, tenants: TenantContext) => new MongoCannedResponseAttachmentRepository(new TenantScopedCollection(model, tenants)),
+      inject: [CANNED_RESPONSE_ATTACHMENT_MODEL, TENANT_CONTEXT],
+    },
     CannedResponseEventRegistration,
   ],
-  exports: [CANNED_RESPONSE_REPOSITORY],
+  exports: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY],
 })
 export class CannedResponseStoreModule {}

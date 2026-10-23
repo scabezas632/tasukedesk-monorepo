@@ -20,7 +20,8 @@ export interface CannedResponseDoc extends VersionedDoc {
   shortcut: string | null;
   topicIds: Binary[];
   text: string;
-  attachmentIds: Binary[];
+  /** Its own files (ADR-0078 §7): ids and sizes only; each one's name and facts are a `canned_response_attachments` row. */
+  attachments: { id: Binary; size: number }[];
   status: 'ACTIVE' | 'ARCHIVED';
   createdAt: Date;
   updatedAt: Date;
@@ -40,7 +41,7 @@ export const CannedResponseSchema = new Schema<CannedResponseDoc>(
     shortcut: { type: String, default: null },
     topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     text: { type: String, default: '' }, // empty when files go alone (ADR-0049 §7)
-    attachmentIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    attachments: { type: [{ _id: false, id: { type: Schema.Types.UUID, required: true }, size: { type: Number, required: true } }], default: [] },
     status: { type: String, required: true },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },

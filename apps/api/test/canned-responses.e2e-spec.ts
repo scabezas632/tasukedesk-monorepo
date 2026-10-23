@@ -1,7 +1,9 @@
-import { cannedResponseCreatedSchema, cannedResponseHistorySchema, cannedResponseListSchema, offeredCannedResponseListSchema, renderedCannedResponseSchema } from '@tasuke/contracts';
+import { cannedResponseAttachmentSchema, cannedResponseCreatedSchema, cannedResponseHistorySchema, cannedResponseListSchema, offeredCannedResponseListSchema, renderedCannedResponseSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CreateCannedResponse } from '../src/canned-responses/application/canned-response-administration.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { adminOf, SECRET_BODY, SECRET_EMAIL, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 
@@ -14,6 +16,7 @@ describe('quick replies through the app (ADR-0078)', () => {
 
   beforeEach(async () => {
     await w.connection.collection('canned_responses').deleteMany({});
+    await w.connection.collection('canned_response_attachments').deleteMany({});
   });
 
   const openTicket = async (): Promise<{ id: string; number: string }> => {
@@ -28,6 +31,10 @@ describe('quick replies through the app (ADR-0078)', () => {
     expectOk(
       await w.app.get(CreateCannedResponse).execute({ actor: adminOf(w.productA), productId: w.productA, scope: 'PRODUCT', usage: 'ANY', title: 'Producto', shortcut: null, topicIds: [], text: 'Gracias por escribir a {{product.name}}', ...overrides }),
     ).cannedResponseId;
+  const upload = (id: string, content: Buffer = FILES.pdf, filename = 'Cotización.pdf', who = w.agent(w.ada)): request.Test =>
+    w.as(w.http.post(`/v1/canned-responses/${id}/attachments`), who).attach('file', content, { filename, contentType: 'application/octet-stream' });
+  const uploadedId = async (id: string, content?: Buffer, filename?: string): Promise<string> => cannedResponseAttachmentSchema.parse((await upload(id, content, filename).expect(201)).body).id;
+  const storedBytes = (fileId: string): Promise<number> => w.count('attachment_contents.files', { _id: toBinary(fileId) });
   const expectNoContact = (res: request.Response): void => {
     expect(JSON.stringify(res.body)).not.toMatch(new RegExp(`${SECRET_EMAIL}|Canary|4242`));
   };
@@ -96,6 +103,44 @@ describe('quick replies through the app (ADR-0078)', () => {
     await w.as(w.http.post(`/v1/canned-responses/${id}/archive`), w.agent(w.ada)).expect(204);
     await w.as(w.http.delete(`/v1/canned-responses/${id}`), w.agent(w.ada)).expect(204);
     expect(w.problem(await w.as(w.http.get(`/v1/canned-responses/${id}/history`), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'CANNED_RESPONSE_NOT_FOUND' });
+  });
+
+  it('keeps the own files of a reply: uploads them by the rules of an attachment, lists them, removes them, and deletes them with the reply (ADR-0078 §7, §8)', async () => {
+    const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Cotización', text: 'Adjunto la cotización' });
+    const uploaded = await upload(id).expect(201);
+    expect(cannedResponseAttachmentSchema.parse(uploaded.body)).toMatchObject({ fileName: 'Cotización.pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED' });
+    const pdf = cannedResponseAttachmentSchema.parse(uploaded.body).id;
+    const png = await uploadedId(id, FILES.png, 'captura.png');
+    expect(await storedBytes(pdf)).toBe(1);
+    const row = await w.connection.collection('canned_response_attachments').findOne({ _id: toBinary(pdf) });
+    expect(row).toMatchObject({ pii: { filename: 'Cotización.pdf' }, type: 'pdf' });
+
+    const managed = () => w.as(w.http.get('/v1/canned-responses/managed').query({ productId: w.productA, scope: 'TEAM', teamId: w.helpDeskA, includeArchived: 'true' }), w.agent(w.ada));
+    const [listed] = cannedResponseListSchema.parse((await managed().expect(200)).body).items;
+    expect(listed?.attachments.map((file) => [file.id, file.fileName])).toEqual([[pdf, 'Cotización.pdf'], [png, 'captura.png']]);
+    const ticket = await openTicket();
+    const [offeredItem] = offeredCannedResponseListSchema.parse((await offered({ ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200)).body).items;
+    expect(offeredItem?.attachmentCount).toBe(2);
+
+    // The rules of ADR-0049: an executable is refused whatever it is called; a reply the caller does not manage takes nothing.
+    expect(w.problem(await upload(id, FILES.exe, 'factura.pdf').expect(415))).toMatchObject({ code: 'ATTACHMENT_TYPE_NOT_ALLOWED' });
+    expect(w.problem(await upload(id, FILES.pdf, 'a.pdf', w.agent(w.grace)).expect(404))).toMatchObject({ code: 'CANNED_RESPONSE_NOT_FOUND' });
+    expect(w.problem(await w.as(w.http.post(`/v1/canned-responses/${id}/attachments`), w.agent(w.ada)).expect(422))).toMatchObject({ code: 'INVALID_ATTACHMENT' });
+
+    await w.as(w.http.delete(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(204);
+    expect(await storedBytes(png)).toBe(0);
+    expect(w.problem(await w.as(w.http.delete(`/v1/canned-responses/${id}/attachments/${png}`), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' });
+
+    // The events of the changes carry ids only, never a file name (ADR-0078 §10).
+    expect(JSON.stringify(await w.connection.collection('outbox').find({ aggregateId: toBinary(id) }).toArray())).not.toMatch(/Cotizaci|captura/);
+
+    // Archiving keeps the files; deleting the archived reply deletes them from the store.
+    await w.as(w.http.post(`/v1/canned-responses/${id}/archive`), w.agent(w.ada)).expect(204);
+    expect(w.problem(await upload(id).expect(409))).toMatchObject({ code: 'CANNED_RESPONSE_ARCHIVED' });
+    expect(await storedBytes(pdf)).toBe(1);
+    await w.as(w.http.delete(`/v1/canned-responses/${id}`), w.agent(w.ada)).expect(204);
+    expect(await storedBytes(pdf)).toBe(0);
+    expect(await w.count('canned_response_attachments')).toBe(0);
   });
 
   it('keeps a personal reply out of the audit trail: its history is empty', async () => {

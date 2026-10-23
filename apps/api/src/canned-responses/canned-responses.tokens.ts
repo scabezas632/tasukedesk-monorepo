@@ -1,4 +1,9 @@
 export const CANNED_RESPONSE_MODEL = Symbol('CannedResponseModel');
+export const CANNED_RESPONSE_ATTACHMENT_MODEL = Symbol('CannedResponseAttachmentModel');
+/** `MongoCannedResponseAttachmentRepository`: the rows of the quick replies' own files (`CannedResponseAttachmentRepository`, ADR-0078 §7). */
+export const CANNED_RESPONSE_ATTACHMENT_REPOSITORY = Symbol('CannedResponseAttachmentRepository');
+/** `TicketingCannedResponseFiles`, bound by `TicketingModule`: the bytes of those files in the attachment store, checked by ADR-0049 (`CannedResponseFileStore`). */
+export const CANNED_RESPONSE_FILE_STORE = Symbol('CannedResponseFileStore');
 /** `MongoCannedResponseRepository`: the quick replies of ADR-0078 (`CannedResponseRepository`). */
 export const CANNED_RESPONSE_REPOSITORY = Symbol('CannedResponseRepository');
 /** `ProductsCannedResponseTeamDirectory`, bound by `ProductsModule`: a team's product and level (`CannedResponseTeamDirectory`). */

@@ -1,21 +1,28 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AuditModule } from '../audit/audit.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import { AttachmentUploadInterceptor } from '../ticketing/infrastructure/http/attachment-upload.interceptor.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { AddCannedResponseAttachment, RemoveCannedResponseAttachment } from './application/canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from './application/canned-response-administration.js';
 import type { CannedResponseAdministrationDeps } from './application/canned-response-administration.js';
 import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from './application/canned-response-reading.js';
 import type { CannedResponseReadingDeps } from './application/canned-response-reading.js';
 import { CannedResponsePolicy } from './application/canned-response.policy.js';
 import type { CannedResponseAgentDirectory } from './application/ports/canned-response-agent.directory.js';
+import type { CannedResponseFileStore } from './application/ports/canned-response-file.store.js';
 import type { CannedResponseProductDirectory } from './application/ports/canned-response-product.directory.js';
 import type { CannedResponseTargetDirectory } from './application/ports/canned-response-target.directory.js';
 import type { CannedResponseTeamDirectory } from './application/ports/canned-response-team.directory.js';
@@ -24,6 +31,8 @@ import type { CannedResponseHistory } from './application/ports/canned-response.
 import { CannedResponseStoreModule } from './canned-response-store.module.js';
 import {
   CANNED_RESPONSE_ADMINISTRATION_DEPS,
+  CANNED_RESPONSE_ATTACHMENT_REPOSITORY,
+  CANNED_RESPONSE_FILE_STORE,
   CANNED_RESPONSE_HISTORY,
   CANNED_RESPONSE_PRODUCT_DIRECTORY,
   CANNED_RESPONSE_READING_DEPS,
@@ -32,6 +41,7 @@ import {
   CANNED_RESPONSE_TEAM_DIRECTORY,
   CANNED_RESPONSE_TOPIC_DIRECTORY,
 } from './canned-responses.tokens.js';
+import type { CannedResponseAttachmentRepository } from './domain/canned-response-attachment.repository.js';
 import type { CannedResponseRepository } from './domain/canned-response.repository.js';
 import { CannedResponsesController } from './infrastructure/http/canned-responses.controller.js';
 
@@ -44,7 +54,8 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
  * audit (a reply's history).
  */
 @Module({
-  imports: [SharedModule, MongoModule, CannedResponseStoreModule, ProductsModule, TicketingModule, IdentityModule, AuditModule],
+  // attachmentsConfig: the limits of an outbound reply (ADR-0049 §2) are a quick reply's too (ADR-0078 §7), and the upload interceptor reads the per-file one.
+  imports: [SharedModule, MongoModule, CannedResponseStoreModule, ProductsModule, TicketingModule, IdentityModule, AuditModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [CannedResponsesController],
   providers: [
     {
@@ -56,6 +67,9 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
         products: CannedResponseProductDirectory,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
+        files: CannedResponseAttachmentRepository,
+        fileStore: CannedResponseFileStore,
+        config: AttachmentsConfig,
       ): CannedResponseAdministrationDeps => ({
         replies,
         teams,
@@ -64,8 +78,15 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
         policy: new CannedResponsePolicy(),
         unitOfWork,
         contexts,
+        files,
+        fileStore,
+        fileLimits: { maxFiles: config.limits.maxFilesPerMessage, maxTotalBytes: config.limits.maxOutboundMessageBytes },
+        logger: new NestAppLogger('CannedResponses'),
       }),
-      inject: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [
+        CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
+        CANNED_RESPONSE_ATTACHMENT_REPOSITORY, CANNED_RESPONSE_FILE_STORE, attachmentsConfig.KEY,
+      ],
     },
     {
       provide: CANNED_RESPONSE_READING_DEPS,
@@ -77,20 +98,24 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
         agents: CannedResponseAgentDirectory,
         targets: CannedResponseTargetDirectory,
         history: CannedResponseHistory,
-      ): CannedResponseReadingDeps => ({ replies, teams, topics, products, agents, targets, history, policy: new CannedResponsePolicy() }),
+        files: CannedResponseAttachmentRepository,
+      ): CannedResponseReadingDeps => ({ replies, teams, topics, products, agents, targets, history, policy: new CannedResponsePolicy(), files }),
       // TICKET_AGENT_DIRECTORY: identity's display name of an agent, the same port the signature uses (ADR-0048 §8).
-      inject: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, TICKET_AGENT_DIRECTORY, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_HISTORY],
+      inject: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY, TICKET_AGENT_DIRECTORY, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_HISTORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY],
     },
     useCase(CreateCannedResponse),
     useCase(UpdateCannedResponse),
     useCase(ArchiveCannedResponse),
     useCase(RestoreCannedResponse),
     useCase(DeleteCannedResponse),
+    useCase(AddCannedResponseAttachment),
+    useCase(RemoveCannedResponseAttachment),
+    AttachmentUploadInterceptor,
     readCase(ListOfferedCannedResponses),
     readCase(RenderCannedResponse),
     readCase(ListCannedResponses),
     readCase(GetCannedResponseHistory),
   ],
-  exports: [CreateCannedResponse, UpdateCannedResponse, ArchiveCannedResponse, RestoreCannedResponse, DeleteCannedResponse, ListOfferedCannedResponses, RenderCannedResponse, ListCannedResponses, GetCannedResponseHistory],
+  exports: [AddCannedResponseAttachment, RemoveCannedResponseAttachment, CreateCannedResponse, UpdateCannedResponse, ArchiveCannedResponse, RestoreCannedResponse, DeleteCannedResponse, ListOfferedCannedResponses, RenderCannedResponse, ListCannedResponses, GetCannedResponseHistory],
 })
 export class CannedResponsesModule {}

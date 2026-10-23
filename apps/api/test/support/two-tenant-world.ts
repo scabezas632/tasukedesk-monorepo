@@ -38,6 +38,7 @@ import type { ReservedTenantSlugs } from '../../src/tenancy/domain/tenant.js';
 import type { TenantRepository } from '../../src/tenancy/domain/tenant.repository.js';
 import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../../src/tenancy/tenancy.tokens.js';
 import { createTestApp, uriFor } from './app.js';
+import { FILES } from './files.js';
 import { helpDeskOf } from './help-desk.js';
 import type { TestApp } from './app.js';
 import { lazyUsedTokenStore } from './lazy-used-token-store.js';
@@ -96,6 +97,8 @@ export interface Tenant {
   readonly commonReplyId: string;
   /** A quick reply of the help desk (ADR-0078), written by the boss. */
   readonly cannedResponseId: string;
+  /** A file of that quick reply (ADR-0078 §7), uploaded by the boss as `canary-<label>.pdf`. */
+  readonly cannedResponseAttachmentId: string;
   readonly statusId: string;
   readonly topicId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
@@ -219,6 +222,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const cannedResponseId = await created(
         http.post('/v1/canned-responses').set(boss).send({ productId: ids.productId, scope: 'TEAM', teamId: ids.helpDeskId, usage: 'ANY', title: `Canary Quick Reply ${label}`, text: `Canary quick reply text of ${label}` }),
       );
+      const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
       // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
@@ -248,6 +252,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         relatedTicketId,
         commonReplyId,
         cannedResponseId,
+        cannedResponseAttachmentId,
         statusId,
         topicId,
         providerId: ids.providerId,
@@ -257,7 +262,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId,
-          relatedTicketId, commonReplyId, cannedResponseId, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

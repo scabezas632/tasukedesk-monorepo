@@ -26,6 +26,7 @@ export { cannedResponsesEventSchemas } from './canned-responses-events.js';
 export type { CannedResponsesEventType } from './canned-responses-events.js';
 export {
   cannedResponseComposerSchema,
+  cannedResponseAttachmentSchema,
   cannedResponseCreatedSchema,
   cannedResponseHistoryEntrySchema,
   cannedResponseHistorySchema,
@@ -47,6 +48,7 @@ export {
 } from './canned-responses.js';
 export type {
   CannedResponse,
+  CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
   CannedResponseHistoryEntry,

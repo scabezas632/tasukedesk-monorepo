@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { FILES } from '../../../../test/support/files.js';
+import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, ScanStatus } from '../../../shared/kernel/attachment-file.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { AttachmentLimits } from '../../domain/attachment.js';
+import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { TicketingCannedResponseFiles } from '../canned-response-files.js';
+
+const ID = '00000000-0000-7000-8000-000000000101';
+const key = { tenantId: TEST_TENANT_ID, attachmentId: ID };
+
+describe('TicketingCannedResponseFiles (ADR-0078 §7, the rules of ADR-0049)', () => {
+  const make = (scanStatus: ScanStatus = ScanStatus.NOT_SCANNED) => {
+    const store = new InMemoryAttachmentStore();
+    const files = new TicketingCannedResponseFiles(store, { scan: () => Promise.resolve(scanStatus) }, { ...AttachmentLimits.DEFAULTS, maxFileBytes: 1024 }, DEFAULT_ATTACHMENT_TYPES);
+    return { store, files };
+  };
+
+  it('sniffs, scans and keeps the bytes under the id, answering the cleaned name and what it measured', async () => {
+    const { store, files } = make(ScanStatus.CLEAN);
+    const stored = expectOk(await files.put(TEST_TENANT_ID, ID, 'C:\\fakepath\\Cotización.pdf ', FILES.pdf));
+    expect(stored).toMatchObject({ filename: 'Cotización.pdf', type: 'pdf', contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'CLEAN' });
+    expect(stored.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect((await store.open(key)).isSome()).toBe(true);
+  });
+
+  it.each<[string, string, Uint8Array | undefined, abstract new (...args: never[]) => DomainError]>([
+    ['no file', 'a.pdf', undefined, InvalidAttachmentError],
+    ['an empty file', 'a.pdf', new Uint8Array(0), InvalidAttachmentError],
+    ['a name with nothing left', '///', FILES.pdf, InvalidAttachmentError],
+    ['a file over the per-file limit', 'a.pdf', new Uint8Array(2048), AttachmentTooLargeError],
+    ['an executable whatever it is called', 'factura.pdf', FILES.exe, AttachmentTypeNotAllowedError],
+  ])('refuses %s and keeps nothing', async (_, name, content, error) => {
+    const { store, files } = make();
+    expectErr(await files.put(TEST_TENANT_ID, ID, name, content), error);
+    expect((await store.open(key)).isNone()).toBe(true);
+  });
+
+  it('deletes the bytes, idempotently', async () => {
+    const { store, files } = make();
+    expectOk(await files.put(TEST_TENANT_ID, ID, 'a.pdf', FILES.pdf));
+    await files.delete(TEST_TENANT_ID, ID);
+    await files.delete(TEST_TENANT_ID, ID);
+    expect((await store.open(key)).isNone()).toBe(true);
+  });
+});

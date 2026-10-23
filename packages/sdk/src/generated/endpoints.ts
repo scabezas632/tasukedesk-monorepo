@@ -30,9 +30,11 @@ import type {
   AttachmentsDownloadParams,
   AttachmentsUploadBody,
   AuthSignInOptionsOfParams,
+  CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
   CannedResponseList,
+  CannedResponsesAddAttachmentBody,
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
   ChangeTeamLevelRequest,
@@ -1040,6 +1042,53 @@ export const cannedResponsesArchive = async (id: string, options?: Parameters<ty
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCannedResponsesAddAttachmentUrl = (id: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments`
+}
+
+export const cannedResponsesAddAttachment = async (id: string,
+    cannedResponsesAddAttachmentBody: CannedResponsesAddAttachmentBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<CannedResponseAttachment> => {
+    const formData = new FormData();
+formData.append(`file`, cannedResponsesAddAttachmentBody.file);
+
+  return tasukeFetch<CannedResponseAttachment>(getCannedResponsesAddAttachmentUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+export const getCannedResponsesRemoveAttachmentUrl = (id: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/v1/canned-responses/${encodeURIComponent(String(id))}/attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const cannedResponsesRemoveAttachment = async (id: string,
+    attachmentId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCannedResponsesRemoveAttachmentUrl(id,attachmentId),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }

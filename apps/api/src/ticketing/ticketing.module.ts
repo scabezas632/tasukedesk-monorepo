@@ -172,7 +172,8 @@ import type { TicketActivityStore } from './application/ports/ticket-activity.st
 import type { ReadableEscalations } from './application/ports/readable-escalations.js';
 import type { EscalationGroupReader } from './application/ports/escalation-group.reader.js';
 import { TicketingCannedResponseTargets } from './infrastructure/canned-response-targets.js';
-import { CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
+import { TicketingCannedResponseFiles } from './infrastructure/canned-response-files.js';
+import { CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_TARGET_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { GetTicketActivity } from './application/get-ticket-activity.js';
 
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
@@ -707,6 +708,12 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, escalations: ReadableEscalations, groups: EscalationGroupReader) => new TicketingCannedResponseTargets(tickets, access, escalations, groups),
       inject: [TICKET_REPOSITORY, TicketAccessPolicy, ESCALATION_READ_ACCESS, ESCALATION_TICKET_READER],
     },
+    // ADR-0078 §7: a quick reply's own files, checked by the rules of ADR-0049 and kept in the same attachment store.
+    {
+      provide: CANNED_RESPONSE_FILE_STORE,
+      useFactory: (store: AttachmentStore, scanner: MalwareScanner, config: AttachmentsConfig) => new TicketingCannedResponseFiles(store, scanner, config.limits, [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes]),
+      inject: [ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY],
+    },
     TicketingHandlerRegistration,
     ApiKeyGuard,
     ContactAuthGuard,
@@ -718,6 +725,6 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     ...COMMON_REPLY_PROVIDERS,
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
-  exports: [CANNED_RESPONSE_TARGET_DIRECTORY, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
+  exports: [CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SUPPORT_ADDRESS_DIRECTORY, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket],
 })
 export class TicketingModule {}

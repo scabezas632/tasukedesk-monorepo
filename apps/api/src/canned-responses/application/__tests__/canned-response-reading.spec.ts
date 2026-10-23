@@ -9,11 +9,13 @@ import {
 } from '../../../../test/fakes/fake-canned-response-directories.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryCannedResponseAttachmentRepository } from '../../../../test/fakes/in-memory-canned-response-attachment.repository.js';
 import { InMemoryCannedResponseRepository } from '../../../../test/fakes/in-memory-canned-response.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { roleIn } from '../../../shared/kernel/actor-ref.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { ScanStatus } from '../../../shared/kernel/attachment-file.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import {
   CannedResponseArchivedError,
@@ -24,6 +26,7 @@ import {
   InvalidCannedResponseQueryError,
 } from '../../domain/canned-response.errors.js';
 import { CannedResponse } from '../../domain/canned-response.js';
+import { CannedResponseAttachment } from '../../domain/canned-response-attachment.js';
 import type { CannedResponseOwner, CreateCannedResponseInput } from '../../domain/canned-response.js';
 import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from '../canned-response-reading.js';
 import type { CannedResponseReadingDeps, ListOfferedCannedResponsesCommand } from '../canned-response-reading.js';
@@ -63,6 +66,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
   let replies: InMemoryCannedResponseRepository;
   let teams: FakeCannedResponseTeamDirectory;
   let history: FakeCannedResponseHistory;
+  let files: InMemoryCannedResponseAttachmentRepository;
   let deps: CannedResponseReadingDeps;
   const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-22T12:00:00.000Z')), new FakeIdGenerator());
 
@@ -73,6 +77,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       .add({ id: BILLING, productId: PRODUCT, level: 2, name: 'Facturación' })
       .add({ id: FOREIGN_TEAM, productId: OTHER_PRODUCT, level: 1, name: 'Ajeno' });
     history = new FakeCannedResponseHistory();
+    files = new InMemoryCannedResponseAttachmentRepository();
     deps = {
       replies,
       teams,
@@ -82,6 +87,7 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       targets: new FakeCannedResponseTargetDirectory().ticket(TICKET, ticket, readsProduct).ticket(UNREAD_TICKET, ticket, () => false).escalation(ESCALATION, ticket, (actor) => actor.type === 'AGENT' && actor.teamIds.includes(BILLING)),
       history,
       policy: new CannedResponsePolicy(),
+      files,
     };
   });
 
@@ -90,6 +96,15 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
     const reply = expectOk(CannedResponse.create({ productId: PRODUCT, owner, usage: 'ANY', title: 'Reembolso', shortcut: null, topicIds: [], text: 'Hola {{contact.firstName}}', ...overrides }, contexts.create({ actor })));
     expectOk(await replies.save(reply));
     return reply.id;
+  };
+  /** Gives the reply `cannedResponseId` one more file (its row and its place in the reply), as the upload would. */
+  const attach = async (cannedResponseId: string, n: number, scanStatus: ScanStatus = ScanStatus.CLEAN, size = 100): Promise<string> => {
+    const id = `00000000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;
+    const reply = (await replies.findById(cannedResponseId)).unwrap();
+    expectOk(reply.attach({ id, size }, { maxFiles: 10, maxTotalBytes: 18 * 1024 * 1024 }, contexts.create({ actor: admin })));
+    expectOk(await replies.save(reply));
+    await files.add(CannedResponseAttachment.fromSnapshot({ id, cannedResponseId, filename: `Archivo ${n}.pdf`, type: 'pdf', size, sha256: 'a'.repeat(64), scanStatus, uploadedBy: ADA, uploadedAt: new Date('2026-10-22T12:00:00.000Z') }));
+    return id;
   };
   const archive = async (id: string): Promise<void> => {
     const reply = (await replies.findById(id)).unwrap();
@@ -230,6 +245,20 @@ describe('reading quick replies (ADR-0078 §3, §5, §6, §10)', () => {
       const all = expectOk(await list(admin, 'TEAM', { teamId: BILLING, includeArchived: true }));
       expect(all.map((item) => item.id)).toEqual([a, b, archived]);
       expect(all[1]).toMatchObject({ scope: 'TEAM', teamId: BILLING, usage: 'ANY', effectiveUsage: 'INTERNAL_ONLY', status: 'ACTIVE', attachmentCount: 0 });
+    });
+
+    it('lists the own files of each reply: id, name, size and scan result, in the order they were added', async () => {
+      const id = await seed({ scope: 'PRODUCT' });
+      const first = await attach(id, 1, ScanStatus.CLEAN, 10);
+      const second = await attach(id, 2, ScanStatus.INFECTED, 20);
+      const [item] = expectOk(await list(ada, 'PRODUCT'));
+      expect(item).toMatchObject({
+        attachmentCount: 2,
+        attachments: [
+          { id: first, fileName: 'Archivo 1.pdf', size: 10, scanStatus: 'CLEAN' },
+          { id: second, fileName: 'Archivo 2.pdf', size: 20, scanStatus: 'INFECTED' },
+        ],
+      });
     });
 
     it('lists product replies to every agent of the product and personal ones to their owner only', async () => {

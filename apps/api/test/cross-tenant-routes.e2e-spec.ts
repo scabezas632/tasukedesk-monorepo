@@ -96,6 +96,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/render`, NOT_FOUND, { ticketId: b.ticketId, composer: 'CUSTOMER_REPLY' }),
     probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/render`, NOT_FOUND, { ticketId: a.ticketId, composer: 'INTERNAL_NOTE' }),
   ],
+  'POST /v1/canned-responses/{id}/attachments': (_, b) => [probe('attacker', 'POST', `/v1/canned-responses/${b.cannedResponseId}/attachments`, NOT_FOUND, {})],
+  'DELETE /v1/canned-responses/{id}/attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/canned-responses/${b.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/canned-responses/${a.cannedResponseId}/attachments/${b.cannedResponseAttachmentId}`, NOT_FOUND),
+  ],
   'GET /v1/canned-responses/{id}/history': (_, b) => [probe('attacker', 'GET', `/v1/canned-responses/${b.cannedResponseId}/history`, NOT_FOUND)],
   // Companies.
   'GET /v1/companies': () => [probe('attacker', 'GET', '/v1/companies', 200)],

@@ -1,5 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBody, ApiConsumes } from '@nestjs/swagger';
 import {
+  cannedResponseAttachmentSchema,
   cannedResponseCreatedSchema,
   cannedResponseHistorySchema,
   cannedResponseListSchema,
@@ -12,6 +14,7 @@ import {
   updateCannedResponseRequestSchema,
 } from '@tasuke/contracts';
 import type {
+  CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
   CannedResponseList,
@@ -30,6 +33,9 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { AttachmentUploadInterceptor, UPLOAD_FIELD } from '../../../ticketing/infrastructure/http/attachment-upload.interceptor.js';
+import type { UploadedFilePart } from '../../../ticketing/infrastructure/http/attachment-upload.interceptor.js';
+import { AddCannedResponseAttachment, RemoveCannedResponseAttachment } from '../../application/canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from '../../application/canned-response-administration.js';
 import { GetCannedResponseHistory, ListCannedResponses, ListOfferedCannedResponses, RenderCannedResponse } from '../../application/canned-response-reading.js';
 import type { CannedResponseTarget } from '../../application/ports/canned-response-target.directory.js';
@@ -37,6 +43,8 @@ import type { CannedResponseTarget } from '../../application/ports/canned-respon
 /** The id of a quick reply in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
 const replyPath = z.object({ id: z.string().min(1).max(100) });
 type ReplyPath = z.infer<typeof replyPath>;
+const filePath = z.object({ id: z.string().min(1).max(100), attachmentId: z.string().min(1).max(100) });
+type FilePath = z.infer<typeof filePath>;
 
 /** The schemas guarantee exactly one of the two. */
 const targetOf = (value: { readonly ticketId?: string | undefined; readonly escalationId?: string | undefined }): CannedResponseTarget =>
@@ -60,6 +68,8 @@ export class CannedResponsesController {
     private readonly renderCannedResponse: RenderCannedResponse,
     private readonly listCannedResponses: ListCannedResponses,
     private readonly getCannedResponseHistory: GetCannedResponseHistory,
+    private readonly addCannedResponseAttachment: AddCannedResponseAttachment,
+    private readonly removeCannedResponseAttachment: RemoveCannedResponseAttachment,
   ) {}
 
   /**
@@ -92,7 +102,7 @@ export class CannedResponsesController {
   @ApiProblems(401, 403, 422, 500)
   async managed(@Query({ schema: listCannedResponsesQuerySchema }) query: ListCannedResponsesQuery, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseList> {
     const items = orProblem(await this.listCannedResponses.execute({ actor, productId: query.productId, scope: query.scope, teamId: query.teamId, includeArchived: query.includeArchived }));
-    return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds], createdAt: item.createdAt.toISOString(), updatedAt: item.updatedAt.toISOString() })) };
+    return { items: items.map((item) => ({ ...item, topicIds: [...item.topicIds], attachments: item.attachments.map((file) => ({ ...file })), createdAt: item.createdAt.toISOString(), updatedAt: item.updatedAt.toISOString() })) };
   }
 
   /**
@@ -143,12 +153,39 @@ export class CannedResponsesController {
     orProblem(await this.restoreCannedResponse.execute({ actor, cannedResponseId: path.id }));
   }
 
-  /** ADR-0078 §8: the definitive delete, of a personal reply or of an ARCHIVED product or team reply (409 `CANNED_RESPONSE_NOT_ARCHIVED` otherwise). */
+  /** ADR-0078 §8: the definitive delete, of a personal reply or of an ARCHIVED product or team reply (409 `CANNED_RESPONSE_NOT_ARCHIVED` otherwise), with its own files. */
   @Delete(':id')
   @ApiNoContent({ description: 'The quick reply is deleted' })
   @ApiProblems(401, 403, 404, 409, 500)
   async delete(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.deleteCannedResponse.execute({ actor, cannedResponseId: path.id }));
+  }
+
+  /**
+   * ADR-0078 §7: one more file of the reply (`multipart/form-data`, field `file`), by whoever manages it, with the rules of an attachment (ADR-0049): the per-file
+   * limit (413 `ATTACHMENT_TOO_LARGE`), the type read from the content (415 `ATTACHMENT_TYPE_NOT_ALLOWED`), the scanner. At most 10 files and 18 MB together, those
+   * of one reply that goes out (422 `TOO_MANY_ATTACHMENTS`, 413 `ATTACHMENT_TOO_LARGE`); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`.
+   */
+  @Post(':id/attachments')
+  @UseInterceptors(AttachmentUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    required: true,
+    schema: { type: 'object', required: [UPLOAD_FIELD], properties: { [UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The file, with its name' } } },
+  })
+  @ApiOk(cannedResponseAttachmentSchema, { status: 201, description: 'The file belongs to the quick reply' })
+  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500)
+  async addAttachment(@Param({ schema: replyPath }) path: ReplyPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseAttachment> {
+    const uploaded = orProblem(await this.addCannedResponseAttachment.execute({ actor, cannedResponseId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
+    return { id: uploaded.attachmentId, fileName: uploaded.filename, size: uploaded.size, scanStatus: uploaded.scanStatus };
+  }
+
+  /** ADR-0078 §7: removes one of the reply's files, by whoever manages it; its bytes leave the store. Copies already inserted in tickets stay. 404 `ATTACHMENT_NOT_FOUND`. */
+  @Delete(':id/attachments/:attachmentId')
+  @ApiNoContent({ description: 'The file is no longer the quick reply\'s' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async removeAttachment(@Param({ schema: filePath }) path: FilePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.removeCannedResponseAttachment.execute({ actor, cannedResponseId: path.id, attachmentId: path.attachmentId }));
   }
 
   /**
