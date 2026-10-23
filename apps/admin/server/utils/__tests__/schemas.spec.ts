@@ -22,6 +22,12 @@ describe('the query of the ticket list', () => {
     expect(query).toMatchObject({ productId: ID, assignee: ['me'], sort: 'priority', priority: ['URGENT'], discarded: 'true', limit: 30, cursor: 'abc' });
   });
 
+  // ADR-0078 §5: the Zendesk number of an imported ticket, digits only, passed on as the API takes it.
+  it('accepts the Zendesk number of an imported ticket, and refuses one that is not a number', () => {
+    expect(ticketListQuery.parse({ zendeskNumber: '12345' })).toMatchObject({ zendeskNumber: '12345' });
+    for (const zendeskNumber of ['zendesk:12345', '012345', 'IBU-1', '']) expect(ticketListQuery.safeParse({ zendeskNumber }).success).toBe(false);
+  });
+
   // The API takes several values of these filters as the parameter repeated (`?priority=HIGH&priority=URGENT`); the BFF passes them on as a list.
   it('accepts several values of a multi-value filter, as the parameter repeated, and one value as a list of one', () => {
     expect(ticketListQuery.parse({ priority: ['HIGH', 'URGENT'], assignee: ['me', 'unassigned', ID], statusCategory: ['NEW', 'OPEN'], ownerTeamId: [ID], topicId: ID })).toMatchObject({

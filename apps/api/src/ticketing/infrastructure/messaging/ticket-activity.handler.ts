@@ -4,6 +4,7 @@ import type { EventEnvelope } from '../../../shared/application/event-envelope.j
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { importedSourceOf } from '../../domain/ticket.js';
 import type { TicketActivityStore } from '../../application/ports/ticket-activity.store.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../application/ticket-activity.js';
 
@@ -27,11 +28,12 @@ type EscalationStep = keyof typeof ESCALATION_STEPS;
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), and relating and unrelating tickets (ADR-0076 §1). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), and the import of a ticket (ADR-0078 §2). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-opened',
+  'ticketing.ticket-imported',
   'ticketing.ticket-status-changed',
   'ticketing.ticket-reopened',
   'ticketing.ticket-assigned',
@@ -79,6 +81,13 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
       const originMessageId = opened.originMessageId ?? null;
       if (originKind !== 'SPLIT' || originTicketId === null || originMessageId === null) return [born];
       return [born, [originTicketId, { type: 'TICKET_SPLIT', newTicketId: opened.ticketId, messageId: originMessageId }]];
+    }
+    case 'ticketing.ticket-imported': {
+      // ADR-0078 §2: «Importado desde Zendesk #12345». The contract already holds the key to its pattern, so a key that is not one is a broken payload.
+      const imported = parse(type, payload);
+      const source = importedSourceOf(imported.importedFrom, imported.externalId);
+      if (source === undefined) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD');
+      return [[imported.ticketId, { type: 'TICKET_IMPORTED', ...source }]];
     }
     case 'ticketing.ticket-status-changed':
     case 'ticketing.ticket-reopened': {

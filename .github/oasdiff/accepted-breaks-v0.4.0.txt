@@ -6,3 +6,6 @@
 
 # A message imported from another help desk may have an author who matched no agent: only the name it had there (ADR-0078 §4).
 GET /v1/tickets/{id} added `subschema #1, subschema #2` to the `oneOf[#/components/schemas/AgentTicketView]/messages/items/author` response property `oneOf` list for the response status `200`
+
+# The history of a ticket tells that it was imported from another help desk: «Importado desde Zendesk #12345» (ADR-0078 §2).
+GET /v1/tickets/{id}/activity added `subschema #33` to the `items/items/` response property `oneOf` list for the response status `200`

@@ -542,6 +542,22 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await ids({ number: 'IBU-1' })).not.toContain(b); // exact: IBU-1 is not a prefix match of IBU-10
       });
 
+      // ADR-0078 §5: an imported ticket is found by the number it had in Zendesk (its namespaced key), within the scope, and its row says where it came from.
+      it('finds an imported ticket by its Zendesk key, only if the scope lets it through, and its row tells where it came from', async () => {
+        const asImport = { source: 'EMAIL' as const, importedFrom: 'ZENDESK' as const };
+        const [a, b] = [await seed({ ...asImport, externalId: 'zendesk:12345' }), await seed({ ...asImport, ownerTeamId: TEAM_2, externalId: 'zendesk:777' })];
+        const opened = await seed({ externalId: 'zendesk:12345' }); // a product's own key that only looks like one: never an imported ticket
+        const zendesk = (externalId: string) => ({ imported: { from: 'ZENDESK' as const, externalId } });
+        expect(await ids(zendesk('zendesk:12345'))).toEqual([a]);
+        expect(await ids(zendesk('zendesk:777'), agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([]);
+        expect(await ids(zendesk('zendesk:1234'))).toEqual([]); // exact, never a prefix
+        expect(await ids(zendesk('12345'))).toEqual([]);
+        const rows = await world.reader.page({ scope: teamScopeOf(everyone), limit: 50 });
+        expect(rows.find((row) => row.id === a)).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '12345' });
+        expect(rows.find((row) => row.id === b)).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '777' });
+        expect(rows.find((row) => row.id === opened)).not.toHaveProperty('externalNumber');
+      });
+
       it('narrows by priority and by topic, and by both, never widening the scope', async () => {
         const [urgent1, urgent2, normal1, normal2] = [
           await seed({ priority: 'URGENT', topicId: TOPIC_1 }),

@@ -6,8 +6,8 @@ import type { Attachment, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { BounceCode, DeliveryStatus, Message, RejectedAttachmentReason, ReplyFailureReason } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
-import { customerSubjectOf } from '../domain/ticket.js';
-import type { Ticket, TicketSnapshot } from '../domain/ticket.js';
+import { customerSubjectOf, importedSourceOf } from '../domain/ticket.js';
+import type { ImportedSource, Ticket, TicketSnapshot } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
@@ -65,7 +65,7 @@ export interface CustomerTicketView {
  * What an agent that sees the ticket reads: its facts, the requester WITHOUT an address (golden rule 7: minimal personal data,
  * and the panel does not need it to work a ticket) and every message with its visibility and author.
  */
-export interface AgentTicketView {
+export interface AgentTicketView extends Partial<ImportedSource> {
   readonly viewer: 'AGENT';
   readonly id: string;
   readonly number: string;
@@ -257,6 +257,7 @@ export class GetTicket {
       priority: snapshot.priority,
       topicId: snapshot.topicId,
       source: snapshot.source,
+      ...importedSourceOf(snapshot.importedFrom, snapshot.externalId), // ADR-0078 §5: «Zendesk #12345», only for an imported ticket
       contact: { contactId: snapshot.contactId, displayName: snapshot.contact.displayName, companyId: snapshot.contact.companyId, ...(addressBounce === undefined ? {} : { addressBounce }) },
       createdAt: snapshot.createdAt,
       lastMessageAt: snapshot.lastMessageAt,

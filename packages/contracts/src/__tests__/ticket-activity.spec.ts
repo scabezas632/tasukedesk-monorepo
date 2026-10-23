@@ -54,6 +54,7 @@ const valid: Record<string, Record<string, unknown>> = {
   ATTACHMENTS_EXPIRED: { count: 3 },
   TICKET_RELATED: { relatedTicketId: TICKET },
   TICKET_UNRELATED: { relatedTicketId: TICKET },
+  TICKET_IMPORTED: { importedFrom: 'ZENDESK', externalNumber: '12345' },
 };
 
 const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
@@ -79,6 +80,14 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
   });
 
   // A response schema is an allowlist: whatever the use case hands over by mistake never leaves.
+  // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by a closed set and the number it had there, never the stored key.
+  it('tells an imported ticket by where it came from and its number there', () => {
+    expect(ticketActivityEntrySchema.parse(entry('TICKET_IMPORTED', { actor: { type: 'SYSTEM', id: null } }))).toMatchObject({ importedFrom: 'ZENDESK', externalNumber: '12345' });
+    for (const change of [{ importedFrom: 'FRESHDESK' }, { externalNumber: 'zendesk:12345' }, { externalNumber: '' }]) {
+      expect(ticketActivityEntrySchema.safeParse(entry('TICKET_IMPORTED', change)).success).toBe(false);
+    }
+  });
+
   it('strips what a member does not declare', () => {
     const parsed = ticketActivityEntrySchema.parse(entry('REPLY_BOUNCED', { email: 'jane@acme.test', body: 'secret words', ticketId: TICKET, productId: PRODUCT }));
     expect(JSON.stringify(parsed)).not.toMatch(/jane|secret|ticketId|productId/);

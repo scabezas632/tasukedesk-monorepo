@@ -42,6 +42,11 @@ const status = computed(() => props.lookup.status(props.ticket.statusId));
 /** The name of the status; one the directory cannot name is a dash, like every other id of the panel. The category is the seal's title. */
 const statusName = computed(() => cellText(props.ticket.statusId, status.value?.name));
 const categoryText = computed(() => t(`tickets.category.${props.ticket.statusCategory}`));
+/** ADR-0078 §5: the number an imported ticket had in its help desk («Zendesk #12345»), beside its own; nothing for any other ticket. */
+const imported = computed(() => {
+  const { importedFrom, externalNumber } = props.ticket;
+  return importedFrom === undefined || externalNumber === undefined ? undefined : t('tickets.imported.label', { system: t(`tickets.imported.system.${importedFrom}`), number: externalNumber });
+});
 
 async function edit(): Promise<void> {
   draft.value = props.ticket.subject ?? '';
@@ -83,6 +88,11 @@ defineExpose({ settle });
           class="head__number"
           data-part="number"
         >{{ ticket.number }}</span>
+        <span
+          v-if="imported !== undefined"
+          class="head__imported"
+          data-part="imported"
+        >{{ imported }}</span>
         <PriorityTape
           class="head__tape"
           :priority="ticket.priority"
@@ -285,6 +295,13 @@ defineExpose({ settle });
 
 .head__tape {
   --tape-size: 0.8125rem;
+}
+
+.head__imported {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .head__title {
