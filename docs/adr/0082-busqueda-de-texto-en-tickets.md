@@ -179,7 +179,7 @@ Los nombres marcados *(propuesto)* eran propuestas al decidir; ya existen en el 
   logs cubre `q` como respaldo. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 ## Puntos resueltos al implementar
-Las fases A y B están implementadas (2026-10-23); la fase C sigue pendiente. Los nombres marcados *(propuesto)* ya
+Las fases A, B y C están implementadas (A y B el 2026-10-23, C el 2026-10-24). Los nombres marcados *(propuesto)* ya
 existen con esos nombres. Lo que cambió respecto del texto de la decisión, o lo que este no decía:
 
 - **Índice de Atlas Search** (`tickets_search`, `ticket-search-index.ts`): `tenantId` y `productId` son de tipo `uuid`,
@@ -261,6 +261,33 @@ Fase B (cuerpos de los mensajes, notas internas incluidas):
 - **Organizaciones que ya usaban Atlas:** al actualizar no tienen `messages_search`, así que el panel muestra el índice
   como incompleto (`missing`), ofrece **Reintentar** (que elige Atlas otra vez y crea el índice que falta) y, mientras
   tanto, las búsquedas siguen con los índices de texto.
+
+Fase C (nombre del contacto):
+
+- **Qué nombre:** el que el ticket guardó al abrirse (`contact.pii.displayName`), una foto del contacto que no cambia
+  con él ([03](../03-modelo-de-dominio.md)): nada actualiza los tickets cuando se cambia el nombre de un contacto (el
+  evento `contacts.contact-details-changed` no tiene consumidores). La búsqueda encuentra el ticket por el nombre con que
+  se abrió. El correo y el teléfono no están en ningún índice, y buscar la dirección exacta no encuentra nada (regla de
+  oro 7).
+- **Orden:** coincidir por el nombre del contacto es coincidir por un campo del ticket, en el primer nivel del orden de
+  la fase B, junto con el asunto, el extracto y el número.
+- **Índices de texto:** el campo entra en `ticket_text`, el único índice de texto de `tickets`, con el mismo peso que los
+  demás (ninguno tiene pesos), el mismo idioma y el mismo `language_override`. La consulta `$text` no cambia. Como con
+  «Facturación», un final acentuado escrito sin tilde no se encuentra (`maria` no encuentra «María»); `perez` sí encuentra
+  «Pérez».
+- **Atlas Search:** `contact.pii.displayName` en `tickets_search` con el analizador `lucene.standard`, no
+  `lucene.spanish`: un nombre no es una palabra del castellano, la raíz uniría apellidos distintos y las palabras vacías
+  quitarían partículas como «de». Lleva el mismo `autocomplete` que el asunto (prefijos, acentos plegados). En
+  `searchIds` suma dos cláusulas al `should`: texto con `fuzzy` (una edición) y `autocomplete`. `maria` encuentra
+  «María».
+- **Despliegue:** una base que ya tiene `ticket_text` con la definición de las fases A y B no acepta la nueva
+  (`IndexOptionsConflict`, código 85) y la API no arranca; tampoco el comando `migrate`, porque los índices se crean al
+  abrir la conexión, antes de las migraciones de datos. Ninguna versión publicada (hasta la 0.4.0) creó `ticket_text`,
+  así que solo afecta a bases de desarrollo: se borra el índice antes de arrancar ([14](../14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)).
+- **Atlas ya elegido:** la definición nueva de `tickets_search` se envía solo al elegir Atlas Search. Una organización
+  que ya lo tenía elegido conserva la definición anterior, que el panel muestra lista, y Atlas no encuentra por el
+  nombre hasta que el administrador vuelve a elegir Atlas (pasando por «Índices de texto»). Mientras Atlas reconstruye
+  el índice, la definición anterior sigue respondiendo y las búsquedas no caen a `$text`.
 
 ## Fuera de alcance
 - **Meilisearch, OpenSearch u otro motor dedicado:** posible adaptador futuro, diferido. Necesitaría sincronizar su

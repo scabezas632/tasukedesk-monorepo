@@ -58,8 +58,8 @@ afuera con `curl -I <PUBLIC_URL>/v1/health`.
 
 ## Búsqueda de texto y Atlas Search
 
-La bandeja busca tickets por su asunto, su extracto, su número y lo escrito en su conversación (mensajes y notas
-internas; [ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)). Los resultados muestran el ticket, nunca el texto de
+La bandeja busca tickets por su asunto, su extracto, su número, el nombre de su contacto (nunca su correo) y lo escrito
+en su conversación (mensajes y notas internas; [ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)). Los resultados muestran el ticket, nunca el texto de
 un mensaje.
 Hay dos motores, y cada organización elige el suyo:
 
@@ -70,7 +70,13 @@ Hay dos motores, y cada organización elige el suyo:
   toda la colección `messages`, que suele ser bastante más grande que `tickets`, así que conviene desplegar fuera de las
   horas de más uso. Encuentran palabras completas y sus variantes, no el
   comienzo de una palabra ni una palabra mal escrita.
-- **Atlas Search:** encuentra también el comienzo de una palabra del asunto o del extracto y tolera un error de tipeo
+- **Al actualizar a la versión que busca por el nombre del contacto**, `ticket_text` cambia de definición. Las versiones
+  publicadas hasta la 0.4.0 no lo tenían, así que una instalación que actualiza desde ellas lo crea sin más. Una base de
+  desarrollo que corrió una versión intermedia sí lo tiene con la definición anterior, y la API no arranca
+  (`IndexOptionsConflict`, código 85, en la línea `mongo_connect_failed`): se borra el índice con
+  `db.tickets.dropIndex('ticket_text')` en cada base que lo tenga (la compartida y la de cada organización con base
+  propia) y la API lo vuelve a crear al arrancar.
+- **Atlas Search:** encuentra también el comienzo de una palabra del asunto, del extracto o del nombre del contacto y tolera un error de tipeo
   por palabra, también en los mensajes. Necesita un
   servidor con Atlas Search: un cluster de MongoDB Atlas, como el de una instalación en Kubernetes
   ([15](../15-despliegue-en-kubernetes.md)), o la imagen `mongodb/mongodb-atlas-local` en desarrollo
@@ -92,6 +98,10 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
   `messages_search`: el panel dice que falta crear parte del índice y ofrece **Reintentar**, que lo crea. Hasta
   entonces, las búsquedas de esa organización siguen con los índices de texto (en modo reducido). Conviene avisar a sus
   administradores en las notas de la versión.
+- **Al actualizar a la versión que busca por el nombre del contacto**, una organización que ya tenía Atlas Search elegido
+  conserva la definición anterior de `tickets_search`, que el panel muestra lista: Atlas no encuentra por el nombre hasta
+  que el administrador elige «Índices de texto de MongoDB» y otra vez «Atlas Search», lo que envía la definición nueva.
+  Mientras Atlas reconstruye el índice sigue respondiendo con la anterior. Conviene decirlo en las notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.
 - Volver a «Índices de texto de MongoDB» es inmediato y no borra el índice de Atlas. Un cambio de motor queda en el
