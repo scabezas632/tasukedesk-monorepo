@@ -4557,6 +4557,73 @@ export interface TicketAssignment {
   assigneeId: string | null;
 }
 
+export type TicketBulkAction = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  agentId: string | null;
+  type: 'ASSIGN';
+} | {
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  type: 'SET_PRIORITY';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+  type: 'SET_TOPIC';
+} | {
+  category: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+  type: 'SET_STATUS_CATEGORY';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  mainTicketId: string;
+  type: 'RELATE';
+} | {
+  reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT';
+  type: 'DISCARD';
+} | {
+  type: 'RESTORE';
+};
+
+export interface TicketBulkActionRequest {
+  action: TicketBulkAction;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ticketIds: string[];
+}
+
+export type TicketBulkActionResultOutcome = typeof TicketBulkActionResultOutcome[keyof typeof TicketBulkActionResultOutcome];
+
+
+export const TicketBulkActionResultOutcome = {
+  CHANGED: 'CHANGED',
+  UNCHANGED: 'UNCHANGED',
+  REFUSED: 'REFUSED',
+} as const;
+
+export interface TicketBulkActionResult {
+  /**
+     * @maxLength 100
+     * @pattern ^[A-Z][A-Z0-9_]*$
+     */
+  code?: string;
+  outcome: TicketBulkActionResultOutcome;
+  /**
+     * @maxLength 100
+     * @pattern ^[A-Z][A-Z0-9_]*$
+     */
+  reason?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+}
+
+export interface TicketBulkActionResults {
+  results: TicketBulkActionResult[];
+}
+
 export type TicketDiscardReason = typeof TicketDiscardReason[keyof typeof TicketDiscardReason];
 
 

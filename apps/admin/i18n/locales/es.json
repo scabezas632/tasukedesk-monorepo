@@ -1098,7 +1098,9 @@
       "still": {
         "discarded": "Un ticket descartado no cambia de estado.",
         "closed": "Un ticket cerrado no cambia de estado."
-      }
+      },
+      "assignTo": "Asignar a",
+      "assignToOf": "Asignar {number} a"
     },
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",
@@ -1136,6 +1138,21 @@
         "title": "No hay tickets descartados",
         "text": "Los tickets que descartes aparecerán aquí durante 30 días."
       }
+    },
+    "assign": {
+      "assigned": "{number} quedó asignado a {name}.",
+      "unassigned": "{number} quedó sin asignar.",
+      "refused": "{number} no se pudo asignar: {reason}",
+      "me": "Asignarme",
+      "loading": "Cargando personas…",
+      "still": {
+        "discarded": "Un ticket descartado no cambia de asignado.",
+        "closed": "Un ticket cerrado no cambia de asignado."
+      }
+    },
+    "picker": {
+      "status": "Cambiar el estado de {number} ({status})",
+      "assignee": "Cambiar el asignado de {number} ({name})"
     }
   },
   "triageQueue": {

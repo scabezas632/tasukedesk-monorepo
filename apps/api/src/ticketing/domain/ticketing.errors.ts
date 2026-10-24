@@ -5,7 +5,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
-  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount';
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -534,5 +534,32 @@ export class CommonReplyTicketsRefusedError extends DomainError {
   readonly code = 'COMMON_REPLY_TICKETS_REFUSED';
   constructor(readonly reason: CommonReplyTicketsRefusal) {
     super(`The tickets of the common reply were refused: ${reason}`, { problemField: { field: 'ticketIds', reason } });
+  }
+}
+
+/**
+ * ADR-0084 §2: the tickets of a bulk action that the actor sees belong to more than one product. Refuses the whole action and names the field, never a ticket
+ * or a product. Only the tickets the actor sees count: one they do not see is reported as not found and decides nothing.
+ */
+export class TicketsOfSeveralProductsError extends DomainError {
+  readonly code = 'TICKETS_OF_SEVERAL_PRODUCTS';
+  constructor() {
+    super('The tickets of the bulk action belong to more than one product', { problemField: { field: 'ticketIds' } });
+  }
+}
+
+/** ADR-0084 §3: the workflow version of the ticket has no edge from its status to an active status of the category asked for. */
+export class NoTransitionToCategoryError extends DomainError {
+  readonly code = 'NO_TRANSITION_TO_CATEGORY';
+  constructor() {
+    super('The workflow of the ticket has no transition from its status to a status of that category');
+  }
+}
+
+/** ADR-0084 §3: the workflow version of the ticket has more than one edge from its status to an active status of the category asked for, so none is chosen. */
+export class SeveralTransitionsToCategoryError extends DomainError {
+  readonly code = 'SEVERAL_TRANSITIONS_TO_CATEGORY';
+  constructor() {
+    super('The workflow of the ticket has more than one transition from its status to a status of that category');
   }
 }

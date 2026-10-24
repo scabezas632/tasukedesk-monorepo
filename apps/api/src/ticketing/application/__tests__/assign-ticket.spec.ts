@@ -92,8 +92,8 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
 
   // What the HTTP route answers is what the use case says: the id it found the agent by, in its canonical spelling, never the text the caller typed.
   it('answers who the ticket is assigned to, in the canonical spelling, whatever the spelling of the id it was asked with', async () => {
-    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA });
-    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA }); // already the assignee: nothing written, the same answer
+    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA, changed: true });
+    expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: ADA.toUpperCase() }))).toEqual({ assigneeId: ADA, changed: false }); // already the assignee: nothing written, the same answer
   });
 
   it('is idempotent: taking a ticket one already has writes nothing', async () => {
@@ -128,14 +128,14 @@ describe('AssignTicket (ADR-0063: every agent with a role in the product assigns
     it('takes the assignee off the ticket, recording its own event and who it was', async () => {
       expectOk(await assign.execute({ actor: agent(LINUS, 'AGENT', [TEAM]), ticketId, assigneeId: LINUS }));
       tickets.outbox.length = 0;
-      expect(expectOk(await assign.execute({ actor: agent(MARGARET, 'AGENT', [SPECIALISTS]), ticketId, assigneeId: null, correlationId: 'corr-6' }))).toEqual({ assigneeId: null });
+      expect(expectOk(await assign.execute({ actor: agent(MARGARET, 'AGENT', [SPECIALISTS]), ticketId, assigneeId: null, correlationId: 'corr-6' }))).toEqual({ assigneeId: null, changed: true });
       expect(await snapshot()).toMatchObject({ assigneeId: null, version: 3 });
       expect(events()).toEqual([['ticketing.ticket-unassigned', { type: 'AGENT', id: MARGARET }, { ticketId, productId: PRODUCT, from: LINUS }]]);
       expect(tickets.outbox[0]?.correlationId).toBe('corr-6');
     });
 
     it('writes nothing for a ticket that has no assignee, and answers the same', async () => {
-      expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }))).toEqual({ assigneeId: null });
+      expect(expectOk(await assign.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, assigneeId: null }))).toEqual({ assigneeId: null, changed: false });
       expect(tickets.outbox).toEqual([]);
       expect((await snapshot()).version).toBe(1);
     });

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { TicketListItem } from '@tasuke/sdk';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AgentMe, TicketListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
+import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import KanbanCard from '../KanbanCard.vue';
 
 const zone = process.env.TZ;
@@ -172,3 +173,42 @@ describe('the menu of a card', () => {
   });
 });
 
+
+/** The assignee of a card is a picker too (the decision of 2026-10-23): the same people as «Asignar a ›» of its menu, through the board's assignments. */
+describe('the assignee picker of a card', () => {
+  const viewer = { kind: 'AGENT', id: 'a1', displayName: 'Ada Agent', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team'], tenant: { id: 'x', slug: 'default', name: 'Default' } } as unknown as AgentMe;
+  const mounted: Array<ReturnType<typeof mount>> = [];
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+  function withAssignments(overrides: Partial<TicketListItem> = {}) {
+    const assign = vi.fn(() => Promise.resolve(undefined));
+    const assignments = createTicketAssignments({ me: () => viewer, lookup: () => lookup, assign, refresh: () => Promise.resolve() });
+    const wrapper = mount(KanbanCard, {
+      props: { item: item(overrides), lookup, now: NOW, selected: false, to: { path: '/inbox/tk1', query: { layout: 'kanban' } }, assignments },
+      global: { stubs: { NuxtLink } },
+      attachTo: document.body,
+    });
+    mounted.push(wrapper);
+    return { wrapper, assign };
+  }
+
+  it('is a button in the foot, named for the ticket and who has it, that gives the ticket to the one pressed', async () => {
+    const { wrapper, assign } = withAssignments({ assigneeId: null });
+    const picker = wrapper.get('.card__foot [data-part="assignee-picker"]');
+    expect(picker.attributes('aria-label')).toBe('Cambiar el asignado de IBU-1042 (Sin asignar)');
+    await picker.trigger('click');
+    await flushPromises();
+    const choices = wrapper.findAll('[data-part="picker-assign-target"]');
+    expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, es.inbox.row.unassigned]);
+    await choices[0]?.trigger('click');
+    await flushPromises();
+    expect(assign).toHaveBeenCalledWith('tk1', 'a1');
+  });
+
+  it('is plain text for a closed ticket, and without the board\'s assignments', () => {
+    expect(withAssignments({ statusCategory: 'CLOSED' }).wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
+    expect(card().find('[data-part="assignee-picker"]').exists()).toBe(false);
+  });
+});

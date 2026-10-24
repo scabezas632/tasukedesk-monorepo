@@ -13,3 +13,14 @@ export async function changeStatusFromMenu(ticket: Locator, statusId: string): P
   await ticket.locator('[data-part="menu-change-status"]').click();
   await ticket.locator(`[data-part="move-target"][data-status-id="${statusId}"]`).click();
 }
+
+/** Opens the menu with its «⋯» button, then «Asignar a», and presses the choice for that agent (`none`: «Sin asignar»). */
+export async function assignFromMenu(ticket: Locator, agentId: string): Promise<void> {
+  await ticketMenuButton(ticket).click();
+  await ticket.locator('[data-part="menu-assign"]').click();
+  await ticket.locator(`[data-part="assign-target"][data-agent-id="${agentId}"]`).click();
+}
+
+/** The pickers a row or a card wears in the inbox: its status seal and its assignee. */
+export const statusPicker = (ticket: Locator): Locator => ticket.locator('[data-part="status-picker"]');
+export const assigneePicker = (ticket: Locator): Locator => ticket.locator('[data-part="assignee-picker"]');

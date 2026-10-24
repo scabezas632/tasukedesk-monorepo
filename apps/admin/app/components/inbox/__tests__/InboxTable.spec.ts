@@ -3,10 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { PropType } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { TicketListItem, WorkflowVersion } from '@tasuke/sdk';
+import type { AgentMe, TicketListItem, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
+import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import { toasts } from '../../../utils/toasts';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import InboxTable from '../InboxTable.vue';
@@ -164,6 +165,49 @@ describe('changing a status from the table', () => {
     await moveFirstRow(wrapper);
     expect(toasts.value).toEqual([expect.objectContaining({ kind: 'error', message: `IBU-1 no se movió a Resuelto: ${es.escalations.panel.solvedBlocked}` })]);
     expect(wrapper.get('[data-part="move-announcer"]').text()).toBe(''); // the alert says it; the polite region does not say it twice
+    wrapper.unmount();
+  });
+});
+
+/** ADR-0063 §3 in the table: «Asignar a» in the menu of a row gives its ticket to someone through the assignments of the page, waiting for the API; the result is said. */
+describe('assigning a ticket from the table', () => {
+  const people = createLookup({ defaultNewStatusId: 's1', statuses: [{ id: 's1', name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }], topics: [], teams: [], agents: [{ id: 'me', displayName: 'Ada', active: true }, { id: 'bo', displayName: 'Bruno', active: true }], companies: [] });
+  const viewer = { kind: 'AGENT', id: 'me', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }], teamIds: ['team'], tenant: { id: 'x', slug: 'default', name: 'Default' } } as unknown as AgentMe;
+
+  function setup(assign: () => Promise<unknown> = () => Promise.resolve(undefined)) {
+    const refresh = vi.fn(() => Promise.resolve());
+    const assignSpy = vi.fn(assign);
+    const assignments = createTicketAssignments({ me: () => viewer, lookup: () => people, assign: assignSpy, refresh });
+    const wrapper = table({ lookup: people, menu: true, assignments });
+    return { wrapper, refresh, assign: assignSpy };
+  }
+  async function assignFirstRow(wrapper: ReturnType<typeof table>, agentId: string): Promise<void> {
+    const row = wrapper.get('[data-ticket-id="a"]');
+    await row.get('[data-part="ticket-menu"]').trigger('click');
+    await flushPromises();
+    await row.get('[data-part="menu-assign"]').trigger('click');
+    await flushPromises();
+    await row.get(`[data-part="assign-target"][data-agent-id="${agentId}"]`).trigger('click');
+    await flushPromises();
+  }
+
+  it('gives the ticket of a row to the one pressed, then reads the list again and says so in the polite region of the moves', async () => {
+    const { wrapper, assign, refresh } = setup();
+    await assignFirstRow(wrapper, 'me');
+    expect(assign).toHaveBeenCalledWith('a', 'me');
+    expect(refresh).toHaveBeenCalled();
+    const announcer = wrapper.get('[data-part="move-announcer"]');
+    expect(announcer.attributes('aria-live')).toBe('polite');
+    expect(announcer.text()).toBe('IBU-1 quedó asignado a Ada.');
+    wrapper.unmount();
+  });
+
+  it('says a refusal in an alert with the words of its code', async () => {
+    toasts.value = [];
+    const { wrapper } = setup(() => Promise.reject(Object.assign(new Error('refused'), { data: { statusCode: 403, data: { code: 'ASSIGNMENT_NOT_ALLOWED' } } })));
+    await assignFirstRow(wrapper, 'bo');
+    expect(toasts.value).toEqual([expect.objectContaining({ kind: 'error', message: `IBU-1 no se pudo asignar: ${es.errors.ASSIGNMENT_NOT_ALLOWED}` })]);
+    expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('');
     wrapper.unmount();
   });
 });

@@ -82,7 +82,7 @@ describe('ChangeTicketTopic (ADR-0042, ADR-0063: every agent of the product puts
   });
 
   it('puts a topic on the ticket and records the change with ids only', async () => {
-    expectOk(await change.execute({ actor: ada, ticketId, topicId: ROOT, correlationId: 'corr-1' }));
+    expect(expectOk(await change.execute({ actor: ada, ticketId, topicId: ROOT, correlationId: 'corr-1' }))).toEqual({ changed: true });
     expect(await stored()).toMatchObject({ version: 2, topicId: ROOT });
     expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
       ['ticketing.ticket-topic-changed', { type: 'AGENT', id: ADA }, 'corr-1', { ticketId, productId: PRODUCT, from: null, to: ROOT }],
@@ -108,7 +108,7 @@ describe('ChangeTicketTopic (ADR-0042, ADR-0063: every agent of the product puts
   it('writes nothing for the topic the ticket already has, even when that topic was archived meanwhile, without asking the directory', async () => {
     const ARCHIVED = '00000000-0000-7000-8000-0000000000d9'; // not allowed by the directory: archived after the ticket took it
     ticketId = await store({ topicId: ARCHIVED });
-    expectOk(await change.execute({ actor: ada, ticketId, topicId: ARCHIVED.toUpperCase() }));
+    expect(expectOk(await change.execute({ actor: ada, ticketId, topicId: ARCHIVED.toUpperCase() }))).toEqual({ changed: false }); // a bulk action reports it as unchanged (ADR-0084 §4)
     expect(tickets.outbox).toEqual([]);
     expect(await stored()).toMatchObject({ version: 1, topicId: ARCHIVED });
     expect(topics.asked).toEqual([]);

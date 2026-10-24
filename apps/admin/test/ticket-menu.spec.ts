@@ -46,6 +46,7 @@ test.describe('the context menu of a ticket in the inbox', () => {
       message('inbox.menu.copyUrl'),
       message('inbox.menu.copyNumber'),
       new RegExp(message('inbox.menu.changeStatus')),
+      new RegExp(message('inbox.menu.assignTo')),
     ]);
     await expect(menuItems(row(page, ticket.id)).first()).toBeFocused();
     await expect(ticketMenu(row(page, ticket.id)).getByRole('menuitem', { name: message('inbox.menu.openInNewTab') })).toHaveAttribute('target', '_blank');
@@ -88,6 +89,7 @@ test.describe('the context menu of a ticket in the inbox', () => {
       await expect(menuItems(row(page, ticket.id)).first()).toBeFocused();
       await page.keyboard.press('End');
       await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
       await expect(ticketMenu(row(page, ticket.id)).getByRole('menuitem', { name: message('inbox.menu.copyNumber') })).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('status').filter({ hasText: message('inbox.menu.numberCopied', { number: ticket.number }) })).toBeVisible();
@@ -105,6 +107,7 @@ test.describe('the context menu of a ticket in the inbox', () => {
     await test.step('the submenu opens with the keyboard too: ArrowRight enters it, ArrowLeft comes back', async () => {
       await ticketMenuButton(row(page, ticket.id)).click();
       await page.keyboard.press('End');
+      await page.keyboard.press('ArrowUp');
       await expect(row(page, ticket.id).locator('[data-part="menu-change-status"]')).toBeFocused();
       await page.keyboard.press('ArrowRight');
       await expect(row(page, ticket.id).locator('[data-part="move-target"]').first()).toBeFocused();
@@ -159,6 +162,6 @@ test.describe('the context menu of a ticket on a phone', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(ticketMenu(row(page, ticket.id))).toBeVisible();
     await expect(page).toHaveURL(/\/inbox$/);
-    await expect(menuItems(row(page, ticket.id))).toHaveCount(5);
+    await expect(menuItems(row(page, ticket.id))).toHaveCount(6);
   });
 });

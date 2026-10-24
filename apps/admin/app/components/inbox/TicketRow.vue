@@ -10,9 +10,12 @@ import { restoreDeadline } from '../../utils/triage';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import type { TicketAssignments } from '../../utils/ticket-assignments';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import QueueRow from '../queue/QueueRow.vue';
+import AssigneePicker from './AssigneePicker.vue';
+import StatusPicker from './StatusPicker.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
@@ -22,7 +25,9 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
  * category, which means the same in every product, instead of a dash.
  * In the inbox a row carries the context menu of its ticket (`menu`): its «⋯» button in a last cell, and the same menu at the pointer on a right click (instead of the browser's), at
- * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus. With the table's `moves` it changes the status as well.
+ * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus. With the table's `moves` it changes the status as well, and with
+ * its `assignments` the assignee. There the seal and the assignee are pickers too (`StatusPicker`, `AssigneePicker`: the same choices as the menu, right in their cell), except on a
+ * ticket that takes no change (discarded, closed), where they stay text.
  */
 const props = withDefaults(
   defineProps<{
@@ -37,8 +42,9 @@ const props = withDefaults(
     statusFallback?: 'dash' | 'category';
     menu?: boolean;
     moves?: KanbanMoves;
+    assignments?: TicketAssignments;
   }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined },
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined },
 );
 const { t, locale } = useI18n();
 
@@ -60,6 +66,9 @@ const deadlineTitle = computed(() => {
   return t(window.expired ? 'tickets.discard.expired' : 'tickets.discard.restoreBy', { date: formatDate(window.deadline, locale.value) });
 });
 const categoryText = computed(() => t(`tickets.category.${props.item.statusCategory}`));
+/** The pickers of the cells: in the inbox (`menu`), with the table's moves and assignments, for a ticket that can still change. */
+const statusPicker = computed(() => (props.menu && props.moves?.still(props.item) === undefined ? props.moves : undefined));
+const assigneePicker = computed(() => (props.menu && props.assignments?.still(props.item) === undefined ? props.assignments : undefined));
 
 const ticketMenu = useTemplateRef<MenuHandle>('ticketMenu');
 const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.openAt(point, back));
@@ -135,6 +144,18 @@ const rowListeners = computed(() =>
         class="sr-only"
         data-part="status"
       >{{ statusName }}</span>
+      <StatusPicker
+        v-else-if="statusPicker !== undefined"
+        :item="item"
+        :moves="statusPicker"
+        :status-name="statusName"
+      >
+        <StatusSeal
+          :category="item.statusCategory"
+          :name="statusName"
+          :title="categoryText"
+        />
+      </StatusPicker>
       <StatusSeal
         v-else
         :category="item.statusCategory"
@@ -153,7 +174,16 @@ const rowListeners = computed(() =>
       >{{ productName }}</span>
     </td>
     <td class="row__assignee" role="cell">
-      <span data-part="assignee">{{ assigneeText }}</span>
+      <AssigneePicker
+        v-if="assigneePicker !== undefined"
+        :item="item"
+        :assignments="assigneePicker"
+        :text="assigneeText"
+      />
+      <span
+        v-else
+        data-part="assignee"
+      >{{ assigneeText }}</span>
     </td>
     <td
       v-if="menu"
@@ -165,6 +195,7 @@ const rowListeners = computed(() =>
         :item="item"
         :to="to"
         :moves="moves"
+        :assignments="assignments"
       />
     </td>
   </QueueRow>
