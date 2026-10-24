@@ -283,16 +283,18 @@ jobs:
     timeout-minutes: 15
     env:
       ATLAS_LOCAL_IMAGE: mongodb/mongodb-atlas-local:8.3.13@sha256:83a3e51a70b2c92d83ce78ab811495a83e77433ea7b46f00f00e882165638103
-      ATLAS_SEARCH_MONGODB_URI: mongodb://localhost:27027/?directConnection=true
+      # The host port (bound to 127.0.0.1 only) and the readiness timeout, each defined once for the steps below.
+      ATLAS_LOCAL_PORT: '27027'
+      ATLAS_LOCAL_READY_SECONDS: '180'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       # Started first so the pull and mongot's start overlap the install. A `docker run` step, not a `services:`
-      # container: the readiness wait below is bounded and prints the container's logs when it gives up.
+      # container: the readiness wait below is bounded, and the last step prints the container's logs on failure.
       - name: Start Atlas Search (mongodb-atlas-local)
-        run: docker run -d --name atlas-local -p 27027:27017 "$ATLAS_LOCAL_IMAGE"
+        run: docker run -d --name atlas-local -p "127.0.0.1:$ATLAS_LOCAL_PORT:27017" "$ATLAS_LOCAL_IMAGE"
 
       - run: corepack enable
 
@@ -317,11 +319,10 @@ jobs:
       # waits for its search index to be READY by itself.
       - name: Wait for Atlas Search
         run: |
-          deadline=$((SECONDS + 180))
+          deadline=$((SECONDS + ATLAS_LOCAL_READY_SECONDS))
           until [ "$(docker inspect -f '{{.State.Health.Status}}' atlas-local)" = healthy ]; do
             if [ "$SECONDS" -ge "$deadline" ] || [ "$(docker inspect -f '{{.State.Running}}' atlas-local)" != true ]; then
-              docker logs --tail 200 atlas-local
-              echo "::error::mongodb-atlas-local did not become healthy within 180 s"
+              echo "::error::mongodb-atlas-local did not become healthy within $ATLAS_LOCAL_READY_SECONDS s"
               exit 1
             fi
             sleep 2
@@ -332,6 +333,8 @@ jobs:
       # every test of the file ran and passed.
       - name: Atlas Search contract of the ticket search
         working-directory: apps/api
+        env:
+          ATLAS_SEARCH_MONGODB_URI: mongodb://127.0.0.1:${{ env.ATLAS_LOCAL_PORT }}/?directConnection=true
         run: |
           report="$RUNNER_TEMP/atlas-search-report.json"
           pnpm exec vitest run --project unit atlas-ticket-search.atlas --reporter=default --reporter=json --outputFile.json="$report"
