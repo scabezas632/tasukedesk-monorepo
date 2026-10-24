@@ -24,7 +24,7 @@ import { createKanbanMoves } from '../../utils/kanban-moves';
 import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } from '../../utils/kanban-navigation';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
-import { DEFAULT_FILTERS, SEARCH_RESULT_CAP, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
+import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { plannerDate } from '../../utils/format';
 import { problemCode } from '../../utils/problem';
@@ -102,6 +102,12 @@ const workflows = createWorkflowVersions((product, number) => api<WorkflowVersio
 
 /** ADR-0064 §4: a move (from the board or from the menu of a ticket in the table) is the detail's transition (`POST /api/tickets/:id/transitions`, golden rule 9). */
 const transition = (ticketId: string, statusId: string): Promise<unknown> => api(`/api/tickets/${encodeURIComponent(ticketId)}/transitions`, { method: 'POST', body: { statusId } });
+
+/**
+ * A text search belongs to the product and the view it was typed in: switching either ends it (the text is cleared, the list and the chosen layout come back).
+ * Declared before the watch of the list, so the new product or view is read once, without the text.
+ */
+watch([productId, view], () => (searchText.value = undefined));
 
 /**
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
@@ -409,7 +415,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           role="status"
           data-part="search-truncated"
         >
-          {{ t('inbox.search.truncated', { count: SEARCH_RESULT_CAP }) }}
+          {{ t('inbox.search.truncated') }}
         </p>
         <p
           v-if="store?.state.refreshFailed"

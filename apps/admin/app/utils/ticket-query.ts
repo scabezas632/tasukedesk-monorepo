@@ -169,8 +169,6 @@ export function listParams(view: View, filters: Filters, productId: string, curs
 /** ADR-0082 §5: the length of a text search, in characters (code points) of its NFC form once trimmed. The API decides again. */
 export const MIN_SEARCH_TEXT = 3;
 export const MAX_SEARCH_TEXT = 200;
-/** ADR-0082 §5: the most matches a text search shows; past them the answer is `truncated`. */
-export const SEARCH_RESULT_CAP = 200;
 
 /**
  * What the search box asks for (ADR-0082 §5): a Tasuke or Zendesk number keeps today's exact path (the number in the address); any other text of 3 to 200 characters is a text

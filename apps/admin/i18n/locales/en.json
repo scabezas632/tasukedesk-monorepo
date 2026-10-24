@@ -1105,7 +1105,7 @@
     "stale": "Could not refresh. You are looking at older data.",
     "search": {
       "degraded": "These results come from the basic search: it finds whole words, not the start of a word or a misspelled word.",
-      "truncated": "Showing the first {count} matches. Refine your search to see others.",
+      "truncated": "Showing only the first matches. Refine your search to see others.",
       "tableOnly": "A text search is shown as a table. Clear the search to go back to the board."
     },
     "loading": "Loading tickets…",

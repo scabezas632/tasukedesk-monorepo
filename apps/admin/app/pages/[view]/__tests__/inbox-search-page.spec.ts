@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref } from 'vue';
+import type { Ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import type { Directory } from '../../../utils/directory';
@@ -58,6 +59,10 @@ let push: ReturnType<typeof vi.fn>;
 let calls: Array<{ url: string; query: Record<string, unknown>; method?: string; body?: Record<string, unknown> }>;
 let searchPages: Record<string, SearchPage>;
 let consoleSpies: Array<{ mock: { calls: unknown[][] }; mockRestore: () => void }>;
+let productId: Ref<string | undefined>;
+let view: Ref<string | undefined>;
+/** When set, `POST /api/tickets/search` rejects with it (the BFF forwarded a refusal or failed). */
+let searchFailure: Error | undefined;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -69,12 +74,16 @@ beforeEach(() => {
   });
   push = vi.fn(() => Promise.resolve());
   calls = [];
+  productId = ref('p');
+  view = ref('inbox');
+  searchFailure = undefined;
   searchPages = { first: { items: [item('tk9', 'UNO-9')], degraded: false, truncated: false } };
   consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
   const api = vi.fn((url: string, options?: { query?: Record<string, unknown>; method?: string; body?: Record<string, unknown> }) => {
     const query = options?.query ?? {};
     calls.push({ url, query, method: options?.method, body: options?.body });
     if (url === '/api/tickets/search') {
+      if (searchFailure !== undefined) return Promise.reject(searchFailure);
       const cursor = options?.body?.cursor;
       return Promise.resolve(searchPages[typeof cursor === 'string' ? cursor : 'first']);
     }
@@ -96,9 +105,12 @@ beforeEach(() => {
     useTicketCache: () => ({ prefetch: vi.fn() }),
     useWorkspace: () => ({
       products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() },
-      productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]),
-      productId: ref('p'),
-      view: ref('inbox'),
+      productList: ref([
+        { id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true },
+        { id: 'p2', name: 'Producto Dos', prefix: 'DOS', active: true },
+      ]),
+      productId,
+      view,
       agent: ref(undefined),
     }),
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
@@ -197,13 +209,15 @@ describe('the text search of the inbox', () => {
     wrapper.unmount();
   });
 
-  it('says only the first 200 matches are shown when the search is truncated', async () => {
+  it('says only the first matches are shown when the search is truncated, without a number of its own (the API owns the cap)', async () => {
     searchPages.first = { ...searchPages.first!, truncated: true };
     const wrapper = mountPage();
     await flushPromises();
     await search(wrapper, TEXT);
 
-    expect(wrapper.get('[data-part="search-truncated"]').text()).toBe('Se muestran las primeras 200 coincidencias. Afina la búsqueda para ver otras.');
+    const notice = wrapper.get('[data-part="search-truncated"]');
+    expect(notice.text()).toBe(es.inbox.search.truncated);
+    expect(notice.text()).not.toMatch(/\d/);
     expect(wrapper.find('[data-part="search-degraded"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -252,6 +266,69 @@ describe('the text search of the inbox', () => {
     await flushPromises();
     expect(searchCalls()).toHaveLength(1);
     expect(rows(wrapper)).toEqual(['tk9']);
+    expectTextOnlyInThePage();
+    wrapper.unmount();
+  });
+
+  it('ends when the agent switches product: the text is cleared, the list of the new product and the board come back', async () => {
+    route.query = { layout: 'kanban' };
+    const wrapper = mountPage();
+    await flushPromises();
+    await search(wrapper, TEXT);
+    expect(board(wrapper).exists()).toBe(false);
+
+    productId.value = 'p2';
+    await flushPromises();
+
+    expect(searchCalls()).toHaveLength(1);
+    expect(board(wrapper).exists()).toBe(true);
+    expect(listCalls().at(-1)?.query).toMatchObject({ productId: 'p2' });
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
+    expect(wrapper.find('[data-part="chip"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-table-only"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('ends when the agent switches view: the text is cleared and the list of the new view is read', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await search(wrapper, TEXT);
+    const listed = listCalls().length;
+
+    route.params = { view: 'assigned' };
+    route.path = '/assigned';
+    view.value = 'assigned';
+    await flushPromises();
+
+    expect(searchCalls()).toHaveLength(1);
+    expect(listCalls()).toHaveLength(listed + 1);
+    expect(rows(wrapper)).toEqual(['tk1']);
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
+    expect(wrapper.find('[data-part="chip"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['a refusal (400)', 400, 'INVALID_LIST_QUERY'],
+    ['a failure (503)', 503, 'SEARCH_ENGINE_UNAVAILABLE'],
+  ])('shows the error state of the list on %s, clears the notices, and never logs the text', async (_name, statusCode, code) => {
+    searchPages.first = { ...searchPages.first!, degraded: true, truncated: true };
+    const wrapper = mountPage();
+    await flushPromises();
+    await search(wrapper, TEXT);
+    expect(wrapper.find('[data-part="search-truncated"]').exists()).toBe(true);
+
+    // What `$fetch` rejects with: the method and the URL in the message, the forwarded problem in `data.data`; never the body that was sent.
+    searchFailure = Object.assign(new Error(`[POST] "/api/tickets/search": ${statusCode}`), { statusCode, data: { data: { status: statusCode, code } } });
+    route.query = { priority: 'HIGH' };
+    await flushPromises();
+
+    expect(searchCalls()).toHaveLength(2);
+    const alert = wrapper.get('[role="alert"]');
+    expect(alert.find('button').text()).toBe(es.common.retry);
+    expect(wrapper.find('[data-part="search-degraded"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-truncated"]').exists()).toBe(false);
+    expect(rows(wrapper)).toEqual([]);
     expectTextOnlyInThePage();
     wrapper.unmount();
   });

@@ -1105,7 +1105,7 @@
     "stale": "No se pudo actualizar. Estás viendo datos anteriores.",
     "search": {
       "degraded": "Estos resultados vienen del buscador básico: encuentra palabras completas, no el comienzo de una palabra ni una palabra mal escrita.",
-      "truncated": "Se muestran las primeras {count} coincidencias. Afina la búsqueda para ver otras.",
+      "truncated": "Se muestran solo las primeras coincidencias. Afina la búsqueda para ver otras.",
       "tableOnly": "La búsqueda de texto se muestra como tabla. Borra la búsqueda para volver al kanban."
     },
     "loading": "Cargando tickets…",
