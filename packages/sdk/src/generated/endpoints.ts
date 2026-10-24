@@ -30,6 +30,10 @@ import type {
   AttachmentsDownloadParams,
   AttachmentsUploadBody,
   AuthSignInOptionsOfParams,
+  AutomationRule,
+  AutomationRuleCreated,
+  AutomationRuleList,
+  AutomationVersion,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -70,6 +74,7 @@ import type {
   ContactDirectoryListParams,
   ContactList,
   CreateApiKeyRequest,
+  CreateAutomationRuleRequest,
   CreateCannedResponseRequest,
   CreateCompanyRequest,
   CreateIdentityProviderRequest,
@@ -152,6 +157,7 @@ import type {
   RenameTopicRequest,
   RenderCannedResponseRequest,
   RenderedCannedResponse,
+  ReorderAutomationRulesRequest,
   ReplyCancelled,
   ReplyRequest,
   ReplyScheduled,
@@ -213,6 +219,7 @@ import type {
   TriageTicketView,
   TriagedTicket,
   UnreadNotificationCount,
+  UpdateAutomationRuleRequest,
   UpdateCannedResponseRequest,
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
@@ -3688,6 +3695,229 @@ export const productAgentsList = async (productId: string,
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesListUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules`
+}
+
+export const automationRulesList = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRuleList> => {
+
+  return tasukeFetch<AutomationRuleList>(getAutomationRulesListUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesCreateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules`
+}
+
+export const automationRulesCreate = async (productId: string,
+    createAutomationRuleRequest: CreateAutomationRuleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRuleCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AutomationRuleCreated>(getAutomationRulesCreateUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createAutomationRuleRequest)
+  }
+);}
+
+
+
+export const getAutomationRulesReorderUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/reorder`
+}
+
+export const automationRulesReorder = async (productId: string,
+    reorderAutomationRulesRequest: ReorderAutomationRulesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationVersion> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AutomationVersion>(getAutomationRulesReorderUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reorderAutomationRulesRequest)
+  }
+);}
+
+
+
+export const getAutomationRulesDeleteUrl = (productId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}`
+}
+
+export const automationRulesDelete = async (productId: string,
+    ruleId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAutomationRulesDeleteUrl(productId,ruleId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesReadUrl = (productId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}`
+}
+
+export const automationRulesRead = async (productId: string,
+    ruleId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRule> => {
+
+  return tasukeFetch<AutomationRule>(getAutomationRulesReadUrl(productId,ruleId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesUpdateUrl = (productId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}`
+}
+
+export const automationRulesUpdate = async (productId: string,
+    ruleId: string,
+    updateAutomationRuleRequest: UpdateAutomationRuleRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationVersion> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AutomationVersion>(getAutomationRulesUpdateUrl(productId,ruleId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateAutomationRuleRequest)
+  }
+);}
+
+
+
+export const getAutomationRulesDisableUrl = (productId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}/disable`
+}
+
+export const automationRulesDisable = async (productId: string,
+    ruleId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAutomationRulesDisableUrl(productId,ruleId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesEnableUrl = (productId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}/enable`
+}
+
+export const automationRulesEnable = async (productId: string,
+    ruleId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAutomationRulesEnableUrl(productId,ruleId),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

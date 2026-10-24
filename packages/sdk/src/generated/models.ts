@@ -748,6 +748,196 @@ export interface AttachmentRetentionPreview {
   count: number;
 }
 
+export type AutomationAction = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  agentId: string | null;
+  type: 'SET_ASSIGNEE';
+} | {
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  type: 'SET_PRIORITY';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  topicId: string;
+  type: 'SET_TOPIC';
+} | {
+  category: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+  type: 'SET_STATUS_CATEGORY';
+} | {
+  note: {
+  source: 'TEXT';
+  /** @maxLength 20000 */
+  text: string;
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  quickReplyId: string;
+  source: 'QUICK_REPLY';
+};
+  type: 'ADD_INTERNAL_NOTE';
+} | {
+  recipients: {
+  kind: 'ASSIGNEE';
+} | {
+  kind: 'TEAM';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  teamId: string;
+} | {
+  /**
+     * @maxItems 200
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  agentIds: string[];
+  kind: 'AGENTS';
+};
+  /** @maxLength 2000 */
+  text: string;
+  type: 'NOTIFY_AGENTS';
+} | {
+  /** @maxLength 8000 */
+  template: string;
+  type: 'SEND_CUSTOMER_NOTICE';
+};
+
+export type AutomationCondition = {
+  field: 'CHANNEL';
+  operator: 'IS' | 'IS_NOT';
+  value: 'WEB' | 'EMAIL' | 'API';
+} | {
+  field: 'TOPIC';
+  operator: 'IS' | 'IS_NOT';
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  value: string | null;
+} | {
+  field: 'PRIORITY';
+  operator: 'IS' | 'IS_NOT';
+  value: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+} | {
+  field: 'ASSIGNEE';
+  operator: 'IS' | 'IS_NOT';
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  value: string | null;
+} | {
+  field: 'OWNER_TEAM';
+  operator: 'IS' | 'IS_NOT';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  value: string;
+} | {
+  field: 'COMPANY';
+  operator: 'IS' | 'IS_NOT';
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  value: string | null;
+} | {
+  clock: 'FIRST_RESPONSE' | 'RESOLUTION';
+  field: 'SLA';
+  operator: 'IS' | 'IS_NOT';
+  value: 'ON_TIME' | 'AT_RISK' | 'BREACHED' | 'PAUSED' | 'MET' | 'STOPPED';
+} | {
+  field: 'STATUS_CATEGORY';
+  operator: 'IS' | 'IS_NOT';
+  value: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+} | {
+  field: 'STATUS';
+  operator: 'IS' | 'IS_NOT';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  value: string;
+};
+
+export interface AutomationConditions {
+  /** @maxItems 100 */
+  all: AutomationCondition[];
+  /** @maxItems 100 */
+  any: AutomationCondition[];
+}
+
+export type AutomationTrigger = {
+  event: 'TICKET_CREATED' | 'CUSTOMER_REPLIED' | 'STATUS_CHANGED' | 'ASSIGNEE_CHANGED' | 'PRIORITY_CHANGED' | 'TOPIC_CHANGED' | 'SLA_BREACHED' | 'ESCALATION_CREATED';
+  type: 'EVENT';
+} | {
+  after: {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  amount: number;
+  unit: 'MINUTES' | 'HOURS' | 'DAYS';
+};
+  /** @nullable */
+  status: {
+  category: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  statusId: string | null;
+} | null;
+  type: 'TIME';
+};
+
+export interface AutomationRule {
+  actions: AutomationAction[];
+  conditions: AutomationConditions;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  enabled: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  position: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  stopProcessing: boolean;
+  trigger: AutomationTrigger;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface AutomationRuleCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface AutomationRuleList {
+  items: AutomationRule[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface AutomationVersion {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
 export type CannedResponseEffectiveUsage = typeof CannedResponseEffectiveUsage[keyof typeof CannedResponseEffectiveUsage];
 
 
@@ -1361,6 +1551,17 @@ export interface CreateApiKeyRequest {
      * @maxItems 3
      */
   scopes: CreateApiKeyRequestScopesItem[];
+}
+
+export interface CreateAutomationRuleRequest {
+  /** @maxItems 50 */
+  actions: AutomationAction[];
+  conditions: AutomationConditions;
+  enabled?: boolean;
+  /** @maxLength 400 */
+  name: string;
+  stopProcessing: boolean;
+  trigger: AutomationTrigger;
 }
 
 export type CreateCannedResponseRequestScope = typeof CreateCannedResponseRequestScope[keyof typeof CreateCannedResponseRequestScope];
@@ -3523,6 +3724,19 @@ export interface RenderedCannedResponse {
   text: string;
 }
 
+export interface ReorderAutomationRulesRequest {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /**
+     * @maxItems 10000
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ruleIds: string[];
+}
+
 export interface ReplyCancelled {
   body: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -5160,6 +5374,21 @@ export interface UnreadNotificationCount {
      * @maximum 9007199254740991
      */
   unreadCount: number;
+}
+
+export interface UpdateAutomationRuleRequest {
+  /** @maxItems 50 */
+  actions: AutomationAction[];
+  conditions: AutomationConditions;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /** @maxLength 400 */
+  name: string;
+  stopProcessing: boolean;
+  trigger: AutomationTrigger;
 }
 
 export type UpdateCannedResponseRequestUsage = typeof UpdateCannedResponseRequestUsage[keyof typeof UpdateCannedResponseRequestUsage];
