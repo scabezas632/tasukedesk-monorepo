@@ -27,3 +27,54 @@ export class AutomationRuleOrderMismatchError extends DomainError {
     super('The order must list every automation rule of the product exactly once', { problemField: { field: 'ruleIds' } });
   }
 }
+
+/** ADR-0085 §7: no such rule in that product (or one of another product: a 404 either way, nobody learns it exists). */
+export class AutomationRuleNotFoundError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_NOT_FOUND';
+  constructor() {
+    super('No such automation rule');
+  }
+}
+
+/** Where a rule names a reference the product does not have: its trigger, a condition or an action. */
+export type AutomationRuleReferencePart = 'trigger' | 'conditions' | 'actions';
+
+/** A topic the rule names is not a topic of its product, or an archived one it would set (ADR-0042: an archived topic takes no ticket). */
+export class AutomationRuleTopicUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_TOPIC_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a topic its product cannot use there', { problemField: { field: part } });
+  }
+}
+
+/** A status the rule names is not a status of its product, or not of the category its time trigger names (golden rule 5). */
+export class AutomationRuleStatusUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_STATUS_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a status its product cannot use there', { problemField: { field: part } });
+  }
+}
+
+/** An agent the rule names (an assignee or someone to notify) is not an active agent with a role in its product (ADR-0063 §3). */
+export class AutomationRuleAgentUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_AGENT_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names an agent who is not an active agent of its product', { problemField: { field: part } });
+  }
+}
+
+/** A team the rule names is not a team of its product. */
+export class AutomationRuleTeamUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_TEAM_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a team of another product', { problemField: { field: part } });
+  }
+}
+
+/** ADR-0085 §3: a note of a rule takes only an active PRODUCT quick reply of its product (ADR-0080), never a team's or a personal one. */
+export class AutomationRuleQuickReplyUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a quick reply that is not an active product reply of its product', { problemField: { field: part } });
+  }
+}

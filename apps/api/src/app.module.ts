@@ -25,7 +25,7 @@ import { ProductsModule } from './products/products.module.js';
 import { TicketingModule } from './ticketing/ticketing.module.js';
 import { EscalationsModule } from './escalations/escalations.module.js';
 import { CannedResponsesModule } from './canned-responses/canned-responses.module.js';
-import { AutomationRuleStoreModule } from './automations/automation-rule-store.module.js';
+import { AutomationsModule } from './automations/automations.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { EmailModule } from './email/email.module.js';
@@ -55,8 +55,8 @@ import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-i
     TicketingModule,
     EscalationsModule,
     CannedResponsesModule,
-    // ADR-0085: the automation rules store. Nothing runs a rule yet.
-    AutomationRuleStoreModule,
+    // ADR-0085: the administration of automation rules. Nothing runs a rule yet.
+    AutomationsModule,
     NotificationsModule,
     EmailModule,
     InstallationModule,

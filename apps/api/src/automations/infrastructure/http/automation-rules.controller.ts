@@ -1,0 +1,137 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
+import {
+  automationRuleCreatedSchema,
+  automationRuleListSchema,
+  automationRuleSchema,
+  automationVersionSchema,
+  createAutomationRuleRequestSchema,
+  reorderAutomationRulesRequestSchema,
+  updateAutomationRuleRequestSchema,
+} from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import {
+  CreateAutomationRule,
+  DeleteAutomationRule,
+  DisableAutomationRule,
+  EnableAutomationRule,
+  GetAutomationRule,
+  ListAutomationRules,
+  ReorderAutomationRules,
+  UpdateAutomationRule,
+} from '../../application/automation-rule-administration.js';
+import type { AutomationRuleView } from '../../application/automation-rule-administration.js';
+import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
+
+/** The ids in a path: any text up to a bound. What is not an id of a rule of the product is a 404 `AUTOMATION_RULE_NOT_FOUND`, never repeated. */
+const productPath = z.object({ productId: z.string().min(1).max(100) });
+type ProductPath = z.infer<typeof productPath>;
+const rulePath = z.object({ productId: z.string().min(1).max(100), ruleId: z.string().min(1).max(100) });
+type RulePath = z.infer<typeof rulePath>;
+
+/** The wire shape of a rule: plain JSON copies, dates as ISO text. The response schema is an allowlist, so the shapes cannot drift apart unnoticed. */
+const toWire = (view: AutomationRuleView): AutomationRule => JSON.parse(JSON.stringify(view)) as AutomationRule;
+
+/** The definition in a request, as the domain reads it (it validates every part again and names the one it refuses). */
+const definitionOf = (body: CreateAutomationRuleRequest | UpdateAutomationRuleRequest): AutomationRuleDefinition => ({
+  name: body.name,
+  trigger: body.trigger,
+  conditions: body.conditions,
+  actions: body.actions,
+  stopProcessing: body.stopProcessing,
+});
+
+/**
+ * The automation rules of a product over HTTP (ADR-0085 §7, §10, ADR-0016): an adapter that turns a request into a command with an identified actor (golden rule
+ * 3) and an `Err` into a problem. Agents only (a Tasuke access token); who may is the use cases' (golden rule 9): the PRODUCT_ADMIN of the product, 403 to anybody
+ * else whether the product exists or not. Nothing here runs a rule.
+ */
+@Controller({ path: 'products', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class AutomationRulesController {
+  constructor(
+    private readonly listAutomationRules: ListAutomationRules,
+    private readonly getAutomationRule: GetAutomationRule,
+    private readonly createAutomationRule: CreateAutomationRule,
+    private readonly updateAutomationRule: UpdateAutomationRule,
+    private readonly enableAutomationRule: EnableAutomationRule,
+    private readonly disableAutomationRule: DisableAutomationRule,
+    private readonly deleteAutomationRule: DeleteAutomationRule,
+    private readonly reorderAutomationRules: ReorderAutomationRules,
+  ) {}
+
+  /** Every rule of the product in the order they apply, each with its `position`, and the `version` of that order (what a reorder names). */
+  @Get(':productId/automation-rules')
+  @ApiOk(automationRuleListSchema)
+  @ApiProblems(401, 403, 500)
+  async list(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleList> {
+    const list = orProblem(await this.listAutomationRules.execute({ actor, productId: path.productId }));
+    return { items: list.items.map(toWire), version: list.version };
+  }
+
+  /**
+   * A new rule, last in the product's list, off unless `enabled` (ADR-0085 §1-§3). 422 `INVALID_AUTOMATION_RULE` names the part (`field`) and why (`reason`); a
+   * reference the product does not have is a 422 with its own code (`AUTOMATION_RULE_TOPIC_UNAVAILABLE`, `_STATUS_`, `_AGENT_`, `_TEAM_`, `_QUICK_REPLY_UNAVAILABLE`).
+   */
+  @Post(':productId/automation-rules')
+  @ApiOk(automationRuleCreatedSchema, { status: 201, description: 'The rule was created' })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async create(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: createAutomationRuleRequestSchema }) body: CreateAutomationRuleRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleCreated> {
+    const { ruleId, version } = orProblem(await this.createAutomationRule.execute({ actor, productId: path.productId, enabled: body.enabled ?? false, rule: definitionOf(body) }));
+    return { id: ruleId, version };
+  }
+
+  /** ADR-0085 §4, §7: the whole new order of the product's rules at the version the admin saw. 409 `CONCURRENT_MODIFICATION`, 422 `AUTOMATION_RULE_ORDER_MISMATCH`. */
+  @Post(':productId/automation-rules/reorder')
+  @HttpCode(200)
+  @ApiOk(automationVersionSchema, { description: 'The rules apply in that order' })
+  @ApiProblems(401, 403, 409, 422, 500)
+  async reorder(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: reorderAutomationRulesRequestSchema }) body: ReorderAutomationRulesRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationVersion> {
+    return orProblem(await this.reorderAutomationRules.execute({ actor, productId: path.productId, ruleIds: body.ruleIds, expectedVersion: body.expectedVersion }));
+  }
+
+  @Get(':productId/automation-rules/:ruleId')
+  @ApiOk(automationRuleSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async read(@Param({ schema: rulePath }) path: RulePath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRule> {
+    return toWire(orProblem(await this.getAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId })));
+  }
+
+  /** Replaces the whole definition at `expectedVersion` (409 `CONCURRENT_MODIFICATION` for another); answers the next version. Whether it runs and its place do not change. */
+  @Put(':productId/automation-rules/:ruleId')
+  @ApiOk(automationVersionSchema, { description: 'The rule has that definition' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async update(@Param({ schema: rulePath }) path: RulePath, @Body({ schema: updateAutomationRuleRequestSchema }) body: UpdateAutomationRuleRequest, @CurrentActor() actor: AgentActorRef): Promise<AutomationVersion> {
+    return orProblem(await this.updateAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId, expectedVersion: body.expectedVersion, rule: definitionOf(body) }));
+  }
+
+  /** ADR-0085 §7: the rule runs. Idempotent. */
+  @Post(':productId/automation-rules/:ruleId/enable')
+  @ApiNoContent({ description: 'The rule is on' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async enable(@Param({ schema: rulePath }) path: RulePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.enableAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId }));
+  }
+
+  /** ADR-0085 §7: the rule stops running; it keeps its definition and its place. Idempotent. */
+  @Post(':productId/automation-rules/:ruleId/disable')
+  @ApiNoContent({ description: 'The rule is off' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async disable(@Param({ schema: rulePath }) path: RulePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.disableAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId }));
+  }
+
+  /** ADR-0085 §7: the definitive delete; the other rules keep their order. */
+  @Delete(':productId/automation-rules/:ruleId')
+  @ApiNoContent({ description: 'The rule is deleted' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async delete(@Param({ schema: rulePath }) path: RulePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.deleteAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId }));
+  }
+}

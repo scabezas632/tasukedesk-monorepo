@@ -4,3 +4,9 @@ export const AUTOMATION_RULE_ORDER_MODEL = Symbol('AutomationRuleOrderModel');
 export const AUTOMATION_RULE_REPOSITORY = Symbol('AutomationRuleRepository');
 /** `MongoAutomationRuleOrderRepository`: the ordered list of each product's rules (`AutomationRuleOrderRepository`). */
 export const AUTOMATION_RULE_ORDER_REPOSITORY = Symbol('AutomationRuleOrderRepository');
+/** `ProductsAutomationDirectory`, bound by `ProductsModule`: the topics, statuses and teams of a product (`AutomationProductDirectory`). */
+export const AUTOMATION_PRODUCT_DIRECTORY = Symbol('AutomationProductDirectory');
+/** `CannedResponsesAutomationQuickReplyDirectory`, bound by `CannedResponseStoreModule`: whether a quick reply is an active product reply (`AutomationQuickReplyDirectory`). */
+export const AUTOMATION_QUICK_REPLY_DIRECTORY = Symbol('AutomationQuickReplyDirectory');
+/** The dependencies every administration use case of a rule shares (`AutomationRuleAdministrationDeps`). */
+export const AUTOMATION_RULE_ADMINISTRATION_DEPS = Symbol('AutomationRuleAdministrationDeps');

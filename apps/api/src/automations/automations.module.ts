@@ -1,0 +1,67 @@
+import { Module } from '@nestjs/common';
+import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
+import { IdentityModule } from '../identity/identity.module.js';
+import { ProductsModule } from '../products/products.module.js';
+import { AGENT_PRODUCT_ACCESS } from '../products/products.tokens.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
+import { ProductConfigurationPolicy } from '../shared/kernel/product-configuration.policy.js';
+import { SharedModule } from '../shared/shared.module.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import {
+  CreateAutomationRule,
+  DeleteAutomationRule,
+  DisableAutomationRule,
+  EnableAutomationRule,
+  GetAutomationRule,
+  ListAutomationRules,
+  ReorderAutomationRules,
+  UpdateAutomationRule,
+} from './application/automation-rule-administration.js';
+import type { AutomationRuleAdministrationDeps } from './application/automation-rule-administration.js';
+import type { AutomationAgentDirectory } from './application/ports/automation-agent.directory.js';
+import type { AutomationProductDirectory } from './application/ports/automation-product.directory.js';
+import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
+import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
+import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY } from './automations.tokens.js';
+import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
+import { AutomationRulesController } from './infrastructure/http/automation-rules.controller.js';
+
+const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => ({ provide: type, useFactory: (deps: AutomationRuleAdministrationDeps) => new type(deps), inject: [AUTOMATION_RULE_ADMINISTRATION_DEPS] });
+
+/**
+ * The automation rules of ADR-0085: Nest wiring only. The application classes are plain TypeScript built here. What they ask of other contexts comes through
+ * ports those contexts bind: products (topics, statuses, teams), identity (an agent's role in a product, the agent guard) and canned-responses (product quick
+ * replies). Nothing runs a rule yet.
+ */
+@Module({
+  imports: [SharedModule, MongoModule, AutomationRuleStoreModule, ProductsModule, IdentityModule, CannedResponseStoreModule],
+  controllers: [AutomationRulesController],
+  providers: [
+    {
+      provide: AUTOMATION_RULE_ADMINISTRATION_DEPS,
+      useFactory: (
+        rules: AutomationRuleRepository,
+        orders: AutomationRuleOrderRepository,
+        products: AutomationProductDirectory,
+        agents: AutomationAgentDirectory,
+        quickReplies: AutomationQuickReplyDirectory,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ): AutomationRuleAdministrationDeps => ({ rules, orders, products, agents, quickReplies, policy: new ProductConfigurationPolicy(), unitOfWork, contexts }),
+      // AGENT_PRODUCT_ACCESS: identity's role of an agent in a product, the same adapter ticketing asks to assign a ticket (ADR-0063 §3).
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY, AGENT_PRODUCT_ACCESS, AUTOMATION_QUICK_REPLY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    useCase(ListAutomationRules),
+    useCase(GetAutomationRule),
+    useCase(CreateAutomationRule),
+    useCase(UpdateAutomationRule),
+    useCase(EnableAutomationRule),
+    useCase(DisableAutomationRule),
+    useCase(DeleteAutomationRule),
+    useCase(ReorderAutomationRules),
+  ],
+})
+export class AutomationsModule {}

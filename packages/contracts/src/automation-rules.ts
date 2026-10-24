@@ -1,0 +1,140 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+const instant = z.iso.datetime();
+const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const operator = z.enum(['IS', 'IS_NOT']);
+
+// Coarse bounds on the wire: the domain counts characters (100 for a name, 5,000 for a note, 500 for a notice to agents, 2,000 for a customer notice), bounds
+// how many conditions and actions a rule holds, and names the part it refuses (422 `INVALID_AUTOMATION_RULE` with `field` and `reason`).
+const name = z.string().max(400);
+const noteText = z.string().max(20_000);
+const agentNoticeText = z.string().max(2_000);
+const template = z.string().max(8_000);
+
+/** ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. */
+export const automationEventSchema = z.enum(['TICKET_CREATED', 'CUSTOMER_REPLIED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'SLA_BREACHED', 'ESCALATION_CREATED']);
+
+/**
+ * ADR-0085 §1: a rule by event, or by time: on the hourly check, the tickets that are not closed, discarded nor in triage and have been in their CURRENT status
+ * for `after`. `status` narrows it to a category (never `CLOSED`) and, optionally, one status of it by id; `null` is any status.
+ */
+export const automationTriggerSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('EVENT'), event: automationEventSchema }),
+    z.strictObject({
+      type: z.literal('TIME'),
+      after: z.strictObject({ amount: z.number().int(), unit: z.enum(['MINUTES', 'HOURS', 'DAYS']) }),
+      status: z.strictObject({ category: statusCategory, statusId: id.nullable() }).nullable(),
+    }),
+  ])
+  .meta({ id: 'AutomationTrigger' });
+export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
+
+/**
+ * ADR-0085 §2: one test of a ticket. References are ids: a status by its id, never by its name (golden rule 5). `null` is "none" (no topic, no assignee, no
+ * company). The SLA is how one customer clock stands, as its badge says it (ADR-0058 §4).
+ */
+export const automationConditionSchema = z
+  .discriminatedUnion('field', [
+    z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API']) }),
+    z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
+    z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
+    z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),
+    z.strictObject({ field: z.literal('OWNER_TEAM'), operator, value: id }),
+    z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
+    z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
+    z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
+    z.strictObject({ field: z.literal('STATUS'), operator, value: id }),
+  ])
+  .meta({ id: 'AutomationCondition' });
+export type AutomationCondition = z.infer<typeof automationConditionSchema>;
+
+/** ADR-0085 §2, as Zendesk: every condition of `all` holds, and one of `any` when it has some. Both empty: every ticket the trigger reaches. */
+export const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) }).meta({ id: 'AutomationConditions' });
+
+/**
+ * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3); a topic is
+ * never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
+ * is a system notice from an admin template with `{{ticket.number}}`, `{{product.name}}` and `{{contact.firstName}}` (and `{{ticket.subject}}` only on
+ * `TICKET_CREATED`): never message content nor internal data (golden rule 1).
+ */
+export const automationActionSchema = z
+  .discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('SET_ASSIGNEE'), agentId: id.nullable() }),
+    z.strictObject({ type: z.literal('SET_PRIORITY'), priority }),
+    z.strictObject({ type: z.literal('SET_TOPIC'), topicId: id }),
+    z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory }),
+    z.strictObject({
+      type: z.literal('ADD_INTERNAL_NOTE'),
+      note: z.discriminatedUnion('source', [z.strictObject({ source: z.literal('TEXT'), text: noteText }), z.strictObject({ source: z.literal('QUICK_REPLY'), quickReplyId: id })]),
+    }),
+    z.strictObject({
+      type: z.literal('NOTIFY_AGENTS'),
+      recipients: z.discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('ASSIGNEE') }),
+        z.strictObject({ kind: z.literal('TEAM'), teamId: id }),
+        z.strictObject({ kind: z.literal('AGENTS'), agentIds: z.array(id).max(200) }),
+      ]),
+      text: agentNoticeText,
+    }),
+    z.strictObject({ type: z.literal('SEND_CUSTOMER_NOTICE'), template }),
+  ])
+  .meta({ id: 'AutomationAction' });
+export type AutomationAction = z.infer<typeof automationActionSchema>;
+
+const definition = {
+  name,
+  trigger: automationTriggerSchema,
+  conditions: automationConditionsSchema,
+  actions: z.array(automationActionSchema).max(50),
+  /** «No seguir con las demás» (§4). */
+  stopProcessing: z.boolean(),
+};
+
+/** `POST /v1/products/:productId/automation-rules` (ADR-0085 §7): a new rule, last in the product's list; off unless `enabled` says otherwise. STRICT. */
+export const createAutomationRuleRequestSchema = z.strictObject({ ...definition, enabled: z.boolean().optional() }).meta({ id: 'CreateAutomationRuleRequest' });
+export type CreateAutomationRuleRequest = z.infer<typeof createAutomationRuleRequestSchema>;
+
+export const automationRuleCreatedSchema = z.object({ id, version: z.number().int().min(1) }).meta({ id: 'AutomationRuleCreated' });
+export type AutomationRuleCreated = z.infer<typeof automationRuleCreatedSchema>;
+
+/** `PUT /v1/products/:productId/automation-rules/:ruleId`: the whole definition, at the `expectedVersion` the admin edited (409 `CONCURRENT_MODIFICATION` otherwise). STRICT. */
+export const updateAutomationRuleRequestSchema = z.strictObject({ ...definition, expectedVersion: z.number().int().min(1) }).meta({ id: 'UpdateAutomationRuleRequest' });
+export type UpdateAutomationRuleRequest = z.infer<typeof updateAutomationRuleRequestSchema>;
+
+/** The version a write left: of the rule after an update, of the product's order after a reorder. */
+export const automationVersionSchema = z.object({ version: z.number().int().min(0) }).meta({ id: 'AutomationVersion' });
+export type AutomationVersion = z.infer<typeof automationVersionSchema>;
+
+/** One rule as the automations screen reads it: its definition, whether it runs, its `position` in the product's list (from 0) and the `version` to edit it at. */
+export const automationRuleSchema = z
+  .object({
+    id,
+    productId: id,
+    name: z.string(),
+    enabled: z.boolean(),
+    position: z.number().int().min(0),
+    trigger: automationTriggerSchema,
+    conditions: automationConditionsSchema,
+    actions: z.array(automationActionSchema),
+    stopProcessing: z.boolean(),
+    version: z.number().int().min(1),
+    createdAt: instant,
+    updatedAt: instant,
+  })
+  .meta({ id: 'AutomationRule' });
+export type AutomationRule = z.infer<typeof automationRuleSchema>;
+
+/** `GET /v1/products/:productId/automation-rules`: every rule of the product in the order they apply, and the `version` of that order (what a reorder names). No pages: there is no limit of rules (§7), and a product keeps few. */
+export const automationRuleListSchema = z.object({ items: z.array(automationRuleSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
+export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
+
+/**
+ * `POST /v1/products/:productId/automation-rules/reorder` (ADR-0085 §4, §7): every rule of the product, first to last, at the `expectedVersion` of the order the
+ * admin saw (0 for a product without rules). A rule created, deleted or a reorder made since is 409 `CONCURRENT_MODIFICATION`; a list that is not every rule once
+ * is 422 `AUTOMATION_RULE_ORDER_MISMATCH`. STRICT.
+ */
+export const reorderAutomationRulesRequestSchema = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) }).meta({ id: 'ReorderAutomationRulesRequest' });
+export type ReorderAutomationRulesRequest = z.infer<typeof reorderAutomationRulesRequestSchema>;

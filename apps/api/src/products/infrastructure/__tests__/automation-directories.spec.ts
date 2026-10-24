@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
+import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Product } from '../../domain/product.js';
+import { StatusCatalog } from '../../domain/status-catalog.js';
+import { Team } from '../../domain/team.js';
+import { TopicTree } from '../../domain/topic-tree.js';
+import { ProductsAutomationDirectory } from '../automation-directories.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
+const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+/** What the automations context asks of products to check a rule's references (ADR-0085 §2, §3), answered from the real aggregates. */
+describe('ProductsAutomationDirectory', () => {
+  let topics: InMemoryTopicTreeRepository;
+  let catalogs: InMemoryStatusCatalogRepository;
+  let teams: InMemoryTeamRepository;
+  let products: InMemoryProductRepository;
+  let directory: ProductsAutomationDirectory;
+
+  beforeEach(() => {
+    topics = new InMemoryTopicTreeRepository();
+    catalogs = new InMemoryStatusCatalogRepository();
+    teams = new InMemoryTeamRepository();
+    products = new InMemoryProductRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products);
+  });
+
+  it('says whether the product exists in the organization', async () => {
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx()));
+    expectOk(await products.save(product));
+    expect(await directory.productExists(product.id.toUpperCase())).toBe(true);
+    expect(await directory.productExists(PRODUCT)).toBe(false);
+    expect(await directory.productExists('not-an-id')).toBe(false);
+  });
+
+  it('answers a topic of the product with whether it is active, and none of another product or a value that is not an id', async () => {
+    const tree = expectOk(TopicTree.plant(PRODUCT));
+    const active = expectOk(tree.addTopic({ name: 'Acceso', parentTopicId: null }, ctx()));
+    const archived = expectOk(tree.addTopic({ name: 'Viejo', parentTopicId: null }, ctx()));
+    expectOk(tree.archiveTopic(archived, ctx()));
+    expectOk(await topics.save(tree));
+    expect((await directory.topicOf(PRODUCT, active.toUpperCase())).unwrap()).toEqual({ active: true });
+    expect((await directory.topicOf(PRODUCT, archived)).unwrap()).toEqual({ active: false });
+    expect((await directory.topicOf(OTHER_PRODUCT, active)).isNone()).toBe(true);
+    expect((await directory.topicOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
+    expect((await directory.topicOf(PRODUCT, 'acceso')).isNone()).toBe(true);
+  });
+
+  it('answers the category of a status of the product, and none of another product', async () => {
+    const { catalog, ids } = StatusCatalog.seed(PRODUCT, ctx());
+    expectOk(await catalogs.save(catalog));
+    expect((await directory.statusCategoryOf(PRODUCT, ids.SOLVED)).unwrap()).toBe('SOLVED');
+    expect((await directory.statusCategoryOf(OTHER_PRODUCT, ids.SOLVED)).isNone()).toBe(true);
+    expect((await directory.statusCategoryOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
+    expect((await directory.statusCategoryOf(PRODUCT, 'Resuelto')).isNone()).toBe(true);
+  });
+
+  it('says whether a team is of the product', async () => {
+    const team = expectOk(Team.create({ productId: PRODUCT, name: 'Mesa', level: 1 }, ctx()));
+    expectOk(await teams.save(team));
+    expect(await directory.isTeamOf(PRODUCT, team.id.toUpperCase())).toBe(true);
+    expect(await directory.isTeamOf(OTHER_PRODUCT, team.id)).toBe(false);
+    expect(await directory.isTeamOf(PRODUCT, 'mesa')).toBe(false);
+  });
+});

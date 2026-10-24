@@ -1,0 +1,112 @@
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import {
+  AutomationRuleAgentUnavailableError,
+  AutomationRuleQuickReplyUnavailableError,
+  AutomationRuleStatusUnavailableError,
+  AutomationRuleTeamUnavailableError,
+  AutomationRuleTopicUnavailableError,
+} from '../domain/automation-rule.errors.js';
+import type { AutomationRuleReferencePart } from '../domain/automation-rule.errors.js';
+import type { AutomationAction, AutomationCondition, AutomationRule } from '../domain/automation-rule.js';
+import type { AutomationAgentDirectory } from './ports/automation-agent.directory.js';
+import type { AutomationProductDirectory } from './ports/automation-product.directory.js';
+import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
+
+export type AutomationReferenceError =
+  | AutomationRuleTopicUnavailableError
+  | AutomationRuleStatusUnavailableError
+  | AutomationRuleAgentUnavailableError
+  | AutomationRuleTeamUnavailableError
+  | AutomationRuleQuickReplyUnavailableError;
+
+interface ReferenceDirectories {
+  readonly products: AutomationProductDirectory;
+  readonly agents: AutomationAgentDirectory;
+  readonly quickReplies: AutomationQuickReplyDirectory;
+}
+
+/**
+ * One id a rule names, where it names it, and what it must be in the rule's product. A condition may name what a ticket can still carry (an archived topic,
+ * an archived status); an action sets only what a ticket can take now (an active topic).
+ */
+type Reference =
+  | { readonly kind: 'TOPIC'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean }
+  | { readonly kind: 'STATUS'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly category?: string }
+  | { readonly kind: 'AGENT'; readonly id: string; readonly part: AutomationRuleReferencePart }
+  | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
+  | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart };
+
+function conditionReferences(condition: AutomationCondition): Reference[] {
+  if (condition.value === null) return []; // "none": nothing to look up
+  switch (condition.field) {
+    case 'TOPIC':
+      return [{ kind: 'TOPIC', id: condition.value, part: 'conditions', mustBeActive: false }];
+    case 'STATUS':
+      return [{ kind: 'STATUS', id: condition.value, part: 'conditions' }];
+    case 'ASSIGNEE':
+      return [{ kind: 'AGENT', id: condition.value, part: 'conditions' }];
+    case 'OWNER_TEAM':
+      return [{ kind: 'TEAM', id: condition.value, part: 'conditions' }];
+    default:
+      // A company is the organization's, not the product's (ADR-0041): a rule on one the organization no longer has simply matches no ticket.
+      return [];
+  }
+}
+
+function actionReferences(action: AutomationAction): Reference[] {
+  switch (action.type) {
+    case 'SET_ASSIGNEE':
+      return action.agentId === null ? [] : [{ kind: 'AGENT', id: action.agentId, part: 'actions' }];
+    case 'SET_TOPIC':
+      return [{ kind: 'TOPIC', id: action.topicId, part: 'actions', mustBeActive: true }];
+    case 'ADD_INTERNAL_NOTE':
+      return action.note.source === 'QUICK_REPLY' ? [{ kind: 'QUICK_REPLY', id: action.note.quickReplyId, part: 'actions' }] : [];
+    case 'NOTIFY_AGENTS': {
+      const { recipients } = action;
+      if (recipients.kind === 'TEAM') return [{ kind: 'TEAM', id: recipients.teamId, part: 'actions' }];
+      return recipients.kind === 'AGENTS' ? recipients.agentIds.map((id): Reference => ({ kind: 'AGENT', id, part: 'actions' })) : [];
+    }
+    default:
+      return [];
+  }
+}
+
+function referencesOf(rule: AutomationRule): Reference[] {
+  const { trigger, conditions, actions } = rule;
+  const fromTrigger: Reference[] = trigger.type === 'TIME' && trigger.status?.statusId != null ? [{ kind: 'STATUS', id: trigger.status.statusId, part: 'trigger', category: trigger.status.category }] : [];
+  return [...fromTrigger, ...conditions.all.flatMap(conditionReferences), ...conditions.any.flatMap(conditionReferences), ...actions.flatMap(actionReferences)];
+}
+
+async function check(directories: ReferenceDirectories, productId: string, reference: Reference): Promise<Result<void, AutomationReferenceError>> {
+  switch (reference.kind) {
+    case 'TOPIC': {
+      const topic = await directories.products.topicOf(productId, reference.id);
+      const usable = topic.isSome() && (!reference.mustBeActive || topic.unwrap().active);
+      return usable ? Ok(undefined) : Err(new AutomationRuleTopicUnavailableError(reference.part));
+    }
+    case 'STATUS': {
+      const category = await directories.products.statusCategoryOf(productId, reference.id);
+      const usable = category.isSome() && (reference.category === undefined || category.unwrap() === reference.category);
+      return usable ? Ok(undefined) : Err(new AutomationRuleStatusUnavailableError(reference.part));
+    }
+    case 'AGENT':
+      return (await directories.agents.roleIn(reference.id, productId)).isSome() ? Ok(undefined) : Err(new AutomationRuleAgentUnavailableError(reference.part));
+    case 'TEAM':
+      return (await directories.products.isTeamOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleTeamUnavailableError(reference.part));
+    case 'QUICK_REPLY':
+      return (await directories.quickReplies.isProductReplyOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleQuickReplyUnavailableError(reference.part));
+  }
+}
+
+/**
+ * ADR-0085 §2, §3: every id a rule names belongs to ITS product, checked in the order the panel shows the parts (trigger, conditions, actions); the first that
+ * does not is the answer (422 with a code per kind of reference). Golden rule 9: a rule never reaches what its product does not have.
+ */
+export async function checkReferences(directories: ReferenceDirectories, rule: AutomationRule): Promise<Result<void, AutomationReferenceError>> {
+  for (const reference of referencesOf(rule)) {
+    const checked = await check(directories, rule.productId, reference);
+    if (checked.isErr()) return checked;
+  }
+  return Ok(undefined);
+}

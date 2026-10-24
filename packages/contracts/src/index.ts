@@ -378,3 +378,29 @@ export type {
   ZendeskImportSetupView,
   ZendeskMapping,
 } from './zendesk-import.js';
+export {
+  automationActionSchema,
+  automationConditionSchema,
+  automationConditionsSchema,
+  automationEventSchema,
+  automationRuleCreatedSchema,
+  automationRuleListSchema,
+  automationRuleSchema,
+  automationTriggerSchema,
+  automationVersionSchema,
+  createAutomationRuleRequestSchema,
+  reorderAutomationRulesRequestSchema,
+  updateAutomationRuleRequestSchema,
+} from './automation-rules.js';
+export type {
+  AutomationAction,
+  AutomationCondition,
+  AutomationRule,
+  AutomationRuleCreated,
+  AutomationRuleList,
+  AutomationTrigger,
+  AutomationVersion,
+  CreateAutomationRuleRequest,
+  ReorderAutomationRulesRequest,
+  UpdateAutomationRuleRequest,
+} from './automation-rules.js';

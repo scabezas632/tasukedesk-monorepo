@@ -1,0 +1,379 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { ProductNotFoundError } from '../../../products/domain/product.errors.js';
+import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
+import { ProductConfigurationPolicy } from '../../../shared/kernel/product-configuration.policy.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { AutomationRuleOrderRepository } from '../../domain/automation-rule.repository.js';
+import {
+  AutomationRuleAgentUnavailableError,
+  AutomationRuleNotFoundError,
+  AutomationRuleOrderMismatchError,
+  AutomationRuleQuickReplyUnavailableError,
+  AutomationRuleStatusUnavailableError,
+  AutomationRuleTeamUnavailableError,
+  AutomationRuleTopicUnavailableError,
+  InvalidAutomationRuleError,
+} from '../../domain/automation-rule.errors.js';
+import { AUTOMATION_RULE_CREATED, AUTOMATION_RULE_DELETED, AUTOMATION_RULE_DISABLED, AUTOMATION_RULE_ENABLED, AUTOMATION_RULE_UPDATED } from '../../domain/automation-rule.js';
+import type { AutomationRuleDefinition } from '../../domain/automation-rule.js';
+import {
+  CreateAutomationRule,
+  DeleteAutomationRule,
+  DisableAutomationRule,
+  EnableAutomationRule,
+  GetAutomationRule,
+  ListAutomationRules,
+  ReorderAutomationRules,
+  UpdateAutomationRule,
+} from '../automation-rule-administration.js';
+import type { AutomationRuleAdministrationDeps } from '../automation-rule-administration.js';
+import type { AutomationAgentDirectory } from '../ports/automation-agent.directory.js';
+import type { AutomationProductDirectory } from '../ports/automation-product.directory.js';
+import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const TOPIC = '00000000-0000-7000-8000-0000000000c1';
+const ARCHIVED_TOPIC = '00000000-0000-7000-8000-0000000000c2';
+const SOLVED = '00000000-0000-7000-8000-0000000000c3';
+const WAITING = '00000000-0000-7000-8000-0000000000c4';
+const HELP_DESK = '00000000-0000-7000-8000-0000000000b1';
+const FOREIGN_TEAM = '00000000-0000-7000-8000-0000000000b2';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const GRACE = '00000000-0000-7000-8000-0000000000e2';
+const OUTSIDER = '00000000-0000-7000-8000-0000000000e3';
+const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f1';
+const TEAM_REPLY = '00000000-0000-7000-8000-0000000000f2';
+const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
+
+/** The configuration of the products as the test sets it. */
+class FakeProducts implements AutomationProductDirectory {
+  readonly topics = new Map<string, { productId: string; active: boolean }>([
+    [TOPIC, { productId: PRODUCT, active: true }],
+    [ARCHIVED_TOPIC, { productId: PRODUCT, active: false }],
+  ]);
+  readonly statuses = new Map<string, { productId: string; category: StatusCategory }>([
+    [SOLVED, { productId: PRODUCT, category: 'SOLVED' }],
+    [WAITING, { productId: PRODUCT, category: 'WAITING_CUSTOMER' }],
+  ]);
+  readonly teams = new Map<string, string>([
+    [HELP_DESK, PRODUCT],
+    [FOREIGN_TEAM, OTHER_PRODUCT],
+  ]);
+
+  productExists(productId: string): Promise<boolean> {
+    return Promise.resolve([PRODUCT, OTHER_PRODUCT].includes(productId));
+  }
+
+  topicOf(productId: string, topicId: string): Promise<Option<{ readonly active: boolean }>> {
+    const topic = this.topics.get(topicId);
+    return Promise.resolve(topic?.productId === productId ? Some({ active: topic.active }) : None);
+  }
+
+  statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>> {
+    const status = this.statuses.get(statusId);
+    return Promise.resolve(status?.productId === productId ? Some(status.category) : None);
+  }
+
+  isTeamOf(productId: string, teamId: string): Promise<boolean> {
+    return Promise.resolve(this.teams.get(teamId) === productId);
+  }
+}
+
+class FakeAgents implements AutomationAgentDirectory {
+  roleIn(agentId: string, productId: string): Promise<Option<ProductRole>> {
+    return Promise.resolve([ADA, GRACE].includes(agentId) && productId === PRODUCT ? Some('AGENT') : None);
+  }
+}
+
+class FakeQuickReplies implements AutomationQuickReplyDirectory {
+  isProductReplyOf(productId: string, quickReplyId: string): Promise<boolean> {
+    return Promise.resolve(productId === PRODUCT && quickReplyId === QUICK_REPLY);
+  }
+}
+
+const agent = (role: ProductRole | null, productId = PRODUCT, tenantAdmin = false): ActorRef => ({
+  type: 'AGENT',
+  tenantId: TEST_TENANT_ID,
+  agentId: ADA,
+  tenantAdmin,
+  memberships: role === null ? [] : [{ productId, role }],
+  teamIds: [HELP_DESK],
+});
+const admin = agent('PRODUCT_ADMIN');
+
+const definition = (overrides: Partial<AutomationRuleDefinition> = {}): AutomationRuleDefinition => ({
+  name: 'Urgentes',
+  trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+  conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: TOPIC }], any: [] },
+  actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }],
+  stopProcessing: false,
+  ...overrides,
+});
+
+describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the product)', () => {
+  let rules: InMemoryAutomationRuleRepository;
+  let orders: InMemoryAutomationRuleOrderRepository;
+  let deps: AutomationRuleAdministrationDeps;
+  let create: CreateAutomationRule;
+
+  beforeEach(() => {
+    rules = new InMemoryAutomationRuleRepository();
+    orders = new InMemoryAutomationRuleOrderRepository();
+    deps = {
+      rules,
+      orders,
+      products: new FakeProducts(),
+      agents: new FakeAgents(),
+      quickReplies: new FakeQuickReplies(),
+      policy: new ProductConfigurationPolicy(),
+      unitOfWork: new InMemoryUnitOfWork(),
+      contexts: new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-24T12:00:00.000Z')), new FakeIdGenerator()),
+    };
+    create = new CreateAutomationRule(deps);
+  });
+  const created = async (overrides: Partial<AutomationRuleDefinition> = {}, enabled = true): Promise<string> =>
+    expectOk(await create.execute({ actor: admin, productId: PRODUCT, enabled, rule: definition(overrides) })).ruleId;
+  const nothingWritten = (): void => {
+    expect(rules.outbox).toEqual([]);
+    expect(orders.outbox).toEqual([]);
+  };
+  const list = async () => expectOk(await new ListAutomationRules(deps).execute({ actor: admin, productId: PRODUCT }));
+
+  describe('who manages the rules', () => {
+    it.each<[string, ActorRef]>([
+      ['a SUPERVISOR of the product', agent('SUPERVISOR')],
+      ['an AGENT of the product', agent('AGENT')],
+      ['the PRODUCT_ADMIN of another product', agent('PRODUCT_ADMIN', OTHER_PRODUCT)],
+      ['the tenant admin without a role in the product', agent(null, PRODUCT, true)],
+      ['an automation of the product (it never configures rules)', { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: UNKNOWN }],
+      ['the contact of a ticket', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: GRACE, productId: PRODUCT, companyScope: false }],
+      ['an API key of the product', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: UNKNOWN, scopes: ['tickets:create'] }],
+    ])('refuses %s every operation, reads included, writing nothing', async (_, actor) => {
+      const ruleId = await created();
+      rules.outbox.length = 0;
+      const command = { actor, productId: PRODUCT };
+      expectErr(await create.execute({ ...command, enabled: true, rule: definition() }), ProductAdministrationNotAllowedError);
+      expectErr(await new ListAutomationRules(deps).execute(command), ProductAdministrationNotAllowedError);
+      expectErr(await new GetAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
+      expectErr(await new UpdateAutomationRule(deps).execute({ ...command, ruleId, expectedVersion: 1, rule: definition() }), ProductAdministrationNotAllowedError);
+      expectErr(await new DisableAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
+      expectErr(await new EnableAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
+      expectErr(await new DeleteAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
+      expectErr(await new ReorderAutomationRules(deps).execute({ ...command, ruleIds: [ruleId], expectedVersion: 1 }), ProductAdministrationNotAllowedError);
+      nothingWritten();
+    });
+  });
+
+  // ADR-0030: a role naming a product the organization does not have (forged, or of another organization) finds nothing: a 404, and nothing is written.
+  it('does not find a product the organization does not have, for any operation', async () => {
+    const ghost = '00000000-0000-7000-8000-0000000000ac';
+    const actor = agent('PRODUCT_ADMIN', ghost);
+    const command = { actor, productId: ghost };
+    expectErr(await create.execute({ ...command, enabled: true, rule: definition() }), ProductNotFoundError);
+    expectErr(await new ListAutomationRules(deps).execute(command), ProductNotFoundError);
+    expectErr(await new GetAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
+    expectErr(await new UpdateAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN, expectedVersion: 1, rule: definition() }), ProductNotFoundError);
+    expectErr(await new EnableAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
+    expectErr(await new DisableAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
+    expectErr(await new DeleteAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
+    expectErr(await new ReorderAutomationRules(deps).execute({ ...command, ruleIds: [], expectedVersion: 0 }), ProductNotFoundError);
+    nothingWritten();
+  });
+
+  describe('CreateAutomationRule', () => {
+    it('stores the rule of the product, last in its list, and answers its id and version', async () => {
+      const first = await created();
+      const { ruleId, version } = expectOk(await create.execute({ actor: admin, productId: PRODUCT.toUpperCase(), enabled: false, rule: definition({ name: 'Segunda' }) }));
+      expect(version).toBe(1);
+      expect((await rules.findById(ruleId)).unwrap().toSnapshot()).toMatchObject({ productId: PRODUCT, name: 'Segunda', enabled: false, version: 1 });
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([first, ruleId]);
+      expect(rules.outbox.map((event) => [event.type, event.actor])).toEqual([
+        [AUTOMATION_RULE_CREATED, { type: 'AGENT', id: ADA }],
+        [AUTOMATION_RULE_CREATED, { type: 'AGENT', id: ADA }],
+      ]);
+    });
+
+    it('refuses a rule that breaks its own shape, writing nothing', async () => {
+      expect(expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition({ actions: [] }) }), InvalidAutomationRuleError).field).toBe('actions');
+      nothingWritten();
+    });
+
+    it('tries again when another rule of the product was created at the same time', async () => {
+      let conflicts = 1;
+      const racing: AutomationRuleOrderRepository = {
+        findByProduct: (productId) => orders.findByProduct(productId),
+        save: (order) => (conflicts-- > 0 ? Promise.resolve(Err(new ConcurrencyError('AutomationRuleOrder', order.id))) : orders.save(order)),
+      };
+      const { ruleId } = expectOk(await new CreateAutomationRule({ ...deps, orders: racing }).execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition() }));
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([ruleId]);
+      expect(rules.outbox).toHaveLength(1);
+    });
+
+    // Every reference is checked against THE product, with a code of its own (422), and nothing is written.
+    it.each<[string, Partial<AutomationRuleDefinition>, abstract new (...args: never[]) => DomainError, string]>([
+      ['a topic of no product', { conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: UNKNOWN }], any: [] } }, AutomationRuleTopicUnavailableError, 'conditions'],
+      ['an archived topic to set (a condition may still name it)', { actions: [{ type: 'SET_TOPIC', topicId: ARCHIVED_TOPIC }] }, AutomationRuleTopicUnavailableError, 'actions'],
+      ['a status of no product', { conditions: { all: [], any: [{ field: 'STATUS', operator: 'IS', value: UNKNOWN }] } }, AutomationRuleStatusUnavailableError, 'conditions'],
+      ['a status of another category than the time rule names', { trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: WAITING } } }, AutomationRuleStatusUnavailableError, 'trigger'],
+      ['an assignee to set who is not an active agent of the product', { actions: [{ type: 'SET_ASSIGNEE', agentId: OUTSIDER }] }, AutomationRuleAgentUnavailableError, 'actions'],
+      ['an assignee to look for who is not an agent of the product', { conditions: { all: [{ field: 'ASSIGNEE', operator: 'IS', value: OUTSIDER }], any: [] } }, AutomationRuleAgentUnavailableError, 'conditions'],
+      ['an agent to notify who is not an agent of the product', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, OUTSIDER] }, text: 'x' }] }, AutomationRuleAgentUnavailableError, 'actions'],
+      ['a team of another product to notify', { actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: FOREIGN_TEAM }, text: 'x' }] }, AutomationRuleTeamUnavailableError, 'actions'],
+      ['an owner team of another product', { conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: FOREIGN_TEAM }], any: [] } }, AutomationRuleTeamUnavailableError, 'conditions'],
+      // ADR-0085 §3: only a PRODUCT quick reply of the product, not archived: a team's or a personal one is not the product's to put in a note.
+      ['a quick reply that is not a product reply of the product', { actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: TEAM_REPLY } }] }, AutomationRuleQuickReplyUnavailableError, 'actions'],
+    ])('refuses %s, writing nothing', async (_, overrides, errorClass, field) => {
+      const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
+      expect(error.problemField?.field).toBe(field);
+      nothingWritten();
+    });
+
+    it('takes every reference the product has: an archived topic and any status in a condition, a matching status in a time rule, its agents, teams and replies', async () => {
+      expectOk(
+        await create.execute({
+          actor: admin,
+          productId: PRODUCT,
+          enabled: true,
+          rule: definition({
+            trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: SOLVED } },
+            conditions: {
+              all: [{ field: 'TOPIC', operator: 'IS_NOT', value: ARCHIVED_TOPIC }, { field: 'ASSIGNEE', operator: 'IS', value: GRACE }, { field: 'OWNER_TEAM', operator: 'IS', value: HELP_DESK }],
+              any: [{ field: 'STATUS', operator: 'IS', value: WAITING }, { field: 'COMPANY', operator: 'IS', value: UNKNOWN }],
+            },
+            actions: [
+              { type: 'SET_ASSIGNEE', agentId: ADA },
+              { type: 'SET_TOPIC', topicId: TOPIC },
+              { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
+              { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: HELP_DESK }, text: 'x' },
+            ],
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('ListAutomationRules and GetAutomationRule', () => {
+    it('lists nothing, at version 0, for a product without rules', async () => {
+      expect(await list()).toEqual({ items: [], version: 0 });
+    });
+
+    it('lists the rules in the order they apply, each with its position, and the version of the order', async () => {
+      const first = await created({ name: 'Primera' });
+      const second = await created({ name: 'Segunda' }, false);
+      const listed = await list();
+      expect(listed.version).toBe(2);
+      expect(listed.items.map((rule) => [rule.id, rule.name, rule.position, rule.enabled, rule.version])).toEqual([
+        [first, 'Primera', 0, true, 1],
+        [second, 'Segunda', 1, false, 1],
+      ]);
+    });
+
+    it('reads one rule of the product, and does not find it through another product', async () => {
+      const ruleId = await created();
+      expect(expectOk(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: ruleId.toUpperCase() }))).toMatchObject({ id: ruleId, position: 0, conditions: definition().conditions });
+      const otherAdmin: ActorRef = { ...admin, memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] } as ActorRef;
+      expectErr(await new GetAutomationRule(deps).execute({ actor: otherAdmin, productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
+      expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: UNKNOWN }), AutomationRuleNotFoundError);
+      expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: 'not-an-id' }), AutomationRuleNotFoundError);
+    });
+  });
+
+  describe('UpdateAutomationRule', () => {
+    it('replaces the definition at the version the admin saw and answers the next one', async () => {
+      const ruleId = await created();
+      const { version } = expectOk(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition({ name: 'Otra', stopProcessing: true }) }));
+      expect(version).toBe(2);
+      expect((await rules.findById(ruleId)).unwrap().toSnapshot()).toMatchObject({ name: 'Otra', stopProcessing: true, version: 2 });
+      expect(rules.outbox.map((event) => event.type)).toEqual([AUTOMATION_RULE_CREATED, AUTOMATION_RULE_UPDATED]);
+    });
+
+    it('refuses a stale version (409), changing nothing', async () => {
+      const ruleId = await created();
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 3, rule: definition({ name: 'Otra' }) }), ConcurrencyError);
+      expect((await rules.findById(ruleId)).unwrap().toSnapshot()).toMatchObject({ name: 'Urgentes', version: 1 });
+    });
+
+    it('checks the references of the new definition, and does not find a rule of another product', async () => {
+      const ruleId = await created();
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition({ actions: [{ type: 'SET_TOPIC', topicId: UNKNOWN }] }) }), AutomationRuleTopicUnavailableError);
+      const otherAdmin: ActorRef = { ...admin, memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] } as ActorRef;
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: otherAdmin, productId: OTHER_PRODUCT, ruleId, expectedVersion: 1, rule: definition() }), AutomationRuleNotFoundError);
+      expect(rules.outbox.map((event) => event.type)).toEqual([AUTOMATION_RULE_CREATED]);
+    });
+  });
+
+  describe('EnableAutomationRule and DisableAutomationRule', () => {
+    it('turns a rule off and on, idempotently, keeping its place', async () => {
+      const ruleId = await created();
+      await created({ name: 'Segunda' });
+      expectOk(await new DisableAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId }));
+      expectOk(await new DisableAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId }));
+      expect((await list()).items.map((rule) => [rule.position, rule.enabled])).toEqual([
+        [0, false],
+        [1, true],
+      ]);
+      expectOk(await new EnableAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId }));
+      expectOk(await new EnableAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId }));
+      expect(rules.outbox.map((event) => event.type).slice(2)).toEqual([AUTOMATION_RULE_DISABLED, AUTOMATION_RULE_ENABLED]);
+    });
+
+    it('does not find a rule that is not there', async () => {
+      expectErr(await new EnableAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: UNKNOWN }), AutomationRuleNotFoundError);
+    });
+  });
+
+  describe('DeleteAutomationRule', () => {
+    it('deletes the rule and takes it out of the order, the others keeping theirs', async () => {
+      const first = await created();
+      const second = await created({ name: 'Segunda' });
+      const third = await created({ name: 'Tercera' });
+      expectOk(await new DeleteAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: second }));
+      expect((await rules.findById(second)).isNone()).toBe(true);
+      expect((await list()).items.map((rule) => [rule.id, rule.position])).toEqual([
+        [first, 0],
+        [third, 1],
+      ]);
+      expect(rules.outbox.at(-1)?.type).toBe(AUTOMATION_RULE_DELETED);
+      expectErr(await new DeleteAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: second }), AutomationRuleNotFoundError);
+    });
+  });
+
+  describe('ReorderAutomationRules', () => {
+    it('takes the whole new order at the version the admin saw and answers the next one', async () => {
+      const [a, b, c] = [await created({ name: 'A' }), await created({ name: 'B' }), await created({ name: 'C' })];
+      const { version } = expectOk(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [c, a, b], expectedVersion: 3 }));
+      expect(version).toBe(4);
+      expect((await list()).items.map((rule) => rule.id)).toEqual([c, a, b]);
+    });
+
+    it('refuses a stale order (409): a rule was created or the list reordered since', async () => {
+      const [a, b] = [await created({ name: 'A' }), await created({ name: 'B' })];
+      expectErr(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [b, a], expectedVersion: 1 }), ConcurrencyError);
+      expect((await list()).items.map((rule) => rule.id)).toEqual([a, b]);
+    });
+
+    it('refuses a list that is not every rule of the product once (422)', async () => {
+      const [a, b] = [await created({ name: 'A' }), await created({ name: 'B' })];
+      expectErr(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [b], expectedVersion: 2 }), AutomationRuleOrderMismatchError);
+      expectErr(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [b, a, UNKNOWN], expectedVersion: 2 }), AutomationRuleOrderMismatchError);
+    });
+
+    it('takes an empty order for a product without rules', async () => {
+      expect(expectOk(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [], expectedVersion: 0 })).version).toBe(0);
+      expect(await orders.findByProduct(PRODUCT)).toEqual(None);
+    });
+  });
+});

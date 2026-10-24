@@ -68,6 +68,9 @@ const SLA_BODY = { enabled: true, pauseOnHold: false, calendar: { timeZone: 'UTC
 /** A well-formed SLA policy (ADR-0060), so a write reaches the use case and its tenant check. */
 const SLA_POLICY_BODY = { name: 'Hijack', customerTargets: SLA_TARGETS, defaultLevelTargets: LEVEL_TARGETS, levelTargets: [] };
 
+/** A well-formed automation rule (ADR-0085), so a write reaches the use case and its tenant check. */
+const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }], stopProcessing: false };
+
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
   'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
@@ -284,6 +287,40 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/default-new-status': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'PUT', `/v1/products/${a.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
+  ],
+  // Automation rules (ADR-0085 §7): B's product is not a product of A (404 whatever the forged role says), and B's rule names nothing in A's product either.
+  'GET /v1/products/{productId}/automation-rules': (a, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND),
+    answering(probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules`, 200), { items: [expect.objectContaining({ id: a.automationRuleId })], version: 1 }),
+  ],
+  'POST /v1/products/{productId}/automation-rules': (a, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND, AUTOMATION_RULE_BODY),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'SET_TOPIC', topicId: b.topicId }] }),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'SET_ASSIGNEE', agentId: b.bobId }] }),
+  ],
+  'POST /v1/products/{productId}/automation-rules/reorder': (a, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/reorder`, NOT_FOUND, { ruleIds: [b.automationRuleId], expectedVersion: 1 }),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/reorder`, UNKNOWN_REFERENCE, { ruleIds: [a.automationRuleId, b.automationRuleId], expectedVersion: 1 }),
+  ],
+  'GET /v1/products/{productId}/automation-rules/{ruleId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
+  ],
+  'PUT /v1/products/{productId}/automation-rules/{ruleId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND, { ...AUTOMATION_RULE_BODY, expectedVersion: 1 }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND, { ...AUTOMATION_RULE_BODY, expectedVersion: 1 }),
+  ],
+  'DELETE /v1/products/{productId}/automation-rules/{ruleId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}`, NOT_FOUND),
+  ],
+  'POST /v1/products/{productId}/automation-rules/{ruleId}/enable': (a, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/enable`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/enable`, NOT_FOUND),
+  ],
+  'POST /v1/products/{productId}/automation-rules/{ruleId}/disable': (a, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),
   ],
   'GET /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/statuses`, NOT_FOUND)],
   'POST /v1/products/{productId}/statuses': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/statuses`, NOT_FOUND, { name: 'Hijack', category: 'OPEN' })],

@@ -25,7 +25,16 @@ import {
   InvalidCannedResponseError,
   InvalidCannedResponseQueryError,
 } from '../../../canned-responses/domain/canned-response.errors.js';
-import { AutomationRuleOrderMismatchError, InvalidAutomationRuleError } from '../../../automations/domain/automation-rule.errors.js';
+import {
+  AutomationRuleAgentUnavailableError,
+  AutomationRuleNotFoundError,
+  AutomationRuleOrderMismatchError,
+  AutomationRuleQuickReplyUnavailableError,
+  AutomationRuleStatusUnavailableError,
+  AutomationRuleTeamUnavailableError,
+  AutomationRuleTopicUnavailableError,
+  InvalidAutomationRuleError,
+} from '../../../automations/domain/automation-rule.errors.js';
 import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
@@ -497,9 +506,16 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
   [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
   [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
-  // ADR-0085: automation rules. A rule that breaks its own shape, or a new order that does not list every rule of the product once, is a 422.
+  // ADR-0085: automation rules. A rule that breaks its own shape, names what its product does not have, or a new order that does not list every rule of the
+  // product once is a 422; a rule of another product, or none, a 404.
   [InvalidAutomationRuleError, 422, 'Invalid automation rule'],
   [AutomationRuleOrderMismatchError, 422, 'Automation rule order mismatch'],
+  [AutomationRuleNotFoundError, 404, 'Automation rule not found'],
+  [AutomationRuleTopicUnavailableError, 422, 'Automation rule topic unavailable'],
+  [AutomationRuleStatusUnavailableError, 422, 'Automation rule status unavailable'],
+  [AutomationRuleAgentUnavailableError, 422, 'Automation rule agent unavailable'],
+  [AutomationRuleTeamUnavailableError, 422, 'Automation rule team unavailable'],
+  [AutomationRuleQuickReplyUnavailableError, 422, 'Automation rule quick reply unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

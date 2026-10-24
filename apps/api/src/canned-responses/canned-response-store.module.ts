@@ -16,6 +16,9 @@ import { CANNED_RESPONSE_ATTACHMENT_MODEL, CANNED_RESPONSE_ATTACHMENT_REPOSITORY
 import { CannedResponseAttachmentSchema } from './infrastructure/persistence/canned-response-attachment.schema.js';
 import type { CannedResponseAttachmentDoc } from './infrastructure/persistence/canned-response-attachment.schema.js';
 import { MongoCannedResponseAttachmentRepository } from './infrastructure/persistence/mongo-canned-response-attachment.repository.js';
+import { AUTOMATION_QUICK_REPLY_DIRECTORY } from '../automations/automations.tokens.js';
+import type { CannedResponseRepository } from './domain/canned-response.repository.js';
+import { CannedResponsesAutomationQuickReplyDirectory } from './infrastructure/automation-quick-reply.directory.js';
 import { CannedResponseSchema } from './infrastructure/persistence/canned-response.schema.js';
 import type { CannedResponseDoc } from './infrastructure/persistence/canned-response.schema.js';
 import { MongoCannedResponseRepository } from './infrastructure/persistence/mongo-canned-response.repository.js';
@@ -51,8 +54,10 @@ class CannedResponseEventRegistration implements OnModuleInit {
       useFactory: (model: Model<CannedResponseAttachmentDoc>, tenants: TenantContext) => new MongoCannedResponseAttachmentRepository(new TenantScopedCollection(model, tenants)),
       inject: [CANNED_RESPONSE_ATTACHMENT_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0085 §3: what the automation rules ask of quick replies (an active product reply for a note).
+    { provide: AUTOMATION_QUICK_REPLY_DIRECTORY, useFactory: (replies: CannedResponseRepository) => new CannedResponsesAutomationQuickReplyDirectory(replies), inject: [CANNED_RESPONSE_REPOSITORY] },
     CannedResponseEventRegistration,
   ],
-  exports: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY],
+  exports: [CANNED_RESPONSE_REPOSITORY, CANNED_RESPONSE_ATTACHMENT_REPOSITORY, AUTOMATION_QUICK_REPLY_DIRECTORY],
 })
 export class CannedResponseStoreModule {}
