@@ -75,6 +75,14 @@ piloto y el widget para clientes va después. El diseño lo rige [ADR-0074](adr/
   ([ADR-0081](adr/0081-menu-contextual-del-ticket-en-la-bandeja.md)) **es** una transición del
   flujo: solo las aristas de la versión del flujo del ticket, con sus validadores (regla de oro 6). Las columnas de
   una bandeja de varios productos se decidirán cuando esa bandeja exista.
+- Edición masiva de tickets en la bandeja ([ADR-0084](adr/0084-edicion-masiva-de-tickets.md), aceptada el
+  2026-10-23; implementada): una casilla por fila de la tabla y por tarjeta del kanban, `x` y Shift + clic, y una barra
+  con «N seleccionados». Sobre hasta 100 tickets de un mismo producto se aplica **una** acción: asignar, prioridad,
+  tema, estado por categoría, relacionar con un ticket principal, descartar con un motivo o, en la lista de
+  descartados, restaurar. Antes de aplicar, un resumen y la palabra «confirmar»; sin deshacer. Cada ticket se cambia
+  con su caso de uso de siempre y el resumen dice qué cambió, qué quedó igual y qué se rechazó, con su motivo. La
+  API es `POST /v1/ticket-bulk-actions`. Responder en masa es relacionar y responder desde el ticket principal
+  (ADR-0076); las macros siguen con su propio ADR.
 - Área «Actividad» en el detalle del ticket, con las vistas «Conversación», «Historial» y «Todo»
   ([ADR-0067](adr/0067-actividad-del-ticket-conversacion-e-historial.md), aceptada el 2026-10-18; construida):
   una línea por hecho del ticket, de sus derivaciones (vincular y desvincular incluidos) y de los avisos
