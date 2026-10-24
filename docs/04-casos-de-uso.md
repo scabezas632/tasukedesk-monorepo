@@ -307,17 +307,22 @@ consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
 distingue de uno inexistente. La búsqueda de texto se describe a continuación; el historial sigue pendiente.
 
-**Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fase A):
+**Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fases A y B):
 una lectura cuyo texto `q` viaja en el cuerpo JSON, nunca en una URL, en la ruta del panel ni en un log. Busca en el asunto, el
-extracto y el número del ticket (los cuerpos de los mensajes y el nombre del contacto son las fases B y C, pendientes). Solo
+extracto y el número del ticket y en lo escrito en su conversación: los mensajes del cliente, las notas internas y las
+respuestas que salieron, están saliendo o fallaron. Una respuesta programada que todavía se puede deshacer, o que se deshizo,
+no cuenta (regla de oro 4). El resultado es siempre la fila del ticket, nunca el texto de un mensaje ni de una nota (regla de
+oro 2). Primero aparecen los tickets que coinciden por su asunto, su extracto o su número; después, los que coinciden solo por
+un mensaje. El nombre del contacto es la fase C, pendiente. Solo
 agentes. `q` tiene de 3 a 200 caracteres, contados en NFC después de recortar; fuera de eso, 422 `VALIDATION_FAILED` que
 nombra solo `#/q`, sin repetir el texto (el caso de uso lo vuelve a comprobar: `INVALID_SEARCH_TEXT`, también 422). Acepta los mismos filtros que `GET /v1/tickets` como valores JSON (listas como arreglos,
 `discarded`, `breached` y `slaAtRisk` como booleanos), pero no `sort`, `number` ni `zendeskNumber`; cuerpo estricto. Responde
 200 con `{ items, nextCursor?, degraded, truncated }`: las mismas filas de la lista, con el mismo alcance (`listScopeOf`
 aplicado en la consulta) y la misma proyección, ordenadas por relevancia; sin recuento total. Hasta 200 coincidencias por
 búsqueda, en páginas de 25 (`pageSize` de 1 a 50) con un cursor opaco que repite la búsqueda; `truncated` dice que hubo más de
-200 y el panel pide afinar. `degraded` dice que la organización eligió Atlas Search y respondieron los índices de texto (solo
-palabras completas): el índice de Atlas no está listo, Atlas no responde o falla, o llegó a su tope de 1.000 candidatos
+200, o que con los índices de texto se llegó al tope de 1.000 mensajes candidatos de la organización (contados antes del
+alcance y los filtros), y el panel pide afinar. `degraded` dice que la organización eligió Atlas Search y respondieron los índices de texto (solo
+palabras completas): el índice de Atlas no está listo, Atlas no responde o falla, o llegó a su tope de 1.000 candidatos (de tickets o de mensajes)
 antes de los filtros y, después de filtrar, quedaron menos tickets que los pedidos. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 En el panel, el buscador de la bandeja manda a esta búsqueda todo lo que no tiene forma de número de Tasuke o de Zendesk
@@ -329,10 +334,10 @@ bandeja se muestra como tabla, y avisa cuando los resultados vienen del modo red
 administrador de la organización (`TENANT_ADMIN`, `platformAdmin` en el panel: Plataforma › Búsqueda de tickets), en los dos
 modos de instalación; 403 `INSUFFICIENT_ROLE` para los demás. Responde `{ engine, atlas: { available, status } }`: el motor
 elegido (`text`, los índices de texto de MongoDB, mientras nadie eligió; o `atlas`), si el servidor tiene Atlas Search y cómo
-va su índice (`missing`, `building`, `ready`, `failed`, o `unknown` cuando no se pudo leer justo después de guardar; entonces
+van sus dos índices, el de los tickets y el de los mensajes, con el peor de los dos estados (`missing`, `building`, `ready`, `failed`, o `unknown` cuando no se pudo leer justo después de guardar; entonces
 `available` puede ser `null`, que no deshabilita la opción). `PUT { engine }`, cuerpo estricto: elegir Atlas Search en un
-servidor que no lo tiene es 409 `SEARCH_ENGINE_UNAVAILABLE`; elegirlo crea o actualiza el índice de búsqueda (y repara uno
-fallido), y las búsquedas siguen con los índices de texto hasta que está listo. Volver a los índices de texto es inmediato y
+servidor que no lo tiene es 409 `SEARCH_ENGINE_UNAVAILABLE`; elegirlo crea o actualiza los dos índices de búsqueda (y repara uno
+fallido o crea el que falta), y las búsquedas siguen con los índices de texto hasta que los dos están listos. Volver a los índices de texto es inmediato y
 no borra el índice de Atlas. Un cambio se audita (`ticketing.search-engine-chosen`, con el motor anterior y el nuevo); elegir
 el mismo motor no registra nada.
 

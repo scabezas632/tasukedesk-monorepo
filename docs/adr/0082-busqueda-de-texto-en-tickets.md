@@ -161,7 +161,8 @@ Los nombres marcados *(propuesto)* eran propuestas al decidir; ya existen en el 
     el que salga contenido interno. La regla de oro 2 se mantiene: nada de esto llega a un canal del cliente.
   - Cómo: una consulta a los mensajes (por `$text`, o por `searchIds` en Atlas) devuelve los `ticketId`, y después la
     consulta de tickets de siempre con `visibleBy` y los filtros. Dos consultas, sin pipeline en Community.
-  - Un ticket que coincide por asunto y por mensajes aparece una vez; la relevancia combinada es la mayor de las dos.
+  - Un ticket que coincide por asunto y por mensajes aparece una vez; la relevancia combinada es la mayor de las dos
+    (al implementarla se reemplazó por un orden en dos niveles: ver «Puntos resueltos al implementar»).
 - **Fase C — nombre del contacto:** `contact.pii.displayName` del ticket. Nunca el correo ni el teléfono.
 - **El nombre de la empresa queda diferido:** el ticket solo guarda `companyId`. Buscarlo exigiría copiar el nombre al
   ticket o una consulta previa a las empresas, y se decide aparte.
@@ -178,7 +179,7 @@ Los nombres marcados *(propuesto)* eran propuestas al decidir; ya existen en el 
   logs cubre `q` como respaldo. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 ## Puntos resueltos al implementar
-La fase A está implementada (2026-10-23); las fases B y C siguen pendientes. Los nombres marcados *(propuesto)* ya
+Las fases A y B están implementadas (2026-10-23); la fase C sigue pendiente. Los nombres marcados *(propuesto)* ya
 existen con esos nombres. Lo que cambió respecto del texto de la decisión, o lo que este no decía:
 
 - **Índice de Atlas Search** (`tickets_search`, `ticket-search-index.ts`): `tenantId` y `productId` son de tipo `uuid`,
@@ -226,6 +227,40 @@ existen con esos nombres. Lo que cambió respecto del texto de la decisión, o l
   y líneas de log `ticket_searched`, `ticket_search_fell_back`, `ticket_search_failed` y
   `ticket_search_engine_view_failed`, ninguna con el texto
   ([14 · Salud y métricas](../14-operacion/04-salud-y-metricas.md#catálogo), [14 · Logs](../14-operacion/03-logs.md#búsqueda-de-texto)).
+
+Fase B (cuerpos de los mensajes, notas internas incluidas):
+
+- **Qué mensajes cuentan** (pregunta abierta 4): los del cliente, las notas internas y las respuestas que salieron, están
+  saliendo o fallaron (`SENDING`, `SENT`, `FAILED`). Una respuesta todavía `SCHEDULED`, que aún se puede deshacer, o
+  `CANCELLED`, que se deshizo, nunca hace coincidir el ticket (regla de oro 4). Es una sola regla para todos los
+  adaptadores (`SEARCHABLE_REPLY_STATUSES` en `ticket-search-ranking.ts`).
+- **Nunca el texto de un mensaje:** la lectura de los mensajes proyecta solo `_id`, `ticketId` y la puntuación, nunca
+  `pii`; el resultado sigue siendo la fila de la lista, sin fragmentos (regla de oro 2).
+- **Orden en dos niveles, en lugar de «la mayor de las dos»** (punto 6): primero los tickets que coinciden por su asunto,
+  su extracto o su número, en el orden del motor; después los que coinciden solo por un mensaje, por la puntuación de su
+  mejor mensaje y, a igual puntuación, el más nuevo y luego el id mayor. Cada ticket una vez. Las puntuaciones de los
+  tickets y de los mensajes no están en la misma escala, así que no se comparan. Es una función pura
+  (`rankTicketMatches`) común a todos los adaptadores, y el puerto sigue devolviendo ids ordenados.
+- **Los mensajes no tienen producto:** se buscan solo por el tenant (`searchIds` con `productIds: null`, un `filter` que
+  tiene solo el `tenantId`), y el alcance, el producto y los filtros de la lista se aplican al releer los tickets que
+  nombran (`ticketListFilter`), como en la fase A.
+- **Tope de 1.000 mensajes candidatos**, contados en toda la organización antes del alcance y los filtros. Con índices de
+  texto, la consulta de los mensajes se ordena por puntuación y luego `_id`, para que el tope deje siempre los mismos, y
+  llegar a él marca la respuesta como `truncated`; un agente con un alcance estrecho puede llegar a él antes de ver
+  muchas coincidencias propias. Con Atlas, llegar al tope en los tickets o en los mensajes se trata como el
+  `candidate_cap` de la fase A.
+- **Índices:** con `$text`, el índice de texto `message_text` (`{ tenantId: 1, 'pii.body': 'text' }`, español, el mismo
+  `language_override` que los tickets), el único índice de texto de `messages`. La API lo crea al arrancar, también sobre
+  los mensajes que ya existen. Con Atlas, un segundo índice de búsqueda, `messages_search` (`message-search-index.ts`):
+  `tenantId` de tipo `uuid` y `pii.body` con `lucene.spanish`, solo con tolerancia a un error de tipeo y sin
+  `autocomplete`, para que el índice no crezca con los prefijos de cada cuerpo; los prefijos siguen sirviéndose desde el
+  asunto y el extracto.
+- **Atlas listo con los dos índices:** las búsquedas usan Atlas solo cuando `tickets_search` y `messages_search` están
+  listos, y la vista del motor muestra el peor de los dos estados (`failed`, luego `missing`, luego `building`, luego
+  `ready`). Elegir Atlas Search asegura los dos índices cada vez, y repara el que esté `FAILED`.
+- **Organizaciones que ya usaban Atlas:** al actualizar no tienen `messages_search`, así que el panel muestra el índice
+  como incompleto (`missing`), ofrece **Reintentar** (que elige Atlas otra vez y crea el índice que falta) y, mientras
+  tanto, las búsquedas siguen con los índices de texto.
 
 ## Fuera de alcance
 - **Meilisearch, OpenSearch u otro motor dedicado:** posible adaptador futuro, diferido. Necesitaría sincronizar su

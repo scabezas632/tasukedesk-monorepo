@@ -58,14 +58,20 @@ afuera con `curl -I <PUBLIC_URL>/v1/health`.
 
 ## Búsqueda de texto y Atlas Search
 
-La bandeja busca tickets por su asunto, su extracto y su número ([ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)).
+La bandeja busca tickets por su asunto, su extracto, su número y lo escrito en su conversación (mensajes y notas
+internas; [ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)). Los resultados muestran el ticket, nunca el texto de
+un mensaje.
 Hay dos motores, y cada organización elige el suyo:
 
 - **Índices de texto de MongoDB** (por defecto): funcionan en cualquier MongoDB, también en el replica set del kit. La
-  API crea el índice de texto de los tickets (`ticket_text`) al arrancar, como el resto de sus índices; en una base con
-  muchos tickets, la primera vez tarda un rato en construirse. Encuentran palabras completas y sus variantes, no el
+  API crea los índices de texto de los tickets (`ticket_text`) y de los mensajes (`message_text`) al arrancar, como el
+  resto de sus índices, también sobre los datos que ya existen. En una base con muchos tickets o mensajes, la primera vez
+  tarda un rato en construirse: al actualizar a la versión que busca en los mensajes, `message_text` se construye sobre
+  toda la colección `messages`, que suele ser bastante más grande que `tickets`, así que conviene desplegar fuera de las
+  horas de más uso. Encuentran palabras completas y sus variantes, no el
   comienzo de una palabra ni una palabra mal escrita.
-- **Atlas Search:** encuentra también el comienzo de una palabra y tolera un error de tipeo por palabra. Necesita un
+- **Atlas Search:** encuentra también el comienzo de una palabra del asunto o del extracto y tolera un error de tipeo
+  por palabra, también en los mensajes. Necesita un
   servidor con Atlas Search: un cluster de MongoDB Atlas, como el de una instalación en Kubernetes
   ([15](../15-despliegue-en-kubernetes.md)), o la imagen `mongodb/mongodb-atlas-local` en desarrollo
   ([09](../09-autenticacion.md#búsqueda-con-atlas-search-en-local-opcional)). No hay variables de entorno que configurar.
@@ -75,15 +81,26 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
 
 - Si el servidor no tiene Atlas Search, la opción aparece deshabilitada con el motivo («Este servidor de MongoDB no
   tiene Atlas Search»), y la API responde 409 `SEARCH_ENGINE_UNAVAILABLE` si se pide igual.
-- Al guardar, la API crea (o actualiza) el índice de búsqueda `tickets_search` donde están los tickets de la organización. Mientras
-  Atlas lo prepara, el panel dice «Preparando el índice de Atlas Search» y las búsquedas siguen con los índices de
-  texto. La API vuelve a mirar el estado del índice como mucho cada 60 segundos, así que la primera búsqueda con Atlas
-  puede llegar hasta un minuto después de que Atlas lo informe listo.
-- Si Atlas no pudo preparar el índice, el panel lo dice y ofrece **Reintentar**, que vuelve a enviar su definición.
+- Al guardar, la API crea (o actualiza) los dos índices de búsqueda donde están los datos de la organización:
+  `tickets_search` en `tickets` y `messages_search` en `messages`. Atlas se usa solo cuando los dos están listos, y el
+  panel muestra el peor de los dos estados. Mientras Atlas los prepara, el panel dice «Preparando el índice de Atlas
+  Search» y las búsquedas siguen con los índices de texto. La API vuelve a mirar el estado de los índices como mucho
+  cada 60 segundos, así que la primera búsqueda con Atlas puede llegar hasta un minuto después de que Atlas los informe
+  listos.
+- Si Atlas no pudo preparar un índice, el panel lo dice y ofrece **Reintentar**, que vuelve a enviar su definición.
+- **Al actualizar a la versión que busca en los mensajes**, una organización que ya tenía Atlas Search elegido no tiene
+  `messages_search`: el panel dice que falta crear parte del índice y ofrece **Reintentar**, que lo crea. Hasta
+  entonces, las búsquedas de esa organización siguen con los índices de texto (en modo reducido). Conviene avisar a sus
+  administradores en las notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.
 - Volver a «Índices de texto de MongoDB» es inmediato y no borra el índice de Atlas. Un cambio de motor queda en el
   historial de auditoría con quién lo hizo y el motor anterior y el nuevo.
+
+Para ver cómo están los índices sin el panel, con `mongosh` sobre la base de la organización:
+`db.messages.getIndexes()` debe incluir `message_text` (y `db.tickets.getIndexes()`, `ticket_text`), y
+`db.tickets.getSearchIndexes()` y `db.messages.getSearchIndexes()` muestran `tickets_search` y `messages_search` con su
+`status` (`READY` cuando están listos, `FAILED` si fallaron). Un índice que no aparece es el que falta.
 
 Si con Atlas Search elegido Atlas no responde a tiempo o falla, cada búsqueda sigue con los índices de texto y la
 bandeja avisa que los resultados vienen del modo reducido. Las líneas de log y las métricas para seguirlo están en

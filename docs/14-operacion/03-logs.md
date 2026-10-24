@@ -109,7 +109,7 @@ claves `q` y `text` como respaldo.
 - `ticket_search_fell_back` (`reason` y, si hubo un error, `errorName`; aviso): Atlas Search no respondió y la búsqueda
   siguió con los índices de texto. `reason` es `catalog_failed` o `catalog_timeout` (no se pudo saber si el índice está
   listo; durante 10 segundos no se vuelve a preguntar), `unavailable` (el servidor no tiene Atlas Search), `timeout`
-  (Atlas no respondió en 3 segundos), `failed` o `candidate_cap` (Atlas llegó a su tope de 1.000 candidatos y, después
+  (Atlas no respondió en 3 segundos), `failed` o `candidate_cap` (Atlas llegó a su tope de 1.000 candidatos, de tickets o de mensajes, y, después
   de los filtros, no alcanzaron). Un índice que todavía se prepara no escribe esta línea: aparece como
   `fallback: not_ready` en `ticket_searched`.
 - `ticket_search_failed` (`engine`, `fallback`, `errorName`, `durationMs`; error): fallaron los índices de texto, que no

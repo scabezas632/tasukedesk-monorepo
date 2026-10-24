@@ -461,7 +461,8 @@ ATLAS_SEARCH_MONGODB_URI='mongodb://127.0.0.1:27027/?directConnection=true' \
 docker rm -f atlas-local
 ```
 
-- El test espera por su cuenta a que el índice de búsqueda esté `READY` (unos segundos por caso), por eso tarda más que
+- El test crea los dos índices de búsqueda, `tickets_search` y `messages_search`, y espera por su cuenta a que los dos
+  estén `READY` (unos segundos por caso), por eso tarda más que
   los demás tests unitarios. Necesita compilados los paquetes de los que depende la API
   (`corepack pnpm turbo run build --filter=api^...`).
 - En CI lo corre el job `api-atlas-search` de `.github/workflows/ci.yml`, con la misma imagen fijada por digest, y falla
