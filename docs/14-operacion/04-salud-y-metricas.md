@@ -80,6 +80,9 @@ conjunto aparece como `other`. Los ids siguen en los logs.
 | `tasuke_system_notices_failed_total` | contador | `kind`, `reason` | Avisos abandonados |
 | `tasuke_attachment_store_up` | gauge | — | Resultado de la última prueba del almacén de adjuntos (1 pasó, 0 falló); la corren las comprobaciones de disponibilidad |
 | `tasuke_attachments_expired_total` | contador | — | Adjuntos cuya retención venció y cuyo contenido y nombre se borraron ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)); sin etiquetas. Cada corrida deja además `attachments_expired` (o, mientras la organización no guardó su retención, `attachments_expiry_previewed`) en el log, con `count` y `bytes` ([Logs](03-logs.md#adjuntos)) |
+| `tasuke_ticket_searches_total` | contador | `engine`, `fallback`, `outcome` | Búsquedas de texto de la bandeja ([ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)) por el motor que respondió o falló (`text`, `atlas`), por qué cayeron a los índices de texto aunque la organización eligió Atlas Search (`none` si no cayeron; `not_ready`, `catalog_failed`, `catalog_timeout`, `unavailable`, `timeout`, `failed`, `candidate_cap`) y el resultado (`ok`, o `failed` cuando fallaron también los índices de texto). Nunca el texto buscado, el agente ni la organización |
+| `tasuke_ticket_search_duration_seconds` | histograma | `engine`, `outcome` | Duración de cada búsqueda de texto, con la lectura de las filas |
+| `tasuke_ticket_search_engine_view_failures_total` | contador | `engine` | Cambios de motor guardados cuyo índice de Atlas Search no se pudo consultar justo después (el panel lo muestra como «no se sabe»), por el motor elegido |
 | `tasuke_migrations_pending` | gauge | — | Migraciones de datos de esta versión sin aplicar, contadas al arrancar el proceso |
 
 Los gauges que consultan la base (scheduler, outbox, casillas) se calculan al leer `/metrics`, con conteos sobre índices
@@ -110,6 +113,8 @@ proceso, como en todo Prometheus.
 | Respuestas fallidas | `sum(increase(tasuke_replies_failed_total[15m])) > 0` | El panel ofrece reenviarlas; el motivo está en la etiqueta `reason` |
 | Respuestas que esperan | `sum(increase(tasuke_reply_channel_waits_total[30m])) > 0` | Casilla sin conectar o desconectada |
 | Adjuntos | `min(tasuke_attachment_store_up) == 0` | El log `attachment_store_probe_failed` nombra el permiso que falta |
+| Búsqueda en modo reducido | `sum by (fallback) (increase(tasuke_ticket_searches_total{fallback!~"none\|not_ready"}[30m])) > 0` | Buscar `ticket_search_fell_back` en el log ([Búsqueda de texto](03-logs.md#búsqueda-de-texto)); `not_ready` es normal mientras Atlas prepara el índice |
+| Búsquedas fallidas | `sum(increase(tasuke_ticket_searches_total{outcome="failed"}[15m])) > 0` | Buscar `ticket_search_failed` en el log: fallaron los índices de texto, que no tienen respaldo |
 | Errores del servidor | `sum(rate(tasuke_http_server_request_duration_seconds_count{status_class="5xx"}[5m])) > 0.1` | Buscar `request_failed` en el log |
 | Migraciones pendientes | `max(tasuke_migrations_pending) > 0` durante 30 min | Correr `migrate` ([Actualizar](01-actualizar.md)) |
 | Disponibilidad | `up == 0` para el trabajo que lee la API, junto al monitor externo de `/v1/health/ready` | Ver [Salud y monitoreo](#salud-y-monitoreo) |

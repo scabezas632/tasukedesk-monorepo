@@ -29,6 +29,16 @@ clients are thin.
   `PUT /v1/tickets/:id/assignee`, `PUT /v1/tickets/:id/priority` (body: `{ priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' }`, 204; owner team only, internal), `PUT /v1/tickets/:id/topic` (`ticketsChangeTopic`, ADR-0042: body `{ topicId }`, any active topic of the tree, 204; owner team only; `null` is 422: a ticket may open without a topic but a change never clears it; 422 `TOPIC_NOT_AVAILABLE` for an archived one), `PUT /v1/tickets/:id/subject` (body: `{ subject: string | null }`; ADR-0039: the list and the agent view carry `subject` and `excerpt`, the customer's never), `POST /v1/tickets/:id/transitions` (body: target status id), `POST /v1/tickets/:id/discard`
   (body: a reason code), `POST /v1/tickets/:id/restore`, `PUT /v1/tickets/:id/customer-company` (`ticketsLinkCompany`, ADR-0041: body `{ companyId: id | null, includeOtherOpenTickets?: boolean }`, 204; `PRODUCT_ADMIN` of the product links the ticket's customer from the ticket, whose company snapshot follows, and with the flag the customer's other OPEN tickets too, never solved, closed or discarded ones; unlinking changes that ticket only; the body never names a contact) and `GET /v1/tickets/:id/customer-open-tickets` (`ticketsCustomerOpenTickets`: `{ count }` of the others, to ask before the flag). Branch on the Problem `code` (`TRANSITION_NOT_ALLOWED`,
   `INVALID_TRANSITION`, `TICKET_NOT_RESTORABLE`, ...), never on the text.
+- Ticket text search (ADR-0082, agents only): `ticketsSearch` (`POST /v1/tickets/search`): the text `q` (3 to 200 code points, trimmed, NFC) travels in the JSON
+  body with the list's filters as JSON values (arrays, booleans; no `sort`, `number` or `zendeskNumber`), `pageSize` 1–50 and the `cursor` it answered; it returns
+  `{ items, nextCursor?, degraded, truncated }` (list rows by relevance, at most 200 matches, no total). Show a notice on `degraded` (the text indexes answered: whole
+  words only) and on `truncated`. The panel's BFF route is `POST /api/tickets/search`. **The search text never enters a URL, the panel route, the browser history, a
+  log or the document title**: the inbox keeps it in page state only (lost on reload), the route keeps the filters; number-shaped input (`IBU-1042`, `zendesk 12345`)
+  keeps the exact `?q=` path of `ticketsList`, and a text search shows the table, never the Kanban. The engine setting, for the organization's administrator
+  (`TENANT_ADMIN`, `platformAdmin`; page `/platform/search` in both install modes): `ticketSearchEngineRead` / `ticketSearchEngineChoose` (`GET|PUT
+  /v1/ticket-search/engine`, `{ engine: 'text' | 'atlas' }`) answer `{ engine, atlas: { available, status } }`; disable the Atlas option ONLY on `available === false`
+  (`null` means not known: keep it on offer with a notice); `status` is `missing | building | ready | failed | unknown`; a 409 `SEARCH_ENGINE_UNAVAILABLE` means the
+  store has no Atlas Search, and on `failed` choosing Atlas again (Retry) repairs the index.
 - A customer client lists its own tickets with `GET /v1/me/tickets` (`myTicketsList`: the same cursor pages, no filters, no status), never with
   `GET /v1/tickets`, which is the agents' (ADR-0035 section 6, ADR-0016).
 - What the admin panel's BFF (an agent client, bearer mode) calls first (slice 8a): `meGet` (`GET /v1/me`: `{ kind: 'AGENT' | 'CONTACT', ... }`, branch on `kind`; for an

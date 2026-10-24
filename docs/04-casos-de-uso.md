@@ -305,7 +305,36 @@ recorrido en segundo plano por producto; hasta que termina, un rato corto, puede
 siendo una consulta por índice con un cursor exacto. El alcance de visibilidad se aplica en la propia
 consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `discarded=true` los tickets
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
-distingue de uno inexistente. La búsqueda de texto y el historial siguen pendientes.
+distingue de uno inexistente. La búsqueda de texto se describe a continuación; el historial sigue pendiente.
+
+**Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fase A):
+una lectura cuyo texto `q` viaja en el cuerpo JSON, nunca en una URL, en la ruta del panel ni en un log. Busca en el asunto, el
+extracto y el número del ticket (los cuerpos de los mensajes y el nombre del contacto son las fases B y C, pendientes). Solo
+agentes. `q` tiene de 3 a 200 caracteres, contados en NFC después de recortar; fuera de eso, 422 `VALIDATION_FAILED` que
+nombra solo `#/q`, sin repetir el texto (el caso de uso lo vuelve a comprobar: `INVALID_SEARCH_TEXT`, también 422). Acepta los mismos filtros que `GET /v1/tickets` como valores JSON (listas como arreglos,
+`discarded`, `breached` y `slaAtRisk` como booleanos), pero no `sort`, `number` ni `zendeskNumber`; cuerpo estricto. Responde
+200 con `{ items, nextCursor?, degraded, truncated }`: las mismas filas de la lista, con el mismo alcance (`listScopeOf`
+aplicado en la consulta) y la misma proyección, ordenadas por relevancia; sin recuento total. Hasta 200 coincidencias por
+búsqueda, en páginas de 25 (`pageSize` de 1 a 50) con un cursor opaco que repite la búsqueda; `truncated` dice que hubo más de
+200 y el panel pide afinar. `degraded` dice que la organización eligió Atlas Search y respondieron los índices de texto (solo
+palabras completas): el índice de Atlas no está listo, Atlas no responde o falla, o llegó a su tope de 1.000 candidatos
+antes de los filtros. Buscar no se audita y el texto no se guarda en ninguna parte.
+
+En el panel, el buscador de la bandeja manda a esta búsqueda todo lo que no tiene forma de número de Tasuke o de Zendesk
+(`IBU-1042`, `zendesk 12345`, que siguen por el camino exacto de `?q=`); solo dígitos (`1042`) también es texto. El texto
+vive en el estado de la página y se pierde al recargar; la ruta guarda solo los filtros. Mientras hay un texto buscado la
+bandeja se muestra como tabla, y avisa cuando los resultados vienen del modo reducido o pasan de 200.
+
+**Motor de búsqueda** (`GetTicketSearchEngine` y `ChooseTicketSearchEngine`, `GET|PUT /v1/ticket-search/engine`): solo el
+administrador de la organización (`TENANT_ADMIN`, `platformAdmin` en el panel: Plataforma › Búsqueda de tickets), en los dos
+modos de instalación; 403 `INSUFFICIENT_ROLE` para los demás. Responde `{ engine, atlas: { available, status } }`: el motor
+elegido (`text`, los índices de texto de MongoDB, mientras nadie eligió; o `atlas`), si el servidor tiene Atlas Search y cómo
+va su índice (`missing`, `building`, `ready`, `failed`, o `unknown` cuando no se pudo leer justo después de guardar; entonces
+`available` puede ser `null`, que no deshabilita la opción). `PUT { engine }`, cuerpo estricto: elegir Atlas Search en un
+servidor que no lo tiene es 409 `SEARCH_ENGINE_UNAVAILABLE`; elegirlo crea o actualiza el índice de búsqueda (y repara uno
+fallido), y las búsquedas siguen con los índices de texto hasta que está listo. Volver a los índices de texto es inmediato y
+no borra el índice de Atlas. Un cambio se audita (`ticketing.search-engine-chosen`, con el motor anterior y el nuevo); elegir
+el mismo motor no registra nada.
 
 **Cola de triage** (ADR-0018, ADR-0051): rutas propias bajo `/v1/triage`, para que la lista y la vista de un ticket de producto no
 cambien (un ticket en triage no tiene producto, equipo dueño ni estado). Solo agentes; quién trabaja la cola lo decide el caso de uso:

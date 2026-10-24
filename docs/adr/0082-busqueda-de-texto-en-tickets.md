@@ -178,7 +178,54 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   logs cubre `q` como respaldo. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 ## Puntos resueltos al implementar
-Pendiente: este ADR todavía no se implementó.
+La fase A está implementada (2026-10-23); las fases B y C siguen pendientes. Los nombres marcados *(propuesto)* ya
+existen con esos nombres. Lo que cambió respecto del texto de la decisión, o lo que este no decía:
+
+- **Índice de Atlas Search** (`tickets_search`, `ticket-search-index.ts`): `tenantId` y `productId` son de tipo `uuid`,
+  no `token` (punto 4): se guardan como UUID binarios y `token` solo indexa cadenas. `number` se indexa dos veces:
+  `token`, para la igualdad con el número entero, y `string`, para sus palabras (`1042` de `IBU-1042`), como lo
+  encuentra `$text`. El asunto y el extracto llevan el analizador `lucene.spanish` y un `autocomplete` para los
+  prefijos.
+- **Cláusulas de `searchIds`:** el texto no va en un `must` sino en un `should` con `minimumShouldMatch: 1` (texto con
+  `fuzzy` sobre el asunto y el extracto, `autocomplete` por campo, texto sin `fuzzy` sobre `number` para que `1042` no
+  encuentre `1043`, e igualdad con el número cuando lo escrito tiene su forma). El `filter` con el tenant y los
+  productos visibles no cambia. `$project` deja además el `tenantId`, para que la relectura por `_id` vuelva a
+  comprobarlo.
+- **Lo que encuentra cada motor:** con `$text`, el stemmer en español quita primero un sufijo acentuado, así que
+  `facturacion` (sin tilde) no encuentra «Facturación»; los demás acentos se pliegan bien. Con Atlas, que pliega los
+  acentos antes, sí la encuentra. La tolerancia a errores de tipeo de Atlas es de una edición por palabra ya reducida
+  a su raíz: `reembolzo` encuentra «Reembolso» y `renbolso` (dos ediciones) no.
+- **Cuándo se usa Atlas:** solo cuando su índice está `READY` (o ya consultable), un dato que se guarda 60 segundos
+  por organización. La lectura del catálogo de índices tiene 1 segundo; si falla o no responde, no se vuelve a
+  preguntar durante 10 segundos y esas búsquedas van directo a `$text`. La consulta a Atlas tiene 3 segundos.
+- **Motivos de la caída a `$text`** (etiqueta `fallback` de la métrica y del log): `not_ready`, `catalog_failed`,
+  `catalog_timeout`, `unavailable`, `timeout`, `failed` y `candidate_cap`. Este último resuelve el tope de 1.000
+  candidatos del punto 5 de otra manera: si Atlas llegó al tope y, después de los filtros, quedaron menos tickets que
+  los pedidos, la búsqueda se repite con `$text` (`degraded: true`) en lugar de responder una página corta marcada
+  como `truncated`. `truncated` queda solo para más de 200 coincidencias.
+- **Disponibilidad en tres estados:** la vista del motor (`GET|PUT /v1/ticket-search/engine`) dice `available: true`,
+  `false` o `null` (no se sabe: el catálogo no se pudo leer justo después de guardar un cambio, con el estado del
+  índice `unknown`). Solo `false` deshabilita la opción de Atlas en el panel; `null` la deja ofrecida y muestra un
+  aviso.
+- **Índice fallido:** elegir Atlas Search otra vez vuelve a enviar la definición de un índice en estado `FAILED` (el
+  panel ofrece «Reintentar»). El índice se crea o se actualiza al elegir Atlas, en la ubicación de los datos de la
+  organización, y volver a «Índices de texto» nunca lo borra.
+- **Dónde se elige** (pregunta abierta 1): en **Plataforma › Búsqueda de tickets** (`/platform/search`), para
+  `platformAdmin` en los dos modos de instalación, y no en Plataforma › Instalación. La API es
+  `GET|PUT /v1/ticket-search/engine`, solo para el administrador de la organización (`TENANT_ADMIN`), sin el guard del
+  modo propio; 409 `SEARCH_ENGINE_UNAVAILABLE` al elegir Atlas en un servidor que no lo tiene.
+- **Auditoría:** el evento `ticketing.search-engine-chosen` lleva `{ from, to }`; elegir el motor que ya estaba no
+  registra nada.
+- **Número:** lo que tiene forma de número de Tasuke o de Zendesk (`IBU-1042`, `zendesk 12345`) sigue por el camino
+  exacto de `?q=`. Solo dígitos (`1042`) es una búsqueda de texto, que encuentra el ticket por las palabras de su
+  número.
+- **Kanban:** mientras hay un texto buscado la bandeja se muestra como tabla, con un aviso; la vista elegida queda en
+  la ruta y vuelve al borrar la búsqueda.
+- **Observabilidad** (punto 7): métricas `tasuke_ticket_searches_total{engine,fallback,outcome}`,
+  `tasuke_ticket_search_duration_seconds{engine,outcome}` y `tasuke_ticket_search_engine_view_failures_total{engine}`,
+  y líneas de log `ticket_searched`, `ticket_search_fell_back`, `ticket_search_failed` y
+  `ticket_search_engine_view_failed`, ninguna con el texto
+  ([14 · Salud y métricas](../14-operacion/04-salud-y-metricas.md#catálogo), [14 · Logs](../14-operacion/03-logs.md#búsqueda-de-texto)).
 
 ## Fuera de alcance
 - **Meilisearch, OpenSearch u otro motor dedicado:** posible adaptador futuro, diferido. Necesitaría sincronizar su
@@ -226,7 +273,8 @@ Pendiente: este ADR todavía no se implementó.
 ## Preguntas abiertas
 1. **Dónde vive la opción en el panel** (punto 2): el dueño del producto decidió que se elige desde el panel en los
    dos modos; este ADR la pone en la configuración de la organización y no en Plataforma › Instalación, que en el modo
-   alojado responde 404 (ADR-0052 §5). Confirmar la pantalla exacta al implementarla.
+   alojado responde 404 (ADR-0052 §5). Confirmar la pantalla exacta al implementarla. **Resuelta:** Plataforma ›
+   Búsqueda de tickets (ver «Puntos resueltos al implementar»).
 
 Confirmadas por el dueño del producto el 2026-10-23:
 2. **Valores** (punto 5): largo mínimo de 3 y máximo de 200 caracteres, tope de 200 tickets por búsqueda, páginas de 25

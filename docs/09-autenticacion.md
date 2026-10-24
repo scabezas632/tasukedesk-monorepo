@@ -442,6 +442,31 @@ ATTACHMENT_STORE=s3 ATTACHMENT_S3_BUCKET=tasuke-attachments ATTACHMENT_S3_REGION
   ([14 · Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).
 - `docker compose stop minio` lo detiene; el contenido queda en el volumen `minio-data`.
 
+### Búsqueda con Atlas Search en local (opcional)
+
+El MongoDB del Compose de desarrollo no tiene Atlas Search, así que en **Plataforma › Búsqueda de tickets** la opción
+«Atlas Search» aparece deshabilitada y la bandeja busca con los índices de texto
+([ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), [14 · Búsqueda de texto y Atlas Search](14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)).
+Para probar el adaptador de Atlas Search contra un motor real está la imagen `mongodb/mongodb-atlas-local` (mongod y
+mongot en un contenedor). El test de contrato `atlas-ticket-search.atlas.spec.ts` corre solo con
+`ATLAS_SEARCH_MONGODB_URI`; sin ella se omite:
+
+```bash
+docker run -d --name atlas-local -p 127.0.0.1:27027:27017 mongodb/mongodb-atlas-local:8.3.13
+# esperar a que el contenedor esté healthy (unos 10-20 segundos)
+docker inspect -f '{{.State.Health.Status}}' atlas-local
+cd apps/api
+ATLAS_SEARCH_MONGODB_URI='mongodb://localhost:27027/?directConnection=true' \
+  corepack pnpm exec vitest run --project unit atlas-ticket-search.atlas
+docker rm -f atlas-local
+```
+
+- El test espera por su cuenta a que el índice de búsqueda esté `READY` (unos segundos por caso), por eso tarda más que
+  los demás tests unitarios. Necesita compilados los paquetes de los que depende la API
+  (`corepack pnpm turbo run build --filter=api^...`).
+- En CI lo corre el job `api-atlas-search` de `.github/workflows/ci.yml`, con la misma imagen fijada por digest, y falla
+  si el informe no muestra todos los tests ejecutados y aprobados (una suite omitida termina igual con código 0).
+
 ### Datos de ejemplo (`tools/dev-seed`)
 
 Un panel recién instalado está vacío. `tools/dev-seed` llena una instalación local con datos ficticios de todas las entidades, **solo a través de la API pública** (con `@tasuke/sdk`): nada
