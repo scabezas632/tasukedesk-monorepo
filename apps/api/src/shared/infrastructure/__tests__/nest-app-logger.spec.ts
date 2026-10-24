@@ -37,4 +37,15 @@ describe('NestAppLogger (the AppLogger port over Nest)', () => {
       expect(lines).toEqual([`something_happened ${field}=[redacted] provider=google`]);
     },
   );
+
+  // ADR-0082 §7: the text of a ticket search (`q` on the wire, `text` in the use case) is personal data. Never logged; this catches a mistake.
+  it.each(['q', 'text'])('redacts a search text in a field named %s', (field) => {
+    new NestAppLogger('Any').warn('something_happened', { [field]: 'CANARY-SEARCH', engine: 'text' });
+    expect(lines).toEqual([`something_happened ${field}=[redacted] engine=text`]);
+  });
+
+  it('keeps a field whose name only contains q or text (the rule is the whole name)', () => {
+    new NestAppLogger('Any').warn('something_happened', { queue: 'mail', textScore: 2 });
+    expect(lines).toEqual(['something_happened queue=mail textScore=2']);
+  });
 });

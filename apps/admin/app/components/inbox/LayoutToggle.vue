@@ -2,8 +2,11 @@
 import { LAYOUTS } from '../../utils/inbox-layout';
 import type { Layout } from '../../utils/inbox-layout';
 
-/** ADR-0064 §1: «Tabla / Kanban», a named group of two toggle buttons; the one of the layout on screen is pressed. Asking for the layout already shown does nothing. */
-const props = defineProps<{ layout: Layout }>();
+/**
+ * ADR-0064 §1: «Tabla / Kanban», a named group of two toggle buttons; the one of the layout on screen is pressed. Asking for the layout already shown does nothing.
+ * `kanbanDisabled`: the board cannot be shown now (a text search is a table, ADR-0082); the page says why.
+ */
+const props = withDefaults(defineProps<{ layout: Layout; kanbanDisabled?: boolean }>(), { kanbanDisabled: false });
 const emit = defineEmits<{ 'update:layout': [layout: Layout] }>();
 const { t } = useI18n();
 
@@ -25,6 +28,7 @@ const choose = (layout: Layout): void => {
       class="layout-toggle__option"
       :data-layout="option"
       :aria-pressed="option === layout ? 'true' : 'false'"
+      :disabled="option === 'kanban' && kanbanDisabled"
       @click="choose(option)"
     >
       {{ t(`inbox.layout.${option}`) }}
@@ -54,6 +58,11 @@ const choose = (layout: Layout): void => {
 
 .layout-toggle__option + .layout-toggle__option {
   border-inline-start: 1px solid var(--color-line-strong);
+}
+
+.layout-toggle__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .layout-toggle__option[aria-pressed='true'] {

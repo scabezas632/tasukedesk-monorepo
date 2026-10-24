@@ -79,3 +79,13 @@ export const ZENDESK_IMPORT_SETUP_REPOSITORY = Symbol('ZendeskImportSetupReposit
 export const ZENDESK_IMPORT_RUN_READER = Symbol('ZendeskImportRunReader');
 /** ADR-0079 §5: the items of a run a page at a time (the item repository's own reader). */
 export const ZENDESK_IMPORT_ITEM_READER = Symbol('ZendeskImportItemReader');
+/** ADR-0082 §2: the located model of `ticket_search_settings`, one document per organization. */
+export const TICKET_SEARCH_SETTINGS_MODEL = Symbol('TicketSearchSettingsModel');
+/** ADR-0082 §2: the engine the organization searches tickets with. */
+export const TICKET_SEARCH_SETTINGS = Symbol('TicketSearchSettings');
+/** ADR-0082 §2: the Atlas Search indexes of the tickets where the tenant in context lives. */
+export const SEARCH_INDEX_CATALOG = Symbol('SearchIndexCatalog');
+/** ADR-0082 §1: the ticket search over MongoDB's text indexes (always there, the fallback). */
+export const TEXT_TICKET_SEARCH = Symbol('TextTicketSearch');
+/** ADR-0082 §1: the ticket search over Atlas Search, used once the organization chose it and its index is `READY`. */
+export const ATLAS_TICKET_SEARCH = Symbol('AtlasTicketSearch');

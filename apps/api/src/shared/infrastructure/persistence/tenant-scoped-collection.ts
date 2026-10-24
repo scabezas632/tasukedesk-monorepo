@@ -1,6 +1,7 @@
 import type { Model } from 'mongoose';
 import type { TenantId } from '../../kernel/tenant-id.js';
 import type { TenantContext } from '../tenancy/tenant-context.js';
+import { SearchUnavailableError, isSearchUnavailable } from './search-unavailable.js';
 import { readyFor } from './tenant-models.js';
 import { fromBinary, toBinary } from './uuid-binary.js';
 import type { Binary } from './uuid-binary.js';
@@ -21,10 +22,37 @@ export class TenantIsolationError extends Error {
 
 type Clause = Record<string, unknown>;
 
+/** The relevance of a `$text` match (ADR-0082): projected under a name of the caller's and sorted by, `{ score: { $meta: 'textScore' } }`. */
+export type TextScore = { readonly $meta: 'textScore' };
+
 export interface ScopedFindOptions {
   readonly projection?: Clause;
-  readonly sort?: Record<string, 1 | -1>;
+  readonly sort?: Record<string, 1 | -1 | TextScore>;
   readonly limit?: number;
+}
+
+/**
+ * One clause of a search (ADR-0082 §4), as typed data the chokepoint turns into an Atlas Search operator itself: `text` (with typo tolerance),
+ * `autocomplete` (a prefix) or `equals` (an exact token, a ticket number). The caller never hands an operator, a stage or the tenant.
+ */
+export type SearchClause =
+  | { readonly kind: 'text'; readonly path: readonly string[]; readonly query: string; readonly fuzzy?: { readonly maxEdits: 1 | 2 } }
+  | { readonly kind: 'autocomplete'; readonly path: string; readonly query: string }
+  | { readonly kind: 'equals'; readonly path: string; readonly value: string };
+
+/** A search over one Atlas Search index: the documents of the products given that match at least one clause, best first, at most `limit`. */
+export interface ScopedSearch {
+  readonly index: string;
+  readonly should: readonly [SearchClause, ...SearchClause[]];
+  /** The products the actor may see (ids), a filter of the index like the tenant. None visible: nothing to search. */
+  readonly productIds: readonly string[];
+  readonly limit: number;
+}
+
+/** A document a search found: its id and its relevance (`searchScore`). The caller reads it again through `find`, which applies everything else. */
+export interface SearchHit {
+  readonly _id: Binary;
+  readonly score: number;
 }
 
 export interface ScopedUpdateResult {
@@ -51,18 +79,38 @@ function refuseTenant(what: string, value: unknown): void {
   if (namesTenant(value)) throw new TenantIsolationError(`A ${what} of a tenant-scoped collection must not name the tenant: the context decides it`);
 }
 
+/** `{ $meta: ... }`: a value the store computes (the text score), neither an inclusion nor an exclusion, so it sits next to either kind. */
+function isMeta(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && value.constructor === Object && Object.keys(value).length === 1 && '$meta' in value;
+}
+
 /**
  * An inclusion projection (anything but `0`/`false` besides `_id`) also reads the tenant, so every document returned is checked; an exclusion one may
- * not drop it. An empty one reads whole documents, tenant included, so it passes through unchanged.
+ * not drop it. An empty one, or one of `$meta` values alone, reads whole documents, tenant included, so it passes through unchanged.
  */
 function withTenant(projection: Clause | undefined): Clause | undefined {
   if (projection === undefined) return undefined;
   refuseTenant('projection', projection);
-  if (Object.keys(projection).length === 0) return projection;
   const included = (value: unknown): boolean => value !== 0 && value !== false;
-  const others = Object.entries(projection).filter(([key]) => key !== '_id');
-  const inclusion = others.length === 0 ? included(projection['_id']) : others.some(([, value]) => included(value)); // `{ _id: 1 }` alone includes
+  const fields = Object.entries(projection).filter(([, value]) => !isMeta(value));
+  const others = fields.filter(([key]) => key !== '_id');
+  const id = fields.find(([key]) => key === '_id');
+  const inclusion = others.length === 0 ? id !== undefined && included(id[1]) : others.some(([, value]) => included(value)); // `{ _id: 1 }` alone includes
   return inclusion ? { ...projection, [TENANT_FIELD]: 1 } : projection;
+}
+
+/** The Atlas Search operator of a clause, built field by field: whatever else the value carries at runtime never reaches the store. */
+function operatorOf(clause: SearchClause): Clause {
+  const paths = typeof clause.path === 'string' ? [clause.path] : clause.path;
+  refuseTenant('search clause', Object.fromEntries(paths.map((path) => [path, true])));
+  switch (clause.kind) {
+    case 'text':
+      return { text: { path: [...clause.path], query: clause.query, ...(clause.fuzzy === undefined ? {} : { fuzzy: { maxEdits: clause.fuzzy.maxEdits } }) } };
+    case 'autocomplete':
+      return { autocomplete: { path: clause.path, query: clause.query } };
+    case 'equals':
+      return { equals: { path: clause.path, value: clause.value } };
+  }
 }
 
 /**
@@ -81,7 +129,8 @@ export class TenantScopedCollection<TDoc extends object> {
   /**
    * The driver collection with the same scoping: `find`, `each`, `findOne` and `countDocuments` only. `countDocuments` may stop at a `limit` (ADR-0064 §5: a capped count), which
    * only caps what the tenant's filter matches. `each` visits the documents one at a time through a cursor (a sum over many, ADR-0072 §10), each proved to be the
-   * tenant's before `visit` sees it. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter.
+   * tenant's before `visit` sees it. No pipeline is offered: an aggregation stage (`$lookup`, `$unionWith`) could read without the tenant's filter (the one
+   * fixed pipeline is `searchIds`).
    */
   readonly driver: {
     find(filter: Clause, options?: ScopedFindOptions): Promise<TDoc[]>;
@@ -132,6 +181,44 @@ export class TenantScopedCollection<TDoc extends object> {
     const tenantId = this.tenantId();
     await readyFor(this.model);
     return tenantId;
+  }
+
+  /**
+   * The one aggregation the chokepoint runs (ADR-0082 §4): Atlas Search exists only as a `$search` stage, so this builds the whole pipeline itself, exactly
+   * `[$search, $project, $limit]`, from typed values. Isolation holds as everywhere else: the tenant of the context is an `equals` filter inside `$search`
+   * (an index filter, not a post-filter) that the caller can neither name nor replace; no stage reads another collection (no `$lookup`, `$unionWith`); only
+   * ids come back, each proved to be the tenant's (`owned`), and the caller reads them again with `find`, which scopes them once more.
+   *
+   * It runs on the driver collection, which never joins the ambient transaction: `$search` cannot run inside one, and a read needs none. A store
+   * without search fails with `SearchUnavailableError`.
+   */
+  async searchIds(search: ScopedSearch): Promise<SearchHit[]> {
+    const tenantId = await this.located();
+    if (!Number.isInteger(search.limit) || search.limit < 1) throw new RangeError('A search limit is a positive integer');
+    const should = search.should.map(operatorOf);
+    if (search.productIds.length === 0) return [];
+    const pipeline = [
+      {
+        $search: {
+          index: search.index,
+          compound: {
+            filter: [{ equals: { path: TENANT_FIELD, value: toBinary(tenantId) } }, { in: { path: 'productId', value: search.productIds.map(toBinary) } }],
+            should,
+            minimumShouldMatch: 1,
+          },
+        },
+      },
+      { $project: { _id: 1, [TENANT_FIELD]: 1, score: { $meta: 'searchScore' } } },
+      { $limit: search.limit },
+    ];
+    let rows: Array<{ _id: Binary; [TENANT_FIELD]: Binary; score: number }>;
+    try {
+      rows = (await this.model.collection.aggregate(pipeline).toArray()) as typeof rows;
+    } catch (error) {
+      if (isSearchUnavailable(error)) throw new SearchUnavailableError({ cause: error });
+      throw error;
+    }
+    return this.owned(rows, tenantId).map((row) => ({ _id: row._id, score: row.score }));
   }
 
   /** `readPreference: 'primary'`: a read that must see every write the primary acknowledged, whatever the connection's preference is (D32). */

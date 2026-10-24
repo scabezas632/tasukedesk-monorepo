@@ -21,4 +21,11 @@ describe('the «Tabla / Kanban» toggle', () => {
     await wrapper.get('[data-layout="kanban"]').trigger('click');
     expect(wrapper.emitted('update:layout')).toEqual([['kanban']]);
   });
+
+  // ADR-0082: a text search is a table; the board cannot be asked for while it is on.
+  it('offers the board disabled when the page cannot show it', () => {
+    const wrapper = mount(LayoutToggle, { props: { layout: 'table', kanbanDisabled: true } });
+    expect(wrapper.get('[data-layout="kanban"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-layout="table"]').attributes('disabled')).toBeUndefined();
+  });
 });

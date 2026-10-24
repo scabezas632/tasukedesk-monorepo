@@ -5,6 +5,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { TenantContext, TenantContextError } from '../../tenancy/tenant-context.js';
+import { SearchUnavailableError } from '../search-unavailable.js';
 import { TenantIsolationError, TenantScopedCollection } from '../tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../uuid-binary.js';
 import type { Binary } from '../uuid-binary.js';
@@ -25,6 +26,8 @@ const ThingSchema = new Schema<ThingDoc>(
   },
   { collection: 'things', versionKey: false, timestamps: false },
 );
+// A text index that starts with the tenant, like every index of a tenant-scoped collection (ADR-0082 §4): `$text` needs equality on that prefix.
+ThingSchema.index({ tenantId: 1, name: 'text' });
 
 const A1 = '00000000-0000-7000-8000-0000000000a1';
 const A2 = '00000000-0000-7000-8000-0000000000a2';
@@ -190,5 +193,24 @@ describe('TenantScopedCollection', () => {
     await expect(inA(() => things.findOne({}, { projection: { tenantId: 0 } }))).rejects.toThrow(TenantIsolationError);
     await expect(inA(() => things.create([{ _id: toBinary('00000000-0000-7000-8000-0000000000c2'), name: 'x', count: 0, tenantId: tenant } as never]))).rejects.toThrow(TenantIsolationError);
     expect(await model.countDocuments({ tenantId: tenant })).toBe(1);
+  });
+
+  // ADR-0082 §4: a `$text` read ranks by `{ $meta: 'textScore' }`, which is neither an inclusion nor an exclusion, so it sits next to either kind.
+  it('ranks a text search by its score, next to an exclusion or an inclusion projection, still proving the owner', async () => {
+    const score = { $meta: 'textScore' } as const;
+    const text = { $text: { $search: 'one' } };
+    const excluded = await inA(() => things.find(text, { projection: { count: 0, score }, sort: { score } }));
+    expect(excluded.map((doc) => [fromBinary(doc._id), doc.name, doc.count])).toEqual([[A1, 'one', undefined]]);
+    expect((excluded[0] as unknown as { score: number }).score).toBeGreaterThan(0);
+    const driverExcluded = await inB(() => things.driver.find(text, { projection: { count: 0, score }, sort: { score }, limit: 5 }));
+    expect(ids(driverExcluded)).toEqual([B1]);
+    const included = await inA(() => things.driver.find(text, { projection: { _id: 1, score }, sort: { score } }));
+    expect(included.map((doc) => [fromBinary(doc._id), doc.name])).toEqual([[A1, undefined]]);
+    expect(await inA(() => things.findOne(text, { projection: { score }, sort: { score } }))).toMatchObject({ name: 'one', count: 1 });
+  });
+
+  it('fails with SearchUnavailableError where the store has no search (a MongoDB without Atlas Search)', async () => {
+    const search = inA(() => things.searchIds({ index: 'things_search', should: [{ kind: 'text', path: ['name'], query: 'one' }], productIds: [A1], limit: 10 }));
+    await expect(search).rejects.toBeInstanceOf(SearchUnavailableError);
   });
 });

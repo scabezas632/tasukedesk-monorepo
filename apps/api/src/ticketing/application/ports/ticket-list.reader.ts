@@ -33,6 +33,12 @@ export interface TicketStatusCountRow {
   readonly count: number;
 }
 
+/**
+ * ADR-0082 §5: what `rowsByIds` reads the tickets a search found with: the scope and the filters of a page, without its order, its position or its size (the order is the
+ * search's).
+ */
+export type TicketRowsCriteria = Omit<TicketListCriteria, 'sort' | 'after' | 'limit'>;
+
 /** One agent, or nobody. */
 export type AssigneeFilter = { readonly agentId: string } | 'UNASSIGNED';
 
@@ -176,6 +182,12 @@ export interface OpenTicketsOfContactCriteria {
  */
 export interface TicketListReader {
   page(criteria: TicketListCriteria): Promise<readonly TicketListRow[]>;
+  /**
+   * ADR-0082 §5: the rows of the tickets a search found, as `page` reads them (the same scope and filters in the query, the same projection), in the order of `ids`,
+   * each once. An id the scope or the filters do not let through, that names no ticket of the tenant, or that is not an id answers no row: a ticket that changed
+   * between the search and this read is simply not shown.
+   */
+  rowsByIds(criteria: TicketRowsCriteria, ids: readonly string[]): Promise<readonly TicketListRow[]>;
   /**
    * ADR-0064 §5: how many tickets of each status the page's query would let through (the same scope and filters, as `page` with that `statusId`), in the order of
    * `statusIds`, each stopping at `cap`. A status that is not an id counts nothing; so does a filter that is not one.

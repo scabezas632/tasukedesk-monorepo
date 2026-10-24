@@ -96,6 +96,31 @@ conteos y códigos; nunca el texto, nombres de archivo ni direcciones.
   registra el resultado.
 - `common_reply_missing` (`commonReplyId`, aviso): una tarea no encontró la respuesta común.
 
+## Búsqueda de texto
+
+Las líneas de la búsqueda de texto de la bandeja ([ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)) llevan el
+motor, el motivo, conteos, la duración y la clase de un error; **nunca el texto buscado** (tampoco su hash), el agente ni
+el mensaje de un error, que podría repetir la consulta. Buscar no se audita. La redacción de los logs cubre además las
+claves `q` y `text` como respaldo.
+
+- `ticket_searched` (`engine`, `degraded`, `fallback`, `count`, `truncated`, `durationMs`): una búsqueda respondió.
+  `engine` es el motor que respondió (`text` o `atlas`) y `fallback`, por qué respondieron los índices de texto aunque
+  la organización eligió Atlas Search (`none` si no fue así).
+- `ticket_search_fell_back` (`reason` y, si hubo un error, `errorName`; aviso): Atlas Search no respondió y la búsqueda
+  siguió con los índices de texto. `reason` es `catalog_failed` o `catalog_timeout` (no se pudo saber si el índice está
+  listo; durante 10 segundos no se vuelve a preguntar), `unavailable` (el servidor no tiene Atlas Search), `timeout`
+  (Atlas no respondió en 3 segundos), `failed` o `candidate_cap` (Atlas llegó a su tope de 1.000 candidatos y, después
+  de los filtros, no alcanzaron). Un índice que todavía se prepara no escribe esta línea: aparece como
+  `fallback: not_ready` en `ticket_searched`.
+- `ticket_search_failed` (`engine`, `fallback`, `errorName`, `durationMs`; error): fallaron los índices de texto, que no
+  tienen respaldo; la petición responde 500.
+- `ticket_search_engine_view_failed` (`engine`, `errorName`; aviso): un cambio de motor se guardó, pero el estado del
+  índice de Atlas Search no se pudo leer justo después; el panel lo muestra como «no se sabe» y basta con volver a
+  abrir la página.
+
+Con las [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_ticket_searches_total`,
+`tasuke_ticket_search_duration_seconds` y `tasuke_ticket_search_engine_view_failures_total` cuentan lo mismo.
+
 ## Slack
 
 - **Conexión:** `slack_socket_connected` y `slack_socket_closed` los escribe la réplica que tiene el lease de Socket

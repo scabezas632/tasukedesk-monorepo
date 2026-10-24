@@ -308,6 +308,17 @@ export type { RelatedTicket, RelatedTicketList, RelateTicketRequest, TicketsRela
 export { MAX_BULK_ACTION_TICKETS, ticketBulkActionRequestSchema, ticketBulkActionResultSchema, ticketBulkActionResultsSchema, ticketBulkActionSchema } from './ticket-bulk-actions.js';
 export type { TicketBulkAction, TicketBulkActionRequest, TicketBulkActionResult, TicketBulkActionResults } from './ticket-bulk-actions.js';
 export {
+  chooseTicketSearchEngineRequestSchema,
+  MAX_SEARCH_PAGE_SIZE,
+  MAX_SEARCH_TEXT,
+  MIN_SEARCH_TEXT,
+  searchTicketsRequestSchema,
+  ticketSearchEngineSchema,
+  ticketSearchEngineViewSchema,
+  ticketSearchPageSchema,
+} from './ticket-search.js';
+export type { ChooseTicketSearchEngineRequest, SearchTicketsRequest, TicketSearchEngineView, TicketSearchPage } from './ticket-search.js';
+export {
   MAX_COMMON_REPLY_TICKETS,
   commonReplyGroupSchema,
   commonReplySchema,

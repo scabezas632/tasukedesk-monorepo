@@ -258,6 +258,28 @@ export class InvalidTicketQueryError extends DomainError {
   }
 }
 
+/**
+ * ADR-0082 §5: a search text shorter than 3 or longer than 200 characters (code points of its NFC form once trimmed). It names the field `q` and never repeats the text,
+ * which is personal data (§7): the message is static.
+ */
+export class InvalidSearchTextError extends DomainError {
+  readonly code = 'INVALID_SEARCH_TEXT';
+  constructor() {
+    super('A search text has from 3 to 200 characters', { problemField: { field: 'q' } });
+  }
+}
+
+/**
+ * ADR-0082 §2: the organization chose Atlas Search on a MongoDB that has none (Community). The panel shows the option disabled with this reason, so this is a
+ * request the panel would not make. The message is static.
+ */
+export class SearchEngineUnavailableError extends DomainError {
+  readonly code = 'SEARCH_ENGINE_UNAVAILABLE';
+  constructor() {
+    super('This MongoDB server has no Atlas Search');
+  }
+}
+
 /** A list of tickets is for agents (docs/04 "Consultas"): a customer, a service and the system are refused. */
 export class TicketListNotAllowedError extends DomainError {
   readonly code = 'TICKET_LIST_NOT_ALLOWED';

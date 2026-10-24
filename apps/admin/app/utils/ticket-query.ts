@@ -1,4 +1,4 @@
-import type { TicketsListParams } from '@tasuke/sdk';
+import type { SearchTicketsRequest, TicketsListParams } from '@tasuke/sdk';
 import type { View } from './navigation';
 
 export const STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] as const;
@@ -162,6 +162,49 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
     ...(view === 'discarded' ? { discarded: 'true' as const } : {}),
+    ...(cursor === undefined ? {} : { cursor }),
+  };
+}
+
+/** ADR-0082 §5: the length of a text search, in characters (code points) of its NFC form once trimmed. The API decides again. */
+export const MIN_SEARCH_TEXT = 3;
+export const MAX_SEARCH_TEXT = 200;
+
+/**
+ * What the search box asks for (ADR-0082 §5): a Tasuke or Zendesk number keeps today's exact path (the number in the address); any other text of 3 to 200 characters is a text
+ * search, which lives in the page only; `none` for an empty box. PERSONAL DATA: the text of a search never goes into the address, the history, the browser's storage or a log.
+ */
+export type SearchInput = { readonly kind: 'none' } | { readonly kind: 'number'; readonly number: string } | { readonly kind: 'text'; readonly text: string } | { readonly kind: 'tooShort' } | { readonly kind: 'tooLong' };
+
+export function searchOf(typed: string): SearchInput {
+  const text = typed.normalize('NFC').trim();
+  if (text === '') return { kind: 'none' };
+  const number = normalizeSearch(text);
+  if (number !== undefined) return { kind: 'number', number };
+  const length = [...text].length;
+  if (length < MIN_SEARCH_TEXT) return { kind: 'tooShort' };
+  return length > MAX_SEARCH_TEXT ? { kind: 'tooLong' } : { kind: 'text', text };
+}
+
+/**
+ * The body of `POST /api/tickets/search` for a view of the queue (ADR-0082 §5): the text and the same filters as `listParams`, as JSON values (lists, booleans). Not the sort (a
+ * search is by relevance) nor a number (the exact path is its own). Pages of `PAGE_SIZE`, the next one from the `nextCursor` the last answered.
+ */
+export function searchBody(view: View, filters: Filters, productId: string, text: string, cursor?: string): SearchTicketsRequest {
+  const assignees = view === 'assigned' ? ['me'] : view === 'unassigned' ? ['unassigned'] : filters.assignees;
+  return {
+    q: text,
+    productId,
+    ...(on(filters.statuses) ? { statusCategory: [...filters.statuses] } : {}),
+    ...(on(assignees) ? { assignee: [...assignees] } : {}),
+    ...(on(filters.priorities) ? { priority: [...filters.priorities] } : {}),
+    ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
+    ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
+    ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
+    ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
+    ...(filters.breached === true && view !== 'discarded' ? { breached: true } : {}),
+    ...(view === 'discarded' ? { discarded: true } : {}),
+    pageSize: PAGE_SIZE,
     ...(cursor === undefined ? {} : { cursor }),
   };
 }

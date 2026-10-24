@@ -57,6 +57,8 @@
     "INVALID_TRANSITION": "El flujo de este ticket ya no permite este cambio.",
     "TICKET_LIST_NOT_ALLOWED": "No tienes acceso a la bandeja de este producto.",
     "INVALID_TICKET_QUERY": "Los filtros no son válidos. Límpialos e inténtalo de nuevo.",
+    "INVALID_SEARCH_TEXT": "Escribe entre 3 y 200 caracteres para buscar.",
+    "SEARCH_ENGINE_UNAVAILABLE": "Este servidor de MongoDB no tiene Atlas Search.",
     "NOTE_NOT_ALLOWED": "No puedes añadir notas a este ticket.",
     "INVALID_MESSAGE_DATA": "El texto no es válido: no puede estar vacío ni pasar de 20.000 caracteres.",
     "PRIORITY_CHANGE_NOT_ALLOWED": "Solo un agente del producto del ticket puede cambiar su prioridad.",
@@ -922,6 +924,7 @@
       "identityProviders": "Proveedores de identidad",
       "mailboxes": "Casillas de correo",
       "zendeskImport": "Importar desde Zendesk",
+      "search": "Búsqueda de tickets",
       "installation": "Instalación",
       "installationPages": {
         "general": "General",
@@ -1020,10 +1023,11 @@
     },
     "filters": {
       "label": "Filtros de la bandeja",
-      "number": "Número de ticket",
-      "numberPlaceholder": "{prefix}-1042",
+      "number": "Buscar tickets por texto o número",
+      "numberPlaceholder": "Texto o {prefix}-1042",
       "search": "Buscar",
-      "numberError": "Escribe un número como {prefix}-1042, o zendesk 12345 para un ticket importado",
+      "searchTooShort": "Escribe al menos 3 caracteres, o un número como {prefix}-1042 (zendesk 12345 para un ticket importado).",
+      "textShort": "Texto",
       "status": "Estado",
       "assignee": "Asignado a",
       "priority": "Prioridad",
@@ -1105,6 +1109,11 @@
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",
     "stale": "No se pudo actualizar. Estás viendo datos anteriores.",
+    "search": {
+      "degraded": "Estos resultados vienen del buscador básico: encuentra palabras completas, no el comienzo de una palabra ni una palabra mal escrita.",
+      "truncated": "Se muestran solo las primeras coincidencias. Afina la búsqueda para ver otras.",
+      "tableOnly": "La búsqueda de texto se muestra como tabla. Borra la búsqueda para volver al kanban."
+    },
     "loading": "Cargando tickets…",
     "loadMore": "Cargar más",
     "end": "No hay más tickets.",
@@ -3056,6 +3065,38 @@
     },
     "toast": {
       "saved": "Retención de adjuntos guardada."
+    }
+  },
+  "ticketSearch": {
+    "title": "Búsqueda de tickets",
+    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto y el número. Aplica a todos los productos de la organización.",
+    "card": {
+      "title": "Motor de búsqueda",
+      "purpose": "Los dos motores respetan lo que cada agente puede ver; cambian qué palabras encuentran."
+    },
+    "legend": "Buscar con",
+    "engine": {
+      "text": {
+        "label": "Índices de texto de MongoDB",
+        "hint": "Siempre disponible. Encuentra palabras completas y sus variantes («factura» encuentra «facturas»), pero no el comienzo de una palabra ni una palabra mal escrita."
+      },
+      "atlas": {
+        "label": "Atlas Search",
+        "hint": "Encuentra también el comienzo de una palabra («fact») y tolera un error de tipeo («reembolzo»). Necesita MongoDB Atlas."
+      }
+    },
+    "atlas": {
+      "unavailable": "Este servidor de MongoDB no tiene Atlas Search.",
+      "building": "Preparando el índice de Atlas Search. Mientras tanto se busca con los índices de texto.",
+      "ready": "El índice de Atlas Search está listo.",
+      "failed": "Atlas Search no pudo preparar el índice. Mientras tanto se busca con los índices de texto.",
+      "retry": "Reintentar",
+      "availabilityUnknown": "No pudimos saber si este servidor de MongoDB tiene Atlas Search. Vuelve a abrir esta página en unos minutos.",
+      "unknown": "No pudimos saber cómo va el índice de Atlas Search. Vuelve a abrir esta página en unos minutos."
+    },
+    "save": "Guardar",
+    "toast": {
+      "saved": "Motor de búsqueda guardado."
     }
   },
   "firstSteps": {

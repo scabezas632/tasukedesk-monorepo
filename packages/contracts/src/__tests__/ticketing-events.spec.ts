@@ -61,6 +61,8 @@ const valid = {
   'ticketing.zendesk-import-disconnected': { connectionId: CONNECTION, subdomain: 'acme-support' },
   'ticketing.zendesk-import-setup-changed': { setupId: SETUP, source: 'FILE' },
   'ticketing.zendesk-import-finished': { setupId: SETUP },
+  // ADR-0082 §2: the organization administrator chose the search engine; the engines only, never the text of a search.
+  'ticketing.search-engine-chosen': { from: 'text', to: 'atlas' },
   'ticketing.zendesk-import-run-finished': { runId: RUN, status: 'COMPLETED', dryRun: false, reason: null, counters: { collected: 10, imported: 6, updated: 1, skipped: 1, rejected: 1, leftOut: 1, failed: 0, wouldImport: 0, wouldUpdate: 0, attachmentsSkipped: 2, sideConversations: 1 } },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
@@ -108,6 +110,9 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['the mapping itself', 'ticketing.zendesk-import-setup-changed', { brands: { '1': { mailboxAddress: 'support@acme.example' } } }],
     ['a source outside the closed set', 'ticketing.zendesk-import-setup-changed', { source: 'API' }],
     ['a subdomain', 'ticketing.zendesk-import-finished', { subdomain: 'acme' }],
+    ['an engine outside the closed set', 'ticketing.search-engine-chosen', { to: 'opensearch' }],
+    ['an engine in upper case', 'ticketing.search-engine-chosen', { from: 'TEXT' }],
+    ['the text of a search', 'ticketing.search-engine-chosen', { q: 'Jane Doe refund' }],
   ] as const)('refuses a reply event with %s', (_, type, extra) => {
     expect(ticketingEventSchemas[type].safeParse({ ...valid[type], ...extra }).success).toBe(false);
   });

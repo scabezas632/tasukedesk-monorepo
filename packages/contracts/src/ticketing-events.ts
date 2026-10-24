@@ -44,6 +44,8 @@ export const importedExternalNumberSchema = z.string().regex(/^[A-Za-z0-9._-]{1,
 const ticketNumber = z.string().regex(/^[A-Z]{2,5}-[1-9][0-9]{0,14}$/);
 /** The key of an imported ticket (ADR-0078 §2): the source's id, namespaced by its help desk, of letters, digits, dots, dashes and underscores only. */
 const importedExternalId = z.string().regex(/^zendesk:[A-Za-z0-9._-]{1,192}$/);
+/** ADR-0082 §1: the engines a ticket search runs on: MongoDB's text indexes or Atlas Search. */
+const ticketSearchEngine = z.enum(['text', 'atlas']);
 
 /**
  * Payload contract of the ticketing events (outbox, ADR-0021). Strict on purpose: a message body, a contact's name or
@@ -242,4 +244,9 @@ export const ticketingEventSchemas = {
   'ticketing.zendesk-import-setup-changed': z.strictObject({ setupId: id, source: z.enum(['EDITOR', 'FILE']) }),
   /** ADR-0079 §7, §8: the organization finished its migration (its token deleted, its mapping and runs read-only history). The setup by id only. */
   'ticketing.zendesk-import-finished': z.strictObject({ setupId: id }),
+  /**
+   * ADR-0082 §2: the organization administrator (the envelope's actor) changed the engine its agents search tickets with, from one to the other: `text`
+   * (MongoDB text indexes) or `atlas` (Atlas Search). Engines only: no search, so never a text that was searched.
+   */
+  'ticketing.search-engine-chosen': z.strictObject({ from: ticketSearchEngine, to: ticketSearchEngine }),
 } as const;

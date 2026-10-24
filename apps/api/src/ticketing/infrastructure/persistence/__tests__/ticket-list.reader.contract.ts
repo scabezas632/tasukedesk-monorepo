@@ -1026,6 +1026,40 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       });
     });
 
+    // ADR-0082 §5: the rows of the tickets a search found, read again with the scope and the filters of the list, in the order of the search.
+    describe('rowsByIds: the rows of the tickets a search found', () => {
+      const supervisor = agent([role(PRODUCT_A, 'SUPERVISOR')], []);
+      const rows = async (ids: readonly string[], criteria: Partial<TicketListCriteria> = {}) => world.reader.rowsByIds({ scope: scopeOf(supervisor), ...criteria }, ids);
+
+      it('answers the rows in the order of the ids, each as the list shows it', async () => {
+        const [first, second, third] = [await seed({ minutes: 1 }), await seed({ minutes: 2, subject: 'Factura' }), await seed({ minutes: 3 })];
+        const answered = await rows([first, third, second]);
+        expect(answered.map((row) => row.id)).toEqual([first, third, second]);
+        const listed = await world.reader.page({ scope: scopeOf(supervisor), limit: 10 });
+        expect(answered[2]).toEqual(listed.find((row) => row.id === second));
+        expect(JSON.stringify(answered)).not.toContain(SECRET_EMAIL);
+      });
+
+      it('leaves out what the scope or the filters do not let through, an id it does not know and a value that is not an id', async () => {
+        const [mine, other, discarded] = [
+          await seed(),
+          await seed({ productId: PRODUCT_B }),
+          await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } }),
+        ];
+        const unknown = '00000000-0000-7000-8000-0000000000fe';
+        expect((await rows([other, mine, discarded, unknown, 'not-an-id'])).map((row) => row.id)).toEqual([mine]);
+        expect((await rows([mine, discarded], { discarded: true })).map((row) => row.id)).toEqual([discarded]);
+        expect(await rows([mine], { statusCategories: ['OPEN'] })).toEqual([]);
+        expect(await world.reader.rowsByIds({ scope: noScope }, [mine])).toEqual([]);
+      });
+
+      it('answers nothing to no ids, and each ticket once', async () => {
+        const id = await seed();
+        expect(await rows([])).toEqual([]);
+        expect((await rows([id, id.toUpperCase(), id])).map((row) => row.id)).toEqual([id]);
+      });
+    });
+
     // ADR-0030: the same product, team and customer ids in another tenant are another tenant's tickets. Every query of the reader stays in the tenant of the context.
     describe('isolation between tenants (ADR-0030)', () => {
       const supervisor = agent([role(PRODUCT_A, 'SUPERVISOR')], [TEAM_1]);
@@ -1040,6 +1074,7 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await world.reader.countOpenOfContact(open())).toBe(1);
         expect(await world.reader.openIdsOfContact({ ...open(), limit: 10 })).toEqual([here]);
         expect(await inTenant(OTHER_TENANT_ID, () => world.reader.openIdsOfContact({ ...open(), limit: 10 }))).toEqual([there]);
+        expect((await world.reader.rowsByIds({ scope: scopeOf(supervisor) }, [here, there])).map((row) => row.id)).toEqual([here]);
       });
     });
   });

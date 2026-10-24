@@ -927,6 +927,18 @@ export interface ChooseSlackChannelRequest {
   channelId: string | null;
 }
 
+export type ChooseTicketSearchEngineRequestEngine = typeof ChooseTicketSearchEngineRequestEngine[keyof typeof ChooseTicketSearchEngineRequestEngine];
+
+
+export const ChooseTicketSearchEngineRequestEngine = {
+  text: 'text',
+  atlas: 'atlas',
+} as const;
+
+export interface ChooseTicketSearchEngineRequest {
+  engine: ChooseTicketSearchEngineRequestEngine;
+}
+
 /**
  * @nullable
  */
@@ -3632,6 +3644,103 @@ export interface SearchContactsRequest {
   q: string;
 }
 
+export type SearchTicketsRequestPriorityItem = typeof SearchTicketsRequestPriorityItem[keyof typeof SearchTicketsRequestPriorityItem];
+
+
+export const SearchTicketsRequestPriorityItem = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export type SearchTicketsRequestStatusCategoryItem = typeof SearchTicketsRequestStatusCategoryItem[keyof typeof SearchTicketsRequestStatusCategoryItem];
+
+
+export const SearchTicketsRequestStatusCategoryItem = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type SearchTicketsRequestSyncRole = typeof SearchTicketsRequestSyncRole[keyof typeof SearchTicketsRequestSyncRole];
+
+
+export const SearchTicketsRequestSyncRole = {
+  INTERNAL_REVIEW: 'INTERNAL_REVIEW',
+  PENDING_COMMUNICATION: 'PENDING_COMMUNICATION',
+  REOPEN: 'REOPEN',
+} as const;
+
+export type SearchTicketsRequestTopicScope = typeof SearchTicketsRequestTopicScope[keyof typeof SearchTicketsRequestTopicScope];
+
+
+export const SearchTicketsRequestTopicScope = {
+  topic: 'topic',
+  subtree: 'subtree',
+} as const;
+
+export interface SearchTicketsRequest {
+  /**
+     * @minItems 1
+     * @maxItems 20
+     */
+  assignee?: (string | 'me' | 'unassigned')[];
+  breached?: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  companyId?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  cursor?: string;
+  discarded?: boolean;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ownerTeamId?: string[];
+  /**
+     * @minimum 1
+     * @maximum 50
+     */
+  pageSize?: number;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     */
+  priority?: SearchTicketsRequestPriorityItem[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId?: string;
+  /**
+     * What the agent typed: 3 to 200 characters (code points) once trimmed and in NFC. Personal data: never repeated in an error.
+     * @maxLength 800
+     */
+  q: string;
+  slaAtRisk?: boolean;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     */
+  statusCategory?: SearchTicketsRequestStatusCategoryItem[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId?: string;
+  syncRole?: SearchTicketsRequestSyncRole;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId?: string[];
+  topicScope?: SearchTicketsRequestTopicScope;
+}
+
 export interface SendCommonReplyRequest {
   /**
      * @maxItems 100
@@ -4679,6 +4788,46 @@ export interface TicketOpened {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   number: string;
+}
+
+export type TicketSearchEngineViewAtlasStatus = typeof TicketSearchEngineViewAtlasStatus[keyof typeof TicketSearchEngineViewAtlasStatus];
+
+
+export const TicketSearchEngineViewAtlasStatus = {
+  missing: 'missing',
+  building: 'building',
+  ready: 'ready',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export type TicketSearchEngineViewAtlas = {
+  /**
+     * Whether the store has Atlas Search; null when it could not be read (then the status is unknown).
+     * @nullable
+     */
+  available: boolean | null;
+  status: TicketSearchEngineViewAtlasStatus;
+};
+
+export type TicketSearchEngineViewEngine = typeof TicketSearchEngineViewEngine[keyof typeof TicketSearchEngineViewEngine];
+
+
+export const TicketSearchEngineViewEngine = {
+  text: 'text',
+  atlas: 'atlas',
+} as const;
+
+export interface TicketSearchEngineView {
+  atlas: TicketSearchEngineViewAtlas;
+  engine: TicketSearchEngineViewEngine;
+}
+
+export interface TicketSearchPage {
+  degraded: boolean;
+  items: TicketListItem[];
+  nextCursor?: string;
+  truncated: boolean;
 }
 
 export interface TicketStatusCount {

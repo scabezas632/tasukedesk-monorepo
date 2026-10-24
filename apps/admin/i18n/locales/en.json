@@ -57,6 +57,8 @@
     "INVALID_TRANSITION": "The workflow of this ticket no longer allows this move.",
     "TICKET_LIST_NOT_ALLOWED": "You do not have access to the inbox of this product.",
     "INVALID_TICKET_QUERY": "The filters are not valid. Clear them and try again.",
+    "INVALID_SEARCH_TEXT": "Type from 3 to 200 characters to search.",
+    "SEARCH_ENGINE_UNAVAILABLE": "This MongoDB server has no Atlas Search.",
     "NOTE_NOT_ALLOWED": "You cannot add notes to this ticket.",
     "INVALID_MESSAGE_DATA": "The text is not valid: it cannot be empty or longer than 20,000 characters.",
     "PRIORITY_CHANGE_NOT_ALLOWED": "Only an agent of the ticket's product can change its priority.",
@@ -922,6 +924,7 @@
       "identityProviders": "Identity providers",
       "mailboxes": "Mailboxes",
       "zendeskImport": "Import from Zendesk",
+      "search": "Ticket search",
       "installation": "Installation",
       "installationPages": {
         "general": "General",
@@ -1020,10 +1023,11 @@
     },
     "filters": {
       "label": "Inbox filters",
-      "number": "Ticket number",
-      "numberPlaceholder": "{prefix}-1042",
+      "number": "Search tickets by text or number",
+      "numberPlaceholder": "Text or {prefix}-1042",
       "search": "Search",
-      "numberError": "Type a number like {prefix}-1042, or zendesk 12345 for an imported ticket",
+      "searchTooShort": "Type at least 3 characters, or a number like {prefix}-1042 (zendesk 12345 for an imported ticket).",
+      "textShort": "Text",
       "status": "Status",
       "assignee": "Assigned to",
       "priority": "Priority",
@@ -1105,6 +1109,11 @@
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",
     "stale": "Could not refresh. You are looking at older data.",
+    "search": {
+      "degraded": "These results come from the basic search: it finds whole words, not the start of a word or a misspelled word.",
+      "truncated": "Showing only the first matches. Refine your search to see others.",
+      "tableOnly": "A text search is shown as a table. Clear the search to go back to the board."
+    },
     "loading": "Loading tickets…",
     "loadMore": "Load more",
     "end": "No more tickets.",
@@ -3056,6 +3065,38 @@
     },
     "toast": {
       "saved": "Attachment retention saved."
+    }
+  },
+  "ticketSearch": {
+    "title": "Ticket search",
+    "description": "Which engine agents use to search tickets by text from the inbox: the subject, the excerpt and the number. It applies to every product of the organization.",
+    "card": {
+      "title": "Search engine",
+      "purpose": "Both engines respect what each agent may see; they differ in which words they find."
+    },
+    "legend": "Search with",
+    "engine": {
+      "text": {
+        "label": "MongoDB text indexes",
+        "hint": "Always available. Finds whole words and their variants («invoice» finds «invoices»), but not the beginning of a word nor a misspelled one."
+      },
+      "atlas": {
+        "label": "Atlas Search",
+        "hint": "Also finds the beginning of a word («inv») and tolerates one typo («refnud»). Needs MongoDB Atlas."
+      }
+    },
+    "atlas": {
+      "unavailable": "This MongoDB server does not have Atlas Search.",
+      "building": "Preparing the Atlas Search index. Meanwhile searches use the text indexes.",
+      "ready": "The Atlas Search index is ready.",
+      "failed": "Atlas Search could not prepare the index. Meanwhile searches use the text indexes.",
+      "retry": "Retry",
+      "availabilityUnknown": "We couldn't tell whether this MongoDB server has Atlas Search. Open this page again in a few minutes.",
+      "unknown": "We could not tell how the Atlas Search index is doing. Open this page again in a few minutes."
+    },
+    "save": "Save",
+    "toast": {
+      "saved": "Search engine saved."
     }
   },
   "firstSteps": {

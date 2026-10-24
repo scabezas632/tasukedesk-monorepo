@@ -216,6 +216,42 @@ export const contactSearchBody = z.object({ q: freeText(100), ...contactFilters,
 export const contactParams = z.object({ contactId: uuid });
 
 /**
+ * ADR-0082 §5: a text search of tickets. The text may hold personal data, so it travels in the body of a POST, never in an address, a log or the document title; it is measured as
+ * the API counts it (code points of the trimmed NFC text, 3 to 200). The filters are the list's as JSON values: arrays for the ones that take several values (up to the API's 20),
+ * booleans for the flags. No `sort` (a search is by relevance) and no exact lookups by number (the inbox's exact path). Which tickets match is the API's.
+ */
+const codePoints = (text: string): number => [...text].length;
+const manyOf = <T extends z.ZodType>(value: T) => z.array(value).min(1).max(20);
+export const ticketSearchBody = z
+  .object({
+    q: z
+      .string()
+      .max(800)
+      .trim()
+      .normalize('NFC')
+      .refine((text) => codePoints(text) >= 3 && codePoints(text) <= 200),
+    productId: uuid.optional(),
+    ownerTeamId: manyOf(uuid).optional(),
+    statusCategory: manyOf(z.enum(STATUS_CATEGORIES)).optional(),
+    statusId: uuid.optional(),
+    assignee: manyOf(z.union([z.enum(['me', 'unassigned']), uuid])).optional(),
+    priority: manyOf(z.enum(PRIORITIES)).optional(),
+    topicId: manyOf(uuid).optional(),
+    topicScope: z.enum(['topic', 'subtree']).optional(),
+    companyId: uuid.optional(),
+    contactId: uuid.optional(),
+    discarded: z.boolean().optional(),
+    breached: z.boolean().optional(),
+    slaAtRisk: z.boolean().optional(),
+    cursor: z.string().min(1).max(200).optional(),
+    pageSize: z.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
+/** ADR-0082 §2: the engine the organization searches tickets with. Who may choose it, and whether Atlas Search exists here, is the API's to say. */
+export const ticketSearchEngineBody = z.object({ engine: z.enum(['text', 'atlas']) }).strict();
+
+/**
  * The administration of the platform (docs/04, ADR-0017): agents and API keys. Shape and bounds of the wire only; who may do it, never on oneself, the last platform admin and a taken identity are
  * the API's. The e-mail is optional (it lets messaging services recognise the person) and is never returned: an agent is shown and chosen by name (ADR-0036).
  */
