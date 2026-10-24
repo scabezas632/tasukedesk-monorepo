@@ -7,6 +7,7 @@ import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import KanbanBoardView from '../../components/inbox/KanbanBoard.vue';
 import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
+import SelectionBar from '../../components/inbox/SelectionBar.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
@@ -25,6 +26,7 @@ import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } fr
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { createTicketAssignments } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
+import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
@@ -140,6 +142,21 @@ watch(
   { immediate: true },
 );
 
+/**
+ * ADR-0084 §2, §7: the tickets marked for a bulk action, by id. A refresh or the poll keeps them; a ticket that is no longer on screen (it left the list, its column was collapsed, the
+ * filters or the layout changed) leaves the selection.
+ */
+const selection = createTicketSelection();
+/** The tickets on screen: the rows of the table, or the cards of the open columns of the board in the order they are shown. */
+const onScreen = computed<readonly TicketListItem[]>(() => {
+  const shownBoard = board.value;
+  if (shownBoard === undefined) return store.value?.state.items ?? [];
+  return shownBoard.columns.value.filter((column) => !column.collapsed).flatMap((column) => shownBoard.list(column.status.id)?.state.items ?? []);
+});
+watch(onScreen, (items) => selection.retain(items.map((item) => item.id)));
+const selected = computed(() => selectedOf(onScreen.value, selection.state.ids));
+const severalProducts = computed(() => selectionProducts(selected.value).length > 1);
+
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
 function refreshQueue(): void {
   void store.value?.refresh();
@@ -213,6 +230,13 @@ function onKey(event: KeyboardEvent): void {
   const list = store.value;
   const shown = board.value;
   if (action === undefined || (list === undefined && shown === undefined) || view.value === undefined) return;
+  if (action === 'select') {
+    const id = activeId.value;
+    if (id === undefined || !onScreen.value.some((item) => item.id === id)) return;
+    event.preventDefault();
+    selection.toggle(id);
+    return;
+  }
   if (action === 'close') {
     if (selectedId.value === undefined) return;
     event.preventDefault();
@@ -351,12 +375,22 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           </UiButton>
         </template>
       </UiState>
+      <SelectionBar
+        v-if="selection.state.ids.length > 0"
+        :count="selected.length"
+        :loaded="onScreen.length"
+        :several-products="severalProducts"
+        :capped="selection.state.capped"
+        @select-all="selection.selectAll(onScreen.map((item) => item.id))"
+        @clear="selection.clear()"
+      />
       <template v-if="layout === 'kanban' && view">
         <KanbanBoardView
           v-if="board && moves"
           :board="board"
           :moves="moves"
           :assignments="assignments"
+          :selection="selection"
           :lookup="lookup"
           :now="now"
           :view="view"
@@ -431,6 +465,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             menu
             :moves="moves"
             :assignments="assignments"
+            :selection="selection"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

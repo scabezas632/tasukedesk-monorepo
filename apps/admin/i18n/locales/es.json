@@ -1144,6 +1144,16 @@
     "picker": {
       "status": "Cambiar el estado de {number} ({status})",
       "assignee": "Cambiar el asignado de {number} ({name})"
+    },
+    "selection": {
+      "label": "Selección de tickets",
+      "check": "Seleccionar {number}",
+      "selectAllLoaded": "Seleccionar todos los tickets cargados",
+      "count": "{n} seleccionado | {n} seleccionados",
+      "selectAll": "Seleccionar todo",
+      "clear": "Quitar selección",
+      "severalProducts": "Los tickets seleccionados son de varios productos. Una acción en bloque cambia tickets de un solo producto: deja seleccionados solo los de uno.",
+      "capped": "Puedes seleccionar hasta {max} tickets por acción."
     }
   },
   "triageQueue": {

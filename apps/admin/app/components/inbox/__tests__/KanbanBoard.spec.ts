@@ -10,6 +10,7 @@ import { createKanbanBoard } from '../../../utils/kanban-board';
 import { createKanbanMoves } from '../../../utils/kanban-moves';
 import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
+import { createTicketSelection } from '../../../utils/ticket-selection';
 import KanbanBoard from '../KanbanBoard.vue';
 
 /**
@@ -498,5 +499,29 @@ describe('the height of the board', () => {
     wrapper.unmount();
     mounted.splice(0);
     expect(observed.every((entry) => entry.disconnected)).toBe(true);
+  });
+});
+
+// ADR-0084 §7: the cards are marked for a bulk action as the rows are; Shift+click marks a range within the column.
+describe('the selection on the board', () => {
+  it('has no boxes without a selection', async () => {
+    const { wrapper } = await setup();
+    expect(wrapper.find('[data-part="select"]').exists()).toBe(false);
+  });
+
+  it('marks a card, then the range of its column up to another with Shift; a card of another column is marked alone', async () => {
+    const { wrapper, pages, board } = await setup();
+    pages['s-new'] = [item('t1', 'UNO-1', 's-new'), item('t2', 'UNO-2', 's-new'), item('t4', 'UNO-4', 's-new')];
+    await board.refresh();
+    const selection = createTicketSelection();
+    await wrapper.setProps({ selection });
+    await flushPromises();
+    await card(wrapper, 't4').get('[data-part="select"]').trigger('click');
+    await card(wrapper, 't1').get('[data-part="select"]').trigger('click', { shiftKey: true });
+    expect(selection.state.ids).toEqual(['t4', 't2', 't1']);
+    await card(wrapper, 't3').get('[data-part="select"]').trigger('click', { shiftKey: true });
+    expect(selection.state.ids).toEqual(['t4', 't2', 't1', 't3']);
+    await flushPromises();
+    expect(card(wrapper, 't2').get<HTMLInputElement>('[data-part="select"]').element.checked).toBe(true);
   });
 });

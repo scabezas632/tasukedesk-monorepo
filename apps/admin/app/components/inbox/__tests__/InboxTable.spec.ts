@@ -10,6 +10,7 @@ import { createKanbanMoves } from '../../../utils/kanban-moves';
 import { createTicketAssignments } from '../../../utils/ticket-assignments';
 import { toasts } from '../../../utils/toasts';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
+import { createTicketSelection } from '../../../utils/ticket-selection';
 import InboxTable from '../InboxTable.vue';
 
 const NOW = Date.parse('2026-10-08T12:00:00.000Z');
@@ -257,6 +258,47 @@ describe('the table of the inbox outside the inbox', () => {
   it('names a status no directory knows yet by its category when asked to', () => {
     const wrapper = table({ statusFallback: 'category', items: [{ ...item('a', 'IBU-1'), statusId: 'elsewhere', statusCategory: 'OPEN' }] });
     expect(wrapper.get('tbody .row__seal [data-part="status"]').text()).toBe(es.tickets.category.OPEN);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0084 §7: the inbox marks tickets for a bulk action: a box per row, Shift+click for a range in the order of the table, and a box in the header for every loaded ticket.
+describe('the selection of the table', () => {
+  const items = [item('a', 'IBU-1'), item('b', 'IBU-2'), item('c', 'IBU-3')];
+  const boxes = (wrapper: ReturnType<typeof table>) => wrapper.findAll<HTMLInputElement>('tbody [data-part="select"]');
+
+  it('has no boxes without a selection, as on the page of a company', () => {
+    const wrapper = table({ items });
+    expect(wrapper.find('[data-part="select"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="select-all"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('marks a ticket, then the range up to another with Shift, in the order of the table', async () => {
+    const selection = createTicketSelection();
+    const wrapper = table({ items, selection });
+    await boxes(wrapper)[2]!.trigger('click');
+    await boxes(wrapper)[0]!.trigger('click', { shiftKey: true });
+    expect(selection.state.ids).toEqual(['c', 'b', 'a']);
+    await flushPromises();
+    expect(boxes(wrapper).map((box) => box.element.checked)).toEqual([true, true, true]);
+    wrapper.unmount();
+  });
+
+  it('marks every loaded ticket from the header, and unmarks them when all are marked', async () => {
+    const selection = createTicketSelection();
+    const wrapper = table({ items, selection });
+    const all = wrapper.get<HTMLInputElement>('thead [data-part="select-all"]');
+    expect(all.attributes('aria-label')).toBe(es.inbox.selection.selectAllLoaded);
+    selection.toggle('b');
+    await flushPromises();
+    expect(all.element.indeterminate).toBe(true);
+    await all.trigger('click');
+    expect(selection.state.ids).toEqual(['b', 'a', 'c']);
+    await flushPromises();
+    expect(all.element.checked).toBe(true);
+    await all.trigger('click');
+    expect(selection.state.ids).toEqual([]);
     wrapper.unmount();
   });
 });

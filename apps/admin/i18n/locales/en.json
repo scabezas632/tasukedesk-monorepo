@@ -1144,6 +1144,16 @@
     "picker": {
       "status": "Change the status of {number} ({status})",
       "assignee": "Change the assignee of {number} ({name})"
+    },
+    "selection": {
+      "label": "Ticket selection",
+      "check": "Select {number}",
+      "selectAllLoaded": "Select every loaded ticket",
+      "count": "{n} selected | {n} selected",
+      "selectAll": "Select all",
+      "clear": "Clear selection",
+      "severalProducts": "The selected tickets belong to several products. A bulk action changes tickets of one product only: keep only the ones of one product selected.",
+      "capped": "You can select up to {max} tickets per action."
     }
   },
   "triageQueue": {

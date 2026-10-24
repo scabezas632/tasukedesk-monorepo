@@ -9,6 +9,7 @@ import type { KanbanMoves } from '../../utils/kanban-moves';
 import { assignRefusalText, assignmentText } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
 import type { View } from '../../utils/navigation';
+import type { TicketSelection } from '../../utils/ticket-selection';
 import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
 import UiState from '../ui/UiState.vue';
 import KanbanCard from './KanbanCard.vue';
@@ -21,10 +22,23 @@ import KanbanColumn from './KanbanColumn.vue';
  * drop; the others do not. The move waits for the API (the card is busy), a refusal stays on the card in words, and the result is announced in a polite live region.
  * A card dragged near the left or right edge of the columns scrolls them that way, faster the closer it is, so a column out of sight can be reached without letting go.
  * The page's `assignments` give the menu of a card «Asignar a» (ADR-0063 §3): the result is said in the same live region, a refusal stays on the card in words, as a move's does.
+ * With the page's `selection` (ADR-0084 §7) every card has the box of its ticket; Shift+click marks the range within its column. What the page says after a bulk action
+ * (`announcement`) goes in the same live region.
  */
 const props = withDefaults(
-  defineProps<{ board: KanbanBoard<TicketListItem>; moves: KanbanMoves; assignments?: TicketAssignments; lookup: Lookup; now: number; view: View; query: LocationQueryRaw; selectedId: string | undefined }>(),
-  { assignments: undefined },
+  defineProps<{
+    board: KanbanBoard<TicketListItem>;
+    moves: KanbanMoves;
+    assignments?: TicketAssignments;
+    selection?: TicketSelection;
+    announcement?: { readonly key: string; readonly text: string };
+    lookup: Lookup;
+    now: number;
+    view: View;
+    query: LocationQueryRaw;
+    selectedId: string | undefined;
+  }>(),
+  { assignments: undefined, selection: undefined, announcement: undefined },
 );
 const { t, te } = useI18n();
 
@@ -179,6 +193,22 @@ watch(
     if (announcement !== undefined) said.value = { key: `assign-${announcement.id}`, text: assignmentText(announcement, t, has) };
   },
 );
+watch(
+  () => props.announcement,
+  (announcement) => {
+    if (announcement !== undefined) said.value = { key: `bulk-${announcement.key}`, text: announcement.text };
+  },
+);
+
+/** The box of a card: a press marks or unmarks its ticket, Shift+click the range from the last one pressed within the card's column. */
+function check(item: TicketListItem, range: boolean): void {
+  if (!range) return props.selection?.toggle(item.id);
+  const column = props.board.list(item.statusId)?.state.items ?? [];
+  props.selection?.extend(
+    item.id,
+    column.map((card) => card.id),
+  );
+}
 </script>
 
 <template>
@@ -249,6 +279,9 @@ watch(
             :draggable="draggable(item)"
             :moves="moves"
             :assignments="assignments"
+            :checkable="selection !== undefined"
+            :checked="selection?.has(item.id) === true"
+            @check="(range) => check(item, range)"
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"
           />

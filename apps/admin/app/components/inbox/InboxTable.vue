@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN } from '../../utils/directory';
@@ -10,6 +10,7 @@ import { assignmentText } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
 import { pushToast } from '../../utils/toasts';
 import type { Sort } from '../../utils/ticket-query';
+import type { TicketSelection } from '../../utils/ticket-selection';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import QueueTable from '../queue/QueueTable.vue';
 import TicketRow from './TicketRow.vue';
@@ -22,6 +23,9 @@ import TicketRow from './TicketRow.vue';
  * changes the status too (ADR-0064 §4, as the board does): the workflow versions of the rows are read ahead, a move waits for the API, what it reached is said in a polite live
  * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status). The page's `assignments` give the menu «Asignar a»
  * (ADR-0063 §3) the same way: who has the ticket now is said in the same polite region, a refusal in an alert.
+ * With the page's `selection` (ADR-0084 §7, the inbox only: the pages of a company and of a contact mix products and take no bulk action) every row leads with the box of its ticket,
+ * Shift+click marks the range in the order of the table, and the header has a box for every loaded ticket. Beside an open ticket the boxes take no column, as the «⋯» does. What the
+ * page says after a bulk action (`said`) goes in the same polite region.
  */
 const props = withDefaults(
   defineProps<{
@@ -40,8 +44,23 @@ const props = withDefaults(
     menu?: boolean;
     moves?: KanbanMoves;
     assignments?: TicketAssignments;
+    selection?: TicketSelection;
+    announcement?: { readonly key: string; readonly text: string };
   }>(),
-  { lookups: undefined, sort: undefined, label: undefined, products: undefined, hideCompany: false, hideClient: false, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined },
+  {
+    lookups: undefined,
+    sort: undefined,
+    label: undefined,
+    products: undefined,
+    hideCompany: false,
+    hideClient: false,
+    statusFallback: 'dash',
+    menu: false,
+    moves: undefined,
+    assignments: undefined,
+    selection: undefined,
+    announcement: undefined,
+  },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
 const { t, te } = useI18n();
@@ -77,13 +96,37 @@ watch(
     said.value = { key: `assign-${announcement.id}`, text: announcement.kind === 'refused' ? '' : text };
   },
 );
+watch(
+  () => props.announcement,
+  (announcement) => {
+    if (announcement !== undefined) said.value = { key: `bulk-${announcement.key}`, text: announcement.text };
+  },
+);
+
+const ids = computed(() => props.items.map((item) => item.id));
+const marked = computed(() => props.items.filter((item) => props.selection?.has(item.id) === true).length);
+const allMarked = computed(() => marked.value > 0 && marked.value === props.items.length);
+/** The box of a row: a press marks or unmarks its ticket, Shift+click the range from the last one pressed, in the order of the table. */
+function check(id: string, range: boolean): void {
+  if (range) props.selection?.extend(id, ids.value);
+  else props.selection?.toggle(id);
+}
+/** The box of the header: every loaded ticket, or none of them when they all are marked. */
+function checkAll(event: MouseEvent): void {
+  const selection = props.selection;
+  if (selection === undefined) return;
+  if (allMarked.value) selection.keep(selection.state.ids.filter((id) => !ids.value.includes(id)));
+  else selection.selectAll(ids.value);
+  const box = event.currentTarget as HTMLInputElement;
+  box.checked = allMarked.value;
+}
 </script>
 
 <template>
   <!-- The live region sits beside the table, outside its rows; the wrapper adds no box of its own. -->
   <div class="inbox-table">
     <p
-      v-if="moves !== undefined || assignments !== undefined"
+      v-if="moves !== undefined || assignments !== undefined || selection !== undefined"
       class="sr-only"
       aria-live="polite"
       data-part="move-announcer"
@@ -92,10 +135,26 @@ watch(
     </p>
     <QueueTable
       class="inbox"
-      :class="{ 'inbox--menu': menu }"
+      :class="{ 'inbox--menu': menu, 'inbox--select': selection !== undefined, 'inbox--selecting': marked > 0 }"
       :label="label ?? t('inbox.table.label')"
     >
       <template #head>
+        <th
+          v-if="selection !== undefined"
+          class="col-check"
+          scope="col"
+          role="columnheader"
+        >
+          <input
+            type="checkbox"
+            class="col-check__box"
+            data-part="select-all"
+            :checked="allMarked"
+            :indeterminate="marked > 0 && !allMarked"
+            :aria-label="t('inbox.selection.selectAllLoaded')"
+            @click="checkAll"
+          >
+        </th>
         <UiSortHeader
           v-if="sort !== undefined"
           class="col-tape"
@@ -171,6 +230,9 @@ watch(
         :menu="menu"
         :moves="moves"
         :assignments="assignments"
+        :checkable="selection !== undefined"
+        :checked="selection?.has(item.id) === true"
+        @check="(range) => check(item.id, range)"
       />
     </QueueTable>
   </div>
@@ -179,6 +241,22 @@ watch(
 <style scoped>
 .inbox-table {
   display: contents;
+}
+
+.col-check {
+  width: 2.25rem; /* the box (18px) and the padding before it */
+}
+
+.inbox :deep(thead th.col-check) {
+  padding-inline: var(--space-3) 0;
+}
+
+.col-check__box {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--color-action);
 }
 
 .col-client {
@@ -235,6 +313,35 @@ watch(
     padding-inline: var(--space-1);
     background: inherit;
     opacity: 0;
+  }
+
+  /* The box that marks a ticket takes no column either: it rides over the start of the tape while the pointer is on the row or the focus is in it, while it is checked, and on every
+     row once one is (the agent is choosing). The box of the header waits for the wide list; the selection bar has «Seleccionar todo». */
+  .inbox :deep(thead th.col-check) {
+    width: 0;
+    padding: 0;
+  }
+
+  .col-check__box {
+    display: none;
+  }
+
+  .inbox :deep(tr.row > td.row__check) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: var(--space-2);
+    background: inherit;
+    opacity: 0;
+  }
+
+  .inbox :deep(tr.row:hover > td.row__check),
+  .inbox :deep(tr.row:focus-within > td.row__check),
+  .inbox :deep(tr.row > td.row__check:has(:checked)),
+  .inbox--selecting :deep(tr.row > td.row__check) {
+    opacity: 1;
   }
 
   .inbox :deep(tr.row:hover > td.row__menu),
@@ -342,6 +449,23 @@ watch(
   .inbox :deep(.row > td.row__menu) {
     grid-area: menu;
     padding: 0;
+  }
+
+  /* With the boxes, the box of the ticket starts the first line, always there. */
+  .inbox--select.inbox--menu :deep(.row) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'check tape seal menu'
+      'summary summary summary summary'
+      'client client assignee assignee'
+      'product product product product';
+  }
+
+  .inbox :deep(tr.row > td.row__check) {
+    position: static;
+    grid-area: check;
+    padding: 0 0 0 var(--space-3);
+    opacity: 1;
   }
 
   /* On a phone the «⋯» is always there, in its own place on the first line. */

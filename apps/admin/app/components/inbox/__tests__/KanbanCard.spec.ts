@@ -212,3 +212,21 @@ describe('the assignee picker of a card', () => {
     expect(card().find('[data-part="assignee-picker"]').exists()).toBe(false);
   });
 });
+
+// ADR-0084 §7: on the board a card has a box that marks its ticket for a bulk action, above the link that covers the card.
+describe('the box of a card that marks its ticket', () => {
+  it('is there only when the board marks tickets, named with the number, checked as the selection says', () => {
+    expect(card().find('[data-part="select"]').exists()).toBe(false);
+    const wrapper = card({}, { checkable: true, checked: true });
+    const box = wrapper.get<HTMLInputElement>('.card__check [data-part="select"]');
+    expect(box.attributes('aria-label')).toBe('Seleccionar IBU-1042');
+    expect(box.element.checked).toBe(true);
+  });
+
+  it('asks for the mark on a press, and for the range with Shift', async () => {
+    const wrapper = card({}, { checkable: true, checked: false });
+    await wrapper.get('[data-part="select"]').trigger('click');
+    await wrapper.get('[data-part="select"]').trigger('click', { shiftKey: true });
+    expect(wrapper.emitted('check')).toEqual([[false], [true]]);
+  });
+});

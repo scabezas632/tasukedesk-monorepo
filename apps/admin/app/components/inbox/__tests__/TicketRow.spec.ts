@@ -465,3 +465,27 @@ describe('the pickers of a row of the inbox', () => {
     expect(wrapper.find('[data-part="assignee-picker"]').exists()).toBe(false);
   });
 });
+
+// ADR-0084 §7: in the inbox a row has a box that marks its ticket for a bulk action, named with its number, above the link that opens the ticket.
+describe('the box of a row that marks its ticket', () => {
+  it('is there only when the list marks tickets, named with the number of the ticket, checked as the selection says', () => {
+    expect(row().find('[data-part="select"]').exists()).toBe(false);
+    const wrapper = row({}, { checkable: true, checked: true });
+    const box = wrapper.get<HTMLInputElement>('td.row__check input[type="checkbox"]');
+    expect(box.attributes('aria-label')).toBe('Seleccionar IBU-1042');
+    expect(box.element.checked).toBe(true);
+    // The box comes first, before the tape.
+    expect(wrapper.findAll('td')[0]?.classes()).toContain('row__check');
+  });
+
+  it('asks for the mark on a press, and for the range with Shift, and does not open the ticket', async () => {
+    const wrapper = row({}, { checkable: true, checked: false });
+    const box = wrapper.get<HTMLInputElement>('[data-part="select"]');
+    await box.trigger('click');
+    await box.trigger('click', { shiftKey: true });
+    expect(wrapper.emitted('check')).toEqual([[false], [true]]);
+    // The box shows what the selection says, not the press: nothing marked it.
+    await flushPromises();
+    expect(box.element.checked).toBe(false);
+  });
+});
