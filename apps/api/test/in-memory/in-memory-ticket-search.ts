@@ -17,8 +17,8 @@ const wordsOf = (text: string): ReadonlySet<string> =>
   );
 
 /**
- * The `TicketSearch` of the unit tests: whole words of the number, the subject and the excerpt, and of the bodies of the messages (ADR-0082 §6 phase B: a
- * reply only once it left, `isSearchableMessage`), case and accents ignored, without stemming (the contract leaves that case to the Mongo adapter). The
+ * The `TicketSearch` of the unit tests: whole words of the number, the subject, the excerpt and the name of the contact (phase C; never its address), and of
+ * the bodies of the messages (ADR-0082 §6 phase B: a reply only once it left, `isSearchableMessage`), case and accents ignored, without stemming (the contract leaves that case to the Mongo adapter). The
  * candidates are what the in-memory list reader lets through with the same scope and filters, so a search never finds what the list would not show, in the
  * tenant of the context. The relevance is how many of the words a ticket (or a message) has; at equal relevance, the newest first. The tickets that match on
  * their own fields come before those that match only by a message (`rankTicketMatches`, the ranking of every adapter). Ids only: never a word of a message.
@@ -45,7 +45,7 @@ export class InMemoryTicketSearch implements TicketSearch {
       return [...asked].filter((word) => words.has(word)).length;
     };
     const byFields = candidates
-      .map((row: TicketListRow) => ({ id: row.id, relevance: relevanceOf(`${row.number} ${row.subject ?? ''} ${row.excerpt}`) }))
+      .map((row: TicketListRow) => ({ id: row.id, relevance: relevanceOf(`${row.number} ${row.subject ?? ''} ${row.excerpt} ${row.contact.displayName}`) }))
       .filter((hit) => hit.relevance > 0)
       .sort((a, b) => b.relevance - a.relevance);
     const messageMatches = this.messages

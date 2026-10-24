@@ -62,13 +62,13 @@ describe('MongoTextTicketSearch', () => {
   ticketSearchContract(() => Promise.resolve({ search, tickets: repository, messages: messageRepository, reset }), { engine: 'text', stemming: true, accentedStems: false, prefixesAndTypos: false, messages: true });
 
   describe('the text index (ADR-0082 §1, §4)', () => {
-    it('is the one text index of the collection: the tenant first, then number, subject and excerpt, in Spanish', async () => {
+    it('is the one text index of the collection: the tenant first, then number, subject, excerpt and the name of the contact, in Spanish', async () => {
       const text = (await tickets.collection.indexes()).filter((index) => Object.values(index.key).includes('text') || '_fts' in index.key);
       expect(text).toHaveLength(1);
       expect(text[0]).toMatchObject({
         name: TICKET_TEXT_INDEX_NAME,
         key: { tenantId: 1, _fts: 'text', _ftsx: 1 },
-        weights: { number: 1, 'pii.subject': 1, 'pii.excerpt': 1 },
+        weights: { number: 1, 'pii.subject': 1, 'pii.excerpt': 1, 'contact.pii.displayName': 1 },
         default_language: 'spanish',
         language_override: TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE,
       });

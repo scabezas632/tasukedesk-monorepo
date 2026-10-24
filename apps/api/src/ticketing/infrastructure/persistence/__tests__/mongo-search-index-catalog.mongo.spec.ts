@@ -39,7 +39,7 @@ describe('MongoSearchIndexCatalog on a store without Atlas Search', () => {
   });
 
   it.each([TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX])('reads the $name index as missing, without throwing', async (index) => {
-    expect(await catalog.status(index.name)).toBe('missing');
+    expect(await catalog.status(index)).toBe('missing');
   });
 
   it.each([TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX])('refuses to ensure the $name index with SearchUnavailableError', async (index) => {
@@ -65,8 +65,8 @@ describe('MongoSearchIndexCatalog on a store without Atlas Search', () => {
 
     it('asks the store where the tenant in context lives', async () => {
       expect(await tenants.run(TEST_TENANT_ID, () => located.available())).toBe(false);
-      expect(await tenants.run(TEST_TENANT_ID, () => located.status(TICKETS_SEARCH_INDEX.name))).toBe('missing');
-      expect(await tenants.run(TEST_TENANT_ID, () => located.status(MESSAGES_SEARCH_INDEX.name))).toBe('missing');
+      expect(await tenants.run(TEST_TENANT_ID, () => located.status(TICKETS_SEARCH_INDEX))).toBe('missing');
+      expect(await tenants.run(TEST_TENANT_ID, () => located.status(MESSAGES_SEARCH_INDEX))).toBe('missing');
     });
   });
 });

@@ -10403,6 +10403,7 @@
                 "enum": [
                   "missing",
                   "building",
+                  "outdated",
                   "ready",
                   "failed",
                   "unknown"

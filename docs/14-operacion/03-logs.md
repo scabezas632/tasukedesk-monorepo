@@ -111,7 +111,8 @@ claves `q` y `text` como respaldo.
   listo; durante 10 segundos no se vuelve a preguntar), `unavailable` (el servidor no tiene Atlas Search), `timeout`
   (Atlas no respondió en 3 segundos), `failed` o `candidate_cap` (Atlas llegó a su tope de 1.000 candidatos, de tickets o de mensajes, y, después
   de los filtros, no alcanzaron). Un índice que todavía se prepara no escribe esta línea: aparece como
-  `fallback: not_ready` en `ticket_searched`.
+  `fallback: not_ready` en `ticket_searched`; uno con una definición anterior a la declarada, como `fallback: outdated`
+  (se arregla con **Reintentar** en el panel).
 - `ticket_search_failed` (`engine`, `fallback`, `errorName`, `durationMs`; error): fallaron los índices de texto, que no
   tienen respaldo; la petición responde 500.
 - `ticket_search_engine_view_failed` (`engine`, `errorName`; aviso): un cambio de motor se guardó, pero el estado del

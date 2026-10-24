@@ -84,7 +84,7 @@ function fakeTickets(
 const criteria = (override: Partial<TicketSearchCriteria> = {}): TicketSearchCriteria => ({ scope: supervisor, text: 'factura reembolso', limit: 50, ...override });
 
 describe('AtlasTicketSearch (ADR-0082 §1, §5)', () => {
-  it('searches the Atlas index of the tickets, in the visible products, for up to 1,000 candidates: typos and prefixes in the subject and the excerpt, words of the number', async () => {
+  it('searches the Atlas index of the tickets, in the visible products, for up to 1,000 candidates: typos and prefixes in the subject, the excerpt and the name of the contact, words of the number', async () => {
     const { search, searches } = fakeTickets([]);
     await search.search(criteria());
     expect(searches).toEqual([
@@ -95,6 +95,8 @@ describe('AtlasTicketSearch (ADR-0082 §1, §5)', () => {
           { kind: 'autocomplete', path: 'pii.subject', query: 'factura reembolso' },
           { kind: 'autocomplete', path: 'pii.excerpt', query: 'factura reembolso' },
           { kind: 'text', path: ['number'], query: 'factura reembolso' },
+          { kind: 'text', path: ['contact.pii.displayName'], query: 'factura reembolso', fuzzy: { maxEdits: 1 } },
+          { kind: 'autocomplete', path: 'contact.pii.displayName', query: 'factura reembolso' },
         ],
         productIds: [PRODUCT_A, PRODUCT_B],
         limit: ATLAS_SEARCH_CANDIDATES,
@@ -249,7 +251,7 @@ describe('AtlasTicketSearch over the messages (ADR-0082 §6 phase B)', () => {
 
 describe('TICKETS_SEARCH_INDEX', () => {
   // A contract of its own (ADR-0082 §4): Atlas Search indexes are not in `listIndexes`, so the index audit never sees this one.
-  it('is a static index with the tenant and the product as UUID filters, the subject and the excerpt in Spanish with autocomplete, and the number', () => {
+  it('is a static index with the tenant and the product as UUID filters, the subject and the excerpt in Spanish with autocomplete, the number, and the name of the contact (never its address)', () => {
     const autocomplete = { type: 'autocomplete', analyzer: 'lucene.standard', tokenization: 'edgeGram', minGrams: 2, maxGrams: 15, foldDiacritics: true };
     expect(TICKETS_SEARCH_INDEX).toEqual({
       name: 'tickets_search',
@@ -267,6 +269,11 @@ describe('TICKETS_SEARCH_INDEX', () => {
                 subject: [{ type: 'string', analyzer: 'lucene.spanish' }, autocomplete],
                 excerpt: [{ type: 'string', analyzer: 'lucene.spanish' }, autocomplete],
               },
+            },
+            contact: {
+              type: 'document',
+              dynamic: false,
+              fields: { pii: { type: 'document', dynamic: false, fields: { displayName: [{ type: 'string', analyzer: 'lucene.standard' }, autocomplete] } } },
             },
           },
         },

@@ -179,7 +179,7 @@ Los nombres marcados *(propuesto)* eran propuestas al decidir; ya existen en el 
   logs cubre `q` como respaldo. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 ## Puntos resueltos al implementar
-Las fases A y B están implementadas (2026-10-23); la fase C sigue pendiente. Los nombres marcados *(propuesto)* ya
+Las fases A, B y C están implementadas (A y B el 2026-10-23, C el 2026-10-24). Los nombres marcados *(propuesto)* ya
 existen con esos nombres. Lo que cambió respecto del texto de la decisión, o lo que este no decía:
 
 - **Índice de Atlas Search** (`tickets_search`, `ticket-search-index.ts`): `tenantId` y `productId` son de tipo `uuid`,
@@ -196,11 +196,11 @@ existen con esos nombres. Lo que cambió respecto del texto de la decisión, o l
   `facturacion` (sin tilde) no encuentra «Facturación»; los demás acentos se pliegan bien. Con Atlas, que pliega los
   acentos antes, sí la encuentra. La tolerancia a errores de tipeo de Atlas es de una edición por palabra ya reducida
   a su raíz: `reembolzo` encuentra «Reembolso» y `renbolso` (dos ediciones) no.
-- **Cuándo se usa Atlas:** solo cuando su índice está `READY` (o ya consultable), un dato que se guarda 60 segundos
-  por organización. La lectura del catálogo de índices tiene 1 segundo; si falla o no responde, no se vuelve a
+- **Cuándo se usa Atlas:** solo cuando su índice está `READY` (o ya consultable) y con la definición declarada (fase
+  C), un dato que se guarda 60 segundos por organización. La lectura del catálogo de índices tiene 1 segundo; si falla o no responde, no se vuelve a
   preguntar durante 10 segundos y esas búsquedas van directo a `$text`. La consulta a Atlas tiene 3 segundos.
-- **Motivos de la caída a `$text`** (etiqueta `fallback` de la métrica y del log): `not_ready`, `catalog_failed`,
-  `catalog_timeout`, `unavailable`, `timeout`, `failed` y `candidate_cap`. Este último resuelve el tope de 1.000
+- **Motivos de la caída a `$text`** (etiqueta `fallback` de la métrica y del log): `not_ready`, `outdated` (fase C),
+  `catalog_failed`, `catalog_timeout`, `unavailable`, `timeout`, `failed` y `candidate_cap`. Este último resuelve el tope de 1.000
   candidatos del punto 5 de otra manera: si Atlas llegó al tope y, después de los filtros, quedaron menos tickets que
   los pedidos, la búsqueda se repite con `$text` (`degraded: true`) en lugar de responder una página corta marcada
   como `truncated`. `truncated` queda solo para más de 200 coincidencias.
@@ -261,6 +261,45 @@ Fase B (cuerpos de los mensajes, notas internas incluidas):
 - **Organizaciones que ya usaban Atlas:** al actualizar no tienen `messages_search`, así que el panel muestra el índice
   como incompleto (`missing`), ofrece **Reintentar** (que elige Atlas otra vez y crea el índice que falta) y, mientras
   tanto, las búsquedas siguen con los índices de texto.
+
+Fase C (nombre del contacto):
+
+- **Qué nombre:** el que el ticket guardó al abrirse (`contact.pii.displayName`), una foto del contacto que no cambia
+  con él ([03](../03-modelo-de-dominio.md)): nada actualiza los tickets cuando se cambia el nombre de un contacto (el
+  evento `contacts.contact-details-changed` no tiene consumidores). La búsqueda encuentra el ticket por el nombre con que
+  se abrió. El correo y el teléfono no están en ningún índice, y buscar la dirección exacta no encuentra nada (regla de
+  oro 7).
+- **Orden:** coincidir por el nombre del contacto es coincidir por un campo del ticket, en el primer nivel del orden de
+  la fase B, junto con el asunto, el extracto y el número.
+- **Índices de texto:** el campo entra en `ticket_text`, el único índice de texto de `tickets`, con el mismo peso que los
+  demás (ninguno tiene pesos), el mismo idioma y el mismo `language_override`. La consulta `$text` no cambia. Como con
+  «Facturación», un final acentuado escrito sin tilde no se encuentra (`maria` no encuentra «María»); `perez` sí encuentra
+  «Pérez».
+- **Atlas Search:** `contact.pii.displayName` en `tickets_search` con el analizador `lucene.standard`, no
+  `lucene.spanish`: un nombre no es una palabra del castellano, la raíz uniría apellidos distintos y las palabras vacías
+  quitarían partículas como «de». Lleva el mismo `autocomplete` que el asunto (prefijos, acentos plegados). En
+  `searchIds` suma dos cláusulas al `should`: texto con `fuzzy` (una edición) y `autocomplete`. `maria` encuentra
+  «María».
+- **Despliegue:** una base que ya tiene `ticket_text` con la definición de las fases A y B no acepta la nueva
+  (`IndexOptionsConflict`, código 85) y la API no arranca; tampoco el comando `migrate`, porque los índices se crean al
+  abrir la conexión, antes de las migraciones de datos. Ninguna versión publicada (hasta la 0.4.0) creó `ticket_text`,
+  así que solo afecta a bases de desarrollo: se borra el índice antes de arrancar ([14](../14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)).
+- **Atlas ya elegido:** la definición nueva de `tickets_search` se envía solo al elegir Atlas Search. Una organización
+  que ya lo tenía elegido conserva la definición anterior, y Atlas no encuentra por el nombre hasta que se envía la
+  nueva. El catálogo compara la definición guardada con la declarada (la misma comparación que usa al asegurar el
+  índice) y, si un índice consultable difiere, su estado es `outdated`: el panel avisa «Hay una versión nueva del
+  índice de búsqueda» y ofrece **Reintentar**, que elige Atlas otra vez y envía la definición nueva (el estado pasa a
+  `building` y después a `ready`). `outdated` no cuenta como usable: la definición anterior puede no tener un camino que la
+  consulta usa (el `autocomplete` de `contact.pii.displayName`) y Atlas podría rechazarla, así que hasta la actualización
+  las búsquedas caen a `$text` (`degraded: true`, motivo `outdated`). En el peor de los estados queda entre `building` y
+  `ready`: si un índice está `outdated` y otro todavía se prepara, el motivo es `not_ready`. Mientras Atlas reconstruye
+  el índice, con atlas-local 8.3.13 el estado pasó por `building` (búsquedas con `$text`) antes de `ready`.
+- **Comparación de definiciones:** Atlas guarda la definición con valores propios dentro de cada campo (`indexOptions`,
+  `store`, `norms`) y con los tipos de un campo en otro orden. La comparación, una sola para asegurar el índice y para
+  su estado, va en los dos sentidos a cualquier profundidad y sin orden en las listas: cada clave declarada debe ser igual
+  en la guardada y cada clave guardada debe estar declarada, salvo esos tres valores por defecto con el valor que Atlas
+  les da (`indexOptions: offsets`, `store: true`, `norms: include`). Así, quitar una opción de un campo también es una
+  diferencia. Antes comparaba solo las claves de primer nivel, y elegir Atlas reconstruía siempre `tickets_search`.
 
 ## Fuera de alcance
 - **Meilisearch, OpenSearch u otro motor dedicado:** posible adaptador futuro, diferido. Necesitaría sincronizar su

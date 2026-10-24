@@ -23,21 +23,53 @@ interface SearchIndexCommands {
 /** Atlas statuses (`status`) of an index that is not there or is going away. */
 const GONE: ReadonlySet<unknown> = new Set(['DOES_NOT_EXIST', 'DELETING']);
 
-function statusOf(index: ListedSearchIndex | undefined): SearchIndexStatus {
-  if (index === undefined || GONE.has(index.status)) return 'missing';
-  if (index.status === 'FAILED') return 'failed';
-  // READY, or BUILDING/STALE while a previous definition still answers: a search can use it.
-  return index.status === 'READY' || index.queryable === true ? 'ready' : 'building';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The keys atlas-local 8.3.13 adds inside a string field when it lists a definition it built, with the default it gives them. A stored key the declaration
+ * does not have is a difference unless it is one of these with this value: an option the declaration dropped is never read as the same (C3 review).
+ */
+const ATLAS_DEFAULTS: Readonly<Record<string, unknown>> = { indexOptions: 'offsets', store: true, norms: 'include' };
+
+/** Whether a stored key the declaration does not have is only a default Atlas added. */
+const isAtlasDefault = (key: string, value: unknown): boolean => Object.hasOwn(ATLAS_DEFAULTS, key) && isDeepStrictEqual(value, ATLAS_DEFAULTS[key]);
+
+/**
+ * Whether `stored` is `declared`, both ways and at any depth: each declared key equal in the stored object, each stored key declared (except a default Atlas
+ * adds, `ATLAS_DEFAULTS`), and each declared list (the types of a field) the same length, its items in any order.
+ */
+function covers(stored: unknown, declared: unknown): boolean {
+  if (Array.isArray(declared)) {
+    if (!Array.isArray(stored) || stored.length !== declared.length) return false;
+    const left = [...(stored as unknown[])];
+    return declared.every((item) => {
+      const at = left.findIndex((candidate) => covers(candidate, item));
+      return at !== -1 && left.splice(at, 1).length === 1;
+    });
+  }
+  if (!isRecord(declared)) return isDeepStrictEqual(stored, declared);
+  if (!isRecord(stored)) return false;
+  const undeclared = Object.entries(stored).filter(([name]) => !Object.hasOwn(declared, name));
+  return undeclared.every(([name, value]) => isAtlasDefault(name, value)) && Object.entries(declared).every(([name, value]) => covers(stored[name], value));
 }
 
 /**
- * Whether the index already has `declared`: each top-level key declared (`mappings`) equal in the stored definition, whatever the order of keys. Keys Atlas
- * adds itself (default analyzers) do not count, so ensuring an unchanged definition never rebuilds the index; anything declared that differs updates it, and
- * Atlas builds the new version while the previous one keeps answering.
+ * Whether the index already has `declared` (ADR-0082 phase C: one comparison for `ensure` and `status`, so an index read as `ready` is never rebuilt and one
+ * read as `outdated` is): Atlas lists the definition it built with its own defaults and order (`covers`), so ensuring an unchanged definition never rebuilds
+ * the index; anything declared that differs or is missing, or stored and no longer declared, updates it.
  */
 function sameDefinition(stored: unknown, declared: Record<string, unknown>): boolean {
-  if (typeof stored !== 'object' || stored === null) return false;
-  return Object.entries(declared).every(([key, value]) => isDeepStrictEqual((stored as Record<string, unknown>)[key], value));
+  return isRecord(stored) && covers(stored, declared);
+}
+
+/** Where `listed` stands against `declared`, by the same `sameDefinition` that `ensure` updates an index by. */
+function statusOf(listed: ListedSearchIndex | undefined, declared: Record<string, unknown>): SearchIndexStatus {
+  if (listed === undefined || GONE.has(listed.status)) return 'missing';
+  if (listed.status === 'FAILED') return 'failed';
+  // READY, or BUILDING/STALE while a previous definition still answers: outdated when it is not the declared one (ADR-0082 phase C; searches use `$text`).
+  if (listed.status !== 'READY' && listed.queryable !== true) return 'building';
+  return sameDefinition(listed.latestDefinition, declared) ? 'ready' : 'outdated';
 }
 
 /** A Mongoose model (or one of `TenantModels`): only its driver collection is used. */
@@ -92,10 +124,10 @@ export class MongoSearchIndexCatalog implements SearchIndexCatalog {
     }
   }
 
-  async status(name: string): Promise<SearchIndexStatus> {
-    const model = this.modelOf(name);
+  async status(index: SearchIndexDefinition): Promise<SearchIndexStatus> {
+    const model = this.modelOf(index.name);
     try {
-      return statusOf((await (await this.commandsOf(model)).listSearchIndexes(name).toArray())[0]);
+      return statusOf((await (await this.commandsOf(model)).listSearchIndexes(index.name).toArray())[0], { ...index.definition });
     } catch (error) {
       if (isSearchUnavailable(error)) return 'missing';
       throw error;

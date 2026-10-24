@@ -5,8 +5,17 @@ const AUTOCOMPLETE = { type: 'autocomplete', analyzer: 'lucene.standard', tokeni
 const SPANISH_TEXT = [{ type: 'string', analyzer: 'lucene.spanish' }, AUTOCOMPLETE] as const;
 
 /**
- * ADR-0082 §1, §4, §6 (phase A): the Atlas Search index of `tickets`, which `AtlasTicketSearch` queries through `TenantScopedCollection.searchIds` and the
- * engine setting creates per tenant location. Static (`dynamic: false`): only what a search reads is indexed, never the contact or any other personal data.
+ * A name of a person (ADR-0082 §6 phase C): its words as they are, with the standard analyzer (a name is no Spanish word: stemming would merge surnames and
+ * the stop words would drop particles such as «de»), plus their prefixes with accents folded. A word typed without its accent finds the name through the
+ * prefixes and the one typo of the query (`jose` finds «José»).
+ */
+const PERSON_NAME = [{ type: 'string', analyzer: 'lucene.standard' }, AUTOCOMPLETE] as const;
+
+/**
+ * ADR-0082 §1, §4, §6 (phases A and C): the Atlas Search index of `tickets`, which `AtlasTicketSearch` queries through `TenantScopedCollection.searchIds` and the
+ * engine setting creates per tenant location. Static (`dynamic: false`): only what a search reads is indexed: the name of the contact, never its address
+ * (golden rule 7) or any other personal data. A changed definition is sent again when Atlas is chosen; Atlas rebuilds the index and the searches use the text
+ * indexes (`not_ready`) until it is ready again.
  *
  * - `tenantId` and `productId` are filters of the index, so the tenant is never a post-filter. They are BSON UUIDs (binary subtype 4, `uuid-binary.ts`), so their
  *   type is `uuid` (`equals` and `in` on UUIDs), not `token` as the ADR first said: `token` indexes strings only.
@@ -31,6 +40,11 @@ export const TICKETS_SEARCH_INDEX = {
             subject: SPANISH_TEXT,
             excerpt: SPANISH_TEXT,
           },
+        },
+        contact: {
+          type: 'document',
+          dynamic: false,
+          fields: { pii: { type: 'document', dynamic: false, fields: { displayName: PERSON_NAME } } },
         },
       },
     },

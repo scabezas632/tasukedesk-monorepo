@@ -582,7 +582,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           sla,
           settings,
           catalog,
-          indexNames: ATLAS_SEARCH_INDEXES.map((index) => index.name),
+          indexes: ATLAS_SEARCH_INDEXES,
           engines: { text, atlas },
           clock,
           logger: new NestAppLogger(SearchTickets.name),

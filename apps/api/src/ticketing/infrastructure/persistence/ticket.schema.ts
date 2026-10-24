@@ -274,13 +274,15 @@ TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id
 // so the planner reads the company's tickets newest first (or oldest first, backwards) and stops at the limit; the visibility scope is checked on each document it reads, and a company is
 // a few hundred tickets at most. The sorts by priority read the company's tickets and sort them (a selective set). The history of a customer uses the index above.
 TicketSchema.index({ tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 });
-// ADR-0082 §1, §4, §6: the text search of the inbox (phase A: the number, the subject and the excerpt), the `$text` engine and the fallback of Atlas Search, so it
-// always exists. The tenant leads as an equality, which `$text` requires of the keys before the text part and the chokepoint always adds. Spanish words, stemmed,
-// case and accents ignored (text index version 3). A collection holds ONE text index: a later phase that searches another field rebuilds this one (a deployment step).
+// ADR-0082 §1, §4, §6: the text search of the inbox (phase A: the number, the subject and the excerpt; phase C: the name of the contact, never its address),
+// the `$text` engine and the fallback of Atlas Search, so it always exists. The tenant leads as an equality, which `$text` requires of the keys before the text
+// part and the chokepoint always adds. Spanish words, stemmed, case and accents ignored (text index version 3), every field with the same weight. A collection
+// holds ONE text index: a phase that searches another field rebuilds this one, and a database that still has the previous definition fails to build it at boot
+// with IndexOptionsConflict (85) until that one is dropped (docs/14).
 export const TICKET_TEXT_INDEX_NAME = 'ticket_text';
 /** A field no ticket has: a `language` field a document might carry some day never switches its analyzer, nor fails its write with a language MongoDB does not know. */
 export const TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE = 'textIndexLanguageNeverSet';
 TicketSchema.index(
-  { tenantId: 1, number: 'text', 'pii.subject': 'text', 'pii.excerpt': 'text' },
+  { tenantId: 1, number: 'text', 'pii.subject': 'text', 'pii.excerpt': 'text', 'contact.pii.displayName': 'text' },
   { name: TICKET_TEXT_INDEX_NAME, default_language: 'spanish', language_override: TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE },
 );

@@ -308,14 +308,14 @@ consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
 distingue de uno inexistente. La búsqueda de texto se describe a continuación; el historial sigue pendiente.
 
-**Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fases A y B):
+**Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fases A, B y C):
 una lectura cuyo texto `q` viaja en el cuerpo JSON, nunca en una URL, en la ruta del panel ni en un log. Busca en el asunto, el
-extracto y el número del ticket y en lo escrito en su conversación: los mensajes del cliente, las notas internas y las
+extracto y el número del ticket, en el nombre de su contacto (el que el ticket guardó al abrirse; nunca su correo ni su
+teléfono) y en lo escrito en su conversación: los mensajes del cliente, las notas internas y las
 respuestas que salieron, están saliendo o fallaron. Una respuesta programada que todavía se puede deshacer, o que se deshizo,
 no cuenta (regla de oro 4). El resultado es siempre la fila del ticket, nunca el texto de un mensaje ni de una nota (regla de
-oro 2). Primero aparecen los tickets que coinciden por su asunto, su extracto o su número; después, los que coinciden solo por
-un mensaje. El nombre del contacto es la fase C, pendiente. Solo
-agentes. `q` tiene de 3 a 200 caracteres, contados en NFC después de recortar; fuera de eso, 422 `VALIDATION_FAILED` que
+oro 2). Primero aparecen los tickets que coinciden por su asunto, su extracto, su número o el nombre del contacto; después, los
+que coinciden solo por un mensaje. Solo agentes. `q` tiene de 3 a 200 caracteres, contados en NFC después de recortar; fuera de eso, 422 `VALIDATION_FAILED` que
 nombra solo `#/q`, sin repetir el texto (el caso de uso lo vuelve a comprobar: `INVALID_SEARCH_TEXT`, también 422). Acepta los mismos filtros que `GET /v1/tickets` como valores JSON (listas como arreglos,
 `discarded`, `breached` y `slaAtRisk` como booleanos), pero no `sort`, `number` ni `zendeskNumber`; cuerpo estricto. Responde
 200 con `{ items, nextCursor?, degraded, truncated }`: las mismas filas de la lista, con el mismo alcance (`listScopeOf`
