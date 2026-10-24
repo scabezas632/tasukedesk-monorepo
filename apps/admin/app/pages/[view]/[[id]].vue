@@ -366,6 +366,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         />
         <SortSelect
           v-if="!phone && productId !== undefined"
+          class="queue__sort"
           :sort="filters.sort"
           @update:sort="(sort) => setFilters({ ...filters, sort })"
         />
@@ -761,6 +762,11 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 
 /* On a phone the refresh is an icon button: its word stays for assistive technology. */
 @media (max-width: 47.99rem) {
+  /* The sort leaves the head as soon as the screen is a phone, before the media query of the script removes it: the head never pushes the page wider for a frame. */
+  .queue__sort {
+    display: none;
+  }
+
   .queue__refresh-label {
     position: absolute;
     width: 1px;

@@ -230,6 +230,8 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
       await test.step(`at ${viewport.width}×${viewport.height}`, async () => {
         await page.setViewportSize(viewport);
+        // Measured once the new size is laid out: the board takes its height from where the columns start, read by a ResizeObserver on the next frame.
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         // Positioned text for assistive technology inside a column (its count) is clipped by the board, not laid out on the page beyond it.
         const measured = await overflow();
         expect(measured.page).toEqual({ x: 0, y: 0 });
