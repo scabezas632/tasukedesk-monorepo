@@ -1,0 +1,68 @@
+import { Schema } from 'mongoose';
+import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+
+export const AUTOMATION_RULES_COLLECTION = 'automation_rules';
+export const AUTOMATION_RULE_ORDERS_COLLECTION = 'automation_rule_orders';
+
+/** A part of a rule as stored: its domain shape with every id as a BSON UUID (`automation-rule.mapper.ts`). */
+export type StoredPart = Record<string, unknown>;
+
+/**
+ * One automation rule (ADR-0085). A new collection: nothing existing changes shape. The trigger, the conditions and the actions are a closed set of small
+ * shapes the domain validates, stored as they are with their ids as BSON UUIDs; nothing queries inside them (the engine reads a product's rules whole).
+ */
+export interface AutomationRuleDoc extends VersionedDoc {
+  /** ADR-0030: stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  productId: Binary;
+  name: string;
+  enabled: boolean;
+  trigger: StoredPart;
+  conditions: { all: StoredPart[]; any: StoredPart[] };
+  actions: StoredPart[];
+  stopProcessing: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const AutomationRuleSchema = new Schema<AutomationRuleDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    productId: { type: Schema.Types.UUID, required: true },
+    name: { type: String, required: true },
+    enabled: { type: Boolean, required: true },
+    trigger: { type: Schema.Types.Mixed, required: true },
+    conditions: { type: Schema.Types.Mixed, required: true },
+    actions: { type: Schema.Types.Mixed, required: true },
+    stopProcessing: { type: Boolean, required: true },
+    createdAt: { type: Date, required: true },
+    updatedAt: { type: Date, required: true },
+  },
+  { collection: AUTOMATION_RULES_COLLECTION, versionKey: false, timestamps: false, minimize: false },
+);
+
+// Every index of a tenant-scoped collection starts with the tenant (ADR-0030). The rules of one product: the admin list and the engine's read.
+AutomationRuleSchema.index({ tenantId: 1, productId: 1, _id: 1 });
+
+/**
+ * The ordered list of a product's rules (ADR-0085 §4, §7): one document per product, `_id` is the product id, so a second list for a product cannot exist
+ * (two first rules created at once: the loser's insert is a duplicate `_id`, a ConcurrencyError) and no other index is needed.
+ */
+export interface AutomationRuleOrderDoc extends VersionedDoc {
+  /** ADR-0030: stamped by the TenantScopedCollection. */
+  tenantId: Binary;
+  ruleIds: Binary[];
+}
+
+export const AutomationRuleOrderSchema = new Schema<AutomationRuleOrderDoc>(
+  {
+    _id: { type: Schema.Types.UUID, required: true },
+    version: { type: Number, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
+    ruleIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+  },
+  { collection: AUTOMATION_RULE_ORDERS_COLLECTION, versionKey: false, timestamps: false, minimize: false },
+);

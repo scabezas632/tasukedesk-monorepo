@@ -1,0 +1,50 @@
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { automationsEventSchemas } from '@tasuke/contracts';
+import type { Model } from 'mongoose';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
+import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { AUTOMATION_RULE_MODEL, AUTOMATION_RULE_ORDER_MODEL, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY } from './automations.tokens.js';
+import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
+import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
+import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from './infrastructure/persistence/mongo-automation-rule.repository.js';
+
+/** Registers the payload contract of every automations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
+@Injectable()
+class AutomationEventRegistration implements OnModuleInit {
+  constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
+
+  onModuleInit(): void {
+    for (const [type, schema] of Object.entries(automationsEventSchemas)) this.schemas.register(type, schema);
+  }
+}
+
+/** The automation rules store (ADR-0085): a module of its own, like the other stores, so the engine (a later reader) imports it without a cycle. */
+@Module({
+  imports: [MongoModule, EventingModule],
+  providers: [
+    { provide: AUTOMATION_RULE_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleDoc>('AutomationRule', AutomationRuleSchema), inject: [TENANT_MODELS] },
+    { provide: AUTOMATION_RULE_ORDER_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleOrderDoc>('AutomationRuleOrder', AutomationRuleOrderSchema), inject: [TENANT_MODELS] },
+    {
+      provide: AUTOMATION_RULE_REPOSITORY,
+      useFactory: (model: Model<AutomationRuleDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAutomationRuleRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [AUTOMATION_RULE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    {
+      provide: AUTOMATION_RULE_ORDER_REPOSITORY,
+      useFactory: (model: Model<AutomationRuleOrderDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAutomationRuleOrderRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [AUTOMATION_RULE_ORDER_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    AutomationEventRegistration,
+  ],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY],
+})
+export class AutomationRuleStoreModule {}

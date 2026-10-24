@@ -25,6 +25,7 @@ import {
   InvalidCannedResponseError,
   InvalidCannedResponseQueryError,
 } from '../../../canned-responses/domain/canned-response.errors.js';
+import { AutomationRuleOrderMismatchError, InvalidAutomationRuleError } from '../../../automations/domain/automation-rule.errors.js';
 import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
@@ -496,6 +497,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
   [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
   [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
+  // ADR-0085: automation rules. A rule that breaks its own shape, or a new order that does not list every rule of the product once, is a 422.
+  [InvalidAutomationRuleError, 422, 'Invalid automation rule'],
+  [AutomationRuleOrderMismatchError, 422, 'Automation rule order mismatch'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

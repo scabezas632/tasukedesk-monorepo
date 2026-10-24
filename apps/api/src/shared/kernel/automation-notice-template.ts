@@ -1,0 +1,33 @@
+import { Err, Ok } from './result.js';
+import type { Result } from './result.js';
+import { parseNoticeTemplate } from './notice-template.js';
+import type { NoticeTemplateProblem } from './notice-template.js';
+
+/**
+ * The fields of the customer notice an automation rule sends (ADR-0085 §3, §6, the limit of golden rule 1): the ticket number, the product's name and the
+ * contact's first name. Never the content of a message, a note, anything of an escalation (its team, reason or summary), the name of an agent nor any other
+ * internal data. Kept in the kernel because two contexts read the rule: automations validates the template when an admin saves it, ticketing renders it.
+ */
+export const AUTOMATION_NOTICE_FIELDS: ReadonlySet<string> = new Set(['ticket.number', 'product.name', 'contact.firstName']);
+
+/**
+ * The fields of a notice of a rule that runs when a ticket is created: the ones above and the ticket's subject, which is then the sender's own (ADR-0050 §2).
+ * Later the help desk may have rewritten it, and a rewrite is internal (ADR-0039, ADR-0053 §2), so no other notice repeats it.
+ */
+export const AUTOMATION_NOTICE_FIELDS_AT_CREATION: ReadonlySet<string> = new Set([...AUTOMATION_NOTICE_FIELDS, 'ticket.subject']);
+
+/** A plain-text body of up to 2,000 characters, counted as the acknowledgement's and the escalation notice's (ADR-0050 §2, ADR-0053 §2). */
+export const MAX_AUTOMATION_NOTICE_LENGTH = 2000;
+
+export type AutomationNoticeTemplateProblem = NoticeTemplateProblem | 'REQUIRED';
+
+/**
+ * A template as an admin saved it: trimmed, NFC, at most `MAX_AUTOMATION_NOTICE_LENGTH` characters, every `{{ … }}` one of `fields` and no brace left over.
+ * Unlike the old fixed notices it cannot be empty: a rule that sends nothing has no notice action. The problem names a kind, never the text.
+ */
+export function parseAutomationNoticeTemplate(raw: string, fields: ReadonlySet<string>): Result<string, AutomationNoticeTemplateProblem> {
+  const parsed = parseNoticeTemplate(raw, fields, MAX_AUTOMATION_NOTICE_LENGTH);
+  if (parsed.isErr()) return parsed;
+  const template = parsed.unwrap();
+  return template === null ? Err('REQUIRED') : Ok(template);
+}

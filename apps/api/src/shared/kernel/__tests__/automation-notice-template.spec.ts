@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, MAX_AUTOMATION_NOTICE_LENGTH, parseAutomationNoticeTemplate } from '../automation-notice-template.js';
+
+describe('the customer notice template of an automation rule (ADR-0085 §3, §6)', () => {
+  it('allows the ticket number, the product name and the first name of the contact, and the subject only when the ticket was just created', () => {
+    expect([...AUTOMATION_NOTICE_FIELDS].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number']);
+    expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number', 'ticket.subject']);
+  });
+
+  it('keeps a template trimmed and in NFC', () => {
+    expect(parseAutomationNoticeTemplate('  Café {{ ticket.number }}  ', AUTOMATION_NOTICE_FIELDS).unwrap()).toBe('Café {{ ticket.number }}');
+  });
+
+  // ADR-0053 §2: a subject the help desk rewrote is internal, so only a notice on a ticket just created (ADR-0050 §2: the sender's own subject) may repeat it.
+  it('refuses the subject outside a notice on a ticket just created', () => {
+    expect(parseAutomationNoticeTemplate('Tu consulta {{ticket.subject}}', AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('UNKNOWN_FIELD');
+    expect(parseAutomationNoticeTemplate('Tu consulta {{ticket.subject}}', AUTOMATION_NOTICE_FIELDS_AT_CREATION).isOk()).toBe(true);
+  });
+
+  it.each([
+    ['the body of a message', '{{message.body}}', 'UNKNOWN_FIELD'],
+    ['the team of an escalation', '{{escalation.team}}', 'UNKNOWN_FIELD'],
+    ['the reason of an escalation', '{{escalation.reason}}', 'UNKNOWN_FIELD'],
+    ['an internal note', '{{note.text}}', 'UNKNOWN_FIELD'],
+    ['the name of an agent', '{{agent.displayName}}', 'UNKNOWN_FIELD'],
+    ['the customer e-mail', '{{contact.email}}', 'UNKNOWN_FIELD'],
+    ['an empty field', 'Hola {{ }}', 'MALFORMED'],
+    ['a brace left open', 'Hola {{ticket.number', 'MALFORMED'],
+  ])('refuses %s', (_, template, problem) => {
+    expect(parseAutomationNoticeTemplate(template, AUTOMATION_NOTICE_FIELDS_AT_CREATION).unwrapErr()).toBe(problem);
+  });
+
+  it('refuses an empty template: a notice says something', () => {
+    expect(parseAutomationNoticeTemplate('   ', AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('REQUIRED');
+  });
+
+  it('counts its limit in characters of the trimmed NFC text, as the acknowledgement', () => {
+    expect(parseAutomationNoticeTemplate('\u{1F600}'.repeat(MAX_AUTOMATION_NOTICE_LENGTH), AUTOMATION_NOTICE_FIELDS).isOk()).toBe(true);
+    expect(parseAutomationNoticeTemplate('\u{1F600}'.repeat(MAX_AUTOMATION_NOTICE_LENGTH + 1), AUTOMATION_NOTICE_FIELDS).unwrapErr()).toBe('TOO_LONG');
+  });
+});

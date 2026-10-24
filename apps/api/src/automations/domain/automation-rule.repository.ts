@@ -1,0 +1,25 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { AutomationRuleOrder } from './automation-rule-order.js';
+import type { AutomationRule } from './automation-rule.js';
+
+/** The `automation_rules` collection (ADR-0085), in the organization of the context. */
+export interface AutomationRuleRepository {
+  /** Any letter case of the id finds it; a value that is not an id finds nothing. */
+  findById(id: string): Promise<Option<AutomationRule>>;
+  /** Every rule of the product, enabled or not, in no particular order (the order is the `AutomationRuleOrder`'s). Empty for a product that is not an id. */
+  listByProduct(productId: string): Promise<AutomationRule[]>;
+  /**
+   * Writes the rule with its events (ADR-0021), conditional on the version it was loaded with: a stale write is `Err(ConcurrencyError)` and writes nothing. A
+   * deleted rule (`isDeleted`) is removed instead, with its event.
+   */
+  save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>>;
+}
+
+/** The `automation_rule_orders` collection: one ordered list per product (ADR-0085 §4, §7). */
+export interface AutomationRuleOrderRepository {
+  /** `None` for a product that has never had a rule (start from `AutomationRuleOrder.empty`), and for a value that is not an id. */
+  findByProduct(productId: string): Promise<Option<AutomationRuleOrder>>;
+  /** Writes the list with its events, conditional on the version it was loaded with (0: it is new); a stale write is `Err(ConcurrencyError)`. */
+  save(order: AutomationRuleOrder): Promise<Result<void, ConcurrencyError>>;
+}

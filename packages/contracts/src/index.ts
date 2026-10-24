@@ -23,6 +23,8 @@ export { ticketingEventSchemas } from './ticketing-events.js';
 export { escalationsEventSchemas } from './escalations-events.js';
 export type { EscalationsEventType } from './escalations-events.js';
 export { cannedResponsesEventSchemas } from './canned-responses-events.js';
+export { automationsEventSchemas } from './automations-events.js';
+export type { AutomationsEventType } from './automations-events.js';
 export type { CannedResponsesEventType } from './canned-responses-events.js';
 export {
   cannedResponseComposerSchema,

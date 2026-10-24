@@ -1,0 +1,458 @@
+import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, parseAutomationNoticeTemplate } from '../../shared/kernel/automation-notice-template.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { SlaStanding } from '../../shared/kernel/sla-clock.js';
+import { StatusCategory, isStatusCategory } from '../../shared/kernel/status-category.js';
+import { characterCount } from '../../shared/kernel/text.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { InvalidAutomationRuleError } from './automation-rule.errors.js';
+import type { AutomationRuleField, AutomationRuleFieldReason } from './automation-rule.errors.js';
+
+/** ADR-0085 §1: what happens to a ticket that makes a rule by event look at it. */
+export const AutomationEvent = {
+  TICKET_CREATED: 'TICKET_CREATED',
+  CUSTOMER_REPLIED: 'CUSTOMER_REPLIED',
+  /** Any change of status, between two statuses of one category too, and the customer's reopening (clarification of 2026-10-24). */
+  STATUS_CHANGED: 'STATUS_CHANGED',
+  ASSIGNEE_CHANGED: 'ASSIGNEE_CHANGED',
+  PRIORITY_CHANGED: 'PRIORITY_CHANGED',
+  TOPIC_CHANGED: 'TOPIC_CHANGED',
+  SLA_BREACHED: 'SLA_BREACHED',
+  ESCALATION_CREATED: 'ESCALATION_CREATED',
+} as const;
+export type AutomationEvent = (typeof AutomationEvent)[keyof typeof AutomationEvent];
+
+export const AutomationTimeUnit = { MINUTES: 'MINUTES', HOURS: 'HOURS', DAYS: 'DAYS' } as const;
+export type AutomationTimeUnit = (typeof AutomationTimeUnit)[keyof typeof AutomationTimeUnit];
+const MINUTES_PER_UNIT = { MINUTES: 1, HOURS: 60, DAYS: 1440 } as const satisfies Record<AutomationTimeUnit, number>;
+
+/** Not fixed by ADR-0085: a bound so that a threshold stays meaningful for a check that runs every hour. */
+export const MAX_TIME_TRIGGER_MINUTES = 365 * 1440;
+
+/** How long a ticket has been in its CURRENT status (ADR-0085 §1, clarification of 2026-10-24), as the admin wrote it. */
+export interface AutomationThreshold {
+  readonly amount: number;
+  readonly unit: AutomationTimeUnit;
+}
+
+export const thresholdMinutesOf = (threshold: AutomationThreshold): number => threshold.amount * MINUTES_PER_UNIT[threshold.unit];
+
+/** The status a time rule looks at (§2, golden rule 5): a category and, optionally, one status of it by id, never by name. */
+export interface AutomationStatusFilter {
+  readonly category: StatusCategory;
+  readonly statusId: string | null;
+}
+
+/**
+ * ADR-0085 §1: a rule runs when something happens to a ticket, or on the hourly check of the tickets that are not closed, discarded nor in triage, once they
+ * have been in their current status for the threshold. `status` narrows the time rule to tickets in that status; `null` is any of them.
+ */
+export type AutomationTrigger =
+  | { readonly type: 'EVENT'; readonly event: AutomationEvent }
+  | { readonly type: 'TIME'; readonly after: AutomationThreshold; readonly status: AutomationStatusFilter | null };
+
+export const ConditionOperator = { IS: 'IS', IS_NOT: 'IS_NOT' } as const;
+export type ConditionOperator = (typeof ConditionOperator)[keyof typeof ConditionOperator];
+
+/** The channel a ticket came in by (the ticketing vocabulary, kept here: a context does not import another's domain). */
+export const AutomationChannel = { WEB: 'WEB', EMAIL: 'EMAIL', API: 'API' } as const;
+export type AutomationChannel = (typeof AutomationChannel)[keyof typeof AutomationChannel];
+
+/** The fixed priorities of a ticket (ADR-0020). */
+export const AutomationPriority = { LOW: 'LOW', NORMAL: 'NORMAL', HIGH: 'HIGH', URGENT: 'URGENT' } as const;
+export type AutomationPriority = (typeof AutomationPriority)[keyof typeof AutomationPriority];
+
+/** The customer clocks of a ticket (ADR-0058 §1). */
+export const AutomationSlaClock = { FIRST_RESPONSE: 'FIRST_RESPONSE', RESOLUTION: 'RESOLUTION' } as const;
+export type AutomationSlaClock = (typeof AutomationSlaClock)[keyof typeof AutomationSlaClock];
+
+/**
+ * ADR-0085 §2: one test of a ticket. Every reference is an id: the status by its id and never by its name (golden rule 5), so a condition on a status name
+ * cannot be written at all. `null` is "none": no topic, no assignee, no company. The SLA is how a clock stands, as its badge says it (ADR-0058 §4).
+ */
+export type AutomationCondition =
+  | { readonly field: 'CHANNEL'; readonly operator: ConditionOperator; readonly value: AutomationChannel }
+  | { readonly field: 'TOPIC'; readonly operator: ConditionOperator; readonly value: string | null }
+  | { readonly field: 'PRIORITY'; readonly operator: ConditionOperator; readonly value: AutomationPriority }
+  | { readonly field: 'ASSIGNEE'; readonly operator: ConditionOperator; readonly value: string | null }
+  | { readonly field: 'OWNER_TEAM'; readonly operator: ConditionOperator; readonly value: string }
+  | { readonly field: 'COMPANY'; readonly operator: ConditionOperator; readonly value: string | null }
+  | { readonly field: 'SLA'; readonly operator: ConditionOperator; readonly clock: AutomationSlaClock; readonly value: SlaStanding }
+  | { readonly field: 'STATUS_CATEGORY'; readonly operator: ConditionOperator; readonly value: StatusCategory }
+  | { readonly field: 'STATUS'; readonly operator: ConditionOperator; readonly value: string };
+
+/** ADR-0085 §2, as Zendesk: every condition of `all` holds, and at least one of `any` when it has some. Both empty: every ticket the trigger reaches. */
+export interface AutomationConditions {
+  readonly all: readonly AutomationCondition[];
+  readonly any: readonly AutomationCondition[];
+}
+
+/** An internal note a rule leaves: written in the rule, or the text of a PRODUCT quick reply of its product (ADR-0080), which never reaches the customer. */
+export type AutomationNote = { readonly source: 'TEXT'; readonly text: string } | { readonly source: 'QUICK_REPLY'; readonly quickReplyId: string };
+
+/** Who a rule's notice to agents goes to: the ticket's assignee, the members of a team of the product, or some agents of it. */
+export type AutomationNoticeRecipients = { readonly kind: 'ASSIGNEE' } | { readonly kind: 'TEAM'; readonly teamId: string } | { readonly kind: 'AGENTS'; readonly agentIds: readonly string[] };
+
+/**
+ * ADR-0085 §3: what a rule does, each through the same use case as the change by hand, with the rule's actor (§5). The status is set by CATEGORY (ADR-0084 §3).
+ * A topic is never removed (ADR-0042). The customer notice is a system notice whose template the admin writes with the allowed fields only (golden rule 1):
+ * never `ReplyToCustomer`, never a quick reply.
+ */
+export type AutomationAction =
+  | { readonly type: 'SET_ASSIGNEE'; readonly agentId: string | null }
+  | { readonly type: 'SET_PRIORITY'; readonly priority: AutomationPriority }
+  | { readonly type: 'SET_TOPIC'; readonly topicId: string }
+  | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
+  | { readonly type: 'ADD_INTERNAL_NOTE'; readonly note: AutomationNote }
+  | { readonly type: 'NOTIFY_AGENTS'; readonly recipients: AutomationNoticeRecipients; readonly text: string }
+  | { readonly type: 'SEND_CUSTOMER_NOTICE'; readonly template: string };
+export type AutomationActionType = AutomationAction['type'];
+
+/** The actions a rule may hold once at most: two values for one field, or two notices to the customer, would contradict each other. */
+const SINGLE_ACTIONS: ReadonlySet<AutomationActionType> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'SEND_CUSTOMER_NOTICE']);
+
+export const MAX_AUTOMATION_RULE_NAME = 100;
+/** Not fixed by ADR-0085 (no limit of rules, §7): bounds so that one rule cannot grow a document without limit. */
+export const MAX_AUTOMATION_CONDITIONS = 30;
+export const MAX_AUTOMATION_ACTIONS = 10;
+export const MAX_AUTOMATION_NOTE = 5000;
+export const MAX_AUTOMATION_AGENT_NOTICE = 500;
+export const MAX_AUTOMATION_NOTICE_AGENTS = 50;
+
+/** What an admin writes: the same shape to create and to edit. Whether it runs (`enabled`) and where it is in the list are set apart. */
+export interface AutomationRuleDefinition {
+  readonly name: string;
+  readonly trigger: AutomationTrigger;
+  readonly conditions: AutomationConditions;
+  readonly actions: readonly AutomationAction[];
+  /** «No seguir con las demás» (§4): once this rule applied, the later rules of the list are not looked at. */
+  readonly stopProcessing: boolean;
+}
+
+export interface CreateAutomationRuleInput extends AutomationRuleDefinition {
+  readonly productId: string;
+  readonly enabled: boolean;
+}
+
+export interface AutomationRuleSnapshot {
+  id: string;
+  version: number;
+  productId: string;
+  /** Configuration an admin wrote: never in an event, a log or the audit trail. */
+  name: string;
+  enabled: boolean;
+  trigger: AutomationTrigger;
+  conditions: AutomationConditions;
+  /** The texts of its notes and notices are configuration too: never in an event, a log or the audit trail. */
+  actions: AutomationAction[];
+  stopProcessing: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const AUTOMATION_RULE_CREATED = 'automations.rule-created';
+export const AUTOMATION_RULE_UPDATED = 'automations.rule-updated';
+export const AUTOMATION_RULE_ENABLED = 'automations.rule-enabled';
+export const AUTOMATION_RULE_DISABLED = 'automations.rule-disabled';
+export const AUTOMATION_RULE_DELETED = 'automations.rule-deleted';
+
+type Parsed<T> = Result<T, InvalidAutomationRuleError>;
+
+const invalid = (field: AutomationRuleField, reason: AutomationRuleFieldReason): Result<never, InvalidAutomationRuleError> => Err(new InvalidAutomationRuleError(field, reason));
+const isOneOf = <T extends string>(values: Record<string, T>, value: unknown): value is T => typeof value === 'string' && (Object.values(values) as string[]).includes(value);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** Trimmed and in one Unicode form (NFC), as it is stored; `undefined` for a value that is not text. */
+const cleanText = (value: unknown): string | undefined => (typeof value === 'string' ? value.trim().normalize('NFC') : undefined);
+
+/** A bounded text of an action: present, within its limit. */
+function parseText(value: unknown, max: number): Parsed<string> {
+  const text = cleanText(value);
+  if (text === undefined) return invalid('actions', 'INVALID');
+  if (text === '') return invalid('actions', 'REQUIRED');
+  return characterCount(text) > max ? invalid('actions', 'TOO_LONG') : Ok(text);
+}
+
+function parseName(value: unknown): Parsed<string> {
+  const name = cleanText(value);
+  if (name === undefined || name === '') return invalid('name', 'REQUIRED');
+  return characterCount(name) > MAX_AUTOMATION_RULE_NAME ? invalid('name', 'TOO_LONG') : Ok(name);
+}
+
+function parseTrigger(raw: AutomationTrigger): Parsed<AutomationTrigger> {
+  const trigger: unknown = raw;
+  if (!isRecord(trigger)) return invalid('trigger', 'INVALID');
+  if (trigger.type === 'EVENT') return isOneOf(AutomationEvent, trigger.event) ? Ok({ type: 'EVENT', event: trigger.event }) : invalid('trigger', 'INVALID');
+  if (trigger.type !== 'TIME' || !isRecord(trigger.after)) return invalid('trigger', 'INVALID');
+  const { amount, unit } = trigger.after;
+  if (!isOneOf(AutomationTimeUnit, unit)) return invalid('trigger', 'INVALID');
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 1 || amount * MINUTES_PER_UNIT[unit] > MAX_TIME_TRIGGER_MINUTES) return invalid('trigger', 'OUT_OF_RANGE');
+  const after = { amount, unit };
+  if (trigger.status === null) return Ok({ type: 'TIME', after, status: null });
+  if (!isRecord(trigger.status)) return invalid('trigger', 'INVALID');
+  const { category, statusId } = trigger.status;
+  // §1: a time rule never looks at a closed ticket, so a filter on CLOSED would never match anything.
+  if (typeof category !== 'string' || !isStatusCategory(category) || category === StatusCategory.CLOSED) return invalid('trigger', 'INVALID');
+  if (statusId === null) return Ok({ type: 'TIME', after, status: { category, statusId: null } });
+  const id = typeof statusId === 'string' ? canonicalUuid(statusId) : undefined;
+  return id === undefined ? invalid('trigger', 'INVALID') : Ok({ type: 'TIME', after, status: { category, statusId: id } });
+}
+
+/** An id, or `null` where "none" is a value the condition asks about. */
+const idOrNone = (value: unknown, nullable: boolean): string | null | undefined => (value === null ? (nullable ? null : undefined) : typeof value === 'string' ? canonicalUuid(value) : undefined);
+
+function parseCondition(raw: AutomationCondition): AutomationCondition | undefined {
+  const condition: unknown = raw;
+  if (!isRecord(condition) || !isOneOf(ConditionOperator, condition.operator)) return undefined;
+  const { operator, value } = condition;
+  switch (condition.field) {
+    case 'CHANNEL':
+      return isOneOf(AutomationChannel, value) ? { field: 'CHANNEL', operator, value } : undefined;
+    case 'PRIORITY':
+      return isOneOf(AutomationPriority, value) ? { field: 'PRIORITY', operator, value } : undefined;
+    case 'STATUS_CATEGORY':
+      return typeof value === 'string' && isStatusCategory(value) ? { field: 'STATUS_CATEGORY', operator, value } : undefined;
+    case 'SLA':
+      return isOneOf(AutomationSlaClock, condition.clock) && isOneOf(SlaStanding, value) ? { field: 'SLA', operator, clock: condition.clock, value } : undefined;
+    case 'TOPIC':
+    case 'ASSIGNEE':
+    case 'COMPANY': {
+      const id = idOrNone(value, true);
+      return id === undefined ? undefined : { field: condition.field, operator, value: id };
+    }
+    case 'OWNER_TEAM':
+    case 'STATUS': {
+      const id = idOrNone(value, false);
+      return id === undefined || id === null ? undefined : { field: condition.field, operator, value: id };
+    }
+    default:
+      return undefined;
+  }
+}
+
+function parseConditionGroup(raw: unknown): Parsed<AutomationCondition[]> {
+  if (!Array.isArray(raw)) return invalid('conditions', 'INVALID');
+  if (raw.length > MAX_AUTOMATION_CONDITIONS) return invalid('conditions', 'TOO_MANY');
+  const conditions: AutomationCondition[] = [];
+  for (const item of raw as AutomationCondition[]) {
+    const condition = parseCondition(item);
+    if (condition === undefined) return invalid('conditions', 'INVALID');
+    conditions.push(condition);
+  }
+  return Ok(conditions);
+}
+
+function parseConditions(raw: AutomationConditions): Parsed<AutomationConditions> {
+  if (!isRecord(raw)) return invalid('conditions', 'INVALID');
+  const all = parseConditionGroup(raw.all);
+  if (all.isErr()) return all;
+  const any = parseConditionGroup(raw.any);
+  if (any.isErr()) return any;
+  return Ok({ all: all.unwrap(), any: any.unwrap() });
+}
+
+function parseNote(raw: unknown): Parsed<AutomationNote> {
+  if (!isRecord(raw)) return invalid('actions', 'INVALID');
+  if (raw.source === 'TEXT') return parseText(raw.text, MAX_AUTOMATION_NOTE).map((text): AutomationNote => ({ source: 'TEXT', text }));
+  const quickReplyId = raw.source === 'QUICK_REPLY' && typeof raw.quickReplyId === 'string' ? canonicalUuid(raw.quickReplyId) : undefined;
+  return quickReplyId === undefined ? invalid('actions', 'INVALID') : Ok({ source: 'QUICK_REPLY', quickReplyId });
+}
+
+function parseRecipients(raw: unknown): Parsed<AutomationNoticeRecipients> {
+  if (!isRecord(raw)) return invalid('actions', 'INVALID');
+  if (raw.kind === 'ASSIGNEE') return Ok({ kind: 'ASSIGNEE' });
+  if (raw.kind === 'TEAM') {
+    const teamId = typeof raw.teamId === 'string' ? canonicalUuid(raw.teamId) : undefined;
+    return teamId === undefined ? invalid('actions', 'INVALID') : Ok({ kind: 'TEAM', teamId });
+  }
+  if (raw.kind !== 'AGENTS' || !Array.isArray(raw.agentIds) || raw.agentIds.length === 0) return invalid('actions', 'INVALID');
+  const agentIds: string[] = [];
+  for (const value of raw.agentIds as unknown[]) {
+    const agentId = typeof value === 'string' ? canonicalUuid(value) : undefined;
+    if (agentId === undefined) return invalid('actions', 'INVALID');
+    if (!agentIds.includes(agentId)) agentIds.push(agentId);
+  }
+  return agentIds.length > MAX_AUTOMATION_NOTICE_AGENTS ? invalid('actions', 'TOO_MANY') : Ok({ kind: 'AGENTS', agentIds });
+}
+
+/** ADR-0050 §2, ADR-0053 §2: the subject is the sender's own only when the ticket was just created; a later rewrite of the help desk is internal. */
+const noticeFieldsOf = (trigger: AutomationTrigger): ReadonlySet<string> =>
+  trigger.type === 'EVENT' && trigger.event === AutomationEvent.TICKET_CREATED ? AUTOMATION_NOTICE_FIELDS_AT_CREATION : AUTOMATION_NOTICE_FIELDS;
+
+function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<AutomationAction> {
+  const action: unknown = raw;
+  if (!isRecord(action)) return invalid('actions', 'INVALID');
+  switch (action.type) {
+    case 'SET_ASSIGNEE': {
+      const agentId = idOrNone(action.agentId, true);
+      return agentId === undefined ? invalid('actions', 'INVALID') : Ok({ type: 'SET_ASSIGNEE', agentId });
+    }
+    case 'SET_PRIORITY':
+      return isOneOf(AutomationPriority, action.priority) ? Ok({ type: 'SET_PRIORITY', priority: action.priority }) : invalid('actions', 'INVALID');
+    case 'SET_TOPIC': {
+      const topicId = idOrNone(action.topicId, false); // ADR-0042: a change of topic never removes it
+      return topicId === undefined || topicId === null ? invalid('actions', 'INVALID') : Ok({ type: 'SET_TOPIC', topicId });
+    }
+    case 'SET_STATUS_CATEGORY':
+      return typeof action.category === 'string' && isStatusCategory(action.category) ? Ok({ type: 'SET_STATUS_CATEGORY', category: action.category }) : invalid('actions', 'INVALID');
+    case 'ADD_INTERNAL_NOTE':
+      return parseNote(action.note).map((note): AutomationAction => ({ type: 'ADD_INTERNAL_NOTE', note }));
+    case 'NOTIFY_AGENTS': {
+      const recipients = parseRecipients(action.recipients);
+      if (recipients.isErr()) return recipients;
+      return parseText(action.text, MAX_AUTOMATION_AGENT_NOTICE).map((text): AutomationAction => ({ type: 'NOTIFY_AGENTS', recipients: recipients.unwrap(), text }));
+    }
+    case 'SEND_CUSTOMER_NOTICE': {
+      if (typeof action.template !== 'string') return invalid('actions', 'INVALID');
+      const template = parseAutomationNoticeTemplate(action.template, noticeFieldsOf(trigger));
+      return template.isErr() ? invalid('actions', template.unwrapErr()) : Ok({ type: 'SEND_CUSTOMER_NOTICE', template: template.unwrap() });
+    }
+    default:
+      return invalid('actions', 'INVALID');
+  }
+}
+
+function parseActions(raw: readonly AutomationAction[], trigger: AutomationTrigger): Parsed<AutomationAction[]> {
+  const items: unknown = raw;
+  if (!Array.isArray(items)) return invalid('actions', 'INVALID');
+  if (items.length === 0) return invalid('actions', 'REQUIRED');
+  if (items.length > MAX_AUTOMATION_ACTIONS) return invalid('actions', 'TOO_MANY');
+  const actions: AutomationAction[] = [];
+  for (const item of items as AutomationAction[]) {
+    const action = parseAction(item, trigger);
+    if (action.isErr()) return action;
+    const { type } = action.unwrap();
+    if (SINGLE_ACTIONS.has(type) && actions.some((kept) => kept.type === type)) return invalid('actions', 'DUPLICATE');
+    actions.push(action.unwrap());
+  }
+  return Ok(actions);
+}
+
+type ParsedDefinition = Pick<AutomationRuleSnapshot, 'name' | 'trigger' | 'conditions' | 'actions' | 'stopProcessing'>;
+
+/** ADR-0085 §1-§4: the definition as it is stored, or the first rule it breaks, in the order the panel shows the parts. */
+function parseDefinition(definition: AutomationRuleDefinition): Parsed<ParsedDefinition> {
+  const name = parseName(definition.name);
+  if (name.isErr()) return name;
+  const trigger = parseTrigger(definition.trigger);
+  if (trigger.isErr()) return trigger;
+  const conditions = parseConditions(definition.conditions);
+  if (conditions.isErr()) return conditions;
+  const actions = parseActions(definition.actions, trigger.unwrap());
+  if (actions.isErr()) return actions;
+  if (typeof definition.stopProcessing !== 'boolean') return invalid('stopProcessing', 'INVALID');
+  return Ok({ name: name.unwrap(), trigger: trigger.unwrap(), conditions: conditions.unwrap(), actions: actions.unwrap(), stopProcessing: definition.stopProcessing });
+}
+
+/** Deep copies through JSON: the parts of a definition are plain data (strings, numbers, booleans, `null`, arrays and objects of them). */
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const sameDefinition = (a: ParsedDefinition, b: ParsedDefinition): boolean =>
+  JSON.stringify([a.name, a.trigger, a.conditions, a.actions, a.stopProcessing]) === JSON.stringify([b.name, b.trigger, b.conditions, b.actions, b.stopProcessing]);
+
+/**
+ * ADR-0085: a rule of ONE product, with its trigger, conditions and actions. Its own aggregate, versioned for optimistic concurrency; where it sits in the
+ * product's list is the `AutomationRuleOrder`'s (one source of truth for the order, reordered as a whole). Events carry the rule and product ids only: never
+ * its name, a note, a notice or a template (golden rule 7). Nothing runs it yet: the engine reads enabled rules in the list's order.
+ */
+export class AutomationRule extends AggregateRoot<string> {
+  private deleted = false;
+
+  private constructor(private state: AutomationRuleSnapshot) {
+    super(state.id, state.version);
+  }
+
+  static create(input: CreateAutomationRuleInput, ctx: DomainContext): Result<AutomationRule, InvalidAutomationRuleError> {
+    const productId = canonicalUuid(input.productId);
+    if (productId === undefined) return invalid('productId', 'INVALID');
+    if (typeof input.enabled !== 'boolean') return invalid('enabled', 'INVALID');
+    const definition = parseDefinition(input);
+    if (definition.isErr()) return definition;
+    const rule = new AutomationRule({ id: ctx.nextId(), version: 0, productId, enabled: input.enabled, ...definition.unwrap(), createdAt: ctx.now, updatedAt: ctx.now });
+    rule.emit(AUTOMATION_RULE_CREATED, ctx);
+    return Ok(rule);
+  }
+
+  static fromSnapshot(snapshot: AutomationRuleSnapshot): AutomationRule {
+    return new AutomationRule(copySnapshot(snapshot));
+  }
+
+  get productId(): string {
+    return this.state.productId;
+  }
+
+  get enabled(): boolean {
+    return this.state.enabled;
+  }
+
+  get trigger(): AutomationTrigger {
+    return copy(this.state.trigger);
+  }
+
+  get conditions(): AutomationConditions {
+    return copy(this.state.conditions);
+  }
+
+  get actions(): AutomationAction[] {
+    return copy(this.state.actions);
+  }
+
+  /** Set by `delete`: the repository removes the record (and writes its event) instead of saving it. */
+  get isDeleted(): boolean {
+    return this.deleted;
+  }
+
+  /** Replaces the whole definition. Changes nothing, and records nothing, when it is the same. */
+  update(definition: AutomationRuleDefinition, ctx: DomainContext): Result<void, InvalidAutomationRuleError> {
+    const parsed = parseDefinition(definition);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
+    if (sameDefinition(next, this.state)) return Ok(undefined);
+    this.state = { ...this.state, ...next, updatedAt: ctx.now };
+    this.emit(AUTOMATION_RULE_UPDATED, ctx);
+    return Ok(undefined);
+  }
+
+  /** §7: the admin turns it on. Idempotent. */
+  enable(ctx: DomainContext): void {
+    if (this.state.enabled) return;
+    this.state = { ...this.state, enabled: true, updatedAt: ctx.now };
+    this.emit(AUTOMATION_RULE_ENABLED, ctx);
+  }
+
+  /** §7: the admin turns it off; it keeps its definition and its place in the list. Idempotent. */
+  disable(ctx: DomainContext): void {
+    if (!this.state.enabled) return;
+    this.state = { ...this.state, enabled: false, updatedAt: ctx.now };
+    this.emit(AUTOMATION_RULE_DISABLED, ctx);
+  }
+
+  /** §7: the definitive delete, on or off. Idempotent once deleted. */
+  delete(ctx: DomainContext): void {
+    if (this.deleted) return;
+    this.deleted = true;
+    this.emit(AUTOMATION_RULE_DELETED, ctx);
+  }
+
+  toSnapshot(): AutomationRuleSnapshot {
+    return copySnapshot({ ...this.state, version: this.version });
+  }
+
+  private emit(type: string, ctx: DomainContext): void {
+    const { productId } = this.state;
+    this.record(eventOf(type, { type: 'AutomationRule', id: this.id, productId }, { ruleId: this.id, productId }, ctx));
+  }
+}
+
+function copySnapshot(snapshot: AutomationRuleSnapshot): AutomationRuleSnapshot {
+  return {
+    ...snapshot,
+    trigger: copy(snapshot.trigger),
+    conditions: copy(snapshot.conditions),
+    actions: copy(snapshot.actions),
+    createdAt: new Date(snapshot.createdAt),
+    updatedAt: new Date(snapshot.updatedAt),
+  };
+}

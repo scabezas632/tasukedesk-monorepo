@@ -1,0 +1,78 @@
+import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { AutomationRuleOrderMismatchError } from './automation-rule.errors.js';
+
+export const AUTOMATION_RULES_REORDERED = 'automations.rules-reordered';
+
+export interface AutomationRuleOrderSnapshot {
+  /** The product's: one list per product, so its id is the product's (like its status catalog and topic tree). */
+  productId: string;
+  version: number;
+  /** Every rule of the product, first to last: the order rules apply in (ADR-0085 §4). */
+  ruleIds: string[];
+}
+
+/**
+ * ADR-0085 §4, §7: the ordered list of a product's rules, its own aggregate. The order is ONE fact of the product, not a field of each rule, so it is changed as
+ * a whole (the admin sends the full list with the version they saw) and a concurrent reorder or a rule created meanwhile is a conflict rather than a
+ * silent mix of two orders. A rule's position is its index here. Creating and deleting a rule append it and take it out in the same unit of work; only a
+ * reorder is announced, by the product id (who did it is the envelope's actor).
+ */
+export class AutomationRuleOrder extends AggregateRoot<string> {
+  private constructor(private ids: string[], version: number, productId: string) {
+    super(productId, version);
+  }
+
+  /** A product with no rules yet: nothing is stored until its first rule is. */
+  static empty(productId: string): AutomationRuleOrder {
+    return new AutomationRuleOrder([], 0, canonicalUuid(productId) ?? productId);
+  }
+
+  static fromSnapshot(snapshot: AutomationRuleOrderSnapshot): AutomationRuleOrder {
+    return new AutomationRuleOrder([...snapshot.ruleIds], snapshot.version, snapshot.productId);
+  }
+
+  get productId(): string {
+    return this.id;
+  }
+
+  get ruleIds(): string[] {
+    return [...this.ids];
+  }
+
+  /** From 0, the first rule; `undefined` for a rule the list does not hold. */
+  positionOf(ruleId: string): number | undefined {
+    const index = this.ids.indexOf(canonicalUuid(ruleId) ?? ruleId);
+    return index === -1 ? undefined : index;
+  }
+
+  /** A new rule goes last. Idempotent. */
+  append(ruleId: string): void {
+    if (!this.ids.includes(ruleId)) this.ids = [...this.ids, ruleId];
+  }
+
+  /** A deleted rule leaves the list; the others keep their order. Idempotent. */
+  remove(ruleId: string): void {
+    this.ids = this.ids.filter((id) => id !== ruleId);
+  }
+
+  /** The new order, whole: every rule of the list exactly once and nothing else (any letter case of the ids). Changes and records nothing when it is the same. */
+  reorder(ruleIds: readonly string[], ctx: DomainContext): Result<void, AutomationRuleOrderMismatchError> {
+    const next = ruleIds.map((id) => canonicalUuid(id));
+    const valid = next.length === this.ids.length && new Set(next).size === next.length && next.every((id) => id !== undefined && this.ids.includes(id));
+    if (!valid) return Err(new AutomationRuleOrderMismatchError());
+    const ordered = next as string[];
+    if (ordered.every((id, index) => this.ids[index] === id)) return Ok(undefined);
+    this.ids = ordered;
+    this.record(eventOf(AUTOMATION_RULES_REORDERED, { type: 'AutomationRuleOrder', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
+  toSnapshot(): AutomationRuleOrderSnapshot {
+    return { productId: this.id, version: this.version, ruleIds: [...this.ids] };
+  }
+}

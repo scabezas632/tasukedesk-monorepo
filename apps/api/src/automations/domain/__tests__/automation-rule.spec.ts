@@ -1,0 +1,313 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { InvalidAutomationRuleError } from '../automation-rule.errors.js';
+import {
+  AUTOMATION_RULE_CREATED,
+  AUTOMATION_RULE_DELETED,
+  AUTOMATION_RULE_DISABLED,
+  AUTOMATION_RULE_ENABLED,
+  AUTOMATION_RULE_UPDATED,
+  AutomationRule,
+  MAX_AUTOMATION_ACTIONS,
+  MAX_AUTOMATION_CONDITIONS,
+  MAX_AUTOMATION_RULE_NAME,
+  thresholdMinutesOf,
+} from '../automation-rule.js';
+import type { AutomationAction, AutomationCondition, AutomationRuleDefinition, AutomationTrigger } from '../automation-rule.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TOPIC = '00000000-0000-7000-8000-0000000000c1';
+const STATUS = '00000000-0000-7000-8000-0000000000c2';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const COMPANY = '00000000-0000-7000-8000-0000000000d1';
+const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f2';
+const SECRET = 'Llamar a Jane al +56 9 8765 4321';
+
+const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
+const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] } });
+
+const definition = (overrides: Partial<AutomationRuleDefinition> = {}): AutomationRuleDefinition => ({
+  name: '  Urgentes al equipo  ',
+  trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+  conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] },
+  actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }],
+  stopProcessing: false,
+  ...overrides,
+});
+const create = (overrides: Partial<AutomationRuleDefinition> = {}, enabled = true) => AutomationRule.create({ productId: PRODUCT, enabled, ...definition(overrides) }, ctx());
+const created = (overrides: Partial<AutomationRuleDefinition> = {}): AutomationRule => {
+  const rule = expectOk(create(overrides));
+  rule.pullEvents();
+  return AutomationRule.fromSnapshot({ ...rule.toSnapshot(), version: 1 });
+};
+const refused = (overrides: Partial<AutomationRuleDefinition>): { field: string; reason: string } => {
+  const error = expectErr(create(overrides), InvalidAutomationRuleError);
+  return { field: error.field, reason: error.reason };
+};
+
+describe('AutomationRule (ADR-0085 §1-§4)', () => {
+  it('is created for its product, trimmed, with its definition, and announces itself by ids only', () => {
+    const rule = expectOk(create());
+    expect(rule.toSnapshot()).toMatchObject({
+      version: 0,
+      productId: PRODUCT,
+      name: 'Urgentes al equipo',
+      enabled: true,
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] },
+      actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }],
+      stopProcessing: false,
+      createdAt: clock.now(),
+      updatedAt: clock.now(),
+    });
+    expect(rule.pullEvents().map((event) => [event.type, event.payload])).toEqual([[AUTOMATION_RULE_CREATED, { ruleId: rule.id, productId: PRODUCT }]]);
+  });
+
+  it('canonicalizes every id it keeps, in any letter case', () => {
+    const rule = expectOk(
+      create({
+        conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: TOPIC.toUpperCase() }], any: [{ field: 'STATUS', operator: 'IS_NOT', value: STATUS.toUpperCase() }] },
+        actions: [{ type: 'SET_TOPIC', topicId: TOPIC.toUpperCase() }],
+      }),
+    );
+    expect(rule.toSnapshot().conditions).toEqual({ all: [{ field: 'TOPIC', operator: 'IS', value: TOPIC }], any: [{ field: 'STATUS', operator: 'IS_NOT', value: STATUS }] });
+    expect(rule.toSnapshot().actions).toEqual([{ type: 'SET_TOPIC', topicId: TOPIC }]);
+  });
+
+  it('starts disabled when asked: a new rule may be saved before it runs', () => {
+    expect(expectOk(create({}, false)).toSnapshot().enabled).toBe(false);
+  });
+
+  describe('the trigger (§1)', () => {
+    it.each<AutomationTrigger>([
+      { type: 'EVENT', event: 'CUSTOMER_REPLIED' },
+      { type: 'EVENT', event: 'STATUS_CHANGED' },
+      { type: 'EVENT', event: 'ASSIGNEE_CHANGED' },
+      { type: 'EVENT', event: 'PRIORITY_CHANGED' },
+      { type: 'EVENT', event: 'TOPIC_CHANGED' },
+      { type: 'EVENT', event: 'SLA_BREACHED' },
+      { type: 'EVENT', event: 'ESCALATION_CREATED' },
+      { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: null } },
+      { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: STATUS } },
+      { type: 'TIME', after: { amount: 90, unit: 'MINUTES' }, status: null },
+    ])('takes %j', (trigger) => {
+      expect(expectOk(create({ trigger })).toSnapshot().trigger).toEqual(trigger);
+    });
+
+    it('counts a time threshold in minutes of time in the current status', () => {
+      expect(thresholdMinutesOf({ amount: 4, unit: 'DAYS' })).toBe(5760);
+      expect(thresholdMinutesOf({ amount: 48, unit: 'HOURS' })).toBe(2880);
+      expect(thresholdMinutesOf({ amount: 90, unit: 'MINUTES' })).toBe(90);
+    });
+
+    it.each<[string, unknown, string]>([
+      ['an unknown event', { type: 'EVENT', event: 'AGENT_REPLIED' }, 'INVALID'],
+      ['an unknown kind', { type: 'WEBHOOK' }, 'INVALID'],
+      ['a threshold of zero', { type: 'TIME', after: { amount: 0, unit: 'HOURS' }, status: null }, 'OUT_OF_RANGE'],
+      ['a fractional threshold', { type: 'TIME', after: { amount: 1.5, unit: 'HOURS' }, status: null }, 'OUT_OF_RANGE'],
+      ['a threshold over a year', { type: 'TIME', after: { amount: 366, unit: 'DAYS' }, status: null }, 'OUT_OF_RANGE'],
+      ['an unknown unit', { type: 'TIME', after: { amount: 1, unit: 'WEEKS' }, status: null }, 'INVALID'],
+      // §1: a time rule never looks at closed tickets, so a filter on that category would never match.
+      ['a closed status', { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: { category: 'CLOSED', statusId: null } }, 'INVALID'],
+      ['a status that is not an id', { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: 'Resuelto' } }, 'INVALID'],
+    ])('refuses %s', (_, trigger, reason) => {
+      expect(refused({ trigger: trigger as AutomationTrigger })).toEqual({ field: 'trigger', reason });
+    });
+  });
+
+  describe('the conditions (§2)', () => {
+    it.each<AutomationCondition>([
+      { field: 'CHANNEL', operator: 'IS', value: 'EMAIL' },
+      { field: 'TOPIC', operator: 'IS', value: TOPIC },
+      { field: 'TOPIC', operator: 'IS', value: null },
+      { field: 'PRIORITY', operator: 'IS_NOT', value: 'LOW' },
+      { field: 'ASSIGNEE', operator: 'IS', value: null },
+      { field: 'ASSIGNEE', operator: 'IS_NOT', value: ADA },
+      { field: 'OWNER_TEAM', operator: 'IS', value: TEAM },
+      { field: 'COMPANY', operator: 'IS', value: COMPANY },
+      { field: 'COMPANY', operator: 'IS', value: null },
+      { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'AT_RISK' },
+      { field: 'STATUS_CATEGORY', operator: 'IS', value: 'WAITING_CUSTOMER' },
+      { field: 'STATUS', operator: 'IS', value: STATUS },
+    ])('takes %j, in "all" and in "any"', (condition) => {
+      expect(expectOk(create({ conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
+    });
+
+    it('takes none at all: the rule applies to every ticket its trigger reaches', () => {
+      expect(expectOk(create({ conditions: { all: [], any: [] } })).toSnapshot().conditions).toEqual({ all: [], any: [] });
+    });
+
+    // Golden rule 5 and §2: a status is named by its id, never by its name; a condition has no field for a name at all.
+    it.each<[string, unknown]>([
+      ['a status by name', { field: 'STATUS', operator: 'IS', value: 'Resuelto' }],
+      ['a status name field', { field: 'STATUS_NAME', operator: 'IS', value: 'Resuelto' }],
+      ['an unknown category', { field: 'STATUS_CATEGORY', operator: 'IS', value: 'DONE' }],
+      ['an unknown operator', { field: 'PRIORITY', operator: 'CONTAINS', value: 'URGENT' }],
+      ['an unknown channel', { field: 'CHANNEL', operator: 'IS', value: 'SLACK' }],
+      ['an unknown SLA clock', { field: 'SLA', operator: 'IS', clock: 'TAKE', value: 'BREACHED' }],
+      ['an unknown SLA standing', { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'LATE' }],
+      ['an owner team that is not an id', { field: 'OWNER_TEAM', operator: 'IS', value: 'Mesa de ayuda' }],
+      ['no owner team', { field: 'OWNER_TEAM', operator: 'IS', value: null }],
+    ])('refuses %s', (_, condition) => {
+      expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
+    });
+
+    it(`refuses more than ${MAX_AUTOMATION_CONDITIONS} conditions in a group`, () => {
+      const many = Array.from({ length: MAX_AUTOMATION_CONDITIONS + 1 }, (): AutomationCondition => ({ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }));
+      expect(refused({ conditions: { all: many, any: [] } })).toEqual({ field: 'conditions', reason: 'TOO_MANY' });
+      expect(refused({ conditions: { all: [], any: many } })).toEqual({ field: 'conditions', reason: 'TOO_MANY' });
+    });
+  });
+
+  describe('the actions (§3)', () => {
+    it.each<AutomationAction>([
+      { type: 'SET_ASSIGNEE', agentId: null },
+      { type: 'SET_PRIORITY', priority: 'HIGH' },
+      { type: 'SET_TOPIC', topicId: TOPIC },
+      { type: 'SET_STATUS_CATEGORY', category: 'SOLVED' },
+      { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar la factura' } },
+      { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
+      { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Ticket urgente' },
+      { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: TEAM }, text: 'Ticket urgente' },
+      { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA] }, text: 'Ticket urgente' },
+      { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos tu consulta {{ticket.number}} de {{product.name}}, {{contact.firstName}}.' },
+    ])('takes %j', (action) => {
+      expect(expectOk(create({ actions: [action] })).toSnapshot().actions).toEqual([action]);
+    });
+
+    it('trims the texts it keeps and lists each agent to notify once', () => {
+      const rule = expectOk(
+        create({
+          actions: [
+            { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '  Revisar  ' } },
+            { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, ADA.toUpperCase()] }, text: ' Urgente ' },
+            { type: 'SEND_CUSTOMER_NOTICE', template: '  Hola {{contact.firstName}}  ' },
+          ],
+        }),
+      );
+      expect(rule.toSnapshot().actions).toEqual([
+        { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar' } },
+        { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA] }, text: 'Urgente' },
+        { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}' },
+      ]);
+    });
+
+    it('refuses a rule without actions, and one with too many', () => {
+      expect(refused({ actions: [] })).toEqual({ field: 'actions', reason: 'REQUIRED' });
+      const many = Array.from({ length: MAX_AUTOMATION_ACTIONS + 1 }, (): AutomationAction => ({ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x' } }));
+      expect(refused({ actions: many })).toEqual({ field: 'actions', reason: 'TOO_MANY' });
+    });
+
+    it('refuses to set the same field twice in one rule, and to send two notices', () => {
+      expect(refused({ actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }, { type: 'SET_PRIORITY', priority: 'LOW' }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
+      expect(refused({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'a' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'b' }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
+    });
+
+    it.each<[string, unknown, string]>([
+      ['an unknown action', { type: 'SEND_REPLY', text: 'Hola' }, 'INVALID'],
+      ['an assignee that is not an id', { type: 'SET_ASSIGNEE', agentId: 'ada' }, 'INVALID'],
+      ['an unknown priority', { type: 'SET_PRIORITY', priority: 'CRITICAL' }, 'INVALID'],
+      // ADR-0042: a change of topic never removes it.
+      ['no topic', { type: 'SET_TOPIC', topicId: null }, 'INVALID'],
+      ['an unknown category', { type: 'SET_STATUS_CATEGORY', category: 'DONE' }, 'INVALID'],
+      ['an empty note', { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '   ' } }, 'REQUIRED'],
+      ['a note over the limit', { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x'.repeat(5001) } }, 'TOO_LONG'],
+      ['a quick reply that is not an id', { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: 'refund' } }, 'INVALID'],
+      ['an empty notice to agents', { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: ' ' }, 'REQUIRED'],
+      ['a notice to agents over the limit', { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'x'.repeat(501) }, 'TOO_LONG'],
+      ['a notice to no agents', { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: 'x' }, 'INVALID'],
+      ['a notice to an unknown kind of recipient', { type: 'NOTIFY_AGENTS', recipients: { kind: 'EVERYONE' }, text: 'x' }, 'INVALID'],
+      ['an empty customer notice', { type: 'SEND_CUSTOMER_NOTICE', template: '' }, 'REQUIRED'],
+      // Golden rule 1: only the allowed fields, never the content of a message nor internal data.
+      ['a customer notice with a message body', { type: 'SEND_CUSTOMER_NOTICE', template: '{{message.body}}' }, 'UNKNOWN_FIELD'],
+      ['a customer notice with the team of an escalation', { type: 'SEND_CUSTOMER_NOTICE', template: 'Lo revisa {{escalation.team}}' }, 'UNKNOWN_FIELD'],
+      ['a customer notice with a broken field', { type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{ticket.number' }, 'MALFORMED'],
+      ['a customer notice over the limit', { type: 'SEND_CUSTOMER_NOTICE', template: 'x'.repeat(2001) }, 'TOO_LONG'],
+    ])('refuses %s', (_, action, reason) => {
+      expect(refused({ actions: [action as AutomationAction] })).toEqual({ field: 'actions', reason });
+    });
+
+    // ADR-0050 §2 and ADR-0053 §2: the subject is the sender's only when the ticket was just created; later a rewrite of the help desk would be internal.
+    it('lets a customer notice repeat the subject only on a rule of a ticket just created', () => {
+      const notice: AutomationAction = { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos «{{ticket.subject}}»' };
+      expectOk(create({ trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [notice] }));
+      expect(refused({ trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions: [notice] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+      expect(refused({ trigger: { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: null }, actions: [notice] })).toEqual({ field: 'actions', reason: 'UNKNOWN_FIELD' });
+    });
+  });
+
+  it.each([
+    ['an empty name', '   ', 'REQUIRED'],
+    ['a name over the limit', 'x'.repeat(MAX_AUTOMATION_RULE_NAME + 1), 'TOO_LONG'],
+  ])('refuses %s', (_, name, reason) => {
+    expect(refused({ name })).toEqual({ field: 'name', reason });
+  });
+
+  it('refuses a stop flag that is not a flag', () => {
+    expect(refused({ stopProcessing: 'yes' as unknown as boolean })).toEqual({ field: 'stopProcessing', reason: 'INVALID' });
+  });
+
+  it('never puts its name, a note, a notice or a template in an event or an error', () => {
+    const rule = expectOk(create({ name: SECRET, actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: SECRET } }, { type: 'SEND_CUSTOMER_NOTICE', template: SECRET }] }));
+    expect(JSON.stringify(rule.pullEvents())).not.toContain('Jane');
+    expect(expectErr(create({ name: SECRET, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: `${SECRET} {{x}}` }] }), InvalidAutomationRuleError).message).not.toContain('Jane');
+  });
+
+  describe('update', () => {
+    it('replaces the whole definition and announces it', () => {
+      const rule = created();
+      clock.advance({ minutes: 5 });
+      expectOk(rule.update(definition({ name: 'Otro nombre', stopProcessing: true }), ctx()));
+      expect(rule.toSnapshot()).toMatchObject({ name: 'Otro nombre', stopProcessing: true, updatedAt: clock.now() });
+      expect(rule.pullEvents().map((event) => [event.type, event.payload])).toEqual([[AUTOMATION_RULE_UPDATED, { ruleId: rule.id, productId: PRODUCT }]]);
+    });
+
+    it('changes nothing and announces nothing for the same definition', () => {
+      const rule = created();
+      const before = rule.toSnapshot();
+      expectOk(rule.update(definition(), ctx()));
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+
+    it('refuses an invalid definition and keeps the one it had', () => {
+      const rule = created();
+      const before = rule.toSnapshot();
+      expectErr(rule.update(definition({ actions: [] }), ctx()), InvalidAutomationRuleError);
+      expect(rule.toSnapshot()).toEqual(before);
+      expect(rule.pullEvents()).toEqual([]);
+    });
+  });
+
+  describe('enable, disable and delete (§7)', () => {
+    it('turns off and on, once each, announcing each change', () => {
+      const rule = created();
+      rule.disable(ctx());
+      rule.disable(ctx());
+      expect(rule.toSnapshot().enabled).toBe(false);
+      rule.enable(ctx());
+      rule.enable(ctx());
+      expect(rule.toSnapshot().enabled).toBe(true);
+      expect(rule.pullEvents().map((event) => event.type)).toEqual([AUTOMATION_RULE_DISABLED, AUTOMATION_RULE_ENABLED]);
+    });
+
+    it('is deleted once, enabled or not', () => {
+      const rule = created();
+      rule.delete(ctx());
+      rule.delete(ctx());
+      expect(rule.isDeleted).toBe(true);
+      expect(rule.pullEvents().map((event) => [event.type, event.payload])).toEqual([[AUTOMATION_RULE_DELETED, { ruleId: rule.id, productId: PRODUCT }]]);
+    });
+  });
+
+  it('round-trips through its snapshot', () => {
+    const rule = created();
+    expect(AutomationRule.fromSnapshot(rule.toSnapshot()).toSnapshot()).toEqual(rule.toSnapshot());
+  });
+});
