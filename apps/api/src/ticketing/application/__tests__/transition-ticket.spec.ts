@@ -134,6 +134,33 @@ describe('TransitionTicket (docs/04 "Cambiar estado", ADR-0017, ADR-0020, ADR-00
     });
   });
 
+  // ADR-0085 §5: a rule's automation moves the tickets of its product only, through the same use case and conditions as anyone (ADR-0084 §3).
+  describe('an AUTOMATION actor (ADR-0085 §5)', () => {
+    const RULE = '00000000-0000-7000-8000-0000000000f1';
+    const automation = (productId = PRODUCT): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: RULE });
+
+    it('moves a ticket of its rule\'s product, and the event names the rule', async () => {
+      expect(expectOk(await move(automation()))).toEqual({ statusId: IN_PROGRESS, statusCategory: 'OPEN' });
+      expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([['ticketing.ticket-status-changed', { type: 'AUTOMATION', id: RULE }]]);
+    });
+
+    it('is told a ticket of another product does not exist, and changes nothing', async () => {
+      expectErr(await move(automation(OTHER_PRODUCT)), TicketNotFoundError);
+      await unchanged();
+    });
+
+    it('is told a ticket in triage does not exist', async () => {
+      const triage = await store({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expectErr(await move(automation(), IN_PROGRESS, { ticketId: triage }), TicketNotFoundError);
+    });
+
+    it('does not take a transition that asks for a role, the assignee or a team', async () => {
+      workflows.add({ productId: PRODUCT, version: 3, from: NEW_STATUS, to: CLOSED, toCategory: StatusCategory.CLOSED, conditions: { ...anyone, minimumRole: 'AGENT' } });
+      expectErr(await move(automation(), CLOSED), TransitionNotAllowedError);
+      await unchanged();
+    });
+  });
+
   describe('who may ask: they must see the ticket (golden rule 9); the conditions of the transition do the rest', () => {
     it.each<[string, ActorRef]>([
       ['another contact', customer(JOHN)],

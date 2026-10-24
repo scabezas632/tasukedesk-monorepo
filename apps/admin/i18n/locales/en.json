@@ -528,6 +528,8 @@
         "unknownAgent": "An agent",
         "CONTACT": "The customer",
         "SERVICE": "An integration",
+        "AUTOMATION": "An automation",
+        "automationRule": "Automation: {name}",
         "SYSTEM": "The system"
       },
       "source": {

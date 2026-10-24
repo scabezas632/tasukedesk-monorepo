@@ -52,7 +52,12 @@ export type ActorRef =
       readonly apiKeyId: string;
       readonly scopes: readonly Scope[];
     }
-  | { readonly type: 'SYSTEM'; readonly tenantId: TenantId; readonly reason: string }; // scheduler, automations
+  /**
+   * ADR-0085 §5: a rule of a product acting on a ticket. It identifies the rule (golden rule 3) and reaches no further than the rule's product; it holds no
+   * role and is in no team, so it is never an agent: each policy that lets it act says so explicitly.
+   */
+  | { readonly type: 'AUTOMATION'; readonly tenantId: TenantId; readonly productId: string; readonly ruleId: string }
+  | { readonly type: 'SYSTEM'; readonly tenantId: TenantId; readonly reason: string }; // scheduler, fixed behaviors
 
 const ROLE_RANK = {
   AGENT: 1,
@@ -91,6 +96,8 @@ export function actorSummary(actor: ActorRef): ActorSummary {
       return { type: 'CONTACT', id: actor.contactId };
     case 'SERVICE':
       return { type: 'SERVICE', id: actor.apiKeyId };
+    case 'AUTOMATION':
+      return { type: 'AUTOMATION', id: actor.ruleId };
     case 'SYSTEM':
       return { type: 'SYSTEM', id: actor.reason };
   }

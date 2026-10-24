@@ -171,6 +171,12 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     expect((await breached({ type: 'SERVICE', id: OTHER_AGENT }))[0]?.actor).toEqual({ type: 'SERVICE', id: OTHER_AGENT });
   });
 
+  it('names an automation by the id of its rule, which the panel turns into its name (ADR-0085 §5)', async () => {
+    const RULE = '00000000-0000-7000-8000-0000000000f1';
+    const changed = envelope('ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }, { type: 'AUTOMATION', id: RULE.toUpperCase() });
+    expect((await project(changed))[0]?.actor).toEqual({ type: 'AUTOMATION', id: RULE });
+  });
+
   it('is idempotent on its own: the same event twice leaves one line per ticket', async () => {
     const store = new InMemoryTicketActivity();
     const handler = new TicketActivityHandler(store);

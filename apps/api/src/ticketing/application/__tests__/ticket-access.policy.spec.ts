@@ -308,4 +308,67 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canAssign(actor, triage)).toBe(false);
     });
   });
+
+  // ADR-0085 §5: an automation acts with the actor of its rule, and its reach is the rule's product, never more (golden rule 9). It is no agent: every
+  // agent-only write keeps refusing it, and only the writes its actions need (assignee, priority, topic, status) and reading the ticket open to it.
+  describe('an AUTOMATION actor (ADR-0085 §5: only tickets of its rule\'s product)', () => {
+    const RULE = '00000000-0000-7000-8000-0000000000f1';
+    const automation = (productId = PRODUCT): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: RULE });
+    const open = { minimumRole: null, assigneeOnly: false, teamIds: [] };
+    const triage = (): Ticket => ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+
+    it('works a ticket of its rule\'s product: reads it, assigns it, sets its priority and topic and moves it', () => {
+      expect(policy.automates(automation(), ticket())).toBe(true);
+      expect(policy.canRead(automation(), ticket())).toBe(true);
+      expect(policy.canAssign(automation(), ticket({ assigneeId: ADA }))).toBe(true);
+      expect(policy.canChangePriority(automation(), ticket())).toBe(true);
+      expect(policy.canChangeTopic(automation(), ticket())).toBe(true);
+      expect(policy.canTransition(automation(), ticket(), open)).toBe(true);
+    });
+
+    it('works nothing of a ticket of another product', () => {
+      const other = automation(OTHER_PRODUCT);
+      expect(policy.automates(other, ticket())).toBe(false);
+      expect(policy.canRead(other, ticket())).toBe(false);
+      expect(policy.canAssign(other, ticket())).toBe(false);
+      expect(policy.canChangePriority(other, ticket())).toBe(false);
+      expect(policy.canChangeTopic(other, ticket())).toBe(false);
+      expect(policy.canTransition(other, ticket(), open)).toBe(false);
+    });
+
+    it('works nothing of a ticket in triage: it has no product', () => {
+      expect(policy.automates(automation(), triage())).toBe(false);
+      expect(policy.canRead(automation(), triage())).toBe(false);
+      expect(policy.canAssign(automation(), triage())).toBe(false);
+      expect(policy.canChangePriority(automation(), triage())).toBe(false);
+      expect(policy.canChangeTopic(automation(), triage())).toBe(false);
+      expect(policy.canTransition(automation(), triage(), open)).toBe(false);
+      expect(policy.canWorkTriage(automation())).toBe(false);
+    });
+
+    // ADR-0085 §3 via ADR-0084 §3: the use case evaluates the conditions of the edge as for anyone. An automation holds no role, is no assignee and is in no team.
+    it.each([
+      ['a minimum role', { ...open, minimumRole: 'AGENT' as const }],
+      ['only the assignee', { ...open, assigneeOnly: true }],
+      ['some teams', { ...open, teamIds: [TEAM] }],
+    ])('does not take a transition that asks for %s', (_, conditions) => {
+      expect(policy.canTransition(automation(), ticket({ assigneeId: ADA }), conditions)).toBe(false);
+    });
+
+    it('is no agent: it never works the ticket as one, replies to the customer, rewrites the subject, discards, relates or links a company', () => {
+      expect(policy.viewerOf(automation(), ticket()).isNone()).toBe(true);
+      expect(policy.workerOf(automation(), ticket()).isNone()).toBe(true);
+      expect(policy.readerOf(automation(), ticket(), []).isNone()).toBe(true);
+      expect(policy.canReplyToCustomer(automation(), ticket())).toBe(false);
+      expect(policy.canChangeSubject(automation(), ticket())).toBe(false);
+      expect(policy.canDiscard(automation(), ticket())).toBe(false);
+      expect(policy.canRelate(automation(), ticket())).toBe(false);
+      expect(policy.canLinkCustomerCompany(automation(), ticket())).toBe(false);
+      expect(policy.listScopeOf(automation())).toBeUndefined();
+    });
+
+    it('is not what any other actor is: no agent, contact, service or the system automates a ticket', () => {
+      for (const actor of [helpDeskAgent, supervisorOutside, adminOutside, tenantAdmin, contact(CONTACT), service, system]) expect(policy.automates(actor, ticket())).toBe(false);
+    });
+  });
 });

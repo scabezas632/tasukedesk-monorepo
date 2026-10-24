@@ -4141,6 +4141,7 @@ export const TicketActivityActorType = {
   AGENT: 'AGENT',
   CONTACT: 'CONTACT',
   SERVICE: 'SERVICE',
+  AUTOMATION: 'AUTOMATION',
   SYSTEM: 'SYSTEM',
 } as const;
 

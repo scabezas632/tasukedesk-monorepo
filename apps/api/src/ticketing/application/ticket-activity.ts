@@ -1,10 +1,11 @@
+import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
 import type { DiscardReason, ImportSystem, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
 
-/** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system. Never a name nor an address: the panel resolves names. */
+/** Who did it (ADR-0067 §2): the kind of actor and its id, `null` for the system; an automation's is its rule's (ADR-0085 §5). Never a name nor an address: the panel resolves names. */
 export interface TicketActivityActor {
-  readonly type: 'AGENT' | 'CONTACT' | 'SERVICE' | 'SYSTEM';
+  readonly type: ActorSummary['type'];
   readonly id: string | null;
 }
 

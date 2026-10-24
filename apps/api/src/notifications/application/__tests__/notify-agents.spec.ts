@@ -102,6 +102,19 @@ describe('NotifyAgents', () => {
     expect(store.all()).toEqual([]);
   });
 
+  // ADR-0085 §3: a rule's notify action comes with a trigger of its own; until it exists an automation makes no notices, whatever its product.
+  it('is the system\'s: an automation cannot make notices either', async () => {
+    const automation = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: '00000000-0000-7000-8000-0000000000aa', ruleId: '00000000-0000-7000-8000-0000000000f1' } as const;
+    expectErr(await notify.execute({ actor: automation, sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }), NotificationsNotAllowedError);
+    expect(store.all()).toEqual([]);
+  });
+
+  // ADR-0085 §5: a change an automation made is nobody's own change, so the assignee hears of it.
+  it('notifies the new assignee of a ticket an automation assigned', async () => {
+    const recipients = expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'TICKET_ASSIGNED', ticketId: TICKET, assigneeId: SAM, by: { type: 'AUTOMATION', id: SAM } } })).recipients;
+    expect(recipients).toBe(1);
+  });
+
   describe('SLA notices (ADR-0058 §5)', () => {
     const UNASSIGNED = '00000000-0000-7000-8000-0000000000f4';
     const GRACE = '00000000-0000-7000-8000-0000000000a3';

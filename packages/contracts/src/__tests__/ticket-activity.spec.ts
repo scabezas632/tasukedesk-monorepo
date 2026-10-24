@@ -75,6 +75,12 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
     expect(ticketActivityEntrySchema.safeParse(entry('TICKET_OPENED', { actor: { type: 'ROBOT', id: null } })).success).toBe(false);
   });
 
+  it('names an automation by the id of its rule, never by its name (ADR-0085 §5)', () => {
+    const RULE = '00000000-0000-7000-8000-0000000000f1';
+    expect(ticketActivityEntrySchema.parse(entry('PRIORITY_CHANGED', { actor: { type: 'AUTOMATION', id: RULE } })).actor).toEqual({ type: 'AUTOMATION', id: RULE });
+    expect(ticketActivityEntrySchema.safeParse(entry('PRIORITY_CHANGED', { actor: { type: 'AUTOMATION', id: 'Close solved tickets' } })).success).toBe(false);
+  });
+
   it('keeps the origin of a ticket born from a split (ADR-0035)', () => {
     expect(ticketActivityEntrySchema.parse(entry('TICKET_OPENED', { originKind: 'SPLIT', originTicketId: TICKET }))).toMatchObject({ originKind: 'SPLIT', originTicketId: TICKET });
   });

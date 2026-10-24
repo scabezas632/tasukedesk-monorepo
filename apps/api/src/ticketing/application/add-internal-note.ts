@@ -74,6 +74,9 @@ export class AddInternalNote {
       if (isTriageTicket(ticket)) {
         // ADR-0018, ADR-0051: a ticket without a product is worked by any agent with a team; nobody else knows it exists.
         if (!this.access.canWorkTriage(command.actor)) return Err(new TicketNotFoundError());
+      } else if (command.actor.type === 'AUTOMATION') {
+        // ADR-0085 §5: an automation reaches its rule's product only. Its note action needs a note authored by the rule, which does not exist yet.
+        return Err(this.access.automates(command.actor, ticket) ? new NoteNotAllowedError() : new TicketNotFoundError());
       } else {
         const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
         if (viewer.isNone()) return Err(new TicketNotFoundError());

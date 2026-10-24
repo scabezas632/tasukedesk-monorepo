@@ -17,6 +17,7 @@ describe('actorSummary', () => {
     ['a contact', { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: 'c-1', productId: 'p-1', companyScope: false }, { type: 'CONTACT', id: 'c-1' }],
     ['a service', { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p-1', apiKeyId: 'key-1', scopes: [] }, { type: 'SERVICE', id: 'key-1' }],
     ['the system', { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' }, { type: 'SYSTEM', id: 'scheduler' }],
+    ['an automation, by its rule (ADR-0085 §5)', { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: 'p-1', ruleId: 'rule-1' }, { type: 'AUTOMATION', id: 'rule-1' }],
   ])('reduces %s to a type and an id and nothing else', (_, actor, expected) => {
     expect(actorSummary(actor)).toEqual(expected);
   });

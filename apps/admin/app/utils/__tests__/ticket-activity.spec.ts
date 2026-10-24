@@ -69,6 +69,19 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(describeFact(entry({ type: 'TICKET_RESTORED', statusId: 's-new' }, { type: 'SYSTEM', id: null }), context).summary)).toBe('El sistema restauró el ticket');
   });
 
+  // ADR-0085 §5: «Automatización: <nombre de la regla>». The fact names the rule by id; the name is the panel's to resolve, and a rule it does not know is said by kind.
+  it('names an automation by its rule, and by what it is when the panel does not know the rule', () => {
+    const changed = { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' };
+    const automation = { type: 'AUTOMATION' as const, id: 'r1' };
+    const withRules: ActivityContext = { ...context, automationRuleName: (id) => (id === 'r1' ? 'Subir urgentes' : undefined) };
+    expect(text(describeFact(entry(changed, automation), withRules).summary)).toBe('Automatización: Subir urgentes cambió la prioridad a Urgente');
+    expect(text(describeFact(entry(changed, { type: 'AUTOMATION', id: 'r2' }), withRules).summary)).toBe('Una automatización cambió la prioridad a Urgente');
+    expect(text(describeFact(entry(changed, automation), context).summary)).toBe('Una automatización cambió la prioridad a Urgente');
+    setLocale('en');
+    expect(text(describeFact(entry(changed, automation), withRules).summary)).toBe('Automation: Subir urgentes changed the priority to Urgent');
+    setLocale('es');
+  });
+
   it.each<[number, string]>([
     [45, 'Reloj: resolución. Meta: 45 min.'],
     [120, 'Reloj: resolución. Meta: 2 h.'],

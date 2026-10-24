@@ -341,6 +341,15 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
+    // ADR-0085 §5: an automation reaches the tickets of its rule's product only. Its note action needs a note authored by the rule, which does not exist yet: until
+    // then it is refused there, and elsewhere it is told the ticket does not exist.
+    it('refuses a note by an automation of the ticket\'s product, and does not find the ticket for one of another product', async () => {
+      const automation = (productId: string): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: '00000000-0000-7000-8000-0000000000f1' });
+      expectErr(await addInternalNote.execute({ actor: automation(PRODUCT), ticketId, body: 'x' }), NoteNotAllowedError);
+      expectErr(await addInternalNote.execute({ actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);
+      await nothingWritten();
+    });
+
     it('refuses a note on a CLOSED ticket (it is immutable), writing nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
       expect(expectErr(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'x' }), TicketNotModifiableError).reason).toBe('CLOSED');

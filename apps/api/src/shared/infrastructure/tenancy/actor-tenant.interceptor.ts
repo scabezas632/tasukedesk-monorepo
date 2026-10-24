@@ -8,7 +8,7 @@ import type { TenantContext } from './tenant-context.js';
 /** Every guard leaves the actor it authenticated on the request under a key with this prefix (`tasukeActor`, `tasukeService`, `tasukeContact`, ...). */
 export const REQUEST_ACTOR_KEY_PREFIX = 'tasuke';
 
-const ACTOR_TYPES: ReadonlySet<unknown> = new Set(['AGENT', 'SERVICE', 'CONTACT', 'SYSTEM']);
+const ACTOR_TYPES: ReadonlySet<unknown> = new Set(['AGENT', 'SERVICE', 'CONTACT', 'AUTOMATION', 'SYSTEM']);
 
 /** An `ActorRef` by its shape: what else a guard or middleware leaves under the prefix (a resolved product, say) is not an actor. */
 const isActor = (value: unknown): value is { readonly tenantId: unknown } =>

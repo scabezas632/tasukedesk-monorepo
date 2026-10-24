@@ -26,6 +26,8 @@ export type TicketReader = TicketViewer | 'SPECIALIST' | 'PRODUCT_AGENT';
  *   A tenant admin without a membership sees nothing. A specialist works on escalations, not on the ticket.
  * - ADR-0063: every AGENT with a role in the ticket's product READS it (`readerOf`, `listScopeOf`) and changes its topic, priority and assignee. Every other
  *   write keeps asking `viewerOf`, so reading the ticket never widens notes, attachments, splits, transitions, the subject, discards or replies.
+ * - ADR-0085 §5: an AUTOMATION works only the tickets of its rule's product (`automates`), and only through the branches that name it: reading, the assignee,
+ *   the priority, the topic and transitions without conditions on who moves. It is never a viewer, a worker or a reader, so no agent-only write opens to it.
  * - A ticket without a product or an owner team (triage, not built in this slice) is seen by nobody here: whoever may see it is
  *   the triage team's membership (ADR-0018), which is its own policy.
  */
@@ -69,6 +71,7 @@ export class TicketAccessPolicy {
 
   /** Whether the actor reads the ticket at all (`readerOf` without escalations: a specialist has a role in the product, so they read it anyway). */
   canRead(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
     return this.readerOf(actor, ticket, []).isSome();
   }
 
@@ -136,6 +139,7 @@ export class TicketAccessPolicy {
    * a product share it. The customer never does: the priority is the help desk's own triage (golden rule 2).
    */
   canChangePriority(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
     return this.isProductAgent(actor, ticket);
   }
 
@@ -144,6 +148,7 @@ export class TicketAccessPolicy {
    * the topic is the help desk's classification.
    */
   canChangeTopic(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
     return this.isProductAgent(actor, ticket);
   }
 
@@ -164,6 +169,7 @@ export class TicketAccessPolicy {
    * never moves it.
    */
   canTransition(actor: ActorRef, ticket: Ticket, conditions: TransitionConditions): boolean {
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket) && conditions.minimumRole === null && !conditions.assigneeOnly && conditions.teamIds.length === 0;
     if (actor.type !== 'AGENT') return false;
     const viewer = this.workerOf(actor, ticket); // ADR-0063 §7: the current assignee of another team moves it too, under the same conditions
     if (viewer.isNone() || viewer.unwrap() !== 'AGENT') return false;
@@ -179,7 +185,18 @@ export class TicketAccessPolicy {
    * no `SUPERVISOR` is needed. Whether the assignee is an active agent of the product is another context's to say: the use case asks.
    */
   canAssign(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type === 'AUTOMATION') return this.automates(actor, ticket);
     return this.isProductAgent(actor, ticket);
+  }
+
+  /**
+   * ADR-0085 §5: whether an automation acts on the ticket: one of its rule's product, never more (golden rule 9), and never one in triage (it has no product).
+   * Every other actor answers no. A transition still asks `canTransition`: an automation holds no role, is no assignee and is in no team, so it takes only the
+   * edges that ask for none of them (ADR-0084 §3: the use case evaluates the conditions as for anyone).
+   */
+  automates(actor: ActorRef, ticket: Ticket): boolean {
+    if (actor.type !== 'AUTOMATION' || ticket.productId === null || ticket.ownerTeamId === null) return false;
+    return actor.productId === ticket.productId;
   }
 
   /** ADR-0063: an agent with a role in the product of a ticket that has one and its owner team (a ticket in triage is the triage team's, ADR-0051). */

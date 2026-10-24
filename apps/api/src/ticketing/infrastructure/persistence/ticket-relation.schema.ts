@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ActorSummary } from '../../../shared/kernel/actor-ref.js';
 
 export const TICKET_RELATIONS_COLLECTION = 'ticket_relations';
 
@@ -12,7 +13,7 @@ export interface TicketRelationDoc extends VersionedDoc {
   /** The ordered pair: `a` is the lower ticket id, `b` the higher one. */
   a: Binary;
   b: Binary;
-  relatedBy: { type: 'AGENT' | 'CONTACT' | 'SERVICE' | 'SYSTEM'; id: string };
+  relatedBy: { type: ActorSummary['type']; id: string };
   relatedAt: Date;
 }
 

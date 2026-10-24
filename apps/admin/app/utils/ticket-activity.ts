@@ -58,6 +58,8 @@ export interface ActivityContext {
   readonly contactName: string;
   /** The name of a product the agent works in, `undefined` for any other: the directory is one product's, and a ticket leaves triage to any of them. */
   readonly productName: (id: string) => string | undefined;
+  /** ADR-0085 §5: the name of a rule of the product, `undefined` for one the panel does not know (or when it has none at hand): it is then said by kind. */
+  readonly automationRuleName?: (id: string) => string | undefined;
   readonly t: (key: string, params?: Record<string, string>) => string;
 }
 
@@ -82,10 +84,15 @@ export interface DescribedFact {
 
 const PREFIX = 'tickets.activity';
 
-/** Who acted, by name when the panel knows it: an agent of the product, the customer of the ticket; anyone else by what they are. Never an id. */
+/** Who acted, by name when the panel knows it: an agent of the product, the customer of the ticket, a rule of the product; anyone else by what they are. Never an id. */
 function actorName(actor: TicketActivityEntry['actor'], context: ActivityContext): string {
   if (actor.type === 'AGENT') return context.lookup.agentName(actor.id) ?? context.t(`${PREFIX}.actor.unknownAgent`);
   if (actor.type === 'CONTACT') return actor.id === context.contactId ? context.contactName : context.t(`${PREFIX}.actor.CONTACT`);
+  if (actor.type === 'AUTOMATION') {
+    // ADR-0085 §5: «Automatización: <nombre de la regla>», the rule by its id.
+    const name = actor.id === null ? undefined : context.automationRuleName?.(actor.id);
+    return name === undefined ? context.t(`${PREFIX}.actor.AUTOMATION`) : context.t(`${PREFIX}.actor.automationRule`, { name });
+  }
   return context.t(`${PREFIX}.actor.${actor.type}`);
 }
 

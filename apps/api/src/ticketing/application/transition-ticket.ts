@@ -25,6 +25,8 @@ export async function loadTicketToMove(tickets: TicketRepository, access: Ticket
   const loaded = await loadTicket(tickets, ticketId);
   if (loaded.isErr()) return loaded;
   const ticket = loaded.unwrap();
+  // ADR-0085 §5: an automation moves the tickets of its rule's product only; the edge's conditions are `canTransition`'s, as for anyone.
+  if (actor.type === 'AUTOMATION') return access.automates(actor, ticket) ? Ok(ticket) : Err(new TicketNotFoundError());
   const viewer = access.workerOf(actor, ticket);
   if (viewer.isNone()) return Err(new TicketNotFoundError());
   if (viewer.unwrap() !== 'AGENT') return Err(new TransitionNotAllowedError());

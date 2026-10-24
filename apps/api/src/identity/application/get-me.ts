@@ -33,7 +33,7 @@ export type GetMeError = AuthenticationFailedError;
  * agents' read model) and what the guard loaded for THIS request: the tenant admin mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
  * 9: never read from a token), and its organization (Q7: id, slug and name). For a customer it is their own name (asked of the contacts context) and the product of their token. No e-mail of either (golden rule 7).
  *
- * Anything that is not a person (a service, the system) or that no longer exists (an agent deactivated since the guard let them in, a contact that is gone) is the generic
+ * Anything that is not a person (a service, an automation, the system) or that no longer exists (an agent deactivated since the guard let them in, a contact that is gone) is the generic
  * authentication failure: the caller learns nothing more, as at the door.
  */
 export class GetMe {
@@ -68,6 +68,7 @@ export class GetMe {
         return Ok({ kind: 'CONTACT', id: actor.contactId, displayName: name.unwrap(), productId: actor.productId });
       }
       case 'SERVICE':
+      case 'AUTOMATION':
       case 'SYSTEM':
         return Err(new AuthenticationFailedError('INVALID_TOKEN'));
     }
