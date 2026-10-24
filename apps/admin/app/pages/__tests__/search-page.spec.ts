@@ -7,7 +7,7 @@ import { toasts } from '../../utils/toasts';
 import SearchPage from '../platform/search.vue';
 
 /** The «Búsqueda de tickets» page outside Nuxt (ADR-0082 §2): who sees it, what it asks of the BFF and what it says about the engine and Atlas Search. */
-type Status = 'missing' | 'building' | 'ready' | 'failed' | 'unknown';
+type Status = 'missing' | 'building' | 'outdated' | 'ready' | 'failed' | 'unknown';
 interface View {
   engine: 'text' | 'atlas';
   atlas: { available: boolean | null; status: Status };
@@ -137,6 +137,27 @@ describe('the «Búsqueda de tickets» page', () => {
     expect(api).toHaveBeenCalledWith('/api/ticket-search/engine', { method: 'PUT', body: { engine: 'atlas' } });
     expect(puts()).toHaveLength(1);
     expect(wrapper.find('[data-part="search-engine-missing"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-engine-building"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  // ADR-0082 phase C: the index still answers with its previous definition; choosing Atlas again updates it.
+  it('says a new version of the index exists and retries choosing Atlas Search once', async () => {
+    view = viewOf('atlas', true, 'outdated');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const notice = wrapper.get('[data-part="search-engine-outdated"]');
+    expect(notice.text()).toContain('Hay una versión nueva del índice de búsqueda');
+    expect(notice.attributes('role')).toBe('status');
+    expect(wrapper.find('[data-part="search-engine-failed"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-engine-ready"]').exists()).toBe(false);
+    await wrapper.get('[data-part="search-engine-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/ticket-search/engine', { method: 'PUT', body: { engine: 'atlas' } });
+    expect(puts()).toHaveLength(1);
+    expect(wrapper.find('[data-part="search-engine-outdated"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="search-engine-building"]').exists()).toBe(true);
     wrapper.unmount();
   });

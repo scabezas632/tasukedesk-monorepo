@@ -8,7 +8,7 @@ import UiButton from '../ui/UiButton.vue';
  * ADR-0082 §2, «Motor de búsqueda» (presentational): the engine the organization searches tickets with, MongoDB's text indexes (the default, always there) or Atlas Search. Atlas
  * is offered disabled, with the reason, where the store does not have it. While Atlas is chosen the card says where its index stands: being prepared (the text indexes answer
  * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), missing in part (an organization that chose Atlas before the messages index existed: the same
- * retry creates it, phase B), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
+ * retry creates it, phase B), outdated (it answers with a previous definition: the same retry updates it, phase C), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
  * notice: only a store known to lack it disables the option. The page saves what is emitted; the API decides who may choose (TENANT_ADMIN).
  */
 const props = withDefaults(defineProps<{ view: TicketSearchEngineView; busy?: boolean }>(), { busy: false });
@@ -114,6 +114,22 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
           data-part="search-engine-missing"
         >
           <p>{{ t('ticketSearch.atlas.missing') }}</p>
+          <UiButton
+            variant="secondary"
+            data-part="search-engine-retry"
+            :busy="busy"
+            @click="emit('choose', 'atlas')"
+          >
+            {{ t('ticketSearch.atlas.retry') }}
+          </UiButton>
+        </div>
+        <div
+          v-else-if="view.atlas.status === 'outdated'"
+          class="engine__missing"
+          role="status"
+          data-part="search-engine-outdated"
+        >
+          <p>{{ t('ticketSearch.atlas.outdated') }}</p>
           <UiButton
             variant="secondary"
             data-part="search-engine-retry"

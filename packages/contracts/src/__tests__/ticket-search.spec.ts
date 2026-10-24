@@ -118,7 +118,7 @@ describe('ticketSearchPageSchema (a page of the matches, as rows of the list)', 
 });
 
 describe('ticketSearchEngineViewSchema (GET|PUT /v1/ticket-search/engine, ADR-0082 §2)', () => {
-  it.each(['missing', 'building', 'ready', 'failed', 'unknown'])('carries the engine and an Atlas index %s', (status) => {
+  it.each(['missing', 'building', 'outdated', 'ready', 'failed', 'unknown'])('carries the engine and an Atlas index %s', (status) => {
     const view = { engine: 'atlas', atlas: { available: true, status } };
     expect(ticketSearchEngineViewSchema.parse(view)).toEqual(view);
   });
@@ -134,7 +134,7 @@ describe('ticketSearchEngineViewSchema (GET|PUT /v1/ticket-search/engine, ADR-00
     expect(ticketSearchEngineViewSchema.parse(view)).toEqual(view);
   });
 
-  it.each(['missing', 'building', 'ready', 'failed'])('refuses an unknown availability with an index %s: unknown availability says nothing of the index', (status) => {
+  it.each(['missing', 'building', 'outdated', 'ready', 'failed'])('refuses an unknown availability with an index %s: unknown availability says nothing of the index', (status) => {
     expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { available: null, status } }).success).toBe(false);
   });
 

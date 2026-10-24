@@ -285,9 +285,18 @@ Fase C (nombre del contacto):
   abrir la conexión, antes de las migraciones de datos. Ninguna versión publicada (hasta la 0.4.0) creó `ticket_text`,
   así que solo afecta a bases de desarrollo: se borra el índice antes de arrancar ([14](../14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)).
 - **Atlas ya elegido:** la definición nueva de `tickets_search` se envía solo al elegir Atlas Search. Una organización
-  que ya lo tenía elegido conserva la definición anterior, que el panel muestra lista, y Atlas no encuentra por el
-  nombre hasta que el administrador vuelve a elegir Atlas (pasando por «Índices de texto»). Mientras Atlas reconstruye
-  el índice, la definición anterior sigue respondiendo y las búsquedas no caen a `$text`.
+  que ya lo tenía elegido conserva la definición anterior, y Atlas no encuentra por el nombre hasta que se envía la
+  nueva. El catálogo compara la definición guardada con la declarada (la misma comparación que usa al asegurar el
+  índice) y, si un índice consultable difiere, su estado es `outdated`: el panel avisa «Hay una versión nueva del
+  índice de búsqueda» y ofrece **Reintentar**, que elige Atlas otra vez y envía la definición nueva (el estado pasa a
+  `building` y después a `ready`). `outdated` cuenta como usable: el índice anterior sigue respondiendo, así que las
+  búsquedas siguen con Atlas y no caen a `$text`. En el peor de los estados queda entre `building` y `ready`. Mientras
+  Atlas reconstruye el índice, las búsquedas siguen con Atlas solo si lo informa consultable; con atlas-local 8.3.13 el
+  estado pasó por `building` (búsquedas con `$text`) antes de `ready`.
+- **Comparación de definiciones:** Atlas guarda la definición con valores propios dentro de cada campo (`indexOptions`,
+  `store`, `norms`) y con los tipos de un campo en otro orden. La comparación, una sola para asegurar el índice y para
+  su estado, mira todo lo declarado a cualquier profundidad, sin orden en las listas y con los mismos campos en cada
+  `fields`; antes comparaba solo las claves de primer nivel, y elegir Atlas reconstruía siempre `tickets_search`.
 
 ## Fuera de alcance
 - **Meilisearch, OpenSearch u otro motor dedicado:** posible adaptador futuro, diferido. Necesitaría sincronizar su

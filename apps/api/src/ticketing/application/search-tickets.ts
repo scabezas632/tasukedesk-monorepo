@@ -9,8 +9,8 @@ import { InvalidSearchTextError, InvalidTicketQueryError } from '../domain/ticke
 import type { TicketListNotAllowedError } from '../domain/ticketing.errors.js';
 import { engineOf } from './get-ticket-search-engine.js';
 import type { TicketListItem } from './list-tickets.js';
-import { worstSearchIndexStatus } from './ports/search-index-catalog.js';
-import type { SearchIndexCatalog } from './ports/search-index-catalog.js';
+import { isSearchable, worstSearchIndexStatus } from './ports/search-index-catalog.js';
+import type { SearchIndexCatalog, SearchIndexDefinition } from './ports/search-index-catalog.js';
 import type { TicketListReader } from './ports/ticket-list.reader.js';
 import { TICKET_SEARCH_ENGINES } from './ports/ticket-search.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine } from './ports/ticket-search.js';
@@ -92,8 +92,8 @@ export interface SearchTicketsDeps {
   readonly settings: TicketSearchSettings;
   /** Whether the Atlas indexes are `READY` where the organization's tickets live. */
   readonly catalog: SearchIndexCatalog;
-  /** The names of the Atlas Search indexes a search reads (the tickets' and the messages'): Atlas answers only when every one is ready. */
-  readonly indexNames: readonly string[];
+  /** The Atlas Search indexes a search reads (the tickets' and the messages'), as declared: Atlas answers only when every one is ready or outdated (it still answers). */
+  readonly indexes: readonly SearchIndexDefinition[];
   readonly engines: { readonly text: TicketSearch; readonly atlas: TicketSearch };
   readonly clock: Clock;
   readonly logger: AppLogger;
@@ -213,7 +213,8 @@ export class SearchTickets {
   }
 
   /**
-   * `none` when every Atlas index of the organization is `READY` (ADR-0082 §6 phase B: the tickets' and the messages'), kept for `SEARCH_READINESS_TTL_MS`. The catalog is a round trip to the store, bounded like the Atlas query
+   * `none` when every Atlas index of the organization is `READY` (ADR-0082 §6 phase B: the tickets' and the messages'; phase C: or outdated, whose previous
+   * definition still answers), kept for `SEARCH_READINESS_TTL_MS`. The catalog is a round trip to the store, bounded like the Atlas query
    * (`SEARCH_CATALOG_MAX_MS`); one that fails or does not answer is not asked again for `SEARCH_CATALOG_RETRY_MS`, so an outage falls back at once (T5 review).
    */
   private async atlasReady(tenantId: string): Promise<'none' | 'not_ready' | 'catalog_failed' | 'catalog_timeout'> {
@@ -225,8 +226,8 @@ export class SearchTickets {
     }
     if (known !== undefined && 'ready' in known && now - known.at < SEARCH_READINESS_TTL_MS) return known.ready ? 'none' : 'not_ready';
     try {
-      const statuses = await this.deps.timeLimit(Promise.all(this.deps.indexNames.map((name) => this.deps.catalog.status(name))), SEARCH_CATALOG_MAX_MS);
-      const ready = worstSearchIndexStatus(statuses) === 'ready';
+      const statuses = await this.deps.timeLimit(Promise.all(this.deps.indexes.map((index) => this.deps.catalog.status(index))), SEARCH_CATALOG_MAX_MS);
+      const ready = isSearchable(worstSearchIndexStatus(statuses));
       this.readiness.set(tenantId, { ready, at: now });
       return ready ? 'none' : 'not_ready';
     } catch (error) {

@@ -4796,6 +4796,7 @@ export type TicketSearchEngineViewAtlasStatus = typeof TicketSearchEngineViewAtl
 export const TicketSearchEngineViewAtlasStatus = {
   missing: 'missing',
   building: 'building',
+  outdated: 'outdated',
   ready: 'ready',
   failed: 'failed',
   unknown: 'unknown',

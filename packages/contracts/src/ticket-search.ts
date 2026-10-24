@@ -62,9 +62,10 @@ export const ticketSearchEngineSchema = z.enum(['text', 'atlas']);
 
 /**
  * `GET|PUT /v1/ticket-search/engine` (ADR-0082 §2): the engine the organization chose (`text` while it never chose) and whether Atlas Search can serve it where its tickets
- * live: `available` (the store has it; on MongoDB Community the panel shows the option disabled) and the status of the tickets index (`building` shows «preparando el índice»;
- * `unknown`: a change was kept but the store could not tell where the index stands right after). `available: null` means NOT KNOWN (the store could not be read right after a
- * kept change): the panel keeps Atlas on offer, never disabled, and the status is then `unknown` too. Never who chose it: the audit trail keeps that.
+ * live: `available` (the store has it; on MongoDB Community the panel shows the option disabled) and the worst status of its indexes (`building` shows «preparando el
+ * índice»; `outdated`: it answers with an older definition until Atlas is chosen again, phase C; `unknown`: a change was kept but the store could not tell where the index
+ * stands right after). `available: null` means NOT KNOWN (the store could not be read right after a kept change): the panel keeps Atlas on offer, never disabled, and the
+ * status is then `unknown` too. Never who chose it: the audit trail keeps that.
  */
 export const ticketSearchEngineViewSchema = z
   .object({
@@ -72,7 +73,7 @@ export const ticketSearchEngineViewSchema = z
     atlas: z
       .object({
         available: z.boolean().nullable().describe('Whether the store has Atlas Search; null when it could not be read (then the status is unknown).'),
-        status: z.enum(['missing', 'building', 'ready', 'failed', 'unknown']),
+        status: z.enum(['missing', 'building', 'outdated', 'ready', 'failed', 'unknown']),
       })
       .refine((atlas) => atlas.available !== null || atlas.status === 'unknown', { error: 'An unknown availability says nothing of the index', path: ['status'] }),
   })

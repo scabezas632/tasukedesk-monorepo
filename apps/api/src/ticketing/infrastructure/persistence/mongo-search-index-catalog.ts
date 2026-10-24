@@ -23,21 +23,44 @@ interface SearchIndexCommands {
 /** Atlas statuses (`status`) of an index that is not there or is going away. */
 const GONE: ReadonlySet<unknown> = new Set(['DOES_NOT_EXIST', 'DELETING']);
 
-function statusOf(index: ListedSearchIndex | undefined): SearchIndexStatus {
-  if (index === undefined || GONE.has(index.status)) return 'missing';
-  if (index.status === 'FAILED') return 'failed';
-  // READY, or BUILDING/STALE while a previous definition still answers: a search can use it.
-  return index.status === 'READY' || index.queryable === true ? 'ready' : 'building';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Whether `stored` holds everything `declared` says, at any depth: each declared key equal in the stored object (keys Atlas adds itself, such as default analyzers
+ * or `indexOptions`, `store` and `norms` inside each field, do not count), each declared list (the types of a field) the same length, its items in any order,
+ * and the same fields in each `fields` (Atlas adds none, so a field the declaration dropped is a difference too).
+ */
+function covers(stored: unknown, declared: unknown, key?: string): boolean {
+  if (Array.isArray(declared)) {
+    if (!Array.isArray(stored) || stored.length !== declared.length) return false;
+    const left = [...(stored as unknown[])];
+    return declared.every((item) => {
+      const at = left.findIndex((candidate) => covers(candidate, item));
+      return at !== -1 && left.splice(at, 1).length === 1;
+    });
+  }
+  if (!isRecord(declared)) return isDeepStrictEqual(stored, declared);
+  if (!isRecord(stored) || (key === 'fields' && Object.keys(stored).length !== Object.keys(declared).length)) return false;
+  return Object.entries(declared).every(([name, value]) => covers(stored[name], value, name));
 }
 
 /**
- * Whether the index already has `declared`: each top-level key declared (`mappings`) equal in the stored definition, whatever the order of keys. Keys Atlas
- * adds itself (default analyzers) do not count, so ensuring an unchanged definition never rebuilds the index; anything declared that differs updates it, and
- * Atlas builds the new version while the previous one keeps answering.
+ * Whether the index already has `declared` (ADR-0082 phase C: one comparison for `ensure` and `status`, so an index read as `ready` is never rebuilt and one
+ * read as `outdated` is): Atlas lists the definition it built with its own defaults and order (`covers`), so ensuring an unchanged definition never rebuilds
+ * the index; anything declared that differs or is missing updates it, and Atlas builds the new version while the previous one keeps answering.
  */
 function sameDefinition(stored: unknown, declared: Record<string, unknown>): boolean {
-  if (typeof stored !== 'object' || stored === null) return false;
-  return Object.entries(declared).every(([key, value]) => isDeepStrictEqual((stored as Record<string, unknown>)[key], value));
+  return isRecord(stored) && covers(stored, declared);
+}
+
+/** Where `listed` stands against `declared`, by the same `sameDefinition` that `ensure` updates an index by. */
+function statusOf(listed: ListedSearchIndex | undefined, declared: Record<string, unknown>): SearchIndexStatus {
+  if (listed === undefined || GONE.has(listed.status)) return 'missing';
+  if (listed.status === 'FAILED') return 'failed';
+  // READY, or BUILDING/STALE while a previous definition still answers: a search can use it, outdated when it is not the declared one (ADR-0082 phase C).
+  if (listed.status !== 'READY' && listed.queryable !== true) return 'building';
+  return sameDefinition(listed.latestDefinition, declared) ? 'ready' : 'outdated';
 }
 
 /** A Mongoose model (or one of `TenantModels`): only its driver collection is used. */
@@ -92,10 +115,10 @@ export class MongoSearchIndexCatalog implements SearchIndexCatalog {
     }
   }
 
-  async status(name: string): Promise<SearchIndexStatus> {
-    const model = this.modelOf(name);
+  async status(index: SearchIndexDefinition): Promise<SearchIndexStatus> {
+    const model = this.modelOf(index.name);
     try {
-      return statusOf((await (await this.commandsOf(model)).listSearchIndexes(name).toArray())[0]);
+      return statusOf((await (await this.commandsOf(model)).listSearchIndexes(index.name).toArray())[0], { ...index.definition });
     } catch (error) {
       if (isSearchUnavailable(error)) return 'missing';
       throw error;

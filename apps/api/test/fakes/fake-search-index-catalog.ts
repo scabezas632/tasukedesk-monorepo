@@ -1,7 +1,7 @@
 import type { SearchIndexCatalog, SearchIndexDefinition, SearchIndexStatus } from '../../src/ticketing/application/ports/search-index-catalog.js';
 
 /**
- * A `SearchIndexCatalog` whose availability and index status a test sets: `ensured` keeps every definition it was asked to ensure, and ensuring an index on
+ * A `SearchIndexCatalog` whose availability and index status (by index name, whatever the definition asked about) a test sets: `ensured` keeps every definition it was asked to ensure, and ensuring an index on
  * a store without search throws, as the Mongo adapter does.
  */
 export class FakeSearchIndexCatalog implements SearchIndexCatalog {
@@ -20,7 +20,7 @@ export class FakeSearchIndexCatalog implements SearchIndexCatalog {
     return Promise.resolve();
   }
 
-  status(name: string): Promise<SearchIndexStatus> {
-    return Promise.resolve(this.isAvailable ? (this.statuses.get(name) ?? 'missing') : 'missing');
+  status(index: SearchIndexDefinition): Promise<SearchIndexStatus> {
+    return Promise.resolve(this.isAvailable ? (this.statuses.get(index.name) ?? 'missing') : 'missing');
   }
 }

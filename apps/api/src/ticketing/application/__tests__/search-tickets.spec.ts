@@ -99,7 +99,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
     return snapshot.id;
   };
   const run = (query: Partial<SearchTicketsQuery> = {}) => search.execute({ actor: ada, text: SECRET, ...query });
-  const chooseAtlas = (status: 'ready' | 'building' | 'failed' = 'ready') => {
+  const chooseAtlas = (status: 'ready' | 'outdated' | 'building' | 'failed' = 'ready') => {
     settings.setting = { engine: 'atlas', updatedAt: new Date(T0), updatedBy: ADA };
     catalog.statuses.set(INDEX, status);
     catalog.statuses.set(MESSAGES_INDEX, status);
@@ -126,7 +126,10 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       sla,
       settings,
       catalog,
-      indexNames: [INDEX, MESSAGES_INDEX],
+      indexes: [
+        { name: INDEX, definition: {} },
+        { name: MESSAGES_INDEX, definition: {} },
+      ],
       engines: { text, atlas },
       clock,
       logger,
@@ -287,6 +290,16 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(expectOk(await run())).toMatchObject({ degraded: true });
       expect(atlas.asked).toHaveLength(0);
       expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready', outcome: 'ok' })).toBe(1);
+    });
+
+    // ADR-0082 phase C: an index whose definition is older than the declared one still answers, so the search keeps using it and is not degraded.
+    it('asks Atlas, not degraded, while an index is outdated', async () => {
+      chooseAtlas('ready');
+      catalog.statuses.set(MESSAGES_INDEX, 'outdated');
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run())).toMatchObject({ degraded: false });
+      expect(atlas.asked).toHaveLength(1);
+      expect(text.asked).toHaveLength(0);
     });
 
     it('asks Atlas once both indexes are ready', async () => {

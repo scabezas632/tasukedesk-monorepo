@@ -32,7 +32,7 @@ export async function engineOf(settings: TicketSearchSettings): Promise<TicketSe
 export async function viewOf(engine: TicketSearchEngine, catalog: SearchIndexCatalog, indexes: readonly SearchIndexDefinition[]): Promise<TicketSearchEngineView> {
   const available = await catalog.available();
   if (!available) return { engine, atlas: { available, status: 'missing' } };
-  return { engine, atlas: { available, status: worstSearchIndexStatus(await Promise.all(indexes.map((index) => catalog.status(index.name)))) } };
+  return { engine, atlas: { available, status: worstSearchIndexStatus(await Promise.all(indexes.map((index) => catalog.status(index)))) } };
 }
 
 /** ADR-0082 §2: the organization's search engine, for its administrator (`TENANT_ADMIN`, `platformAdmin` in the panel) only. */

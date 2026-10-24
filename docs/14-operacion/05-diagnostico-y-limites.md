@@ -99,9 +99,11 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
   entonces, las búsquedas de esa organización siguen con los índices de texto (en modo reducido). Conviene avisar a sus
   administradores en las notas de la versión.
 - **Al actualizar a la versión que busca por el nombre del contacto**, una organización que ya tenía Atlas Search elegido
-  conserva la definición anterior de `tickets_search`, que el panel muestra lista: Atlas no encuentra por el nombre hasta
-  que el administrador elige «Índices de texto de MongoDB» y otra vez «Atlas Search», lo que envía la definición nueva.
-  Mientras Atlas reconstruye el índice sigue respondiendo con la anterior. Conviene decirlo en las notas de la versión.
+  conserva la definición anterior de `tickets_search`: Atlas no encuentra por el nombre hasta que se envía la nueva. El
+  panel dice «Hay una versión nueva del índice de búsqueda» y ofrece **Reintentar**, que la envía. Hasta entonces las
+  búsquedas siguen con Atlas y la definición anterior. Mientras Atlas reconstruye el índice, el panel dice «Preparando el
+  índice de Atlas Search» y las búsquedas pueden usar los índices de texto hasta que esté listo. Conviene decirlo en las
+  notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.
 - Volver a «Índices de texto de MongoDB» es inmediato y no borra el índice de Atlas. Un cambio de motor queda en el

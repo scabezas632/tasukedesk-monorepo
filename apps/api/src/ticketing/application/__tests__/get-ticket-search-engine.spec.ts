@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSearchIndexCatalog } from '../../../../test/fakes/fake-search-index-catalog.js';
 import { InMemoryTicketSearchSettings } from '../../../../test/in-memory/in-memory-ticket-search-settings.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -49,11 +49,25 @@ describe('GetTicketSearchEngine', () => {
     ['building', 'missing', 'missing'],
     ['missing', 'failed', 'failed'],
     ['failed', 'ready', 'failed'],
+    // ADR-0082 phase C: an outdated index still answers, so it stands better than one being built and worse than one up to date.
+    ['outdated', 'ready', 'outdated'],
+    ['ready', 'outdated', 'outdated'],
+    ['outdated', 'building', 'building'],
+    ['missing', 'outdated', 'missing'],
+    ['outdated', 'failed', 'failed'],
   ] as const)('shows tickets %s and messages %s as %s', async (tickets: SearchIndexStatus, messages: SearchIndexStatus, shown: SearchIndexStatus) => {
     catalog.statuses.set(INDEX.name, tickets);
     catalog.statuses.set(MESSAGES.name, messages);
 
     expect(expectOk(await get.execute({ actor: admin })).atlas).toEqual({ available: true, status: shown });
+  });
+
+  it('asks the catalog where each index stands against its declared definition', async () => {
+    const status = vi.spyOn(catalog, 'status');
+
+    await get.execute({ actor: admin });
+
+    expect(status.mock.calls).toEqual([[INDEX], [MESSAGES]]);
   });
 
   it('says Atlas Search is not available on a store without it (MongoDB Community), its index missing', async () => {
