@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref } from 'vue';
+import es from '../../../i18n/locales/es.json';
 import { createLookup } from '../../utils/directory';
 import type { Directory } from '../../utils/directory';
 import QueuePage from '../[view]/[[id]].vue';
@@ -36,12 +37,20 @@ let route: { params: Record<string, string>; query: Record<string, string>; path
 let lists: Array<{ items: unknown[]; nextCursor: null }>;
 let currentView: ReturnType<typeof ref<string>>;
 let api: ReturnType<typeof vi.fn>;
+let bulkCalls: unknown[];
+let bulkAnswer: () => Promise<unknown>;
 
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
   currentView = ref('inbox');
   lists = [];
-  api = vi.fn((url: string) => {
+  bulkCalls = [];
+  bulkAnswer = () => Promise.resolve({ results: [] });
+  api = vi.fn((url: string, options?: { body?: unknown }) => {
+    if (url === '/api/ticket-bulk-actions') {
+      bulkCalls.push(options?.body);
+      return bulkAnswer();
+    }
     if (url.includes('/workflow-versions/')) return Promise.resolve({ id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] });
     const next = lists.length > 1 ? lists.shift() : lists[0];
     return Promise.resolve(next ?? { items: [], nextCursor: null });
@@ -69,7 +78,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const mountPage = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } } });
+const mountPage = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="JSON.stringify(to)"><slot /></a>' } } } });
 const press = async (key: string, target: EventTarget = document.body) => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   await flushPromises();
@@ -152,6 +161,108 @@ describe('the selection of the inbox page', () => {
     await flushPromises();
     const box1 = box(wrapper, 't1');
     expect(box1.element.closest('a')).toBeNull();
+    wrapper.unmount();
+  });
+});
+
+const problem = (code: string) => Object.assign(new Error(code), { statusCode: 422, data: { data: { code } } });
+const listReads = () => api.mock.calls.filter(([url]) => url === '/api/tickets').length;
+/** Opens the dialog of an action of the bar, chooses its value and types the word. */
+async function confirmAction(wrapper: ReturnType<typeof mountPage>, type: string, value?: string): Promise<void> {
+  await wrapper.get(`[data-part="bulk-action-${type}"]`).trigger('click');
+  await flushPromises();
+  if (value !== undefined) await wrapper.get('dialog select').setValue(value);
+  await wrapper.get('[data-part="bulk-confirm"] input').setValue('confirmar');
+  await wrapper.get('dialog form').trigger('submit');
+  await flushPromises();
+}
+
+describe('the bulk actions of the inbox page (ADR-0084)', () => {
+  it('offers every action but «Restaurar» on the inbox, and only «Restaurar» on the discarded list', async () => {
+    lists = [{ items: [item('t1', 'UNO-1')], nextCursor: null }];
+    const inbox = mountPage();
+    await flushPromises();
+    await box(inbox, 't1').trigger('click');
+    const actions = inbox.findAll('[data-part^="bulk-action-"]').map((button) => button.text());
+    expect(actions).toEqual(['Asignar', 'Prioridad', 'Tema', 'Estado', 'Relacionar', 'Descartar']);
+    // One ticket cannot be related with itself.
+    expect(inbox.get<HTMLButtonElement>('[data-part="bulk-action-RELATE"]').element.disabled).toBe(true);
+    inbox.unmount();
+
+    currentView.value = 'discarded';
+    route.params = { view: 'discarded' };
+    route.path = '/discarded';
+    lists = [{ items: [item('t9', 'UNO-9', { discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } })], nextCursor: null }];
+    const discarded = mountPage();
+    await flushPromises();
+    await box(discarded, 't9').trigger('click');
+    expect(discarded.findAll('[data-part^="bulk-action-"]').map((button) => button.text())).toEqual(['Restaurar']);
+    discarded.unmount();
+  });
+
+  it('applies a priority to the selected tickets after the typed word, says the result, reads the list again and keeps only the refused tickets selected', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2'), item('t3', 'UNO-3')], nextCursor: null }];
+    let answer: (value: unknown) => void = () => undefined;
+    bulkAnswer = () => new Promise((resolve) => (answer = resolve));
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-ticket-id="t1"] [data-part="select"]').trigger('click');
+    await wrapper.get('[data-part="selection-all"]').trigger('click');
+    const reads = listReads();
+    await confirmAction(wrapper, 'SET_PRIORITY', 'HIGH');
+    expect(bulkCalls).toEqual([{ ticketIds: ['t1', 't2', 't3'], action: { type: 'SET_PRIORITY', priority: 'HIGH' } }]);
+    expect(wrapper.get('[data-part="bulk-applying"]').text()).toBe('Aplicando a 3 tickets…');
+    // Nothing changes on screen before the API answers.
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('3 seleccionados');
+    answer({ results: [{ ticketId: 't1', outcome: 'CHANGED' }, { ticketId: 't2', outcome: 'UNCHANGED' }, { ticketId: 't3', outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' }] });
+    await flushPromises();
+    expect(listReads()).toBeGreaterThan(reads);
+    expect(wrapper.get('[data-part="bulk-changed"]').text()).toBe('Cambiados: 1');
+    expect(wrapper.get('[data-part="bulk-refusal"]').text()).toBe(`UNO-3: ${es.errors.TICKET_NOT_MODIFIABLE}`);
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
+    expect(box(wrapper, 't3').element.checked).toBe(true);
+    expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('Acción en bloque aplicada: 1 cambiados, 1 sin cambio, 1 rechazados.');
+    await wrapper.get('[data-part="bulk-dismiss"]').trigger('click');
+    expect(wrapper.find('[data-part="bulk-result"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the summary when every ticket changed and nothing is left selected', async () => {
+    lists = [{ items: [item('t1', 'UNO-1')], nextCursor: null }];
+    bulkAnswer = () => Promise.resolve({ results: [{ ticketId: 't1', outcome: 'CHANGED' }] });
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await confirmAction(wrapper, 'DISCARD', 'SPAM');
+    expect(bulkCalls).toEqual([{ ticketIds: ['t1'], action: { type: 'DISCARD', reason: 'SPAM' } }]);
+    expect(wrapper.get('[data-part="bulk-changed"]').text()).toBe('Cambiados: 1');
+    expect(box(wrapper, 't1').element.checked).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers to open the main ticket after relating the selected tickets', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    bulkAnswer = () => Promise.resolve({ results: [{ ticketId: 't1', outcome: 'UNCHANGED' }, { ticketId: 't2', outcome: 'CHANGED' }] });
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await box(wrapper, 't2').trigger('click');
+    await confirmAction(wrapper, 'RELATE', 't1');
+    expect(bulkCalls).toEqual([{ ticketIds: ['t1', 't2'], action: { type: 'RELATE', mainTicketId: 't1' } }]);
+    expect(wrapper.get('[data-part="bulk-open-main"]').text()).toBe('Abrir UNO-1 para responder');
+    expect(wrapper.get('[data-part="bulk-open-main"]').attributes('href')).toContain('/inbox/t1');
+    wrapper.unmount();
+  });
+
+  it('says why the whole action was refused and keeps the selection', async () => {
+    lists = [{ items: [item('t1', 'UNO-1')], nextCursor: null }];
+    bulkAnswer = () => Promise.reject(problem('TICKETS_OF_SEVERAL_PRODUCTS'));
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await confirmAction(wrapper, 'SET_PRIORITY', 'LOW');
+    expect(wrapper.get('[data-part="bulk-failed"]').text()).toContain(es.errors.TICKETS_OF_SEVERAL_PRODUCTS);
+    expect(box(wrapper, 't1').element.checked).toBe(true);
     wrapper.unmount();
   });
 });

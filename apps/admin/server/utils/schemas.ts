@@ -392,6 +392,24 @@ export const commonReplyBody = z
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 export const commonReplyParams = z.object({ id: uuid });
+/**
+ * ADR-0084 §8: a bulk action names the selected tickets (1 to 100) and ONE action of the union, each with the value of its single change. Shape only: repeated tickets, a main ticket
+ * outside the selection, tickets of several products and what each ticket allows are the API's to say (golden rule 9).
+ */
+export const ticketBulkActionBody = z
+  .object({
+    ticketIds: z.array(uuid).min(1).max(100),
+    action: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('ASSIGN'), agentId: uuid.nullable() }).strict(),
+      z.object({ type: z.literal('SET_PRIORITY'), priority: z.enum(PRIORITIES) }).strict(),
+      z.object({ type: z.literal('SET_TOPIC'), topicId: uuid }).strict(),
+      z.object({ type: z.literal('SET_STATUS_CATEGORY'), category: z.enum(STATUS_CATEGORIES) }).strict(),
+      z.object({ type: z.literal('RELATE'), mainTicketId: uuid }).strict(),
+      z.object({ type: z.literal('DISCARD'), reason: z.enum(DISCARD_REASONS) }).strict(),
+      z.object({ type: z.literal('RESTORE') }).strict(),
+    ]),
+  })
+  .strict();
 
 /**
  * ADR-0079, «Importar desde Zendesk»: the shape of what the panel sends, with the bounds of the API's contract. Who may import (TENANT_ADMIN), whether Zendesk accepts the

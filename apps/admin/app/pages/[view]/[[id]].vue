@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import type { TicketList, TicketListItem, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
+import type { TicketBulkActionResults, TicketList, TicketListItem, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
 import KanbanBoardView from '../../components/inbox/KanbanBoard.vue';
 import LayoutToggle from '../../components/inbox/LayoutToggle.vue';
+import BulkActionDialog from '../../components/inbox/BulkActionDialog.vue';
+import BulkActionResult from '../../components/inbox/BulkActionResult.vue';
 import SelectionBar from '../../components/inbox/SelectionBar.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -26,6 +28,8 @@ import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } fr
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { createTicketAssignments } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
+import { actionOf, bulkActionsOf, bulkAnnouncementText, bulkChoices, createTicketBulkActions } from '../../utils/ticket-bulk-actions';
+import type { BulkActionType } from '../../utils/ticket-bulk-actions';
 import { createTicketSelection, selectedOf, selectionProducts } from '../../utils/ticket-selection';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
 import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
@@ -36,7 +40,7 @@ import { problemCode } from '../../utils/problem';
 // The page is kept while only the ticket changes (j, k, a swipe): the list, its scroll and its selection stay where they are. A new view is a new page.
 definePageMeta({ validate: (route) => isView(route.params.view), key: (route) => String(route.params.view) });
 
-const { t, locale } = useI18n();
+const { t, te, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
@@ -156,6 +160,40 @@ const onScreen = computed<readonly TicketListItem[]>(() => {
 watch(onScreen, (items) => selection.retain(items.map((item) => item.id)));
 const selected = computed(() => selectedOf(onScreen.value, selection.state.ids));
 const severalProducts = computed(() => selectionProducts(selected.value).length > 1);
+
+/**
+ * ADR-0084 §1, §6, §7: the bulk actions of the bar. A press opens the confirmation of that action (its value, the summary, the typed word); Apply sends the selected tickets, in the
+ * order shown, to `POST /api/ticket-bulk-actions`, and nothing changes on screen before the API answers. Then the list (or the board) is read again, the result is said in the polite
+ * region of the list and summed up in the bar, and only the refused tickets stay selected.
+ */
+const bulk = createTicketBulkActions({
+  apply: (body) => api<TicketBulkActionResults>('/api/ticket-bulk-actions', { method: 'POST', body }),
+  refresh: async () => {
+    await Promise.all([store.value?.refresh({ queue: true }), board.value?.refresh()]);
+  },
+});
+const bulkActions = computed(() => (view.value === undefined ? [] : bulkActionsOf(view.value)));
+const bulkType = ref<BulkActionType>();
+const bulkTickets = computed(() => selected.value.map((item) => ({ id: item.id, number: item.number, subject: item.subject ?? null })));
+const bulkValues = computed(() =>
+  bulkType.value === undefined ? [] : bulkChoices(bulkType.value, { me: agent.value, lookup: lookup.value, tickets: bulkTickets.value, t, separator: t('common.pathSeparator') }),
+);
+async function applyBulk(value: string, label: string): Promise<void> {
+  const type = bulkType.value;
+  bulkType.value = undefined;
+  if (type === undefined) return;
+  const outcome = await bulk.run(bulkTickets.value, actionOf(type, value), label);
+  if (outcome?.kind === 'applied') selection.keep(outcome.refused.map((refusal) => refusal.ticketId));
+}
+const bulkAnnouncement = computed(() => {
+  const outcome = bulk.state.outcome;
+  return outcome === undefined ? undefined : { key: String(outcome.id), text: bulkAnnouncementText(outcome, t, (key) => te(key)) };
+});
+/** After «Relacionar», the main ticket opens in this view, as a row does, to send the common reply from it. */
+const mainLink = computed<RouteLocationRaw | undefined>(() => {
+  const outcome = bulk.state.outcome;
+  return outcome?.kind === 'applied' && outcome.main !== undefined ? { path: `/${view.value ?? 'inbox'}/${outcome.main.id}`, query: route.query } : undefined;
+});
 
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
 function refreshQueue(): void {
@@ -376,13 +414,43 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         </template>
       </UiState>
       <SelectionBar
-        v-if="selection.state.ids.length > 0"
+        v-if="selection.state.ids.length > 0 || bulk.state.applying !== undefined || bulk.state.outcome !== undefined"
         :count="selected.length"
         :loaded="onScreen.length"
         :several-products="severalProducts"
         :capped="selection.state.capped"
         @select-all="selection.selectAll(onScreen.map((item) => item.id))"
         @clear="selection.clear()"
+      >
+        <template #actions>
+          <UiButton
+            v-for="type in bulkActions"
+            :key="type"
+            variant="secondary"
+            :data-part="`bulk-action-${type}`"
+            :disabled="bulk.state.applying !== undefined || (type === 'RELATE' && selected.length < 2)"
+            :title="type === 'RELATE' && selected.length < 2 ? t('inbox.bulk.relateNeedsTwo') : undefined"
+            @click="bulkType = type"
+          >
+            {{ t(`inbox.bulk.action.${type}`) }}
+          </UiButton>
+        </template>
+        <template #status>
+          <BulkActionResult
+            :applying="bulk.state.applying"
+            :outcome="bulk.state.outcome"
+            :main-link="mainLink"
+            @dismiss="bulk.dismiss()"
+          />
+        </template>
+      </SelectionBar>
+      <BulkActionDialog
+        :open="bulkType !== undefined"
+        :type="bulkType ?? 'RESTORE'"
+        :choices="bulkValues"
+        :count="selected.length"
+        @apply="applyBulk"
+        @close="bulkType = undefined"
       />
       <template v-if="layout === 'kanban' && view">
         <KanbanBoardView
@@ -391,6 +459,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           :moves="moves"
           :assignments="assignments"
           :selection="selection"
+          :announcement="bulkAnnouncement"
           :lookup="lookup"
           :now="now"
           :view="view"
@@ -466,6 +535,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
             :moves="moves"
             :assignments="assignments"
             :selection="selection"
+            :announcement="bulkAnnouncement"
             @toggle-priority-sort="togglePrioritySort"
           />
           <div class="queue__more">

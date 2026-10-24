@@ -35,6 +35,8 @@ export function createLookup(directory: Directory) {
   const byName = <T extends { readonly name: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.name.localeCompare(b.name));
   return {
     status: (id: MaybeId) => find(directory.statuses, id),
+    /** Every status of the product, archived ones included. */
+    statuses: (): readonly Status[] => directory.statuses,
     statusName: (id: MaybeId) => find(directory.statuses, id)?.name,
     topicName: (id: MaybeId) => find(directory.topics, id)?.name,
     /** The names from the root to the topic (ADR-0042: a ticket shows the whole path, «Aplicación Mobile › Problema de Login»); `undefined` for no topic or one nobody can name. */

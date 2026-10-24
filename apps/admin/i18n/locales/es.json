@@ -223,7 +223,11 @@
     "CANNED_RESPONSE_INTERNAL_ONLY": "Esa respuesta rápida es solo para notas internas.",
     "CANNED_RESPONSE_TARGET_NOT_FOUND": "Ese ticket o esa derivación ya no está a tu alcance.",
     "INVALID_CANNED_RESPONSE": "La respuesta rápida no se pudo guardar: revisa los campos.",
-    "INVALID_CANNED_RESPONSE_QUERY": "No se pudieron buscar las respuestas rápidas."
+    "INVALID_CANNED_RESPONSE_QUERY": "No se pudieron buscar las respuestas rápidas.",
+    "TICKETS_OF_SEVERAL_PRODUCTS": "Los tickets seleccionados son de varios productos. Una acción en bloque cambia tickets de un solo producto.",
+    "NO_TRANSITION_TO_CATEGORY": "Su flujo no lleva desde su estado a ningún estado de esa categoría.",
+    "SEVERAL_TRANSITIONS_TO_CATEGORY": "Su flujo lleva a más de un estado de esa categoría: cámbialo desde el ticket.",
+    "INTERNAL_ERROR": "Algo falló al cambiar este ticket; no se cambió. Inténtalo de nuevo."
   },
   "tickets": {
     "priority": {
@@ -1154,6 +1158,53 @@
       "clear": "Quitar selección",
       "severalProducts": "Los tickets seleccionados son de varios productos. Una acción en bloque cambia tickets de un solo producto: deja seleccionados solo los de uno.",
       "capped": "Puedes seleccionar hasta {max} tickets por acción."
+    },
+    "bulk": {
+      "actionsLabel": "Acciones en bloque",
+      "action": {
+        "ASSIGN": "Asignar",
+        "SET_PRIORITY": "Prioridad",
+        "SET_TOPIC": "Tema",
+        "SET_STATUS_CATEGORY": "Estado",
+        "RELATE": "Relacionar",
+        "DISCARD": "Descartar",
+        "RESTORE": "Restaurar"
+      },
+      "field": {
+        "ASSIGN": "Asignar a",
+        "SET_PRIORITY": "Prioridad",
+        "SET_TOPIC": "Tema",
+        "SET_STATUS_CATEGORY": "Categoría de estado",
+        "RELATE": "Ticket principal",
+        "DISCARD": "Motivo del descarte"
+      },
+      "choose": "Elige una opción",
+      "title": "{action} en bloque",
+      "summary": "Vas a cambiar {n} ticket: {action} → {value} | Vas a cambiar {n} tickets: {action} → {value}",
+      "summaryRestore": "Vas a restaurar {n} ticket. | Vas a restaurar {n} tickets.",
+      "noValue": "elige una opción",
+      "statusHint": "Cada ticket pasa al estado de esa categoría al que lleva su flujo; si su flujo no tiene un único camino, queda sin cambiar y el resumen lo dice.",
+      "relateHint": "Los demás tickets quedan relacionados con el principal; después puedes responderles a todos desde él.",
+      "noUndo": "Este cambio no se puede deshacer.",
+      "confirmLabel": "Escribe «{word}» para aplicar",
+      "confirmWord": "confirmar",
+      "apply": "Aplicar",
+      "relateNeedsTwo": "Para relacionar, selecciona al menos dos tickets.",
+      "applying": "Aplicando a {n} ticket… | Aplicando a {n} tickets…",
+      "result": {
+        "title": "Resultado: {action} → {value}",
+        "titleRestore": "Resultado: restaurar",
+        "changed": "Cambiados: {n}",
+        "unchanged": "Sin cambio: {n}",
+        "refused": "Rechazados: {n}",
+        "refusedList": "Tickets rechazados",
+        "refusedItem": "{number}: {reason}",
+        "keptSelected": "Los tickets rechazados siguen seleccionados, para revisarlos o volver a intentarlo.",
+        "openMain": "Abrir {number} para responder",
+        "dismiss": "Cerrar el resumen"
+      },
+      "announce": "Acción en bloque aplicada: {changed} cambiados, {unchanged} sin cambio, {refused} rechazados.",
+      "failed": "La acción en bloque no se aplicó: {reason}"
     }
   },
   "triageQueue": {

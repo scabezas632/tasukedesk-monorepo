@@ -7,7 +7,7 @@ import { startFakeApi } from './support/fake-api';
 import { panelTestEnv } from './support/panel-env';
 
 /**
- * The routes of the BFF for related tickets and common replies (ADR-0076) as a browser meets them: the built Nuxt server against a stand-in for the API. They validate the SHAPE of a
+ * The routes of the BFF for related tickets and common replies (ADR-0076), and for bulk actions (ADR-0084, which relate tickets too), as a browser meets them: the built Nuxt server against a stand-in for the API. They validate the SHAPE of a
  * request, pass it to the API through the SDK as the agent, and forward the answer or the Problem Details as they are. Who may relate tickets or reply to them is the API's to decide
  * (golden rules 1 and 9).
  */
@@ -143,5 +143,55 @@ describe('the common reply (ADR-0076 §3-7)', () => {
     const response = await mutate(jar, 'POST', `/api/common-replies/${COMMON_REPLY}/cancel`);
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ data: { code: 'COMMON_REPLY_CANCEL_NOT_ALLOWED' } });
+  });
+});
+
+// ADR-0084 §8: a bulk action as the panel sends it; the BFF checks its shape and the API answers each ticket (the single routes' rules, ticket by ticket).
+describe('a bulk action on the selected tickets (ADR-0084)', () => {
+  const results = { results: [{ ticketId: TICKET, outcome: 'CHANGED' }, { ticketId: OTHER_TICKET, outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' }] };
+
+  it.each([
+    { type: 'ASSIGN', agentId: null },
+    { type: 'ASSIGN', agentId: OTHER_TICKET },
+    { type: 'SET_PRIORITY', priority: 'HIGH' },
+    { type: 'SET_TOPIC', topicId: OTHER_TICKET },
+    { type: 'SET_STATUS_CATEGORY', category: 'SOLVED' },
+    { type: 'RELATE', mainTicketId: TICKET },
+    { type: 'DISCARD', reason: 'SPAM' },
+    { type: 'RESTORE' },
+  ])('sends %o for the tickets as the agent, and answers each ticket as the API does', async (action) => {
+    api.stub('POST', '/v1/ticket-bulk-actions', { status: 200, body: results });
+    const body = { ticketIds: [TICKET, OTHER_TICKET], action };
+    const response = await mutate(jar, 'POST', '/api/ticket-bulk-actions', body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(results);
+    const call = callTo('POST', '/v1/ticket-bulk-actions');
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual(body);
+  });
+
+  it('refuses no ticket, more than 100, a ticket that is not an id, an action it does not know, a field it does not know or a change without the CSRF header, without asking the API', async () => {
+    const valid = { ticketIds: [TICKET], action: { type: 'RESTORE' } };
+    const many = Array.from({ length: 101 }, (_, index) => `2c1f6c1e-6a1b-4a3c-9f0e-${String(index).padStart(12, '0')}`);
+    for (const body of [
+      { ...valid, ticketIds: [] },
+      { ...valid, ticketIds: many },
+      { ...valid, ticketIds: ['IBU-7'] },
+      { ...valid, action: { type: 'REPLY' } },
+      { ...valid, action: { type: 'SET_PRIORITY', priority: 'SOON' } },
+      { ...valid, action: { type: 'RESTORE', extra: true } },
+      { ...valid, extra: true },
+    ]) {
+      expect((await mutate(jar, 'POST', '/api/ticket-bulk-actions', body)).status, JSON.stringify(body).slice(0, 80)).toBe(422);
+    }
+    expect((await send(jar, '/api/ticket-bulk-actions', { method: 'POST', body: JSON.stringify(valid), headers: { 'content-type': 'application/json' } })).status).toBe(403);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards a refusal of the whole action with its code', async () => {
+    api.stub('POST', '/v1/ticket-bulk-actions', { status: 422, code: 'TICKETS_OF_SEVERAL_PRODUCTS' });
+    const response = await mutate(jar, 'POST', '/api/ticket-bulk-actions', { ticketIds: [TICKET, OTHER_TICKET], action: { type: 'RESTORE' } });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'TICKETS_OF_SEVERAL_PRODUCTS' } });
   });
 });
