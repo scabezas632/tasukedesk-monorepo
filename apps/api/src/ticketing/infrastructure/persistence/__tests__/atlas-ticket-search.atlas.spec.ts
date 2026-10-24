@@ -12,6 +12,10 @@ import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outb
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { AtlasTicketSearch } from '../atlas-ticket-search.js';
+import { MESSAGES_SEARCH_INDEX } from '../message-search-index.js';
+import { MessageSchema } from '../message.schema.js';
+import type { MessageDoc } from '../message.schema.js';
+import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
 import { TICKETS_SEARCH_INDEX } from '../ticket-search-index.js';
 import { TicketSchema } from '../ticket.schema.js';
@@ -23,7 +27,8 @@ import { ticketSearchContract } from './ticket-search.contract.js';
  * `ATLAS_SEARCH_MONGODB_URI` at one, e.g. the `mongodb/mongodb-atlas-local` image (`docker run -d -p 27027:27017 mongodb/mongodb-atlas-local`, then
  * `ATLAS_SEARCH_MONGODB_URI='mongodb://localhost:27027/?directConnection=true'`). Without it the suite is skipped, so the default projects never need one.
  *
- * Atlas Search indexes apart from the collection, so the suite waits for its index to be READY and, before each search, for the index to catch up with the writes.
+ * Atlas Search indexes apart from the collections, so the suite waits for both indexes (tickets and messages) to be READY and, before each search, for each
+ * index to catch up with the writes of its collection.
  * Both waits poll with real time: an accepted exception to the no-real-timers rule of tdd-workflow, since the engine's own clock is what is waited on.
  */
 const uri = process.env.ATLAS_SEARCH_MONGODB_URI;
@@ -51,25 +56,34 @@ describeWithAtlas('AtlasTicketSearch against Atlas Search (set ATLAS_SEARCH_MONG
   vi.setConfig({ testTimeout: 60_000, hookTimeout: SETTLE_TIMEOUT_MS + 10_000 }); // a real engine that indexes asynchronously
   let connection: Connection;
   let tickets: Model<TicketDoc>;
+  let messages: Model<MessageDoc>;
   let outbox: Model<OutboxDoc>;
   let repository: MongoTicketRepository;
+  let messageRepository: MongoMessageRepository;
   let search: AtlasTicketSearch;
 
   beforeAll(async () => {
     configureMongoose();
     connection = await mongoose.createConnection(uri as string, { dbName: `t_atlas_${randomUUID().replaceAll('-', '')}` }).asPromise();
     tickets = connection.model<TicketDoc>('Ticket', TicketSchema);
+    messages = connection.model<MessageDoc>('Message', MessageSchema);
     outbox = connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([tickets.init(), outbox.init()]);
-    await tickets.collection.createSearchIndex({ name: TICKETS_SEARCH_INDEX.name, definition: TICKETS_SEARCH_INDEX.definition });
-    await waitFor('the Atlas Search index to be READY', INDEX_READY_TIMEOUT_MS, async () => {
-      const [index] = (await tickets.collection.listSearchIndexes(TICKETS_SEARCH_INDEX.name).toArray()) as Array<{ status?: string; queryable?: boolean }>;
-      return index?.status === 'READY' && index.queryable === true;
+    await Promise.all([tickets.init(), messages.init(), outbox.init()]);
+    const indexed = [
+      [tickets, TICKETS_SEARCH_INDEX],
+      [messages, MESSAGES_SEARCH_INDEX],
+    ] as const;
+    for (const [model, index] of indexed) await model.collection.createSearchIndex({ name: index.name, definition: index.definition });
+    await waitFor('both Atlas Search indexes to be READY', INDEX_READY_TIMEOUT_MS, async () => {
+      const listed = await Promise.all(indexed.map(async ([model, index]) => (await model.collection.listSearchIndexes(index.name).toArray()) as Array<{ status?: string; queryable?: boolean }>));
+      return listed.every(([index]) => index?.status === 'READY' && index.queryable === true);
     });
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(ticketingEventSchemas)) schemas.register(type, schema);
-    repository = new MongoTicketRepository(scoped(tickets), new AggregateWriter(new MongoTransactionRunner(connection), outbox, new OutboxMapper(schemas)));
-    search = new AtlasTicketSearch(scoped(tickets));
+    const writer = new AggregateWriter(new MongoTransactionRunner(connection), outbox, new OutboxMapper(schemas));
+    repository = new MongoTicketRepository(scoped(tickets), writer);
+    messageRepository = new MongoMessageRepository(scoped(messages), writer);
+    search = new AtlasTicketSearch(scoped(tickets), scoped(messages));
   }, INDEX_READY_TIMEOUT_MS + 30_000);
 
   afterAll(async () => {
@@ -78,20 +92,34 @@ describeWithAtlas('AtlasTicketSearch against Atlas Search (set ATLAS_SEARCH_MONG
     await connection.close();
   });
 
-  /** The index has caught up with the collection: it holds as many tickets as the collection does (the suite only inserts and deletes). */
+  /** How many documents of `model` its Atlas Search index holds. */
+  const indexedCount = async (model: Model<TicketDoc> | Model<MessageDoc>, index: string): Promise<number> => {
+    const [meta] = (await model.collection.aggregate([{ $searchMeta: { index, exists: { path: 'tenantId' }, count: { type: 'total' } } }]).toArray()) as Array<{ count?: { total?: number } }>;
+    return meta?.count?.total ?? 0;
+  };
+
+  /** Both indexes have caught up with their collections: each holds as many documents as its collection does (the suite only inserts and deletes). */
   const settle = (): Promise<void> =>
-    waitFor('the Atlas Search index to catch up with the writes', SETTLE_TIMEOUT_MS, async () => {
-      const stored = await tickets.collection.countDocuments({});
-      const [meta] = (await tickets.collection
-        .aggregate([{ $searchMeta: { index: TICKETS_SEARCH_INDEX.name, exists: { path: 'tenantId' }, count: { type: 'total' } } }])
-        .toArray()) as Array<{ count?: { total?: number } }>;
-      return (meta?.count?.total ?? 0) === stored;
+    waitFor('the Atlas Search indexes to catch up with the writes', SETTLE_TIMEOUT_MS, async () => {
+      const [storedTickets, indexedTickets, storedMessages, indexedMessages] = await Promise.all([
+        tickets.collection.countDocuments({}),
+        indexedCount(tickets, TICKETS_SEARCH_INDEX.name),
+        messages.collection.countDocuments({}),
+        indexedCount(messages, MESSAGES_SEARCH_INDEX.name),
+      ]);
+      return indexedTickets === storedTickets && indexedMessages === storedMessages;
     });
 
   const reset = async (): Promise<void> => {
-    await Promise.all([tickets.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([tickets.deleteMany({}), messages.deleteMany({}), outbox.deleteMany({})]);
     await settle();
   };
 
-  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, reset, settle }), { engine: 'atlas', stemming: true, accentedStems: true, prefixesAndTypos: true, messages: false });
+  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, messages: messageRepository, reset, settle }), {
+    engine: 'atlas',
+    stemming: true,
+    accentedStems: true,
+    prefixesAndTypos: true,
+    messages: true,
+  });
 });

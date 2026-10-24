@@ -558,7 +558,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: Model<TicketDoc>, messages: Model<MessageDoc>, tenants: TenantContext): TicketSearch => new MongoTextTicketSearch(new TenantScopedCollection(tickets, tenants), new TenantScopedCollection(messages, tenants)),
       inject: [TICKET_MODEL, MESSAGE_MODEL, TENANT_CONTEXT],
     },
-    { provide: ATLAS_TICKET_SEARCH, useFactory: (model: Model<TicketDoc>, tenants: TenantContext): TicketSearch => new AtlasTicketSearch(new TenantScopedCollection(model, tenants)), inject: [TICKET_MODEL, TENANT_CONTEXT] },
+    {
+      provide: ATLAS_TICKET_SEARCH,
+      useFactory: (tickets: Model<TicketDoc>, messages: Model<MessageDoc>, tenants: TenantContext): TicketSearch => new AtlasTicketSearch(new TenantScopedCollection(tickets, tenants), new TenantScopedCollection(messages, tenants)),
+      inject: [TICKET_MODEL, MESSAGE_MODEL, TENANT_CONTEXT],
+    },
     {
       provide: SearchTickets,
       useFactory: (

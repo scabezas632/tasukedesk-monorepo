@@ -28,10 +28,10 @@ const TEXT_SCORE = { $meta: 'textScore' } as const;
 export const TEXT_MESSAGE_CANDIDATES = 1000;
 
 /**
- * Golden rule 4: the messages whose text may make their ticket match (`SEARCHABLE_REPLY_STATUSES`). `reply: null` matches a message that is not a reply and one
- * stored before replies existed, which has no `reply` at all.
+ * Golden rule 4: the messages whose text may make their ticket match (`SEARCHABLE_REPLY_STATUSES`), as a filter of the messages. `reply: null` matches a message
+ * that is not a reply and one stored before replies existed, which has no `reply` at all. Both engines apply it (Atlas when it reads its message hits back).
  */
-const SEARCHABLE_MESSAGES = { $or: [{ reply: null }, { 'reply.status': { $in: [...SEARCHABLE_REPLY_STATUSES] } }] } as const;
+export const SEARCHABLE_MESSAGES = { $or: [{ reply: null }, { 'reply.status': { $in: [...SEARCHABLE_REPLY_STATUSES] } }] } as const;
 
 /**
  * ADR-0082 §1, §6: the `$text` engine, over the text indexes of `tickets` (subject, excerpt and number) and of `messages` (the bodies, internal notes included):

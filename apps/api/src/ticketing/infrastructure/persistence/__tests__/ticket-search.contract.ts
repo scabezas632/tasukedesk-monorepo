@@ -37,8 +37,7 @@ export interface TicketSearchCapabilities {
   /** A prefix (`reemb`) and a typo (`reembolzo`) find the word (Atlas Search). */
   readonly prefixesAndTypos: boolean;
   /**
-   * The text of the messages finds their ticket (ADR-0082 §6 phase B): the in-memory and the `$text` adapters; Atlas Search turns it on once it searches the
-   * messages too (feature task B5).
+   * The text of the messages finds their ticket (ADR-0082 §6 phase B): every adapter (in-memory, `$text` and Atlas Search).
    */
   readonly messages: boolean;
 }
