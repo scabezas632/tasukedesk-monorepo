@@ -119,6 +119,27 @@ describe('applying a bulk action', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the summary as soon as the API answers, without waiting for the list to be read again', async () => {
+    const refresh = vi.fn(() => new Promise<void>(() => undefined)); // a refresh that never ends
+    const bulk = createTicketBulkActions({ apply: () => Promise.resolve({ results: [{ ticketId: 't1', outcome: 'CHANGED' as const }] }), refresh });
+    const outcome = await bulk.run(tickets, { type: 'SET_PRIORITY', priority: 'LOW' }, 'Baja');
+    expect(outcome).toMatchObject({ kind: 'applied', changed: 1 });
+    expect(bulk.state.outcome).toEqual(outcome);
+    expect(bulk.state.applying).toBeUndefined();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps quiet about a refresh that fails after the action', async () => {
+    const bulk = createTicketBulkActions({ apply: () => Promise.resolve({ results: [] }), refresh: () => Promise.reject(new Error('offline')) });
+    expect(await bulk.run(tickets, { type: 'RESTORE' }, '')).toMatchObject({ kind: 'applied' });
+  });
+
+  it('leaves out the number of a refused ticket it was not given, never naming it by its id', async () => {
+    const bulk = createTicketBulkActions({ apply: () => Promise.resolve({ results: [{ ticketId: 'elsewhere', outcome: 'REFUSED' as const, code: 'TICKET_NOT_FOUND' }] }), refresh: () => Promise.resolve() });
+    const outcome = await bulk.run(tickets, { type: 'RESTORE' }, '');
+    expect(outcome?.kind === 'applied' ? outcome.refused : []).toEqual([{ ticketId: 'elsewhere', number: undefined, code: 'TICKET_NOT_FOUND' }]);
+  });
+
   it('keeps the main ticket of a relation, to open it and reply from it', async () => {
     const bulk = createTicketBulkActions({ apply: () => Promise.resolve({ results: tickets.map((ticket) => ({ ticketId: ticket.id, outcome: 'CHANGED' })) }), refresh: () => Promise.resolve() });
     expect(await bulk.run(tickets, { type: 'RELATE', mainTicketId: 't2' }, 'UNO-2')).toMatchObject({ kind: 'applied', main: { id: 't2', number: 'UNO-2' } });

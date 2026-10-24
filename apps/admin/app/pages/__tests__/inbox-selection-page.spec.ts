@@ -39,6 +39,8 @@ let currentView: ReturnType<typeof ref<string>>;
 let api: ReturnType<typeof vi.fn>;
 let bulkCalls: unknown[];
 let bulkAnswer: () => Promise<unknown>;
+/** A read of the list that answers when the test says so; none reads the list at once. */
+let slowList: (() => Promise<unknown>) | undefined;
 
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
@@ -46,12 +48,14 @@ beforeEach(() => {
   lists = [];
   bulkCalls = [];
   bulkAnswer = () => Promise.resolve({ results: [] });
+  slowList = undefined;
   api = vi.fn((url: string, options?: { body?: unknown }) => {
     if (url === '/api/ticket-bulk-actions') {
       bulkCalls.push(options?.body);
       return bulkAnswer();
     }
     if (url.includes('/workflow-versions/')) return Promise.resolve({ id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] });
+    if (slowList !== undefined) return slowList();
     const next = lists.length > 1 ? lists.shift() : lists[0];
     return Promise.resolve(next ?? { items: [], nextCursor: null });
   });
@@ -235,6 +239,27 @@ describe('the bulk actions of the inbox page (ADR-0084)', () => {
     expect(wrapper.get('[data-part="move-announcer"]').text()).toBe('Acción en bloque aplicada: 1 cambiados, 1 sin cambio, 1 rechazados.');
     await wrapper.get('[data-part="bulk-dismiss"]').trigger('click');
     expect(wrapper.find('[data-part="bulk-result"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the summary and keeps the refused tickets selected while the list is still being read again', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    bulkAnswer = () => Promise.resolve({ results: [{ ticketId: 't1', outcome: 'CHANGED' }, { ticketId: 't2', outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' }] });
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await box(wrapper, 't2').trigger('click');
+    let finish: (value: unknown) => void = () => undefined;
+    slowList = () => new Promise((resolve) => (finish = resolve)); // the list is read again slowly
+    await confirmAction(wrapper, 'SET_PRIORITY', 'HIGH');
+    expect(wrapper.find('[data-part="bulk-applying"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="bulk-changed"]').text()).toBe('Cambiados: 1');
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
+    // The refresh lands: the refused ticket is still listed and stays selected.
+    finish({ items: [item('t2', 'UNO-2'), item('t1', 'UNO-1')], nextCursor: null });
+    await flushPromises();
+    expect(box(wrapper, 't2').element.checked).toBe(true);
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
     wrapper.unmount();
   });
 

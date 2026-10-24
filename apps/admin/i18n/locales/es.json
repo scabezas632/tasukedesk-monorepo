@@ -1201,7 +1201,8 @@
         "refusedItem": "{number}: {reason}",
         "keptSelected": "Los tickets rechazados siguen seleccionados, para revisarlos o volver a intentarlo.",
         "openMain": "Abrir {number} para responder",
-        "dismiss": "Cerrar el resumen"
+        "dismiss": "Cerrar el resumen",
+        "unknownTicket": "Ticket no disponible"
       },
       "announce": "Acción en bloque aplicada: {changed} cambiados, {unchanged} sin cambio, {refused} rechazados.",
       "failed": "La acción en bloque no se aplicó: {reason}"

@@ -37,6 +37,12 @@ describe('the result of a bulk action', () => {
     expect(wrapper.text()).toContain(es.inbox.bulk.result.keptSelected);
   });
 
+  it('names a refused ticket the list did not hold in words, never by a blank or its id', () => {
+    const wrapper = make({ outcome: { ...applied, refused: [{ ticketId: 't9', number: undefined, code: 'TICKET_NOT_FOUND' }] } });
+    expect(wrapper.get('[data-part="bulk-refusal"]').text()).toBe(`${es.inbox.bulk.result.unknownTicket}: ${es.errors.TICKET_NOT_FOUND}`);
+    expect(wrapper.text()).not.toContain('t9');
+  });
+
   it('lists no refusals when there are none', () => {
     const wrapper = make({ outcome: { ...applied, refused: [] } });
     expect(wrapper.find('[data-part="bulk-refusal"]').exists()).toBe(false);

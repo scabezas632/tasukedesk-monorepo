@@ -1201,7 +1201,8 @@
         "refusedItem": "{number}: {reason}",
         "keptSelected": "The refused tickets stay selected, to review them or try again.",
         "openMain": "Open {number} to reply",
-        "dismiss": "Close the summary"
+        "dismiss": "Close the summary",
+        "unknownTicket": "Unavailable ticket"
       },
       "announce": "Bulk action applied: {changed} changed, {unchanged} unchanged, {refused} refused.",
       "failed": "The bulk action was not applied: {reason}"

@@ -21,10 +21,10 @@ export interface BulkChoice {
   readonly label: string;
 }
 
-/** A ticket the action did not change, with the code (and the reason) of its refusal. */
+/** A ticket the action did not change, with the code (and the reason) of its refusal. `number` is absent for a ticket the selection did not name (the screen words it, never its id). */
 export interface BulkRefusal {
   readonly ticketId: string;
-  readonly number: string;
+  readonly number: string | undefined;
   readonly code: string;
   readonly reason?: string;
 }
@@ -139,7 +139,7 @@ export const isConfirmation = (typed: string, word: string): boolean => typed.tr
 
 /**
  * The bulk actions of the inbox (ADR-0084): one action at a time, sent to the API with the selected tickets in the order shown, and nothing changed on screen before it answers (no
- * optimistic update). While it runs `applying` says how many tickets it takes; then the list is read again and `outcome` holds the summary: how many changed, stayed as they were
+ * optimistic update). While it runs `applying` says how many tickets it takes; as soon as the API answers `outcome` holds the summary (the list is read again after, without holding it): how many changed, stayed as they were
  * and were refused, each refusal with its ticket's number and its code. A refusal of the whole action (several products, an invalid one) is a `failed` outcome with its code, and
  * the list is not read again (nothing changed).
  */
@@ -166,7 +166,7 @@ export function createTicketBulkActions({ apply, refresh }: TicketBulkActionsDep
         unchanged: results.filter((result) => result.outcome === 'UNCHANGED').length,
         refused: results
           .filter((result) => result.outcome === 'REFUSED')
-          .map((result) => ({ ticketId: result.ticketId, number: numberOf.get(result.ticketId) ?? '', code: result.code ?? 'UNKNOWN', ...(result.reason !== undefined && { reason: result.reason }) })),
+          .map((result) => ({ ticketId: result.ticketId, number: numberOf.get(result.ticketId), code: result.code ?? 'UNKNOWN', ...(result.reason !== undefined && { reason: result.reason }) })),
         ...(main !== undefined && { main: { id: main.id, number: main.number } }),
       };
     } catch (error) {
@@ -174,13 +174,10 @@ export function createTicketBulkActions({ apply, refresh }: TicketBulkActionsDep
       state.applying = undefined;
       return state.outcome;
     }
-    try {
-      await refresh();
-    } catch {
-      // The action went through; the list catches up on the next refresh.
-    }
+    // The summary does not wait for the list: it shows as soon as the API answered, and the list catches up after (a failed refresh waits for the next one).
     state.outcome = outcome;
     state.applying = undefined;
+    void refresh().catch(() => undefined);
     return outcome;
   }
 

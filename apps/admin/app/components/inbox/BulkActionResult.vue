@@ -8,7 +8,7 @@ import UiIcon from '../ui/UiIcon.vue';
 
 /**
  * What a bulk action is doing or did, under the line of the selection bar (ADR-0084 §7), presentational: while it applies, that it does (a polite status); then the summary of the
- * last action, how many tickets changed, stayed as they were and were refused, each refused ticket by its number with its reason in words, and after «Relacionar» a link to the main
+ * last action, how many tickets changed, stayed as they were and were refused, each refused ticket by its number (or in words, when the list did not hold it) with its reason in words, and after «Relacionar» a link to the main
  * ticket to send the common reply from it (`mainLink`). A refusal of the whole action is an alert with its reason. `dismiss` asks to close the summary.
  */
 const props = defineProps<{ applying: { count: number } | undefined; outcome: BulkOutcome | undefined; mainLink: RouteLocationRaw | undefined }>();
@@ -77,7 +77,7 @@ const title = computed(() => {
             :key="refusal.ticketId"
             data-part="bulk-refusal"
           >
-            {{ t('inbox.bulk.result.refusedItem', { number: refusal.number, reason: bulkRefusalText(refusal, t, has) }) }}
+            {{ t('inbox.bulk.result.refusedItem', { number: refusal.number ?? t('inbox.bulk.result.unknownTicket'), reason: bulkRefusalText(refusal, t, has) }) }}
           </li>
         </ul>
         <p class="bulk-result__kept">
