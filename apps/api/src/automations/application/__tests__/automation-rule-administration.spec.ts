@@ -359,6 +359,13 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expect((await list()).items.map((rule) => rule.id)).toEqual([c, a, b]);
     });
 
+    it('takes the ids of the new order in any letter case', async () => {
+      const [a, b] = [await created({ name: 'A' }), await created({ name: 'B' })];
+      expectOk(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [b.toUpperCase(), a.toUpperCase()], expectedVersion: 2 }));
+      expect((await list()).items.map((rule) => rule.id)).toEqual([b, a]);
+      expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([b, a]);
+    });
+
     it('refuses a stale order (409): a rule was created or the list reordered since', async () => {
       const [a, b] = [await created({ name: 'A' }), await created({ name: 'B' })];
       expectErr(await new ReorderAutomationRules(deps).execute({ actor: admin, productId: PRODUCT, ruleIds: [b, a], expectedVersion: 1 }), ConcurrencyError);

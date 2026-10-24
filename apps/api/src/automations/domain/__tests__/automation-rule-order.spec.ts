@@ -33,6 +33,19 @@ describe('AutomationRuleOrder (ADR-0085 §4, §7: the ordered list of a product\
     expect(list.ruleIds).toEqual([R2]);
   });
 
+  // Ids are canonical inside (`canonicalUuid`): any letter case of a rule's id is the same rule, so an entry never outlives its rule.
+  it('keeps every rule id canonical, whatever letter case it is appended, removed or stored in', () => {
+    const list = AutomationRuleOrder.empty(PRODUCT);
+    list.append(R1.toUpperCase());
+    list.append(R1);
+    list.append(R2);
+    expect(list.ruleIds).toEqual([R1, R2]);
+    list.remove(R1.toUpperCase());
+    expect(list.ruleIds).toEqual([R2]);
+    const stored = AutomationRuleOrder.fromSnapshot({ productId: PRODUCT.toUpperCase(), version: 1, ruleIds: [R3.toUpperCase()] });
+    expect([stored.id, stored.ruleIds, stored.positionOf(R3)]).toEqual([PRODUCT, [R3], 0]);
+  });
+
   it('tells the position of a rule from the first one, and none for a rule it does not hold', () => {
     expect([order().positionOf(R1), order().positionOf(R3), order().positionOf('00000000-0000-7000-8000-0000000001ff')]).toEqual([0, 2, undefined]);
   });

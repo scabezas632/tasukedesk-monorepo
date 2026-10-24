@@ -50,7 +50,7 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
 
     const before = await list();
     expect(before.items.map((item) => [item.id, item.position, item.enabled])).toEqual([[first.id, 0, true], [second.id, 1, false]]);
-    const reordered = automationVersionSchema.parse((await w.as(w.http.post(`${rules()}/reorder`), admin).send({ ruleIds: [second.id, first.id], expectedVersion: before.version }).expect(200)).body);
+    const reordered = automationVersionSchema.parse((await w.as(w.http.post(`${rules()}/reorder`), admin).send({ ruleIds: [second.id.toUpperCase(), first.id.toUpperCase()], expectedVersion: before.version }).expect(200)).body);
     expect(reordered.version).toBe(before.version + 1);
     expect((await list()).items.map((item) => item.id)).toEqual([second.id, first.id]);
 
@@ -80,7 +80,7 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
     ['a topic of no product', () => rule({ actions: [{ type: 'SET_TOPIC', topicId: UNKNOWN }] }), 'AUTOMATION_RULE_TOPIC_UNAVAILABLE', { field: 'actions' }],
     ['a status of no product', () => rule({ conditions: { all: [{ field: 'STATUS', operator: 'IS', value: UNKNOWN }], any: [] } }), 'AUTOMATION_RULE_STATUS_UNAVAILABLE', { field: 'conditions' }],
     ['an assignee who is not an agent of the product', () => rule({ actions: [{ type: 'SET_ASSIGNEE', agentId: w.bob }] }), 'AUTOMATION_RULE_AGENT_UNAVAILABLE', { field: 'actions' }],
-    ['a team of another product', () => rule({ conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: UNKNOWN }], any: [] } }), 'AUTOMATION_RULE_TEAM_UNAVAILABLE', { field: 'conditions' }],
+    ['a team the product does not have', () => rule({ conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: UNKNOWN }], any: [] } }), 'AUTOMATION_RULE_TEAM_UNAVAILABLE', { field: 'conditions' }],
     ['a quick reply that is not the product\'s', () => rule({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: UNKNOWN } }] }), 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE', { field: 'actions' }],
     ['a status by name', () => rule({ conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }), 'VALIDATION_FAILED', {}],
   ])('refuses %s with a 422 that never repeats the value, writing nothing', async (_, body, code, members) => {
