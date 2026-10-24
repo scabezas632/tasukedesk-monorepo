@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { FakeSearchIndexCatalog } from '../../../../test/fakes/fake-search-index-catalog.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryTicketSearchSettings } from '../../../../test/in-memory/in-memory-ticket-search-settings.js';
@@ -11,7 +13,7 @@ import { InsufficientRoleError } from '../../../identity/domain/identity.errors.
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SearchEngineUnavailableError } from '../../domain/ticketing.errors.js';
-import { ChooseTicketSearchEngine, SEARCH_ENGINE_CHOSEN } from '../choose-ticket-search-engine.js';
+import { ChooseTicketSearchEngine, SEARCH_ENGINE_CHOSEN, TICKET_SEARCH_ENGINE_VIEW_FAILURES } from '../choose-ticket-search-engine.js';
 import type { SearchIndexDefinition } from '../ports/search-index-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
@@ -32,6 +34,8 @@ describe('ChooseTicketSearchEngine', () => {
   let settings: InMemoryTicketSearchSettings;
   let catalog: FakeSearchIndexCatalog;
   let events: InMemoryEventRecorder;
+  let logger: FakeAppLogger;
+  let metrics: FakeMetrics;
   let choose: ChooseTicketSearchEngine;
 
   beforeEach(() => {
@@ -39,7 +43,9 @@ describe('ChooseTicketSearchEngine', () => {
     settings = new InMemoryTicketSearchSettings();
     catalog = new FakeSearchIndexCatalog();
     events = new InMemoryEventRecorder();
-    choose = new ChooseTicketSearchEngine(settings, catalog, INDEX, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
+    logger = new FakeAppLogger();
+    metrics = new FakeMetrics();
+    choose = new ChooseTicketSearchEngine(settings, catalog, INDEX, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()), logger, metrics);
   });
 
   it('chooses Atlas Search: ensures the tickets index, keeps the choice and records it, engines only', async () => {
@@ -121,6 +127,25 @@ describe('ChooseTicketSearchEngine', () => {
       expect(expectOk(await choose.execute({ actor: admin, engine: 'text' }))).toEqual({ engine: 'text', atlas: { available: null, status: 'unknown' } });
       expect(settings.setting?.engine).toBe('text');
       expect(events.events).toHaveLength(1);
+    });
+
+    // T6/T7 review (R3-viewafter-silent-catch): the failure is not swallowed silently; it is logged and counted with the engine and the class of the error only.
+    it('logs and counts the failed read with the engine and the class of the error, never its message', async () => {
+      class CatalogDownError extends Error {}
+      catalog.status = () => Promise.reject(new CatalogDownError('connection reset by 10.0.0.7 for tickets_search'));
+
+      expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
+
+      expect(logger.warnings).toEqual([{ event: 'ticket_search_engine_view_failed', fields: { engine: 'atlas', errorName: 'CatalogDownError' } }]);
+      expect(JSON.stringify(logger.warnings)).not.toContain('connection reset');
+      expect(metrics.count(TICKET_SEARCH_ENGINE_VIEW_FAILURES, { engine: 'atlas' })).toBe(1);
+    });
+
+    it('logs and counts nothing when the catalog answers', async () => {
+      expectOk(await choose.execute({ actor: admin, engine: 'text' }));
+
+      expect(logger.warnings).toEqual([]);
+      expect(metrics.count(TICKET_SEARCH_ENGINE_VIEW_FAILURES, { engine: 'text' })).toBe(0);
     });
   });
 

@@ -514,9 +514,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     },
     {
       provide: ChooseTicketSearchEngine,
-      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new ChooseTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX, events, uow, contexts),
-      inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory, metrics: Metrics | undefined) =>
+        new ChooseTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX, events, uow, contexts, new NestAppLogger(ChooseTicketSearchEngine.name), metrics ?? NOOP_METRICS),
+      inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
     },
     {
       provide: TICKET_LIST_READER,

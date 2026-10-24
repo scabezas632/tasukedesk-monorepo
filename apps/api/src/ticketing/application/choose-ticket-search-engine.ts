@@ -1,4 +1,7 @@
 import { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import type { AppLogger } from '../../shared/application/app-logger.js';
+import { counter } from '../../shared/application/metrics.js';
+import type { Metrics } from '../../shared/application/metrics.js';
 import { SearchEngineUnavailableError } from '../domain/ticketing.errors.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
@@ -11,10 +14,21 @@ import type { Result } from '../../shared/kernel/result.js';
 import { engineOf, viewOf } from './get-ticket-search-engine.js';
 import type { TicketSearchEngineView } from './get-ticket-search-engine.js';
 import type { SearchIndexCatalog, SearchIndexDefinition } from './ports/search-index-catalog.js';
+import { TICKET_SEARCH_ENGINES } from './ports/ticket-search.js';
 import type { TicketSearchEngine } from './ports/ticket-search.js';
 import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
 
 export const SEARCH_ENGINE_CHOSEN = 'ticketing.search-engine-chosen';
+
+/** T6/T7 review: a kept choice whose view could not be read right after (Atlas answered as unknown), by the engine chosen; never an actor or a tenant. */
+export const TICKET_SEARCH_ENGINE_VIEW_FAILURES = counter(
+  'tasuke_ticket_search_engine_view_failures_total',
+  'Kept ticket search engine choices whose Atlas Search catalog could not be read right after, so Atlas was answered as unknown, by the engine chosen.',
+  { engine: { oneOf: TICKET_SEARCH_ENGINES } },
+);
+
+/** The class of a fault, for a log line: an identifier of the code, never the message (a driver error may echo hosts or names). */
+const nameOf = (error: unknown): string => (error instanceof Error ? error.constructor.name : typeof error);
 
 export interface ChooseTicketSearchEngineCommand {
   readonly actor: ActorRef;
@@ -46,6 +60,8 @@ export class ChooseTicketSearchEngine {
     private readonly events: EventRecorder,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    private readonly logger: AppLogger,
+    private readonly metrics: Metrics,
   ) {}
 
   async execute(command: ChooseTicketSearchEngineCommand): Promise<Result<TicketSearchEngineView, ChooseTicketSearchEngineError>> {
@@ -70,12 +86,14 @@ export class ChooseTicketSearchEngine {
   /**
    * The answer to a change already kept (T4 review): a catalog that cannot be read now does not turn it into a failure. Atlas is then `unknown`: available when it was
    * just chosen (the store said so a moment ago), otherwise not known (`null`, never `false`: a transient read must not disable the Atlas option, T6/T7 review); the panel
-   * reads the engine again for the rest.
+   * reads the engine again for the rest. The failure is logged and counted (engine and class of the error only), never swallowed silently.
    */
   private async viewAfter(engine: TicketSearchEngine): Promise<TicketSearchEngineView> {
     try {
       return await viewOf(engine, this.catalog, this.index);
-    } catch {
+    } catch (error) {
+      this.logger.warn('ticket_search_engine_view_failed', { engine, errorName: nameOf(error) });
+      this.metrics.increment(TICKET_SEARCH_ENGINE_VIEW_FAILURES, { engine });
       return { engine, atlas: { available: engine === 'atlas' ? true : null, status: 'unknown' } };
     }
   }
