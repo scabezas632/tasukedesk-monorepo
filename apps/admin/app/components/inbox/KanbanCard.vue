@@ -12,6 +12,7 @@ import { bandTone } from '../../utils/triage';
 import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import AssigneePicker from './AssigneePicker.vue';
+import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
@@ -24,11 +25,27 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * The card carries the context menu of its ticket, as a row of the table does: its «⋯» button in the foot, and the same menu on a right click, a long press, Shift+F10 or the
  * ContextMenu key on the card. With the board's `assignments` the menu offers «Asignar a» too, and the assignee is a picker of the same people (`AssigneePicker`), except on a
  * ticket that takes no change (discarded, closed).
+ * Where the board marks tickets for a bulk action (ADR-0084 §7, `checkable`) the head starts with the box of the ticket (`checked` as the selection says): a press asks for the mark
+ * (`check`, with `range` for Shift+click), never opens the ticket and never starts the long press of its menu.
  */
 const props = withDefaults(
-  defineProps<{ item: TicketListItem; lookup: Lookup; now: number; selected: boolean; to: RouteLocationRaw; moving?: boolean; moves?: KanbanMoves; assignments?: TicketAssignments }>(),
-  { moving: false, moves: undefined, assignments: undefined },
+  defineProps<{
+    item: TicketListItem;
+    lookup: Lookup;
+    now: number;
+    selected: boolean;
+    to: RouteLocationRaw;
+    moving?: boolean;
+    moves?: KanbanMoves;
+    assignments?: TicketAssignments;
+    checkable?: boolean;
+    checked?: boolean;
+    /** The selection is locked while a bulk action applies: the box is disabled. */
+    checkLocked?: boolean;
+  }>(),
+  { moving: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
+defineEmits<{ check: [range: boolean] }>();
 const { t } = useI18n();
 
 const company = computed(() => ticketCompany(props.item, props.lookup));
@@ -57,6 +74,18 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
   >
     <div class="card__body">
       <p class="card__head">
+        <span
+          v-if="checkable"
+          class="card__check"
+          @pointerdown.stop
+        >
+          <TicketCheckbox
+            :number="item.number"
+            :checked="checked"
+            :disabled="checkLocked"
+            @toggle="(range) => $emit('check', range)"
+          />
+        </span>
         <PriorityTape
           class="card__tape"
           :priority="item.priority"
@@ -288,6 +317,13 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
 .card__assignee--picker {
   overflow: visible;
   margin-inline-start: var(--space-1);
+}
+
+/* The box that marks the ticket stays above the link that covers the card: a press marks it, never opens it. */
+.card__check {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
 }
 
 /* The actions of the card («⋯» and what the board adds) stay above the link that covers the card. */

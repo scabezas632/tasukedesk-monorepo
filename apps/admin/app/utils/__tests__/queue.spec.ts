@@ -56,7 +56,13 @@ describe('the keys of the queue', () => {
     expect(queueKey(key('j', { target: { tagName: 'DIV', isContentEditable: true } }))).toBeUndefined();
     expect(queueKey(key('j', { ctrlKey: true }))).toBeUndefined();
     expect(queueKey(key('k', { metaKey: true }))).toBeUndefined();
-    expect(queueKey(key('x'))).toBeUndefined();
+    expect(queueKey(key('x', { target: { tagName: 'INPUT' } }))).toBeUndefined();
+    expect(queueKey(key('x', { ctrlKey: true }))).toBeUndefined();
+  });
+
+  // ADR-0084 §7: x marks or unmarks the ticket with the focus.
+  it('marks the ticket with the focus with x', () => {
+    expect(queueKey(key('x'))).toBe('select');
   });
 
   it('lets a field keep its own Escape', () => {

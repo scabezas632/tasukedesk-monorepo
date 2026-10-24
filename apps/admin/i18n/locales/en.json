@@ -225,7 +225,11 @@
     "CANNED_RESPONSE_INTERNAL_ONLY": "That quick reply is for internal notes only.",
     "CANNED_RESPONSE_TARGET_NOT_FOUND": "That ticket or escalation is no longer within your reach.",
     "INVALID_CANNED_RESPONSE": "The quick reply could not be saved: check the fields.",
-    "INVALID_CANNED_RESPONSE_QUERY": "The quick replies could not be searched."
+    "INVALID_CANNED_RESPONSE_QUERY": "The quick replies could not be searched.",
+    "TICKETS_OF_SEVERAL_PRODUCTS": "The selected tickets belong to several products. A bulk action changes tickets of one product only.",
+    "NO_TRANSITION_TO_CATEGORY": "Its workflow leads from its status to no status of that category.",
+    "SEVERAL_TRANSITIONS_TO_CATEGORY": "Its workflow leads to more than one status of that category: change it from the ticket.",
+    "INTERNAL_ERROR": "Something failed while changing this ticket; it was not changed. Try again."
   },
   "tickets": {
     "priority": {
@@ -1153,6 +1157,64 @@
     "picker": {
       "status": "Change the status of {number} ({status})",
       "assignee": "Change the assignee of {number} ({name})"
+    },
+    "selection": {
+      "label": "Ticket selection",
+      "check": "Select {number}",
+      "selectAllLoaded": "Select every loaded ticket",
+      "count": "{n} selected | {n} selected",
+      "selectAll": "Select all",
+      "clear": "Clear selection",
+      "severalProducts": "The selected tickets belong to several products. A bulk action changes tickets of one product only: keep only the ones of one product selected.",
+      "capped": "You can select up to {max} tickets per action."
+    },
+    "bulk": {
+      "actionsLabel": "Bulk actions",
+      "action": {
+        "ASSIGN": "Assign",
+        "SET_PRIORITY": "Priority",
+        "SET_TOPIC": "Topic",
+        "SET_STATUS_CATEGORY": "Status",
+        "RELATE": "Relate",
+        "DISCARD": "Discard",
+        "RESTORE": "Restore"
+      },
+      "field": {
+        "ASSIGN": "Assign to",
+        "SET_PRIORITY": "Priority",
+        "SET_TOPIC": "Topic",
+        "SET_STATUS_CATEGORY": "Status category",
+        "RELATE": "Main ticket",
+        "DISCARD": "Discard reason"
+      },
+      "choose": "Choose an option",
+      "title": "Bulk {action}",
+      "summary": "You are about to change {n} ticket: {action} → {value} | You are about to change {n} tickets: {action} → {value}",
+      "summaryRestore": "You are about to restore {n} ticket. | You are about to restore {n} tickets.",
+      "noValue": "choose an option",
+      "statusHint": "Each ticket moves to the status of that category its workflow leads to; when its workflow has no single path there, it stays unchanged and the summary says so.",
+      "relateHint": "The other tickets are related to the main one; then you can reply to all of them from it.",
+      "noUndo": "This change cannot be undone.",
+      "confirmLabel": "Type “{word}” to apply",
+      "confirmWord": "confirm",
+      "apply": "Apply",
+      "relateNeedsTwo": "To relate tickets, select at least two.",
+      "applying": "Applying to {n} ticket… | Applying to {n} tickets…",
+      "result": {
+        "title": "Result: {action} → {value}",
+        "titleRestore": "Result: restore",
+        "changed": "Changed: {n}",
+        "unchanged": "Unchanged: {n}",
+        "refused": "Refused: {n}",
+        "refusedList": "Refused tickets",
+        "refusedItem": "{number}: {reason}",
+        "keptSelected": "The refused tickets stay selected, to review them or try again.",
+        "openMain": "Open {number} to reply",
+        "dismiss": "Close the summary",
+        "unknownTicket": "Unavailable ticket"
+      },
+      "announce": "Bulk action applied: {changed} changed, {unchanged} unchanged, {refused} refused.",
+      "failed": "The bulk action was not applied: {reason}"
     }
   },
   "triageQueue": {

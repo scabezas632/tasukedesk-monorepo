@@ -16,6 +16,7 @@ import StatusSeal from '../tickets/StatusSeal.vue';
 import QueueRow from '../queue/QueueRow.vue';
 import AssigneePicker from './AssigneePicker.vue';
 import StatusPicker from './StatusPicker.vue';
+import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
 
 /**
@@ -28,6 +29,8 @@ import TicketContextMenu from './TicketContextMenu.vue';
  * the finger on a long press, and under the button with Shift+F10 or the ContextMenu key while the row has the focus. With the table's `moves` it changes the status as well, and with
  * its `assignments` the assignee. There the seal and the assignee are pickers too (`StatusPicker`, `AssigneePicker`: the same choices as the menu, right in their cell), except on a
  * ticket that takes no change (discarded, closed), where they stay text.
+ * Where the list marks tickets for a bulk action (ADR-0084 §7, `checkable`) the row leads with the box of its ticket (`TicketCheckbox`, `checked` as the selection says): a press asks
+ * for the mark (`check`, with `range` for Shift+click) and never opens the ticket.
  */
 const props = withDefaults(
   defineProps<{
@@ -43,9 +46,14 @@ const props = withDefaults(
     menu?: boolean;
     moves?: KanbanMoves;
     assignments?: TicketAssignments;
+    checkable?: boolean;
+    checked?: boolean;
+    /** The selection is locked while a bulk action applies: the box is disabled. */
+    checkLocked?: boolean;
   }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined },
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
+defineEmits<{ check: [range: boolean] }>();
 const { t, locale } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
@@ -103,6 +111,22 @@ const rowListeners = computed(() =>
     :class="{ 'row--menu': menu }"
     v-on="rowListeners"
   >
+    <template
+      v-if="checkable"
+      #lead
+    >
+      <td
+        class="row__check"
+        role="cell"
+      >
+        <TicketCheckbox
+          :number="item.number"
+          :checked="checked"
+          :disabled="checkLocked"
+          @toggle="(range) => $emit('check', range)"
+        />
+      </td>
+    </template>
     <td
       v-if="!hideClient"
       class="row__client"
@@ -262,6 +286,13 @@ const rowListeners = computed(() =>
 .row__product,
 .row__assignee {
   color: var(--color-ink-muted);
+}
+
+/* The box that marks the ticket stays above the link that covers the row, so a press on it marks the ticket and does not open it. */
+.row > td.row__check {
+  position: relative;
+  z-index: 1;
+  padding-inline: var(--space-3) 0;
 }
 
 /* The «⋯» stays above the link that covers the row, so a press on it opens the menu, not the ticket. */

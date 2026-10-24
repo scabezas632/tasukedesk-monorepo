@@ -16,8 +16,8 @@ export async function stepTarget(direction: 'next' | 'previous', ids: () => read
   return target === current ? undefined : target;
 }
 
-/** `left` and `right` are the board's (ADR-0064 §7): the table ignores them. */
-export type QueueKey = 'next' | 'previous' | 'left' | 'right' | 'close';
+/** `left` and `right` are the board's (ADR-0064 §7): the table ignores them. `select` marks the ticket with the focus for a bulk action (ADR-0084 §7). */
+export type QueueKey = 'next' | 'previous' | 'left' | 'right' | 'close' | 'select';
 
 interface KeyLike {
   readonly key: string;
@@ -29,7 +29,7 @@ interface KeyLike {
 
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
-/** What a key means to the queue: j/k and the up/down arrows move, h/l and the left/right arrows go sideways on the board, Escape closes. A key typed into a field, or part of a shortcut, is not the queue's. */
+/** What a key means to the queue: j/k and the up/down arrows move, h/l and the left/right arrows go sideways on the board, x marks, Escape closes. A key typed into a field, or part of a shortcut, is not the queue's. */
 export function queueKey(event: KeyLike): QueueKey | undefined {
   if (event.altKey || event.ctrlKey || event.metaKey) return undefined;
   const target = event.target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
@@ -38,6 +38,7 @@ export function queueKey(event: KeyLike): QueueKey | undefined {
   if (event.key === 'k' || event.key === 'ArrowUp') return 'previous';
   if (event.key === 'h' || event.key === 'ArrowLeft') return 'left';
   if (event.key === 'l' || event.key === 'ArrowRight') return 'right';
+  if (event.key === 'x') return 'select';
   if (event.key === 'Escape') return 'close';
   return undefined;
 }
