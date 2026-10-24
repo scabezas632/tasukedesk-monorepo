@@ -177,9 +177,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   ([ADR-0058](adr/0058-relojes-de-sla-y-calendario-laboral.md)); los reportes de cumplimiento siguen en
   esta fase.
 - Proyecciones y dashboards en el panel.
-- Automatizaciones por evento y por tiempo; cierre automático. Decisión pendiente: disparadores solo por
-  categoría de estado (regla de oro 5 tal como está escrita) o también por id de un estado concreto
-  (nunca por nombre).
+- Automatizaciones por evento y por tiempo; cierre automático
+  ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), aceptada, por implementar): condiciones por categoría de
+  estado y, opcionalmente, por el id de un estado concreto (nunca por nombre).
 - Encuesta CSAT al resolver: llega al cliente, así que requiere un ADR que fije una excepción de plantilla
   fija, como el aviso del sistema de ADR-0035 (regla de oro 1), con un clic y por canal (correo en la
   Fase 2, widget en 8d).

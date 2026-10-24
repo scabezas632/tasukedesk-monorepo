@@ -27,7 +27,7 @@ sofisticado, sino en descuidar esos básicos.
 | Borradores compartidos: el especialista propone, la mesa revisa y envía | Front | Nuevo | Encaja con [ADR-0003](adr/0003-mesa-de-ayuda-duena-del-cliente.md): el especialista nunca envía; la mesa responde con `ReplyToCustomer` |
 | Snooze | Front | Backlog | [08](08-roadmap.md) |
 | Macros como acciones compuestas (texto, campos, estado, etiquetas) acotadas por producto | Zendesk | Backlog | Macros en [08](08-roadmap.md); explicitar el alcance por producto. Las respuestas rápidas por producto están construidas según [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), que deja las macros para su propio ADR |
-| Triggers por evento y automatizaciones por tiempo, sin tope de reglas | Zendesk, Front | Cubierto | [05](05-flujos.md) (automatizaciones) y Fase 4 de [08](08-roadmap.md); no limitar la cantidad de reglas |
+| Triggers por evento y automatizaciones por tiempo, sin tope de reglas | Zendesk, Front | Backlog | [ADR-0085](adr/0085-automatizaciones-de-tickets.md) (aceptada, por implementar): reglas por producto, por evento y por tiempo, sin tope de reglas; [05](05-flujos.md) y Fase 4 de [08](08-roadmap.md) |
 | Conversaciones laterales con terceros | Zendesk | Backlog | [08](08-roadmap.md); las respuestas no leídas deben verse en las colas |
 | Configuración por producto (equipos, flujo, SLA, reglas, permisos) | JSM | Cubierto | [03](03-modelo-de-dominio.md), [04](04-casos-de-uso.md) (administración), [ADR-0017](adr/0017-roles-y-permisos.md), [ADR-0020](adr/0020-valores-iniciales-de-un-producto.md) y [ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md) |
 | Tipos de solicitud con formulario y flujo propios | JSM | Backlog | [08](08-roadmap.md) |

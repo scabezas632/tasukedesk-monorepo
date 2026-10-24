@@ -1,6 +1,8 @@
 # ADR-0050: Acuse de recibo configurable para los tickets por correo
 
 - Estado: Aceptada (2026-10-11)
+- Modificada por: [ADR-0085](0085-automatizaciones-de-tickets.md) (§9: el acuse pasa a ser una regla de automatización
+  precreada, con la misma configuración; §6: la excepción a la regla de oro 1 pasa a ser la de los avisos de las reglas)
 - Modifica: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§4, el puerto de avisos del
   sistema y la excepción a la regla de oro 1), [ADR-0018](0018-triage-y-numeracion.md) (el acuse durante el triage)
 - Relacionada con: [ADR-0024](0024-descarte-de-tickets.md) (correo automático), [ADR-0048](0048-canal-de-correo.md)
