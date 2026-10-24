@@ -34,7 +34,7 @@ export const TEXT_MESSAGE_CANDIDATES = 1000;
 export const SEARCHABLE_MESSAGES = { $or: [{ reply: null }, { 'reply.status': { $in: [...SEARCHABLE_REPLY_STATUSES] } }] } as const;
 
 /**
- * ADR-0082 §1, §6: the `$text` engine, over the text indexes of `tickets` (subject, excerpt and number) and of `messages` (the bodies, internal notes included):
+ * ADR-0082 §1, §6: the `$text` engine, over the text indexes of `tickets` (subject, excerpt, number and the name of the contact) and of `messages` (the bodies, internal notes included):
  * Spanish words, stemmed, case and accents ignored. Two `find`s through the tenant chokepoint, in parallel, whose tenant equality is the one `$text` requires before
  * the text keys. The tickets' query holds the scope and the filters of the list (`ticketListFilter`); the messages have no product of their own, so the tickets
  * they name are read back with the same filter, which drops what the list would not show and gives their age for `rankTicketMatches`. A message is read for its

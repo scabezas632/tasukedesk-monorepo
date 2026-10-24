@@ -17,13 +17,18 @@ export const ATLAS_SEARCH_CANDIDATES = 1000;
 /** A whole ticket number (`IBU-1042`, ADR-0018), whatever its case: matched exactly too, in the uppercase it is stored in. */
 const TICKET_NUMBER = /^[a-z]{2,5}-\d+$/iu;
 
-/** The clauses of a search, any of which a ticket must match: typo-tolerant words and prefixes of the subject and the excerpt, words of the number, the number. */
+/**
+ * The clauses of a search, any of which a ticket must match: typo-tolerant words and prefixes of the subject, the excerpt and the name of the contact (its own
+ * analyzer, so its own text clause), words of the number, the number.
+ */
 function clausesOf(words: string): [SearchClause, ...SearchClause[]] {
   const clauses: [SearchClause, ...SearchClause[]] = [
     { kind: 'text', path: ['pii.subject', 'pii.excerpt'], query: words, fuzzy: { maxEdits: 1 } },
     { kind: 'autocomplete', path: 'pii.subject', query: words },
     { kind: 'autocomplete', path: 'pii.excerpt', query: words },
     { kind: 'text', path: ['number'], query: words }, // no typos here: `1042` must not find `1043`
+    { kind: 'text', path: ['contact.pii.displayName'], query: words, fuzzy: { maxEdits: 1 } },
+    { kind: 'autocomplete', path: 'contact.pii.displayName', query: words },
   ];
   if (TICKET_NUMBER.test(words)) clauses.push({ kind: 'equals', path: 'number', value: words.toUpperCase() });
   return clauses;
@@ -43,7 +48,7 @@ function productsOf(filters: TicketSearchFilters): string[] {
 const nothing: TicketSearchResult = { ticketIds: [], engine: 'atlas' };
 
 /**
- * ADR-0082 §1, §5, §6: the Atlas Search engine, over `TICKETS_SEARCH_INDEX` and `MESSAGES_SEARCH_INDEX`: prefixes (fields only), one typo per word and Lucene
+ * ADR-0082 §1, §5, §6: the Atlas Search engine, over `TICKETS_SEARCH_INDEX` and `MESSAGES_SEARCH_INDEX`: prefixes (fields of the ticket only), one typo per word and Lucene
  * relevance, in Spanish. Through the tenant chokepoint, in parallel: `searchIds` answers up to `ATLAS_SEARCH_CANDIDATES` ticket ids of the visible products,
  * and up to as many message ids of the tenant (messages have no product). The message hits are read back with `SEARCHABLE_MESSAGES` (golden rule 4), for their
  * id and their ticket only, never the body (golden rule 2). Then one `find` of the tickets matched and named, with the list's own query (`ticketListFilter`),

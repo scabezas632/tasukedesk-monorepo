@@ -3069,7 +3069,7 @@
   },
   "ticketSearch": {
     "title": "Ticket search",
-    "description": "Which engine agents use to search tickets by text from the inbox: the subject, the excerpt, the number and what is written in the conversation (messages and internal notes). Results show the ticket, never the text of a message. It applies to every product of the organization.",
+    "description": "Which engine agents use to search tickets by text from the inbox: the subject, the excerpt, the number, the contact name and what is written in the conversation (messages and internal notes). Results show the ticket, never the text of a message. It applies to every product of the organization.",
     "card": {
       "title": "Search engine",
       "purpose": "Both engines respect what each agent may see; they differ in which words they find."

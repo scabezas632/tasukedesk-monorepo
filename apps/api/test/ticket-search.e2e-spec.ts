@@ -182,6 +182,21 @@ describe('tickets through the app: the text search', () => {
     });
   });
 
+  describe('the name of the contact (ADR-0082 §6 phase C)', () => {
+    /** A requester only one test has: a name to find, and an address whose words appear in no other field. */
+    const NAME_WORD = 'Valdiviesocanario';
+    const ADDRESS = 'zx.contactocanario@nodominio.example.org';
+
+    it('finds a ticket by the name of its contact, and never by the address', async () => {
+      const res = await w.as(w.http.post('/v1/tickets'), w.service(w.serviceKeyA)).send({ body: 'Hola', subject: 'Consulta general', requester: { email: ADDRESS, displayName: `Rocío ${NAME_WORD}` } }).expect(201);
+      const ticket = res.body as { id: string };
+      expect((await pageOf(w.agent(w.ada), { q: NAME_WORD.toLowerCase() })).items.map((item) => item.id)).toEqual([ticket.id]);
+      expect((await pageOf(w.agent(w.ada), { q: ADDRESS })).items).toEqual([]);
+      expect((await pageOf(w.agent(w.ada), { q: 'contactocanario' })).items).toEqual([]);
+      expect((await pageOf(w.agent(w.ada), { q: 'nodominio' })).items).toEqual([]);
+    });
+  });
+
   it('never logs the text: not when it finds, not when it refuses', async () => {
     await open(`Pedido de ${CANARY_WORD}`);
     logs.start();

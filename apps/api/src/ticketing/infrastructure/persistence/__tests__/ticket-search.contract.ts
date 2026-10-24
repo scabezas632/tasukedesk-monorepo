@@ -194,6 +194,36 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
       }
     });
 
+    describe('the name of the contact (ADR-0082 §6 phase C)', () => {
+      const of = (displayName: string, email: string): Partial<TicketSnapshot> => ({ contact: { displayName, email, companyId: null } });
+
+      it('finds a ticket by the name of its contact, whatever its case and accents', async () => {
+        const ticket = await seed(of('María José Pérez', 'maria.contact@acme.example.com'));
+        await seed(of('Ana Soto', 'ana.contact@acme.example.com'));
+        expect(await find('perez')).toEqual([ticket.id]);
+        expect(await find('MARÍA')).toEqual([ticket.id]);
+        // `$text` stems before it folds the accents: an accented ending (`-ía`) typed without its accent is another stem, as with «Facturación».
+        if (capabilities.accentedStems) expect(await find('maria')).toEqual([ticket.id]);
+      });
+
+      it('ranks a match by the name of the contact with the matches by the fields of the ticket, before a match by a message only', async () => {
+        if (capabilities.messages) {
+          const byMessage = await seed({ minutes: 30 });
+          await say(byMessage, 'Llamó Valdivieso, sigue esperando');
+        }
+        const byContact = await seed({ ...of('Rocío Valdivieso', 'rocio.contact@acme.example.com'), minutes: 1 });
+        expect((await find('valdivieso'))[0]).toBe(byContact.id);
+      });
+
+      it('never finds a ticket by the address of its contact (golden rule 7)', async () => {
+        const ticket = await seed(of('Pedro Lagos', 'zx.qwerty@nodomain.example.org'));
+        expect(await find('lagos')).toEqual([ticket.id]);
+        expect(await find('zx.qwerty@nodomain.example.org')).toEqual([]);
+        expect(await find('qwerty')).toEqual([]);
+        expect(await find('nodomain')).toEqual([]);
+      });
+    });
+
     if (capabilities.accentedStems) {
       it('finds an accented word typed without its accent (facturacion finds «Facturación»)', async () => {
         const billing = await seed({ subject: 'Problema de facturación' });

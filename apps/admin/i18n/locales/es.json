@@ -3069,7 +3069,7 @@
   },
   "ticketSearch": {
     "title": "Búsqueda de tickets",
-    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto, el número y lo escrito en la conversación (mensajes y notas internas). Los resultados muestran el ticket, nunca el texto de un mensaje. Aplica a todos los productos de la organización.",
+    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto, el número, el nombre del contacto y lo escrito en la conversación (mensajes y notas internas). Los resultados muestran el ticket, nunca el texto de un mensaje. Aplica a todos los productos de la organización.",
     "card": {
       "title": "Motor de búsqueda",
       "purpose": "Los dos motores respetan lo que cada agente puede ver; cambian qué palabras encuentran."
