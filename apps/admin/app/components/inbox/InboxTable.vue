@@ -151,6 +151,7 @@ function checkAll(event: MouseEvent): void {
             data-part="select-all"
             :checked="allMarked"
             :indeterminate="marked > 0 && !allMarked"
+            :disabled="selection.state.locked || undefined"
             :aria-label="t('inbox.selection.selectAllLoaded')"
             @click="checkAll"
           >
@@ -232,6 +233,7 @@ function checkAll(event: MouseEvent): void {
         :assignments="assignments"
         :checkable="selection !== undefined"
         :checked="selection?.has(item.id) === true"
+        :check-locked="selection?.state.locked === true"
         @check="(range) => check(item.id, range)"
       />
     </QueueTable>

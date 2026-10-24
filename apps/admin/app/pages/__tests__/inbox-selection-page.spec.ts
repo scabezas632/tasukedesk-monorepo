@@ -263,6 +263,61 @@ describe('the bulk actions of the inbox page (ADR-0084)', () => {
     wrapper.unmount();
   });
 
+  it('locks the selection while the action applies, and unlocks it with the outcome', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2'), item('t3', 'UNO-3')], nextCursor: null }];
+    let answer: (value: unknown) => void = () => undefined;
+    bulkAnswer = () => new Promise((resolve) => (answer = resolve));
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await box(wrapper, 't2').trigger('click');
+    await confirmAction(wrapper, 'SET_PRIORITY', 'HIGH');
+    expect(box(wrapper, 't3').element.disabled).toBe(true);
+    await box(wrapper, 't3').trigger('click');
+    await press('j');
+    await press('j');
+    await press('j');
+    await press('x');
+    expect(wrapper.get<HTMLButtonElement>('[data-part="selection-clear"]').element.disabled).toBe(true);
+    await wrapper.get('[data-part="selection-clear"]').trigger('click');
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('2 seleccionados');
+    answer({ results: [{ ticketId: 't1', outcome: 'CHANGED' }, { ticketId: 't2', outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' }] });
+    await flushPromises();
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
+    expect(box(wrapper, 't3').element.disabled).toBe(false);
+    await box(wrapper, 't3').trigger('click');
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('2 seleccionados');
+    wrapper.unmount();
+  });
+
+  it('unlocks the selection when the whole action is refused', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    bulkAnswer = () => Promise.reject(problem('TICKETS_OF_SEVERAL_PRODUCTS'));
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await confirmAction(wrapper, 'SET_PRIORITY', 'LOW');
+    await box(wrapper, 't2').trigger('click');
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('2 seleccionados');
+    wrapper.unmount();
+  });
+
+  it('leaves the keys of the queue alone inside the open dialog of an action', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    const wrapper = mountPage();
+    await flushPromises();
+    await box(wrapper, 't1').trigger('click');
+    await wrapper.get('[data-part="bulk-action-SET_PRIORITY"]').trigger('click');
+    await flushPromises();
+    const control = wrapper.get('dialog [data-part="cancel"]').element;
+    await press('j', control);
+    await press('x', control);
+    expect(box(wrapper, 't1').element.checked).toBe(true);
+    expect(box(wrapper, 't2').element.checked).toBe(false);
+    expect(wrapper.get('[data-part="selection-count"]').text()).toBe('1 seleccionado');
+    wrapper.unmount();
+  });
+
   it('keeps the summary when every ticket changed and nothing is left selected', async () => {
     lists = [{ items: [item('t1', 'UNO-1')], nextCursor: null }];
     bulkAnswer = () => Promise.resolve({ results: [{ ticketId: 't1', outcome: 'CHANGED' }] });

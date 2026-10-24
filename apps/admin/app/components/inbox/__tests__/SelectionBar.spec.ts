@@ -26,6 +26,12 @@ describe('the selection bar of the inbox', () => {
     expect(wrapper.emitted('clear')).toHaveLength(1);
   });
 
+  it('disables «Seleccionar todo» and «Quitar selección» while the selection is locked', () => {
+    const wrapper = bar({ locked: true });
+    expect((button(wrapper, es.inbox.selection.selectAll)!.element as HTMLButtonElement).disabled).toBe(true);
+    expect((button(wrapper, es.inbox.selection.clear)!.element as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('offers no «Seleccionar todo» when every loaded ticket is selected', () => {
     expect(button(bar({ count: 10, loaded: 10 }), es.inbox.selection.selectAll)).toBeUndefined();
   });

@@ -40,8 +40,10 @@ const props = withDefaults(
     assignments?: TicketAssignments;
     checkable?: boolean;
     checked?: boolean;
+    /** The selection is locked while a bulk action applies: the box is disabled. */
+    checkLocked?: boolean;
   }>(),
-  { moving: false, moves: undefined, assignments: undefined, checkable: false, checked: false },
+  { moving: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
 defineEmits<{ check: [range: boolean] }>();
 const { t } = useI18n();
@@ -80,6 +82,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
           <TicketCheckbox
             :number="item.number"
             :checked="checked"
+            :disabled="checkLocked"
             @toggle="(range) => $emit('check', range)"
           />
         </span>

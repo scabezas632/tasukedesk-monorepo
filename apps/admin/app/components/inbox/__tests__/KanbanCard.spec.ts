@@ -223,6 +223,12 @@ describe('the box of a card that marks its ticket', () => {
     expect(box.element.checked).toBe(true);
   });
 
+  it('is disabled, still named, while the selection is locked', () => {
+    const box = card({}, { checkable: true, checked: false, checkLocked: true }).get<HTMLInputElement>('[data-part="select"]');
+    expect(box.element.disabled).toBe(true);
+    expect(box.attributes('aria-label')).toBe('Seleccionar IBU-1042');
+  });
+
   it('asks for the mark on a press, and for the range with Shift', async () => {
     const wrapper = card({}, { checkable: true, checked: false });
     await wrapper.get('[data-part="select"]').trigger('click');

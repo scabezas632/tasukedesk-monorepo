@@ -209,8 +209,14 @@ async function applyBulk(value: string, label: string): Promise<void> {
   const type = bulkType.value;
   bulkType.value = undefined;
   if (type === undefined) return;
-  const outcome = await bulk.run(bulkTickets.value, actionOf(type, value), label);
-  if (outcome?.kind === 'applied') selection.keep(outcome.refused.map((refusal) => refusal.ticketId));
+  // The selection is locked while the action applies: its outcome keeps only the refused tickets, so a mark made meanwhile would be lost.
+  selection.lock(true);
+  try {
+    const outcome = await bulk.run(bulkTickets.value, actionOf(type, value), label);
+    if (outcome?.kind === 'applied') selection.keep(outcome.refused.map((refusal) => refusal.ticketId));
+  } finally {
+    selection.lock(false);
+  }
 }
 const bulkAnnouncement = computed(() => {
   const outcome = bulk.state.outcome;
@@ -293,7 +299,7 @@ function focusRow(id: string): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"]') !== null)) return; // the keys of an open menu are its own
+  if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"], dialog') !== null)) return; // the keys of an open menu or dialog are its own
   const action = queueKey(event);
   const list = store.value;
   const shown = board.value;
@@ -455,6 +461,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :loaded="onScreen.length"
         :several-products="severalProducts"
         :capped="selection.state.capped"
+        :locked="selection.state.locked"
         @select-all="selection.selectAll(onScreen.map((item) => item.id))"
         @clear="selection.clear()"
       >

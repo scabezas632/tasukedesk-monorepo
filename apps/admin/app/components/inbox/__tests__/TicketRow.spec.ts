@@ -478,6 +478,12 @@ describe('the box of a row that marks its ticket', () => {
     expect(wrapper.findAll('td')[0]?.classes()).toContain('row__check');
   });
 
+  it('is disabled, still named, while the selection is locked', () => {
+    const box = row({}, { checkable: true, checked: true, checkLocked: true }).get<HTMLInputElement>('[data-part="select"]');
+    expect(box.element.disabled).toBe(true);
+    expect(box.attributes('aria-label')).toBe('Seleccionar IBU-1042');
+  });
+
   it('asks for the mark on a press, and for the range with Shift, and does not open the ticket', async () => {
     const wrapper = row({}, { checkable: true, checked: false });
     const box = wrapper.get<HTMLInputElement>('[data-part="select"]');

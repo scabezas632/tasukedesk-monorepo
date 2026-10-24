@@ -281,6 +281,7 @@ function check(item: TicketListItem, range: boolean): void {
             :assignments="assignments"
             :checkable="selection !== undefined"
             :checked="selection?.has(item.id) === true"
+            :check-locked="selection?.state.locked === true"
             @check="(range) => check(item, range)"
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"

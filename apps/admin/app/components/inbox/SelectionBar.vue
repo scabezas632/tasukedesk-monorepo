@@ -5,9 +5,9 @@ import UiButton from '../ui/UiButton.vue';
 /**
  * The bar of the tickets marked in the inbox (ADR-0084 §2, §7), presentational: a named region that says how many are selected, the bulk actions (the `actions` slot), «Seleccionar
  * todo» while some loaded ticket is not marked, and «Quitar selección». A selection of several products takes no action: the bar says so in words instead of offering them. A mark
- * the cap of 100 stopped is said too. What a bulk action is doing or did goes in the `status` slot, under the line.
+ * the cap of 100 stopped is said too. While a bulk action applies (`locked`) «Seleccionar todo» and «Quitar selección» are disabled. What a bulk action is doing or did goes in the `status` slot, under the line.
  */
-defineProps<{ count: number; loaded: number; severalProducts: boolean; capped: boolean }>();
+withDefaults(defineProps<{ count: number; loaded: number; severalProducts: boolean; capped: boolean; locked?: boolean }>(), { locked: false });
 defineEmits<{ 'select-all': []; clear: [] }>();
 const { t } = useI18n();
 </script>
@@ -36,6 +36,7 @@ const { t } = useI18n();
           v-if="count < loaded"
           variant="quiet"
           data-part="selection-all"
+          :disabled="locked"
           @click="$emit('select-all')"
         >
           {{ t('inbox.selection.selectAll') }}
@@ -44,6 +45,7 @@ const { t } = useI18n();
           v-if="count > 0"
           variant="quiet"
           data-part="selection-clear"
+          :disabled="locked"
           @click="$emit('clear')"
         >
           {{ t('inbox.selection.clear') }}

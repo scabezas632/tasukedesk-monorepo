@@ -48,8 +48,10 @@ const props = withDefaults(
     assignments?: TicketAssignments;
     checkable?: boolean;
     checked?: boolean;
+    /** The selection is locked while a bulk action applies: the box is disabled. */
+    checkLocked?: boolean;
   }>(),
-  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined, checkable: false, checked: false },
+  { hideCompany: false, hideClient: false, productName: undefined, statusFallback: 'dash', menu: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
 defineEmits<{ check: [range: boolean] }>();
 const { t, locale } = useI18n();
@@ -120,6 +122,7 @@ const rowListeners = computed(() =>
         <TicketCheckbox
           :number="item.number"
           :checked="checked"
+          :disabled="checkLocked"
           @toggle="(range) => $emit('check', range)"
         />
       </td>

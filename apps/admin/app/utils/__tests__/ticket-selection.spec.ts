@@ -99,6 +99,28 @@ describe('the selection of the inbox (ADR-0084 §2, §7)', () => {
   });
 });
 
+// While a bulk action applies, the selection is locked: the outcome keeps only the refused tickets, so a mark made meanwhile would be lost.
+describe('a locked selection', () => {
+  it('takes no mark, range, «all» or clear until it is unlocked; keeping and dropping still work', () => {
+    const selection = createTicketSelection();
+    selection.toggle('a');
+    selection.toggle('b');
+    selection.lock(true);
+    expect(selection.state.locked).toBe(true);
+    selection.toggle('c');
+    selection.toggle('a');
+    selection.extend('e', ORDER);
+    selection.selectAll(ORDER);
+    selection.clear();
+    expect(selection.state.ids).toEqual(['a', 'b']);
+    selection.keep(['b']);
+    expect(selection.state.ids).toEqual(['b']);
+    selection.lock(false);
+    selection.toggle('c');
+    expect(selection.state.ids).toEqual(['b', 'c']);
+  });
+});
+
 describe('the selected tickets of a list', () => {
   const items = [
     { id: 'a', productId: 'p1' },

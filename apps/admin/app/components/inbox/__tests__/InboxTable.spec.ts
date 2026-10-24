@@ -285,6 +285,15 @@ describe('the selection of the table', () => {
     wrapper.unmount();
   });
 
+  it('disables every box, the header one included, while the selection is locked', () => {
+    const selection = createTicketSelection();
+    selection.lock(true);
+    const wrapper = table({ items, selection });
+    expect(wrapper.findAll<HTMLInputElement>('[data-part="select"]').every((box) => box.element.disabled)).toBe(true);
+    expect(wrapper.get<HTMLInputElement>('[data-part="select-all"]').element.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
   it('marks every loaded ticket from the header, and unmarks them when all are marked', async () => {
     const selection = createTicketSelection();
     const wrapper = table({ items, selection });

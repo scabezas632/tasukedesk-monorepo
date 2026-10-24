@@ -509,6 +509,15 @@ describe('the selection on the board', () => {
     expect(wrapper.find('[data-part="select"]').exists()).toBe(false);
   });
 
+  it('disables the boxes of the cards while the selection is locked', async () => {
+    const { wrapper } = await setup();
+    const selection = createTicketSelection();
+    selection.lock(true);
+    await wrapper.setProps({ selection });
+    await flushPromises();
+    expect(card(wrapper, 't1').get<HTMLInputElement>('[data-part="select"]').element.disabled).toBe(true);
+  });
+
   it('marks a card, then the range of its column up to another with Shift; a card of another column is marked alone', async () => {
     const { wrapper, pages, board } = await setup();
     pages['s-new'] = [item('t1', 'UNO-1', 's-new'), item('t2', 'UNO-2', 's-new'), item('t4', 'UNO-4', 's-new')];

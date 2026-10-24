@@ -10,15 +10,18 @@ export interface TicketSelectionState {
   anchor: string | undefined;
   /** The last mark was stopped by the cap: the bar says so until there is room again. */
   capped: boolean;
+  /** A bulk action is applying: its outcome keeps only the refused tickets, so no mark is taken meanwhile. */
+  locked: boolean;
 }
 
 /**
  * The tickets the agent marked in the inbox (ADR-0084 §2, §7), by id, so a refresh of the list or the 30-second poll keeps them; whoever shows the list drops the ones that left it
  * (`retain`). A checkbox or `x` marks one (`toggle`), Shift+click the range from the last one pressed to this one in the order shown (`extend`: the table's order, or the column's on
  * the board), «Seleccionar todo» every loaded ticket (`selectAll`). Never more than `max`: what would go past it is not marked, and `capped` says so.
+ * While a bulk action applies the selection is `locked`: marks, ranges, «all» and clear do nothing; dropping tickets that left the list and keeping the refused ones still work.
  */
 export function createTicketSelection(max: number = MAX_SELECTION) {
-  const state = reactive<TicketSelectionState>({ ids: [], anchor: undefined, capped: false });
+  const state = reactive<TicketSelectionState>({ ids: [], anchor: undefined, capped: false, locked: false });
   const has = (id: string): boolean => state.ids.includes(id);
 
   /** Marks the ids not yet marked, in order, while there is room; says whether any was left out. */
@@ -43,6 +46,7 @@ export function createTicketSelection(max: number = MAX_SELECTION) {
   }
 
   function toggle(id: string): void {
+    if (state.locked) return;
     state.anchor = id;
     if (has(id)) remove([id]);
     else add([id]);
@@ -50,6 +54,7 @@ export function createTicketSelection(max: number = MAX_SELECTION) {
 
   /** Shift+click: the range takes the new state of the ticket pressed (marked when it was not). Without an anchor in `order` it is a plain toggle. */
   function extend(id: string, order: readonly string[]): void {
+    if (state.locked) return;
     const from = state.anchor === undefined ? -1 : order.indexOf(state.anchor);
     const to = order.indexOf(id);
     if (from === -1 || to === -1) return toggle(id);
@@ -65,7 +70,12 @@ export function createTicketSelection(max: number = MAX_SELECTION) {
     has,
     toggle,
     extend,
-    selectAll: (order: readonly string[]): void => add(order),
+    selectAll(order: readonly string[]): void {
+      if (!state.locked) add(order);
+    },
+    lock(locked: boolean): void {
+      state.locked = locked;
+    },
     /** Keeps the marked tickets still on screen; the anchor goes with its ticket. */
     retain(present: readonly string[]): void {
       const shown = new Set(present);
@@ -79,6 +89,7 @@ export function createTicketSelection(max: number = MAX_SELECTION) {
       state.capped = false;
     },
     clear(): void {
+      if (state.locked) return;
       state.ids = [];
       state.anchor = undefined;
       state.capped = false;
