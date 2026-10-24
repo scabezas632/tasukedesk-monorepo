@@ -4,7 +4,7 @@
 - Decidida por: el dueño del producto (aceptada el 2026-10-24)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
-  cambió la categoría de estado, cambió el asignado, la prioridad o el tema, y se venció el SLA; condiciones por
+  cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por
   categoría de estado y, opcionalmente, por el id de un estado; acciones sobre campos, nota interna, aviso a agentes y
   avisos del sistema al cliente con plantilla; las respuestas rápidas solo como nota interna; se aplican todas las
   reglas que coinciden, en orden, con «no seguir»; lo que hace una regla no dispara otras; las reglas por tiempo se
@@ -43,15 +43,17 @@ Una regla tiene un **disparador**, **condiciones** y **acciones**, y pertenece a
 - **Por evento:** se evalúa cuando le pasa algo al ticket:
   - ticket creado;
   - el cliente respondió;
-  - cambió la categoría de estado;
+  - cambió el estado: cualquier cambio, también entre dos estados de la misma categoría, y también cuando el
+    cliente reabre el ticket (aclaración del 2026-10-24); las condiciones filtran por categoría o por estado concreto;
   - cambió el asignado, la prioridad o el tema;
   - se venció el SLA (ADR-0058);
   - una derivación se creó (lo necesita el aviso al derivar como regla precreada, §9).
-- **Por tiempo:** se evalúa sobre los tickets abiertos del producto con condiciones de tiempo («resuelto hace más de 4
-  días», «esperando al cliente hace más de 48 horas»).
+- **Por tiempo:** se evalúa sobre los tickets del producto que no están cerrados, descartados ni en triage (los
+  resueltos sí entran), con condiciones de tiempo («resuelto hace más de 4 días», «esperando al cliente hace más de 48
+  horas»). El tiempo se cuenta desde que el ticket entró en su estado actual (aclaración del 2026-10-24).
 
 Las reglas reaccionan también a los cambios de los comportamientos fijos que siguen existiendo (§9): el paso
-automático a «Esperando al cliente» cuenta como «cambió la categoría de estado».
+automático a «Esperando al cliente» cuenta como «cambió el estado».
 
 ### 2. Condiciones
 Sobre los campos del ticket (canal, tema, prioridad, asignado, equipo dueño, empresa, SLA) y sobre el estado:
@@ -81,10 +83,12 @@ Cada acción usa el mismo caso de uso que el cambio de a uno, con el actor de la
 - **Por tiempo:** se revisan una vez por hora, con el programador de tareas en MongoDB, con un tope de tickets por
   regla en cada pasada. Los que no entran se toman en la pasada siguiente.
 - **Sin repetirse:** el sistema recuerda a qué tickets ya se aplicó cada regla por tiempo. No vuelve a aplicarla a ese
-  ticket hasta que su condición deje de cumplirse y se vuelva a cumplir. Quien escribe la regla no tiene que anular su
-  propia condición.
-- **Tope por ticket:** después de 100 cambios automáticos en un ticket, las reglas dejan de tocarlo y el panel lo
-  señala para revisar las reglas.
+  ticket hasta que su condición deje de cumplirse y se vuelva a cumplir. Que deje de cumplirse se registra cuando el
+  ticket cambia, no en la revisión por hora, así un cambio entre dos revisiones no se pierde. Quien escribe la regla
+  no tiene que anular su propia condición.
+- **Tope por ticket:** después de 100 cambios automáticos en un ticket, las reglas dejan de cambiar sus campos y de
+  agregarle notas, y el panel lo señala para revisar las reglas. Los avisos al cliente no cuentan para el tope y siguen
+  saliendo, así el acuse de recibo nunca se corta por culpa de otra regla.
 - **Lo que una acción no puede hacer** (un estado sin camino, un ticket cerrado) se registra en el historial de la
   regla y no detiene a las demás acciones ni a las demás reglas.
 
@@ -108,7 +112,8 @@ reglas por producto ([11](../11-oportunidades-y-paridad.md)). Cada regla tiene u
 corrió, sobre qué tickets y qué no pudo hacer.
 
 ### 8. Cierre automático
-Cada producto recibe una regla de ejemplo **apagada**: «Cerrar los resueltos tras N días sin actividad». El
+Cada producto recibe una regla de ejemplo **apagada**: «Cerrar los resueltos tras N días». Los días se cuentan desde
+que el ticket quedó resuelto; si el cliente escribe, el ticket se reabre y la cuenta empieza de nuevo. El
 administrador la enciende y ajusta los días. Cierra sin escribirle al cliente; el aviso previo al cierre queda fuera
 (conflicto C13 de [11](../11-oportunidades-y-paridad.md)).
 
