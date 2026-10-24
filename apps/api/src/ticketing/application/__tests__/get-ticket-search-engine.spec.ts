@@ -6,10 +6,11 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { GetTicketSearchEngine } from '../get-ticket-search-engine.js';
-import type { SearchIndexDefinition } from '../ports/search-index-catalog.js';
+import type { SearchIndexDefinition, SearchIndexStatus } from '../ports/search-index-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const INDEX: SearchIndexDefinition = { name: 'tickets_search', definition: { mappings: { dynamic: false } } };
+const MESSAGES: SearchIndexDefinition = { name: 'messages_search', definition: { mappings: { dynamic: false } } };
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
 const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
@@ -25,18 +26,34 @@ describe('GetTicketSearchEngine', () => {
   beforeEach(() => {
     settings = new InMemoryTicketSearchSettings();
     catalog = new FakeSearchIndexCatalog();
-    get = new GetTicketSearchEngine(settings, catalog, INDEX);
+    get = new GetTicketSearchEngine(settings, catalog, [INDEX, MESSAGES]);
   });
 
   it('is the text indexes while the organization never chose, with Atlas Search available and its index missing', async () => {
     expect(expectOk(await get.execute({ actor: admin }))).toEqual({ engine: 'text', atlas: { available: true, status: 'missing' } });
   });
 
-  it('is the engine the organization chose, with the status of the tickets index', async () => {
+  it('is the engine the organization chose, with the status of its indexes', async () => {
     await settings.chooseEngine('atlas', new Date('2026-10-23T10:00:00.000Z'), '00000000-0000-7000-8000-00000000ad01');
     catalog.statuses.set(INDEX.name, 'ready');
+    catalog.statuses.set(MESSAGES.name, 'ready');
 
     expect(expectOk(await get.execute({ actor: admin }))).toEqual({ engine: 'atlas', atlas: { available: true, status: 'ready' } });
+  });
+
+  // ADR-0082 §6 phase B: Atlas serves the search only when both indexes are ready, so the panel shows the one that stands worst.
+  it.each([
+    ['ready', 'building', 'building'],
+    ['building', 'ready', 'building'],
+    ['ready', 'missing', 'missing'],
+    ['building', 'missing', 'missing'],
+    ['missing', 'failed', 'failed'],
+    ['failed', 'ready', 'failed'],
+  ] as const)('shows tickets %s and messages %s as %s', async (tickets: SearchIndexStatus, messages: SearchIndexStatus, shown: SearchIndexStatus) => {
+    catalog.statuses.set(INDEX.name, tickets);
+    catalog.statuses.set(MESSAGES.name, messages);
+
+    expect(expectOk(await get.execute({ actor: admin })).atlas).toEqual({ available: true, status: shown });
   });
 
   it('says Atlas Search is not available on a store without it (MongoDB Community), its index missing', async () => {

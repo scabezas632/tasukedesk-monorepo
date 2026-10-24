@@ -18,6 +18,7 @@ import type { SearchIndexDefinition } from '../ports/search-index-catalog.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const INDEX: SearchIndexDefinition = { name: 'tickets_search', definition: { mappings: { dynamic: false } } };
+const MESSAGES: SearchIndexDefinition = { name: 'messages_search', definition: { mappings: { dynamic: false } } };
 const ADMIN_ID = '00000000-0000-7000-8000-00000000ad01';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN_ID, tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
@@ -45,14 +46,14 @@ describe('ChooseTicketSearchEngine', () => {
     events = new InMemoryEventRecorder();
     logger = new FakeAppLogger();
     metrics = new FakeMetrics();
-    choose = new ChooseTicketSearchEngine(settings, catalog, INDEX, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()), logger, metrics);
+    choose = new ChooseTicketSearchEngine(settings, catalog, [INDEX, MESSAGES], events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()), logger, metrics);
   });
 
-  it('chooses Atlas Search: ensures the tickets index, keeps the choice and records it, engines only', async () => {
+  it('chooses Atlas Search: ensures the tickets and the messages indexes, keeps the choice and records it, engines only', async () => {
     const view = expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
 
     expect(view).toEqual({ engine: 'atlas', atlas: { available: true, status: 'building' } });
-    expect(catalog.ensured).toEqual([INDEX]);
+    expect(catalog.ensured).toEqual([INDEX, MESSAGES]);
     expect(settings.setting).toEqual({ engine: 'atlas', updatedAt: clock.now(), updatedBy: ADMIN_ID });
     expect(events.events).toHaveLength(1);
     expect(events.events[0]).toMatchObject({ type: SEARCH_ENGINE_CHOSEN, aggregateType: 'TicketSearchSettings', aggregateId: TEST_TENANT_ID, productId: null, payload: { from: 'text', to: 'atlas' } });
@@ -62,11 +63,12 @@ describe('ChooseTicketSearchEngine', () => {
   it('goes back to the text indexes at once, and never touches the Atlas index', async () => {
     expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
     catalog.statuses.set(INDEX.name, 'ready');
+    catalog.statuses.set(MESSAGES.name, 'ready');
 
     const view = expectOk(await choose.execute({ actor: admin, engine: 'text' }));
 
     expect(view).toEqual({ engine: 'text', atlas: { available: true, status: 'ready' } });
-    expect(catalog.ensured).toHaveLength(1);
+    expect(catalog.ensured).toHaveLength(2);
     expect(settings.setting?.engine).toBe('text');
     expect(events.events.map((event) => event.payload)).toEqual([{ from: 'text', to: 'atlas' }, { from: 'atlas', to: 'text' }]);
   });
@@ -98,13 +100,26 @@ describe('ChooseTicketSearchEngine', () => {
     expect(events.events).toHaveLength(1);
   });
 
-  it('ensures the index again when Atlas Search is chosen again, so a failed or deleted index is repaired', async () => {
+  it('ensures both indexes again when Atlas Search is chosen again, so a failed or deleted index is repaired', async () => {
     expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
-    catalog.statuses.set(INDEX.name, 'failed');
+    catalog.statuses.set(INDEX.name, 'ready');
+    catalog.statuses.set(MESSAGES.name, 'failed');
 
-    expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
+    const view = expectOk(await choose.execute({ actor: admin, engine: 'atlas' }));
 
-    expect(catalog.ensured).toEqual([INDEX, INDEX]);
+    expect(catalog.ensured).toEqual([INDEX, MESSAGES, INDEX, MESSAGES]);
+    expect(view.atlas.status).toBe('failed'); // the fake keeps the status; Atlas rebuilds the index after `ensure`
+  });
+
+  // ADR-0082 §6 phase B: an organization already on Atlas before the messages index existed sees it `missing`, and choosing Atlas again creates it.
+  it('creates the messages index for an organization whose tickets index is already ready', async () => {
+    catalog.statuses.set(INDEX.name, 'ready');
+    await settings.chooseEngine('atlas', clock.now(), ADMIN_ID);
+    const get = await choose.execute({ actor: admin, engine: 'text' });
+    expect(expectOk(get).atlas.status).toBe('missing');
+
+    expect(expectOk(await choose.execute({ actor: admin, engine: 'atlas' })).atlas.status).toBe('building');
+    expect(catalog.ensured).toEqual([INDEX, MESSAGES]);
   });
 
   // T4 review: the choice is kept before the answer is built; a store that cannot say where the index stands right after must not turn a saved change into a failure.

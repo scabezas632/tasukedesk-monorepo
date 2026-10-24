@@ -11,12 +11,20 @@ export interface SearchIndexDefinition {
 export const SEARCH_INDEX_STATUSES = ['missing', 'building', 'ready', 'failed'] as const;
 export type SearchIndexStatus = (typeof SEARCH_INDEX_STATUSES)[number];
 
+/** From the worst to the best: an index that failed needs the administrator, one that is missing needs Atlas chosen again, one that builds only needs time. */
+const WORST_FIRST: readonly SearchIndexStatus[] = ['failed', 'missing', 'building', 'ready'];
+
+/** ADR-0082 §6 phase B: where a search over several indexes stands, which is where the worst of them stands (`ready` only when every one is). */
+export function worstSearchIndexStatus(statuses: readonly SearchIndexStatus[]): SearchIndexStatus {
+  return WORST_FIRST.find((status) => statuses.includes(status)) ?? 'ready';
+}
+
 /**
- * Application port: the Atlas Search indexes of the tickets where the tenant in context lives (ADR-0030 §2: a tenant may have a database of its own). Index
- * DDL only: it reads no document of any tenant.
+ * Application port: the Atlas Search indexes of the tickets and the messages where the tenant in context lives (ADR-0030 §2: a tenant may have a database of its
+ * own), each named by its index. Index DDL only: it reads no document of any tenant.
  */
 export interface SearchIndexCatalog {
-  /** Whether the store can run Atlas Search at all (MongoDB Community cannot). Any other failure of the store is thrown. */
+  /** Whether the store can run Atlas Search at all, on every collection the catalog indexes (MongoDB Community cannot). Any other failure of the store is thrown. */
   available(): Promise<boolean>;
   /** Creates the index, or updates its definition when it differs or when its last build FAILED. Never drops one. Thrown on a store without search: ask `available()` first. */
   ensure(index: SearchIndexDefinition): Promise<void>;

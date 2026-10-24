@@ -173,6 +173,7 @@ import type { SearchIndexCatalog } from './application/ports/search-index-catalo
 import type { TicketSearchSettings } from './application/ports/ticket-search-settings.js';
 import { MongoSearchIndexCatalog } from './infrastructure/persistence/mongo-search-index-catalog.js';
 import { MongoTicketSearchSettings } from './infrastructure/persistence/mongo-ticket-search-settings.js';
+import { MESSAGES_SEARCH_INDEX } from './infrastructure/persistence/message-search-index.js';
 import { TICKETS_SEARCH_INDEX } from './infrastructure/persistence/ticket-search-index.js';
 import { AtlasTicketSearch } from './infrastructure/persistence/atlas-ticket-search.js';
 import { MongoTextTicketSearch } from './infrastructure/persistence/mongo-text-ticket-search.js';
@@ -265,6 +266,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.storeReadiness.check().catch(() => undefined); // logged by the readiness itself; the readiness route keeps asking
   }
 }
+
+/** ADR-0082 §6 phase B: the Atlas Search indexes a search reads, which choosing Atlas ensures and which must all be ready before Atlas answers. */
+const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as const;
 
 /**
  * Ticketing context (docs/03, docs/04, ADR-0018, ADR-0025): tickets and their messages, and the use cases of the first slice of the
@@ -508,16 +512,21 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
       useFactory: (model: Model<TicketSearchSettingDoc>, tenants: TenantContext): TicketSearchSettings => new MongoTicketSearchSettings(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_SEARCH_SETTINGS_MODEL, TENANT_CONTEXT],
     },
-    { provide: SEARCH_INDEX_CATALOG, useFactory: (model: Model<TicketDoc>): SearchIndexCatalog => new MongoSearchIndexCatalog(model), inject: [TICKET_MODEL] },
+    {
+      // ADR-0082 §6 phase B: each Atlas Search index on its own collection.
+      provide: SEARCH_INDEX_CATALOG,
+      useFactory: (tickets: Model<TicketDoc>, messages: Model<MessageDoc>): SearchIndexCatalog => new MongoSearchIndexCatalog(tickets, messages),
+      inject: [TICKET_MODEL, MESSAGE_MODEL],
+    },
     {
       provide: GetTicketSearchEngine,
-      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog) => new GetTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX),
+      useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog) => new GetTicketSearchEngine(settings, catalog, ATLAS_SEARCH_INDEXES),
       inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG],
     },
     {
       provide: ChooseTicketSearchEngine,
       useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory, metrics: Metrics | undefined) =>
-        new ChooseTicketSearchEngine(settings, catalog, TICKETS_SEARCH_INDEX, events, uow, contexts, new NestAppLogger(ChooseTicketSearchEngine.name), metrics ?? NOOP_METRICS),
+        new ChooseTicketSearchEngine(settings, catalog, ATLAS_SEARCH_INDEXES, events, uow, contexts, new NestAppLogger(ChooseTicketSearchEngine.name), metrics ?? NOOP_METRICS),
       inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
     },
     {
@@ -569,7 +578,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
           sla,
           settings,
           catalog,
-          indexName: TICKETS_SEARCH_INDEX.name,
+          indexNames: ATLAS_SEARCH_INDEXES.map((index) => index.name),
           engines: { text, atlas },
           clock,
           logger: new NestAppLogger(SearchTickets.name),

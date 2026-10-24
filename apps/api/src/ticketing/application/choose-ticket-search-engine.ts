@@ -42,21 +42,23 @@ export type ChooseTicketSearchEngineError = InsufficientRoleError | SearchEngine
  * ADR-0082 §2: the organization administrator (`TENANT_ADMIN`) chooses the engine its agents search tickets with. It reaches every product, so a product
  * administrator never decides it (golden rule 9: decided here, from the `ActorRef`).
  *
- * - Atlas Search only where the store has it (`SearchEngineUnavailableError` on MongoDB Community). Choosing it creates or updates the tickets index where
- *   the organization's tickets live, every time it is chosen (so choosing it again repairs a failed or deleted index); searches keep using the text indexes
- *   until that index is ready (the search use case decides it).
+ * - Atlas Search only where the store has it (`SearchEngineUnavailableError` on MongoDB Community). Choosing it creates or updates the tickets and the
+ *   messages indexes where the organization's tickets live, every time it is chosen (so choosing it again repairs a failed or deleted index, or creates the
+ *   messages index for an organization that chose Atlas before it existed); searches keep using the text indexes until both are ready (the search use case
+ *   decides it).
  * - Going back to the text indexes is immediate and never drops the Atlas index.
  * - A real change is kept with its instant and author and recorded for the audit trail (`ticketing.search-engine-chosen`, `{ from, to }`), in one unit of
  *   work; choosing the engine already in force records nothing.
  *
- * The index is ensured BEFORE the unit of work: search index commands are DDL, which a transaction does not take, and an index created for a choice that
+ * The indexes are ensured BEFORE the unit of work: search index commands are DDL, which a transaction does not take, and an index created for a choice that
  * then fails to be kept is harmless (it is never used while the engine is `text`).
  */
 export class ChooseTicketSearchEngine {
   constructor(
     private readonly settings: TicketSearchSettings,
     private readonly catalog: SearchIndexCatalog,
-    private readonly index: SearchIndexDefinition,
+    /** The Atlas Search indexes a search reads: the tickets' and the messages'. */
+    private readonly indexes: readonly SearchIndexDefinition[],
     private readonly events: EventRecorder,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -69,7 +71,7 @@ export class ChooseTicketSearchEngine {
     if (actor.type !== 'AGENT' || !isTenantAdmin(actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     if (engine === 'atlas') {
       if (!(await this.catalog.available())) return Err(new SearchEngineUnavailableError());
-      await this.catalog.ensure(this.index);
+      for (const index of this.indexes) await this.catalog.ensure(index);
     }
     const ctx = this.contexts.create({ actor, correlationId: command.correlationId });
     const kept = await this.unitOfWork.run(async (): Promise<Result<void, ChooseTicketSearchEngineError>> => {
@@ -90,7 +92,7 @@ export class ChooseTicketSearchEngine {
    */
   private async viewAfter(engine: TicketSearchEngine): Promise<TicketSearchEngineView> {
     try {
-      return await viewOf(engine, this.catalog, this.index);
+      return await viewOf(engine, this.catalog, this.indexes);
     } catch (error) {
       this.logger.warn('ticket_search_engine_view_failed', { engine, errorName: nameOf(error) });
       this.metrics.increment(TICKET_SEARCH_ENGINE_VIEW_FAILURES, { engine });

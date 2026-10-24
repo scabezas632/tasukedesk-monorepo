@@ -36,6 +36,7 @@ const STATUS = '00000000-0000-7000-8000-0000000005c1';
 const JANE = '00000000-0000-7000-8000-0000000005c9';
 const ADA = '00000000-0000-7000-8000-0000000005e1';
 const INDEX = 'tickets_search';
+const MESSAGES_INDEX = 'messages_search';
 const T0 = new Date('2026-06-01T12:00:00.000Z').getTime();
 /** What the agent types in the tests: personal data that must never reach a log line or a metric. */
 const SECRET = 'reembolso';
@@ -101,6 +102,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
   const chooseAtlas = (status: 'ready' | 'building' | 'failed' = 'ready') => {
     settings.setting = { engine: 'atlas', updatedAt: new Date(T0), updatedBy: ADA };
     catalog.statuses.set(INDEX, status);
+    catalog.statuses.set(MESSAGES_INDEX, status);
   };
 
   beforeEach(() => {
@@ -124,7 +126,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       sla,
       settings,
       catalog,
-      indexName: INDEX,
+      indexNames: [INDEX, MESSAGES_INDEX],
       engines: { text, atlas },
       clock,
       logger,
@@ -277,19 +279,37 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(atlas.asked).toHaveLength(0);
     });
 
+    // ADR-0082 §6 phase B: Atlas answers only when it can search the messages too.
+    it.each(['building', 'missing', 'failed'] as const)('falls back, not ready, while the tickets index is ready and the messages index is %s', async (status) => {
+      chooseAtlas('ready');
+      catalog.statuses.set(MESSAGES_INDEX, status);
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run())).toMatchObject({ degraded: true });
+      expect(atlas.asked).toHaveLength(0);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready', outcome: 'ok' })).toBe(1);
+    });
+
+    it('asks Atlas once both indexes are ready', async () => {
+      chooseAtlas('ready');
+      await seed({ subject: 'Reembolso' });
+      expect(expectOk(await run())).toMatchObject({ degraded: false });
+      expect(atlas.asked).toHaveLength(1);
+    });
+
     it('keeps where the index stands for a minute per organization, then asks again', async () => {
       chooseAtlas('building');
       const status = vi.spyOn(catalog, 'status');
       await run();
       catalog.statuses.set(INDEX, 'ready');
+      catalog.statuses.set(MESSAGES_INDEX, 'ready');
       clock.advance({ seconds: 59 });
       expect(expectOk(await run()).degraded).toBe(true);
-      expect(status).toHaveBeenCalledTimes(1);
+      expect(status).toHaveBeenCalledTimes(2); // one read per index
       await run({ actor: agent('AGENT', OTHER_TENANT_ID) }); // another organization asks on its own
-      expect(status).toHaveBeenCalledTimes(2);
+      expect(status).toHaveBeenCalledTimes(4);
       clock.advance({ seconds: 2 });
       expect(expectOk(await run()).degraded).toBe(false);
-      expect(status).toHaveBeenCalledTimes(3);
+      expect(status).toHaveBeenCalledTimes(6);
     });
 
     // T5 review (R3-catalog-unbounded): an outage of the catalog is remembered briefly, so every search does not pay its round trip; then it is asked again.
@@ -299,11 +319,11 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(expectOk(await run()).degraded).toBe(true);
       clock.advance({ milliseconds: SEARCH_CATALOG_RETRY_MS - 1 });
       expect(expectOk(await run()).degraded).toBe(true);
-      expect(status).toHaveBeenCalledTimes(1);
+      expect(status).toHaveBeenCalledTimes(2); // one read per index, the first of them failed
       expect(logger.warnings.filter((line) => line.event === 'ticket_search_fell_back').map((line) => line.fields.reason)).toEqual(['catalog_failed', 'catalog_failed']);
       clock.advance({ milliseconds: 1 });
       expect(expectOk(await run()).degraded).toBe(false);
-      expect(status).toHaveBeenCalledTimes(2);
+      expect(status).toHaveBeenCalledTimes(4);
     });
 
     // T5 review (R3-catalog-unbounded): the catalog is a round trip to the store too, bounded like the Atlas query, so a hung one never holds a search.

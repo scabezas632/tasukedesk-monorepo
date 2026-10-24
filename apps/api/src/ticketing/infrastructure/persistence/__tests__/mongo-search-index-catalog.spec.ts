@@ -30,9 +30,15 @@ class FakeCollection {
   }
 }
 
-const catalogOf = (collection: FakeCollection): MongoSearchIndexCatalog => new MongoSearchIndexCatalog({ collection });
+const MESSAGES: SearchIndexDefinition = { name: 'messages_search', definition: { mappings: { dynamic: false, fields: { tenantId: { type: 'uuid' } } } } };
 
-/** ADR-0082 §2: the Atlas Search indexes of the tickets, as index DDL on the collection of the tenant's location. */
+/** A catalog whose tickets and messages are the same collection: the cases of one index. */
+const catalogOf = (collection: FakeCollection): MongoSearchIndexCatalog => {
+  const model = { collection };
+  return new MongoSearchIndexCatalog(model, model);
+};
+
+/** ADR-0082 §2: the Atlas Search indexes of the tickets and the messages, as index DDL on the collection of the tenant's location. */
 describe('MongoSearchIndexCatalog', () => {
   describe('available', () => {
     it('is true when the store lists search indexes, even none', async () => {
@@ -113,6 +119,50 @@ describe('MongoSearchIndexCatalog', () => {
 
     it('throws SearchUnavailableError on a store without search', async () => {
       await expect(catalogOf(new FakeCollection(NO_SEARCH)).ensure(INDEX)).rejects.toBeInstanceOf(SearchUnavailableError);
+    });
+  });
+
+  // ADR-0082 §6 phase B: one catalog for both indexes, each on its own collection.
+  describe('by index name', () => {
+    const both = () => {
+      const tickets = new FakeCollection([{ name: INDEX.name, status: 'READY', queryable: true, latestDefinition: INDEX.definition }]);
+      const messages = new FakeCollection([{ name: MESSAGES.name, status: 'BUILDING', queryable: false, latestDefinition: MESSAGES.definition }]);
+      return { tickets, messages, catalog: new MongoSearchIndexCatalog({ collection: tickets }, { collection: messages }) };
+    };
+
+    it('reads the status of each index on its own collection', async () => {
+      const { tickets, messages, catalog } = both();
+
+      expect(await catalog.status(INDEX.name)).toBe('ready');
+      expect(await catalog.status(MESSAGES.name)).toBe('building');
+      expect(tickets.calls).toEqual([['listSearchIndexes', INDEX.name]]);
+      expect(messages.calls).toEqual([['listSearchIndexes', MESSAGES.name]]);
+    });
+
+    it('ensures each index on its own collection only', async () => {
+      const { tickets, messages, catalog } = both();
+      const changed = { ...MESSAGES, definition: { mappings: { dynamic: false } } };
+
+      await catalog.ensure(changed);
+
+      expect(messages.calls).toContainEqual(['updateSearchIndex', MESSAGES.name, changed.definition]);
+      expect(tickets.calls).toEqual([]);
+    });
+
+    it('is available only when every collection lists search indexes', async () => {
+      const { catalog } = both();
+      expect(await catalog.available()).toBe(true);
+
+      const partial = new MongoSearchIndexCatalog({ collection: new FakeCollection([]) }, { collection: new FakeCollection(NO_SEARCH) });
+      expect(await partial.available()).toBe(false);
+    });
+
+    it('refuses an index it does not know, before reaching any store', async () => {
+      const { tickets, messages, catalog } = both();
+
+      await expect(catalog.status('another')).rejects.toThrow('another');
+      await expect(catalog.ensure({ name: 'another', definition: {} })).rejects.toThrow('another');
+      expect([...tickets.calls, ...messages.calls]).toEqual([]);
     });
   });
 });
