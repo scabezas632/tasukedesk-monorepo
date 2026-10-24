@@ -269,7 +269,9 @@ function onKey(event: KeyboardEvent): void {
   const shown = board.value;
   if (action === undefined || (list === undefined && shown === undefined) || view.value === undefined) return;
   if (action === 'select') {
-    const id = activeId.value;
+    // The ticket whose row or card has the focus (Tab reaches its number), else the one j/k moved to.
+    const focused = event.target instanceof Element ? (event.target.closest('[data-ticket-id]')?.getAttribute('data-ticket-id') ?? undefined) : undefined;
+    const id = focused ?? activeId.value;
     if (id === undefined || !onScreen.value.some((item) => item.id === id)) return;
     event.preventDefault();
     selection.toggle(id);

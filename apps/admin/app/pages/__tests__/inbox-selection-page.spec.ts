@@ -111,6 +111,17 @@ describe('the selection of the inbox page', () => {
     wrapper.unmount();
   });
 
+  it('marks with x the ticket whose row has the keyboard focus (Tab to its number)', async () => {
+    lists = [{ items: [item('t1', 'UNO-1'), item('t2', 'UNO-2')], nextCursor: null }];
+    const wrapper = mountPage();
+    await flushPromises();
+    const link = wrapper.get('[data-ticket-id="t2"] a').element as HTMLElement;
+    link.focus();
+    await press('x', link);
+    expect(box(wrapper, 't2').element.checked).toBe(true);
+    wrapper.unmount();
+  });
+
   it('leaves x typed into a field or inside a menu alone', async () => {
     lists = [{ items: [item('t1', 'UNO-1')], nextCursor: null }];
     const wrapper = mountPage();
