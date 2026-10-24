@@ -8,6 +8,8 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import type { TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine } from '../../../application/ports/ticket-search.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
+import { DeliveryStatus, Message, ReplyFailureReason } from '../../../domain/message.js';
+import type { MessageRepository } from '../../../domain/message.repository.js';
 import { Ticket } from '../../../domain/ticket.js';
 import type { TicketSnapshot } from '../../../domain/ticket.js';
 import { TicketNumber } from '../../../domain/ticket-number.js';
@@ -16,6 +18,8 @@ import type { TicketRepository } from '../../../domain/ticket.repository.js';
 export interface TicketSearchWorld {
   readonly search: TicketSearch;
   readonly tickets: TicketRepository;
+  /** Where the messages are stored; required by an adapter with the `messages` capability (ADR-0082 §6 phase B). */
+  readonly messages?: MessageRepository;
   reset(): Promise<void>;
   /** Waits until what was stored is searchable: an engine that indexes apart from the collection (Atlas Search) lags behind the writes. */
   settle?(): Promise<void>;
@@ -31,7 +35,15 @@ export interface TicketSearchCapabilities {
   readonly accentedStems: boolean;
   /** A prefix (`reemb`) and a typo (`reembolzo`) find the word (Atlas Search). */
   readonly prefixesAndTypos: boolean;
+  /**
+   * The text of the messages finds their ticket (ADR-0082 §6 phase B). Only the in-memory adapter has it until the store adapters search the messages
+   * (feature tasks B3 for `$text`, B5 for Atlas Search), which then turn it on.
+   */
+  readonly messages: boolean;
 }
+
+/** What a message of the contract is: a customer's, an internal note, or a reply in a delivery state. */
+type MessageKind = 'customer' | 'note' | 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED';
 
 const PRODUCT_A = '00000000-0000-7000-8000-0000000001aa';
 const PRODUCT_B = '00000000-0000-7000-8000-0000000001bb';
@@ -81,6 +93,27 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
     const snapshot: TicketSnapshot = { ...opened.toSnapshot(), version: 0, subject: null, excerpt: 'Hola', createdAt: new Date(T0 + minutes * 60_000), lastMessageAt: new Date(T0 + minutes * 60_000), ...rest };
     expectOk(await world.tickets.save(Ticket.fromSnapshot(snapshot)));
     return { id: snapshot.id, number: snapshot.number };
+  };
+  /** Stores a message of the ticket through the domain (a reply moved to its delivery state before it is written: a message is written once). */
+  const say = async (ticket: { id: string }, body: string, kind: MessageKind = 'customer', productId: string = PRODUCT_A): Promise<void> => {
+    const messages = world.messages;
+    if (messages === undefined) throw new Error('A world with the `messages` capability hands its message repository over');
+    const message =
+      kind === 'customer'
+        ? expectOk(Message.customerMessage({ ticketId: ticket.id, productId, contactId: CONTACT, body }, ctx))
+        : kind === 'note'
+          ? expectOk(Message.internalNote({ ticketId: ticket.id, productId, agentId: ADA, body }, ctx))
+          : replyIn(kind, ticket.id, productId, body);
+    expectOk(await messages.save(message));
+  };
+  const replyIn = (status: Exclude<MessageKind, 'customer' | 'note'>, ticketId: string, productId: string, body: string): Message => {
+    const reply = expectOk(Message.scheduleReply({ ticketId, productId, agentId: ADA, body, signature: null, senderName: 'Ada', sendAt: new Date(T0) }, ctx));
+    if (status === DeliveryStatus.CANCELLED) expectOk(reply.cancelDelivery(ADA, ctx));
+    if (status === DeliveryStatus.SCHEDULED || status === DeliveryStatus.CANCELLED) return reply;
+    expectOk(reply.startSending());
+    if (status === DeliveryStatus.SENT) expectOk(reply.markDelivered(ctx));
+    if (status === DeliveryStatus.FAILED) expectOk(reply.markFailed(ReplyFailureReason.RETRIES_EXHAUSTED, ctx));
+    return reply;
   };
   const find = async (text: string, criteria: Partial<TicketSearchCriteria> & { actor?: ActorRef } = {}): Promise<readonly string[]> => {
     const { actor = supervisorOfA, ...rest } = criteria;
@@ -177,6 +210,80 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
         const refunds = await seed({ excerpt: 'Tengo dos reembolsos pendientes' });
         expect(await find('facturas')).toEqual([invoice.id]);
         expect(await find('reembolso')).toEqual([refunds.id]);
+      });
+    }
+
+    if (capabilities.messages) {
+      describe('the text of the messages (ADR-0082 §6 phase B)', () => {
+        it('finds a ticket by a public customer message, an internal note, and a reply that left, is leaving or failed', async () => {
+          const byCustomer = await seed();
+          await say(byCustomer, 'La impresora no imprime');
+          const byNote = await seed();
+          await say(byNote, 'Revisar la impresora del cliente', 'note');
+          const bySent = await seed();
+          await say(bySent, 'Reinicie la impresora, por favor', 'SENT');
+          const bySending = await seed();
+          await say(bySending, 'Cambie el cable de la impresora', 'SENDING');
+          const byFailed = await seed();
+          await say(byFailed, 'Pruebe otra impresora', 'FAILED');
+          await say(await seed(), 'Nada que ver');
+          expect([...(await find('impresora'))].sort()).toEqual([byCustomer.id, byNote.id, bySent.id, bySending.id, byFailed.id].sort());
+        });
+
+        it('never finds a ticket by a reply that was undone or is still scheduled (golden rule 4)', async () => {
+          await say(await seed(), 'La impresora quedó lista', 'CANCELLED');
+          await say(await seed(), 'La impresora quedó lista', 'SCHEDULED');
+          expect(await find('impresora')).toEqual([]);
+        });
+
+        it('answers a ticket that matches by its subject and by its messages once', async () => {
+          const ticket = await seed({ subject: 'Impresora rota' });
+          await say(ticket, 'La impresora sigue rota');
+          await say(ticket, 'Otra vez la impresora', 'note');
+          expect(await find('impresora')).toEqual([ticket.id]);
+        });
+
+        it('ranks the tickets that match by their subject or excerpt before those that match only by a message, whatever their age', async () => {
+          const byMessage = await seed({ minutes: 30 });
+          await say(byMessage, 'La impresora no imprime, la impresora está rota');
+          const bySubject = await seed({ subject: 'Impresora', minutes: 1 });
+          const byExcerpt = await seed({ excerpt: 'Mi impresora', minutes: 2 });
+          const ids = await find('impresora');
+          expect(ids.slice(0, 2).sort()).toEqual([bySubject.id, byExcerpt.id].sort());
+          expect(ids[2]).toBe(byMessage.id);
+        });
+
+        it('ranks the tickets that match only by a message by their best message, then the newest first', async () => {
+          const older = await seed({ minutes: 1 });
+          await say(older, 'La impresora');
+          const both = await seed({ minutes: 2 });
+          await say(both, 'La impresora');
+          await say(both, 'La impresora y el escáner del cliente');
+          const newer = await seed({ minutes: 3 });
+          await say(newer, 'Otra impresora');
+          expect(await find('impresora escaner')).toEqual([both.id, newer.id, older.id]);
+        });
+
+        it('never finds a message of another tenant, of a product outside the scope, or of a ticket the filters leave out', async () => {
+          const here = await seed({ priority: 'URGENT' });
+          await say(here, 'La impresora');
+          await inTenant(OTHER_TENANT_ID, async () => say(await seed(), 'La impresora'));
+          await say(await seed({ productId: PRODUCT_B }), 'La impresora', 'customer', PRODUCT_B);
+          await say(await seed(), 'La impresora', 'note');
+          await say(await seed({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date(T0), previous: { statusId: STATUS_NEW, statusCategory: 'NEW', workflowVersion: 1 } } }), 'La impresora');
+          expect(await find('impresora', { priorities: ['URGENT'] })).toEqual([here.id]);
+          expect(await find('impresora', { productId: PRODUCT_B })).toEqual([]);
+          expect(await find('impresora')).toHaveLength(2); // the urgent one and the note of the other ticket of product A: not the discarded one
+          expect(await find('impresora', { actor: agentOf([]) })).toEqual([]);
+        });
+
+        it('answers ids only: the text of a message never comes back', async () => {
+          await say(await seed(), 'La impresora del tercer piso');
+          await world.settle?.();
+          const answer = await world.search.search({ scope: scopeOf(supervisorOfA), text: 'impresora', limit: 50 });
+          expect(Object.keys(answer).sort()).toEqual(['engine', 'ticketIds', ...('capped' in answer ? ['capped'] : [])].sort());
+          expect(JSON.stringify(answer)).not.toMatch(/impresora|piso/i);
+        });
       });
     }
 

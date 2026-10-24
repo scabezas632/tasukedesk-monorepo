@@ -93,5 +93,5 @@ describeWithAtlas('AtlasTicketSearch against Atlas Search (set ATLAS_SEARCH_MONG
     await settle();
   };
 
-  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, reset, settle }), { engine: 'atlas', stemming: true, accentedStems: true, prefixesAndTypos: true });
+  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, reset, settle }), { engine: 'atlas', stemming: true, accentedStems: true, prefixesAndTypos: true, messages: false });
 });

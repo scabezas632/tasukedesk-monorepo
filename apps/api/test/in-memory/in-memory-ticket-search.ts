@@ -1,5 +1,7 @@
 import type { TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchResult } from '../../src/ticketing/application/ports/ticket-search.js';
+import { isSearchableMessage, rankTicketMatches } from '../../src/ticketing/infrastructure/persistence/ticket-search-ranking.js';
+import type { InMemoryMessageRepository } from './in-memory-message.repository.js';
 import { InMemoryTicketListReader } from './in-memory-ticket-list.reader.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
@@ -15,14 +17,19 @@ const wordsOf = (text: string): ReadonlySet<string> =>
   );
 
 /**
- * The `TicketSearch` of the unit tests: whole words of the number, the subject and the excerpt, case and accents ignored, without stemming (the contract leaves
- * that case to the Mongo adapter). The candidates are what the in-memory list reader lets through with the same scope and filters, so a search never finds
- * what the list would not show, in the tenant of the context. The relevance is how many of the words a ticket has; at equal relevance, the newest first.
+ * The `TicketSearch` of the unit tests: whole words of the number, the subject and the excerpt, and of the bodies of the messages (ADR-0082 §6 phase B: a
+ * reply only once it left, `isSearchableMessage`), case and accents ignored, without stemming (the contract leaves that case to the Mongo adapter). The
+ * candidates are what the in-memory list reader lets through with the same scope and filters, so a search never finds what the list would not show, in the
+ * tenant of the context. The relevance is how many of the words a ticket (or a message) has; at equal relevance, the newest first. The tickets that match on
+ * their own fields come before those that match only by a message (`rankTicketMatches`, the ranking of every adapter). Ids only: never a word of a message.
  */
 export class InMemoryTicketSearch implements TicketSearch {
   private readonly list: InMemoryTicketListReader;
 
-  constructor(private readonly tickets: InMemoryTicketRepository) {
+  constructor(
+    private readonly tickets: InMemoryTicketRepository,
+    private readonly messages: InMemoryMessageRepository,
+  ) {
     this.list = new InMemoryTicketListReader(tickets);
   }
 
@@ -33,14 +40,21 @@ export class InMemoryTicketSearch implements TicketSearch {
     const stored = this.tickets.snapshots().length;
     if (asked.size === 0 || stored === 0) return { ticketIds: [], engine: 'text' }; // nothing to read, and a page of 0 is no page
     const candidates = await this.list.page({ ...filters, limit: stored }); // every ticket, newest first: a stable sort keeps that order at equal relevance
-    const relevanceOf = (row: TicketListRow): number => {
-      const words = wordsOf(`${row.number} ${row.subject ?? ''} ${row.excerpt}`);
+    const relevanceOf = (text: string): number => {
+      const words = wordsOf(text);
       return [...asked].filter((word) => words.has(word)).length;
     };
-    const ranked = candidates
-      .map((row) => ({ id: row.id, relevance: relevanceOf(row) }))
+    const byFields = candidates
+      .map((row: TicketListRow) => ({ id: row.id, relevance: relevanceOf(`${row.number} ${row.subject ?? ''} ${row.excerpt}`) }))
       .filter((hit) => hit.relevance > 0)
       .sort((a, b) => b.relevance - a.relevance);
-    return { ticketIds: ranked.slice(0, limit).map((hit) => hit.id), engine: 'text' };
+    const messageMatches = this.messages
+      .stored()
+      .filter(isSearchableMessage)
+      .map((message) => ({ ticketId: message.ticketId, score: relevanceOf(message.body) }))
+      .filter((match) => match.score > 0);
+    const created = new Map(candidates.map((row) => [row.id, row.createdAt.getTime()]));
+    const ticketIds = rankTicketMatches({ ticketMatches: byFields.map((hit) => hit.id), messageMatches, newestOf: (ticketId) => created.get(ticketId), limit });
+    return { ticketIds, engine: 'text' };
   }
 }

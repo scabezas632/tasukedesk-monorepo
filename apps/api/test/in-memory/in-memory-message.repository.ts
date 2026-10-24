@@ -63,6 +63,11 @@ export class InMemoryMessageRepository implements MessageRepository {
     return Promise.resolve(id !== undefined && [...this.rows.values()].some((row) => row.ticketId === id && row.visibility === 'PUBLIC' && (row.author.type === 'AGENT' || row.author.type === 'IMPORTED')));
   }
 
+  /** The messages of the tenant of the context, as stored: what an in-memory reader over them (the ticket search) reads. */
+  stored(): MessageSnapshot[] {
+    return this.rows.values().map((row) => Message.fromSnapshot(row).toSnapshot());
+  }
+
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;

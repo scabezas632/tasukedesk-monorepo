@@ -6,6 +6,7 @@ import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { FakeSearchIndexCatalog } from '../../../../test/fakes/fake-search-index-catalog.js';
 import { FakeTicketSearch } from '../../../../test/fakes/fake-ticket-search.js';
 import { FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketListReader } from '../../../../test/in-memory/in-memory-ticket-list.reader.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryTicketSearchSettings } from '../../../../test/in-memory/in-memory-ticket-search-settings.js';
@@ -105,7 +106,7 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
   beforeEach(() => {
     tickets = new InMemoryTicketRepository();
     reader = new InMemoryTicketListReader(tickets);
-    const inner = new InMemoryTicketSearch(tickets);
+    const inner = new InMemoryTicketSearch(tickets, new InMemoryMessageRepository());
     text = new FakeTicketSearch(inner, 'text');
     atlas = new FakeTicketSearch(inner, 'atlas');
     settings = new InMemoryTicketSearchSettings();
