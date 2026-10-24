@@ -318,7 +318,7 @@ aplicado en la consulta) y la misma proyección, ordenadas por relevancia; sin r
 búsqueda, en páginas de 25 (`pageSize` de 1 a 50) con un cursor opaco que repite la búsqueda; `truncated` dice que hubo más de
 200 y el panel pide afinar. `degraded` dice que la organización eligió Atlas Search y respondieron los índices de texto (solo
 palabras completas): el índice de Atlas no está listo, Atlas no responde o falla, o llegó a su tope de 1.000 candidatos
-antes de los filtros. Buscar no se audita y el texto no se guarda en ninguna parte.
+antes de los filtros y, después de filtrar, quedaron menos tickets que los pedidos. Buscar no se audita y el texto no se guarda en ninguna parte.
 
 En el panel, el buscador de la bandeja manda a esta búsqueda todo lo que no tiene forma de número de Tasuke o de Zendesk
 (`IBU-1042`, `zendesk 12345`, que siguen por el camino exacto de `?q=`); solo dígitos (`1042`) también es texto. El texto
