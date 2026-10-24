@@ -55,14 +55,14 @@ stop and ask.
 
 1. Only the `ReplyToCustomer` use case can reach the customer-facing outbound port.
    Authorization is enforced in the use case (actor must belong to the help desk team
-   that owns the ticket), never only in a UI or adapter. The only exceptions are three
-   system notices, sent through their own system-notice port and never carrying ticket
-   message content: the ADR-0035 notice (a fixed template, only for an email to a ticket
-   discarded as `NOT_SUPPORT`), the ADR-0050 configurable acknowledgement of a new
-   email ticket (an admin-authored template limited to its allowed placeholders) and the
-   ADR-0053 configurable escalation notice (an admin-authored template limited to its
-   allowed placeholders, never revealing the escalation's team, reason or any other
-   internal data).
+   that owns the ticket), never only in a UI or adapter. The only exceptions are system
+   notices, sent through their own system-notice port and never carrying ticket message
+   content or internal data (an escalation's team or reason, internal notes): the ADR-0035
+   notice (a fixed template, only for an email to a ticket discarded as `NOT_SUPPORT`) and
+   the customer notices of ADR-0085 automation rules (an admin-authored template limited
+   to its allowed placeholders). The ADR-0050 acknowledgement of a new email ticket and
+   the ADR-0053 escalation notice are such notices; ADR-0085 turns them into pre-created
+   rules. A quick reply in a rule is only ever an internal note.
 2. Messages have `visibility: PUBLIC | INTERNAL`. Internal content never leaves through
    a customer channel or an `external` Slack channel.
 3. Every adapter (Slack, email, Linear, API) only translates input into use-case

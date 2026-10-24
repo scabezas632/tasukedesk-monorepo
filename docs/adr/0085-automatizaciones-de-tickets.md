@@ -1,6 +1,7 @@
 # ADR-0085: Automatizaciones de tickets por evento y por tiempo
 
-- Estado: Propuesta
+- Estado: Aceptada (2026-10-24)
+- Decidida por: el dueño del producto (aceptada el 2026-10-24)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió la categoría de estado, cambió el asignado, la prioridad o el tema, y se venció el SLA; condiciones por
@@ -11,7 +12,7 @@
   producto y las administran sus administradores; un actor propio de automatización; sin tope de reglas y con tope de
   cambios automáticos por ticket; el cierre automático como regla de ejemplo apagada; el acuse de recibo y el aviso al
   derivar pasan a ser reglas precreadas.
-- Modifica (al aceptarse): la regla de oro 1 de `CLAUDE.md` (§6), [ADR-0050](0050-acuse-de-recibo-configurable.md) y
+- Modifica: la regla de oro 1 de `CLAUDE.md` (§6), [ADR-0050](0050-acuse-de-recibo-configurable.md) y
   [ADR-0053](0053-aviso-al-cliente-al-derivar.md) (§9)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0027](0027-estados-flujo-y-temas-del-producto.md)
   (estados y flujo), [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (avisos del sistema),
