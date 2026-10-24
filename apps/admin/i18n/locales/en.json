@@ -1019,10 +1019,11 @@
     },
     "filters": {
       "label": "Inbox filters",
-      "number": "Ticket number",
-      "numberPlaceholder": "{prefix}-1042",
+      "number": "Search tickets by text or number",
+      "numberPlaceholder": "Text or {prefix}-1042",
       "search": "Search",
-      "numberError": "Type a number like {prefix}-1042, or zendesk 12345 for an imported ticket",
+      "searchTooShort": "Type at least 3 characters, or a number like {prefix}-1042 (zendesk 12345 for an imported ticket).",
+      "textShort": "Text",
       "status": "Status",
       "assignee": "Assigned to",
       "priority": "Priority",
@@ -1102,6 +1103,11 @@
     "discardedNote": "they can be restored for 30 days",
     "refresh": "Refresh",
     "stale": "Could not refresh. You are looking at older data.",
+    "search": {
+      "degraded": "These results come from the basic search: it finds whole words, not the start of a word or a misspelled word.",
+      "truncated": "Showing the first {count} matches. Refine your search to see others.",
+      "tableOnly": "A text search is shown as a table. Clear the search to go back to the board."
+    },
     "loading": "Loading tickets…",
     "loadMore": "Load more",
     "end": "No more tickets.",

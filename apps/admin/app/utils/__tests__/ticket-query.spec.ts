@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch } from '../ticket-query';
+import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams, normalizeNumber, normalizeSearch, searchBody, searchOf } from '../ticket-query';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 const OTHER = '1d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -188,5 +188,62 @@ describe('the ticket number the agent types', () => {
       expect(listParams('inbox', { ...DEFAULT_FILTERS, topicIds: [ID, OTHER], topicScope: 'subtree' }, 'p')).toMatchObject({ topicId: [ID, OTHER], topicScope: 'subtree' });
       expect(listParams('inbox', { ...DEFAULT_FILTERS, topicScope: 'subtree' }, 'p')).not.toHaveProperty('topicScope');
     });
+  });
+});
+
+// ADR-0082 §5: what the search box asks for. A number keeps the exact path of the address; any other text of 3 to 200 characters is a text search, which never enters it.
+describe('what the search box finds', () => {
+  it.each([
+    ['ibu 1042', { kind: 'number', number: 'IBU-1042' }],
+    ['TRI-7', { kind: 'number', number: 'TRI-7' }],
+    ['zendesk #12345', { kind: 'number', number: 'Zendesk #12345' }],
+  ])('keeps the exact number path for %s', (typed, expected) => {
+    expect(searchOf(typed)).toEqual(expected);
+  });
+
+  it.each([
+    ['  factura duplicada ', 'factura duplicada'],
+    ['1042', '1042'],
+    ['fac', 'fac'],
+    ['e\u0301xito', '\u00e9xito'],
+  ])('is a text search for %j, trimmed and in NFC', (typed, text) => {
+    expect(searchOf(typed)).toEqual({ kind: 'text', text });
+  });
+
+  it('is nothing for an empty box, and too short under 3 characters (counted as characters, not UTF-16 units)', () => {
+    expect(searchOf('   ')).toEqual({ kind: 'none' });
+    expect(searchOf('ab')).toEqual({ kind: 'tooShort' });
+    expect(searchOf('😀😀')).toEqual({ kind: 'tooShort' });
+    expect(searchOf('😀😀😀')).toEqual({ kind: 'text', text: '😀😀😀' });
+  });
+
+  it('is too long over 200 characters', () => {
+    expect(searchOf('a'.repeat(200))).toEqual({ kind: 'text', text: 'a'.repeat(200) });
+    expect(searchOf('a'.repeat(201))).toEqual({ kind: 'tooLong' });
+  });
+});
+
+describe('the body of a text search (POST /api/tickets/search)', () => {
+  it('carries the text, the product and the filters as JSON values, never the sort or a number', () => {
+    const filters = { sort: 'newest' as const, statuses: ['OPEN' as const], assignees: ['me'], priorities: ['URGENT' as const], topicIds: [ID], topicScope: 'subtree' as const, teamIds: [OTHER], number: 'IBU-7', contactId: ID, breached: true as const };
+    expect(searchBody('inbox', filters, 'p1', 'factura')).toEqual({
+      q: 'factura',
+      productId: 'p1',
+      statusCategory: ['OPEN'],
+      assignee: ['me'],
+      priority: ['URGENT'],
+      topicId: [ID],
+      topicScope: 'subtree',
+      ownerTeamId: [OTHER],
+      contactId: ID,
+      breached: true,
+      pageSize: 30,
+    });
+  });
+
+  it('fixes the assignee of the views about it, searches the discarded list there, and passes the cursor of the next page', () => {
+    expect(searchBody('assigned', { sort: 'triage', assignees: [ID] }, 'p1', 'factura')).toMatchObject({ assignee: ['me'] });
+    expect(searchBody('unassigned', { sort: 'triage' }, 'p1', 'factura')).toMatchObject({ assignee: ['unassigned'] });
+    expect(searchBody('discarded', { sort: 'triage', breached: true }, 'p1', 'factura', 'c2')).toEqual({ q: 'factura', productId: 'p1', discarded: true, pageSize: 30, cursor: 'c2' });
   });
 });

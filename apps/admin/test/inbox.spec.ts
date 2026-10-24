@@ -186,6 +186,28 @@ test.describe('the inbox', () => {
     });
   });
 
+  // ADR-0082 §5: a text search lists the matches by relevance, and the text lives in the page only: never in the address or the history.
+  test('finds tickets by a word of their subject or first message, without the text in the address @critical', async ({ page }) => {
+    const { world, urgent, normal, low } = await worldWithThreeTickets();
+    await signIn(page, world.agent);
+    await expect(row(page, low.number)).toBeVisible();
+    await pickFilter(page, 'priority', message('tickets.priority.LOW'), message('tickets.priority.NORMAL'));
+    await expect(page).toHaveURL(/priority=NORMAL&priority=LOW|priority=LOW&priority=NORMAL/);
+    const address = page.url();
+
+    await page.getByLabel(message('inbox.filters.number')).fill('logo');
+    await page.getByRole('button', { name: message('inbox.filters.search') }).click();
+    await expect(row(page, low.number)).toBeVisible();
+    await expect(row(page, normal.number)).toHaveCount(0);
+    await expect(row(page, urgent.number)).toHaveCount(0);
+    expect(page.url()).toBe(address);
+    expect(page.url()).not.toContain('logo');
+
+    await page.locator('[data-part="chip"]').filter({ hasText: 'logo' }).locator('[data-part="chip-remove"]').click();
+    await expect(row(page, normal.number)).toBeVisible();
+    await expect(row(page, low.number)).toBeVisible();
+  });
+
   test('combines several values of a filter: two priorities list the tickets of either, and the address keeps both @critical', async ({ page }) => {
     const { world, urgent, normal, low } = await worldWithThreeTickets();
     await signIn(page, world.agent);

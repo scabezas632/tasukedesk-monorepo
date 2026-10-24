@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import type { TicketList, TicketListItem, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
+import type { TicketList, TicketListItem, TicketSearchPage, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
 import SortSelect from '../../components/inbox/SortSelect.vue';
@@ -24,7 +24,7 @@ import { createKanbanMoves } from '../../utils/kanban-moves';
 import { kanbanCanStep, kanbanNeighbour, kanbanStepTarget, navigableColumns } from '../../utils/kanban-navigation';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import { createWorkflowVersions, workflowVersionUrl } from '../../utils/workflow-versions';
-import { DEFAULT_FILTERS, filtersFromRoute, filtersToRoute, hasFilters, listParams } from '../../utils/ticket-query';
+import { DEFAULT_FILTERS, SEARCH_RESULT_CAP, filtersFromRoute, filtersToRoute, hasFilters, listParams, searchBody } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import { plannerDate } from '../../utils/format';
 import { problemCode } from '../../utils/problem';
@@ -44,9 +44,19 @@ const phone = useMediaQuery('(max-width: 47.99rem)'); // the sort is in the head
 const wide = useMediaQuery('(min-width: 80rem)'); // the detail sits beside the list from here on; below it replaces the list
 
 const filters = computed(() => filtersFromRoute(route.query, view.value));
+/**
+ * ADR-0082 §5: the text search on, if any. It lives here only: never in the address, the history, the browser's storage or a log, so it is gone after a reload. It lists
+ * through `POST /api/tickets/search` with the filters of the address.
+ */
+const searchText = ref<string>();
+const searching = computed(() => searchText.value !== undefined);
+/** What the last first page of the search said: the basic engine answered (`degraded`), or only the first matches are shown (`truncated`). */
+const searchNotice = ref<{ degraded: boolean; truncated: boolean }>();
 /** ADR-0064 §1: «Tabla / Kanban». The address wins (`layout=kanban`), then the agent's last choice in this browser, then the table; the discarded list is always a table. */
 const storedLayout = ref(readStoredLayout());
-const layout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, storedLayout.value)));
+const chosenLayout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, storedLayout.value)));
+/** ADR-0082: a text search is a table (its matches are one list by relevance, not columns); the chosen layout stays in the address and comes back when it ends. */
+const layout = computed<Layout>(() => (searching.value ? 'table' : chosenLayout.value));
 /** ADR-0068 §1: «Ampliar». The address wins (`full=1`), then the agent's last choice in this browser, then the side panel; it only shows on a wide screen with a ticket open. */
 const storedFull = ref<boolean>();
 watch(
@@ -63,7 +73,7 @@ function setFull(next: boolean): Promise<unknown> {
   return router.replace({ path: route.path, query: withFullView(route.query, next) as Record<string, string | string[]> });
 }
 /** The address of a set of filters: the filters, the layout next to them when it is the board, and the wide view when it is on. */
-const queryOf = (next: Filters, shown: Layout = layout.value): Record<string, string | string[]> => ({
+const queryOf = (next: Filters, shown: Layout = chosenLayout.value): Record<string, string | string[]> => ({
   ...filtersToRoute(next),
   ...(view.value === undefined ? {} : layoutToRoute(shown, view.value)),
   ...fullViewToRoute(full.value),
@@ -97,16 +107,18 @@ const transition = (ticketId: string, statusId: string): Promise<unknown> => api
  * A new list (or board) whenever the product, the view, any filter or the layout changes; the old one is dropped with whatever it was still fetching. The board waits for the
  * directory, whose statuses are its columns.
  */
-const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value]));
+const requestKey = computed(() => JSON.stringify([productId.value, view.value, filters.value, layout.value, layout.value === 'kanban' && directoryReady.value, searchText.value ?? null]));
 watch(
   requestKey,
   () => {
     const product = productId.value;
     const current = view.value;
     const selected = filters.value;
+    const text = searchText.value;
     store.value = undefined;
     board.value = undefined;
     moves.value = undefined;
+    searchNotice.value = undefined;
     if (product === undefined || current === undefined) return;
     if (layout.value === 'kanban') {
       if (!directoryReady.value) return;
@@ -122,7 +134,16 @@ watch(
       void created.start();
       return;
     }
-    const list = createTicketListStore<TicketListItem>((cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) }));
+    const list = createTicketListStore<TicketListItem>(
+      text === undefined
+        ? (cursor) => api<TicketList>('/api/tickets', { query: listParams(current, selected, product, cursor) })
+        : async (cursor) => {
+            // ADR-0082 §5: the text goes in the body of a POST, never in a URL.
+            const page = await api<TicketSearchPage>('/api/tickets/search', { method: 'POST', body: searchBody(current, selected, product, text, cursor) });
+            if (cursor === undefined && store.value === list) searchNotice.value = { degraded: page.degraded, truncated: page.truncated };
+            return { items: page.items, nextCursor: page.nextCursor ?? null };
+          },
+    );
     store.value = list;
     // After a move from the menu of a row the list is read again, after any read in flight (which may predate the move).
     moves.value = createKanbanMoves({ workflows, lookup: () => lookup.value, transition, refresh: () => list.refresh({ queue: true }) });
@@ -145,7 +166,10 @@ function setLayout(next: Layout): Promise<unknown> {
   storedLayout.value = next;
   return router.replace({ path: route.path, query: queryOf(filters.value, next) });
 }
-const clearFilters = (): Promise<unknown> => setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
+const clearFilters = (): Promise<unknown> => {
+  searchText.value = undefined;
+  return setFilters({ ...DEFAULT_FILTERS, sort: filters.value.sort });
+};
 /** The priority column: the inbox is ordered by priority (by triage, or plainly by priority) or it is not; pressing it goes to the creation order and back to triage. */
 const togglePrioritySort = (): Promise<unknown> => setFilters({ ...filters.value, sort: filters.value.sort === 'triage' || filters.value.sort === 'priority' ? 'newest' : 'triage' });
 
@@ -233,7 +257,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 const today = computed(() => plannerDate(now.value, locale.value));
 const productPrefix = computed(() => productList.value.find((product) => product.id === productId.value)?.prefix ?? '')
-const filtered = computed(() => hasFilters(filters.value));
+const filtered = computed(() => hasFilters(filters.value) || searching.value);
 /** The customer of the history is named by the name the rows show: the first row has it (they all are their tickets). */
 const customerName = computed(() => (filters.value.contactId === undefined ? undefined : store.value?.state.items[0]?.contact.displayName));
 </script>
@@ -258,6 +282,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         <LayoutToggle
           v-if="view !== undefined && offersKanban(view) && productId !== undefined"
           :layout="layout"
+          :kanban-disabled="searching"
           @update:layout="setLayout"
         />
         <SortSelect
@@ -326,7 +351,9 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         :agents="directory.agents.filter((agent) => agent.active)"
         :customer-name="customerName"
         :with-sort="phone"
+        :search-text="searchText"
         @update:filters="setFilters"
+        @search="(text) => (searchText = text)"
       />
       <UiState
         v-if="directoryError"
@@ -360,6 +387,30 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         />
       </template>
       <template v-else>
+        <p
+          v-if="searching && view !== undefined && offersKanban(view)"
+          class="queue__notice"
+          role="status"
+          data-part="search-table-only"
+        >
+          {{ t('inbox.search.tableOnly') }}
+        </p>
+        <p
+          v-if="searchNotice?.degraded"
+          class="queue__notice queue__notice--warning"
+          role="status"
+          data-part="search-degraded"
+        >
+          {{ t('inbox.search.degraded') }}
+        </p>
+        <p
+          v-if="searchNotice?.truncated"
+          class="queue__notice"
+          role="status"
+          data-part="search-truncated"
+        >
+          {{ t('inbox.search.truncated', { count: SEARCH_RESULT_CAP }) }}
+        </p>
         <p
           v-if="store?.state.refreshFailed"
           class="queue__stale"
@@ -599,6 +650,22 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     min-inline-size: var(--tap);
     padding-inline: var(--space-1);
   }
+}
+
+.queue__notice {
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+/* ADR-0082 §3: the searcher must see that the basic engine answered (whole words only). */
+.queue__notice--warning {
+  font-weight: 600;
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-line);
 }
 
 .queue__stale {

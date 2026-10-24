@@ -46,8 +46,8 @@ async function pick(wrapper: ReturnType<typeof make>, id: string, label: string,
 }
 
 describe('the filter bar, in one compact row', () => {
-  it('shows the number placeholder with the prefix of the product in use', () => {
-    expect(make().get('input[type="search"]').attributes('placeholder')).toBe('MLS-1042');
+  it('invites a text or a number with the prefix of the product in use', () => {
+    expect(make().get('input[type="search"]').attributes('placeholder')).toBe('Texto o MLS-1042');
   });
 
   // The sort lives in the head of the page beside the refresh; only where the filters fold into a sheet (a phone) does the bar carry it.
@@ -186,19 +186,96 @@ describe('the filter bar', () => {
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', priorities: ['URGENT', 'HIGH'], statuses: ['NEW'] });
   });
 
-  it('searches an exact ticket number, however it is typed', async () => {
+  it('searches an exact ticket number, however it is typed, through the address as today and with no text search', async () => {
     const wrapper = make();
     await wrapper.get('input[type="search"]').setValue('ibu 1042');
     await wrapper.get('form').trigger('submit');
     expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', number: 'IBU-1042' });
+    expect(wrapper.emitted('search')).toBeUndefined();
   });
 
-  it('says how a number is written when what was typed is not one, and filters nothing', async () => {
-    const wrapper = make();
-    await wrapper.get('input[type="search"]').setValue('1042');
-    await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('update:filters')).toBeUndefined();
-    expect(wrapper.get('[data-part="error"]').text()).toBe('Escribe un número como MLS-1042, o zendesk 12345 para un ticket importado');
+  // ADR-0082 §5: anything else is a text search, held by the page alone: it never becomes a filter, and so never reaches the address or the history.
+  describe('a text search', () => {
+    it('asks the page for a text search and leaves the filters (and so the address) alone', async () => {
+      const wrapper = make({ filters: { sort: 'newest', priorities: ['URGENT'] } });
+      await wrapper.get('input[type="search"]').setValue('  factura duplicada ');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('search')).toEqual([['factura duplicada']]);
+      expect(wrapper.emitted('update:filters')).toBeUndefined();
+    });
+
+    it('is a text search for a bare number too: the text indexes hold the number', async () => {
+      const wrapper = make();
+      await wrapper.get('input[type="search"]').setValue('1042');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('search')).toEqual([['1042']]);
+      expect(wrapper.find('[data-part="error"]').exists()).toBe(false);
+    });
+
+    it('takes the exact number off when a text search replaces it', async () => {
+      const wrapper = make({ filters: { sort: 'newest', number: 'IBU-7' } });
+      await wrapper.get('input[type="search"]').setValue('factura');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('search')).toEqual([['factura']]);
+      expect(lastUpdate(wrapper)).toEqual({ sort: 'newest' });
+    });
+
+    it('says a text is too short under 3 characters, and asks for nothing', async () => {
+      const wrapper = make();
+      await wrapper.get('input[type="search"]').setValue('ab');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('search')).toBeUndefined();
+      expect(wrapper.emitted('update:filters')).toBeUndefined();
+      const hint = wrapper.get('[data-part="error"]');
+      expect(hint.text()).toBe('Escribe al menos 3 caracteres, o un número como MLS-1042 (zendesk 12345 para un ticket importado).');
+      expect(wrapper.get('input[type="search"]').attributes('aria-describedby')).toBe(hint.attributes('id'));
+    });
+
+    it('takes up to 200 characters in the box', () => {
+      expect(make().get('input[type="search"]').attributes('maxlength')).toBe('200');
+    });
+
+    it('keeps the text of the search in the box and shows it as a chip that ends it', async () => {
+      const wrapper = make({ searchText: 'factura' });
+      expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('factura');
+      const chip = wrapper.findAll('[data-part="chip"]');
+      expect(chip.map((one) => one.text())).toEqual(['Texto: factura']);
+      await wrapper.get('[data-part="chip-remove"]').trigger('click');
+      expect(wrapper.emitted('search')).toEqual([[undefined]]);
+    });
+
+    it('ends the text search when the box is emptied and sent, and with the other filters when they are cleared', async () => {
+      const emptied = make({ searchText: 'factura' });
+      await emptied.get('input[type="search"]').setValue('');
+      await emptied.get('form').trigger('submit');
+      expect(emptied.emitted('search')).toEqual([[undefined]]);
+
+      const cleared = make({ searchText: 'factura', filters: { sort: 'newest' } });
+      await cleared.get('[data-part="clear"]').trigger('click');
+      expect(cleared.emitted('search')).toEqual([[undefined]]);
+      expect(lastUpdate(cleared)).toEqual({ sort: 'newest' });
+    });
+
+    it('ends the text search when an exact number replaces it', async () => {
+      const wrapper = make({ searchText: 'factura' });
+      await wrapper.get('input[type="search"]').setValue('IBU-7');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('search')).toEqual([[undefined]]);
+      expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', number: 'IBU-7' });
+    });
+
+    it('keeps what is being typed when another filter changes', async () => {
+      const wrapper = make();
+      await wrapper.get('input[type="search"]').setValue('logo');
+      await wrapper.setProps({ filters: { sort: 'triage', priorities: ['LOW'] } });
+      expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('logo');
+    });
+
+    it('empties the box when the page ends the search', async () => {
+      const wrapper = make({ searchText: 'factura' });
+      await wrapper.setProps({ searchText: undefined });
+      expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('');
+    });
   });
 
   // ADR-0078 §5: the Zendesk number of an imported ticket, with the word in front, is a search of its own, shown as the header shows it.

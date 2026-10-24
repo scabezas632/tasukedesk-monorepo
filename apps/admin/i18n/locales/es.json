@@ -1019,10 +1019,11 @@
     },
     "filters": {
       "label": "Filtros de la bandeja",
-      "number": "Número de ticket",
-      "numberPlaceholder": "{prefix}-1042",
+      "number": "Buscar tickets por texto o número",
+      "numberPlaceholder": "Texto o {prefix}-1042",
       "search": "Buscar",
-      "numberError": "Escribe un número como {prefix}-1042, o zendesk 12345 para un ticket importado",
+      "searchTooShort": "Escribe al menos 3 caracteres, o un número como {prefix}-1042 (zendesk 12345 para un ticket importado).",
+      "textShort": "Texto",
       "status": "Estado",
       "assignee": "Asignado a",
       "priority": "Prioridad",
@@ -1102,6 +1103,11 @@
     "discardedNote": "se pueden restaurar durante 30 días",
     "refresh": "Actualizar",
     "stale": "No se pudo actualizar. Estás viendo datos anteriores.",
+    "search": {
+      "degraded": "Estos resultados vienen del buscador básico: encuentra palabras completas, no el comienzo de una palabra ni una palabra mal escrita.",
+      "truncated": "Se muestran las primeras {count} coincidencias. Afina la búsqueda para ver otras.",
+      "tableOnly": "La búsqueda de texto se muestra como tabla. Borra la búsqueda para volver al kanban."
+    },
     "loading": "Cargando tickets…",
     "loadMore": "Cargar más",
     "end": "No hay más tickets.",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { MAX_FILTER_VALUES, PRIORITIES, STATUS_CATEGORIES, hasFilters, normalizeSearch } from '../../utils/ticket-query';
+import { MAX_FILTER_VALUES, MAX_SEARCH_TEXT, PRIORITIES, STATUS_CATEGORIES, hasFilters, searchOf } from '../../utils/ticket-query';
 import type { Filters } from '../../utils/ticket-query';
 import type { View } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
@@ -14,7 +14,10 @@ import SortSelect from './SortSelect.vue';
  * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic and team, so one search combines several values of
  * each (OR within a filter, AND across them; the API decides), the «Vencidos» toggle (ADR-0058 §4) and, on a phone, the order of the list. A multi-select's button says what it
  * filters and what is chosen; its group of checkboxes is named in full. When the row does not fit (a phone, or the list beside an open ticket) the controls fold behind a "Filters"
- * button, and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond the number being typed: each change is a new `Filters`.
+ * button, and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond what is being typed: each change is a new `Filters`.
+ *
+ * ADR-0082 §5: the box finds an exact number (a new `Filters`, so the address keeps it as today) or, for any other text of 3 to 200 characters, asks the page for a text search
+ * (`search`). The page holds that text; it never becomes a filter, so it never reaches the address or the history.
  */
 const props = withDefaults(defineProps<{
   filters: Filters;
@@ -28,18 +31,21 @@ const props = withDefaults(defineProps<{
   customerName?: string | undefined;
   /** Whether the bar carries the sort too: only where the page has no room for it in its head (a phone, where it folds into the Filters sheet). */
   withSort?: boolean;
-}>(), { customerName: undefined, withSort: false });
-const emit = defineEmits<{ 'update:filters': [filters: Filters] }>();
+  /** The text search on, held by the page (ADR-0082 §5); `undefined` when there is none. */
+  searchText?: string | undefined;
+}>(), { customerName: undefined, withSort: false, searchText: undefined });
+const emit = defineEmits<{ 'update:filters': [filters: Filters]; search: [text: string | undefined] }>();
 const { t } = useI18n();
 
 const open = ref(false);
-const typed = ref(props.filters.number ?? '');
-const numberError = ref(false);
-watch(() => props.filters.number, (number) => (typed.value = number ?? ''));
+const typed = ref(props.filters.number ?? props.searchText ?? '');
+const tooShort = ref(false);
+// Two sources compared one by one: a change of another filter (a new `Filters`) leaves what is being typed alone.
+watch([() => props.filters.number, () => props.searchText], ([number, text]) => (typed.value = number ?? text ?? ''));
 
 /** The filters that take several values, and the single ones. */
 type ListKey = 'statuses' | 'assignees' | 'priorities' | 'topicIds' | 'teamIds';
-type Key = ListKey | 'number' | 'contactId' | 'breached';
+type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 /** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
 const showBreached = computed(() => props.view !== 'discarded');
@@ -57,6 +63,7 @@ const chips = computed(() => {
   const each = (key: ListKey, values: readonly string[] | undefined, title: string, name: (value: string) => string): void => {
     for (const value of values ?? []) list.push({ key, value, text: `${title}: ${name(value)}` });
   };
+  if (props.searchText !== undefined) list.push({ key: 'text', text: `${t('inbox.filters.textShort')}: ${props.searchText}` });
   if (f.number !== undefined) list.push({ key: 'number', text: `${t('inbox.filters.numberShort')}: ${f.number}` });
   each('statuses', f.statuses, t('inbox.filters.status'), (value) => t(`tickets.category.${value}`));
   if (showAssignee.value) each('assignees', f.assignees, t('inbox.filters.assignee'), assigneeName);
@@ -91,7 +98,7 @@ function withValues(key: ListKey, values: readonly string[]): Filters {
   return next as unknown as Filters;
 }
 
-function without(key: Key, value?: string): Filters {
+function without(key: Exclude<Key, 'text'>, value?: string): Filters {
   if (value !== undefined && key !== 'number' && key !== 'contactId' && key !== 'breached') return withValues(key, (props.filters[key] ?? []).filter((one) => one !== value));
   const next: Record<string, unknown> = { ...props.filters };
   delete next[key];
@@ -108,18 +115,38 @@ const setBreached = (on: boolean): void => emit('update:filters', on ? { ...prop
 
 const change = (key: ListKey, values: readonly string[]): void => emit('update:filters', withValues(key, values));
 
+/** Ends the text search, when one is on. */
+const endTextSearch = (): void => {
+  if (props.searchText !== undefined) emit('search', undefined);
+};
+
 function search(): void {
-  const text = typed.value.trim();
-  if (text === '') {
-    numberError.value = false;
-    return void emit('update:filters', without('number'));
+  const input = searchOf(typed.value);
+  tooShort.value = input.kind === 'tooShort' || input.kind === 'tooLong';
+  switch (input.kind) {
+    case 'none':
+      endTextSearch();
+      return void emit('update:filters', without('number'));
+    case 'number': // a Tasuke number, or the Zendesk number of an imported ticket (ADR-0078 §5): the exact path, in the address
+      endTextSearch();
+      return void emit('update:filters', { ...props.filters, number: input.number });
+    case 'text': // ADR-0082 §5: the page searches; the text never becomes a filter
+      emit('search', input.text);
+      if (props.filters.number !== undefined) emit('update:filters', without('number'));
+      return;
+    case 'tooShort':
+    case 'tooLong':
+      return;
   }
-  const number = normalizeSearch(text); // a Tasuke number, or the Zendesk number of an imported ticket (ADR-0078 §5)
-  numberError.value = number === undefined;
-  if (number !== undefined) emit('update:filters', { ...props.filters, number });
 }
 
-const clear = (): void => emit('update:filters', { sort: props.filters.sort });
+/** A chip off: the text search ends in the page; any other is a new `Filters`. */
+const remove = (key: Key, value?: string): void => (key === 'text' ? endTextSearch() : emit('update:filters', without(key, value)));
+
+const clear = (): void => {
+  endTextSearch();
+  emit('update:filters', { sort: props.filters.sort });
+};
 const options = <T extends string>(values: readonly T[], label: (value: T) => string) => values.map((value) => ({ value, label: label(value) }));
 </script>
 
@@ -145,10 +172,10 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           class="filters__input"
           type="search"
           :placeholder="t('inbox.filters.numberPlaceholder', { prefix: productPrefix })"
-          :aria-invalid="numberError ? 'true' : undefined"
-          :aria-describedby="numberError ? 'filter-number-error' : undefined"
+          :aria-invalid="tooShort ? 'true' : undefined"
+          :aria-describedby="tooShort ? 'filter-number-error' : undefined"
           autocomplete="off"
-          maxlength="24"
+          :maxlength="MAX_SEARCH_TEXT"
         >
         <button
           class="filters__go"
@@ -256,11 +283,11 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
       </UiButton>
     </div>
     <p
-      v-if="numberError"
+      v-if="tooShort"
       id="filter-number-error"
       class="filters__error"
       data-part="error"
-    >{{ t('inbox.filters.numberError', { prefix: productPrefix }) }}</p>
+    >{{ t('inbox.filters.searchTooShort', { prefix: productPrefix }) }}</p>
     <ul
       v-if="chips.length > 0"
       class="filters__chips"
@@ -271,11 +298,11 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
         :key="`${chip.key}:${chip.value ?? ''}`"
         data-part="chip"
         :remove-label="t('inbox.filters.remove', { filter: chip.text })"
-        @remove="emit('update:filters', without(chip.key, chip.value))"
+        @remove="remove(chip.key, chip.value)"
       >
         {{ chip.text }}
       </UiChip>
-      <li v-if="hasFilters(filters)">
+      <li v-if="hasFilters(filters) || searchText !== undefined">
         <UiButton
           variant="link"
           data-part="clear"
