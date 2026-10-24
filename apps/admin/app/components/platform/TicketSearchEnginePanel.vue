@@ -7,7 +7,8 @@ import UiButton from '../ui/UiButton.vue';
 /**
  * ADR-0082 §2, «Motor de búsqueda» (presentational): the engine the organization searches tickets with, MongoDB's text indexes (the default, always there) or Atlas Search. Atlas
  * is offered disabled, with the reason, where the store does not have it. While Atlas is chosen the card says where its index stands: being prepared (the text indexes answer
- * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), or unknown. The page saves what is emitted; the API decides who may choose (TENANT_ADMIN).
+ * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
+ * notice: only a store known to lack it disables the option. The page saves what is emitted; the API decides who may choose (TENANT_ADMIN).
  */
 const props = withDefaults(defineProps<{ view: TicketSearchEngineView; busy?: boolean }>(), { busy: false });
 const emit = defineEmits<{ choose: [engine: TicketSearchEngineViewEngine] }>();
@@ -22,7 +23,14 @@ watch(
     selected.value = engine;
   },
 );
-const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === 'atlas' && !props.view.atlas.available;
+// A save that ends without a new view (refused, e.g. a 409) leaves the engine in force checked again, never the unsaved choice (T8/T9 review).
+watch(
+  () => props.busy,
+  (busy, wasBusy) => {
+    if (wasBusy && !busy) selected.value = props.view.engine;
+  },
+);
+const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === 'atlas' && props.view.atlas.available === false;
 </script>
 
 <template>
@@ -98,15 +106,15 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
             {{ t('ticketSearch.atlas.retry') }}
           </UiButton>
         </div>
-        <p
-          v-else-if="view.atlas.status === 'unknown'"
-          class="engine__notice"
-          role="status"
-          data-part="search-engine-unknown"
-        >
-          {{ t('ticketSearch.atlas.unknown') }}
-        </p>
       </template>
+      <p
+        v-if="view.atlas.status === 'unknown' && (view.engine === 'atlas' || view.atlas.available === null)"
+        class="engine__notice"
+        role="status"
+        data-part="search-engine-unknown"
+      >
+        {{ t(view.atlas.available === null ? 'ticketSearch.atlas.availabilityUnknown' : 'ticketSearch.atlas.unknown') }}
+      </p>
 
       <div class="engine__actions cfg-card__foot">
         <UiButton

@@ -3006,6 +3006,7 @@
       "ready": "The Atlas Search index is ready.",
       "failed": "Atlas Search could not prepare the index. Meanwhile searches use the text indexes.",
       "retry": "Retry",
+      "availabilityUnknown": "We couldn't tell whether this MongoDB server has Atlas Search. Open this page again in a few minutes.",
       "unknown": "We could not tell how the Atlas Search index is doing. Open this page again in a few minutes."
     },
     "save": "Save",

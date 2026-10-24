@@ -113,11 +113,12 @@ describe('ChooseTicketSearchEngine', () => {
       expect(events.events).toHaveLength(1);
     });
 
-    it('answers the kept text choice with Atlas unknown: neither available nor where its index stands', async () => {
+    // T6/T7 review (R3-viewafter-silent-catch): never `false`, which the panel takes as «this store has no Atlas Search» and disables the option.
+    it('answers the kept text choice with Atlas unknown: its availability (null) and where its index stands', async () => {
       await settings.chooseEngine('atlas', clock.now(), ADMIN_ID);
       catalog.available = down;
 
-      expect(expectOk(await choose.execute({ actor: admin, engine: 'text' }))).toEqual({ engine: 'text', atlas: { available: false, status: 'unknown' } });
+      expect(expectOk(await choose.execute({ actor: admin, engine: 'text' }))).toEqual({ engine: 'text', atlas: { available: null, status: 'unknown' } });
       expect(settings.setting?.engine).toBe('text');
       expect(events.events).toHaveLength(1);
     });

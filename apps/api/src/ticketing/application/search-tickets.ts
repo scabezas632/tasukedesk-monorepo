@@ -36,9 +36,9 @@ export const SEARCH_CATALOG_RETRY_MS = 10_000;
 
 /**
  * Why a search was answered by the text indexes although the organization chose Atlas Search (`none`: it was not, or Atlas answered): the index is not `READY`,
- * the catalog could not tell, the store has no search, Atlas did not answer in time or failed, or it stopped at its candidate cap with a short answer.
+ * the catalog could not tell (or did not answer in time: `catalog_timeout`), the store has no search, Atlas did not answer in time or failed, or it stopped at its candidate cap with a short answer.
  */
-export const SEARCH_FALLBACKS = ['none', 'not_ready', 'catalog_failed', 'unavailable', 'timeout', 'failed', 'candidate_cap'] as const;
+export const SEARCH_FALLBACKS = ['none', 'not_ready', 'catalog_failed', 'catalog_timeout', 'unavailable', 'timeout', 'failed', 'candidate_cap'] as const;
 export type SearchFallback = (typeof SEARCH_FALLBACKS)[number];
 
 /** Whether a search answered (`ok`) or its engine threw (`failed`: the text indexes failed, and there is nothing behind them). */
@@ -128,7 +128,7 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.const
  * It writes nothing; it logs and measures the engine, the fallback, the duration and the count, never the text (§7).
  */
 /** Where the Atlas index of an organization stood when the catalog was last asked: `ready`, not ready, or the catalog failed (with why) and is not asked again for a while. */
-type Readiness = { readonly at: number } & ({ readonly ready: boolean } | { readonly failed: 'catalog_failed' | 'timeout' });
+type Readiness = { readonly at: number } & ({ readonly ready: boolean } | { readonly failed: 'catalog_failed' | 'catalog_timeout' });
 
 export class SearchTickets {
   private readonly readiness = new Map<string, Readiness>();
@@ -209,7 +209,7 @@ export class SearchTickets {
    * `none` when the Atlas index of the organization is `READY`, kept for `SEARCH_READINESS_TTL_MS`. The catalog is a round trip to the store, bounded like the Atlas query
    * (`SEARCH_CATALOG_MAX_MS`); one that fails or does not answer is not asked again for `SEARCH_CATALOG_RETRY_MS`, so an outage falls back at once (T5 review).
    */
-  private async atlasReady(tenantId: string): Promise<'none' | 'not_ready' | 'catalog_failed' | 'timeout'> {
+  private async atlasReady(tenantId: string): Promise<'none' | 'not_ready' | 'catalog_failed' | 'catalog_timeout'> {
     const now = this.deps.clock.now().getTime();
     const known = this.readiness.get(tenantId);
     if (known !== undefined && 'failed' in known && now - known.at < SEARCH_CATALOG_RETRY_MS) {
@@ -222,7 +222,7 @@ export class SearchTickets {
       this.readiness.set(tenantId, { ready, at: now });
       return ready ? 'none' : 'not_ready';
     } catch (error) {
-      const failed = error instanceof GaugeReadTimeoutError ? 'timeout' : 'catalog_failed';
+      const failed = error instanceof GaugeReadTimeoutError ? 'catalog_timeout' : 'catalog_failed';
       this.readiness.set(tenantId, { failed, at: now });
       this.deps.logger.warn('ticket_search_fell_back', { reason: failed, errorName: nameOf(error) });
       return failed;

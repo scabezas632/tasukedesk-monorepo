@@ -4735,7 +4735,11 @@ export const TicketSearchEngineViewAtlasStatus = {
 } as const;
 
 export type TicketSearchEngineViewAtlas = {
-  available: boolean;
+  /**
+     * Whether the store has Atlas Search; null when it could not be read (then the status is unknown).
+     * @nullable
+     */
+  available: boolean | null;
   status: TicketSearchEngineViewAtlasStatus;
 };
 

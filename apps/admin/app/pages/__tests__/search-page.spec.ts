@@ -10,9 +10,9 @@ import SearchPage from '../platform/search.vue';
 type Status = 'missing' | 'building' | 'ready' | 'failed' | 'unknown';
 interface View {
   engine: 'text' | 'atlas';
-  atlas: { available: boolean; status: Status };
+  atlas: { available: boolean | null; status: Status };
 }
-const viewOf = (engine: View['engine'], available: boolean, status: Status): View => ({ engine, atlas: { available, status } });
+const viewOf = (engine: View['engine'], available: boolean | null, status: Status): View => ({ engine, atlas: { available, status } });
 
 let api: ReturnType<typeof vi.fn>;
 let view: View;
@@ -71,6 +71,7 @@ afterEach(() => {
 });
 
 const mountPage = () => mount(SearchPage, { attachTo: document.body, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } });
+const puts = () => api.mock.calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'PUT');
 const radio = (wrapper: ReturnType<typeof mountPage>, engine: string) => wrapper.get<HTMLInputElement>(`[data-part="search-engine-${engine}"] input[type="radio"]`);
 
 describe('the «Búsqueda de tickets» page', () => {
@@ -119,6 +120,7 @@ describe('the «Búsqueda de tickets» page', () => {
     await flushPromises();
 
     expect(api).toHaveBeenCalledWith('/api/ticket-search/engine', { method: 'PUT', body: { engine: 'atlas' } });
+    expect(puts()).toHaveLength(1);
     expect(wrapper.find('[data-part="search-engine-building"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -130,6 +132,19 @@ describe('the «Búsqueda de tickets» page', () => {
 
     expect(wrapper.get('[data-part="search-engine-unknown"]').attributes('role')).toBe('status');
     expect(wrapper.find('[data-part="search-engine-failed"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  // T6/T7 review (R3-viewafter-silent-catch): an availability the API could not read is not «this store has no Atlas Search».
+  it('keeps Atlas Search on offer, with a neutral notice, when whether the store has it is unknown', async () => {
+    view = viewOf('text', null, 'unknown');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(radio(wrapper, 'atlas').element.disabled).toBe(false);
+    expect(wrapper.find('[data-part="search-engine-atlas-unavailable"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="search-engine-unknown"]').attributes('role')).toBe('status');
+    expect(wrapper.get('[data-part="search-engine-unknown"]').text()).toBe('No pudimos saber si este servidor de MongoDB tiene Atlas Search. Vuelve a abrir esta página en unos minutos.');
     wrapper.unmount();
   });
 
@@ -151,6 +166,7 @@ describe('the «Búsqueda de tickets» page', () => {
     await flushPromises();
 
     expect(api).toHaveBeenCalledWith('/api/ticket-search/engine', { method: 'PUT', body: { engine: 'atlas' } });
+    expect(puts()).toHaveLength(1);
     expect(toasts.value.at(-1)).toMatchObject({ kind: 'success', message: 'Motor de búsqueda guardado.' });
     expect(wrapper.get('[data-part="search-engine-building"]').text()).toContain('Preparando el índice');
     wrapper.unmount();
@@ -166,6 +182,10 @@ describe('the «Búsqueda de tickets» page', () => {
     await flushPromises();
 
     expect(toasts.value.at(-1)).toMatchObject({ kind: 'error', message: 'Este servidor de MongoDB no tiene Atlas Search.' });
+    expect(puts()).toHaveLength(1);
+    // T8/T9 review: the refused choice is not left checked; the radio shows the engine in force again.
+    expect(radio(wrapper, 'text').element.checked).toBe(true);
+    expect(radio(wrapper, 'atlas').element.checked).toBe(false);
     wrapper.unmount();
   });
 

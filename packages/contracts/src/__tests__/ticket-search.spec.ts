@@ -128,6 +128,21 @@ describe('ticketSearchEngineViewSchema (GET|PUT /v1/ticket-search/engine, ADR-00
     expect(parsed).toEqual({ engine: 'text', atlas: { available: false, status: 'missing' } });
   });
 
+  // T6/T7 review (R3-viewafter-silent-catch): a catalog that could not be read says nothing of Atlas, so the panel never disables it on a transient failure.
+  it('carries an availability that is not known (null), with the status unknown', () => {
+    const view = { engine: 'text', atlas: { available: null, status: 'unknown' } };
+    expect(ticketSearchEngineViewSchema.parse(view)).toEqual(view);
+  });
+
+  it.each(['missing', 'building', 'ready', 'failed'])('refuses an unknown availability with an index %s: unknown availability says nothing of the index', (status) => {
+    expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { available: null, status } }).success).toBe(false);
+  });
+
+  it('refuses an availability that is not a boolean or null', () => {
+    expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { available: 'unknown', status: 'unknown' } }).success).toBe(false);
+    expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { status: 'unknown' } }).success).toBe(false);
+  });
+
   it('refuses an engine or a status it does not know', () => {
     expect(ticketSearchEngineViewSchema.safeParse({ engine: 'elastic', atlas: { available: true, status: 'ready' } }).success).toBe(false);
     expect(ticketSearchEngineViewSchema.safeParse({ engine: 'text', atlas: { available: true, status: 'STALE' } }).success).toBe(false);

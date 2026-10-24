@@ -9292,6 +9292,8 @@
             "additionalProperties": false,
             "properties": {
               "available": {
+                "description": "Whether the store has Atlas Search; null when it could not be read (then the status is unknown).",
+                "nullable": true,
                 "type": "boolean"
               },
               "status": {

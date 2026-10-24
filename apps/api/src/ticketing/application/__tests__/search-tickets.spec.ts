@@ -24,7 +24,7 @@ import type { EscalatedTicketsReader } from '../ports/escalated-tickets.reader.j
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TicketListFilters } from '../ticket-list-filters.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
-import { SEARCH_CATALOG_MAX_MS, SEARCH_CATALOG_RETRY_MS, SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
+import { ATLAS_SEARCH_MAX_MS, SEARCH_CATALOG_MAX_MS, SEARCH_CATALOG_RETRY_MS, SEARCH_RESULT_CAP, SearchTickets, TICKET_SEARCH_DURATION, TICKET_SEARCHES } from '../search-tickets.js';
 import type { SearchTicketsQuery } from '../search-tickets.js';
 import { encodeSearchCursor } from '../search-tickets-cursor.js';
 
@@ -311,8 +311,10 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(page.items.map((item) => item.id)).toEqual([id]);
       expect(limits).toEqual([SEARCH_CATALOG_MAX_MS]);
       expect(atlas.asked).toHaveLength(0);
-      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'timeout' }) });
-      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'timeout', outcome: 'ok' })).toBe(1);
+      // T6/T7 review (R3-timeout-label-ambiguous): its own label, apart from an Atlas query that timed out (`timeout`).
+      expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'catalog_timeout' }) });
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'catalog_timeout', outcome: 'ok' })).toBe(1);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'timeout', outcome: 'ok' })).toBe(0);
     });
 
     it.each([
@@ -328,19 +330,22 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason }) });
     });
 
+    // T6/T7 review (R3-timeout-label-ambiguous): the catalog answers here, so `timeout` is the Atlas query's (before, both timed out under one label).
     it('falls back when Atlas Search does not answer in time', async () => {
       chooseAtlas('ready');
       const limits: number[] = [];
       timeLimit = (work, limitMs) => {
         limits.push(limitMs);
+        if (limitMs === SEARCH_CATALOG_MAX_MS) return work;
         void work.catch(() => undefined);
         return Promise.reject(new GaugeReadTimeoutError(limitMs));
       };
       await seed({ subject: 'Reembolso' });
       expect(expectOk(await run())).toMatchObject({ degraded: true });
-      expect(limits).toHaveLength(1);
-      expect(limits[0]).toBeGreaterThan(0);
+      expect(limits).toEqual([SEARCH_CATALOG_MAX_MS, ATLAS_SEARCH_MAX_MS]);
+      expect(atlas.asked).toHaveLength(1);
       expect(logger.warnings).toContainEqual({ event: 'ticket_search_fell_back', fields: expect.objectContaining({ reason: 'timeout' }) });
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'timeout', outcome: 'ok' })).toBe(1);
     });
 
     // Review follow-up of T3: Atlas cuts its candidates at 1,000 before the filters of the list narrow them. A short answer from a capped engine may be

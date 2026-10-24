@@ -14,8 +14,11 @@ import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
  */
 export interface TicketSearchEngineView {
   readonly engine: TicketSearchEngine;
-  /** `unknown` only in the answer to a kept change whose catalog could not be read right after (`ChooseTicketSearchEngine`). */
-  readonly atlas: { readonly available: boolean; readonly status: SearchIndexStatus | 'unknown' };
+  /**
+   * `unknown` only in the answer to a kept change whose catalog could not be read right after (`ChooseTicketSearchEngine`). `available` is `null` then when it is not known
+   * either: never `false`, which the panel shows as «this store has no Atlas Search» and disables the option (T6/T7 review).
+   */
+  readonly atlas: { readonly available: boolean | null; readonly status: SearchIndexStatus | 'unknown' };
 }
 
 /** The engine kept for the organization, the text indexes when it never chose. */

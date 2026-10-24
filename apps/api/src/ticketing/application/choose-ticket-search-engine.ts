@@ -69,13 +69,14 @@ export class ChooseTicketSearchEngine {
 
   /**
    * The answer to a change already kept (T4 review): a catalog that cannot be read now does not turn it into a failure. Atlas is then `unknown`: available when it was
-   * just chosen (the store said so a moment ago), not claimed otherwise; the panel reads the engine again for the rest.
+   * just chosen (the store said so a moment ago), otherwise not known (`null`, never `false`: a transient read must not disable the Atlas option, T6/T7 review); the panel
+   * reads the engine again for the rest.
    */
   private async viewAfter(engine: TicketSearchEngine): Promise<TicketSearchEngineView> {
     try {
       return await viewOf(engine, this.catalog, this.index);
     } catch {
-      return { engine, atlas: { available: engine === 'atlas', status: 'unknown' } };
+      return { engine, atlas: { available: engine === 'atlas' ? true : null, status: 'unknown' } };
     }
   }
 }

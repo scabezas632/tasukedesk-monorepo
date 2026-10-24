@@ -3006,6 +3006,7 @@
       "ready": "El índice de Atlas Search está listo.",
       "failed": "Atlas Search no pudo preparar el índice. Mientras tanto se busca con los índices de texto.",
       "retry": "Reintentar",
+      "availabilityUnknown": "No pudimos saber si este servidor de MongoDB tiene Atlas Search. Vuelve a abrir esta página en unos minutos.",
       "unknown": "No pudimos saber cómo va el índice de Atlas Search. Vuelve a abrir esta página en unos minutos."
     },
     "save": "Guardar",
