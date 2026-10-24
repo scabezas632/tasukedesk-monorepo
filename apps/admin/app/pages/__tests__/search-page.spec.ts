@@ -141,14 +141,15 @@ describe('the «Búsqueda de tickets» page', () => {
     wrapper.unmount();
   });
 
-  // ADR-0082 phase C: the index still answers with its previous definition; choosing Atlas again updates it.
-  it('says a new version of the index exists and retries choosing Atlas Search once', async () => {
+  // ADR-0082 phase C: searches use the text indexes until the index is updated (C3 review); choosing Atlas again updates it.
+  it('says a new version of the index exists, that the text indexes answer meanwhile, and retries choosing Atlas Search once', async () => {
     view = viewOf('atlas', true, 'outdated');
     const wrapper = mountPage();
     await flushPromises();
 
     const notice = wrapper.get('[data-part="search-engine-outdated"]');
     expect(notice.text()).toContain('Hay una versión nueva del índice de búsqueda');
+    expect(notice.text()).toContain('Mientras tanto se busca con los índices de texto');
     expect(notice.attributes('role')).toBe('status');
     expect(wrapper.find('[data-part="search-engine-failed"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="search-engine-ready"]').exists()).toBe(false);

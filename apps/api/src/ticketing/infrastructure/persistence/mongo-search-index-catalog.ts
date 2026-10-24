@@ -27,11 +27,19 @@ const GONE: ReadonlySet<unknown> = new Set(['DOES_NOT_EXIST', 'DELETING']);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Whether `stored` holds everything `declared` says, at any depth: each declared key equal in the stored object (keys Atlas adds itself, such as default analyzers
- * or `indexOptions`, `store` and `norms` inside each field, do not count), each declared list (the types of a field) the same length, its items in any order,
- * and the same fields in each `fields` (Atlas adds none, so a field the declaration dropped is a difference too).
+ * The keys atlas-local 8.3.13 adds inside a string field when it lists a definition it built, with the default it gives them. A stored key the declaration
+ * does not have is a difference unless it is one of these with this value: an option the declaration dropped is never read as the same (C3 review).
  */
-function covers(stored: unknown, declared: unknown, key?: string): boolean {
+const ATLAS_DEFAULTS: Readonly<Record<string, unknown>> = { indexOptions: 'offsets', store: true, norms: 'include' };
+
+/** Whether a stored key the declaration does not have is only a default Atlas added. */
+const isAtlasDefault = (key: string, value: unknown): boolean => Object.hasOwn(ATLAS_DEFAULTS, key) && isDeepStrictEqual(value, ATLAS_DEFAULTS[key]);
+
+/**
+ * Whether `stored` is `declared`, both ways and at any depth: each declared key equal in the stored object, each stored key declared (except a default Atlas
+ * adds, `ATLAS_DEFAULTS`), and each declared list (the types of a field) the same length, its items in any order.
+ */
+function covers(stored: unknown, declared: unknown): boolean {
   if (Array.isArray(declared)) {
     if (!Array.isArray(stored) || stored.length !== declared.length) return false;
     const left = [...(stored as unknown[])];
@@ -41,14 +49,15 @@ function covers(stored: unknown, declared: unknown, key?: string): boolean {
     });
   }
   if (!isRecord(declared)) return isDeepStrictEqual(stored, declared);
-  if (!isRecord(stored) || (key === 'fields' && Object.keys(stored).length !== Object.keys(declared).length)) return false;
-  return Object.entries(declared).every(([name, value]) => covers(stored[name], value, name));
+  if (!isRecord(stored)) return false;
+  const undeclared = Object.entries(stored).filter(([name]) => !Object.hasOwn(declared, name));
+  return undeclared.every(([name, value]) => isAtlasDefault(name, value)) && Object.entries(declared).every(([name, value]) => covers(stored[name], value));
 }
 
 /**
  * Whether the index already has `declared` (ADR-0082 phase C: one comparison for `ensure` and `status`, so an index read as `ready` is never rebuilt and one
  * read as `outdated` is): Atlas lists the definition it built with its own defaults and order (`covers`), so ensuring an unchanged definition never rebuilds
- * the index; anything declared that differs or is missing updates it, and Atlas builds the new version while the previous one keeps answering.
+ * the index; anything declared that differs or is missing, or stored and no longer declared, updates it.
  */
 function sameDefinition(stored: unknown, declared: Record<string, unknown>): boolean {
   return isRecord(stored) && covers(stored, declared);
@@ -58,7 +67,7 @@ function sameDefinition(stored: unknown, declared: Record<string, unknown>): boo
 function statusOf(listed: ListedSearchIndex | undefined, declared: Record<string, unknown>): SearchIndexStatus {
   if (listed === undefined || GONE.has(listed.status)) return 'missing';
   if (listed.status === 'FAILED') return 'failed';
-  // READY, or BUILDING/STALE while a previous definition still answers: a search can use it, outdated when it is not the declared one (ADR-0082 phase C).
+  // READY, or BUILDING/STALE while a previous definition still answers: outdated when it is not the declared one (ADR-0082 phase C; searches use `$text`).
   if (listed.status !== 'READY' && listed.queryable !== true) return 'building';
   return sameDefinition(listed.latestDefinition, declared) ? 'ready' : 'outdated';
 }

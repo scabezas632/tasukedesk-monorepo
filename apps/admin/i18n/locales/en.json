@@ -3091,7 +3091,7 @@
       "ready": "The Atlas Search index is ready.",
       "failed": "Atlas Search could not prepare the index. Meanwhile searches use the text indexes.",
       "missing": "Part of the Atlas Search index, the one that searches the conversation, has not been created yet. Meanwhile searches use the text indexes. Retry to create it.",
-      "outdated": "A new version of the search index is available. Retry to update it.",
+      "outdated": "A new version of the search index is available. Meanwhile searches use the text indexes. Retry to update it.",
       "retry": "Retry",
       "availabilityUnknown": "We couldn't tell whether this MongoDB server has Atlas Search. Open this page again in a few minutes.",
       "unknown": "We could not tell how the Atlas Search index is doing. Open this page again in a few minutes."

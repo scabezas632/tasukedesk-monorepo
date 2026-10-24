@@ -6,7 +6,7 @@ export interface SearchIndexDefinition {
 
 /**
  * Where an Atlas Search index stands (ADR-0082 §2): `missing` (it does not exist, or the store has no search), `building` (created or being updated, not
- * queryable yet), `outdated` (queryable, but with a definition older than the declared one: phase C; ensuring it again updates it), `ready` (queryable, as
+ * queryable yet), `outdated` (queryable, but with a definition other than the declared one: phase C; ensuring it again updates it), `ready` (queryable, as
  * declared) or `failed` (Atlas could not build it).
  */
 export const SEARCH_INDEX_STATUSES = ['missing', 'building', 'outdated', 'ready', 'failed'] as const;
@@ -14,12 +14,15 @@ export type SearchIndexStatus = (typeof SEARCH_INDEX_STATUSES)[number];
 
 /**
  * From the worst to the best: an index that failed needs the administrator, one that is missing needs Atlas chosen again, one that builds only needs time, and
- * one that is outdated still answers (with its previous definition) until Atlas is chosen again.
+ * one that is outdated needs Atlas chosen again, but is closest to ready: only that update stands between it and Atlas answering.
  */
 const WORST_FIRST: readonly SearchIndexStatus[] = ['failed', 'missing', 'building', 'outdated', 'ready'];
 
-/** The statuses whose index a search can query: `ready`, and `outdated`, whose previous definition still answers (ADR-0082 phase C: not degraded). */
-const SEARCHABLE: ReadonlySet<SearchIndexStatus> = new Set(['outdated', 'ready']);
+/**
+ * The statuses whose index a search can query: `ready` only. An `outdated` index answers with a previous definition, which may lack a path the query uses (the
+ * autocomplete on the contact name, phase C), so Atlas could refuse the query: the search uses the text indexes until it is updated (C3 review).
+ */
+const SEARCHABLE: ReadonlySet<SearchIndexStatus> = new Set(['ready']);
 
 /** ADR-0082 §6 phase B: where a search over several indexes stands, which is where the worst of them stands (`ready` only when every one is). */
 export function worstSearchIndexStatus(statuses: readonly SearchIndexStatus[]): SearchIndexStatus {

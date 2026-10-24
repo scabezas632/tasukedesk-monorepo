@@ -101,8 +101,9 @@ en el panel (en los dos modos de instalación) y elige «Atlas Search»:
 - **Al actualizar a la versión que busca por el nombre del contacto**, una organización que ya tenía Atlas Search elegido
   conserva la definición anterior de `tickets_search`: Atlas no encuentra por el nombre hasta que se envía la nueva. El
   panel dice «Hay una versión nueva del índice de búsqueda» y ofrece **Reintentar**, que la envía. Hasta entonces las
-  búsquedas siguen con Atlas y la definición anterior. Mientras Atlas reconstruye el índice, el panel dice «Preparando el
-  índice de Atlas Search» y las búsquedas pueden usar los índices de texto hasta que esté listo. Conviene decirlo en las
+  búsquedas usan los índices de texto (en modo reducido, motivo `outdated`): la definición anterior puede no tener lo que
+  la consulta pide. Mientras Atlas reconstruye el índice, el panel dice «Preparando el índice de Atlas Search» y las
+  búsquedas siguen con los índices de texto hasta que esté listo. Conviene decirlo en las
   notas de la versión.
 - Si el panel dice que no pudo saber cómo va el índice (o si el servidor tiene Atlas Search), el cambio ya quedó
   guardado: basta con volver a abrir la página en unos minutos.

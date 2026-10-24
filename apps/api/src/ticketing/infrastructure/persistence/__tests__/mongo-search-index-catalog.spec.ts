@@ -110,8 +110,8 @@ describe('MongoSearchIndexCatalog', () => {
       expect(await catalogOf(new FakeCollection([{ name: INDEX.name, status, queryable, latestDefinition: old }])).status(INDEX)).toBe('outdated');
     });
 
-    it('reads a ready index with the declared definition as ready, whatever the order of its keys or the defaults Atlas adds', async () => {
-      const same = { analyzer: 'lucene.standard', mappings: { fields: { tenantId: { type: 'uuid' } }, dynamic: false } };
+    it('reads a ready index with the declared definition as ready, whatever the order of its keys', async () => {
+      const same = { mappings: { fields: { tenantId: { type: 'uuid' } }, dynamic: false } };
 
       expect(await catalogOf(new FakeCollection([{ name: INDEX.name, status: 'READY', queryable: true, latestDefinition: same }])).status(INDEX)).toBe('ready');
     });
@@ -128,6 +128,29 @@ describe('MongoSearchIndexCatalog', () => {
       const listed = { name: NESTED.name, status: 'READY', queryable: true, latestDefinition: NESTED_AS_LISTED };
 
       expect(await catalogOf(new FakeCollection([listed])).status(declared)).toBe('outdated');
+    });
+
+    // C3 review (R3-covers-misses-dropped-options): the comparison goes both ways, so an option the declaration dropped is a difference too.
+    it('reads an index whose field still has an option the declaration dropped as outdated', async () => {
+      const subject = [{ type: 'string' }, NESTED.definition.mappings.fields.subject[1]];
+      const declared = { name: NESTED.name, definition: { mappings: { ...NESTED.definition.mappings, fields: { ...NESTED.definition.mappings.fields, subject } } } };
+      const listed = { name: NESTED.name, status: 'READY', queryable: true, latestDefinition: NESTED_AS_LISTED };
+
+      expect(await catalogOf(new FakeCollection([listed])).status(declared)).toBe('outdated');
+    });
+
+    it('reads an index with a top-level option the declaration does not have as outdated', async () => {
+      const listed = { name: INDEX.name, status: 'READY', queryable: true, latestDefinition: { ...INDEX.definition, analyzer: 'lucene.spanish' } };
+
+      expect(await catalogOf(new FakeCollection([listed])).status(INDEX)).toBe('outdated');
+    });
+
+    it('reads an index whose field has an Atlas default key with another value than the default as outdated', async () => {
+      const [autocomplete, string] = NESTED_AS_LISTED.mappings.fields.subject;
+      const latestDefinition = { mappings: { ...NESTED_AS_LISTED.mappings, fields: { ...NESTED_AS_LISTED.mappings.fields, subject: [autocomplete, { ...string, store: false }] } } };
+      const listed = { name: NESTED.name, status: 'READY', queryable: true, latestDefinition };
+
+      expect(await catalogOf(new FakeCollection([listed])).status(NESTED)).toBe('outdated');
     });
 
     it('reads an index that lacks a declared nested field as outdated', async () => {
@@ -172,8 +195,8 @@ describe('MongoSearchIndexCatalog', () => {
       expect(collection.calls.map(([command]) => command)).not.toContain('createSearchIndex');
     });
 
-    it('leaves an index with the same definition alone, whatever the order of its keys or the defaults Atlas adds, so nothing is rebuilt', async () => {
-      const same = { analyzer: 'lucene.standard', mappings: { fields: { tenantId: { type: 'uuid' } }, dynamic: false } }; // a default Atlas adds
+    it('leaves an index with the same definition alone, whatever the order of its keys, so nothing is rebuilt', async () => {
+      const same = { mappings: { fields: { tenantId: { type: 'uuid' } }, dynamic: false } };
       const collection = new FakeCollection([{ name: INDEX.name, status: 'READY', queryable: true, latestDefinition: same }]);
 
       await catalogOf(collection).ensure(INDEX);
@@ -188,6 +211,16 @@ describe('MongoSearchIndexCatalog', () => {
       await catalogOf(collection).ensure(NESTED);
 
       expect(collection.calls.map(([command]) => command)).toEqual(['listSearchIndexes']);
+    });
+
+    it('updates an index whose field still has an option the declaration dropped', async () => {
+      const subject = [{ type: 'string' }, NESTED.definition.mappings.fields.subject[1]];
+      const declared = { name: NESTED.name, definition: { mappings: { ...NESTED.definition.mappings, fields: { ...NESTED.definition.mappings.fields, subject } } } };
+      const collection = new FakeCollection([{ name: NESTED.name, status: 'READY', queryable: true, latestDefinition: NESTED_AS_LISTED }]);
+
+      await catalogOf(collection).ensure(declared);
+
+      expect(collection.calls).toContainEqual(['updateSearchIndex', NESTED.name, declared.definition]);
     });
 
     it('rebuilds a FAILED index whose definition is the same, so choosing Atlas again repairs it', async () => {

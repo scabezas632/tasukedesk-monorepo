@@ -8,7 +8,7 @@ import UiButton from '../ui/UiButton.vue';
  * ADR-0082 §2, «Motor de búsqueda» (presentational): the engine the organization searches tickets with, MongoDB's text indexes (the default, always there) or Atlas Search. Atlas
  * is offered disabled, with the reason, where the store does not have it. While Atlas is chosen the card says where its index stands: being prepared (the text indexes answer
  * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), missing in part (an organization that chose Atlas before the messages index existed: the same
- * retry creates it, phase B), outdated (it answers with a previous definition: the same retry updates it, phase C), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
+ * retry creates it, phase B), outdated (a previous definition, which may lack what a search asks for, so the text indexes answer until the same retry updates it: phase C), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
  * notice: only a store known to lack it disables the option. The page saves what is emitted; the API decides who may choose (TENANT_ADMIN).
  */
 const props = withDefaults(defineProps<{ view: TicketSearchEngineView; busy?: boolean }>(), { busy: false });

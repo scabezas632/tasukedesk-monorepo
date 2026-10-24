@@ -49,7 +49,7 @@ describe('GetTicketSearchEngine', () => {
     ['building', 'missing', 'missing'],
     ['missing', 'failed', 'failed'],
     ['failed', 'ready', 'failed'],
-    // ADR-0082 phase C: an outdated index still answers, so it stands better than one being built and worse than one up to date.
+    // ADR-0082 phase C: an outdated index exists and only waits for the declared definition, so it stands better than one being built and worse than one up to date.
     ['outdated', 'ready', 'outdated'],
     ['ready', 'outdated', 'outdated'],
     ['outdated', 'building', 'building'],

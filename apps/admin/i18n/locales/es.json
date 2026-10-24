@@ -3091,7 +3091,7 @@
       "ready": "El índice de Atlas Search está listo.",
       "failed": "Atlas Search no pudo preparar el índice. Mientras tanto se busca con los índices de texto.",
       "missing": "Falta crear parte del índice de Atlas Search, la que busca en la conversación. Mientras tanto se busca con los índices de texto. Reintenta para crearla.",
-      "outdated": "Hay una versión nueva del índice de búsqueda. Reintenta para actualizarlo.",
+      "outdated": "Hay una versión nueva del índice de búsqueda. Mientras tanto se busca con los índices de texto. Reintenta para actualizarlo.",
       "retry": "Reintentar",
       "availabilityUnknown": "No pudimos saber si este servidor de MongoDB tiene Atlas Search. Vuelve a abrir esta página en unos minutos.",
       "unknown": "No pudimos saber cómo va el índice de Atlas Search. Vuelve a abrir esta página en unos minutos."

@@ -292,14 +292,24 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready', outcome: 'ok' })).toBe(1);
     });
 
-    // ADR-0082 phase C: an index whose definition is older than the declared one still answers, so the search keeps using it and is not degraded.
-    it('asks Atlas, not degraded, while an index is outdated', async () => {
+    // ADR-0082 phase C, C3 review (R3-outdated-autocomplete-unindexed): an outdated index may lack paths the query uses, so Atlas could refuse it.
+    it.each([INDEX, MESSAGES_INDEX])('falls back, degraded and outdated, while the %s index is outdated', async (outdated) => {
       chooseAtlas('ready');
-      catalog.statuses.set(MESSAGES_INDEX, 'outdated');
+      catalog.statuses.set(outdated, 'outdated');
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page).toMatchObject({ degraded: true });
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(atlas.asked).toHaveLength(0);
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'outdated', outcome: 'ok' })).toBe(1);
+    });
+
+    it('falls back, not ready, when one index is outdated and the other is still building', async () => {
+      chooseAtlas('outdated');
+      catalog.statuses.set(MESSAGES_INDEX, 'building');
       await seed({ subject: 'Reembolso' });
-      expect(expectOk(await run())).toMatchObject({ degraded: false });
-      expect(atlas.asked).toHaveLength(1);
-      expect(text.asked).toHaveLength(0);
+      expect(expectOk(await run())).toMatchObject({ degraded: true });
+      expect(metrics.count(TICKET_SEARCHES, { engine: 'text', fallback: 'not_ready', outcome: 'ok' })).toBe(1);
     });
 
     it('asks Atlas once both indexes are ready', async () => {
