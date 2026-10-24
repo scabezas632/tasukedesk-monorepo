@@ -1,7 +1,9 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { fromBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchResult } from '../../application/ports/ticket-search.js';
+import type { MessageDoc } from './message.schema.js';
 import { ticketListFilter } from './mongo-ticket-list.reader.js';
+import { rankTicketMatches, SEARCHABLE_REPLY_STATUSES } from './ticket-search-ranking.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /**
@@ -20,12 +22,29 @@ export function textSearchOf(text: string): string | undefined {
 const TEXT_SCORE = { $meta: 'textScore' } as const;
 
 /**
- * ADR-0082 §1: the `$text` engine, over the text index of `tickets` (`ticket.schema.ts`): Spanish words, stemmed, case and accents ignored. One `find` through the
- * tenant chokepoint, whose tenant equality is the one `$text` requires before the text keys; the scope and the filters are the list's own query
- * (`ticketListFilter`), so a search never reads what the list would not show. Most relevant first, then newest first. It logs nothing: the text is personal data.
+ * ADR-0082 §6 phase B: the most messages one search reads, best first. A text common to more messages than this may miss tickets: the answer then says `capped`,
+ * which the use case tells as `truncated` (narrow the text or the filters).
+ */
+export const TEXT_MESSAGE_CANDIDATES = 1000;
+
+/**
+ * Golden rule 4: the messages whose text may make their ticket match (`SEARCHABLE_REPLY_STATUSES`). `reply: null` matches a message that is not a reply and one
+ * stored before replies existed, which has no `reply` at all.
+ */
+const SEARCHABLE_MESSAGES = { $or: [{ reply: null }, { 'reply.status': { $in: [...SEARCHABLE_REPLY_STATUSES] } }] } as const;
+
+/**
+ * ADR-0082 §1, §6: the `$text` engine, over the text indexes of `tickets` (subject, excerpt and number) and of `messages` (the bodies, internal notes included):
+ * Spanish words, stemmed, case and accents ignored. Two `find`s through the tenant chokepoint, in parallel, whose tenant equality is the one `$text` requires before
+ * the text keys. The tickets' query holds the scope and the filters of the list (`ticketListFilter`); the messages have no product of their own, so the tickets
+ * they name are read back with the same filter, which drops what the list would not show and gives their age for `rankTicketMatches`. A message is read for its
+ * id, its ticket and its score only, never its body (golden rule 2). Most relevant first, then newest first. It logs nothing: the text is personal data.
  */
 export class MongoTextTicketSearch implements TicketSearch {
-  constructor(private readonly tickets: TenantScopedCollection<TicketDoc>) {}
+  constructor(
+    private readonly tickets: TenantScopedCollection<TicketDoc>,
+    private readonly messages: TenantScopedCollection<MessageDoc>,
+  ) {}
 
   async search(criteria: TicketSearchCriteria): Promise<TicketSearchResult> {
     const { text, limit, ...filters } = criteria;
@@ -33,10 +52,18 @@ export class MongoTextTicketSearch implements TicketSearch {
     const words = textSearchOf(text);
     const filter = ticketListFilter(filters);
     if (words === undefined || filter === undefined) return { ticketIds: [], engine: 'text' };
-    const docs = await this.tickets.driver.find(
-      { ...filter, $text: { $search: words, $language: 'spanish' } },
-      { projection: { _id: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE, createdAt: -1, _id: -1 }, limit },
-    );
-    return { ticketIds: docs.map((doc) => fromBinary(doc._id)), engine: 'text' };
+    const $text = { $search: words, $language: 'spanish' };
+    const [byFields, messages] = await Promise.all([
+      this.tickets.driver.find({ ...filter, $text }, { projection: { _id: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE, createdAt: -1, _id: -1 }, limit }),
+      this.messages.driver.find({ ...SEARCHABLE_MESSAGES, $text }, { projection: { _id: 1, ticketId: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE }, limit: TEXT_MESSAGE_CANDIDATES }),
+    ]);
+    const ticketMatches = byFields.map((doc) => fromBinary(doc._id));
+    const messageMatches = messages.map((doc) => ({ ticketId: fromBinary(doc.ticketId), score: (doc as MessageDoc & { score: number }).score }));
+    const matched = new Set(ticketMatches);
+    const others = [...new Set(messageMatches.map((match) => match.ticketId))].filter((id) => !matched.has(id));
+    const candidates = others.length === 0 ? [] : await this.tickets.driver.find({ $and: [filter, { _id: { $in: others.map(toBinary) } }] }, { projection: { _id: 1, createdAt: 1 } });
+    const created = new Map(candidates.map((doc) => [fromBinary(doc._id), doc.createdAt.getTime()]));
+    const ticketIds = rankTicketMatches({ ticketMatches, messageMatches, newestOf: (ticketId) => created.get(ticketId), limit });
+    return { ticketIds, engine: 'text', ...(messages.length >= TEXT_MESSAGE_CANDIDATES ? { capped: true } : {}) };
   }
 }

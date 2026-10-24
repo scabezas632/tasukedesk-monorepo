@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { problemDetailsSchema, ticketSearchPageSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
+import { problemDetailsSchema, replyScheduledSchema, ticketSearchPageSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { captureLogs } from './support/log-capture.js';
@@ -138,6 +138,47 @@ describe('tickets through the app: the text search', () => {
     it('a field the list does not take in a search is refused: the order, the exact number', async () => {
       await search(w.agent(w.ada), { q: CANARY_WORD, sort: 'newest' }).expect(422);
       await search(w.agent(w.ada), { q: CANARY_WORD, number: 'AAA-1' }).expect(422);
+    });
+  });
+
+  describe('the text of the messages (ADR-0082 §6 phase B)', () => {
+    /** Words only one message of a test carries: an internal note, a reply undone, a reply still scheduled. */
+    const NOTE_WORD = 'notacanaria';
+    const NOTE = `Revisar el ${NOTE_WORD} del tercer piso`;
+    const UNDONE_WORD = 'deshechocanario';
+    const SCHEDULED_WORD = 'programadocanario';
+
+    it('finds a ticket by a word of an internal note, as a row of the list that never carries the note', async () => {
+      const ticket = await open('Consulta general');
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/notes`), w.agent(w.ada)).send({ body: NOTE }).expect(201);
+      const res = await search(w.agent(w.ada), { q: NOTE_WORD }).expect(200);
+      expect((res.body as Page).items.map((item) => item.id)).toEqual([ticket.id]);
+      expect(JSON.stringify(res.body)).not.toContain(NOTE_WORD);
+      expect(JSON.stringify(res.body)).not.toContain('tercer piso');
+    });
+
+    it('never finds a ticket by a reply that was undone or is still scheduled (golden rule 4)', async () => {
+      const undone = await open('Consulta general');
+      const reply = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${undone.id}/replies`), w.agent(w.ada)).send({ body: `Listo, ${UNDONE_WORD}` }).expect(201)).body);
+      await w.as(w.http.post(`/v1/tickets/${undone.id}/replies/${reply.id}/cancel`), w.agent(w.ada)).expect(200);
+      const scheduled = await open('Consulta general');
+      await w.as(w.http.post(`/v1/tickets/${scheduled.id}/replies`), w.agent(w.ada)).send({ body: `Listo, ${SCHEDULED_WORD}` }).expect(201);
+      expect((await pageOf(w.agent(w.ada), { q: UNDONE_WORD })).items).toEqual([]);
+      expect((await pageOf(w.agent(w.ada), { q: SCHEDULED_WORD })).items).toEqual([]);
+    });
+
+    it('never logs the text searched nor the text of the note that matched', async () => {
+      const ticket = await open('Consulta general');
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/notes`), w.agent(w.ada)).send({ body: NOTE }).expect(201);
+      logs.start();
+      logs.expectLive();
+      expect((await pageOf(w.agent(w.ada), { q: NOTE_WORD })).items).toHaveLength(1);
+      logs.expectCaptured();
+      expect(logs.lines.some((line) => line.includes('ticket_searched'))).toBe(true);
+      for (const line of logs.lines) {
+        expect(line).not.toContain(NOTE_WORD);
+        expect(line).not.toContain('tercer piso');
+      }
     });
   });
 

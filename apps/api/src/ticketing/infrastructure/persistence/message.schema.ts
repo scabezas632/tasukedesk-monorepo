@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE } from './ticket.schema.js';
 
 export const MESSAGES_COLLECTION = 'messages';
 
@@ -156,3 +157,9 @@ MessageSchema.index({ tenantId: 1, ticketId: 1, externalId: 1 }, { unique: true,
 // source names them, and a repeat must not refuse an import; PARTIAL, so only the imported messages that have some are in it (the field is never stored empty).
 // `$exists` rather than `$type`: a plain `{ knownMessageIds: { $in: [...] } }` implies it, so the lookup uses the index without repeating the filter.
 MessageSchema.index({ tenantId: 1, knownMessageIds: 1 }, { partialFilterExpression: { knownMessageIds: { $exists: true } } });
+// ADR-0082 §6 phase B: the text search of the inbox reads the bodies too, through the `$text` engine (the fallback of Atlas Search, so it always exists). The
+// tenant leads as an equality, which `$text` requires before the text part and the chokepoint always adds; Spanish words, stemmed, case and accents ignored,
+// like the tickets' (`ticket.schema.ts`), with the same `language_override`, so a `language` field never switches the analyzer. ONE text index per collection.
+// Built when the app starts over the messages already stored (a deployment note).
+export const MESSAGE_TEXT_INDEX_NAME = 'message_text';
+MessageSchema.index({ tenantId: 1, 'pii.body': 'text' }, { name: MESSAGE_TEXT_INDEX_NAME, default_language: 'spanish', language_override: TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE });

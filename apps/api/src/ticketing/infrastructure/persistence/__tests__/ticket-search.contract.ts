@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { expectOk } from '../../../../../test/support/result.js';
-import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID, testTenants } from '../../../../../test/support/tenant.js';
 import type { ActorRef, ProductMembership } from '../../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import type { DomainContext } from '../../../../shared/kernel/domain-context.js';
 import type { TicketVisibilityScope } from '../../../application/ports/ticket-list.reader.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine } from '../../../application/ports/ticket-search.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
@@ -36,8 +37,8 @@ export interface TicketSearchCapabilities {
   /** A prefix (`reemb`) and a typo (`reembolzo`) find the word (Atlas Search). */
   readonly prefixesAndTypos: boolean;
   /**
-   * The text of the messages finds their ticket (ADR-0082 §6 phase B). Only the in-memory adapter has it until the store adapters search the messages
-   * (feature tasks B3 for `$text`, B5 for Atlas Search), which then turn it on.
+   * The text of the messages finds their ticket (ADR-0082 §6 phase B): the in-memory and the `$text` adapters; Atlas Search turns it on once it searches the
+   * messages too (feature task B5).
    */
   readonly messages: boolean;
 }
@@ -63,7 +64,13 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
   let world: TicketSearchWorld;
   let sequence = 0;
   const ids = new FakeIdGenerator();
-  const ctx = new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const contexts = new DefaultDomainContextFactory(new FakeClock(), ids);
+  const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  /** The context of the tenant the work runs in: a store that writes events refuses one of another tenant (`inTenant`). */
+  const ctxHere = (): DomainContext => {
+    const tenantId = testTenants.current();
+    return tenantId === TEST_TENANT_ID ? ctx : contexts.create({ actor: { type: 'SYSTEM', tenantId, reason: 'test' } });
+  };
   beforeEach(async () => {
     world = await make();
     await world.reset();
@@ -98,21 +105,22 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
   const say = async (ticket: { id: string }, body: string, kind: MessageKind = 'customer', productId: string = PRODUCT_A): Promise<void> => {
     const messages = world.messages;
     if (messages === undefined) throw new Error('A world with the `messages` capability hands its message repository over');
+    const here = ctxHere();
     const message =
       kind === 'customer'
-        ? expectOk(Message.customerMessage({ ticketId: ticket.id, productId, contactId: CONTACT, body }, ctx))
+        ? expectOk(Message.customerMessage({ ticketId: ticket.id, productId, contactId: CONTACT, body }, here))
         : kind === 'note'
-          ? expectOk(Message.internalNote({ ticketId: ticket.id, productId, agentId: ADA, body }, ctx))
-          : replyIn(kind, ticket.id, productId, body);
+          ? expectOk(Message.internalNote({ ticketId: ticket.id, productId, agentId: ADA, body }, here))
+          : replyIn(kind, ticket.id, productId, body, here);
     expectOk(await messages.save(message));
   };
-  const replyIn = (status: Exclude<MessageKind, 'customer' | 'note'>, ticketId: string, productId: string, body: string): Message => {
-    const reply = expectOk(Message.scheduleReply({ ticketId, productId, agentId: ADA, body, signature: null, senderName: 'Ada', sendAt: new Date(T0) }, ctx));
-    if (status === DeliveryStatus.CANCELLED) expectOk(reply.cancelDelivery(ADA, ctx));
+  const replyIn = (status: Exclude<MessageKind, 'customer' | 'note'>, ticketId: string, productId: string, body: string, context: DomainContext): Message => {
+    const reply = expectOk(Message.scheduleReply({ ticketId, productId, agentId: ADA, body, signature: null, senderName: 'Ada', sendAt: new Date(T0) }, context));
+    if (status === DeliveryStatus.CANCELLED) expectOk(reply.cancelDelivery(ADA, context));
     if (status === DeliveryStatus.SCHEDULED || status === DeliveryStatus.CANCELLED) return reply;
     expectOk(reply.startSending());
-    if (status === DeliveryStatus.SENT) expectOk(reply.markDelivered(ctx));
-    if (status === DeliveryStatus.FAILED) expectOk(reply.markFailed(ReplyFailureReason.RETRIES_EXHAUSTED, ctx));
+    if (status === DeliveryStatus.SENT) expectOk(reply.markDelivered(context));
+    if (status === DeliveryStatus.FAILED) expectOk(reply.markFailed(ReplyFailureReason.RETRIES_EXHAUSTED, context));
     return reply;
   };
   const find = async (text: string, criteria: Partial<TicketSearchCriteria> & { actor?: ActorRef } = {}): Promise<readonly string[]> => {

@@ -544,7 +544,11 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     },
     { provide: TicketSlaReadout, useFactory: (terms: SlaTermsDirectory, clock: Clock) => new TicketSlaReadout(terms, clock), inject: [TICKET_SLA_TERMS_DIRECTORY, CLOCK] },
     // ADR-0082 §1, §3, §5: the two engines behind the search, and the search of the agents (HTTP is T6's).
-    { provide: TEXT_TICKET_SEARCH, useFactory: (model: Model<TicketDoc>, tenants: TenantContext): TicketSearch => new MongoTextTicketSearch(new TenantScopedCollection(model, tenants)), inject: [TICKET_MODEL, TENANT_CONTEXT] },
+    {
+      provide: TEXT_TICKET_SEARCH,
+      useFactory: (tickets: Model<TicketDoc>, messages: Model<MessageDoc>, tenants: TenantContext): TicketSearch => new MongoTextTicketSearch(new TenantScopedCollection(tickets, tenants), new TenantScopedCollection(messages, tenants)),
+      inject: [TICKET_MODEL, MESSAGE_MODEL, TENANT_CONTEXT],
+    },
     { provide: ATLAS_TICKET_SEARCH, useFactory: (model: Model<TicketDoc>, tenants: TenantContext): TicketSearch => new AtlasTicketSearch(new TenantScopedCollection(model, tenants)), inject: [TICKET_MODEL, TENANT_CONTEXT] },
     {
       provide: SearchTickets,

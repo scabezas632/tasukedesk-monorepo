@@ -211,6 +211,15 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(expectOk(await run({ limit: 50 })).items).toHaveLength(30);
     });
 
+    it('says the answer was truncated when the text indexes stopped at their cap of messages (ADR-0082 §6 phase B), not degraded', async () => {
+      text.capped = true;
+      const id = await seed({ subject: 'Reembolso' });
+      const page = expectOk(await run());
+      expect(page.items.map((item) => item.id)).toEqual([id]);
+      expect(page).toMatchObject({ degraded: false, truncated: true });
+      expect(logger.infos).toContainEqual({ event: 'ticket_searched', fields: expect.objectContaining({ engine: 'text', count: 1, truncated: true }) });
+    });
+
     it('stops at 200 matches and says the answer was truncated', async () => {
       for (let i = 0; i < 205; i += 1) await seed({ subject: 'Reembolso' });
       const seen: string[] = [];

@@ -73,7 +73,10 @@ export interface TicketSearchPage {
   readonly nextCursor?: string;
   /** ADR-0082 §3: the organization chose Atlas Search and the text indexes answered (whole words only). Choosing the text indexes is never degraded. */
   readonly degraded: boolean;
-  /** More than `SEARCH_RESULT_CAP` tickets match: the panel asks to narrow the text or the filters. */
+  /**
+   * More than `SEARCH_RESULT_CAP` tickets match, or the text indexes stopped at their cap of messages (ADR-0082 §6 phase B): the panel asks to narrow the text or
+   * the filters. An Atlas answer that stopped at its candidate cap is run on the text indexes instead (`candidate_cap`), so it never says this by itself.
+   */
   readonly truncated: boolean;
 }
 
@@ -100,6 +103,8 @@ export interface SearchTicketsDeps {
 
 interface Found {
   readonly ids: readonly string[];
+  /** The text indexes stopped at their cap of messages (`capped`): matches may be missing, which the answer tells as `truncated`. */
+  readonly capped: boolean;
   readonly engine: TicketSearchEngine;
   readonly fallback: SearchFallback;
 }
@@ -151,7 +156,7 @@ export class SearchTickets {
 
     const started = this.deps.clock.now().getTime();
     const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1 }, started);
-    const truncated = found.ids.length > SEARCH_RESULT_CAP;
+    const truncated = found.ids.length > SEARCH_RESULT_CAP || found.capped;
     const matches = found.ids.slice(0, SEARCH_RESULT_CAP);
     const { limit, offset } = paged.unwrap();
     const rows = await this.deps.reader.rowsByIds(filters, matches.slice(offset, offset + limit));
@@ -180,7 +185,8 @@ export class SearchTickets {
   private async searchOf(tenantId: string, criteria: TicketSearchCriteria, started: number): Promise<Found> {
     const byText = async (fallback: SearchFallback): Promise<Found> => {
       try {
-        return { ids: (await this.deps.engines.text.search(criteria)).ticketIds, engine: 'text', fallback };
+        const found = await this.deps.engines.text.search(criteria);
+        return { ids: found.ticketIds, capped: found.capped === true, engine: 'text', fallback };
       } catch (error) {
         const durationMs = this.deps.clock.now().getTime() - started;
         this.deps.logger.error('ticket_search_failed', { engine: 'text', fallback, errorName: nameOf(error), durationMs });
@@ -196,7 +202,7 @@ export class SearchTickets {
     let errorName: string | undefined;
     try {
       const found = await this.deps.timeLimit(this.deps.engines.atlas.search(criteria), ATLAS_SEARCH_MAX_MS);
-      if (found.capped !== true || found.ticketIds.length >= criteria.limit) return { ids: found.ticketIds, engine: 'atlas', fallback: 'none' };
+      if (found.capped !== true || found.ticketIds.length >= criteria.limit) return { ids: found.ticketIds, capped: false, engine: 'atlas', fallback: 'none' };
     } catch (error) {
       fallback = failureOf(error);
       errorName = nameOf(error);
