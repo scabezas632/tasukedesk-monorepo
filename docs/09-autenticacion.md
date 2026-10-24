@@ -456,7 +456,7 @@ docker run -d --name atlas-local -p 127.0.0.1:27027:27017 mongodb/mongodb-atlas-
 # esperar a que el contenedor esté healthy (unos 10-20 segundos)
 docker inspect -f '{{.State.Health.Status}}' atlas-local
 cd apps/api
-ATLAS_SEARCH_MONGODB_URI='mongodb://localhost:27027/?directConnection=true' \
+ATLAS_SEARCH_MONGODB_URI='mongodb://127.0.0.1:27027/?directConnection=true' \
   corepack pnpm exec vitest run --project unit atlas-ticket-search.atlas
 docker rm -f atlas-local
 ```

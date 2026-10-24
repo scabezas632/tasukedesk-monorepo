@@ -56,7 +56,7 @@ Lo que ya existe y este ADR reutiliza o respeta:
 - El piloto de staging corre sobre **MongoDB Atlas**.
 
 ## Decisión
-Los nombres marcados *(propuesto)* todavía no existen en el código.
+Los nombres marcados *(propuesto)* eran propuestas al decidir; ya existen en el código con esos nombres (ver «Puntos resueltos al implementar»).
 
 ### 1. Un puerto, dos adaptadores
 - El contexto `ticketing` define el puerto `TicketSearch` *(propuesto)*: recibe el texto normalizado, el alcance de
