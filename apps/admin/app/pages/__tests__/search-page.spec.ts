@@ -125,6 +125,22 @@ describe('the «Búsqueda de tickets» page', () => {
     wrapper.unmount();
   });
 
+  it('says part of the index is missing and retries choosing Atlas Search once', async () => {
+    view = viewOf('atlas', true, 'missing');
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="search-engine-missing"]').text()).toContain('Falta crear parte del índice');
+    await wrapper.get('[data-part="search-engine-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(api).toHaveBeenCalledWith('/api/ticket-search/engine', { method: 'PUT', body: { engine: 'atlas' } });
+    expect(puts()).toHaveLength(1);
+    expect(wrapper.find('[data-part="search-engine-missing"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="search-engine-building"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('shows a neutral notice when the state of the index is unknown', async () => {
     view = viewOf('atlas', true, 'unknown');
     const wrapper = mountPage();

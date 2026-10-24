@@ -3007,7 +3007,7 @@
   },
   "ticketSearch": {
     "title": "Búsqueda de tickets",
-    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto y el número. Aplica a todos los productos de la organización.",
+    "description": "Con qué motor buscan los agentes los tickets por texto desde la bandeja: el asunto, el extracto, el número y lo escrito en la conversación (mensajes y notas internas). Los resultados muestran el ticket, nunca el texto de un mensaje. Aplica a todos los productos de la organización.",
     "card": {
       "title": "Motor de búsqueda",
       "purpose": "Los dos motores respetan lo que cada agente puede ver; cambian qué palabras encuentran."
@@ -3020,7 +3020,7 @@
       },
       "atlas": {
         "label": "Atlas Search",
-        "hint": "Encuentra también el comienzo de una palabra («fact») y tolera un error de tipeo («reembolzo»). Necesita MongoDB Atlas."
+        "hint": "Encuentra también el comienzo de una palabra del asunto o del extracto («fact») y tolera un error de tipeo («reembolzo»), también en la conversación. Necesita MongoDB Atlas."
       }
     },
     "atlas": {
@@ -3028,6 +3028,7 @@
       "building": "Preparando el índice de Atlas Search. Mientras tanto se busca con los índices de texto.",
       "ready": "El índice de Atlas Search está listo.",
       "failed": "Atlas Search no pudo preparar el índice. Mientras tanto se busca con los índices de texto.",
+      "missing": "Falta crear parte del índice de Atlas Search, la que busca en la conversación. Mientras tanto se busca con los índices de texto. Reintenta para crearla.",
       "retry": "Reintentar",
       "availabilityUnknown": "No pudimos saber si este servidor de MongoDB tiene Atlas Search. Vuelve a abrir esta página en unos minutos.",
       "unknown": "No pudimos saber cómo va el índice de Atlas Search. Vuelve a abrir esta página en unos minutos."

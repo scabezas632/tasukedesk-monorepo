@@ -3007,7 +3007,7 @@
   },
   "ticketSearch": {
     "title": "Ticket search",
-    "description": "Which engine agents use to search tickets by text from the inbox: the subject, the excerpt and the number. It applies to every product of the organization.",
+    "description": "Which engine agents use to search tickets by text from the inbox: the subject, the excerpt, the number and what is written in the conversation (messages and internal notes). Results show the ticket, never the text of a message. It applies to every product of the organization.",
     "card": {
       "title": "Search engine",
       "purpose": "Both engines respect what each agent may see; they differ in which words they find."
@@ -3020,7 +3020,7 @@
       },
       "atlas": {
         "label": "Atlas Search",
-        "hint": "Also finds the beginning of a word («inv») and tolerates one typo («refnud»). Needs MongoDB Atlas."
+        "hint": "Also finds the beginning of a word of the subject or the excerpt («inv») and tolerates one typo («refnud»), in the conversation too. Needs MongoDB Atlas."
       }
     },
     "atlas": {
@@ -3028,6 +3028,7 @@
       "building": "Preparing the Atlas Search index. Meanwhile searches use the text indexes.",
       "ready": "The Atlas Search index is ready.",
       "failed": "Atlas Search could not prepare the index. Meanwhile searches use the text indexes.",
+      "missing": "Part of the Atlas Search index, the one that searches the conversation, has not been created yet. Meanwhile searches use the text indexes. Retry to create it.",
       "retry": "Retry",
       "availabilityUnknown": "We couldn't tell whether this MongoDB server has Atlas Search. Open this page again in a few minutes.",
       "unknown": "We could not tell how the Atlas Search index is doing. Open this page again in a few minutes."

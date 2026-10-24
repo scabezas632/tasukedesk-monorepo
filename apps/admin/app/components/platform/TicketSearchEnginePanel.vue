@@ -7,7 +7,8 @@ import UiButton from '../ui/UiButton.vue';
 /**
  * ADR-0082 §2, «Motor de búsqueda» (presentational): the engine the organization searches tickets with, MongoDB's text indexes (the default, always there) or Atlas Search. Atlas
  * is offered disabled, with the reason, where the store does not have it. While Atlas is chosen the card says where its index stands: being prepared (the text indexes answer
- * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
+ * meanwhile), failed (with a retry that chooses Atlas again, which repairs it), missing in part (an organization that chose Atlas before the messages index existed: the same
+ * retry creates it, phase B), or unknown. An availability the API could not read (`null`) keeps Atlas on offer with a neutral
  * notice: only a store known to lack it disables the option. The page saves what is emitted; the API decides who may choose (TENANT_ADMIN).
  */
 const props = withDefaults(defineProps<{ view: TicketSearchEngineView; busy?: boolean }>(), { busy: false });
@@ -106,6 +107,22 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
             {{ t('ticketSearch.atlas.retry') }}
           </UiButton>
         </div>
+        <div
+          v-else-if="view.atlas.status === 'missing'"
+          class="engine__missing"
+          role="status"
+          data-part="search-engine-missing"
+        >
+          <p>{{ t('ticketSearch.atlas.missing') }}</p>
+          <UiButton
+            variant="secondary"
+            data-part="search-engine-retry"
+            :busy="busy"
+            @click="emit('choose', 'atlas')"
+          >
+            {{ t('ticketSearch.atlas.retry') }}
+          </UiButton>
+        </div>
       </template>
       <p
         v-if="view.atlas.status === 'unknown' && (view.engine === 'atlas' || view.atlas.available === null)"
@@ -195,6 +212,17 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
   color: var(--color-ink);
   background: var(--color-error-bg);
   border: 1px solid var(--color-error-line);
+  border-radius: var(--radius-sm);
+}
+
+.engine__missing {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
 }
 
