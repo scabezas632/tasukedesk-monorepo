@@ -72,6 +72,36 @@ describe('TenantScopedCollection.searchIds', () => {
     ]);
   });
 
+  // ADR-0082 §6 phase B: an index without a product field (the messages) filters by the tenant alone; the caller applies the scope when it reads the hits again.
+  it('builds the same fixed pipeline with the tenant as the only filter when the products are not an index filter (null)', async () => {
+    const { model, calls } = stubModel();
+    const messages: ScopedSearch = { index: 'messages_search', should: [{ kind: 'text', path: ['pii.body'], query: 'printer jam', fuzzy: { maxEdits: 1 } }], productIds: null, limit: 1000 };
+    await inA(() => new TenantScopedCollection(model, tenants).searchIds(messages));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.pipeline).toEqual([
+      {
+        $search: {
+          index: 'messages_search',
+          compound: {
+            filter: [{ equals: { path: 'tenantId', value: toBinary(TEST_TENANT_ID) } }],
+            should: [{ text: { path: ['pii.body'], query: 'printer jam', fuzzy: { maxEdits: 1 } } }],
+            minimumShouldMatch: 1,
+          },
+        },
+      },
+      { $project: { _id: 1, tenantId: 1, score: { $meta: 'searchScore' } } },
+      { $limit: 1000 },
+    ]);
+  });
+
+  it('keeps the tenant of the context when the products are not an index filter: another context searches another tenant', async () => {
+    const { model, calls } = stubModel();
+    await tenants.run(OTHER_TENANT_ID, () => new TenantScopedCollection(model, tenants).searchIds({ ...search, productIds: null }));
+    const stage = calls[0]?.pipeline[0] as { $search: { compound: { filter: Array<{ equals?: { value: unknown } }> } } };
+    expect(stage.$search.compound.filter).toHaveLength(1);
+    expect(fromBinary(stage.$search.compound.filter[0]?.equals?.value as never)).toBe(OTHER_TENANT_ID);
+  });
+
   it('takes the tenant from the context only: another context searches another tenant', async () => {
     const { model, calls } = stubModel();
     await tenants.run(OTHER_TENANT_ID, () => new TenantScopedCollection(model, tenants).searchIds(search));

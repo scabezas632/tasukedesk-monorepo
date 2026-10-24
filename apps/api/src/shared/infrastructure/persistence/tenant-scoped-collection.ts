@@ -44,8 +44,11 @@ export type SearchClause =
 export interface ScopedSearch {
   readonly index: string;
   readonly should: readonly [SearchClause, ...SearchClause[]];
-  /** The products the actor may see (ids), a filter of the index like the tenant. None visible: nothing to search. */
-  readonly productIds: readonly string[];
+  /**
+   * The products the actor may see (ids), a filter of the index like the tenant. None visible: nothing to search. `null`: the index has no product field (the
+   * messages, ADR-0082 §6), so the tenant is the only filter and the caller applies the scope when it reads the hits again through this chokepoint.
+   */
+  readonly productIds: readonly string[] | null;
   readonly limit: number;
 }
 
@@ -188,6 +191,8 @@ export class TenantScopedCollection<TDoc extends object> {
    * `[$search, $project, $limit]`, from typed values. Isolation holds as everywhere else: the tenant of the context is an `equals` filter inside `$search`
    * (an index filter, not a post-filter) that the caller can neither name nor replace; no stage reads another collection (no `$lookup`, `$unionWith`); only
    * ids come back, each proved to be the tenant's (`owned`), and the caller reads them again with `find`, which scopes them once more.
+   * Without products (`productIds: null`) isolation between tenants is the same: the tenant filter is still there and never removable; what the products
+   * narrowed (the scope of the agent) the caller applies on that read-back, so a hit of a product the agent may not see is found but never shown.
    *
    * It runs on the driver collection, which never joins the ambient transaction: `$search` cannot run inside one, and a read needs none. A store
    * without search fails with `SearchUnavailableError`.
@@ -196,13 +201,14 @@ export class TenantScopedCollection<TDoc extends object> {
     const tenantId = await this.located();
     if (!Number.isInteger(search.limit) || search.limit < 1) throw new RangeError('A search limit is a positive integer');
     const should = search.should.map(operatorOf);
-    if (search.productIds.length === 0) return [];
+    if (search.productIds !== null && search.productIds.length === 0) return [];
+    const tenant = { equals: { path: TENANT_FIELD, value: toBinary(tenantId) } };
     const pipeline = [
       {
         $search: {
           index: search.index,
           compound: {
-            filter: [{ equals: { path: TENANT_FIELD, value: toBinary(tenantId) } }, { in: { path: 'productId', value: search.productIds.map(toBinary) } }],
+            filter: search.productIds === null ? [tenant] : [tenant, { in: { path: 'productId', value: search.productIds.map(toBinary) } }],
             should,
             minimumShouldMatch: 1,
           },
