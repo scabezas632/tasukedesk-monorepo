@@ -139,6 +139,17 @@ describe('MongoTextTicketSearch', () => {
       find.mockRestore();
     });
 
+    // R3-cap-counts-out-of-scope: which messages make the cap must not depend on the store's order among equal scores.
+    it('reads the messages best first, then by the greater id, so the cap keeps the same messages at equal scores', async () => {
+      await reset();
+      await ticketWith(1, null);
+      const find = vi.spyOn(scopedMessages.driver, 'find');
+      await search.search({ scope: scope(), text: 'escritorio', limit: 10 });
+      expect(find.mock.calls[0]?.[1]).toMatchObject({ sort: { score: { $meta: 'textScore' }, _id: -1 } });
+      expect(Object.keys(find.mock.calls[0]?.[1]?.sort ?? {})).toEqual(['score', '_id']);
+      find.mockRestore();
+    });
+
     it(`says it stopped at the cap of ${String(TEXT_MESSAGE_CANDIDATES)} messages, and not below it`, async () => {
       await reset();
       await ticketWith(TEXT_MESSAGE_CANDIDATES - 1, null);

@@ -38,7 +38,7 @@ const SEARCHABLE_MESSAGES = { $or: [{ reply: null }, { 'reply.status': { $in: [.
  * Spanish words, stemmed, case and accents ignored. Two `find`s through the tenant chokepoint, in parallel, whose tenant equality is the one `$text` requires before
  * the text keys. The tickets' query holds the scope and the filters of the list (`ticketListFilter`); the messages have no product of their own, so the tickets
  * they name are read back with the same filter, which drops what the list would not show and gives their age for `rankTicketMatches`. A message is read for its
- * id, its ticket and its score only, never its body (golden rule 2). Most relevant first, then newest first. It logs nothing: the text is personal data.
+ * id, its ticket and its score only, never its body (golden rule 2), best first and then by the greater id, so the cap keeps the same messages at equal scores. Most relevant first, then newest first. It logs nothing: the text is personal data.
  */
 export class MongoTextTicketSearch implements TicketSearch {
   constructor(
@@ -55,7 +55,7 @@ export class MongoTextTicketSearch implements TicketSearch {
     const $text = { $search: words, $language: 'spanish' };
     const [byFields, messages] = await Promise.all([
       this.tickets.driver.find({ ...filter, $text }, { projection: { _id: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE, createdAt: -1, _id: -1 }, limit }),
-      this.messages.driver.find({ ...SEARCHABLE_MESSAGES, $text }, { projection: { _id: 1, ticketId: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE }, limit: TEXT_MESSAGE_CANDIDATES }),
+      this.messages.driver.find({ ...SEARCHABLE_MESSAGES, $text }, { projection: { _id: 1, ticketId: 1, score: TEXT_SCORE }, sort: { score: TEXT_SCORE, _id: -1 }, limit: TEXT_MESSAGE_CANDIDATES }),
     ]);
     const ticketMatches = byFields.map((doc) => fromBinary(doc._id));
     const messageMatches = messages.map((doc) => ({ ticketId: fromBinary(doc.ticketId), score: (doc as MessageDoc & { score: number }).score }));
