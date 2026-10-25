@@ -180,9 +180,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Automatizaciones por evento y por tiempo; cierre automático
   ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), aceptada, por implementar): condiciones por categoría de
   estado y, opcionalmente, por el id de un estado concreto (nunca por nombre).
-- Encuesta CSAT al resolver: llega al cliente, así que requiere un ADR que fije una excepción de plantilla
-  fija, como el aviso del sistema de ADR-0035 (regla de oro 1), con un clic y por canal (correo en la
-  Fase 2, widget en 8d).
+- Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), Propuesta): llega al cliente como aviso del
+  sistema (regla de oro 1), con un clic y por canal (correo en la Fase 2, widget en 8d).
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre
   [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md).
