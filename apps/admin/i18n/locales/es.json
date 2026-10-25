@@ -3571,6 +3571,7 @@
       "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Falta guardar un mapeo con al menos una marca.",
       "ZENDESK_IMPORT_FINISHED": "La migración ya terminó: el mapeo y las corridas quedan como historia. Para importar de nuevo, conecta la cuenta otra vez.",
       "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "Ya hay una corrida en curso. Espera a que termine o cancélala.",
+      "INVALID_ZENDESK_IMPORT_RUN": "La fecha de creación no es válida: no puede ser futura, y el corte usa la misma fecha que la importación que continúa.",
       "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "La corrida ya terminó.",
       "ZENDESK_IMPORT_RUN_NOT_FOUND": "La corrida no existe."
     },
@@ -3707,6 +3708,11 @@
       "advanced": "Opciones avanzadas",
       "includeClosed": "Incluir tickets cerrados",
       "includeClosedHint": "Por defecto solo se importan los tickets que no están cerrados. Con los cerrados, una cuenta grande tarda bastante más.",
+      "createdSince": {
+        "label": "Importar tickets creados desde",
+        "hint": "Opcional. Solo se importan los tickets creados desde ese día (a las 0:00 de tu zona horaria); los anteriores quedan en Zendesk. El corte usa la misma fecha.",
+        "shown": "Tickets creados desde el {date}."
+      },
       "busy": "Hay una corrida en curso: espera a que termine o cancélala para iniciar otra.",
       "none": "Todavía no hay una corrida de este paso.",
       "resumed": "Sigue desde el cursor de la corrida anterior ({run}).",
@@ -3740,6 +3746,14 @@
         "failed": "Con error",
         "attachmentsSkipped": "Adjuntos sin importar",
         "sideConversations": "Conversaciones laterales"
+      },
+      "leftOutReasons": {
+        "deleted": "Eliminado en Zendesk",
+        "not_open": "No abierto",
+        "unknown_status": "Estado desconocido",
+        "unmapped_brand": "Marca sin mapear",
+        "created_before_start": "Creado antes de la fecha de inicio",
+        "gone": "Ya no existe en Zendesk"
       },
       "lastProgress": "Último avance: {date}",
       "polling": "Se actualiza cada pocos segundos.",

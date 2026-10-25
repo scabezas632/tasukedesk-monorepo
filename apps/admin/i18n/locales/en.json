@@ -3571,6 +3571,7 @@
       "ZENDESK_IMPORT_SETUP_INCOMPLETE": "Save a mapping with at least one brand first.",
       "ZENDESK_IMPORT_FINISHED": "The migration is finished: the mapping and the runs are kept as history. To import again, connect the account again.",
       "ZENDESK_IMPORT_RUN_ALREADY_ACTIVE": "A run is already in progress. Wait for it to end or cancel it.",
+      "INVALID_ZENDESK_IMPORT_RUN": "The creation date is not valid: it cannot be in the future, and the cutover uses the same date as the import it continues.",
       "ZENDESK_IMPORT_RUN_STATE_CONFLICT": "The run has already ended.",
       "ZENDESK_IMPORT_RUN_NOT_FOUND": "The run does not exist."
     },
@@ -3707,6 +3708,11 @@
       "advanced": "Advanced options",
       "includeClosed": "Include closed tickets",
       "includeClosedHint": "By default only tickets that are not closed are imported. With the closed ones, a large account takes much longer.",
+      "createdSince": {
+        "label": "Import tickets created since",
+        "hint": "Optional. Only tickets created since that day (at 0:00 in your time zone) are imported; older ones stay in Zendesk. The cutover uses the same date.",
+        "shown": "Tickets created since {date}."
+      },
       "busy": "A run is in progress: wait for it to end or cancel it to start another.",
       "none": "There is no run of this step yet.",
       "resumed": "Resumes from the cursor of the previous run ({run}).",
@@ -3740,6 +3746,14 @@
         "failed": "Failed",
         "attachmentsSkipped": "Attachments not imported",
         "sideConversations": "Side conversations"
+      },
+      "leftOutReasons": {
+        "deleted": "Deleted in Zendesk",
+        "not_open": "Not open",
+        "unknown_status": "Unknown status",
+        "unmapped_brand": "Unmapped brand",
+        "created_before_start": "Created before the start date",
+        "gone": "No longer in Zendesk"
       },
       "lastProgress": "Last progress: {date}",
       "polling": "Refreshes every few seconds.",

@@ -159,9 +159,10 @@ const importMapping = (file: unknown): Promise<boolean> =>
 
 // §4–§6: the run of each step is the active one, else the newest of that kind.
 const runOf = (kind: RunKind): ZendeskImportRun | null => (run.value !== null && runKind(run.value) === kind ? run.value : (runs.state.items.find((candidate) => runKind(candidate) === kind) ?? null));
-async function start(kind: RunKind, options: { includeClosed: boolean }): Promise<void> {
+async function start(kind: RunKind, options: { includeClosed: boolean; createdSince?: string }): Promise<void> {
+  const body = { dryRun: kind === 'preview', includeClosed: options.includeClosed, ...(options.createdSince === undefined ? {} : { createdSince: options.createdSince }) };
   await act(
-    () => api<StartedZendeskImportRun>('/api/imports/zendesk/runs', { method: 'POST', body: { dryRun: kind === 'preview', includeClosed: options.includeClosed } }),
+    () => api<StartedZendeskImportRun>('/api/imports/zendesk/runs', { method: 'POST', body }),
     (started) => {
       resumedFromRunId.value = started.resumedFromRunId;
       run.value = started.run;

@@ -8,7 +8,8 @@ import UiDialog from '../ui/UiDialog.vue';
 
 /**
  * ADR-0079 §5, the progress of one run (presentational): its state and phase in words, its counters (what a preview would do, what an import did), where it started, why it
- * failed, and the cancel of an active run after a confirmation. The counters of skipped, rejected and left-out tickets are totals of their reason codes, which the report lists.
+ * failed, and the cancel of an active run after a confirmation. The counters of skipped, rejected and left-out tickets are totals of their reason codes, which the report lists
+ * (except the left-out ones of an unmapped brand or created before the run's cutoff, which are only counted); left-out reasons are labelled in words next to their code.
  */
 const props = defineProps<{ run: ZendeskImportRun }>();
 const emit = defineEmits<{ cancel: [] }>();
@@ -32,6 +33,11 @@ const startPoint = computed(() => {
   if (start.kind === 'CURSOR') return t('zendeskImport.run.start.cursor');
   return Date.parse(start.startTime) <= 0 ? t('zendeskImport.run.start.beginning') : t('zendeskImport.run.start.time', { date: formatDate(start.startTime, locale.value) });
 });
+/** A left-out reason in words, with its code (the report and its filter name it so); a code the panel does not know yet reads as the code alone. */
+const reasonLabel = (counter: Counter, reason: string): string => {
+  const key = `zendeskImport.run.leftOutReasons.${reason}`;
+  return counter === 'leftOut' && te(key) ? `${t(key)} (${reason})` : reason;
+};
 const failure = computed(() => {
   if (props.run.state !== 'FAILED') return undefined;
   const key = `zendeskImport.run.failure.${props.run.failureReason ?? 'default'}`;
@@ -67,6 +73,13 @@ function confirmCancel(): void {
       </template>
     </p>
     <p
+      v-if="run.createdSince"
+      class="zd-progress__meta"
+      data-part="run-created-since"
+    >
+      {{ t('zendeskImport.run.createdSince.shown', { date: formatDate(run.createdSince, locale) }) }}
+    </p>
+    <p
       v-if="failure"
       class="zd-progress__failure"
       role="alert"
@@ -87,7 +100,7 @@ function confirmCancel(): void {
           <span
             v-if="counter.reasons.length > 0"
             class="zd-progress__reasons"
-          >{{ counter.reasons.map(([reason, count]) => `${reason}: ${count}`).join(' · ') }}</span>
+          >{{ counter.reasons.map(([reason, count]) => `${reasonLabel(counter.name, reason)}: ${count}`).join(' · ') }}</span>
         </dd>
       </div>
     </dl>

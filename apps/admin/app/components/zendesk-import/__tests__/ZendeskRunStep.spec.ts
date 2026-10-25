@@ -24,6 +24,45 @@ describe('a run step of the Zendesk import (ADR-0079 §4, §5, §6)', () => {
     wrapper.unmount();
   });
 
+  // ADR-0079 «Actualización (2026-10-25)»: the created-since cutoff of a first run, as the browser's local midnight of the chosen day.
+  it.each(['preview', 'import'] as const)('starts a %s from a creation date when one is chosen, and from the beginning without it', async (kind) => {
+    const wrapper = make({ kind });
+    const field = wrapper.get('[data-part="zendesk-created-since"] input');
+    expect(field.attributes('type')).toBe('date');
+    expect(wrapper.text()).toContain(es.zendeskImport.run.createdSince.label);
+
+    await wrapper.get('[data-part="zendesk-start"]').trigger('click');
+    await field.setValue('2025-06-01');
+    await wrapper.get('[data-part="zendesk-start"]').trigger('click');
+
+    expect(wrapper.emitted('start')).toEqual([[{ includeClosed: false }], [{ includeClosed: false, createdSince: new Date(2025, 5, 1).toISOString() }]]);
+    wrapper.unmount();
+  });
+
+  it('offers no creation date on the cutover, which keeps the cutoff of the import it resumes', () => {
+    const wrapper = make({ kind: 'cutover' });
+    expect(wrapper.find('[data-part="zendesk-created-since"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the cutoff of a run, and labels every left-out reason keeping its code', () => {
+    const counters = { ...aRun().counters, leftOut: { created_before_start: 4, unmapped_brand: 2, something_new: 1 } };
+    const wrapper = make({ run: aRun({ state: 'COMPLETED', createdSince: '2025-06-01T03:00:00.000Z', counters }) });
+
+    expect(wrapper.get('[data-part="run-created-since"]').text()).toContain('2025');
+    const leftOut = wrapper.get('[data-part="counter-leftOut"]').text();
+    expect(leftOut).toContain(`${es.zendeskImport.run.leftOutReasons.created_before_start} (created_before_start): 4`);
+    expect(leftOut).toContain(`${es.zendeskImport.run.leftOutReasons.unmapped_brand} (unmapped_brand): 2`);
+    expect(leftOut).toContain('something_new: 1');
+    wrapper.unmount();
+  });
+
+  it('shows no cutoff for a run without one', () => {
+    const wrapper = make({ run: aRun({ state: 'COMPLETED' }) });
+    expect(wrapper.find('[data-part="run-created-since"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('shows the progress of an active run with its counters, phase and state, and starts nothing while it runs', () => {
     const run = aRun({ state: 'RUNNING', phase: 'IMPORTING', counters: { ...aRun().counters, collected: 120, imported: 40, rejected: { no_requester: 2, closed: 1 } } });
     const wrapper = make({ run });

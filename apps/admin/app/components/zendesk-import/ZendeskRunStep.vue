@@ -6,18 +6,35 @@ import type { RunKind } from '../../utils/zendesk-import';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiInput from '../ui/UiInput.vue';
 import ZendeskRunProgress from './ZendeskRunProgress.vue';
 
 /**
  * ADR-0079 §4–§6, «Vista previa», «Importar» and «Corte» (presentational): what the step does, the start of its run with the advanced «incluir cerrados» (off by default), and the
  * progress of the run of this step, which keeps running on the server whatever the page does. The cutover explains the mail routing first and waits for a complete import, whose
- * cursor it resumes from. Only one run is active per organization: while one is, nothing starts.
+ * cursor it resumes from. Only one run is active per organization: while one is, nothing starts. A preview or a first import may start from a creation date («Importar tickets
+ * creados desde», the local midnight of the chosen day); the cutover offers none, since it keeps the cutoff of the import it resumes.
  */
 const props = withDefaults(defineProps<{ kind: RunKind; run: ZendeskImportRun | null; resumedFromRunId: string | null; otherActive: boolean; canStart: boolean; busy?: boolean }>(), { busy: false });
-const emit = defineEmits<{ start: [options: { includeClosed: boolean }]; cancel: [] }>();
+const emit = defineEmits<{ start: [options: { includeClosed: boolean; createdSince?: string }]; cancel: [] }>();
 const { t } = useI18n();
 
 const includeClosed = ref(false);
+const createdSinceDay = ref('');
+const pad = (value: number): string => String(value).padStart(2, '0');
+const now = new Date();
+/** Today in the browser's time zone: a cutoff in the future is refused by the API, so the picker stops there. */
+const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+/** The chosen day as the instant its local midnight is, or undefined when none (or the field holds no date). */
+function createdSinceOf(day: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const midnight = new Date(`${day}T00:00:00`);
+  return Number.isNaN(midnight.getTime()) ? undefined : midnight.toISOString();
+}
+function start(): void {
+  const createdSince = props.kind === 'cutover' ? undefined : createdSinceOf(createdSinceDay.value);
+  emit('start', { includeClosed: includeClosed.value, ...(createdSince === undefined ? {} : { createdSince }) });
+}
 const active = computed(() => isRunActive(props.run));
 const blockedReason = computed(() => {
   if (props.otherActive) return t('zendeskImport.run.busy');
@@ -49,6 +66,15 @@ const blockedReason = computed(() => {
       v-if="!active"
       class="zd-run__start"
     >
+      <UiInput
+        v-if="kind !== 'cutover'"
+        v-model="createdSinceDay"
+        type="date"
+        data-part="zendesk-created-since"
+        :label="t('zendeskImport.run.createdSince.label')"
+        :hint="t('zendeskImport.run.createdSince.hint')"
+        :control-attrs="{ max: today }"
+      />
       <details class="zd-run__advanced">
         <summary>{{ t('zendeskImport.run.advanced') }}</summary>
         <UiCheckbox
@@ -66,7 +92,7 @@ const blockedReason = computed(() => {
           :busy="busy"
           :blocked="blockedReason !== undefined"
           :blocked-reason="blockedReason"
-          @click="emit('start', { includeClosed })"
+          @click="start"
         >
           {{ t(`zendeskImport.run.${kind}.start`) }}
         </UiButton>

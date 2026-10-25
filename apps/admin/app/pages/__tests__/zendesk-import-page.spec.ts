@@ -190,6 +190,18 @@ describe('the «Importar desde Zendesk» page', () => {
     wrapper.unmount();
   });
 
+  it('starts a preview from the creation date the administrator chose', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-part="zendesk-created-since"] input').setValue('2025-06-01');
+    await wrapper.get('[data-part="zendesk-start"]').trigger('click');
+    await flushPromises();
+
+    expect(calls.find((call) => call.method === 'POST' && call.url === '/api/imports/zendesk/runs')?.body).toEqual({ dryRun: true, includeClosed: false, createdSince: new Date(2025, 5, 1).toISOString() });
+    wrapper.unmount();
+  });
+
   it('says a run is already active, by its code', async () => {
     failures['POST /api/imports/zendesk/runs'] = problem('ZENDESK_IMPORT_RUN_ALREADY_ACTIVE');
     const wrapper = mountPage();
