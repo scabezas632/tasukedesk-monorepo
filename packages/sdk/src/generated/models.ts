@@ -173,6 +173,16 @@ export interface AgentMe {
   tenant: MeTenant;
 }
 
+/**
+ * @nullable
+ */
+export type AgentNotificationAutomation = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ruleId: string;
+  ruleName: string;
+  text: string;
+} | null;
+
 export type NotificationBounceCode = typeof NotificationBounceCode[keyof typeof NotificationBounceCode];
 
 
@@ -202,6 +212,7 @@ export const NotificationKind = {
   ESCALATION_SLA_AT_RISK: 'ESCALATION_SLA_AT_RISK',
   ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
   REPLY_BOUNCED: 'REPLY_BOUNCED',
+  AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
 } as const;
 
 export type NotificationSlaClock = typeof NotificationSlaClock[keyof typeof NotificationSlaClock];
@@ -215,6 +226,8 @@ export const NotificationSlaClock = {
 } as const;
 
 export interface AgentNotification {
+  /** @nullable */
+  automation?: AgentNotificationAutomation;
   bounceCode?: NotificationBounceCode | null;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
@@ -323,7 +336,7 @@ export const AgentTicketViewImportedFrom = {
 export type AgentTicketViewMessagesItemAuthor = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
-  type: 'CONTACT' | 'AGENT';
+  type: 'CONTACT' | 'AGENT' | 'AUTOMATION';
 } | {
   /** @minLength 1 */
   displayName: string;
@@ -780,6 +793,8 @@ export type AutomationAction = {
   recipients: {
   kind: 'ASSIGNEE';
 } | {
+  kind: 'OWNER_TEAM';
+} | {
   kind: 'TEAM';
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   teamId: string;
@@ -928,6 +943,65 @@ export interface AutomationRuleList {
      * @maximum 9007199254740991
      */
   version: number;
+}
+
+export type AutomationRuleRunActionsItemOutcome = typeof AutomationRuleRunActionsItemOutcome[keyof typeof AutomationRuleRunActionsItemOutcome];
+
+
+export const AutomationRuleRunActionsItemOutcome = {
+  DONE: 'DONE',
+  UNCHANGED: 'UNCHANGED',
+  REFUSED: 'REFUSED',
+} as const;
+
+export type AutomationRuleRunActionsItemType = typeof AutomationRuleRunActionsItemType[keyof typeof AutomationRuleRunActionsItemType];
+
+
+export const AutomationRuleRunActionsItemType = {
+  SET_ASSIGNEE: 'SET_ASSIGNEE',
+  SET_PRIORITY: 'SET_PRIORITY',
+  SET_TOPIC: 'SET_TOPIC',
+  SET_STATUS_CATEGORY: 'SET_STATUS_CATEGORY',
+  ADD_INTERNAL_NOTE: 'ADD_INTERNAL_NOTE',
+  NOTIFY_AGENTS: 'NOTIFY_AGENTS',
+  SEND_CUSTOMER_NOTICE: 'SEND_CUSTOMER_NOTICE',
+} as const;
+
+export type AutomationRuleRunActionsItem = {
+  code?: string;
+  outcome: AutomationRuleRunActionsItemOutcome;
+  type: AutomationRuleRunActionsItemType;
+};
+
+export type AutomationRuleRunEvent = typeof AutomationRuleRunEvent[keyof typeof AutomationRuleRunEvent];
+
+
+export const AutomationRuleRunEvent = {
+  TICKET_CREATED: 'TICKET_CREATED',
+  CUSTOMER_REPLIED: 'CUSTOMER_REPLIED',
+  STATUS_CHANGED: 'STATUS_CHANGED',
+  ASSIGNEE_CHANGED: 'ASSIGNEE_CHANGED',
+  PRIORITY_CHANGED: 'PRIORITY_CHANGED',
+  TOPIC_CHANGED: 'TOPIC_CHANGED',
+  SLA_BREACHED: 'SLA_BREACHED',
+  ESCALATION_CREATED: 'ESCALATION_CREATED',
+} as const;
+
+export interface AutomationRuleRun {
+  actions: AutomationRuleRunActionsItem[];
+  event: AutomationRuleRunEvent;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  ranAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+}
+
+export interface AutomationRuleRunList {
+  items: AutomationRuleRun[];
+  /** @nullable */
+  nextCursor: string | null;
 }
 
 export interface AutomationVersion {
@@ -4677,6 +4751,15 @@ export type TicketActivityEntry = {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ruleId: string;
+  type: 'AUTOMATION_NOTICE_SENT';
+} | {
+  actor: TicketActivityActor;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  occurredAt: string;
   type: 'NOT_SUPPORT_NOTICE_SENT';
 } | {
   actor: TicketActivityActor;
@@ -6580,6 +6663,19 @@ cursor?: string;
 };
 
 export type ProductAgentsListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type AutomationRulesRunsParams = {
 /**
  * @minimum 1
  * @maximum 100

@@ -33,6 +33,8 @@ import type {
   AutomationRule,
   AutomationRuleCreated,
   AutomationRuleList,
+  AutomationRuleRunList,
+  AutomationRulesRunsParams,
   AutomationVersion,
   CannedResponseAttachment,
   CannedResponseCreated,
@@ -3918,6 +3920,38 @@ export const automationRulesEnable = async (productId: string,
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getAutomationRulesRunsUrl = (productId: string,
+    ruleId: string,
+    params?: AutomationRulesRunsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}/runs?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/${encodeURIComponent(String(ruleId))}/runs`
+}
+
+export const automationRulesRuns = async (productId: string,
+    ruleId: string,
+    params?: AutomationRulesRunsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRuleRunList> => {
+
+  return tasukeFetch<AutomationRuleRunList>(getAutomationRulesRunsUrl(productId,ruleId,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }
