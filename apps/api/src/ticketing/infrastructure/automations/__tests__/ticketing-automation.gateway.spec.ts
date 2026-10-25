@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
+import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { AutomationActor, AutomationTicketChange } from '../../../../automations/application/ports/automation-ticket.gateway.js';
+import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import { Err } from '../../../../shared/kernel/result.js';
+import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import { AssignTicket } from '../../../application/assign-ticket.js';
+import { ChangeTicketPriority } from '../../../application/change-ticket-priority.js';
+import { ChangeTicketTopic } from '../../../application/change-ticket-topic.js';
+import { MoveTicketToCategory } from '../../../application/move-ticket-to-category.js';
+import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
+import { TicketSlaReadout } from '../../../application/ticket-sla-readout.js';
+import { TransitionTicket } from '../../../application/transition-ticket.js';
+import { Ticket } from '../../../domain/ticket.js';
+import type { TicketSnapshot } from '../../../domain/ticket.js';
+import { TicketNumber } from '../../../domain/ticket-number.js';
+import { TicketingAutomationGateway } from '../ticketing-automation.gateway.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const NEW = '00000000-0000-7000-8000-0000000000c1';
+const OPEN = '00000000-0000-7000-8000-0000000000c2';
+const SOLVED = '00000000-0000-7000-8000-0000000000c3';
+const JANE = '00000000-0000-7000-8000-0000000000c9';
+const LINUS = '00000000-0000-7000-8000-0000000000e3';
+const RULE = '00000000-0000-7000-8000-0000000000f9';
+const CHAIN = 'automation:00000000-0000-7000-8000-0000000000a9';
+
+const rule: AutomationActor = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
+const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
+
+describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and changes a ticket for a rule)', () => {
+  let tickets: InMemoryTicketRepository;
+  let gateway: TicketingAutomationGateway;
+  let ticketId: string;
+  const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
+  const ids = new FakeIdGenerator();
+  const contexts = new DefaultDomainContextFactory(clock, ids);
+
+  const store = async (override: Partial<TicketSnapshot> = {}): Promise<string> => {
+    const opened = expectOk(
+      Ticket.open(
+        {
+          number: expectOk(TicketNumber.of('IBU', 7)),
+          productId: PRODUCT,
+          ownerTeamId: TEAM,
+          statusId: NEW,
+          workflowVersion: 1,
+          source: 'EMAIL',
+          contactId: JANE,
+          contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null },
+          firstMessageId: ids.next(),
+          firstMessageBody: 'My invoice is wrong',
+        },
+        contexts.create({ actor: customer }),
+      ),
+    );
+    tickets.clear();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...opened.toSnapshot(), ...override, version: 0 })));
+    tickets.outbox.length = 0;
+    return opened.id;
+  };
+  const change = (value: AutomationTicketChange, actor: AutomationActor = rule) => gateway.change({ actor, ticketId, change: value, correlationId: CHAIN });
+
+  beforeEach(async () => {
+    tickets = new InMemoryTicketRepository();
+    const statuses = new FakeStatusDirectory();
+    statuses.set(PRODUCT, NEW, StatusCategory.NEW);
+    statuses.set(PRODUCT, OPEN, StatusCategory.OPEN);
+    statuses.set(PRODUCT, SOLVED, StatusCategory.SOLVED);
+    const workflows = new FakeWorkflowDirectory();
+    workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: OPEN, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
+    // Decision 3a (2026-10-24): an edge that asks who moves refuses an automation.
+    workflows.add({ productId: PRODUCT, version: 1, from: NEW, to: SOLVED, toCategory: StatusCategory.SOLVED, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [TEAM] } });
+    const agents = new FakeProductAgentDirectory();
+    agents.add(PRODUCT, LINUS, 'AGENT');
+    const topics = new FakeTopicDirectory();
+    const access = new TicketAccessPolicy();
+    const uow = new InMemoryUnitOfWork();
+    const sla = slaKeeper();
+    const transition = new TransitionTicket(tickets, workflows, new FakeOpenEscalationsReader(), access, uow, contexts, sla);
+    gateway = new TicketingAutomationGateway({
+      tickets,
+      sla: new TicketSlaReadout(new FakeSlaTermsDirectory(), clock),
+      assign: new AssignTicket(tickets, statuses, agents, access, uow, contexts),
+      changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
+      changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
+      moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
+    });
+    ticketId = await store();
+  });
+
+  it('answers the facts of a product ticket: ids and closed sets, the status by id and category', async () => {
+    expect((await gateway.factsOf(ticketId.toUpperCase())).unwrap()).toEqual({
+      ticketId,
+      productId: PRODUCT,
+      channel: 'EMAIL',
+      topicId: null,
+      priority: 'NORMAL',
+      assigneeId: null,
+      ownerTeamId: TEAM,
+      companyId: null,
+      statusId: NEW,
+      statusCategory: 'NEW',
+      sla: { FIRST_RESPONSE: null, RESOLUTION: null },
+    });
+  });
+
+  it('answers nothing for a ticket in triage, a discarded one or an id that is not one', async () => {
+    ticketId = await store({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+    expect((await gateway.factsOf(ticketId)).isNone()).toBe(true);
+    expect((await gateway.factsOf('IBU-7')).isNone()).toBe(true);
+  });
+
+  it('changes the ticket through the use case, as the rule and in the chain of the automation', async () => {
+    expect(await change({ type: 'SET_PRIORITY', priority: 'URGENT' })).toEqual({ outcome: 'DONE' });
+    expect(tickets.outbox.map((event) => [event.type, event.actor, event.correlationId])).toEqual([['ticketing.ticket-priority-changed', { type: 'AUTOMATION', id: RULE }, CHAIN]]);
+    expect(await change({ type: 'SET_PRIORITY', priority: 'URGENT' })).toEqual({ outcome: 'UNCHANGED' });
+    expect(await change({ type: 'SET_ASSIGNEE', agentId: LINUS })).toEqual({ outcome: 'DONE' });
+  });
+
+  it('moves the ticket by category along an edge that asks nothing of who moves', async () => {
+    expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ outcome: 'DONE' });
+    expect((await gateway.factsOf(ticketId)).unwrap().statusId).toBe(OPEN);
+  });
+
+  it('reports a refusal with its code: an edge with conditions on who moves, a rule of another product', async () => {
+    expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'SOLVED' })).toEqual({ outcome: 'REFUSED', code: 'TRANSITION_NOT_ALLOWED' });
+    expect(await change({ type: 'SET_PRIORITY', priority: 'HIGH' }, { ...rule, productId: OTHER_PRODUCT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
+    expect(tickets.outbox).toEqual([]);
+  });
+
+  it('throws a conflicting write, so the event is handled again', async () => {
+    tickets.save = () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticketId)));
+    await expect(change({ type: 'SET_PRIORITY', priority: 'HIGH' })).rejects.toBeInstanceOf(ConcurrencyError);
+  });
+});

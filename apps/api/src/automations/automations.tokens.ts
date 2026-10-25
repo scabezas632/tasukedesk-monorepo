@@ -10,3 +10,11 @@ export const AUTOMATION_PRODUCT_DIRECTORY = Symbol('AutomationProductDirectory')
 export const AUTOMATION_QUICK_REPLY_DIRECTORY = Symbol('AutomationQuickReplyDirectory');
 /** The dependencies every administration use case of a rule shares (`AutomationRuleAdministrationDeps`). */
 export const AUTOMATION_RULE_ADMINISTRATION_DEPS = Symbol('AutomationRuleAdministrationDeps');
+export const AUTOMATION_RULE_RUN_MODEL = Symbol('AutomationRuleRunModel');
+export const AUTOMATION_TICKET_TALLY_MODEL = Symbol('AutomationTicketTallyModel');
+/** `MongoAutomationRuleRunLog`: the history of each rule (`AutomationRuleRunLog`). */
+export const AUTOMATION_RULE_RUN_LOG = Symbol('AutomationRuleRunLog');
+/** `MongoAutomationTicketTally`: the automatic changes of each ticket (`AutomationTicketTally`). */
+export const AUTOMATION_TICKET_TALLY = Symbol('AutomationTicketTally');
+/** `TicketingAutomationGateway`, bound by `TicketingModule`: the facts of a ticket and the changes of a rule (`AutomationTicketGateway`). */
+export const AUTOMATION_TICKET_GATEWAY = Symbol('AutomationTicketGateway');
