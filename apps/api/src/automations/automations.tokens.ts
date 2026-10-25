@@ -20,3 +20,6 @@ export const AUTOMATION_TICKET_TALLY = Symbol('AutomationTicketTally');
 export const AUTOMATION_TICKET_GATEWAY = Symbol('AutomationTicketGateway');
 /** `NotificationsAutomationAgentNotifier`, bound by `NotificationsModule`: the notice of a rule to agents (`AutomationAgentNotifier`). */
 export const AUTOMATION_AGENT_NOTIFIER = Symbol('AutomationAgentNotifier');
+export const AUTOMATION_TIME_RULE_APPLICATION_MODEL = Symbol('AutomationTimeRuleApplicationModel');
+/** `MongoAutomationTimeRuleApplications`: the tickets each rule by time applied to (`AutomationTimeRuleApplications`). */
+export const AUTOMATION_TIME_RULE_APPLICATIONS = Symbol('AutomationTimeRuleApplications');

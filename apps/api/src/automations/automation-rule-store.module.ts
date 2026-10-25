@@ -21,7 +21,12 @@ import {
   AUTOMATION_RULE_RUN_MODEL,
   AUTOMATION_TICKET_TALLY,
   AUTOMATION_TICKET_TALLY_MODEL,
+  AUTOMATION_TIME_RULE_APPLICATION_MODEL,
+  AUTOMATION_TIME_RULE_APPLICATIONS,
 } from './automations.tokens.js';
+import { AutomationTimeRuleApplicationSchema } from './infrastructure/persistence/automation-time-rule-application.schema.js';
+import type { AutomationTimeRuleApplicationDoc } from './infrastructure/persistence/automation-time-rule-application.schema.js';
+import { MongoAutomationTimeRuleApplications } from './infrastructure/persistence/mongo-automation-time-rule-applications.js';
 import { AutomationRuleRunSchema, AutomationTicketTallySchema } from './infrastructure/persistence/automation-rule-run.schema.js';
 import type { AutomationRuleRunDoc, AutomationTicketTallyDoc } from './infrastructure/persistence/automation-rule-run.schema.js';
 import { MongoAutomationRuleRunLog, MongoAutomationTicketTally } from './infrastructure/persistence/mongo-automation-rule-runs.js';
@@ -71,10 +76,17 @@ class AutomationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AutomationTicketTallyDoc>, tenants: TenantContext) => new MongoAutomationTicketTally(new TenantScopedCollection(model, tenants)),
       inject: [AUTOMATION_TICKET_TALLY_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0085 §4, «sin repetirse»: the tickets each rule by time applied to.
+    { provide: AUTOMATION_TIME_RULE_APPLICATION_MODEL, useFactory: (models: TenantModels) => models.model<AutomationTimeRuleApplicationDoc>('AutomationTimeRuleApplication', AutomationTimeRuleApplicationSchema), inject: [TENANT_MODELS] },
+    {
+      provide: AUTOMATION_TIME_RULE_APPLICATIONS,
+      useFactory: (model: Model<AutomationTimeRuleApplicationDoc>, tenants: TenantContext) => new MongoAutomationTimeRuleApplications(new TenantScopedCollection(model, tenants)),
+      inject: [AUTOMATION_TIME_RULE_APPLICATION_MODEL, TENANT_CONTEXT],
+    },
     // ADR-0085 §3: ticketing reads the template of a rule's customer notice when it runs.
     { provide: AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleNoticeTemplates(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

@@ -3,7 +3,7 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
-import { InMemoryAutomationRuleRunLog, InMemoryAutomationTicketTally } from '../../../../test/fakes/in-memory-automation-runs.js';
+import { InMemoryAutomationRuleRunLog, InMemoryAutomationTicketTally, InMemoryAutomationTimeRuleApplications } from '../../../../test/fakes/in-memory-automation-runs.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -133,6 +133,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
   let tally: InMemoryAutomationTicketTally;
   let logger: FakeAppLogger;
   let notifier: FakeNotifier;
+  let applications: InMemoryAutomationTimeRuleApplications;
 
   const runner = (limits: { perRule?: number; page?: number } = {}) =>
     new RunTimeRules({
@@ -147,6 +148,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
       contexts,
       logger,
       unitOfWork: new InMemoryUnitOfWork(),
+      applications,
       ...limits,
     });
   const pass = (limits: { perRule?: number; page?: number } = {}) => runner(limits).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT });
@@ -175,6 +177,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
     tally = new InMemoryAutomationTicketTally();
     logger = new FakeAppLogger();
     notifier = new FakeNotifier();
+    applications = new InMemoryAutomationTimeRuleApplications();
   });
 
   it('is one task per product, due when asked, which a second scheduling while one is pending does not repeat', () => {
@@ -275,5 +278,63 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
     expect(logger.warnings.map((line) => line.event)).toEqual(['automation_time_rule_conflict']);
     await pass();
     expect(changed().map(([, ticket]) => ticket)).toEqual([ticketId(2), ticketId(1)]);
+  });
+
+  describe('«sin repetirse» (§4): the tickets a rule by time already applied to', () => {
+    const noteRule = { trigger: { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: null } }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] } as const;
+    const waiting = (n: number, overrides: Partial<AutomationTicketFacts> = {}) => aTicket(n, { statusCategory: 'WAITING_CUSTOMER', ...overrides });
+
+    it('remembers the application with the instant the ticket entered its status, in the unit of work of its changes', async () => {
+      const [ruleId] = await given(noteRule);
+      tickets.add(waiting(1));
+      await pass();
+      expect(applications.all()).toEqual([{ id: expect.any(String), ruleId, productId: PRODUCT, ticketId: ticketId(1), statusEnteredAt: hoursAgo(100), appliedAt: NOW }]);
+    });
+
+    it('does not apply it again while the ticket stays in that status, though its condition still holds: the author need not negate it', async () => {
+      await given(noteRule);
+      tickets.add(waiting(1));
+      await pass();
+      clock.advance({ minutes: 60 });
+      await pass();
+      clock.advance({ minutes: -60 });
+      expect(changed()).toHaveLength(1);
+      expect(runs.all()).toHaveLength(1);
+    });
+
+    it('applies it again once the ticket entered its status anew (a reopening restarts the time)', async () => {
+      await given(noteRule);
+      tickets.add(waiting(1));
+      await pass();
+      tickets.add(waiting(1, { statusEnteredAt: hoursAgo(60) }));
+      await pass();
+      expect(changed()).toHaveLength(2);
+    });
+
+    it('applies it again once the application was forgotten (its condition stopped holding and holds again)', async () => {
+      const [ruleId] = await given(noteRule);
+      tickets.add(waiting(1));
+      await pass();
+      await applications.forget(ruleId as string, ticketId(1));
+      await pass();
+      expect(changed()).toHaveLength(2);
+    });
+
+    it('passes by the remembered tickets without counting them toward the cap, and takes the next ones', async () => {
+      await given(noteRule);
+      tickets.add(waiting(1, { statusEnteredAt: hoursAgo(300) }), waiting(2, { statusEnteredAt: hoursAgo(200) }), waiting(3, { statusEnteredAt: hoursAgo(100) }));
+      await pass({ perRule: 1, page: 1 });
+      await pass({ perRule: 1, page: 1 });
+      await pass({ perRule: 1, page: 1 });
+      expect(changed().map(([, ticket]) => ticket)).toEqual([ticketId(1), ticketId(2), ticketId(3)]);
+    });
+
+    it('remembers nothing of an application another writer won', async () => {
+      await given(noteRule);
+      tickets.add(waiting(1));
+      tickets.conflicts.add(ticketId(1));
+      await pass();
+      expect(applications.all()).toEqual([]);
+    });
   });
 });

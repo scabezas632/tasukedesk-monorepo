@@ -1,4 +1,5 @@
 import type { AutomationRuleRun, AutomationRuleRunLog, AutomationTicketTally } from '../../src/automations/domain/automation-rule-run.js';
+import type { AutomationTimeRuleApplication, AutomationTimeRuleApplications } from '../../src/automations/domain/automation-time-rule-application.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
@@ -47,5 +48,42 @@ export class InMemoryAutomationTicketTally implements AutomationTicketTally {
   /** Sets a count, for a test that starts near the limit. */
   seed(ticketId: string, productId: string, changes: number): void {
     this.rows.set(ticketId, { productId, changes, keys: [] });
+  }
+}
+
+/** Same contract as the Mongo store: one application per rule and ticket, the first id kept. */
+export class InMemoryAutomationTimeRuleApplications implements AutomationTimeRuleApplications {
+  private readonly rows = new TenantRows<AutomationTimeRuleApplication>();
+
+  remember(application: AutomationTimeRuleApplication): Promise<void> {
+    const key = `${application.ruleId}:${application.ticketId}`;
+    const kept = this.rows.get(key);
+    this.rows.set(key, { ...structuredClone(application), id: kept?.id ?? application.id, productId: kept?.productId ?? application.productId });
+    return Promise.resolve();
+  }
+
+  appliedTo(ruleId: string, ticketIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const rule = canonicalUuid(ruleId);
+    const found = new Map<string, Date>();
+    for (const raw of ticketIds) {
+      const ticket = canonicalUuid(raw);
+      const row = rule === undefined || ticket === undefined ? undefined : this.rows.get(`${rule}:${ticket}`);
+      if (row !== undefined) found.set(row.ticketId, new Date(row.statusEnteredAt));
+    }
+    return Promise.resolve(found);
+  }
+
+  ofTicket(ticketId: string): Promise<AutomationTimeRuleApplication[]> {
+    const ticket = canonicalUuid(ticketId);
+    return Promise.resolve(this.rows.values().filter((row) => row.ticketId === ticket).map((row) => structuredClone(row)));
+  }
+
+  forget(ruleId: string, ticketId: string): Promise<void> {
+    this.rows.delete(`${canonicalUuid(ruleId) ?? ruleId}:${canonicalUuid(ticketId) ?? ticketId}`);
+    return Promise.resolve();
+  }
+
+  all(): AutomationTimeRuleApplication[] {
+    return this.rows.values().map((row) => structuredClone(row));
   }
 }

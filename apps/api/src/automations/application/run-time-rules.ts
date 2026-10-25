@@ -8,6 +8,7 @@ import { matchesConditions, timeRuleCutoffOf, timeTriggerHolds } from '../domain
 import type { AutomationTicketFacts } from '../domain/automation-conditions.js';
 import type { AutomationRule, AutomationTimeTrigger } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
+import type { AutomationTimeRuleApplications } from '../domain/automation-time-rule-application.js';
 import { AutomationRuleExecutor } from './automation-rule-executor.js';
 import type { AutomationRuleExecutorDeps } from './automation-rule-executor.js';
 import { enabledRulesOf } from './enabled-rules.js';
@@ -41,8 +42,10 @@ export interface RunTimeRulesOutcome {
 export interface RunTimeRulesDeps extends AutomationRuleExecutorDeps {
   readonly rules: AutomationRuleRepository;
   readonly orders: AutomationRuleOrderRepository;
-  /** One per application of a rule to a ticket: its changes, notes, notices and run commit together, or none of them does. */
+  /** One per application of a rule to a ticket: its changes, notes, notices, run and remembered application commit together, or none of them does. */
   readonly unitOfWork: UnitOfWork;
+  /** «Sin repetirse» (§4): the tickets each rule by time applied to, during which stay in their status. */
+  readonly applications: AutomationTimeRuleApplications;
   /** Tickets one rule applies to in a pass (`TIME_RULE_TICKETS_PER_PASS`; tests use small ones). */
   readonly perRule?: number;
   /** Tickets per page of the walk. */
@@ -61,6 +64,11 @@ const isTimeRule = (rule: AutomationRule): rule is TimeRule => rule.trigger.type
  * Each application runs every action through the `AutomationRuleExecutor`, as a rule by event does (the same use cases, actor, chain, limit and run log), in
  * a unit of work of its own keyed by a new id, so a ticket another writer won is passed by (it is taken again next time) and the rest of the pass goes on.
  * The changes are made in the automation's chain, so no rule by event runs on them (§4, «sin encadenar»).
+ *
+ * «Sin repetirse» (§4): the application is remembered with the instant the ticket entered its status, in the same unit of work. A rule is not applied again
+ * to a ticket remembered at the instant the ticket is still in, whatever its conditions say; a new stay in a status (any change of status, a reopening) is
+ * not that instant, and a change of the ticket that makes the rule's condition stop holding forgets it (`RearmTimeRules`). Remembered tickets do not count
+ * toward the cap of the pass, so they never hold back the others.
  */
 export class RunTimeRules {
   private readonly executor: AutomationRuleExecutor;
@@ -89,8 +97,9 @@ export class RunTimeRules {
     let after: AutomationTimeCandidate | undefined;
     for (;;) {
       const page = await this.deps.tickets.ticketsInStatusBefore(query, this.page, after);
+      const remembered = await this.deps.applications.appliedTo(rule.id, page.map((candidate) => candidate.ticketId));
       for (const candidate of page) {
-        if (stopped.has(candidate.ticketId)) continue;
+        if (stopped.has(candidate.ticketId) || remembered.get(candidate.ticketId)?.getTime() === candidate.statusEnteredAt.getTime()) continue;
         const facts = await this.deps.tickets.factsOf(candidate.ticketId);
         // Read again: an earlier rule of this pass, or somebody since the page was read, may have changed it.
         if (facts.isNone() || !this.holds(rule, facts.unwrap(), command.productId, ctx.now)) continue;
@@ -114,6 +123,7 @@ export class RunTimeRules {
     try {
       await this.deps.unitOfWork.run(async () => {
         await this.executor.apply(rule, application, await this.executor.passOf(facts));
+        await this.deps.applications.remember({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId: facts.ticketId, statusEnteredAt: facts.statusEnteredAt, appliedAt: ctx.now });
         return Ok(undefined);
       });
       return true;

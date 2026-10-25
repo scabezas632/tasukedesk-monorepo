@@ -20,7 +20,7 @@ describe('automation rules by time through the app: automations.run-time-rules',
   });
 
   beforeEach(async () => {
-    await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_runs', 'automation_ticket_tallies', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_runs', 'automation_ticket_tallies', 'automation_time_rule_applications', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     admin = await world.productAdminOf(w.productA);
   });
 
@@ -59,6 +59,37 @@ describe('automation rules by time through the app: automations.run-time-rules',
     expect(await w.count('automation_rule_runs', { ruleId: toBinary(chained) })).toBe(0);
     const tasks = await timeTasks();
     expect(tasks.map((task) => [task['status'], task['payload'], (task['runAt'] as Date).getTime() - w.clock.now().getTime()])).toEqual([['PENDING', { productId: w.productA }, HOUR_MS]]);
+  });
+
+  it('applies a rule by time once per stay of the ticket, and again after a change made its condition stop holding and hold again (§4)', async () => {
+    const ruleId = await createRule({
+      name: 'Altas viejas',
+      trigger: { type: 'TIME', after: { amount: 2, unit: 'HOURS' }, status: null },
+      conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }], any: [] },
+      actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar' } }],
+    });
+    const ticketId = await ticketInStatusFor(3);
+    const setPriority = async (priority: string) => {
+      await w.as(w.http.put(`/v1/tickets/${ticketId}/priority`), w.agent(w.ada)).send({ priority }).expect(204);
+      await settle(); // the change re-arms the rules by time of the ticket
+    };
+    const check = async () => {
+      await w.connection.collection('scheduled_tasks').updateMany({ type: 'automations.run-time-rules', status: 'PENDING' }, { $set: { runAt: w.clock.now() } }); // the next hour
+      await runner.runDue();
+      await settle();
+    };
+    await setPriority('HIGH');
+
+    await check();
+    await check(); // the condition still holds: it is not applied again, and the author need not negate it
+    expect(await w.count('automation_rule_runs', { ruleId: toBinary(ruleId) })).toBe(1);
+    expect(await w.count('automation_time_rule_applications', { ruleId: toBinary(ruleId) })).toBe(1);
+
+    await setPriority('NORMAL'); // stops holding: forgotten at the change, not at the check
+    expect(await w.count('automation_time_rule_applications', { ruleId: toBinary(ruleId) })).toBe(0);
+    await setPriority('HIGH');
+    await check();
+    expect(await w.count('automation_rule_runs', { ruleId: toBinary(ruleId) })).toBe(2);
   });
 
   it('refuses a rule by time whose threshold is out of range, and one that names the closed category', async () => {

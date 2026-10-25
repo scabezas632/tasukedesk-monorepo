@@ -23,12 +23,15 @@ import type { AutomationAgentNotifier } from './application/ports/automation-age
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import type { AutomationTicketGateway } from './application/ports/automation-ticket.gateway.js';
 import { RunEventRules } from './application/run-event-rules.js';
+import { RearmTimeRules } from './application/rearm-time-rules.js';
 import { RunTimeRules } from './application/run-time-rules.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY } from './automations.tokens.js';
+import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS } from './automations.tokens.js';
 import type { AutomationRuleRunLog, AutomationTicketTally } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
+import type { AutomationTimeRuleApplications } from './domain/automation-time-rule-application.js';
 import { AutomationEventRulesHandler } from './infrastructure/messaging/automation-event-rules.handler.js';
+import { AutomationTimeRulesRearmHandler } from './infrastructure/messaging/automation-time-rules-rearm.handler.js';
 import { AutomationTimeRulesScheduleHandler } from './infrastructure/messaging/automation-time-rules-schedule.handler.js';
 import { RunTimeRulesTaskHandler } from './infrastructure/scheduling/run-time-rules.task-handler.js';
 
@@ -63,8 +66,14 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
     },
     {
       provide: RunTimeRules,
-      useFactory: (executor: AutomationRuleExecutorDeps, rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository, unitOfWork: UnitOfWork) => new RunTimeRules({ ...executor, rules, orders, unitOfWork }),
-      inject: [EXECUTOR_DEPS, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, UNIT_OF_WORK],
+      useFactory: (executor: AutomationRuleExecutorDeps, rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository, unitOfWork: UnitOfWork, applications: AutomationTimeRuleApplications) =>
+        new RunTimeRules({ ...executor, rules, orders, unitOfWork, applications }),
+      inject: [EXECUTOR_DEPS, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, UNIT_OF_WORK, AUTOMATION_TIME_RULE_APPLICATIONS],
+    },
+    {
+      provide: RearmTimeRules,
+      useFactory: (rules: AutomationRuleRepository, tickets: AutomationTicketGateway, applications: AutomationTimeRuleApplications) => new RearmTimeRules({ rules, tickets, applications }),
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TIME_RULE_APPLICATIONS],
     },
   ],
 })
@@ -75,11 +84,13 @@ export class AutomationEngineModule implements OnModuleInit {
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(RunEventRules) private readonly eventRules: RunEventRules,
     @Inject(RunTimeRules) private readonly timeRules: RunTimeRules,
+    @Inject(RearmTimeRules) private readonly rearm: RearmTimeRules,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new AutomationEventRulesHandler(this.eventRules));
     this.registry.register(new AutomationTimeRulesScheduleHandler(this.scheduler));
+    this.registry.register(new AutomationTimeRulesRearmHandler(this.rearm));
     this.tasks.register(new RunTimeRulesTaskHandler(this.timeRules));
   }
 }

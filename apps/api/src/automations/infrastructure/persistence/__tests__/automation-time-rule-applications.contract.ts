@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { AutomationTimeRuleApplication, AutomationTimeRuleApplications } from '../../../domain/automation-time-rule-application.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const RULE = '00000000-0000-7000-8000-0000000000bb';
+const OTHER_RULE = '00000000-0000-7000-8000-0000000000bc';
+const TICKET = '00000000-0000-7000-8000-0000000000a1';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a2';
+const ENTERED = new Date('2026-10-20T12:00:00.000Z');
+const LATER = new Date('2026-10-22T12:00:00.000Z');
+const AT = new Date('2026-10-25T12:00:00.000Z');
+
+let sequence = 0;
+const application = (overrides: Partial<AutomationTimeRuleApplication> = {}): AutomationTimeRuleApplication => {
+  sequence += 1;
+  return { id: `00000000-0000-7000-8000-${String(sequence).padStart(12, '0')}`, ruleId: RULE, productId: PRODUCT, ticketId: TICKET, statusEnteredAt: ENTERED, appliedAt: AT, ...overrides };
+};
+
+/** The remembered applications of the rules by time (ADR-0085 §4, «sin repetirse»), run against each adapter. */
+export function automationTimeRuleApplicationsContract(make: () => Promise<{ applications: AutomationTimeRuleApplications; reset: () => Promise<void> }>): void {
+  describe('automation time rule applications (contract)', () => {
+    let applications: AutomationTimeRuleApplications;
+
+    beforeEach(async () => {
+      const made = await make();
+      await made.reset();
+      ({ applications } = made);
+    });
+
+    it('remembers a rule per ticket with the instant the ticket entered its status, by any letter case of the ids', async () => {
+      const first = application();
+      await applications.remember(first);
+      await applications.remember(application({ ruleId: OTHER_RULE, statusEnteredAt: LATER }));
+      expect(await applications.appliedTo(RULE.toUpperCase(), [TICKET.toUpperCase(), OTHER_TICKET, 'not-an-id'])).toEqual(new Map([[TICKET, ENTERED]]));
+      expect(await applications.ofTicket(TICKET.toUpperCase())).toEqual(expect.arrayContaining([first, expect.objectContaining({ ruleId: OTHER_RULE, statusEnteredAt: LATER })]));
+      expect(await applications.ofTicket(OTHER_TICKET)).toEqual([]);
+    });
+
+    it('keeps one per rule and ticket: remembering again replaces the instant and keeps the first id', async () => {
+      const first = application();
+      await applications.remember(first);
+      await applications.remember(application({ statusEnteredAt: LATER, appliedAt: LATER }));
+      expect(await applications.ofTicket(TICKET)).toEqual([{ ...first, statusEnteredAt: LATER, appliedAt: LATER }]);
+    });
+
+    it('forgets one rule of the ticket, idempotently, and leaves the others', async () => {
+      await applications.remember(application());
+      await applications.remember(application({ ruleId: OTHER_RULE }));
+      await applications.forget(RULE.toUpperCase(), TICKET);
+      await applications.forget(RULE, TICKET);
+      await applications.forget('not-an-id', TICKET);
+      expect((await applications.ofTicket(TICKET)).map((kept) => kept.ruleId)).toEqual([OTHER_RULE]);
+      expect(await applications.appliedTo(RULE, [TICKET])).toEqual(new Map());
+    });
+
+    it('sees nothing of another tenant', async () => {
+      await applications.remember(application());
+      expect(await inTenant(OTHER_TENANT_ID, () => applications.ofTicket(TICKET))).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => applications.appliedTo(RULE, [TICKET]))).toEqual(new Map());
+    });
+  });
+}
