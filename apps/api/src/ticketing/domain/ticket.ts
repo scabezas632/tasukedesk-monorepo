@@ -208,6 +208,8 @@ export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 /** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
 export const SLA_AT_RISK = 'ticketing.sla-at-risk';
 export const SLA_BREACHED = 'ticketing.sla-breached';
+/** ADR-0053 §4, ADR-0085 §1: the ticket went from no open escalation to one; `escalationId` opened that window. Ids only. */
+export const TICKET_ESCALATION_WINDOW_OPENED = 'ticketing.escalation-window-opened';
 
 /**
  * What became of a notice the scheduler asked for (`noteSlaNotice`): `SENT` recorded its event; `SUPPRESSED` handled it without one (an at-risk notice of a
@@ -876,6 +878,17 @@ export class Ticket extends AggregateRoot<string> {
     if (current.type !== TicketStateType.PRODUCT || current.statusCategory === StatusCategory.SOLVED || current.statusCategory === StatusCategory.CLOSED || current.statusId === into.statusId) return Ok(false);
     this.transitionTo(into, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
     return Ok(true);
+  }
+
+  /**
+   * ADR-0053 §4, ADR-0085 §1 («una derivación se creó»): the ticket went from no open escalation to at least one, opened by the escalation `windowKey`. Announced
+   * once per window, whether or not the ticket moved, so that the rules of that event run once per window of each ticket. A ticket without a product has none.
+   */
+  openEscalationWindow(windowKey: string, ctx: DomainContext): void {
+    if (!isCanonicalUuid(windowKey)) throw new Error('An escalation window is opened by an escalation id'); // the escalations context gives one: a bug of ours
+    if (this.state.productId === null) return;
+    const { productId } = this.state;
+    this.record(eventOf(TICKET_ESCALATION_WINDOW_OPENED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, escalationId: windowKey }, ctx));
   }
 
   /**

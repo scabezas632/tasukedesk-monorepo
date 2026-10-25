@@ -112,9 +112,26 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
     it('opens the window: moves the ticket to the INTERNAL_REVIEW status as the system and schedules the escalation notice of the window', async () => {
       expectOk(await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
       expect((await current()).state).toEqual({ type: 'PRODUCT', statusId: REVIEW, statusCategory: 'ON_HOLD', workflowVersion: 1 });
-      expect(tickets.outbox.map((event) => [event.type, event.actor, event.payload['toStatusId']])).toEqual([['ticketing.ticket-status-changed', { type: 'SYSTEM', id: 'escalation-sync' }, REVIEW]]);
+      expect(tickets.outbox.map((event) => [event.type, event.actor, event.payload['toStatusId']])).toEqual([
+        ['ticketing.ticket-status-changed', { type: 'SYSTEM', id: 'escalation-sync' }, REVIEW],
+        ['ticketing.escalation-window-opened', { type: 'SYSTEM', id: 'escalation-sync' }, undefined],
+      ]);
       expect(scheduler.pending()).toEqual([expect.objectContaining(escalationNoticeTaskOf({ ticketId, windowKey: WINDOW }, clock.now()))]);
       expect(logger.warnings).toEqual([]);
+    });
+
+    it('announces the window it opened, by the escalation that opened it, in the chain of the escalation (ADR-0085 §1: «una derivación se creó»)', async () => {
+      const ctx = helper();
+      expectOk(await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, ctx));
+      const opened = tickets.outbox.find((event) => event.type === 'ticketing.escalation-window-opened');
+      expect(opened?.payload).toEqual({ ticketId, productId: PRODUCT, escalationId: WINDOW });
+      expect(opened?.correlationId).toBe(ctx.correlationId);
+    });
+
+    it('announces the window of a ticket already in its review status too, which does not move', async () => {
+      await putIn(REVIEW, StatusCategory.ON_HOLD);
+      expectOk(await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
+      expect(tickets.outbox.map((event) => event.type)).toEqual(['ticketing.escalation-window-opened']);
     });
 
     it('takes the ticket id in any spelling of its UUID, and schedules the notice under its canonical id', async () => {

@@ -76,6 +76,7 @@ export class SyncTicketWithEscalations {
         const target = await this.deps.statuses.internalReviewStatusOf(ticket.productId);
         if (target.isNone()) throw new Error(`The product ${ticket.productId} has no internal review status`); // a catalog always has one: a bug of ours
         await this.move(ticket, target.unwrap(), ctx);
+        ticket.openEscalationWindow(change.windowKey, systemOf(ctx));
       }
       await this.deps.sla.keep(ticket, ctx);
       const saved = await this.save(ticket);
@@ -108,7 +109,7 @@ export class SyncTicketWithEscalations {
 
   private async move(ticket: Ticket, into: StatusMove, ctx: DomainContext): Promise<void> {
     const state = ticket.ticketState;
-    const system: DomainContext = { ...ctx, actor: { type: 'SYSTEM', tenantId: ctx.tenantId, reason: SYNC_REASON } }; // the same instant and correlation, another actor
+    const system = systemOf(ctx);
     // The products context answers a status of the catalog that is not SOLVED nor CLOSED: a refusal is a bug of ours, never an outcome.
     if (!ticket.moveForEscalations(into, system).unwrap() || state.type !== TicketStateType.PRODUCT) return;
     const productId = ticket.productId as string; // a product ticket has one
@@ -126,6 +127,9 @@ export class SyncTicketWithEscalations {
     throw error; // a ticket that already exists cannot be the answer to saving an existing one: a bug of ours
   }
 }
+
+/** The same instant and correlation, another actor: the moves the escalations cause are the system's (ADR-0055 §5). */
+const systemOf = (ctx: DomainContext): DomainContext => ({ ...ctx, actor: { type: 'SYSTEM', tenantId: ctx.tenantId, reason: SYNC_REASON } });
 
 function factsOf(ticket: Ticket): TicketEscalationFacts {
   const state = ticket.ticketState;

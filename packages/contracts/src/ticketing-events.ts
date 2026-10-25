@@ -174,6 +174,12 @@ export const ticketingEventSchemas = {
   'ticketing.sla-at-risk': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
   'ticketing.sla-breached': z.strictObject({ ticketId: id, productId: id, clock: slaClock, targetMinutes: slaTargetMinutes.optional() }),
   /**
+   * ADR-0053 §4, ADR-0085 §1: the ticket went from no open escalation to at least one, recorded by the system in the unit of work of the escalation that
+   * opened the window (`escalationId`). Once per window of each ticket: the event rules «una derivación se creó» run on it. Never the team, the reason or the
+   * summary of the escalation (golden rule 2).
+   */
+  'ticketing.escalation-window-opened': z.strictObject({ ticketId: id, productId: id, escalationId: id }),
+  /**
    * ADR-0072 §9: the retention of these files of the ticket ran out and their content and names were deleted, by the system. One event per ticket and run of
    * the expiry: the files by id, how many and their bytes, and the mode that ruled (`startsFrom`). Never a file name nor a SHA-256 (golden rule 7).
    */
