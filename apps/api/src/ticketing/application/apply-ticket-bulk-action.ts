@@ -9,8 +9,6 @@ import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import {
   InvalidTicketDataError,
-  NoTransitionToCategoryError,
-  SeveralTransitionsToCategoryError,
   TicketNotDiscardableError,
   TicketNotFoundError,
   TicketNotRestorableError,
@@ -26,7 +24,8 @@ import type { WorkflowDirectory } from './ports/workflow.directory.js';
 import type { RelateTickets } from './relate-tickets.js';
 import type { RestoreDiscardedTicket } from './restore-discarded-ticket.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
-import { loadTicketToMove } from './transition-ticket.js';
+import { changeOutcomeOf, MoveTicketToCategory, refusedChange } from './move-ticket-to-category.js';
+import type { CategoryTargetCache, TicketChangeResult } from './move-ticket-to-category.js';
 import type { TransitionTicket } from './transition-ticket.js';
 
 /** ADR-0084 §2: a bulk action takes at most this many tickets. */
@@ -52,11 +51,7 @@ export interface ApplyTicketBulkActionCommand {
 }
 
 /** What became of one ticket (ADR-0084 §4): `refusal` is the code (and the reason, when the single change's problem names one) that refused it. */
-export interface TicketBulkResult {
-  readonly ticketId: string;
-  readonly outcome: 'CHANGED' | 'UNCHANGED' | 'REFUSED';
-  readonly refusal?: { readonly code: string; readonly reason?: string };
-}
+export type TicketBulkResult = TicketChangeResult;
 
 export type ApplyTicketBulkActionError = InvalidTicketDataError | TicketsOfSeveralProductsError;
 
@@ -77,22 +72,8 @@ export interface TicketBulkActionDeps {
   readonly restore: Pick<RestoreDiscardedTicket, 'execute'>;
 }
 
-/** The active statuses of a category one edge of a workflow version reaches from a status, by `product|version|from|category`, for one request. */
-type TargetCache = Map<string, Promise<readonly string[]>>;
-
-const refused = (ticketId: string, error: DomainError): TicketBulkResult => {
-  const reason = error.problemField?.reason;
-  return { ticketId, outcome: 'REFUSED', refusal: { code: error.code, ...(reason !== undefined && { reason }) } };
-};
-
-/**
- * The outcome of a single change: its refusal, or whether it wrote anything (the use case says; a value it already had writes nothing). `alreadySo` names the
- * refusals that only say the ticket is already where the action puts it, which a bulk action reports as unchanged.
- */
-function outcomeOf<T>(ticketId: string, result: Result<T, DomainError>, changed: (value: T) => boolean, alreadySo: (error: DomainError) => boolean = () => false): TicketBulkResult {
-  if (result.isErr()) return alreadySo(result.unwrapErr()) ? { ticketId, outcome: 'UNCHANGED' } : refused(ticketId, result.unwrapErr());
-  return { ticketId, outcome: changed(result.unwrap()) ? 'CHANGED' : 'UNCHANGED' };
-}
+const refused = refusedChange;
+const outcomeOf = changeOutcomeOf;
 
 /**
  * Product decision (2026-10-23): a discard of a discarded ticket and a restore of one that is not discarded change nothing. The use cases refuse them only
@@ -120,7 +101,11 @@ export const INTERNAL_ERROR_CODE = 'INTERNAL_ERROR';
  *   ticket is changed when any relation was made, refused as the single relate would refuse it (not found, not allowed), and unchanged otherwise.
  */
 export class ApplyTicketBulkAction {
-  constructor(private readonly deps: TicketBulkActionDeps) {}
+  private readonly mover: MoveTicketToCategory;
+
+  constructor(private readonly deps: TicketBulkActionDeps) {
+    this.mover = new MoveTicketToCategory(deps);
+  }
 
   async execute(command: ApplyTicketBulkActionCommand): Promise<Result<readonly TicketBulkResult[], ApplyTicketBulkActionError>> {
     const ticketIds = command.ticketIds.map((id) => canonicalUuid(id));
@@ -133,7 +118,7 @@ export class ApplyTicketBulkAction {
     const visible = (await this.deps.tickets.findByIds(ids)).filter((ticket) => this.deps.access.canRead(command.actor, ticket));
     if (new Set(visible.map((ticket) => ticket.productId)).size > 1) return Err(new TicketsOfSeveralProductsError());
 
-    const targets: TargetCache = new Map();
+    const targets: CategoryTargetCache = new Map();
     const results = new Map<string, TicketBulkResult>();
     for (const ticketId of ids) {
       if (ticketId === mainTicketId) continue; // answered once the others are
@@ -147,7 +132,7 @@ export class ApplyTicketBulkAction {
    * A fault of one ticket (a store that fails, a bug) does not fail the request after other tickets changed: it is logged by ids and the ticket is reported as
    * `INTERNAL_ERROR`. Its own unit of work rolled back, so it changed nothing. A refusal, `ConcurrencyError` included, is a result and keeps its code.
    */
-  private async safelyApplyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: TargetCache): Promise<TicketBulkResult> {
+  private async safelyApplyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: CategoryTargetCache): Promise<TicketBulkResult> {
     try {
       return await this.applyTo(ticketId, command, targets);
     } catch (error) {
@@ -156,7 +141,7 @@ export class ApplyTicketBulkAction {
     }
   }
 
-  private async applyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: TargetCache): Promise<TicketBulkResult> {
+  private async applyTo(ticketId: string, command: ApplyTicketBulkActionCommand, targets: CategoryTargetCache): Promise<TicketBulkResult> {
     const { actor, action } = command;
     const base = { actor, ticketId, ...(command.correlationId !== undefined && { correlationId: command.correlationId }) };
     switch (action.type) {
@@ -167,7 +152,7 @@ export class ApplyTicketBulkAction {
       case 'SET_TOPIC':
         return outcomeOf(ticketId, await this.deps.changeTopic.execute({ ...base, topicId: action.topicId }), (r) => r.changed);
       case 'SET_STATUS_CATEGORY':
-        return this.moveToCategory(base, action.category, targets);
+        return this.mover.execute({ ...base, category: action.category }, targets);
       case 'RELATE':
         return outcomeOf(ticketId, await this.deps.relate.execute({ ...base, relatedTicketId: action.mainTicketId }), (r) => r.related);
       case 'DISCARD':
@@ -175,51 +160,6 @@ export class ApplyTicketBulkAction {
       case 'RESTORE':
         return outcomeOf(ticketId, await this.deps.restore.execute(base), () => true, notDiscarded);
     }
-  }
-
-  /** ADR-0084 §3, in the order of `TransitionTicket` (its own first step): who works the ticket and whether it can move come before its workflow is read. */
-  private async moveToCategory(base: { readonly actor: ActorRef; readonly ticketId: string; readonly correlationId?: string }, category: StatusCategory, targets: TargetCache): Promise<TicketBulkResult> {
-    const { actor, ticketId } = base;
-    const loaded = await loadTicketToMove(this.deps.tickets, this.deps.access, actor, ticketId);
-    if (loaded.isErr()) return refused(ticketId, loaded.unwrapErr());
-    const ticket = loaded.unwrap();
-    const place = ticket.placeInWorkflow();
-    if (place.isErr()) return refused(ticketId, place.unwrapErr());
-    const { statusId, statusCategory, workflowVersion } = place.unwrap();
-    if (statusCategory === category) return { ticketId, outcome: 'UNCHANGED' };
-
-    const reachable = await this.targetsOf(ticket.productId as string, workflowVersion, statusId, category, targets); // a ticket with a place has a product
-    if (reachable.length === 0) return refused(ticketId, new NoTransitionToCategoryError());
-    if (reachable.length > 1) return refused(ticketId, new SeveralTransitionsToCategoryError());
-    return outcomeOf(ticketId, await this.deps.transition.execute({ ...base, toStatusId: reachable[0] as string }), () => true);
-  }
-
-  /**
-   * The active statuses of the category that one edge of the version reaches from the status. Tickets of one product mostly share it: read once per request. A read that
-   * fails is forgotten, so the next ticket of the version reads it again instead of failing with it.
-   */
-  private targetsOf(productId: string, workflowVersion: number, fromStatusId: string, category: StatusCategory, targets: TargetCache): Promise<readonly string[]> {
-    const key = `${productId}|${workflowVersion}|${fromStatusId}|${category}`;
-    let found = targets.get(key);
-    if (found === undefined) {
-      found = this.readTargets(productId, workflowVersion, fromStatusId, category);
-      found.catch(() => targets.delete(key));
-      targets.set(key, found);
-    }
-    return found;
-  }
-
-  private async readTargets(productId: string, workflowVersion: number, fromStatusId: string, category: StatusCategory): Promise<readonly string[]> {
-    const { statuses, workflows } = this.deps;
-    const reachable: string[] = [];
-    for (const statusId of await statuses.statusIdsOf(productId)) {
-      if (statusId === fromStatusId) continue;
-      const ofCategory = await statuses.categoryOf(productId, statusId);
-      if (ofCategory.isNone() || ofCategory.unwrap() !== category) continue;
-      const edge = await workflows.transitionOf(productId, workflowVersion, fromStatusId, statusId);
-      if (edge.isSome() && !edge.unwrap().toArchived) reachable.push(edge.unwrap().toStatusId); // ADR-0027: an archived target is not available
-    }
-    return reachable;
   }
 
   /** The main ticket of a `RELATE`: refused as `loadRelatableTicket` refuses it, else changed when any relation was made. */
