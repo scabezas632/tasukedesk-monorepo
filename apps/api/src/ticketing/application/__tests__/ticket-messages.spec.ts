@@ -361,6 +361,12 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       expect(messages.outbox).toEqual([]);
     });
 
+    it('refuses the note of an automation whose derived id is not a UUID, writing nothing', async () => {
+      const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
+      expect(expectErr(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId: 'note-1' }), InvalidMessageDataError).field).toBe('messageId');
+      await nothingWritten();
+    });
+
     it('does not find the ticket for an automation of another product, and refuses files or an e-mail from one', async () => {
       const automation = (productId: string): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: '00000000-0000-7000-8000-0000000000f1' });
       expectErr(await addInternalNote.execute({ actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);

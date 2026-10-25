@@ -128,6 +128,15 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
     expect(expectErr(Message.openingMessage({ id: 'm1', ticketId: TICKET, contactId: CONTACT, body: 'hi' }, ctx()), InvalidMessageDataError).field).toBe('messageId');
   });
 
+  // ADR-0085 §3: the id of a rule's note is derived by its run; one that is not a UUID is never stored.
+  it.each([
+    ['an id that is not a UUID', { id: 'note-1' }, 'messageId'],
+    ['an id that is a UUID in another spelling', { id: '00000000-0000-7000-8000-0000000000F8' }, 'messageId'],
+    ['a product that is not a UUID', { productId: 'ibu' }, 'productId'],
+  ])('refuses the note of a rule with %s', (_, override, field) => {
+    expect(expectErr(Message.automationNote({ ticketId: TICKET, productId: PRODUCT, ruleId: CONTACT, body: 'hi', ...override }, ctx()), InvalidMessageDataError).field).toBe(field);
+  });
+
   describe('snapshots', () => {
     it('reloads exactly what was stored, with its version and no events', () => {
       const original = note();
