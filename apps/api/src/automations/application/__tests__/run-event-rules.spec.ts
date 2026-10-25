@@ -275,6 +275,13 @@ describe('RunEventRules', () => {
       expect(await tally.changesOf(TICKET)).toBe(1);
     });
 
+    it('counts each change of an event once, when the event is handled again (a retried or redelivered event)', async () => {
+      await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'x' } }] });
+      await runOn();
+      await runOn();
+      expect(await tally.changesOf(TICKET)).toBe(2);
+    });
+
     it('flags the ticket once it reaches the limit, and changes nothing more of it', async () => {
       const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'SET_PRIORITY', priority: 'URGENT' }, { type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'x' }] });
       tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);

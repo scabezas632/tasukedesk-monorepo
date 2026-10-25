@@ -45,10 +45,17 @@ export function automationRuleRunsContract(make: () => Promise<{ runs: Automatio
       expect(await runs.pageOf('not-an-id', { limit: 2 })).toEqual([]);
     });
 
-    it('counts the automatic changes of a ticket, from none', async () => {
+    it('counts the automatic changes of a ticket, from none, answering the total after each', async () => {
       expect(await tally.changesOf(TICKET)).toBe(0);
-      expect(await tally.add(TICKET, PRODUCT, AT)).toBe(1);
-      expect(await tally.add(TICKET.toUpperCase(), PRODUCT, AT)).toBe(2);
+      expect(await tally.add(TICKET, PRODUCT, 'e1:r1:0', AT)).toBe(1);
+      expect(await tally.add(TICKET.toUpperCase(), PRODUCT, 'e1:r1:1', AT)).toBe(2);
+      expect(await tally.changesOf(TICKET)).toBe(2);
+    });
+
+    it('counts a change once per key, whatever handles its event again, and answers the total then', async () => {
+      expect(await tally.add(TICKET, PRODUCT, 'e1:r1:0', AT)).toBe(1);
+      expect(await tally.add(TICKET, PRODUCT, 'e1:r1:0', AT)).toBe(1);
+      expect(await tally.add(TICKET, PRODUCT, 'e2:r1:0', AT)).toBe(2);
       expect(await tally.changesOf(TICKET)).toBe(2);
     });
   });

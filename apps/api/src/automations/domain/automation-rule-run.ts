@@ -45,6 +45,9 @@ export const AUTOMATION_TICKET_CHANGE_LIMIT = 100;
  */
 export interface AutomationTicketTally {
   changesOf(ticketId: string): Promise<number>;
-  /** Counts one more automatic change of the ticket; the total after it. Not idempotent: the caller runs inside the inbox of its event. */
-  add(ticketId: string, productId: string, at: Date): Promise<number>;
+  /**
+   * Counts one more automatic change of the ticket, once per `changeKey` (the trigger event, the rule and the action's place in it): an event handled again
+   * after a retry or a redelivery counts nothing twice. Answers the total after it, the same total again for a key already counted.
+   */
+  add(ticketId: string, productId: string, changeKey: string, at: Date): Promise<number>;
 }

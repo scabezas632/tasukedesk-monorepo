@@ -40,7 +40,7 @@ export class MongoAutomationRuleRunLog implements AutomationRuleRunLog {
   }
 }
 
-/** `automation_ticket_tallies` behind the tenant chokepoint: one `$inc` per change, inside the inbox of the event that made it. */
+/** `automation_ticket_tallies` behind the tenant chokepoint: one `$inc` per change key, inside the inbox of the event that made it. */
 export class MongoAutomationTicketTally implements AutomationTicketTally {
   constructor(private readonly tallies: TenantScopedCollection<AutomationTicketTallyDoc>) {}
 
@@ -50,11 +50,16 @@ export class MongoAutomationTicketTally implements AutomationTicketTally {
     return (await this.tallies.findOne({ _id: toBinary(id) }))?.changes ?? 0;
   }
 
-  async add(ticketId: string, productId: string, at: Date): Promise<number> {
+  async add(ticketId: string, productId: string, changeKey: string, at: Date): Promise<number> {
     const id = canonicalUuid(ticketId);
     const product = canonicalUuid(productId);
     if (id === undefined || product === undefined) throw new Error('A tally counts the changes of a ticket by its id'); // the engine passes ids it read
-    const doc = await this.tallies.findOneAndUpdate({ _id: toBinary(id) }, { $inc: { changes: 1 }, $set: { updatedAt: at }, $setOnInsert: { productId: toBinary(product) } }, { upsert: true });
-    return doc?.changes ?? 1;
+    // Read first, inside the inbox transaction: a key counted already answers its total and writes nothing (an upsert on a filter that excludes the key would
+    // insert a second document for the ticket, a duplicate key that aborts the transaction).
+    const current = await this.tallies.findOne({ _id: toBinary(id) });
+    if (current !== null && (current.keys ?? []).includes(changeKey)) return current.changes;
+    const doc = await this.tallies.findOneAndUpdate({ _id: toBinary(id) }, { $inc: { changes: 1 }, $push: { keys: changeKey }, $set: { updatedAt: at }, $setOnInsert: { productId: toBinary(product) } }, { upsert: true });
+    if (doc === null) throw new Error(`The tally of the ticket ${id} was not written`); // an upsert always answers the document after it
+    return doc.changes;
   }
 }

@@ -28,22 +28,24 @@ export class InMemoryAutomationRuleRunLog implements AutomationRuleRunLog {
 
 /** Same contract as the Mongo tally: a count per ticket, apart from the ticket. */
 export class InMemoryAutomationTicketTally implements AutomationTicketTally {
-  private readonly rows = new TenantRows<{ productId: string; changes: number }>();
+  private readonly rows = new TenantRows<{ productId: string; changes: number; keys: string[] }>();
 
   changesOf(ticketId: string): Promise<number> {
     const id = canonicalUuid(ticketId);
     return Promise.resolve(id === undefined ? 0 : (this.rows.get(id)?.changes ?? 0));
   }
 
-  add(ticketId: string, productId: string): Promise<number> {
+  add(ticketId: string, productId: string, changeKey: string): Promise<number> {
     const id = canonicalUuid(ticketId) ?? ticketId;
-    const changes = (this.rows.get(id)?.changes ?? 0) + 1;
-    this.rows.set(id, { productId, changes });
-    return Promise.resolve(changes);
+    const row = this.rows.get(id) ?? { productId, changes: 0, keys: [] };
+    if (row.keys.includes(changeKey)) return Promise.resolve(row.changes);
+    const next = { productId, changes: row.changes + 1, keys: [...row.keys, changeKey] };
+    this.rows.set(id, next);
+    return Promise.resolve(next.changes);
   }
 
   /** Sets a count, for a test that starts near the limit. */
   seed(ticketId: string, productId: string, changes: number): void {
-    this.rows.set(ticketId, { productId, changes });
+    this.rows.set(ticketId, { productId, changes, keys: [] });
   }
 }

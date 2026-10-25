@@ -37,6 +37,9 @@ export const automationCorrelationOf = (triggerEventId: string): string => `${AU
 export const isCausedByAutomation = (event: { readonly actor: { readonly type: string }; readonly correlationId: string }): boolean =>
   event.actor.type === 'AUTOMATION' || event.correlationId.startsWith(AUTOMATION_CORRELATION_PREFIX);
 
+/** One action of one rule on one event: the key that makes it count once, and its note once, whatever handles the event again. */
+export const changeKeyOf = (triggerEventId: string, ruleId: string, actionIndex: number): string => `${triggerEventId}:${ruleId}:${actionIndex}`;
+
 /** The actions that count toward the limit of a ticket (§4): changes of its fields and notes. Notices to the customer and to agents do not. */
 const COUNTED: ReadonlySet<AutomationAction['type']> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'ADD_INTERNAL_NOTE']);
 
@@ -112,7 +115,7 @@ export class RunEventRules {
     const actor: AutomationActor = { type: 'AUTOMATION', tenantId: command.tenantId, productId: rule.productId, ruleId: rule.id };
     const ctx = this.deps.contexts.create({ actor, correlationId: automationCorrelationOf(command.triggerEventId), causationId: command.triggerEventId });
     const actions: AutomationActionRun[] = [];
-    for (const action of rule.actions) {
+    for (const [index, action] of rule.actions.entries()) {
       const counted = COUNTED.has(action.type);
       if (counted && pass.changes >= AUTOMATION_TICKET_CHANGE_LIMIT) {
         actions.push({ type: action.type, outcome: 'REFUSED', code: LIMIT_REACHED_CODE });
@@ -122,7 +125,7 @@ export class RunEventRules {
       actions.push({ type: action.type, ...outcome });
       if (outcome.outcome !== 'DONE') continue;
       pass.stale = true;
-      if (counted) await this.count(rule, command, pass);
+      if (counted) await this.count(rule, command, pass, changeKeyOf(command.triggerEventId, rule.id, index));
     }
     await this.deps.runs.record({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId: command.ticketId, event: command.event, triggerEventId: command.triggerEventId, ranAt: ctx.now, actions });
   }
@@ -172,10 +175,11 @@ export class RunEventRules {
   }
 
   /** One more automatic change of the ticket; the one that reaches the limit flags it, once. */
-  private async count(rule: AutomationRule, command: RunEventRulesCommand, pass: Pass): Promise<void> {
+  private async count(rule: AutomationRule, command: RunEventRulesCommand, pass: Pass, changeKey: string): Promise<void> {
     const ctx = this.deps.contexts.create({ actor: { type: 'AUTOMATION', tenantId: command.tenantId, productId: rule.productId, ruleId: rule.id }, correlationId: automationCorrelationOf(command.triggerEventId), causationId: command.triggerEventId });
-    pass.changes = await this.deps.tally.add(command.ticketId, rule.productId, ctx.now);
-    if (pass.changes !== AUTOMATION_TICKET_CHANGE_LIMIT) return;
+    const before = pass.changes;
+    pass.changes = await this.deps.tally.add(command.ticketId, rule.productId, changeKey, ctx.now);
+    if (before >= AUTOMATION_TICKET_CHANGE_LIMIT || pass.changes !== AUTOMATION_TICKET_CHANGE_LIMIT) return; // a key counted before reaches nothing new
     const payload = { ticketId: command.ticketId, productId: rule.productId, ruleId: rule.id };
     await this.deps.events.record([eventOf(AUTOMATION_TICKET_LIMIT_REACHED, { type: 'Ticket', id: command.ticketId, productId: rule.productId }, payload, ctx)]);
     this.deps.logger.warn('automation_ticket_limit_reached', payload);

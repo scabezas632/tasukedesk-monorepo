@@ -47,6 +47,8 @@ export interface AutomationTicketTallyDoc {
   tenantId: Binary;
   productId: Binary;
   changes: number;
+  /** The changes counted, by key (`changeKeyOf`): at most the limit of a ticket, so the list stays small. */
+  keys?: string[];
   updatedAt: Date;
 }
 
@@ -56,6 +58,7 @@ export const AutomationTicketTallySchema = new Schema<AutomationTicketTallyDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, required: true },
     changes: { type: Number, required: true },
+    keys: { type: [String], default: [] },
     updatedAt: { type: Date, required: true },
   },
   { collection: AUTOMATION_TICKET_TALLIES_COLLECTION, versionKey: false, timestamps: false },
