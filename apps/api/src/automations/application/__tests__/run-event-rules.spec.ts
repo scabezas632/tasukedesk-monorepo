@@ -19,7 +19,8 @@ import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/aut
 import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
 import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
-import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf, RunEventRules } from '../run-event-rules.js';
+import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf } from '../automation-rule-executor.js';
+import { RunEventRules } from '../run-event-rules.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000a1';

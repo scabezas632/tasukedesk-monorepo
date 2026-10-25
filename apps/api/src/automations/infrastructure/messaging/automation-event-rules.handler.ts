@@ -2,7 +2,7 @@ import type { EventEnvelope } from '../../../shared/application/event-envelope.j
 import type { EventHandler } from '../../../shared/application/event-handler.js';
 import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { isCausedByAutomation } from '../../application/run-event-rules.js';
+import { isCausedByAutomation } from '../../application/automation-rule-executor.js';
 import type { RunEventRules } from '../../application/run-event-rules.js';
 import { AutomationEvent } from '../../domain/automation-rule.js';
 
