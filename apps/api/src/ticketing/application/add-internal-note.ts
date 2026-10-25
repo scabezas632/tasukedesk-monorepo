@@ -122,7 +122,12 @@ export class AddInternalNote {
   private async addAutomationNote(actor: Extract<ActorRef, { type: 'AUTOMATION' }>, ticket: Ticket, body: string, noteId: string | undefined, ctx: DomainContext): Promise<Result<AddedNote, AddInternalNoteError>> {
     if (noteId !== undefined) {
       const existing = await this.messages.findById(noteId);
-      if (existing.isSome() && existing.unwrap().ticketId === ticket.id) return Ok({ messageId: existing.unwrap().id, alreadyAdded: true });
+      if (existing.isSome()) {
+        // The id names a note of this ticket the rule already left; held by another ticket's message, it can never be this note (a refusal, not a conflict
+        // a retry could resolve), and the other message is neither touched nor reported.
+        if (existing.unwrap().ticketId !== ticket.id) return Err(new NoteNotAllowedError());
+        return Ok({ messageId: existing.unwrap().id, alreadyAdded: true });
+      }
     }
     const note = Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body, ...(noteId === undefined ? {} : { id: noteId }) }, ctx); // `automates`: it has a product
     if (note.isErr()) return note;

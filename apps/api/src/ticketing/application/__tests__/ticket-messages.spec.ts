@@ -16,6 +16,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { InvalidMessageDataError, MessageNotAllowedError, NoteNotAllowedError, ProductNotAcceptingTicketsError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
+import { Message } from '../../domain/message.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -365,6 +366,18 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
       expect(expectErr(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId: 'note-1' }), InvalidMessageDataError).field).toBe('messageId');
       await nothingWritten();
+    });
+
+    it('refuses the note of an automation whose id another ticket\'s message holds: never "already added", never a retry, the other message untouched', async () => {
+      const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
+      const noteId = '00000000-0000-7000-8000-0000000000f8';
+      const otherTicketId = '00000000-0000-7000-8000-0000000000e1';
+      const ctx = contexts.create({ actor: automation });
+      expectOk(await messages.save(expectOk(Message.automationNote({ id: noteId, ticketId: otherTicketId, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1', body: 'Other' }, ctx))));
+      messages.outbox.length = 0;
+      expectErr(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }), NoteNotAllowedError);
+      await nothingWritten();
+      expect((await messages.findById(noteId)).unwrap().toSnapshot()).toMatchObject({ ticketId: otherTicketId, body: 'Other', version: 1 });
     });
 
     it('does not find the ticket for an automation of another product, and refuses files or an e-mail from one', async () => {
