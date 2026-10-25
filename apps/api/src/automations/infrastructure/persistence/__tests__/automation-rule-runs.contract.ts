@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { AutomationRuleRun, AutomationRuleRunLog, AutomationTicketTally } from '../../../domain/automation-rule-run.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const RULE = '00000000-0000-7000-8000-0000000000bb';
+const OTHER_RULE = '00000000-0000-7000-8000-0000000000bc';
+const TICKET = '00000000-0000-7000-8000-0000000000a1';
+const AT = new Date('2026-10-24T12:00:00.000Z');
+
+const run = (n: number, overrides: Partial<AutomationRuleRun> = {}): AutomationRuleRun => ({
+  id: `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`,
+  ruleId: RULE,
+  productId: PRODUCT,
+  ticketId: TICKET,
+  event: 'TICKET_CREATED',
+  triggerEventId: `00000000-0000-7000-8000-${String(n + 500).padStart(12, '0')}`,
+  ranAt: AT,
+  actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }, { type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' }],
+  ...overrides,
+});
+
+/** The run log and the tally of ADR-0085 §4, §7, run against each adapter. */
+export function automationRuleRunsContract(make: () => Promise<{ runs: AutomationRuleRunLog; tally: AutomationTicketTally; reset: () => Promise<void> }>): void {
+  describe('automation rule runs and ticket tallies (contract)', () => {
+    let runs: AutomationRuleRunLog;
+    let tally: AutomationTicketTally;
+
+    beforeEach(async () => {
+      const made = await make();
+      await made.reset();
+      ({ runs, tally } = made);
+    });
+
+    it('keeps a run as it was recorded, once per rule and trigger event', async () => {
+      await runs.record(run(1));
+      await runs.record(run(2, { triggerEventId: run(1).triggerEventId }));
+      expect(await runs.pageOf(RULE, { limit: 10 })).toEqual([run(1)]);
+    });
+
+    it('pages the runs of one rule, newest first, after a run id', async () => {
+      for (const n of [1, 2, 3]) await runs.record(run(n));
+      await runs.record(run(4, { ruleId: OTHER_RULE }));
+      expect((await runs.pageOf(RULE.toUpperCase(), { limit: 2 })).map((entry) => entry.id)).toEqual([run(3).id, run(2).id]);
+      expect((await runs.pageOf(RULE, { limit: 2, after: run(2).id })).map((entry) => entry.id)).toEqual([run(1).id]);
+      expect(await runs.pageOf('not-an-id', { limit: 2 })).toEqual([]);
+    });
+
+    it('counts the automatic changes of a ticket, from none', async () => {
+      expect(await tally.changesOf(TICKET)).toBe(0);
+      expect(await tally.add(TICKET, PRODUCT, AT)).toBe(1);
+      expect(await tally.add(TICKET.toUpperCase(), PRODUCT, AT)).toBe(2);
+      expect(await tally.changesOf(TICKET)).toBe(2);
+    });
+  });
+}

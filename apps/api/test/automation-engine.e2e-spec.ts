@@ -1,0 +1,100 @@
+import { automationRuleCreatedSchema } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const SECRET_BODY = 'Canary body: my card 4242 was charged twice';
+
+/** The rules by event through the real app (ADR-0085 §4): an event of a ticket runs the rules of its product, as their own actor, never in a chain. */
+describe('automation rules by event through the app', () => {
+  const world = configurationWorld();
+  const { w } = world;
+  let admin: Headers;
+
+  beforeEach(async () => {
+    await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_runs', 'automation_ticket_tallies'].map((name) => w.connection.collection(name).deleteMany({})));
+    admin = await world.productAdminOf(w.productA);
+  });
+
+  const rules = `/v1/products/`;
+  const createRule = async (body: Record<string, unknown>, productId = w.productA, who = admin): Promise<string> => {
+    const { id } = automationRuleCreatedSchema.parse((await w.as(w.http.post(`${rules}${productId}/automation-rules`), who).send({ conditions: { all: [], any: [] }, stopProcessing: false, ...body }).expect(201)).body);
+    await w.as(w.http.post(`${rules}${productId}/automation-rules/${id}/enable`), who).expect(204);
+    return id;
+  };
+  const openTicket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+  const settle = async (): Promise<void> => {
+    while ((await w.dispatcher.drain()) > 0);
+  };
+  const ticket = async (ticketId: string) => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;
+  const history = async (ticketId: string) => ((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body as { items: Array<Record<string, unknown>> }).items;
+  const runsOf = (ruleId: string) => w.connection.collection('automation_rule_runs').find({ ruleId: toBinary(ruleId) }).toArray();
+
+  it('changes a new ticket as the rule, which the ticket history shows as the automation', async () => {
+    const ruleId = await createRule({ name: 'Urgentes', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] });
+    const ticketId = await openTicket();
+    await settle();
+
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'URGENT' });
+    expect((await history(ticketId)).find((line) => line['type'] === 'PRIORITY_CHANGED')).toMatchObject({ from: 'NORMAL', to: 'URGENT', actor: { type: 'AUTOMATION', id: ruleId } });
+    const [run] = await runsOf(ruleId);
+    expect(run).toMatchObject({ event: 'TICKET_CREATED', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] });
+    expect(JSON.stringify(await w.connection.collection('automation_rule_runs').find().toArray())).not.toMatch(/Canary|Urgentes/);
+  });
+
+  it('never runs a rule on what another rule did, nor on its consequences, but does on the same change made by a person (no chaining, §4)', async () => {
+    await createRule({ name: 'Alta', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const chained = await createRule({ name: 'Asignar', trigger: { type: 'EVENT', event: 'PRIORITY_CHANGED' }, actions: [{ type: 'SET_ASSIGNEE', agentId: w.ada }] });
+    const ticketId = await openTicket();
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH', assigneeId: null });
+    expect(await runsOf(chained)).toEqual([]);
+
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/priority`), w.agent(w.ada)).send({ priority: 'URGENT' }).expect(204);
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ assigneeId: w.ada });
+    expect(await runsOf(chained)).toHaveLength(1);
+  });
+
+  it('logs what an action cannot do and goes on; at the limit of the ticket it changes nothing more and flags it', async () => {
+    const ruleId = await createRule({
+      name: 'Tope',
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      actions: [{ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' }, { type: 'SET_ASSIGNEE', agentId: w.ada }, { type: 'SET_PRIORITY', priority: 'LOW' }],
+    });
+    const ticketId = await openTicket();
+    await w.connection.collection('automation_ticket_tallies').insertOne({ _id: toBinary(ticketId), tenantId: toBinary((await w.stored(ticketId))?.['tenantId'] as never), productId: toBinary(w.productA), changes: 99, updatedAt: new Date() } as never);
+    await settle();
+
+    const [run] = await runsOf(ruleId);
+    expect(run?.['actions']).toEqual([
+      { type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' },
+      { type: 'SET_ASSIGNEE', outcome: 'DONE' },
+      { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
+    ]);
+    expect(await ticket(ticketId)).toMatchObject({ assigneeId: w.ada, priority: 'NORMAL' });
+    expect(await w.count('outbox', { type: 'automations.ticket-limit-reached', 'payload.ticketId': ticketId })).toBe(1);
+  });
+
+  it('runs the rules of «una derivación se creó» once per escalation window of the ticket', async () => {
+    const ruleId = await createRule({ name: 'Derivados', trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    const ticketId = await openTicket();
+    const team = (await w.teamIdsOf(w.grace))[0] as string;
+    const escalate = () => w.as(w.http.post(`/v1/tickets/${ticketId}/escalations`), w.agent(w.ada)).send({ teamId: team, reason: 'Duplicated charge', summary: 'Canary summary' }).expect(201);
+    await escalate();
+    await escalate(); // joins the open window
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH' });
+    expect(await runsOf(ruleId)).toHaveLength(1);
+  });
+
+  it('runs only the rules of the ticket\'s own product', async () => {
+    const adminOfB = await world.productAdminOf(w.productB);
+    const ofB = await createRule({ name: 'De B', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }, w.productB, adminOfB);
+    const ticketId = await openTicket();
+    await settle();
+    expect(await ticket(ticketId)).toMatchObject({ priority: 'NORMAL' });
+    expect(await runsOf(ofB)).toEqual([]);
+  });
+});

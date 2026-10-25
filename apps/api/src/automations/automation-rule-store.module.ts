@@ -12,7 +12,19 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { AUTOMATION_RULE_MODEL, AUTOMATION_RULE_ORDER_MODEL, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY } from './automations.tokens.js';
+import {
+  AUTOMATION_RULE_MODEL,
+  AUTOMATION_RULE_ORDER_MODEL,
+  AUTOMATION_RULE_ORDER_REPOSITORY,
+  AUTOMATION_RULE_REPOSITORY,
+  AUTOMATION_RULE_RUN_LOG,
+  AUTOMATION_RULE_RUN_MODEL,
+  AUTOMATION_TICKET_TALLY,
+  AUTOMATION_TICKET_TALLY_MODEL,
+} from './automations.tokens.js';
+import { AutomationRuleRunSchema, AutomationTicketTallySchema } from './infrastructure/persistence/automation-rule-run.schema.js';
+import type { AutomationRuleRunDoc, AutomationTicketTallyDoc } from './infrastructure/persistence/automation-rule-run.schema.js';
+import { MongoAutomationRuleRunLog, MongoAutomationTicketTally } from './infrastructure/persistence/mongo-automation-rule-runs.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
 import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from './infrastructure/persistence/mongo-automation-rule.repository.js';
@@ -43,8 +55,21 @@ class AutomationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AutomationRuleOrderDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAutomationRuleOrderRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [AUTOMATION_RULE_ORDER_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0085 §4, §7: the history of each rule and the automatic changes of each ticket.
+    { provide: AUTOMATION_RULE_RUN_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleRunDoc>('AutomationRuleRun', AutomationRuleRunSchema), inject: [TENANT_MODELS] },
+    { provide: AUTOMATION_TICKET_TALLY_MODEL, useFactory: (models: TenantModels) => models.model<AutomationTicketTallyDoc>('AutomationTicketTally', AutomationTicketTallySchema), inject: [TENANT_MODELS] },
+    {
+      provide: AUTOMATION_RULE_RUN_LOG,
+      useFactory: (model: Model<AutomationRuleRunDoc>, tenants: TenantContext) => new MongoAutomationRuleRunLog(new TenantScopedCollection(model, tenants)),
+      inject: [AUTOMATION_RULE_RUN_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: AUTOMATION_TICKET_TALLY,
+      useFactory: (model: Model<AutomationTicketTallyDoc>, tenants: TenantContext) => new MongoAutomationTicketTally(new TenantScopedCollection(model, tenants)),
+      inject: [AUTOMATION_TICKET_TALLY_MODEL, TENANT_CONTEXT],
+    },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY],
 })
 export class AutomationRuleStoreModule {}
