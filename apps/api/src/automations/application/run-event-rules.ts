@@ -20,8 +20,6 @@ export const AUTOMATION_TICKET_LIMIT_REACHED = 'automations.ticket-limit-reached
 
 /** The engine's own refusal of a field change or a note once the ticket reached the limit (§4). */
 export const LIMIT_REACHED_CODE = 'AUTOMATION_CHANGE_LIMIT_REACHED';
-/** An action this engine cannot run yet: logged as refused, never a fault. */
-export const ACTION_UNAVAILABLE_CODE = 'AUTOMATION_ACTION_UNAVAILABLE';
 /** The quick reply of a note is no longer an active PRODUCT reply of the product (archived since, ADR-0080): the note is not left. */
 export const QUICK_REPLY_UNAVAILABLE_CODE = 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE';
 
@@ -154,8 +152,8 @@ export class RunEventRules {
     return pass.facts;
   }
 
-  /** The ticket change of an action, or the code that refuses it before ticketing is asked. */
-  private async changeOf(action: AutomationAction, rule: AutomationRule, place: { readonly triggerEventId: string; readonly actionIndex: number }): Promise<Result<AutomationTicketChange, string>> {
+  /** The ticket change of a field or note action (every one of them: the notices are run apart), or the code that refuses it before ticketing is asked. */
+  private async changeOf(action: Exclude<AutomationAction, { readonly type: 'NOTIFY_AGENTS' | 'SEND_CUSTOMER_NOTICE' }>, rule: AutomationRule, place: { readonly triggerEventId: string; readonly actionIndex: number }): Promise<Result<AutomationTicketChange, string>> {
     switch (action.type) {
       case 'SET_ASSIGNEE':
       case 'SET_PRIORITY':
@@ -169,8 +167,6 @@ export class RunEventRules {
         if (template.isNone()) return Err(QUICK_REPLY_UNAVAILABLE_CODE);
         return Ok({ type: 'ADD_INTERNAL_NOTE', ...place, note: { kind: 'QUICK_REPLY', template: template.unwrap(), authorName: rule.name } });
       }
-      default:
-        return Err(ACTION_UNAVAILABLE_CODE);
     }
   }
 

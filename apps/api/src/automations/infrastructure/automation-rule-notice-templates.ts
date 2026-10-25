@@ -15,6 +15,7 @@ export class AutomationRuleNoticeTemplates implements AutomationNoticeTemplateDi
     if (found.isNone()) return None;
     const rule = found.unwrap();
     if (rule.productId !== productId || !rule.enabled) return None;
+    // A rule holds one customer notice at most: the domain refuses a second one as DUPLICATE when it is saved (`SINGLE_ACTIONS`).
     const notice = rule.actions.find((action) => action.type === 'SEND_CUSTOMER_NOTICE');
     return notice === undefined ? None : Some(notice.template);
   }
