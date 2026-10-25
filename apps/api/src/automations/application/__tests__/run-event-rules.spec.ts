@@ -295,5 +295,16 @@ describe('RunEventRules', () => {
       expect(events.events.map((event) => [event.type, event.payload, event.actor])).toEqual([[AUTOMATION_TICKET_LIMIT_REACHED, { ticketId: TICKET, productId: PRODUCT, ruleId }, { type: 'AUTOMATION', id: ruleId }]]);
       expect(logger.warnings.map((line) => line.event)).toEqual(['automation_ticket_limit_reached']);
     });
+
+    it('flags the ticket once when the event that reached the limit is handled again (a retried or redelivered event)', async () => {
+      const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }] });
+      tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);
+      await runOn();
+      await runOn();
+      expect(await tally.changesOf(TICKET)).toBe(AUTOMATION_TICKET_CHANGE_LIMIT);
+      expect(events.events.map((event) => [event.type, event.payload])).toEqual([[AUTOMATION_TICKET_LIMIT_REACHED, { ticketId: TICKET, productId: PRODUCT, ruleId }]]);
+      expect(logger.warnings.map((line) => line.event)).toEqual(['automation_ticket_limit_reached']);
+      expect(tickets.changes).toHaveLength(1); // handled again, the ticket is at the limit: the change is refused, not repeated
+    });
   });
 });
