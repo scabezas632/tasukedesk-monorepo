@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.5.0 — 2026-10-25
 
-Publicada desde la etiqueta `v0.5.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
-esta sección.
+Publicada desde la etiqueta `v0.5.0` (commit `63347eb4`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 ### Qué trae
 
@@ -226,6 +226,14 @@ la comprobación de compatibilidad los ignora solo frente a `v0.4.0`.
   palabras completas. El texto buscado se pierde al recargar la página.
 - La importación desde Zendesk se conecta solo con un token de API, que Zendesk retira el 2027-04-30; la conexión por
   OAuth está pendiente. Freshdesk, Help Scout y Jira siguen sin importador.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.5.0` (`sha256:659fc6264f90d939ca74f3289e3bbd527b06d30e4c0cdb2f2a4763a87ddb3c8e`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.5.0` (`sha256:6e302306ca5bc66491e294c5c8e9b3bf5e5274d004f16778f8a1b5bd93187628`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.5.0` (`sha256:1465f5b9debe335e8f41baa3c2529102a941f48d155dfb78370351f76f420618`) |
 
 ## 0.4.0 — 2026-10-21
 
