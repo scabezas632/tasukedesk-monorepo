@@ -89,3 +89,5 @@ export const SEARCH_INDEX_CATALOG = Symbol('SearchIndexCatalog');
 export const TEXT_TICKET_SEARCH = Symbol('TextTicketSearch');
 /** ADR-0082 §1: the ticket search over Atlas Search, used once the organization chose it and its index is `READY`. */
 export const ATLAS_TICKET_SEARCH = Symbol('AtlasTicketSearch');
+/** `AutomationRuleNoticeTemplates`, bound by `AutomationRuleStoreModule`: the template of a rule's customer notice (`AutomationNoticeTemplateDirectory`). */
+export const AUTOMATION_NOTICE_TEMPLATE_DIRECTORY = Symbol('AutomationNoticeTemplateDirectory');

@@ -47,6 +47,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-triaged',
   'ticketing.acknowledgement-sent',
   'ticketing.escalation-notice-sent',
+  'ticketing.automation-notice-sent',
   'ticketing.not-support-notice-sent',
   'ticketing.sla-at-risk',
   'ticketing.sla-breached',
@@ -132,6 +133,10 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
       return [[parse(type, payload).ticketId, { type: 'ACKNOWLEDGEMENT_SENT' }]];
     case 'ticketing.escalation-notice-sent':
       return [[parse(type, payload).ticketId, { type: 'ESCALATION_NOTICE_SENT' }]];
+    case 'ticketing.automation-notice-sent': {
+      const { ticketId, ruleId } = parse(type, payload);
+      return [[ticketId, { type: 'AUTOMATION_NOTICE_SENT', ruleId }]];
+    }
     case 'ticketing.not-support-notice-sent':
       return [[parse(type, payload).ticketId, { type: 'NOT_SUPPORT_NOTICE_SENT' }]];
     case 'ticketing.sla-at-risk':

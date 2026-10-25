@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { AutomationRule } from '../../domain/automation-rule.js';
+import type { AutomationAction } from '../../domain/automation-rule.js';
+import { AutomationRuleNoticeTemplates } from '../automation-rule-notice-templates.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s customer notice, when it runs)', () => {
+  it('answers the template of an enabled rule of the product that still sends a notice, and nothing otherwise', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const stored = async (enabled: boolean, actions: AutomationAction[]): Promise<string> => {
+      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled, name: 'Acuse', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions, stopProcessing: false }, ctx()));
+      expectOk(await rules.save(rule));
+      return rule.id;
+    };
+    const notice: AutomationAction = { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' };
+    const [on, off, without] = [await stored(true, [notice]), await stored(false, [notice]), await stored(true, [{ type: 'SET_PRIORITY', priority: 'HIGH' }])];
+    const templates = new AutomationRuleNoticeTemplates(rules);
+    expect((await templates.templateOf(PRODUCT, on)).unwrap()).toBe('Recibimos {{ticket.number}}');
+    for (const [productId, ruleId] of [[PRODUCT, off], [PRODUCT, without], [OTHER_PRODUCT, on], [PRODUCT, 'not-an-id']] as const) expect((await templates.templateOf(productId, ruleId)).isNone()).toBe(true);
+  });
+});

@@ -2,11 +2,11 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { DiscardReason } from '../domain/ticket-vocabulary.js';
 
 /**
- * The three automatic notices the system port sends (golden rule 1, its three bounded exceptions): the acknowledgement of a new e-mail ticket (ADR-0050),
- * the notice to an e-mail on a ticket discarded as `NOT_SUPPORT` (ADR-0035 §3-4) and the notice that the ticket was escalated (ADR-0053). Anything else needs
- * its own ADR.
+ * The automatic notices the system port sends (golden rule 1 as ADR-0085 §6 rewrote it): the acknowledgement of a new e-mail ticket (ADR-0050), the notice to
+ * an e-mail on a ticket discarded as `NOT_SUPPORT` (ADR-0035 §3-4, fixed), the notice that the ticket was escalated (ADR-0053) and the notice of a rule of the
+ * product (ADR-0085 §3: its admin's template with the allowed fields only). Anything else needs its own ADR.
  */
-export const SystemNoticeKind = { ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT', NOT_SUPPORT: 'NOT_SUPPORT', ESCALATION_NOTICE: 'ESCALATION_NOTICE' } as const;
+export const SystemNoticeKind = { ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT', NOT_SUPPORT: 'NOT_SUPPORT', ESCALATION_NOTICE: 'ESCALATION_NOTICE', AUTOMATION_NOTICE: 'AUTOMATION_NOTICE' } as const;
 export type SystemNoticeKind = (typeof SystemNoticeKind)[keyof typeof SystemNoticeKind];
 export const SYSTEM_NOTICE_KINDS: readonly SystemNoticeKind[] = Object.freeze(Object.values(SystemNoticeKind));
 
@@ -39,6 +39,8 @@ export interface SystemNoticeFacts {
   readonly discardReason: DiscardReason | null;
   readonly acknowledgementEnabled: boolean;
   readonly escalationNoticeEnabled: boolean;
+  /** The rule of an automation notice is still on and still sends a notice to the customer (ADR-0085 §3). Only that notice reads it. */
+  readonly automationNoticeEnabled: boolean;
   /** The category of the ticket's status, `null` without one (triage). Only the escalation notice reads it. */
   readonly statusCategory: StatusCategory | null;
   /** The escalation window this notice belongs to is still the ticket's open window (ADR-0053 §4.3, §4.5). Only the escalation notice reads it. */
@@ -71,16 +73,18 @@ export function isSystemAddress(address: string): boolean {
  * Whether a notice may leave, and why not (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4): only for an e-mail ticket; the acknowledgement only on a product ticket
  * (never in triage, never once discarded) of a product that has it on; the NOT_SUPPORT notice only on a ticket that is still discarded for that reason; the
  * escalation notice only on a product ticket that is neither discarded nor SOLVED or CLOSED, of a product that has it on, while its escalation window is still
- * open and when the ticket had none in the last 24 hours; all only to an authenticated sender that is neither a machine nor one of our mailboxes, and never
+ * open and when the ticket had none in the last 24 hours; a rule's notice on a product ticket, neither in triage nor discarded, while its rule still sends
+ * it (ADR-0085 §3: the rule decides when, by its trigger and conditions); all only to an authenticated sender that is neither a machine nor one of our mailboxes, and never
  * through a READ_ONLY mailbox. The e-mail that caused it already passed the automatic-mail filter (ADR-0024): ignored mail opens nothing and joins nothing.
  * The per-address limit is counted apart, last.
  */
 export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason | undefined {
   if (facts.source !== 'EMAIL') return NoticeSkipReason.NOT_EMAIL;
-  if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT || facts.kind === SystemNoticeKind.ESCALATION_NOTICE) {
+  if (facts.kind !== SystemNoticeKind.NOT_SUPPORT) {
     if (facts.ticketState === 'PENDING_TRIAGE') return NoticeSkipReason.IN_TRIAGE;
     if (facts.ticketState === 'DISCARDED') return NoticeSkipReason.TICKET_DISCARDED;
     if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT && !facts.acknowledgementEnabled) return NoticeSkipReason.DISABLED;
+    if (facts.kind === SystemNoticeKind.AUTOMATION_NOTICE && !facts.automationNoticeEnabled) return NoticeSkipReason.DISABLED;
     if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE) {
       const refusal = escalationRefusal(facts);
       if (refusal !== undefined) return refusal;

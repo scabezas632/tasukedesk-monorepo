@@ -68,6 +68,8 @@ export const ticketActivityEntrySchema = z
     /** The acknowledgement of ADR-0050 and the escalation notice of ADR-0053 reached the customer: the type is the template; never its text nor the address. */
     fact('ACKNOWLEDGEMENT_SENT', {}),
     fact('ESCALATION_NOTICE_SENT', {}),
+    /** ADR-0085 §3: the notice of a rule (`ruleId`) reached the customer; never its text nor the address. */
+    fact('AUTOMATION_NOTICE_SENT', { ruleId: id }),
     /** ADR-0035: the notice to the sender of an e-mail ticket discarded as NOT_SUPPORT; never its text nor the address. */
     fact('NOT_SUPPORT_NOTICE_SENT', {}),
     /** ADR-0058 §5: a customer clock entered its last quarter or reached its target. `targetMinutes`: that target in business minutes, `null` when the mark predates it. */

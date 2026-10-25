@@ -128,6 +128,7 @@ export class RunEventRules {
   }
 
   private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, pass: Pass, correlationId: string): Promise<AutomationActionOutcome> {
+    if (action.type === 'SEND_CUSTOMER_NOTICE') return this.deps.tickets.noticeCustomer({ actor, ticketId: command.ticketId, triggerEventId: command.triggerEventId }); // golden rule 1
     if (action.type === 'NOTIFY_AGENTS') {
       // Whom «the assignee» and «the owner team» mean is read now: an earlier action of the rule may have changed them.
       const facts = await this.current(pass, command.ticketId);

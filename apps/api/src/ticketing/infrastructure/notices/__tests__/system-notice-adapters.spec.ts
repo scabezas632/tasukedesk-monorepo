@@ -95,8 +95,17 @@ describe('SendSystemNoticeTaskHandler (the scheduler task of a notice)', () => {
     expect(execute).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, ticketId: TICKET, windowKey: ESCALATION, kind: 'ESCALATION_NOTICE', attempt: 1 });
   });
 
+  it('runs the notice of a rule with its rule and the key of its run, and no e-mail (ADR-0085 §3)', async () => {
+    const execute = vi.fn().mockResolvedValue(TaskOutcome.completed());
+    const handler = new SendSystemNoticeTaskHandler({ execute } as unknown as SendSystemNotice);
+    await handler.handle(run({ ticketId: TICKET, kind: 'AUTOMATION_NOTICE', ruleId: ESCALATION.toUpperCase(), noticeKey: MESSAGE }, 1));
+    expect(execute).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, ticketId: TICKET, ruleId: ESCALATION, noticeKey: MESSAGE, kind: 'AUTOMATION_NOTICE', attempt: 1 });
+  });
+
   it.each([
     [{}],
+    [{ ticketId: TICKET, kind: 'AUTOMATION_NOTICE', ruleId: ESCALATION }],
+    [{ ticketId: TICKET, kind: 'AUTOMATION_NOTICE', ruleId: ESCALATION, noticeKey: MESSAGE, template: 'Hola' }],
     [{ ticketId: TICKET, messageId: MESSAGE, kind: 'SURVEY' }],
     [{ ticketId: 'x', messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT' }],
     [{ ticketId: TICKET, messageId: MESSAGE, kind: 'ACKNOWLEDGEMENT', text: 'hi' }],

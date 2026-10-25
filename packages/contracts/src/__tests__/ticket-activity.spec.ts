@@ -46,6 +46,7 @@ const valid: Record<string, Record<string, unknown>> = {
   TICKET_UNLINKED: { escalationId: ESCALATION, teamId: TEAM },
   ACKNOWLEDGEMENT_SENT: {},
   ESCALATION_NOTICE_SENT: {},
+  AUTOMATION_NOTICE_SENT: { ruleId: '00000000-0000-7000-8000-0000000000d1' },
   NOT_SUPPORT_NOTICE_SENT: {},
   ESCALATION_RELEASED: { escalationId: ESCALATION, teamId: TEAM, agentId: OTHER_AGENT, releasedBy: null },
   SLA_AT_RISK: { clock: 'FIRST_RESPONSE', targetMinutes: 480 },

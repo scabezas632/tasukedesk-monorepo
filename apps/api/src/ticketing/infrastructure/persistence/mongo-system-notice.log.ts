@@ -197,6 +197,6 @@ export class MongoSystemNoticeQuota implements SystemNoticeQuota {
   }
 
   private keyOf(place: QuotaPlace): string | undefined {
-    return this.hasher.digest(QUOTA_HASH_PURPOSE, `${place.productId}:${place.kind}:${place.recipient.trim().toLowerCase()}`);
+    return this.hasher.digest(QUOTA_HASH_PURPOSE, `${place.productId}:${place.kind}${place.scope === undefined ? '' : `:${place.scope}`}:${place.recipient.trim().toLowerCase()}`);
   }
 }

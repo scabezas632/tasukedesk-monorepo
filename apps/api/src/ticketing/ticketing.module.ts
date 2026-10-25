@@ -154,6 +154,7 @@ import { ApplyTicketBulkAction } from './application/apply-ticket-bulk-action.js
 import { MoveTicketToCategory } from './application/move-ticket-to-category.js';
 import { TicketingAutomationGateway } from './infrastructure/automations/ticketing-automation.gateway.js';
 import { AUTOMATION_TICKET_GATEWAY } from '../automations/automations.tokens.js';
+import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
 import type { TicketRelationDeps } from './application/relate-tickets.js';
 import { UnrelateTickets } from './application/unrelate-tickets.js';
 import { ListRelatedTickets } from './application/list-related-tickets.js';
@@ -287,7 +288,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [TicketsController, MyTicketsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController],
   providers: [
     // The history of each ticket (ADR-0067 §6).
@@ -647,6 +648,8 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         transition: TransitionTicket,
         addNote: AddInternalNote,
         settings: ReplySettingsDirectory,
+        scheduler: Scheduler,
+        clock: Clock,
       ) =>
         new TicketingAutomationGateway({
           tickets,
@@ -657,8 +660,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
           addNote,
           productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
+          access,
+          scheduler,
+          clock,
         }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY],
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK],
     },
     {
       provide: ApplyTicketBulkAction,

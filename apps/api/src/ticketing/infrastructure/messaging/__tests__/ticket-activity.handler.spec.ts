@@ -72,6 +72,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.ticket-triaged', { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 }, { type: 'TICKET_TRIAGED', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS }],
     ['ticketing.acknowledgement-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ACKNOWLEDGEMENT_SENT' }],
     ['ticketing.escalation-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'ESCALATION_NOTICE_SENT' }],
+    ['ticketing.automation-notice-sent', { ticketId: TICKET, productId: PRODUCT, ruleId: PRODUCT }, { type: 'AUTOMATION_NOTICE_SENT', ruleId: PRODUCT }],
     ['ticketing.not-support-notice-sent', { ticketId: TICKET, productId: PRODUCT }, { type: 'NOT_SUPPORT_NOTICE_SENT' }],
     ['ticketing.sla-at-risk', { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE', targetMinutes: 480 }, { type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: 480 }],
     ['ticketing.sla-breached', { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION', targetMinutes: 1620 }, { type: 'SLA_BREACHED', clock: 'RESOLUTION', targetMinutes: 1620 }],
@@ -193,7 +194,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(33);
+    expect(types).toHaveLength(34); // ADR-0085 §3: the notice of a rule
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

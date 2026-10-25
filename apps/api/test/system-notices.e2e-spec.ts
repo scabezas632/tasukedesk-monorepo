@@ -47,7 +47,7 @@ describe('email through the app: automatic notices', () => {
   });
   beforeEach(async () => {
     await Promise.all(
-      ['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'scheduled_tasks', 'system_notices', 'system_notice_quotas'].map((name) => w.connection.collection(name).deleteMany({})),
+      ['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'scheduled_tasks', 'system_notices', 'system_notice_quotas', 'automation_rules', 'automation_rule_orders', 'automation_rule_runs'].map((name) => w.connection.collection(name).deleteMany({})),
     );
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
     google.reset();
@@ -66,7 +66,7 @@ describe('email through the app: automatic notices', () => {
     await w.dispatcher.drain();
     const tasks = await w.connection.collection('scheduled_tasks').find({ type: 'ticketing.send-system-notice', status: 'PENDING' }).toArray();
     for (const task of tasks) {
-      const payload = task['payload'] as { ticketId: string; messageId?: string; windowKey?: string; kind: SystemNoticeKind };
+      const payload = task['payload'] as { ticketId: string; messageId?: string; windowKey?: string; ruleId?: string; noticeKey?: string; kind: SystemNoticeKind };
       await w.app.get(SendSystemNotice).execute({ tenantId: TEST_TENANT_ID, ...payload, attempt: 1 });
       await w.connection.collection('scheduled_tasks').updateOne({ _id: task._id }, { $set: { status: 'COMPLETED' } });
     }
@@ -93,6 +93,34 @@ describe('email through the app: automatic notices', () => {
     await w.dispatcher.drain();
     const audit = await w.audit.listByAggregate('Ticket', fromBinary(ticket?._id as never));
     expect(audit.filter((entry) => entry.eventType === 'ticketing.acknowledgement-sent')).toHaveLength(1);
+  });
+
+  it('sends the notice of a rule through the system notice port, once per rule and event, with its template and the allowed fields only (ADR-0085 §3)', async () => {
+    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: TEMPLATE }).expect(204);
+    const created = (await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), admin).send({
+      name: 'Acuse por regla',
+      enabled: true,
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+      actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola {{contact.firstName}}: recibimos «{{ticket.subject}}» como {{ticket.number}}.' }],
+      stopProcessing: false,
+    }).expect(201)).body as { id: string };
+    google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
+    await poll();
+    await runNotices();
+    await runNotices();
+
+    const sent = await notices();
+    expect(sent).toHaveLength(1);
+    const ticket = await w.connection.collection('tickets').findOne({});
+    expect(sent[0]?.text).toBe(`Hola Jane: recibimos «Mi pedido» como ${String(ticket?.['number'])}.`);
+    expect(sent[0]?.text).not.toContain('4111');
+    const task = await w.connection.collection('scheduled_tasks').findOne({ 'payload.kind': 'AUTOMATION_NOTICE' });
+    expect(Object.keys(task?.['payload'] as object).sort()).toEqual(['kind', 'noticeKey', 'ruleId', 'ticketId']); // ids only: never a template nor an address
+    await w.dispatcher.drain();
+    const ticketId = fromBinary(ticket?._id as never);
+    const history = (await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), admin).expect(200)).body as { items: Array<Record<string, unknown>> };
+    expect(history.items.filter((line) => line['type'] === 'AUTOMATION_NOTICE_SENT')).toEqual([expect.objectContaining({ ruleId: created.id })]);
   });
 
   it('does not acknowledge an unauthenticated sender, a noreply address, automatic mail nor the e-mail of a product that has it off', async () => {

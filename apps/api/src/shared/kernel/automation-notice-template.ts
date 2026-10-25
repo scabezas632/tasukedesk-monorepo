@@ -1,6 +1,6 @@
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
-import { parseNoticeTemplate } from './notice-template.js';
+import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
 import type { NoticeTemplateProblem } from './notice-template.js';
 
 /**
@@ -30,4 +30,23 @@ export function parseAutomationNoticeTemplate(raw: string, fields: ReadonlySet<s
   if (parsed.isErr()) return parsed;
   const template = parsed.unwrap();
   return template === null ? Err('REQUIRED') : Ok(template);
+}
+
+export interface AutomationNoticeValues {
+  readonly ticketNumber: string;
+  readonly productName: string;
+  /** Already passed through `contactFirstNameOf` (ADR-0053 §2): empty when the contact has no name. */
+  readonly contactFirstName: string;
+  /** The sender's own subject (`acknowledgementSubjectOf`); a template holds it only when its rule runs on a new ticket. */
+  readonly ticketSubject: string;
+}
+
+/** Fills a parsed template in one pass: a value is plain text, so a value that looks like a field is never expanded again. */
+export function renderAutomationNotice(template: string, values: AutomationNoticeValues): string {
+  return renderNoticeTemplate(template, {
+    'ticket.number': values.ticketNumber,
+    'product.name': values.productName,
+    'contact.firstName': values.contactFirstName,
+    'ticket.subject': values.ticketSubject,
+  });
 }

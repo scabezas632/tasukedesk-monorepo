@@ -49,6 +49,7 @@ const valid = {
   'ticketing.sla-at-risk': { ticketId: TICKET, productId: PRODUCT, clock: 'FIRST_RESPONSE' },
   'ticketing.sla-breached': { ticketId: TICKET, productId: PRODUCT, clock: 'RESOLUTION' },
   'ticketing.escalation-window-opened': { ticketId: TICKET, productId: PRODUCT, escalationId: MESSAGE },
+  'ticketing.automation-notice-sent': { ticketId: TICKET, productId: PRODUCT, ruleId: MESSAGE },
   // ADR-0072 §9: the files of a ticket whose retention ran out, by id, with how many and their bytes: never a name nor a SHA-256.
   'ticketing.attachments-expired': { ticketId: TICKET, attachmentIds: [MESSAGE, AGENT], count: 2, bytes: 2048, startsFrom: 'TICKET_RESOLVED' },
   // ADR-0076 §7: two tickets of one product were related or unrelated: the two by id and the product, never a number or a subject.

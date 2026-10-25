@@ -165,6 +165,8 @@ export const ticketingEventSchemas = {
   'ticketing.acknowledgement-sent': z.strictObject({ ticketId: id, productId: id }),
   'ticketing.not-support-notice-sent': z.strictObject({ ticketId: id, productId: id }),
   'ticketing.escalation-notice-sent': z.strictObject({ ticketId: id, productId: id }),
+  /** ADR-0085 §3: the notice of a rule of the product reached the customer channel, by the rule's id: never its template, its text or the address. */
+  'ticketing.automation-notice-sent': z.strictObject({ ticketId: id, productId: id, ruleId: id }),
   /**
    * ADR-0058 §5: a customer clock of the ticket entered its last quarter (`sla-at-risk`) or reached its target (`sla-breached`), once per clock and kind in
    * the life of the ticket. The notices of the panel's bell follow them. Which clock, by a closed set: never the number, the subject or the customer.

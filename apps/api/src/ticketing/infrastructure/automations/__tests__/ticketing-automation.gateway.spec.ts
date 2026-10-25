@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -44,6 +45,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let tickets: InMemoryTicketRepository;
   let messages: InMemoryMessageRepository;
   let statusesOf: FakeStatusDirectory;
+  let scheduler: InMemoryScheduler;
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -78,6 +80,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
     messages = new InMemoryMessageRepository();
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     const statuses = new FakeStatusDirectory();
     statusesOf = statuses;
     statuses.set(PRODUCT, NEW, StatusCategory.NEW);
@@ -103,6 +106,9 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
       addNote: new AddInternalNote(tickets, messages, statuses, access, uow, contexts),
       productNameOf: (productId) => Promise.resolve(productId === PRODUCT ? 'Portal' : ''),
+      access,
+      scheduler,
+      clock,
     });
     ticketId = await store();
   });
@@ -164,6 +170,16 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'CLOSED', workflowVersion: 1 } });
     statusesOf.set(PRODUCT, SOLVED, StatusCategory.CLOSED);
     expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'x' } })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' });
+  });
+
+  it('schedules the notice of the rule to the customer through the system notice task, once per rule and event (golden rule 1)', async () => {
+    const EVENT = '00000000-0000-7000-8000-0000000000a9';
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'DONE' });
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'DONE' });
+    const tasks = scheduler.pending();
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ type: 'ticketing.send-system-notice', payload: { ticketId, kind: 'AUTOMATION_NOTICE', ruleId: RULE, noticeKey: expect.any(String) }, runAt: clock.now() });
+    expect(await gateway.noticeCustomer({ actor: { ...rule, productId: OTHER_PRODUCT }, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
   });
 
   it('throws a conflicting write, so the event is handled again', async () => {

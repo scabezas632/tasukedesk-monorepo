@@ -31,3 +31,14 @@ export const escalationNoticeTaskOf = (window: { readonly ticketId: string; read
   runAt: new Date(openedAt.getTime() + ESCALATION_NOTICE_GRACE_MS),
   dedupeKey: `${SEND_SYSTEM_NOTICE_TASK}:${SystemNoticeKind.ESCALATION_NOTICE}:${window.ticketId}:${window.windowKey}`,
 });
+
+/**
+ * The notice of a rule of the product (ADR-0085 §3), scheduled by the rule's run: due now (the rule decides when, by its trigger). `noticeKey` is the key of
+ * that run (one per rule and event), so one task and one notice per run, whatever runs again. Ids only: the template is read when it runs.
+ */
+export const automationNoticeTaskOf = (notice: { readonly ticketId: string; readonly ruleId: string; readonly noticeKey: string }, runAt: Date): ScheduleTask => ({
+  type: SEND_SYSTEM_NOTICE_TASK,
+  payload: { ticketId: notice.ticketId, kind: SystemNoticeKind.AUTOMATION_NOTICE, ruleId: notice.ruleId, noticeKey: notice.noticeKey },
+  runAt,
+  dedupeKey: `${SEND_SYSTEM_NOTICE_TASK}:${SystemNoticeKind.AUTOMATION_NOTICE}:${notice.ticketId}:${notice.noticeKey}`,
+});

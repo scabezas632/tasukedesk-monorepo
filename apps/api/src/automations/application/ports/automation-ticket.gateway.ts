@@ -20,6 +20,13 @@ export type AutomationTicketChange =
    */
   | { readonly type: 'ADD_INTERNAL_NOTE'; readonly note: { readonly kind: 'TEXT'; readonly text: string } | { readonly kind: 'QUICK_REPLY'; readonly template: string; readonly authorName: string } };
 
+export interface AutomationCustomerNoticeCommand {
+  readonly actor: AutomationActor;
+  readonly ticketId: string;
+  /** The event the rule ran on: with the rule, the key of one notice per run. */
+  readonly triggerEventId: string;
+}
+
 export interface AutomationTicketChangeCommand {
   readonly actor: AutomationActor;
   readonly ticketId: string;
@@ -37,4 +44,9 @@ export interface AutomationTicketGateway {
   /** The ticket when it is a ticket of a product (not in triage nor discarded); `None` otherwise. */
   factsOf(ticketId: string): Promise<Option<AutomationTicketFacts>>;
   change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome>;
+  /**
+   * ADR-0085 §3, §6 (golden rule 1): the rule's notice to the customer, ALWAYS a system notice: scheduled through the system notice task, which reads the
+   * rule's template when it runs and sends it through the system notice port with the allowed fields only. Never `ReplyToCustomer`. `DONE` once scheduled.
+   */
+  noticeCustomer(command: AutomationCustomerNoticeCommand): Promise<AutomationActionOutcome>;
 }

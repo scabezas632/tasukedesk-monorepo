@@ -91,7 +91,7 @@ export class InMemorySystemNoticeQuota implements SystemNoticeQuota {
   }
 }
 
-const keyOf = (place: QuotaPlace): string => `${place.productId}:${place.kind}:${place.recipient.trim().toLowerCase()}`;
+const keyOf = (place: QuotaPlace): string => `${place.productId}:${place.kind}${place.scope === undefined ? '' : `:${place.scope}`}:${place.recipient.trim().toLowerCase()}`;
 
 /** The installation's mailbox addresses, set by the test. */
 export class InMemorySupportAddressDirectory implements SupportAddressDirectory {

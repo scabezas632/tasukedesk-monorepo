@@ -14,7 +14,10 @@ export interface SystemNoticeRecord {
   readonly id: string;
   readonly ticketId: string;
   readonly kind: SystemNoticeKind;
-  /** The escalation window it belongs to (ADR-0053 §5: the id of the escalation that opened it); `null` for the notices that are once per ticket. */
+  /**
+   * The escalation window it belongs to (ADR-0053 §5: the id of the escalation that opened it), or the key of the rule's run of an automation notice (one per
+   * rule and event, ADR-0085 §3); `null` for the notices that are once per ticket.
+   */
   readonly windowKey: string | null;
   readonly productId: string;
   readonly status: NoticeStatus;
@@ -73,6 +76,8 @@ export type QuotaAnswer = 'RESERVED' | 'LIMITED' | 'UNAVAILABLE';
 export interface QuotaPlace {
   readonly productId: string;
   readonly kind: SystemNoticeKind;
+  /** ADR-0085 §3: the rule of an automation notice, counted apart from the other rules as each kind is; absent for the other kinds. */
+  readonly scope?: string;
   /** PERSONAL DATA: kept only as a keyed hash (HMAC), never recoverable from the store. */
   readonly recipient: string;
   /** The notice that takes the place: a run that reserves again takes no second one. */

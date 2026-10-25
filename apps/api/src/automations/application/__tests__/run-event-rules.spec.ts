@@ -18,7 +18,7 @@ import { AutomationRule } from '../../domain/automation-rule.js';
 import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
 import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
-import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
+import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
 import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf, RunEventRules } from '../run-event-rules.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -45,7 +45,13 @@ class FakeTickets implements AutomationTicketGateway {
     sla: { FIRST_RESPONSE: null, RESOLUTION: null },
   };
   readonly changes: AutomationTicketChangeCommand[] = [];
+  readonly notices: AutomationCustomerNoticeCommand[] = [];
   readonly refusals = new Map<string, string>();
+
+  noticeCustomer(command: AutomationCustomerNoticeCommand): Promise<AutomationActionOutcome> {
+    this.notices.push(command);
+    return Promise.resolve({ outcome: 'DONE' });
+  }
 
   factsOf(): Promise<Option<AutomationTicketFacts>> {
     return Promise.resolve(this.facts === undefined ? None : Some({ ...this.facts }));
@@ -241,6 +247,24 @@ describe('RunEventRules', () => {
         { actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: TICKET, recipients: { kind: 'ASSIGNEE' }, assigneeId: ADA, ownerTeamId: TEAM, ruleName: 'Avisar', text: 'Revisar hoy', triggerEventId: EVENT },
       ]);
       expect(await tally.changesOf(TICKET)).toBe(1); // the notice is not an automatic change of the ticket
+    });
+  });
+
+  describe('SEND_CUSTOMER_NOTICE (§3, golden rule 1)', () => {
+    it('asks ticketing for the rule\'s system notice to the customer, keyed by the event, without counting it', async () => {
+      const [ruleId] = await given({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] });
+      await runOn();
+      expect(tickets.notices).toEqual([{ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: TICKET, triggerEventId: EVENT }]);
+      expect(tickets.changes).toEqual([]);
+      expect(await tally.changesOf(TICKET)).toBe(0);
+    });
+
+    it('keeps sending it once the ticket reached the limit of automatic changes', async () => {
+      await given({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] });
+      tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT);
+      await runOn();
+      expect(tickets.notices).toHaveLength(1);
+      expect(runs.all()[0]?.actions).toEqual([{ type: 'SEND_CUSTOMER_NOTICE', outcome: 'DONE' }]);
     });
   });
 

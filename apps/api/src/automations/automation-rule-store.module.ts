@@ -25,6 +25,9 @@ import {
 import { AutomationRuleRunSchema, AutomationTicketTallySchema } from './infrastructure/persistence/automation-rule-run.schema.js';
 import type { AutomationRuleRunDoc, AutomationTicketTallyDoc } from './infrastructure/persistence/automation-rule-run.schema.js';
 import { MongoAutomationRuleRunLog, MongoAutomationTicketTally } from './infrastructure/persistence/mongo-automation-rule-runs.js';
+import { AutomationRuleNoticeTemplates } from './infrastructure/automation-rule-notice-templates.js';
+import type { AutomationRuleRepository } from './domain/automation-rule.repository.js';
+import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
 import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from './infrastructure/persistence/mongo-automation-rule.repository.js';
@@ -68,8 +71,10 @@ class AutomationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AutomationTicketTallyDoc>, tenants: TenantContext) => new MongoAutomationTicketTally(new TenantScopedCollection(model, tenants)),
       inject: [AUTOMATION_TICKET_TALLY_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0085 §3: ticketing reads the template of a rule's customer notice when it runs.
+    { provide: AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleNoticeTemplates(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

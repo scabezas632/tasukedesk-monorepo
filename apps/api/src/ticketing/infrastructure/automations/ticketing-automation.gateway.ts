@@ -1,10 +1,13 @@
-import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../../../automations/application/ports/automation-ticket.gateway.js';
+import { createHash } from 'node:crypto';
+import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway } from '../../../automations/application/ports/automation-ticket.gateway.js';
 import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { contactFirstNameOf } from '../../../shared/kernel/escalation-notice-template.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
+import type { Scheduler } from '../../../shared/application/scheduler.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
@@ -14,6 +17,8 @@ import type { ChangeTicketPriority } from '../../application/change-ticket-prior
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
+import { automationNoticeTaskOf } from '../../application/system-notice-task.js';
+import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -28,6 +33,19 @@ export interface TicketingAutomationGatewayDeps {
   readonly addNote: Pick<AddInternalNote, 'execute'>;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
   readonly productNameOf: (productId: string) => Promise<string>;
+  readonly access: TicketAccessPolicy;
+  /** Joins the unit of work it is called in: the inbox of the rule's event. */
+  readonly scheduler: Scheduler;
+  readonly clock: Clock;
+}
+
+/** The key of a rule's run on an event: a UUID derived from both (version 8, RFC 9562), the same on every delivery of the event. */
+export function automationNoticeKeyOf(eventId: string, ruleId: string): string {
+  const bytes = createHash('sha256').update(`automation-customer-notice:${eventId.toLowerCase()}:${ruleId.toLowerCase()}`).digest().subarray(0, 16);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x80;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
@@ -91,6 +109,17 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body }), () => true);
       }
     }
+  }
+
+  /** Golden rule 1 (ADR-0085 §6): only ever the system notice task, for a ticket of the rule's product; the task decides, renders and sends. */
+  async noticeCustomer(command: AutomationCustomerNoticeCommand): Promise<AutomationActionOutcome> {
+    const id = canonicalUuid(command.ticketId);
+    const found = id === undefined ? None : await this.deps.tickets.findById(id);
+    if (found.isNone() || !this.deps.access.automates(command.actor, found.unwrap())) return { outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' };
+    const ticket = found.unwrap();
+    const { ruleId } = command.actor;
+    await this.deps.scheduler.schedule(automationNoticeTaskOf({ ticketId: ticket.id, ruleId, noticeKey: automationNoticeKeyOf(command.triggerEventId, ruleId) }, this.deps.clock.now()));
+    return { outcome: 'DONE' };
   }
 
   /**

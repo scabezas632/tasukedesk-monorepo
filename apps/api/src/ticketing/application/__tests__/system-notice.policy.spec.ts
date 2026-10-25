@@ -9,6 +9,7 @@ const acknowledgement: SystemNoticeFacts = {
   discardReason: null,
   acknowledgementEnabled: true,
   escalationNoticeEnabled: false,
+  automationNoticeEnabled: false,
   statusCategory: 'NEW',
   escalationWindowOpen: false,
   notifiedRecently: false,
@@ -19,6 +20,7 @@ const acknowledgement: SystemNoticeFacts = {
 };
 const notSupport: SystemNoticeFacts = { ...acknowledgement, kind: 'NOT_SUPPORT', ticketState: 'DISCARDED', discardReason: 'NOT_SUPPORT', acknowledgementEnabled: false };
 const escalation: SystemNoticeFacts = { ...acknowledgement, kind: 'ESCALATION_NOTICE', acknowledgementEnabled: false, escalationNoticeEnabled: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
+const automation: SystemNoticeFacts = { ...acknowledgement, kind: 'AUTOMATION_NOTICE', acknowledgementEnabled: false, automationNoticeEnabled: true, statusCategory: 'SOLVED' };
 
 describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4)', () => {
   it.each<[string, SystemNoticeFacts, string | undefined]>([
@@ -54,6 +56,13 @@ describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4, ADR-0053
     ['an escalation notice to a noreply address', { ...escalation, recipient: 'noreply@shop.example.com' }, 'SYSTEM_ADDRESS'],
     ['an escalation notice to a mailbox of the installation', { ...escalation, recipientIsMailbox: true }, 'OWN_MAILBOX'],
     ['an escalation notice through a READ_ONLY mailbox', { ...escalation, mailboxReadOnly: true }, 'MAILBOX_READ_ONLY'],
+    ['a rule\'s notice of an e-mail ticket, whatever its status, while the rule still sends it', automation, undefined],
+    ['a rule\'s notice once the rule was turned off or lost its notice', { ...automation, automationNoticeEnabled: false }, 'DISABLED'],
+    ['a rule\'s notice of a widget ticket', { ...automation, source: 'WEB' }, 'NOT_EMAIL'],
+    ['a rule\'s notice of a ticket discarded meanwhile', { ...automation, ticketState: 'DISCARDED', discardReason: 'SPAM' }, 'TICKET_DISCARDED'],
+    ['a rule\'s notice to an unauthenticated sender', { ...automation, senderAuthenticated: false }, 'SENDER_NOT_AUTHENTICATED'],
+    ['a rule\'s notice to a noreply address', { ...automation, recipient: 'noreply@shop.example.com' }, 'SYSTEM_ADDRESS'],
+    ['a rule\'s notice through a READ_ONLY mailbox', { ...automation, mailboxReadOnly: true }, 'MAILBOX_READ_ONLY'],
   ])('%s → %s', (_, facts, expected) => {
     expect(systemNoticeRefusal(facts)).toBe(expected);
   });
