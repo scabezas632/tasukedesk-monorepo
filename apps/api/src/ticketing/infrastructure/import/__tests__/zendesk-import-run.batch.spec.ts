@@ -139,6 +139,51 @@ describe('ZendeskImportRunBatch', () => {
       expect(zendesk.requests.map((request) => request.url.pathname)).toEqual([INCREMENTAL, INCREMENTAL]);
     });
 
+    // ADR-0079 «Actualización (2026-10-25)»: tickets of a brand the mapping leaves out, and tickets created before the cutoff, are counted with no item.
+    it('counts the tickets of an unmapped brand and the ones created before the cutoff with no item, and keeps the item of every other one', async () => {
+      const cutoff = new Date('2026-06-01T00:00:00Z');
+      const runId = await queue({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      zendesk.on(
+        at(INCREMENTAL, { start_time: String(cutoff.getTime() / 1000) }),
+        json(
+          incrementalPage(
+            [
+              zdTicket({ id: 1, created_at: '2026-07-01T00:00:00Z' }),
+              zdTicket({ id: 2, created_at: '2026-07-01T00:00:00Z', brand_id: 999 }),
+              zdTicket({ id: 3, created_at: '2026-01-01T00:00:00Z' }),
+              zdTicket({ id: 4, created_at: '2026-01-01T00:00:00Z', brand_id: 999 }),
+              zdTicket({ id: 5, created_at: '2026-07-01T00:00:00Z', status: 'deleted' }),
+              zdTicket({ id: 6, created_at: '2026-07-01T00:00:00Z', status: 'solved' }),
+            ],
+            'c1',
+            true,
+          ),
+        ),
+      );
+
+      await advance(runId);
+
+      expect(stored(runId)).toMatchObject({ phase: 'IMPORTING', counters: { collected: 6, leftOut: { unmapped_brand: 1, created_before_start: 2, deleted: 1, not_open: 1 } } });
+      expect((await items.listAfter(runId, undefined, 10)).map((item) => [item.zendeskId, item.outcome, item.reason])).toEqual([
+        ['1', 'pending', undefined],
+        ['5', 'left_out', 'deleted'],
+        ['6', 'left_out', 'not_open'],
+      ]);
+      expect(logger.infos.find((line) => line.event === 'zendesk_import_run_page_collected')?.fields).toMatchObject({ read: 6, collected: 6, leftOut: 5 });
+    });
+
+    it('leaves out at import a ticket whose creation moved before the cutoff, as the collection would', async () => {
+      const cutoff = new Date('2026-06-01T00:00:00Z');
+      const runId = await queue({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1, created_at: '2026-07-01T00:00:00Z' })], 'c1', true)));
+      fetchable(1, { created_at: '2026-01-01T00:00:00Z' });
+
+      await drain(runId);
+
+      expect(importer.executed).toEqual([]);
+      expect(await items.find(runId, '1')).toMatchObject({ outcome: 'left_out', reason: 'created_before_start' });
+    });
+
     it('resumes from the cursor a run starts from', async () => {
       const runId = await queue({ start: { kind: 'CURSOR', cursor: 'saved' } });
       zendesk.on(at(INCREMENTAL, { cursor: 'saved' }), json(incrementalPage([], null, true)));

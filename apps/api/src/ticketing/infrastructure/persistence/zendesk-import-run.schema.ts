@@ -30,6 +30,8 @@ export interface ZendeskImportRunDoc extends VersionedDoc {
   dryRun: boolean;
   includeClosed: boolean;
   start: { kind: 'START_TIME' | 'CURSOR'; startTime: Date | null; cursor: string | null };
+  /** The created-since cutoff; absent on a run stored before it existed (and null without one): read as no cutoff. */
+  createdSince?: Date | null;
   cursor: string | null;
   state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   phase: 'COLLECTING' | 'IMPORTING';
@@ -71,6 +73,7 @@ export const ZendeskImportRunSchema = new Schema<ZendeskImportRunDoc>(
     dryRun: { type: Boolean, required: true },
     includeClosed: { type: Boolean, required: true },
     start: new Schema({ kind: { type: String, required: true }, startTime: { type: Date, default: null }, cursor: { type: String, default: null } }, { _id: false }),
+    createdSince: { type: Date, required: false },
     cursor: { type: String, default: null },
     state: { type: String, required: true },
     phase: { type: String, required: true },

@@ -13,13 +13,14 @@ import type { ZendeskImportItemOutcome, ZendeskImportRunSnapshot, ZendeskImportR
 import type { ZendeskImportRunRepository } from '../domain/zendesk-import-run.repository.js';
 import { EMPTY_ZENDESK_IMPORT_MAPPING, ZendeskImportSetup } from '../domain/zendesk-import-setup.js';
 import {
+  InvalidZendeskImportRunError,
   ZendeskImportFinishedError,
   ZendeskImportRunAlreadyActiveError,
   ZendeskImportRunNotFoundError,
   ZendeskImportSetupIncompleteError,
   ZendeskNotConnectedError,
 } from '../domain/zendesk-import.errors.js';
-import type { InvalidZendeskImportRunError, InvalidZendeskImportSetupError, ZendeskImportRunStateError, ZendeskImportSetupRefusedError } from '../domain/zendesk-import.errors.js';
+import type { InvalidZendeskImportSetupError, ZendeskImportRunStateError, ZendeskImportSetupRefusedError } from '../domain/zendesk-import.errors.js';
 import { isZendeskId } from './ports/zendesk-import-item.repository.js';
 import type { ZendeskImportItem, ZendeskImportItemPosition, ZendeskImportItemReader, ZendeskImportSkippedAttachment } from './ports/zendesk-import-item.repository.js';
 import type { ZendeskImportRunReader } from './ports/zendesk-import-run.reader.js';
@@ -28,7 +29,10 @@ import { zendeskImportRunTaskOf } from './zendesk-import-run-task.js';
 import { allowedToImportFromZendesk, checkZendeskMapping, isFinishedForGood } from './zendesk-import-setup.js';
 import type { ZendeskImportSetupDeps } from './zendesk-import-setup.js';
 
-/** A first pass reads the export from its very beginning (Zendesk's incremental export takes a start time; 0 is the first ticket). */
+/**
+ * A first pass without a created-since cutoff reads the export from its very beginning (Zendesk's incremental export takes a start time; 0 is the first
+ * ticket). With a cutoff it starts there instead: the export answers the tickets UPDATED since that instant, which include every ticket created since.
+ */
 export const ZENDESK_IMPORT_FIRST_START = new Date(0);
 
 export interface ZendeskImportRunsDeps extends Pick<ZendeskImportSetupDeps, 'setups' | 'connections' | 'products' | 'teams' | 'mailboxes' | 'statuses' | 'unitOfWork' | 'contexts'> {
@@ -57,6 +61,7 @@ export const zendeskImportRunViewOf = (snapshot: ZendeskImportRunSnapshot): Zend
     dryRun: snapshot.dryRun,
     includeClosed: snapshot.includeClosed,
     start: start.kind === 'CURSOR' ? { kind: 'CURSOR' } : { kind: 'START_TIME', startTime: start.startTime },
+    createdSince: snapshot.createdSince,
     startedBy: snapshot.startedBy,
     cancelRequested: snapshot.cancelRequested,
     queuedAt: snapshot.queuedAt,
@@ -90,6 +95,11 @@ export interface StartZendeskImportRunCommand {
   readonly dryRun: boolean;
   /** «Incluir cerrados» (ADR-0079 «Preguntas abiertas» 4): off unless asked. */
   readonly includeClosed?: boolean;
+  /**
+   * «Importar tickets creados desde»: only tickets created at or after it (ADR-0079 «Actualización (2026-10-25)»). A first pass (or a preview) starts the
+   * export there; a cutover pass inherits the cutoff of the import it resumes, and refuses another one.
+   */
+  readonly createdSince?: Date;
   readonly correlationId?: string;
 }
 
@@ -112,7 +122,7 @@ export type StartZendeskImportRunError =
 /**
  * ADR-0079 §4, §6: the organization administrator starts a preview or an import. It needs the connection and a setup with a brand that Tasuke still accepts
  * (a mailbox may have been disconnected since it was saved), and no other active run. An import after a complete one resumes from that run's saved cursor
- * (the cutover pass); a first import and every preview read the export from its beginning. The run and its first batch (`ticketing.zendesk-import-run`) are
+ * (the cutover pass), with that run's created-since cutoff; a first import and every preview read the export from its beginning, or from the cutoff asked for. The run and its first batch (`ticketing.zendesk-import-run`) are
  * written in one unit of work with the organization's sweep and item cleanup, so a run is never queued without the task that advances it. The administrator is who started it.
  */
 export class StartZendeskImportRun {
@@ -133,16 +143,22 @@ export class StartZendeskImportRun {
     if ((await this.deps.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
 
     const includeClosed = command.includeClosed ?? false;
-    let resumeFrom: { readonly runId: string; readonly cursor: string } | undefined;
+    let resumeFrom: { readonly runId: string; readonly cursor: string; readonly createdSince: Date | null } | undefined;
     if (!command.dryRun) {
       // Only from an import with the same «incluir cerrados»: the other one skipped (or took) the closed tickets before its cursor.
       const last = await this.deps.runReader.lastCompleteImport(includeClosed);
       const cursor = last.isSome() ? last.unwrap().cursor : null;
-      if (last.isSome() && cursor !== null) resumeFrom = { runId: last.unwrap().id, cursor };
+      if (last.isSome() && cursor !== null) resumeFrom = { runId: last.unwrap().id, cursor, createdSince: last.unwrap().createdSince };
     }
-    const start: ZendeskImportRunStart = resumeFrom === undefined ? { kind: 'START_TIME', startTime: ZENDESK_IMPORT_FIRST_START } : { kind: 'CURSOR', cursor: resumeFrom.cursor };
+    const createdSince = resumeFrom === undefined ? command.createdSince : (resumeFrom.createdSince ?? undefined);
+    // A cutover pass reads on from where the import it resumes stopped: with another cutoff, the tickets before its cursor would follow the other rule.
+    if (resumeFrom !== undefined && command.createdSince !== undefined && command.createdSince.getTime() !== resumeFrom.createdSince?.getTime()) {
+      return Err(new InvalidZendeskImportRunError('createdSince', 'DIFFERS_FROM_RESUMED_RUN'));
+    }
+    const start: ZendeskImportRunStart =
+      resumeFrom === undefined ? { kind: 'START_TIME', startTime: createdSince ?? ZENDESK_IMPORT_FIRST_START } : { kind: 'CURSOR', cursor: resumeFrom.cursor };
     const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed, start }, ctx);
+    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed, start, ...(createdSince === undefined ? {} : { createdSince }) }, ctx);
     if (queued.isErr()) return queued;
     const run = queued.unwrap();
     const saved = await this.deps.unitOfWork.run(async (): Promise<Result<void, StartZendeskImportRunError>> => {

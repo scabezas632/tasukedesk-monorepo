@@ -20,6 +20,7 @@ import { ZENDESK_IMPORT_RUN_STARTED, ZendeskImportRun } from '../../domain/zende
 import { ZENDESK_IMPORT_FINISHED, ZendeskImportSetup } from '../../domain/zendesk-import-setup.js';
 import type { ZendeskImportMapping } from '../../domain/zendesk-import-setup.js';
 import {
+  InvalidZendeskImportRunError,
   ZendeskImportFinishedError,
   ZendeskImportRunAlreadyActiveError,
   ZendeskImportRunNotFoundError,
@@ -137,6 +138,63 @@ describe('the runs of the Zendesk import', () => {
       expect(cutover.resumedFromRunId).toBe(first);
       expect(cutover.run.start).toEqual({ kind: 'CURSOR' });
       expect(runs.snapshotOf(cutover.run.id)?.start).toEqual({ kind: 'CURSOR', cursor: 'c-9' });
+    });
+
+    it('starts a first import at its created-since cutoff and keeps the cutoff on the run', async () => {
+      const cutoff = new Date('2025-06-01T00:00:00.000Z');
+
+      const started = expectOk(await start({ createdSince: cutoff }));
+
+      expect(started.resumedFromRunId).toBeNull();
+      expect(started.run).toMatchObject({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      expect(runs.snapshotOf(started.run.id)?.createdSince).toEqual(cutoff);
+    });
+
+    it('starts a preview at its created-since cutoff too', async () => {
+      const cutoff = new Date('2025-06-01T00:00:00.000Z');
+      expect(expectOk(await start({ dryRun: true, createdSince: cutoff })).run).toMatchObject({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+    });
+
+    it('answers no cutoff on a run started without one', async () => {
+      expect(expectOk(await start()).run.createdSince).toBeNull();
+    });
+
+    it.each([
+      ['asked for no cutoff', undefined],
+      ['asked for the same cutoff again', new Date('2025-06-01T00:00:00.000Z')],
+    ])('resumes a cutover pass with the cutoff of the import it resumes when %s', async (_, asked) => {
+      const cutoff = new Date('2025-06-01T00:00:00.000Z');
+      const first = expectOk(await start({ createdSince: cutoff })).run.id;
+      await finishRun(first, 'COMPLETED', 'c-9');
+
+      const cutover = expectOk(await start(asked === undefined ? {} : { createdSince: asked }));
+
+      expect(cutover.resumedFromRunId).toBe(first);
+      expect(cutover.run.createdSince).toEqual(cutoff);
+      expect(runs.snapshotOf(cutover.run.id)).toMatchObject({ start: { kind: 'CURSOR', cursor: 'c-9' }, createdSince: cutoff });
+    });
+
+    it.each([
+      ['another cutoff than the import it resumes', new Date('2025-06-01T00:00:00.000Z'), new Date('2025-07-01T00:00:00.000Z')],
+      ['a cutoff when the import it resumes had none', undefined, new Date('2025-07-01T00:00:00.000Z')],
+    ])('refuses a cutover pass asked for %s, and writes nothing', async (_, before, asked) => {
+      const first = expectOk(await start(before === undefined ? {} : { createdSince: before })).run.id;
+      await finishRun(first, 'COMPLETED', 'c-9');
+      const queuedBefore = scheduler.pending().length;
+
+      const error = expectErr(await start({ createdSince: asked }), InvalidZendeskImportRunError);
+
+      expect(error.problemField).toEqual({ field: 'createdSince', reason: 'DIFFERS_FROM_RESUMED_RUN' });
+      expect((await runs.latest()).unwrap().id).toBe(first);
+      expect(scheduler.pending()).toHaveLength(queuedBefore);
+    });
+
+    it('refuses a created-since cutoff in the future, and writes nothing', async () => {
+      const error = expectErr(await start({ createdSince: new Date(clock.now().getTime() + 60_000) }), InvalidZendeskImportRunError);
+
+      expect(error.problemField).toEqual({ field: 'createdSince', reason: 'IN_THE_FUTURE' });
+      expect(await runs.latest()).toEqual(None);
+      expect(scheduler.pending()).toEqual([]);
     });
 
     // P4 review: the cursor of a pass without closed tickets skips the closed ones before it, so a pass with them must not resume from it (and back).

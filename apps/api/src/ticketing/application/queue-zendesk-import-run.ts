@@ -18,6 +18,8 @@ export interface QueueZendeskImportRunCommand {
   readonly dryRun: boolean;
   readonly includeClosed: boolean;
   readonly start: ZendeskImportRunStart;
+  /** `--created-since` (or the cutoff the state file kept): only tickets created at or after it. Absent: none. */
+  readonly createdSince?: Date;
   readonly correlationId: string;
 }
 
@@ -40,7 +42,10 @@ export class QueueZendeskImportRun {
   async execute(command: QueueZendeskImportRunCommand): Promise<Result<{ readonly runId: string }, QueueZendeskImportRunError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     if ((await this.runs.findActive()).isSome()) return Err(new ZendeskImportRunAlreadyActiveError());
-    const queued = ZendeskImportRun.queue({ dryRun: command.dryRun, includeClosed: command.includeClosed, start: command.start }, ctx);
+    const queued = ZendeskImportRun.queue(
+      { dryRun: command.dryRun, includeClosed: command.includeClosed, start: command.start, ...(command.createdSince === undefined ? {} : { createdSince: command.createdSince }) },
+      ctx,
+    );
     if (queued.isErr()) return Err(queued.unwrapErr());
     const run = queued.unwrap();
     const saved = await this.unitOfWork.run(async () => {

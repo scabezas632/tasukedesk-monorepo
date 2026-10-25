@@ -44,6 +44,16 @@ describe('QueueZendeskImportRun', () => {
     expect(runs.outbox.map((event) => [event.type, event.correlationId])).toEqual([[ZENDESK_IMPORT_RUN_STARTED, 'corr-1']]);
   });
 
+  it('refuses a created-since cutoff in the future, then keeps the one the command gives', async () => {
+    const error = expectErr(await useCase.execute(command({ createdSince: new Date('2027-01-01T00:00:00Z') })), InvalidZendeskImportRunError);
+    expect(error.problemField).toEqual({ field: 'createdSince', reason: 'IN_THE_FUTURE' });
+    expect(runs.outbox).toEqual([]);
+
+    const cutoff = new Date('2026-01-01T00:00:00Z');
+    const { runId } = expectOk(await useCase.execute(command({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff })));
+    expect(runs.snapshotOf(runId)?.createdSince).toEqual(cutoff);
+  });
+
   it('schedules no batch (the command drives it) but the sweep that ends it if the command dies, and the cleanup of its items', async () => {
     const { runId } = expectOk(await useCase.execute(command()));
 

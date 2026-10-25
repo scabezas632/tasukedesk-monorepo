@@ -105,6 +105,7 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
       ['a cursor start with an empty cursor', { kind: 'CURSOR', cursor: 'c' }, { 'start.cursor': '' }],
       ['a time start without its time', { kind: 'START_TIME', startTime: new Date('2025-01-01T00:00:00Z') }, { 'start.startTime': null }],
       ['a failure reason the model does not have', { kind: 'CURSOR', cursor: 'c' }, { failureReason: 'SOMETHING_ELSE' }],
+      ['a created-since cutoff that is no date', { kind: 'CURSOR', cursor: 'c' }, { createdSince: '2025-01-01' }],
     ] as const)('fails loudly on a stored run with %s instead of making one up', async (_, start, corruption) => {
       await reset();
       const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -115,6 +116,17 @@ describe('Mongo Zendesk import repositories (ADR-0079 §4)', () => {
 
       await expect(runRepository.findById(run.id)).rejects.toThrow(`The stored Zendesk import run ${run.id} is corrupt`);
       await expect(runRepository.findActive()).rejects.toThrow('is corrupt');
+    });
+
+    it('reads a run stored before the created-since cutoff existed as one without it (no migration)', async () => {
+      await reset();
+      const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+      const ctx = contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'import' } }));
+      const run = expectOk(ZendeskImportRun.queue({ dryRun: false, includeClosed: false, start: { kind: 'CURSOR', cursor: 'c' } }, ctx));
+      expectOk(await runRepository.save(run));
+      await runs.collection.updateOne({}, { $unset: { createdSince: '' } });
+
+      expect((await runRepository.findById(run.id)).unwrap().toSnapshot().createdSince).toBeNull();
     });
 
     it('builds the unique partial index of the active run per organization', async () => {

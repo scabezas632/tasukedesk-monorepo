@@ -87,6 +87,33 @@ describe('ZendeskImportRun', () => {
     expect(expectErr(ZendeskImportRun.queue(request(), ctx(service)), InvalidZendeskImportRunError).field).toBe('startedBy');
   });
 
+  it('has no created-since cutoff unless asked', () => {
+    expect(queued().toSnapshot().createdSince).toBeNull();
+    expect(queued().createdSince).toBeUndefined();
+  });
+
+  it('keeps the created-since cutoff it was queued with (a copy: changing the given date changes nothing)', () => {
+    const cutoff = new Date('2025-06-01T00:00:00.000Z');
+    const run = queued({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+    cutoff.setUTCFullYear(2000);
+    expect(run.toSnapshot().createdSince).toEqual(new Date('2025-06-01T00:00:00.000Z'));
+    expect(run.createdSince).toEqual(new Date('2025-06-01T00:00:00.000Z'));
+    expect(ZendeskImportRun.fromSnapshot(run.toSnapshot()).createdSince).toEqual(new Date('2025-06-01T00:00:00.000Z'));
+  });
+
+  it('accepts a created-since cutoff of right now', () => {
+    expect(queued({ createdSince: clock.now() }).createdSince).toEqual(clock.now());
+  });
+
+  it.each([
+    ['that is no date', new Date('nope'), 'NOT_A_DATE'],
+    ['in the future', new Date('2026-10-23T12:00:00.001Z'), 'IN_THE_FUTURE'],
+  ])('refuses a created-since cutoff %s, naming the field and why', (_label, createdSince, reason) => {
+    const error = expectErr(ZendeskImportRun.queue(request({ createdSince }), ctx(admin)), InvalidZendeskImportRunError);
+    expect(error.field).toBe('createdSince');
+    expect(error.problemField).toEqual({ field: 'createdSince', reason });
+  });
+
   it('begins once: QUEUED to RUNNING, and a repeated begin changes nothing', () => {
     const run = queued();
     expect(expectOk(run.begin(ctx()))).toBe(true);

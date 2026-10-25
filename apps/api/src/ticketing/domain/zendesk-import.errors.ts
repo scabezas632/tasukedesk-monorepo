@@ -2,11 +2,25 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 // The Zendesk import of an organization (ADR-0079). Messages name fields, transitions and states only: never a credential, a cursor or a Zendesk id.
 
-/** A field of a run that the model refuses: the start of the export (an empty cursor, a time that is no date) or who started it. */
+/**
+ * Why a run refuses its created-since cutoff: it is no date, it is later than now, or it differs from the cutoff of the run it resumes (a cutover pass keeps
+ * the cutoff of the pass it continues, ADR-0079 «Actualización (2026-10-25)»).
+ */
+export type ZendeskImportCreatedSinceRefusal = 'NOT_A_DATE' | 'IN_THE_FUTURE' | 'DIFFERS_FROM_RESUMED_RUN';
+
+/**
+ * A field of a run that the model refuses: the start of the export (an empty cursor, a time that is no date), who started it, or its created-since cutoff
+ * (with the reason). Names the field and a closed reason, never the value.
+ */
 export class InvalidZendeskImportRunError extends DomainError {
   readonly code = 'INVALID_ZENDESK_IMPORT_RUN';
-  constructor(readonly field: 'start' | 'startedBy') {
-    super(`Invalid Zendesk import run: ${field}`, { problemField: { field } });
+  constructor(field: 'start' | 'startedBy');
+  constructor(field: 'createdSince', reason: ZendeskImportCreatedSinceRefusal);
+  constructor(
+    readonly field: 'start' | 'startedBy' | 'createdSince',
+    readonly reason?: ZendeskImportCreatedSinceRefusal,
+  ) {
+    super(`Invalid Zendesk import run: ${field}${reason === undefined ? '' : ` ${reason}`}`, { problemField: reason === undefined ? { field } : { field, reason } });
   }
 }
 

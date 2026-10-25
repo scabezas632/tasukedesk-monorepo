@@ -12,6 +12,7 @@ const run = (overrides: Partial<ZendeskImportRunSnapshot> = {}): ZendeskImportRu
   dryRun: false,
   includeClosed: false,
   start: { kind: 'CURSOR', cursor: 'c0' },
+  createdSince: null,
   cursor: 'c3',
   state: 'COMPLETED',
   phase: 'IMPORTING',
@@ -51,6 +52,16 @@ describe('buildZendeskImportReport', () => {
     expect(report).toMatchObject({ runId: RUN, state: 'FAILED', failureReason: 'RETRIES_EXHAUSTED', complete: false, counts: { read: 3, imported: 1, leftOut: { deleted: 1 }, failed: 1 }, sideConversations: { tickets: 1, total: 3 } });
     expect(report.attachmentsSkipped).toEqual([{ zendeskId: '1', commentId: '51', fileName: 'a.png', reason: 'too_large' }]);
     expect(report).not.toHaveProperty('cursor');
+  });
+
+  // ADR-0079 «Actualización (2026-10-25)»: tickets of an unmapped brand or created before the cutoff have no row, but the totals count them.
+  it('counts in its totals the left out tickets that have no row, and names the cutoff of the run', async () => {
+    const counters = { ...EMPTY_ZENDESK_IMPORT_RUN_COUNTERS, collected: 5, imported: 1, leftOut: { deleted: 1, unmapped_brand: 2, created_before_start: 1 } };
+    const report = await buildZendeskImportReport(run({ counters, createdSince: new Date('2025-06-01T00:00:00Z') }), await items());
+
+    expect(report.tickets.map((ticket) => ticket.zendeskId)).toEqual(['1', '2', '3']);
+    expect(report).toMatchObject({ createdSince: '2025-06-01T00:00:00.000Z', counts: { read: 5, leftOut: { deleted: 1, unmapped_brand: 2, created_before_start: 1 } } });
+    expect(await buildZendeskImportReport(run(), await items())).not.toHaveProperty('createdSince');
   });
 
   it('hands out the cursor only for a complete run', async () => {
@@ -93,6 +104,7 @@ describe('the streamed report', () => {
   it.each([
     ['a complete run', run({ counters: { ...EMPTY_ZENDESK_IMPORT_RUN_COUNTERS, collected: 3, imported: 1, rejected: { invalid_ticket: 1 } } })],
     ['a failed run', run({ state: 'FAILED', failureReason: 'ZENDESK_UNAVAILABLE' })],
+    ['a run with a created-since cutoff', run({ createdSince: new Date('2025-06-01T00:00:00Z'), counters: { ...EMPTY_ZENDESK_IMPORT_RUN_COUNTERS, collected: 9, leftOut: { created_before_start: 6 } } })],
   ])('streams the JSON of %s with the same content as the command\'s report', async (_, snapshot) => {
     const repository = await items();
 

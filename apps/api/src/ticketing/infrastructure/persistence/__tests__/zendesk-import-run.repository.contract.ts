@@ -42,6 +42,20 @@ export function zendeskImportRunRepositoryContract(make: () => Promise<ZendeskIm
     expect(await world.events()).toEqual([{ type: ZENDESK_IMPORT_RUN_STARTED, payload: { runId: run.id, dryRun: true, includeClosed: true, from: 'START_TIME', startedBy: 'AGENT' } }]);
   });
 
+  it('keeps the created-since cutoff of a run, and none when it has none', async () => {
+    const cutoff = new Date('2025-06-01T00:00:00.000Z');
+    const withCutoff = queued({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+    expectOk(await world.repository.save(withCutoff));
+    expect((await reload(withCutoff.id)).toSnapshot()).toEqual({ ...withCutoff.toSnapshot(), version: 1 });
+    expect((await reload(withCutoff.id)).createdSince).toEqual(cutoff);
+    const loaded = await reload(withCutoff.id);
+    expectOk(loaded.cancel(systemCtx()));
+    expectOk(await world.repository.save(loaded));
+    const without = queued();
+    expectOk(await world.repository.save(without));
+    expect((await reload(without.id)).toSnapshot().createdSince).toBeNull();
+  });
+
   it('keeps the progress, the cursor and the counters by reason, and the end with its event', async () => {
     const run = queued({ start: { kind: 'CURSOR', cursor: 'c-0' } });
     expectOk(await world.repository.save(run));

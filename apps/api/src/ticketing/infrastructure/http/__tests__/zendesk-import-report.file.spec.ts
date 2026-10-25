@@ -17,6 +17,7 @@ const run: ZendeskImportRunSnapshot = {
   dryRun: false,
   includeClosed: false,
   start: { kind: 'START_TIME', startTime: new Date(0) },
+  createdSince: null,
   cursor: null,
   state: 'COMPLETED',
   phase: 'IMPORTING',

@@ -29,6 +29,14 @@ function startOf(doc: ZendeskImportRunDoc): ZendeskImportRunStart {
   return { kind: 'START_TIME', startTime: start.startTime };
 }
 
+/** No field (a run stored before the cutoff existed) or null: no cutoff. Anything else that is not a date is corrupt. */
+function createdSinceOf(doc: ZendeskImportRunDoc): Date | null {
+  const { createdSince } = doc;
+  if (createdSince === undefined || createdSince === null) return null;
+  if (!(createdSince instanceof Date) || Number.isNaN(createdSince.getTime())) throw corrupt(doc, 'a created-since cutoff that is no date');
+  return createdSince;
+}
+
 function failureReasonOf(doc: ZendeskImportRunDoc): ZendeskImportRunFailureReason | null {
   if (doc.failureReason === null) return null;
   if (!(ZENDESK_IMPORT_RUN_FAILURE_REASONS as readonly string[]).includes(doc.failureReason)) throw corrupt(doc, 'a failure reason the model does not have');
@@ -42,6 +50,7 @@ const toAggregate = (doc: ZendeskImportRunDoc): ZendeskImportRun =>
     dryRun: doc.dryRun,
     includeClosed: doc.includeClosed,
     start: startOf(doc),
+    createdSince: createdSinceOf(doc),
     cursor: doc.cursor,
     state: doc.state,
     phase: doc.phase,
@@ -61,6 +70,7 @@ function toDocument(s: ZendeskImportRunSnapshot): Omit<ZendeskImportRunDoc, 'ver
     dryRun: s.dryRun,
     includeClosed: s.includeClosed,
     start: s.start.kind === 'CURSOR' ? { kind: 'CURSOR', startTime: null, cursor: s.start.cursor } : { kind: 'START_TIME', startTime: s.start.startTime, cursor: null },
+    createdSince: s.createdSince,
     cursor: s.cursor,
     state: s.state,
     phase: s.phase,

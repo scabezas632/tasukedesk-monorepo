@@ -52,7 +52,8 @@ export type ZendeskImportRunFailureReason = (typeof ZENDESK_IMPORT_RUN_FAILURE_R
 export type ZendeskImportItemOutcome = 'pending' | 'imported' | 'updated' | 'skipped' | 'rejected' | 'left_out' | 'failed' | 'would_import' | 'would_update';
 
 /**
- * The progress of a run (ADR-0079 §5), kept in the database. `collected`: every ticket of the export stored as an item (left out ones included); `skipped`,
+ * The progress of a run (ADR-0079 §5), kept in the database. `collected`: every ticket of the export the collection read (left out ones included, also the
+ * ones of an unmapped brand or created before the cutoff, which are counted with no item); `skipped`,
  * `rejected` and `leftOut` by reason code; `attachmentsSkipped`: files that were not imported; `sideConversations`: tickets that have side conversations
  * (which the import does not bring).
  */
@@ -91,6 +92,11 @@ export interface ZendeskImportRunSnapshot {
   /** Solved and closed tickets too (ADR-0079 «Preguntas abiertas» 4: an advanced option, off by default). */
   includeClosed: boolean;
   start: ZendeskImportRunStart;
+  /**
+   * Only tickets created at or after this instant are imported (or refreshed); older ones are left out as `created_before_start`. Null: no cutoff (a run
+   * stored before the cutoff existed reads as one without it). A cutover pass carries the cutoff of the pass it resumes.
+   */
+  createdSince: Date | null;
   /** The last cursor of the export every ticket before which was collected; null until the first page with one. */
   cursor: string | null;
   state: ZendeskImportRunState;
@@ -111,13 +117,15 @@ export interface ZendeskImportRunQueueRequest {
   readonly dryRun: boolean;
   readonly includeClosed: boolean;
   readonly start: ZendeskImportRunStart;
+  /** The created-since cutoff (absent: none). Never later than the moment the run is queued. */
+  readonly createdSince?: Date;
 }
 
 /** One page of the export, collected: its cursor (null when the last page has none), whether it ended the export, and the items it stored. */
 export interface CollectedPage {
   readonly cursor: string | null;
   readonly endOfStream: boolean;
-  /** The items this page stored for the first time (left out ones included). */
+  /** The tickets this page counts: the items it stored for the first time (left out ones included) and the left out ones counted with no item. */
   readonly collected: number;
   /** Of those, the ones left out at collection, by reason. */
   readonly leftOut: Readonly<Record<string, number>>;
@@ -136,6 +144,7 @@ const copyCounters = (c: ZendeskImportRunCounters): ZendeskImportRunCounters => 
 const copyOf = (s: ZendeskImportRunSnapshot): ZendeskImportRunSnapshot => ({
   ...s,
   start: copyStart(s.start),
+  createdSince: s.createdSince === null ? null : new Date(s.createdSince),
   counters: copyCounters(s.counters),
   startedBy: { ...s.startedBy },
   queuedAt: new Date(s.queuedAt),
@@ -172,12 +181,16 @@ export class ZendeskImportRun extends AggregateRoot<string> {
     if (start.kind === 'CURSOR' ? start.cursor.trim() === '' : Number.isNaN(start.startTime.getTime())) return Err(new InvalidZendeskImportRunError('start'));
     const startedBy = starterOf(ctx);
     if (startedBy === undefined) return Err(new InvalidZendeskImportRunError('startedBy'));
+    const { createdSince } = input;
+    if (createdSince !== undefined && Number.isNaN(createdSince.getTime())) return Err(new InvalidZendeskImportRunError('createdSince', 'NOT_A_DATE'));
+    if (createdSince !== undefined && createdSince.getTime() > ctx.now.getTime()) return Err(new InvalidZendeskImportRunError('createdSince', 'IN_THE_FUTURE'));
     const run = new ZendeskImportRun({
       id: ctx.nextId(),
       version: 0,
       dryRun: input.dryRun,
       includeClosed: input.includeClosed,
       start: copyStart(start),
+      createdSince: createdSince === undefined ? null : new Date(createdSince),
       cursor: null,
       state: ZendeskImportRunState.QUEUED,
       phase: ZendeskImportRunPhase.COLLECTING,
@@ -213,6 +226,11 @@ export class ZendeskImportRun extends AggregateRoot<string> {
 
   get includeClosed(): boolean {
     return this.state.includeClosed;
+  }
+
+  /** The created-since cutoff of the run: the collection leaves out the tickets created before it. Undefined: none. */
+  get createdSince(): Date | undefined {
+    return this.state.createdSince === null ? undefined : new Date(this.state.createdSince);
   }
 
   get cancelRequested(): boolean {

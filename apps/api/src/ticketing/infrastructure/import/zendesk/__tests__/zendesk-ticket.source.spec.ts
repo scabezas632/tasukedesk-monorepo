@@ -407,6 +407,54 @@ describe('ZendeskTicketSource', () => {
       expect(page.endOfStream).toBe(true);
     });
 
+    // ADR-0079 «Actualización (2026-10-25)»: the cutoff is by creation; the export starts at it but answers older tickets updated since.
+    it('leaves out a ticket created before the cutoff whatever its brand or status, never asking whether an earlier pass imported it', async () => {
+      const cutoff = new Date('2026-06-01T00:00:00Z');
+      zendesk.on(
+        at(INCREMENTAL),
+        json(
+          incrementalPage(
+            [
+              zdTicket({ id: 1, created_at: '2026-05-31T23:59:59Z' }),
+              zdTicket({ id: 2, created_at: '2026-06-01T00:00:00Z' }),
+              zdTicket({ id: 3, created_at: '2026-01-01T00:00:00Z', status: 'solved' }),
+              zdTicket({ id: 4, created_at: '2026-01-01T00:00:00Z', brand_id: 999 }),
+              zdTicket({ id: 5, created_at: '2026-01-01T00:00:00Z', status: 'deleted' }),
+              zdTicket({ id: 6, created_at: '2026-01-01T00:00:00Z', status: 'weird' }),
+              zdTicket({ id: 7, created_at: '2026-07-01T00:00:00Z', brand_id: 999 }),
+            ],
+            'c1',
+            true,
+          ),
+        ),
+      );
+      const asked: string[] = [];
+      const wasImported = (ticket: { readonly sourceId: string }) => {
+        asked.push(ticket.sourceId);
+        return Promise.resolve(true);
+      };
+
+      const page = (await source.page({ startTime: cutoff }, { includeClosed: false, wasImported, createdSince: cutoff })).unwrap();
+
+      expect(page.tickets.map(({ zendeskId, leftOut }) => [zendeskId, leftOut])).toEqual([
+        ['1', 'created_before_start'],
+        ['2', undefined],
+        ['3', 'created_before_start'],
+        ['4', 'created_before_start'],
+        ['5', 'deleted'],
+        ['6', 'unknown_status'],
+        ['7', 'unmapped_brand'],
+      ]);
+      expect(asked).toEqual([]);
+    });
+
+    it('answers a ticket created before the cutoff as left out when it is read by id', async () => {
+      zendesk.on(at('/api/v2/tickets/1.json'), json({ ticket: zdTicket({ id: 1, created_at: '2026-01-01T00:00:00Z' }) }));
+
+      expect((await source.ticketById('1', { includeClosed: false, createdSince: new Date('2026-06-01T00:00:00Z') })).unwrap()).toEqual({ kind: 'SKIPPED', sourceId: '1', reason: 'created_before_start' });
+      expect(zendesk.requestsTo('/api/v2/tickets/1/comments.json')).toHaveLength(0);
+    });
+
     it('fails a page that says more follows but names no cursor', async () => {
       zendesk.on(at(INCREMENTAL), json(incrementalPage([zdTicket({ id: 1 })], null, false)));
 

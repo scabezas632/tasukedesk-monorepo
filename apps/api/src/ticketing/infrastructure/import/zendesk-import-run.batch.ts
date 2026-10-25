@@ -24,7 +24,7 @@ import { ZendeskImportRun } from '../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunFailureReason } from '../../domain/zendesk-import-run.js';
 import type { ZendeskImportRunRepository } from '../../domain/zendesk-import-run.repository.js';
 import { ZendeskAttachmentSource } from './zendesk/zendesk-attachment.source.js';
-import { ZendeskTicketSource } from './zendesk/zendesk-ticket.source.js';
+import { COUNT_ONLY_SKIP_REASONS, ZendeskTicketSource } from './zendesk/zendesk-ticket.source.js';
 import type { ZendeskSkipReason } from './zendesk/zendesk-ticket.source.js';
 import { ZendeskClient } from './zendesk/zendesk.client.js';
 import type { ZendeskFailure } from './zendesk/zendesk.client.js';
@@ -102,6 +102,8 @@ const tallyLeftOut = (tickets: readonly { readonly leftOut?: string }[]): Record
  * - A run whose cancel was requested is closed as CANCELLED before anything else; a QUEUED one begins.
  * - Collecting: ONE page of the export from the saved cursor; its heads become items (a ticket the run has already is left as it is) and the cursor and
  *   counters are saved with them in one unit of work, so a page read again after a lost lease counts nothing twice. The end of the export starts the import.
+ *   A ticket of an unmapped brand or created before the run's cutoff (`COUNT_ONLY_SKIP_REASONS`) is counted with no item: no list or report row. With no
+ *   item to tell it was seen, such a ticket that the export hands out twice (updated again while the run collects) counts twice.
  * - Importing: the next pending items by Zendesk creation time; each is asked again by id and handed to `ImportHistoricalTicket` (`preview` in a dry run),
  *   and its outcome is stored with the counters in one unit of work. None left: COMPLETED. The import is idempotent (ADR-0078 §2), so an item imported by a
  *   run that died before storing its outcome is found already imported.
@@ -146,8 +148,10 @@ export class ZendeskImportRunBatch {
     const attachments = new ZendeskAttachmentSource(client);
     const source = new ZendeskTicketSource({ client, mapping: connection.unwrap().mapping, attachments, pageSize: this.deps.pageSize ?? ZENDESK_COLLECT_PAGE });
     const importer = this.deps.importerFor(attachments);
+    const createdSince = run.createdSince;
     const options = {
       includeClosed: run.includeClosed,
+      ...(createdSince === undefined ? {} : { createdSince }),
       wasImported: (ticket: { readonly productId: string; readonly sourceId: string }) => importer.wasImported({ system: ImportSystem.ZENDESK, ...ticket }),
     };
 
@@ -199,14 +203,16 @@ export class ZendeskImportRunBatch {
     const page = await source.page(run.resumePosition, options);
     if (page.isErr()) return this.onFailure(run, page.unwrapErr(), ctx, input);
     const { tickets, afterCursor, endOfStream } = page.unwrap();
+    const countOnly = tickets.filter((ticket) => ticket.leftOut !== undefined && COUNT_ONLY_SKIP_REASONS.has(ticket.leftOut));
+    const kept = countOnly.length === 0 ? tickets : tickets.filter((ticket) => ticket.leftOut === undefined || !COUNT_ONLY_SKIP_REASONS.has(ticket.leftOut));
     let collected = 0;
     let leftOut = 0;
     const saved = await this.persist(run, async (fresh) => {
-      const stored = await this.deps.items.addCollected(fresh.id, tickets);
-      collected = stored.length;
-      const leftOutCounts = tallyLeftOut(stored);
+      const stored = await this.deps.items.addCollected(fresh.id, kept);
+      collected = stored.length + countOnly.length;
+      const leftOutCounts = tallyLeftOut([...stored, ...countOnly]);
       leftOut = Object.values(leftOutCounts).reduce((sum, count) => sum + count, 0);
-      return fresh.recordPage({ cursor: afterCursor, endOfStream, collected: stored.length, leftOut: leftOutCounts }, ctx.now);
+      return fresh.recordPage({ cursor: afterCursor, endOfStream, collected, leftOut: leftOutCounts }, ctx.now);
     });
     if (saved.kind !== 'SAVED') return this.notSaved(run, saved, ctx);
     this.deps.logger.info('zendesk_import_run_page_collected', { runId: run.id, read: tickets.length, collected, leftOut, endOfStream });

@@ -29,10 +29,18 @@ export interface ZendeskReadOptions {
    * over `onlyIfImported` so their new status and comments reach Tasuke (§10). Absent: every solved or closed ticket is left out.
    */
   readonly wasImported?: (ticket: { readonly productId: string; readonly sourceId: string }) => Promise<boolean>;
+  /** The run's created-since cutoff: a ticket created before it is left out (`created_before_start`), never imported nor refreshed. Absent: none. */
+  readonly createdSince?: Date;
 }
 
 /** Why a ticket of the export was left out; the report counts these by Zendesk id, never by content. */
-export type ZendeskSkipReason = 'deleted' | 'not_open' | 'unknown_status' | 'unmapped_brand' | 'gone';
+export type ZendeskSkipReason = 'deleted' | 'not_open' | 'unknown_status' | 'unmapped_brand' | 'created_before_start' | 'gone';
+
+/**
+ * The reasons the collection counts with no item (ADR-0079 «Actualización (2026-10-25)»): in an account of many brands, or a cutoff on years of history,
+ * they are most of the export, and no later step needs them one by one. They count in the run's `leftOut` only: the items list and the report have no row.
+ */
+export const COUNT_ONLY_SKIP_REASONS: ReadonlySet<ZendeskSkipReason> = new Set<ZendeskSkipReason>(['unmapped_brand', 'created_before_start']);
 
 /** What the source makes of one Zendesk ticket: a ticket ready for `ImportHistoricalTicket`, or one it left out. */
 export type ZendeskTicketItem =
@@ -103,13 +111,18 @@ export class ZendeskTicketSource {
     return this.itemOf(ticket.unwrap(), options);
   }
 
-  /** Whether a ticket is left out (deleted, unknown status, not open, unmapped brand) or kept, by its status and brand alone: no other call to Zendesk. */
+  /**
+   * Whether a ticket is left out (deleted, unknown status, created before the cutoff, not open, unmapped brand) or kept, by its status, creation and brand
+   * alone: no other call to Zendesk. The cutoff comes before the open/imported check, so a ticket created before it is never refreshed either (and nobody
+   * asks whether an earlier pass imported it).
+   */
   private async classify(ticket: ZendeskTicket, options: ZendeskReadOptions): Promise<Classified> {
     const sourceId = String(ticket.id);
     const skip = (reason: ZendeskSkipReason): Classified => ({ kind: 'SKIPPED', reason });
     if (ticket.status === 'deleted') return skip('deleted');
     const category = CATEGORY_OF[ticket.status];
     if (category === undefined) return skip('unknown_status');
+    if (options.createdSince !== undefined && new Date(ticket.created_at).getTime() < options.createdSince.getTime()) return skip('created_before_start');
     const brand = ticket.brand_id === null || ticket.brand_id === undefined ? undefined : this.deps.mapping.brands.get(ticket.brand_id);
     // Solved or closed without `includeClosed`: read (comments and all) only when an earlier pass imported it, to refresh it; otherwise left out as before.
     const onlyIfImported = !options.includeClosed && !OPEN_CATEGORIES.has(category);

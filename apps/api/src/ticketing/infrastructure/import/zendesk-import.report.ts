@@ -37,8 +37,10 @@ export interface ZendeskImportReport {
   readonly failureReason?: ZendeskImportRunFailureReason;
   /** The cursor a new run resumes from; only when the run is complete (every ticket before it was handled). */
   readonly cursor?: string;
+  /** The run's created-since cutoff (ISO 8601), when it has one: tickets created before it are left out as `created_before_start`. */
+  readonly createdSince?: string;
   readonly counts: {
-    /** Every ticket the export handed out, left out ones included. */
+    /** Every ticket the export handed out, left out ones included (also the ones counted with no line: see `tickets`). */
     readonly read: number;
     readonly imported: number;
     readonly updated: number;
@@ -50,7 +52,10 @@ export interface ZendeskImportReport {
     readonly wouldImport: number;
     readonly wouldUpdate: number;
   };
-  /** Every ticket of the export, in the order of the import (Zendesk creation time), left out ones in their place. */
+  /**
+   * Every ticket of the export, in the order of the import (Zendesk creation time), left out ones in their place, except the ones of an unmapped brand or
+   * created before the cutoff (`unmapped_brand`, `created_before_start`): those are only counted, in `counts.leftOut` and `counts.read`.
+   */
   readonly tickets: readonly ZendeskImportReportTicket[];
   readonly attachmentsSkipped: ReadonlyArray<{ readonly zendeskId: string; readonly commentId: string; readonly fileName: string; readonly reason: ImportAttachmentSkipReason }>;
   readonly sideConversations: { readonly tickets: number; readonly total: number };
@@ -94,6 +99,7 @@ export async function buildZendeskImportReport(run: ZendeskImportRunSnapshot, it
     complete,
     ...(run.failureReason === null ? {} : { failureReason: run.failureReason }),
     ...(complete && run.cursor !== null ? { cursor: run.cursor } : {}),
+    ...(run.createdSince === null ? {} : { createdSince: run.createdSince.toISOString() }),
     counts: {
       read: c.collected,
       imported: c.imported,
@@ -131,6 +137,7 @@ export async function* streamZendeskImportReportJson(source: ZendeskImportReport
     complete,
     ...(run.failureReason === null ? {} : { failureReason: run.failureReason }),
     ...(complete && run.cursor !== null ? { cursor: run.cursor } : {}),
+    ...(run.createdSince === null ? {} : { createdSince: run.createdSince.toISOString() }),
   };
   yield `${JSON.stringify(head).slice(0, -1)},"tickets":[`;
   const attachmentsSkipped: Array<ZendeskImportReport['attachmentsSkipped'][number]> = [];
