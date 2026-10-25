@@ -12,7 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## v0.5.0 (sin publicar)
+## 0.5.0 — 2026-10-25
+
+Publicada desde la etiqueta `v0.5.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de
+esta sección.
 
 ### Qué trae
 
@@ -52,17 +55,177 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   (`?format=json|csv`) y `POST /finish`. Todas exigen `TENANT_ADMIN`. El SDK suma sus métodos, entre ellos
   `zendeskImportReportOpen`, que abre el informe como flujo.
 
+**Búsqueda de texto en la bandeja** ([ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md))
+
+- **Encontrar un ticket por lo que dice.** El buscador de la bandeja busca en el asunto, el extracto y el número del
+  ticket, en el nombre de su contacto (nunca su correo ni su teléfono) y en lo escrito en la conversación: mensajes del
+  cliente, notas internas y respuestas que salieron. Una respuesta que todavía se puede deshacer, o que se deshizo, no
+  cuenta. Primero aparecen los tickets que coinciden por sus datos y después los que coinciden solo por un mensaje; el
+  resultado es siempre la fila del ticket, nunca el texto de un mensaje o de una nota.
+- Lo que tiene forma de número (`IBU-1042`, `zendesk 12345`) se sigue buscando como número exacto; todo lo demás es
+  búsqueda de texto, con los filtros de la bandeja. Hasta 200 resultados por búsqueda: si hay más, el panel pide
+  afinar. El texto buscado no viaja en la URL, no se guarda ni aparece en los logs.
+- **Dos motores, a elección de cada organización.** Por defecto, los índices de texto de MongoDB, que funcionan en
+  cualquier instalación y encuentran palabras completas. Con un servidor que tiene Atlas Search (un cluster de MongoDB
+  Atlas), el administrador de la organización puede elegir «Atlas Search» en **Plataforma › Búsqueda de tickets**:
+  encuentra también el comienzo de una palabra y tolera un error de tipeo. Mientras Atlas prepara sus índices, o si no
+  responde, la búsqueda sigue con los índices de texto y la bandeja avisa que los resultados vienen del modo reducido
+  ([Búsqueda de texto y Atlas Search](14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)).
+- Operación: logs `ticket_search*` y métricas `tasuke_ticket_search*`, nunca con el texto buscado
+  ([logs](14-operacion/03-logs.md#búsqueda-de-texto), [métricas](14-operacion/04-salud-y-metricas.md#catálogo)).
+- API (aditivo): `POST /v1/tickets/search` (el texto `q` va en el cuerpo, con los mismos filtros que `GET /v1/tickets`)
+  y `GET`/`PUT /v1/ticket-search/engine` (solo `TENANT_ADMIN`; 409 `SEARCH_ENGINE_UNAVAILABLE` si el servidor no tiene
+  Atlas Search).
+
+**Edición masiva de tickets** ([ADR-0084](adr/0084-edicion-masiva-de-tickets.md))
+
+- **Una acción para muchos tickets.** La tabla y el kanban de la bandeja tienen una casilla por ticket (también `x` y
+  Shift + clic) y una barra con «N seleccionados». Sobre hasta 100 tickets de un mismo producto se aplica una acción:
+  asignar, prioridad, tema, estado por categoría, relacionar con un ticket principal, descartar con un motivo o, en la
+  lista de descartados, restaurar.
+- Antes de aplicar, un resumen y la palabra «confirmar»; no hay deshacer. Cada ticket se cambia con su caso de uso de
+  siempre, con los mismos permisos, avisos y actualizaciones de Slack que de a uno. El resultado dice qué cambió, qué
+  quedó igual y qué se rechazó, con su motivo, y quedan seleccionados solo los rechazados.
+- API (aditivo): `POST /v1/ticket-bulk-actions`, que responde el resultado de cada ticket.
+
+**Menú del ticket y cambios desde la lista** ([ADR-0081](adr/0081-menu-contextual-del-ticket-en-la-bandeja.md),
+[ADR-0083](adr/0083-asignado-y-estado-desde-la-lista.md))
+
+- **Un menú en cada ticket de la bandeja**, en la tabla y en el kanban: «Abrir», «Abrir en otra pestaña», «Copiar URL»,
+  «Copiar número», «Cambiar estado ›» y «Asignar a ›». Se abre con clic derecho (Shift + clic derecho deja el menú del
+  navegador), con el botón «⋯», con Shift+F10 o la tecla de menú, y con un toque largo en pantallas táctiles.
+- **Estado y asignado desde la celda.** En la tabla, el sello de estado y el asignado abren su selector ahí mismo; en el
+  kanban, el asignado. Ofrecen los mismos destinos y las mismas personas que el detalle, y lo decide la API: nada cambia
+  hasta que responde.
+- **Cambio de comportamiento:** el botón «Mover a…» de las tarjetas del kanban deja de existir; mover sin arrastrar se
+  hace con «Cambiar estado» del menú.
+
+**Respuestas rápidas** ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md))
+
+- **Textos guardados para no escribir lo mismo.** Una respuesta rápida es de un producto y tiene alcance de producto
+  (la administra el `PRODUCT_ADMIN` en Producto › Respuestas rápidas), de equipo (cualquier miembro activo, en la página
+  del equipo) o personal («Mis respuestas rápidas», solo para su dueño). Tiene título, atajo y temas opcionales,
+  historial de cambios (las de producto y de equipo) y se archiva, se restaura o se borra.
+- **Se insertan, nunca se envían solas.** En el compositor de respuesta, de notas internas y de notas de la derivación,
+  un selector (o `/` y el atajo) inserta el texto con sus campos ya resueltos (`{{contact.firstName}}`,
+  `{{ticket.number}}`, `{{product.name}}`, `{{agent.displayName}}`), y el agente lo edita antes de enviar. La respuesta
+  sigue su camino de siempre, con su ventana para deshacer.
+- **Adjuntos incluidos:** hasta 10 archivos y 18 MB por respuesta rápida, guardados en el almacén de adjuntos de la
+  instalación (`attachments copy-store` también los copia) y copiados al borrador al insertar. Una respuesta rápida
+  «solo para notas», y las de un equipo especialista, nunca se insertan en una respuesta al cliente.
+- **Slack:** el modal «Responder al cliente» no tiene selector; enlaza al ticket en el panel para usarlas allí.
+- API (aditivo): `/v1/canned-responses` (listar, crear, editar, archivar, restaurar, borrar, sus archivos, `render` e
+  `history`), solo para agentes.
+
+**Automatizaciones de tickets, primera entrega** ([ADR-0085](adr/0085-automatizaciones-de-tickets.md))
+
+- **Reglas por evento en cada producto.** El `PRODUCT_ADMIN` crea, edita, ordena, enciende y apaga reglas que se
+  evalúan cuando el ticket se crea, el cliente responde, cambia el estado, el asignado, la prioridad o el tema, se vence
+  el SLA o se abre una derivación. Las condiciones leen canal, tema, prioridad, asignado, equipo dueño, empresa, SLA y
+  estado (por categoría o por un estado concreto), combinadas con «todas» o «alguna».
+- **Acciones:** cambiar asignado, prioridad, tema o estado por categoría (con las mismas reglas que el cambio a mano),
+  dejar una nota interna (escrita en la regla o tomada de una respuesta rápida del producto), avisar a agentes en la
+  campana y enviar al cliente un aviso del sistema con una plantilla limitada a las variables permitidas, sin
+  contenido de mensajes ni datos internos.
+- Las reglas se aplican en el orden del producto, con «no seguir con las demás»; lo que hace una regla no dispara otras,
+  y después de 100 cambios automáticos en un ticket las reglas dejan de cambiarlo (los avisos al cliente siguen).
+- **Lo que hace una regla se ve:** el historial del ticket dice «Automatización: <regla>», una nota de una regla figura
+  como «Una automatización» (en Slack, como de la mesa de ayuda, sin nombre de persona) y la campana muestra el aviso de
+  la regla con su nombre y su texto. Cada regla guarda el historial de sus ejecuciones.
+- **Sin cambios para los productos que ya existen:** ningún producto tiene reglas hasta que su administrador las crea, y
+  el acuse de recibo y el aviso al derivar siguen funcionando como en 0.4.0.
+- API (aditivo): `/v1/products/{productId}/automation-rules` (listar, leer, crear, editar, borrar, `reorder`, `enable`,
+  `disable` y `{ruleId}/runs`), solo `PRODUCT_ADMIN`. En esta entrega las reglas se administran solo por la API (ver
+  «Limitaciones conocidas»).
+
+**Derivaciones en el panel**
+
+- **La tarjeta de la derivación, ordenada por quién la tiene:** equipo, nivel, quién la tomó y redirecciones arriba, las
+  acciones por importancia y la pregunta pendiente como llamado a responder.
+- **La actividad, como una conversación.** Solicitudes de información, notas y redirecciones van en un solo hilo
+  cronológico que se desplaza como un chat y abre en el último mensaje. Al pie, un compositor envía una nota, deja que
+  el equipo destino pregunte a la mesa de ayuda y que la mesa de ayuda responda la pregunta pendiente. Si se elige una
+  nota mientras hay una pregunta esperando, el compositor advierte que la nota no la responde.
+
+**Panel**
+
+- «Instalación» se divide en tres páginas, **General**, **Slack** y **Gmail**, cada una con su dirección
+  ([Página Instalación](13-instalacion/06-pagina-instalacion-y-primeros-pasos.md)); la dirección anterior abre la
+  página general.
+- Textos más grandes (las letras chicas pasan a 13 y 14 px), estados vacíos como tarjetas con Tasu, y las filas con
+  tres o más acciones (equipos, temas, proveedores de ingreso, agentes) dejan a la vista la principal y el resto en un
+  menú «⋯».
+- Correcciones: un ajuste guardado se anuncia recién cuando la pantalla muestra lo guardado (antes, una edición
+  inmediata podía perderse, por ejemplo la cita en los ajustes de respuesta); columnas de las tablas de derivaciones
+  alineadas y asuntos cortos que se ven enteros.
+
+**Documentación**
+
+- Tutorial nuevo: [pasar los adjuntos de GridFS a S3](14-operacion/07-tutorial-migrar-adjuntos-a-s3.md), de crear el
+  bucket y sus permisos a borrar los adjuntos de GridFS.
+
+### Actualizar desde 0.4.0
+
+Con el procedimiento de siempre ([Operación, «Actualizar»](14-operacion/01-actualizar.md) o
+[Kubernetes, «Actualizar»](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md#actualizar)), con su respaldo
+previo. Además:
+
+- **Comprobar que los nodos son `linux/amd64`:** las imágenes de 0.5.0 ya no se publican para `linux/arm64` (ver
+  «Cambios que rompen»).
+- **Sin variables nuevas obligatorias**, y sin cambios en los valores del chart ni en el Compose. Opcionales, solo para
+  el comando `import zendesk`: `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` y
+  `ZENDESK_REQUESTS_PER_MINUTE` (200 por defecto); la API no las lee. La importación desde el panel usa variables que ya
+  existían (`SECRET_SEALING_KEYS` y el planificador) y necesita salida HTTPS a `*.zendesk.com`.
+- **Índices de texto nuevos:** al arrancar, la API crea `ticket_text` en `tickets` y `message_text` en `messages` sobre
+  los datos que ya existen. En una base grande la primera construcción tarda, sobre todo la de `messages`: conviene
+  desplegar fuera de las horas de más uso. Una base de desarrollo que corrió una versión intermedia de `main` puede
+  necesitar `db.tickets.dropIndex('ticket_text')` antes de arrancar
+  ([detalle](14-operacion/05-diagnostico-y-limites.md#búsqueda-de-texto-y-atlas-search)); una instalación que viene de
+  0.4.0 no.
+- **Atlas Search es opcional:** toda organización empieza con los índices de texto. Para usarlo, el administrador de la
+  organización lo elige en el panel y la API crea sus índices; no hay variables que configurar.
+- **Colecciones e índices nuevos** de MongoDB (respuestas rápidas y sus archivos, importación desde Zendesk, reglas de
+  automatización con sus ejecuciones y conteos, y el motor de búsqueda de cada organización): la API los crea sola al
+  arrancar.
+- **Slack:** sin cambios en el manifiesto ni en los alcances.
+
+### Migraciones de datos
+
+Ninguna. Las colecciones nuevas empiezan vacías, los campos nuevos de tickets y mensajes son opcionales y los índices
+los crea la API al arrancar. Sin una migración nueva, 0.4.0 no se niega a arrancar sobre estos datos, pero volver atrás
+sigue siendo restaurar el respaldo tomado antes de actualizar: 0.4.0 no conoce los tickets importados, las notas de una
+automatización ni las entradas nuevas del historial.
+
 ### Cambios que rompen
 
-- **Un autor nuevo en los mensajes** (`GET /v1/tickets/{id}`): un mensaje importado de otra mesa de ayuda cuyo autor no
-  se emparejó con un agente tiene `author: { type: "IMPORTED", displayName }`, sin `id`. Un cliente que asuma que el
-  autor es siempre `CONTACT` o `AGENT` debe tratar ese caso.
-- **Un valor nuevo en el historial** (`GET /v1/tickets/{id}/activity`): la entrada `TICKET_IMPORTED`, con
-  `importedFrom` y `externalNumber` («Importado desde Zendesk #12345»). Un cliente debe ignorar los valores que no conoce.
+- **Imágenes solo para `linux/amd64`.** Las imágenes de la API y del panel de 0.5.0 no tienen variante `linux/arm64`:
+  un nodo arm64 (Graviton, por ejemplo) no puede extraerlas. Antes de actualizar, mover la carga a nodos amd64
+  ([Versiones y publicación](16-versiones-y-publicacion.md#qué-publica-una-versión)).
+- **Autores nuevos en los mensajes** (`GET /v1/tickets/{id}`): un mensaje importado de otra mesa de ayuda cuyo autor no
+  se emparejó con un agente tiene `author: { type: "IMPORTED", displayName }`, sin `id`, y una nota que dejó una regla
+  de automatización tiene `author: { type: "AUTOMATION", id }`, con el id de la regla. Un cliente que asuma que el autor
+  es siempre `CONTACT` o `AGENT` debe tratar esos casos.
+- **Valores nuevos en listas cerradas:** el historial de `GET /v1/tickets/{id}/activity` trae las entradas
+  `TICKET_IMPORTED` (con `importedFrom` y `externalNumber`, «Importado desde Zendesk #12345») y `AUTOMATION_NOTICE_SENT`
+  (con `ruleId`), y el `actor` de cualquier entrada puede ser de tipo `AUTOMATION`; los avisos de
+  `GET /v1/me/notifications` pueden ser `AUTOMATION_NOTICE`. Un cliente debe ignorar los valores que no conoce.
 
 Estos cambios en `/v1` se aceptan mientras Tasuke Desk está en `0.x` y `/v1` no tiene consumidores
 publicados ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
 la comprobación de compatibilidad los ignora solo frente a `v0.4.0`.
+
+### Limitaciones conocidas
+
+- Las automatizaciones no tienen pantalla en el panel todavía: las reglas se crean y se ordenan por la API, y el panel
+  solo muestra lo que hicieron. Tampoco señala un ticket que llegó al tope de 100 cambios automáticos.
+- Las reglas por tiempo y el cierre automático no corren todavía: la API acepta una regla por tiempo, pero no se
+  evalúa. El acuse de recibo (ADR-0050) y el aviso al derivar (ADR-0053) siguen fijos; todavía no son reglas precreadas.
+- Los avisos al cliente de una regla solo salen en tickets que llegaron por correo; el widget y la API no los reciben.
+- Las respuestas rápidas se usan solo desde el panel: el modal de Slack no tiene selector.
+- La búsqueda de texto no tiene recuento total y llega hasta 200 resultados; con los índices de texto, solo encuentra
+  palabras completas. El texto buscado se pierde al recargar la página.
+- La importación desde Zendesk se conecta solo con un token de API, que Zendesk retira el 2027-04-30; la conexión por
+  OAuth está pendiente. Freshdesk, Help Scout y Jira siguen sin importador.
 
 ## 0.4.0 — 2026-10-21
 
