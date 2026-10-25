@@ -85,11 +85,12 @@ export class AutomationEngineModule implements OnModuleInit {
     @Inject(RunEventRules) private readonly eventRules: RunEventRules,
     @Inject(RunTimeRules) private readonly timeRules: RunTimeRules,
     @Inject(RearmTimeRules) private readonly rearm: RearmTimeRules,
+    @Inject(AUTOMATION_RULE_REPOSITORY) private readonly rules: AutomationRuleRepository,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new AutomationEventRulesHandler(this.eventRules));
-    this.registry.register(new AutomationTimeRulesScheduleHandler(this.scheduler));
+    this.registry.register(new AutomationTimeRulesScheduleHandler(this.scheduler, this.rules));
     this.registry.register(new AutomationTimeRulesRearmHandler(this.rearm));
     this.tasks.register(new RunTimeRulesTaskHandler(this.timeRules));
   }
