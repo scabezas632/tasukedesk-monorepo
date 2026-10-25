@@ -351,6 +351,16 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.internal-note-added', { type: 'AUTOMATION', id: RULE }, 'automation:x']]);
     });
 
+    it('takes the note of an automation once per id it names: the same note asked again writes nothing and says so', async () => {
+      const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
+      const noteId = '00000000-0000-7000-8000-0000000000f8';
+      expect(expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId });
+      messages.outbox.length = 0;
+      expect(expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId, alreadyAdded: true });
+      expect(await messages.findByTicket(ticketId)).toHaveLength(1);
+      expect(messages.outbox).toEqual([]);
+    });
+
     it('does not find the ticket for an automation of another product, and refuses files or an e-mail from one', async () => {
       const automation = (productId: string): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: '00000000-0000-7000-8000-0000000000f1' });
       expectErr(await addInternalNote.execute({ actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);

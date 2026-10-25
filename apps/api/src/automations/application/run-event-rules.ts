@@ -121,7 +121,7 @@ export class RunEventRules {
         actions.push({ type: action.type, outcome: 'REFUSED', code: LIMIT_REACHED_CODE });
         continue;
       }
-      const outcome = await this.run(action, rule, actor, command, pass, ctx.correlationId);
+      const outcome = await this.run(action, rule, actor, command, pass, ctx.correlationId, index);
       actions.push({ type: action.type, ...outcome });
       if (outcome.outcome !== 'DONE') continue;
       pass.stale = true;
@@ -130,7 +130,7 @@ export class RunEventRules {
     await this.deps.runs.record({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId: command.ticketId, event: command.event, triggerEventId: command.triggerEventId, ranAt: ctx.now, actions });
   }
 
-  private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, pass: Pass, correlationId: string): Promise<AutomationActionOutcome> {
+  private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, pass: Pass, correlationId: string, actionIndex: number): Promise<AutomationActionOutcome> {
     if (action.type === 'SEND_CUSTOMER_NOTICE') return this.deps.tickets.noticeCustomer({ actor, ticketId: command.ticketId, triggerEventId: command.triggerEventId }); // golden rule 1
     if (action.type === 'NOTIFY_AGENTS') {
       // Whom «the assignee» and «the owner team» mean is read now: an earlier action of the rule may have changed them.
@@ -139,7 +139,7 @@ export class RunEventRules {
       const { assigneeId, ownerTeamId } = facts;
       return this.deps.agents.notify({ actor, ticketId: command.ticketId, recipients: action.recipients, assigneeId, ownerTeamId, ruleName: rule.name, text: action.text, triggerEventId: command.triggerEventId });
     }
-    const change = await this.changeOf(action, rule);
+    const change = await this.changeOf(action, rule, { triggerEventId: command.triggerEventId, actionIndex });
     if (change.isErr()) return { outcome: 'REFUSED', code: change.unwrapErr() };
     return this.deps.tickets.change({ actor, ticketId: command.ticketId, change: change.unwrap(), correlationId });
   }
@@ -155,7 +155,7 @@ export class RunEventRules {
   }
 
   /** The ticket change of an action, or the code that refuses it before ticketing is asked. */
-  private async changeOf(action: AutomationAction, rule: AutomationRule): Promise<Result<AutomationTicketChange, string>> {
+  private async changeOf(action: AutomationAction, rule: AutomationRule, place: { readonly triggerEventId: string; readonly actionIndex: number }): Promise<Result<AutomationTicketChange, string>> {
     switch (action.type) {
       case 'SET_ASSIGNEE':
       case 'SET_PRIORITY':
@@ -163,11 +163,11 @@ export class RunEventRules {
       case 'SET_STATUS_CATEGORY':
         return Ok(action);
       case 'ADD_INTERNAL_NOTE': {
-        if (action.note.source === 'TEXT') return Ok({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: action.note.text } });
+        if (action.note.source === 'TEXT') return Ok({ type: 'ADD_INTERNAL_NOTE', ...place, note: { kind: 'TEXT', text: action.note.text } });
         // ADR-0080, ADR-0085 §3: read when the rule runs, so an edit of the reply is what the note says and an archived reply leaves none.
         const template = await this.deps.quickReplies.productReplyTextOf(rule.productId, action.note.quickReplyId);
         if (template.isNone()) return Err(QUICK_REPLY_UNAVAILABLE_CODE);
-        return Ok({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template: template.unwrap(), authorName: rule.name } });
+        return Ok({ type: 'ADD_INTERNAL_NOTE', ...place, note: { kind: 'QUICK_REPLY', template: template.unwrap(), authorName: rule.name } });
       }
       default:
         return Err(ACTION_UNAVAILABLE_CODE);

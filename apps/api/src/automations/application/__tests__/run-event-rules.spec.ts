@@ -217,14 +217,14 @@ describe('RunEventRules', () => {
     it('leaves the rule\'s own text as a note', async () => {
       await given({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar la factura' } }] });
       await runOn();
-      expect(tickets.changes.map((change) => change.change)).toEqual([{ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'Revisar la factura' } }]);
+      expect(tickets.changes.map((change) => change.change)).toEqual([{ type: 'ADD_INTERNAL_NOTE', triggerEventId: EVENT, actionIndex: 0, note: { kind: 'TEXT', text: 'Revisar la factura' } }]);
     });
 
     it('leaves the text of a PRODUCT quick reply as a note, with the rule\'s name for the agent', async () => {
       await given({ name: 'Facturas al equipo', actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } }] });
       await runOn();
       expect(tickets.changes.map((change) => change.change)).toEqual([
-        { type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template: 'Hola {{contact.firstName}}, lo ve {{agent.displayName}}', authorName: 'Facturas al equipo' } },
+        { type: 'ADD_INTERNAL_NOTE', triggerEventId: EVENT, actionIndex: 0, note: { kind: 'QUICK_REPLY', template: 'Hola {{contact.firstName}}, lo ve {{agent.displayName}}', authorName: 'Facturas al equipo' } },
       ]);
     });
 

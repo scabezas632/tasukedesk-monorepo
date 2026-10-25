@@ -154,14 +154,29 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   });
 
   it('leaves the note of a rule as it is written, authored by the rule', async () => {
-    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'Revisar {{ticket.number}}' } })).toEqual({ outcome: 'DONE' });
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'TEXT', text: 'Revisar {{ticket.number}}' } })).toEqual({ outcome: 'DONE' });
     const [note] = await messages.findByTicket(ticketId);
     expect(note?.toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: 'Revisar {{ticket.number}}' });
   });
 
+  it('leaves the note of one action of one event once, whatever handles the event again (a redelivery or a retry)', async () => {
+    const note = { type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'TEXT', text: 'Revisar' } } as const;
+    expect(await change(note)).toEqual({ outcome: 'DONE' });
+    expect(await change(note)).toEqual({ outcome: 'UNCHANGED' });
+    expect(await messages.findByTicket(ticketId)).toHaveLength(1);
+    expect(await change({ ...note, triggerEventId: '00000000-0000-7000-8000-0000000000aa' })).toEqual({ outcome: 'DONE' }); // another event: another note
+    expect(await messages.findByTicket(ticketId)).toHaveLength(2);
+  });
+
+  it('keeps the notes of one rule on one event in the order of its actions, as ids of the same instant are ordered', async () => {
+    for (const actionIndex of [0, 1, 2]) await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex, note: { kind: 'TEXT', text: `n${actionIndex}` } });
+    const ids = (await messages.findByTicket(ticketId)).map((message) => ({ id: message.id, body: message.toSnapshot().body }));
+    expect([...ids].sort((a, b) => a.id.localeCompare(b.id)).map((row) => row.body)).toEqual(['n0', 'n1', 'n2']);
+  });
+
   it('fills a quick reply of the rule with the ticket\'s values, and the rule\'s name for the agent (ADR-0080 §4, ADR-0085 §5)', async () => {
     const template = 'Hola {{contact.firstName}}, el ticket {{ticket.number}} de {{product.name}} lo revisa {{agent.displayName}}.';
-    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template, authorName: 'Facturas al equipo' } })).toEqual({ outcome: 'DONE' });
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 1, note: { kind: 'QUICK_REPLY', template, authorName: 'Facturas al equipo' } })).toEqual({ outcome: 'DONE' });
     const [note] = await messages.findByTicket(ticketId);
     expect(note?.toSnapshot().body).toBe('Hola Jane, el ticket IBU-7 de Portal lo revisa Facturas al equipo.');
   });
@@ -169,7 +184,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   it('reports a note on a closed ticket as refused', async () => {
     ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'CLOSED', workflowVersion: 1 } });
     statusesOf.set(PRODUCT, SOLVED, StatusCategory.CLOSED);
-    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'x' } })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' });
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 2, note: { kind: 'TEXT', text: 'x' } })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' });
   });
 
   it('schedules the notice of the rule to the customer through the system notice task, once per rule and event (golden rule 1)', async () => {

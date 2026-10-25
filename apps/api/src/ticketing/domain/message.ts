@@ -384,10 +384,11 @@ export class Message extends AggregateRoot<string> {
     return Ok(created);
   }
 
-  /** ADR-0085 §3: a rule of the ticket's product leaves an internal note, authored by the rule. Whether it may is the use case's; it carries no files. */
-  static automationNote(input: { ticketId: string; productId: string; ruleId: string; body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  /** ADR-0085 §3: a rule of the ticket's product leaves an internal note, authored by the rule, with the id its run derived (`id`). Whether it may is the use case's; it carries no files. */
+  static automationNote(input: { ticketId: string; productId: string; ruleId: string; body: string; id?: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
     if (!isCanonicalUuid(input.productId)) return invalid('productId');
-    const message = Message.create(MessageVisibility.INTERNAL, { ticketId: input.ticketId, body: input.body, author: { type: 'AUTOMATION', id: input.ruleId }, attachmentIds: [] }, ctx.nextId(), ctx);
+    if (input.id !== undefined && !isCanonicalUuid(input.id)) return invalid('messageId');
+    const message = Message.create(MessageVisibility.INTERNAL, { ticketId: input.ticketId, body: input.body, author: { type: 'AUTOMATION', id: input.ruleId }, attachmentIds: [] }, input.id ?? ctx.nextId(), ctx);
     if (message.isErr()) return message;
     const created = message.unwrap();
     created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));

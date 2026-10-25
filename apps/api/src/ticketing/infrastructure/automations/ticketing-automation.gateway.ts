@@ -39,14 +39,34 @@ export interface TicketingAutomationGatewayDeps {
   readonly clock: Clock;
 }
 
-/** The key of a rule's run on an event: a UUID derived from both (version 8, RFC 9562), the same on every delivery of the event. */
-export function automationNoticeKeyOf(eventId: string, ruleId: string): string {
-  const bytes = createHash('sha256').update(`automation-customer-notice:${eventId.toLowerCase()}:${ruleId.toLowerCase()}`).digest().subarray(0, 16);
+/** A UUID derived from a purpose and a key (version 8, RFC 9562): the same on every delivery of the event the key names. */
+function derivedUuid(purpose: string, key: string): string {
+  const bytes = createHash('sha256').update(`${purpose}:${key.toLowerCase()}`).digest().subarray(0, 16);
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x80;
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = bytes.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+/**
+ * The id of the note an action of a rule leaves on an event: the same on every delivery of the event, so it is left once. It keeps the instant of the event
+ * (its UUIDv7 prefix) and then the action's place in the rule, so the notes of one rule that share an instant read in the order of its actions (a thread is
+ * ordered by instant, then id); the rest is a hash of the event and the rule (version 8, RFC 9562).
+ */
+export function automationNoteIdOf(triggerEventId: string, ruleId: string, actionIndex: number): string {
+  const hash = createHash('sha256').update(`automation-note:${triggerEventId.toLowerCase()}:${ruleId.toLowerCase()}`).digest();
+  const bytes = Buffer.alloc(16);
+  Buffer.from(triggerEventId.replaceAll('-', '').slice(0, 12), 'hex').copy(bytes, 0); // 48 bits: the instant of the event
+  bytes[6] = 0x80 | ((actionIndex >> 8) & 0x0f);
+  bytes[7] = actionIndex & 0xff;
+  hash.copy(bytes, 8, 0, 8);
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The key of a rule's run on an event: a UUID derived from both, the same on every delivery of the event. */
+export const automationNoticeKeyOf = (eventId: string, ruleId: string): string => derivedUuid('automation-customer-notice', `${eventId}:${ruleId}`);
 
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
 function outcomeOf(ticketId: string, result: TicketChangeResult): AutomationActionOutcome {
@@ -106,7 +126,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOf(ticketId, await this.deps.moveToCategory.execute({ ...base, category: change.category }));
       case 'ADD_INTERNAL_NOTE': {
         const body = change.note.kind === 'TEXT' ? change.note.text : await this.render(ticketId, change.note.template, change.note.authorName);
-        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body }), () => true);
+        // One note per action of the rule on the event: its id is derived from the key, so a redelivered or retried event finds it there.
+        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
       }
     }
   }
