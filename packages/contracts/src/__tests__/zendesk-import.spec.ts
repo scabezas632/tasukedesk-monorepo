@@ -88,6 +88,7 @@ describe('the Zendesk import contracts', () => {
       dryRun: false,
       includeClosed: false,
       start: { kind: 'CURSOR' },
+      createdSince: null,
       startedBy: { kind: 'AGENT', agentId: '0192f0a0-0000-7000-8000-0000000000e1' },
       cancelRequested: false,
       queuedAt: '2026-10-23T12:00:00.000Z',
@@ -101,6 +102,17 @@ describe('the Zendesk import contracts', () => {
     it('starts a preview or an import, closed tickets optional, and refuses a misspelt option', () => {
       expect(startZendeskImportRunRequestSchema.parse({ dryRun: true })).toEqual({ dryRun: true });
       expect(startZendeskImportRunRequestSchema.safeParse({ dryRun: false, includeClosd: true }).success).toBe(false);
+    });
+
+    it('takes an optional created-since cutoff as an ISO 8601 date-time, and refuses anything else', () => {
+      expect(startZendeskImportRunRequestSchema.parse({ dryRun: false, createdSince: '2025-06-01T00:00:00.000Z' })).toEqual({ dryRun: false, createdSince: '2025-06-01T00:00:00.000Z' });
+      expect(startZendeskImportRunRequestSchema.parse({ dryRun: false, createdSince: '2025-06-01T00:00:00-03:00' }).createdSince).toBe('2025-06-01T00:00:00-03:00');
+      for (const createdSince of ['2025-06-01', 'yesterday', 1748736000000, null]) expect(startZendeskImportRunRequestSchema.safeParse({ dryRun: false, createdSince }).success).toBe(false);
+    });
+
+    it('answers the created-since cutoff of a run, or null without one', () => {
+      expect(zendeskImportRunSchema.parse({ ...run, createdSince: '2025-06-01T00:00:00.000Z' }).createdSince).toBe('2025-06-01T00:00:00.000Z');
+      expect(zendeskImportRunSchema.safeParse({ ...run, createdSince: undefined }).success).toBe(false);
     });
 
     it('answers a run without its cursor, and refuses one that carries it or a provider message', () => {

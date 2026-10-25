@@ -478,7 +478,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SeveralTransitionsToCategoryError, 409, 'Several transitions to category'],
   [EscalationQueueNotAllowedError, 403, 'Escalation queue not allowed'],
   // ADR-0079 §4: a run of the Zendesk import; one active run per organization, and a finished run changes no more.
-  [InvalidZendeskImportRunError, 400, 'Invalid Zendesk import run'],
+  [InvalidZendeskImportRunError, 422, 'Invalid Zendesk import run'],
   [ZendeskImportRunAlreadyActiveError, 409, 'Zendesk import run already active'],
   [ZendeskImportRunStateError, 409, 'Zendesk import run state conflict'],
   // The organization's Zendesk connection (ADR-0079 §2): refused credentials name the field and a closed reason; an unreachable Zendesk is a 503 like Slack's.

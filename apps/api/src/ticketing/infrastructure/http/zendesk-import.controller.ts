@@ -81,6 +81,7 @@ const runWire = (view: ZendeskImportRunView): ZendeskImportRunWire => ({
   dryRun: view.dryRun,
   includeClosed: view.includeClosed,
   start: view.start.kind === 'CURSOR' ? { kind: 'CURSOR' } : { kind: 'START_TIME', startTime: view.start.startTime.toISOString() },
+  createdSince: view.createdSince === null ? null : view.createdSince.toISOString(),
   startedBy: view.startedBy.kind === 'AGENT' ? { kind: 'AGENT', agentId: view.startedBy.agentId } : { kind: 'SYSTEM' },
   cancelRequested: view.cancelRequested,
   queuedAt: view.queuedAt.toISOString(),
@@ -267,15 +268,23 @@ export class ZendeskImportController {
 
   /**
    * Starts «Vista previa» (`dryRun: true`) or «Importar» (ADR-0079 §4): it progresses in the background through the scheduler. An import after a complete one
-   * resumes from that run's saved cursor (the cutover pass, §6), named in `resumedFromRunId`. 409 `ZENDESK_NOT_CONNECTED`, `ZENDESK_IMPORT_SETUP_INCOMPLETE`,
-   * `ZENDESK_IMPORT_FINISHED` or `ZENDESK_IMPORT_RUN_ALREADY_ACTIVE`; 422 `ZENDESK_IMPORT_SETUP_REFUSED` when Tasuke no longer accepts the mapping.
+   * resumes from that run's saved cursor (the cutover pass, §6), named in `resumedFromRunId`, with that run's created-since cutoff. 409 `ZENDESK_NOT_CONNECTED`,
+   * `ZENDESK_IMPORT_SETUP_INCOMPLETE`, `ZENDESK_IMPORT_FINISHED` or `ZENDESK_IMPORT_RUN_ALREADY_ACTIVE`; 422 `ZENDESK_IMPORT_SETUP_REFUSED` when Tasuke no longer
+   * accepts the mapping; 422 `INVALID_ZENDESK_IMPORT_RUN` (`field: 'createdSince'`) for a cutoff in the future or other than the one of the run it resumes.
    */
   @Post('runs')
   @Header('Cache-Control', 'no-store')
   @ApiOk(startedZendeskImportRunSchema, { status: 201 })
   @ApiProblems(401, 403, 409, 422, 500)
   async start(@Body({ schema: startZendeskImportRunRequestSchema }) body: StartZendeskImportRunRequest, @CurrentActor() actor: AgentActorRef): Promise<StartedZendeskImportRun> {
-    const started = orProblem(await this.startRun.execute({ actor, dryRun: body.dryRun, ...(body.includeClosed === undefined ? {} : { includeClosed: body.includeClosed }) }));
+    const started = orProblem(
+      await this.startRun.execute({
+        actor,
+        dryRun: body.dryRun,
+        ...(body.includeClosed === undefined ? {} : { includeClosed: body.includeClosed }),
+        ...(body.createdSince === undefined ? {} : { createdSince: new Date(body.createdSince) }),
+      }),
+    );
     return { run: runWire(started.run), resumedFromRunId: started.resumedFromRunId };
   }
 

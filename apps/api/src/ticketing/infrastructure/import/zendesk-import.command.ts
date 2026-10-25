@@ -8,7 +8,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../application/import-historical-ticket.js';
 import type { QueueZendeskImportRunError } from '../../application/queue-zendesk-import-run.js';
 import type { ZendeskImportRunSnapshot } from '../../domain/zendesk-import-run.js';
-import { ZendeskImportRunAlreadyActiveError } from '../../domain/zendesk-import.errors.js';
+import { InvalidZendeskImportRunError, ZendeskImportRunAlreadyActiveError } from '../../domain/zendesk-import.errors.js';
 import { parseZendeskMapping } from './zendesk/zendesk-mapping.js';
 import type { ZendeskMapping } from './zendesk/zendesk-mapping.js';
 import { zendeskConnectionSchema } from './zendesk/zendesk.client.js';
@@ -30,10 +30,12 @@ export const INTERRUPT_GRACE_MS = 30_000;
 export type InterruptSignal = 'SIGINT' | 'SIGTERM';
 
 export const ZENDESK_IMPORT_USAGE = [
-  'usage: import zendesk --organization <id|slug> --mapping <file> (--start <ISO date> | --state <file>) [--state <file>] [--include-closed] [--dry-run] [--report <file>]',
+  'usage: import zendesk --organization <id|slug> --mapping <file> (--start <ISO date> | --created-since <ISO date> | --state <file>) [--state <file>] [--include-closed] [--dry-run] [--report <file>]',
   '  --organization  the organization the tickets go to: its id, or its slug ("default" in a single-organization installation)',
   '  --mapping       JSON file: Zendesk brands -> product and support mailbox; optionally groups -> team (else the product\'s help desk), customStatuses, priorities',
   '  --start         first pass: read the tickets Zendesk changed since this date (ISO 8601, e.g. 2025-01-01 or 2025-01-01T00:00:00Z)',
+  '  --created-since first pass: import only the tickets created since this date (ISO 8601), reading the export from it; older ones are left out',
+  '                  (created_before_start), open ones included. Not with --start. The state file keeps it: later runs inherit it, and refuse another one',
   '  --state         JSON file with the export cursor: a run resumes from it when it exists and saves the new one when the run completed with no ticket failed',
   '  --include-closed  solved and closed tickets too (only open ones by default)',
   '  --dry-run       check every ticket and report what would happen; writes no ticket (not even the state file): only the run and its report lines',
@@ -56,8 +58,8 @@ const zendeskEnvSchema = z.object({
     .optional(),
 });
 
-/** The state file: the cursor of the export to resume from, and when it was saved. */
-const stateFileSchema = z.object({ cursor: z.string().min(1), savedAt: z.string().optional() });
+/** The state file: the cursor of the export to resume from, when it was saved, and the created-since cutoff of the runs it continues (absent: none). */
+const stateFileSchema = z.object({ cursor: z.string().min(1), savedAt: z.string().optional(), createdSince: z.string().optional() });
 
 /** A date, or a date and time with its offset: what `--start` takes. */
 const START_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
@@ -66,6 +68,7 @@ interface CommandArgs {
   readonly organization: string;
   readonly mapping: string;
   readonly start?: Date;
+  readonly createdSince?: Date;
   readonly state?: string;
   readonly report?: string;
   readonly includeClosed: boolean;
@@ -127,7 +130,7 @@ function parseArgs(args: readonly string[]): CommandArgs | 'help' | undefined {
       flags.add(arg);
       continue;
     }
-    if (!['--organization', '--mapping', '--start', '--state', '--report'].includes(arg) || values.has(arg)) return undefined;
+    if (!['--organization', '--mapping', '--start', '--created-since', '--state', '--report'].includes(arg) || values.has(arg)) return undefined;
     const value = args[index + 1];
     if (value === undefined || value.startsWith('--') || value.trim() === '') return undefined;
     values.set(arg, value);
@@ -136,15 +139,30 @@ function parseArgs(args: readonly string[]): CommandArgs | 'help' | undefined {
   const organization = values.get('--organization');
   const mapping = values.get('--mapping');
   const startText = values.get('--start');
+  const createdSinceText = values.get('--created-since');
   const state = values.get('--state');
-  if (organization === undefined || mapping === undefined || (startText === undefined && state === undefined)) return undefined;
-  let start: Date | undefined;
-  if (startText !== undefined) {
-    if (!START_DATE.test(startText) || Number.isNaN(Date.parse(startText))) return undefined;
-    start = new Date(startText);
-  }
+  if (organization === undefined || mapping === undefined || (startText === undefined && createdSinceText === undefined && state === undefined)) return undefined;
+  // The cutoff is the start of a first pass: both at once would say two different places to begin.
+  if (startText !== undefined && createdSinceText !== undefined) return undefined;
+  const start = startText === undefined ? undefined : dateOf(startText);
+  const createdSince = createdSinceText === undefined ? undefined : dateOf(createdSinceText);
+  if (start === null || createdSince === null) return undefined;
   const report = values.get('--report');
-  return { organization, mapping, ...(start === undefined ? {} : { start }), ...(state === undefined ? {} : { state }), ...(report === undefined ? {} : { report }), includeClosed: flags.has('--include-closed'), dryRun: flags.has('--dry-run') };
+  return {
+    organization,
+    mapping,
+    ...(start === undefined ? {} : { start }),
+    ...(createdSince === undefined ? {} : { createdSince }),
+    ...(state === undefined ? {} : { state }),
+    ...(report === undefined ? {} : { report }),
+    includeClosed: flags.has('--include-closed'),
+    dryRun: flags.has('--dry-run'),
+  };
+}
+
+/** A date, or a date and time with its offset (`START_DATE`); null for anything else. */
+function dateOf(text: string): Date | null {
+  return START_DATE.test(text) && !Number.isNaN(Date.parse(text)) ? new Date(text) : null;
 }
 
 function connectionOf(env: NodeJS.ProcessEnv): ZendeskConnection | string[] {
@@ -187,8 +205,17 @@ async function mappingOf(io: ZendeskImportCommandIo, path: string): Promise<Zend
   return mapping.isOk() ? mapping.unwrap() : mapping.unwrapErr().message;
 }
 
-/** Where the export starts: the saved cursor when the state file has one, else the start date; a message when neither can be used. */
-async function startOf(io: ZendeskImportCommandIo, args: CommandArgs): Promise<ExportPosition | string> {
+/** Where the export starts, and the created-since cutoff of the run (absent: none). */
+interface Beginning {
+  readonly position: ExportPosition;
+  readonly createdSince?: Date;
+}
+
+/**
+ * Where the export starts: the saved cursor when the state file has one (with the cutoff it keeps: `--created-since` may only repeat it), else the cutoff or
+ * the start date; a message when none can be used.
+ */
+async function startOf(io: ZendeskImportCommandIo, args: CommandArgs): Promise<Beginning | string> {
   if (args.state !== undefined) {
     let text: string | undefined;
     try {
@@ -204,16 +231,25 @@ async function startOf(io: ZendeskImportCommandIo, args: CommandArgs): Promise<E
         return 'the state file is not valid JSON';
       }
       const state = stateFileSchema.safeParse(json);
-      return state.success ? { cursor: state.data.cursor } : 'the state file holds no cursor';
+      if (!state.success) return 'the state file holds no cursor';
+      const kept = state.data.createdSince === undefined ? undefined : new Date(state.data.createdSince);
+      if (kept !== undefined && Number.isNaN(kept.getTime())) return 'the state file holds a created-since cutoff that is no date';
+      if (args.createdSince !== undefined && kept === undefined) return 'the state file was saved without --created-since: a later run cannot add a cutoff';
+      if (args.createdSince !== undefined && kept !== undefined && args.createdSince.getTime() !== kept.getTime()) {
+        return '--created-since differs from the cutoff the state file keeps: leave it out (a later run inherits it)';
+      }
+      return { position: { cursor: state.data.cursor }, ...(kept === undefined ? {} : { createdSince: kept }) };
     }
   }
-  return args.start === undefined ? 'the state file does not exist yet: the first run needs --start' : { startTime: args.start };
+  if (args.createdSince !== undefined) return { position: { startTime: args.createdSince }, createdSince: args.createdSince };
+  return args.start === undefined ? 'the state file does not exist yet: the first run needs --start or --created-since' : { position: { startTime: args.start } };
 }
 
 /**
  * `node dist/main.js import zendesk ...` (ADR-0078 §1, §10, ADR-0079 §4): with the API's own environment and the `ZENDESK_*` variables, imports the tickets
  * of a Zendesk account into one organization, as the `SYSTEM` actor with reason `import`. It checks the arguments, the variables and the mapping before it
- * opens anything, then queues a run of the import engine from `--start` or the cursor in `--state` and drives it here until it ends (the export is collected
+ * opens anything, then queues a run of the import engine from `--start`, `--created-since` (also the run's cutoff, kept in the state file for the later runs)
+ * or the cursor in `--state` and drives it here until it ends (the export is collected
  * into stored items, never held in memory), refusing while the organization has another run in progress. It writes the operator's report from the run and
  * saves its cursor only when the run is complete (never in a dry run). SIGINT or SIGTERM cancels the run (`drive`) instead of leaving it in progress. Answers 0 when the run completed and no ticket failed (rejected and skipped ones
  * included: the report lists them), 1 otherwise, 64 for a usage error. Prints ids, codes and counts only (golden rule 7).
@@ -237,8 +273,9 @@ export async function runZendeskImportCommand(args: readonly string[], io: Zende
   if (Array.isArray(connection)) return fail(`invalid or missing environment variables: ${connection.join(', ')}`);
   const mapping = await mappingOf(io, parsed.mapping);
   if (typeof mapping === 'string') return fail(mapping);
-  const start = await startOf(io, parsed);
-  if (typeof start === 'string') return fail(start);
+  const beginning = await startOf(io, parsed);
+  if (typeof beginning === 'string') return fail(beginning);
+  const start = beginning.position;
 
   let opened: Awaited<ReturnType<ZendeskImportCommandIo['open']>>;
   try {
@@ -253,13 +290,18 @@ export async function runZendeskImportCommand(args: readonly string[], io: Zende
     if (tenantId === undefined) return fail('there is no organization with that id or slug');
     const log = lineLogger(io.out);
     const startedAt = services.clock.now();
-    const finished = await services.inOrganization(tenantId, () => queueAndDrive(services, io, { tenantId, args: parsed, start, connection, mapping, log }));
+    const finished = await services.inOrganization(tenantId, () =>
+      queueAndDrive(services, io, { tenantId, args: parsed, start, ...(beginning.createdSince === undefined ? {} : { createdSince: beginning.createdSince }), connection, mapping, log }),
+    );
     if ('refused' in finished) return fail(finished.refused);
     const { run, report } = finished;
 
     const finishedAt = services.clock.now();
     const saveCursor = !run.dryRun && parsed.state !== undefined && isCompleteRun(run) && run.cursor !== null && !('cursor' in start && start.cursor === run.cursor);
-    if (saveCursor) await io.files.write(parsed.state, `${JSON.stringify({ cursor: run.cursor, savedAt: finishedAt.toISOString() }, null, 2)}\n`);
+    if (saveCursor) {
+      const kept = run.createdSince === null ? {} : { createdSince: run.createdSince.toISOString() };
+      await io.files.write(parsed.state, `${JSON.stringify({ cursor: run.cursor, savedAt: finishedAt.toISOString(), ...kept }, null, 2)}\n`);
+    }
     log.info('zendesk_import_finished', { runId: run.id, state: run.state, complete: report.complete, cursorSaved: saveCursor });
     if (parsed.report !== undefined) {
       const document = {
@@ -287,6 +329,7 @@ interface ForegroundInput {
   readonly tenantId: TenantId;
   readonly args: CommandArgs;
   readonly start: ExportPosition;
+  readonly createdSince?: Date;
   readonly connection: ZendeskConnection;
   readonly mapping: ZendeskMapping;
   readonly log: AppLogger;
@@ -294,6 +337,7 @@ interface ForegroundInput {
 
 function refusalOf(error: QueueZendeskImportRunError): string {
   if (error instanceof ZendeskImportRunAlreadyActiveError) return 'the organization already has a Zendesk import run in progress: wait for it to end (or cancel it) before starting another';
+  if (error instanceof InvalidZendeskImportRunError && error.field === 'createdSince') return error.reason === 'IN_THE_FUTURE' ? '--created-since is in the future' : `invalid --created-since (${error.reason ?? 'unknown'})`;
   return `cannot queue the run (${error.code})`;
 }
 
@@ -314,11 +358,19 @@ async function queueAndDrive(
     dryRun: args.dryRun,
     includeClosed: args.includeClosed,
     start: 'cursor' in start ? { kind: 'CURSOR', cursor: start.cursor } : { kind: 'START_TIME', startTime: start.startTime },
+    ...(input.createdSince === undefined ? {} : { createdSince: input.createdSince }),
     correlationId: io.correlationId?.() ?? randomUUID(),
   });
   if (queued.isErr()) return { refused: refusalOf(queued.unwrapErr()) };
   const { runId } = queued.unwrap();
-  log.info('zendesk_import_started', { organization: tenantId, runId, dryRun: args.dryRun, includeClosed: args.includeClosed, from: 'cursor' in start ? 'cursor' : 'date' });
+  log.info('zendesk_import_started', {
+    organization: tenantId,
+    runId,
+    dryRun: args.dryRun,
+    includeClosed: args.includeClosed,
+    from: 'cursor' in start ? 'cursor' : 'date',
+    ...(input.createdSince === undefined ? {} : { createdSince: input.createdSince.toISOString() }),
+  });
 
   const engine = services.engineFor({
     connection: { connection: input.connection, mapping: input.mapping },

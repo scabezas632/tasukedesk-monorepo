@@ -9,7 +9,7 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { TaskOutcome } from '../../../../shared/application/scheduled-task-handler.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
-import { Err, Ok } from '../../../../shared/kernel/result.js';
+import { Err, None, Ok } from '../../../../shared/kernel/result.js';
 import type { Result } from '../../../../shared/kernel/result.js';
 import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../../application/import-historical-ticket.js';
@@ -168,6 +168,8 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
       ['an unknown flag', ['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01', '--force']],
       ['a flag without its value', ['--organization', 'acme', '--mapping', 'mapping.json', '--start']],
       ['a start that is not a date', ['--organization', 'acme', '--mapping', 'mapping.json', '--start', 'yesterday']],
+      ['a created-since cutoff that is not a date', ['--organization', 'acme', '--mapping', 'mapping.json', '--created-since', 'last year']],
+      ['both a start and a created-since cutoff', ['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01', '--created-since', '2026-01-01']],
     ])('answers a usage error (64) for %s', async (_, args) => {
       expect(await run(args)).toBe(64);
       expect(printed()).toContain('usage: import zendesk');
@@ -247,6 +249,63 @@ describe('import zendesk (the command on the engine, ADR-0078 §1, §10, ADR-007
     expect(await run(['--organization', 'acme', '--mapping', 'mapping.json', '--start', '2026-01-01', '--state', 'state.json', '--include-closed'])).toBe(0);
     expect(zendesk.requestsTo(INCREMENTAL).map((request) => [request.url.searchParams.get('cursor'), request.url.searchParams.has('start_time')])).toEqual([['c1', false]]);
     expect(JSON.parse(files.get('state.json') ?? '{}')).toMatchObject({ cursor: 'c2' });
+  });
+
+  // ADR-0079 «Actualización (2026-10-25)»: the first run sets the cutoff and the start; the state file keeps it for the later runs.
+  describe('--created-since', () => {
+    const args = ['--organization', 'acme', '--mapping', 'mapping.json', '--state', 'state.json', '--report', 'report.json'];
+
+    it('starts a first run at the cutoff, leaves out the older tickets and keeps the cutoff in the state file and the report', async () => {
+      oneTicket();
+      zendesk.on(
+        at(INCREMENTAL),
+        json(incrementalPage([zdTicket({ id: 101, group_id: null, created_at: '2026-09-01T10:00:00Z' }), zdTicket({ id: 102, created_at: '2025-12-31T23:00:00Z' })], 'c1', true)),
+      );
+
+      expect(await run([...args, '--created-since', '2026-01-01'])).toBe(0);
+
+      const cutoff = new Date('2026-01-01T00:00:00Z');
+      const runId = report()['runId'] as string;
+      expect(runs.snapshotOf(runId)).toMatchObject({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      expect(zendesk.requestsTo(INCREMENTAL)[0]?.url.searchParams.get('start_time')).toBe(String(cutoff.getTime() / 1000));
+      expect(JSON.parse(files.get('state.json') ?? '{}')).toEqual({ cursor: 'c1', savedAt: '2026-10-22T12:00:00.000Z', createdSince: '2026-01-01T00:00:00.000Z' });
+      expect(report()).toMatchObject({ createdSince: '2026-01-01T00:00:00.000Z', counts: { read: 2, imported: 1, leftOut: { created_before_start: 1 } } });
+      expect(report()['tickets']).toEqual([{ zendeskId: '101', outcome: 'imported', number: 'IBU-1', comments: 1 }]);
+    });
+
+    it.each([
+      ['without the flag', []],
+      ['with the same cutoff again', ['--created-since', '2026-01-01T00:00:00Z']],
+    ])('resumes from the state file with the cutoff it keeps, %s', async (_, flag) => {
+      oneTicket('c2');
+      files.set('state.json', JSON.stringify({ cursor: 'c1', savedAt: '2026-10-21T12:00:00.000Z', createdSince: '2026-01-01T00:00:00.000Z' }));
+
+      expect(await run([...args, ...flag])).toBe(0);
+
+      expect(runs.snapshotOf(report()['runId'] as string)).toMatchObject({ start: { kind: 'CURSOR', cursor: 'c1' }, createdSince: new Date('2026-01-01T00:00:00Z') });
+      expect(JSON.parse(files.get('state.json') ?? '{}')).toMatchObject({ cursor: 'c2', createdSince: '2026-01-01T00:00:00.000Z' });
+    });
+
+    it.each([
+      ['another cutoff than the state file keeps', { cursor: 'c1', createdSince: '2026-01-01T00:00:00.000Z' }, 'differs from the cutoff the state file keeps'],
+      ['a cutoff when the state file keeps none', { cursor: 'c1' }, 'saved without --created-since'],
+      ['a state file whose cutoff is no date', { cursor: 'c1', createdSince: 'soon' }, 'cutoff that is no date'],
+    ])('refuses %s before it opens anything', async (_, state, message) => {
+      files.set('state.json', JSON.stringify(state));
+
+      expect(await run([...args, '--created-since', '2026-02-01'])).toBe(1);
+
+      expect(printed()).toContain(message);
+      expect(opened).toBe(0);
+    });
+
+    it('refuses a cutoff in the future, answering 1, and reads nothing from Zendesk', async () => {
+      expect(await run([...args, '--created-since', '2026-10-23'])).toBe(1);
+
+      expect(printed()).toContain('--created-since is in the future');
+      expect(zendesk.requests).toEqual([]);
+      expect(await runs.latest()).toEqual(None);
+    });
   });
 
   it('refuses a state file that holds no cursor', async () => {

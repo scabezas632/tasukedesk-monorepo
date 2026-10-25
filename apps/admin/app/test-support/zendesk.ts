@@ -37,6 +37,7 @@ export const aRun = (overrides: Partial<ZendeskImportRun> = {}): ZendeskImportRu
   finishedAt: null,
   lastProgressAt: '2026-10-23T12:00:05.000Z',
   start: { kind: 'START_TIME', startTime: '1970-01-01T00:00:00Z' },
+  createdSince: null,
   startedBy: { kind: 'AGENT', agentId: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b' },
   counters: { collected: 0, imported: 0, updated: 0, failed: 0, attachmentsSkipped: 0, sideConversations: 0, wouldImport: 0, wouldUpdate: 0, leftOut: {}, rejected: {}, skipped: {} },
   ...overrides,

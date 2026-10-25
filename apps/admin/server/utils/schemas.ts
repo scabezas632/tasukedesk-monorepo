@@ -470,7 +470,7 @@ export const zendeskMappingBody = z
 export const saveZendeskSetupBody = z.object({ mapping: zendeskMappingBody }).strict();
 /** The largest mapping file the panel passes on; the command's files are a few kilobytes. */
 export const MAX_ZENDESK_MAPPING_BYTES = 256 * 1024;
-export const startZendeskRunBody = z.object({ dryRun: z.boolean(), includeClosed: z.boolean().optional() }).strict();
+export const startZendeskRunBody = z.object({ dryRun: z.boolean(), includeClosed: z.boolean().optional(), createdSince: z.iso.datetime({ offset: true }).optional() }).strict();
 export const zendeskRunParams = z.object({ id: uuid });
 const page = { limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() };
 export const zendeskRunListQuery = z.object(page).strict();

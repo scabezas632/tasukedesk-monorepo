@@ -248,8 +248,15 @@ describe('the runs of the import', () => {
     expect(await busy.json()).toMatchObject({ data: { code: 'ZENDESK_IMPORT_RUN_ALREADY_ACTIVE' } });
   });
 
+  it('forwards a created-since cutoff as an ISO 8601 date-time', async () => {
+    api.stub('POST', '/v1/imports/zendesk/runs', { status: 201, body: { run: RUN_BODY, resumedFromRunId: null } });
+
+    expect((await mutate(jar, 'POST', '/api/imports/zendesk/runs', { dryRun: false, createdSince: '2025-06-01T03:00:00.000Z' })).ok).toBe(true);
+    expect(callTo('POST', '/v1/imports/zendesk/runs')?.body).toEqual({ dryRun: false, createdSince: '2025-06-01T03:00:00.000Z' });
+  });
+
   it('refuses a malformed start without asking the API', async () => {
-    for (const body of [{}, { dryRun: 'yes' }, { dryRun: true, includeClosed: 'no' }, { dryRun: true, startTime: '2026-01-01' }]) {
+    for (const body of [{}, { dryRun: 'yes' }, { dryRun: true, includeClosed: 'no' }, { dryRun: true, startTime: '2026-01-01' }, { dryRun: false, createdSince: '2025-06-01' }, { dryRun: false, createdSince: null }]) {
       expect((await mutate(jar, 'POST', '/api/imports/zendesk/runs', body)).status, JSON.stringify(body)).toBe(422);
     }
     expect(api.calls).toHaveLength(0);

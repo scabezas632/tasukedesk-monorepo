@@ -211,6 +211,38 @@ describe('the Zendesk import from the panel: /v1/imports/zendesk', () => {
       expect(await w.connection.collection('outbox').countDocuments({ type: 'ticketing.zendesk-import-finished' })).toBe(1);
     });
 
+    // ADR-0079 «Actualización (2026-10-25)»: a first import from a creation date, the cutover pass with the same cutoff, and the refusals.
+    it('imports the tickets created since a cutoff, counts the older ones with no item, and keeps the cutoff on the cutover pass', async () => {
+      const cutoff = '2026-08-01T00:00:00.000Z';
+      const startTime = String(Date.parse(cutoff) / 1000);
+      const ticket = zdTicket({ id: 101, group_id: null, created_at: '2026-09-01T10:00:00Z', updated_at: '2026-09-01T12:00:00Z' });
+      zendesk
+        .on(at(INCREMENTAL, { start_time: startTime }), json(incrementalPage([ticket, zdTicket({ id: 103, created_at: '2026-01-01T10:00:00Z' }), zdTicket({ id: 104, brand_id: 999 })], 'c1', true)))
+        .on(at('/api/v2/tickets/101.json'), json({ ticket }))
+        .on(at('/api/v2/tickets/101/comments.json'), json(commentsPage([zdComment({ id: 5001, author_id: 1, created_at: '2026-09-01T10:00:00Z' })])))
+        .on(at('/api/v2/email_notifications.json'), json(notificationsPage([])))
+        .on(at('/api/v2/tickets/101/side_conversations.json'), json({ side_conversations: [] }))
+        .on(at('/api/v2/users/show_many.json'), json({ users: [REQUESTER, AGENT] }));
+      const start = (body: Record<string, unknown>) => w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send(body);
+
+      expect(problemDetailsSchema.parse((await start({ dryRun: false, createdSince: '2026-08-01' }).expect(422)).body).code).toBe('VALIDATION_FAILED');
+      const future = new Date(w.clock.now().getTime() + 86_400_000).toISOString();
+      expect(problemDetailsSchema.parse((await start({ dryRun: false, createdSince: future }).expect(422)).body)).toMatchObject({ code: 'INVALID_ZENDESK_IMPORT_RUN', field: 'createdSince', reason: 'IN_THE_FUTURE' });
+
+      const first = startedZendeskImportRunSchema.parse((await start({ dryRun: false, createdSince: cutoff }).expect(201)).body);
+      expect(first.run).toMatchObject({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      await advance();
+      expect(await current()).toMatchObject({ id: first.run.id, state: 'COMPLETED', createdSince: cutoff, counters: { collected: 3, imported: 1, leftOut: { created_before_start: 1, unmapped_brand: 1 } } });
+      const listed = zendeskImportItemListSchema.parse((await w.as(w.http.get(`/v1/imports/zendesk/runs/${first.run.id}/items`), world.owner).expect(200)).body);
+      expect(listed.items.map((item) => item.zendeskId)).toEqual(['101']);
+
+      expect(problemDetailsSchema.parse((await start({ dryRun: false, createdSince: '2026-07-01T00:00:00.000Z' }).expect(422)).body)).toMatchObject({ code: 'INVALID_ZENDESK_IMPORT_RUN', field: 'createdSince', reason: 'DIFFERS_FROM_RESUMED_RUN' });
+      zendesk = new FakeZendesk();
+      zendesk.on(at(INCREMENTAL, { cursor: 'c1' }), json(incrementalPage([], 'c2', true)));
+      const cutover = startedZendeskImportRunSchema.parse((await start({ dryRun: false }).expect(201)).body);
+      expect(cutover).toMatchObject({ run: { start: { kind: 'CURSOR' }, createdSince: cutoff }, resumedFromRunId: first.run.id });
+    });
+
     it('cancels an active run (the next batch closes it), and refuses to finish while one is active', async () => {
       zendeskHas({ cursor: 'c1' });
       const { run } = startedZendeskImportRunSchema.parse((await w.as(w.http.post('/v1/imports/zendesk/runs'), world.owner).send({ dryRun: false, includeClosed: true }).expect(201)).body);

@@ -153,15 +153,20 @@ const reasonCode = z.string().regex(/^[a-z][a-z0-9_]*$/).max(64);
 
 /**
  * `POST /v1/imports/zendesk/runs` (ADR-0079 §4): «Vista previa» (`dryRun: true`) or «Importar». `includeClosed` is the advanced option «incluir cerrados», off
- * when left out. Strict: a misspelt option is refused rather than ignored.
+ * when left out. `createdSince` («Importar tickets creados desde», ADR-0079 «Actualización (2026-10-25)»): an ISO 8601 date-time; only tickets created at or
+ * after it are imported. A cutover pass inherits the cutoff of the import it resumes: another one, or one in the future, is 422 `INVALID_ZENDESK_IMPORT_RUN`
+ * (`field: 'createdSince'`, `reason`). Strict: a misspelt option is refused rather than ignored.
  */
-export const startZendeskImportRunRequestSchema = z.strictObject({ dryRun: z.boolean(), includeClosed: z.boolean().optional() }).meta({ id: 'StartZendeskImportRunRequest' });
+export const startZendeskImportRunRequestSchema = z
+  .strictObject({ dryRun: z.boolean(), includeClosed: z.boolean().optional(), createdSince: z.iso.datetime({ offset: true }).optional() })
+  .meta({ id: 'StartZendeskImportRunRequest' });
 export type StartZendeskImportRunRequest = z.infer<typeof startZendeskImportRunRequestSchema>;
 
 /**
  * A run of the import as the panel follows it (ADR-0079 §5): its state and phase, its options, where it started (a time, or the saved cursor of an earlier
- * run, never the cursor itself), who started it, whether a cancel was asked, its instants, why it failed and its counters (`collected` every ticket of the
- * export; `skipped`, `rejected` and `leftOut` by reason code). Never a ticket, a subject or an address.
+ * run, never the cursor itself), its created-since cutoff, who started it, whether a cancel was asked, its instants, why it failed and its counters
+ * (`collected` every ticket of the export; `skipped`, `rejected` and `leftOut` by reason code: `unmapped_brand` and `created_before_start` are counted with
+ * no item). Never a ticket, a subject or an address.
  */
 export const zendeskImportRunSchema = z
   .strictObject({
@@ -171,6 +176,8 @@ export const zendeskImportRunSchema = z
     dryRun: z.boolean(),
     includeClosed: z.boolean(),
     start: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('START_TIME'), startTime: instant }), z.strictObject({ kind: z.literal('CURSOR') })]),
+    /** The created-since cutoff: tickets created before it are left out (`created_before_start`). Null: none. */
+    createdSince: instant.nullable(),
     startedBy: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('AGENT'), agentId: z.uuid() }), z.strictObject({ kind: z.literal('SYSTEM') })]),
     cancelRequested: z.boolean(),
     queuedAt: instant,
