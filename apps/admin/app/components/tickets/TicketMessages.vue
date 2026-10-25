@@ -131,6 +131,7 @@ const bodyText = (message: Message): MessageBody => bodies.value.get(message.id)
 const author = (message: Message, contactName: string, lookup: Lookup): string => {
   const { author: by } = message;
   if (by.type === 'IMPORTED') return by.displayName;
+  if (by.type === 'AUTOMATION') return t('tickets.activity.actor.AUTOMATION'); // ADR-0085 §5: a note of a rule, never by its id
   return by.type === 'CONTACT' ? contactName : cellText(by.id, lookup.agentName(by.id));
 };
 /** Whether the agent reading wrote the message: only an agent by id can be (an imported author never is). */

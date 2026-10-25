@@ -106,6 +106,12 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     const system = { type: 'SYSTEM' as const, id: null };
     expect(text(describeFact(entry({ type: 'ACKNOWLEDGEMENT_SENT' }, system), context).summary)).toBe('Se envió al cliente el acuse de recibo');
     expect(text(describeFact(entry({ type: 'ESCALATION_NOTICE_SENT' }, system), context).summary)).toBe('Se envió al cliente el aviso de derivación');
+    // ADR-0085 §3: the notice of a rule, by the rule's name when the panel knows it.
+    const withRules: ActivityContext = { ...context, automationRuleName: (id) => (id === 'r1' ? 'Acuse por regla' : undefined) };
+    const ruled = describeFact(entry({ type: 'AUTOMATION_NOTICE_SENT', ruleId: 'r1' }, system), withRules);
+    expect(text(ruled.summary)).toBe('Se envió al cliente el aviso de una automatización');
+    expect(text(ruled.detail)).toBe('Regla: Acuse por regla. El historial no guarda el texto enviado ni la dirección.');
+    expect(text(describeFact(entry({ type: 'AUTOMATION_NOTICE_SENT', ruleId: 'r9' }, system), context).detail)).toBe('Regla: Una automatización. El historial no guarda el texto enviado ni la dirección.');
     expect(text(describeFact(entry({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE' }, system), context).summary)).toBe('El SLA de primera respuesta está en riesgo');
     expect(text(describeFact(entry({ type: 'SLA_BREACHED', clock: 'RESOLUTION' }, system), context).summary)).toBe('Venció el SLA de resolución');
     const bounced = describeFact(entry({ type: 'REPLY_BOUNCED', messageId: 'm3', reason: 'UNKNOWN_RECIPIENT' }, system), context);

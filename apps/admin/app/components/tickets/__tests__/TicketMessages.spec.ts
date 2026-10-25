@@ -137,6 +137,14 @@ describe('the conversation', () => {
     expect(wrapper.text()).not.toContain('ghost-agent');
   });
 
+  // ADR-0085 §3, §5: a note a rule left is the automation's, never an agent's, and never shows the rule's id.
+  it('names the note of a rule as an automation, and never takes it for the agent reading', () => {
+    const ruled = { ...ticket().messages[2]!, author: { type: 'AUTOMATION' as const, id: 'rule-1' } };
+    const wrapper = make({ messages: [ruled], meId: 'rule-1' });
+    expect(wrapper.get('[data-part="author"]').text()).toBe('Una automatización');
+    expect(wrapper.text()).not.toContain('rule-1');
+  });
+
   // ADR-0078 §4: a comment imported from another help desk whose author matched no agent keeps only the name it had there.
   it('names an imported author by the name it had in the other help desk, and never takes it for the agent reading', () => {
     const imported = { ...ticket().messages[2]!, author: { type: 'IMPORTED' as const, displayName: 'Former Agent' } };

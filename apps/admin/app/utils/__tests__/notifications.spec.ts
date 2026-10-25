@@ -44,6 +44,11 @@ describe('the bell', () => {
   it('keeps the code of a bounce notice, and adds none to the other kinds', () => {
     const [bounced, other] = bellItems([notice({ kind: 'REPLY_BOUNCED', bounceCode: 'MAILBOX_FULL' }), notice({ id: 'n2', bounceCode: null })], []);
     expect(bounced).toMatchObject({ kind: 'REPLY_BOUNCED', bounceCode: 'MAILBOX_FULL' });
+    // ADR-0085 §3: a rule's notice carries its rule's name and its admin's text; no other kind carries a text.
+    const automation = { ruleId: '00000000-0000-7000-8000-0000000000d1', ruleName: 'Urgentes', text: 'Revisar hoy' };
+    const [ruled] = bellItems([notice({ kind: 'AUTOMATION_NOTICE', automation })], []);
+    expect(ruled).toMatchObject({ kind: 'AUTOMATION_NOTICE', automation: { ruleName: 'Urgentes', text: 'Revisar hoy' } });
+    expect(other).not.toHaveProperty('automation');
     expect(other).not.toHaveProperty('bounceCode');
   });
 

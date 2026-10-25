@@ -39,6 +39,7 @@ const TOLD: Record<FactType, true> = {
   TICKET_UNLINKED: true,
   ACKNOWLEDGEMENT_SENT: true,
   ESCALATION_NOTICE_SENT: true,
+  AUTOMATION_NOTICE_SENT: true,
   NOT_SUPPORT_NOTICE_SENT: true,
   SLA_AT_RISK: true,
   SLA_BREACHED: true,
@@ -203,6 +204,11 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by its name, the number it had there.
       const imported = { system: t(`tickets.imported.system.${entry.importedFrom}`), number: entry.externalNumber };
       return said(entry.type, imported, imported);
+    }
+    case 'AUTOMATION_NOTICE_SENT': {
+      // ADR-0085 §3: the notice of a rule, said by the rule's name when the panel knows it; never its text nor the address.
+      const rule = { rule: context.automationRuleName?.(entry.ruleId) ?? t(`${PREFIX}.actor.AUTOMATION`) };
+      return said(entry.type, rule, rule);
     }
     case 'SUBJECT_CHANGED':
     case 'ACKNOWLEDGEMENT_SENT':

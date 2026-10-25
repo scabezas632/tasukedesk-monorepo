@@ -661,6 +661,10 @@
         "summary": "The escalation notice was sent to the customer",
         "detail": "Template: escalation notice. The history does not keep the text sent nor the address."
       },
+      "AUTOMATION_NOTICE_SENT": {
+        "summary": "The notice of an automation was sent to the customer",
+        "detail": "Rule: {rule}. The history keeps neither the text sent nor the address."
+      },
       "NOT_SUPPORT_NOTICE_SENT": {
         "summary": "The «not support» notice was sent to the customer",
         "detail": "Template: notice of an email discarded as not support. The history does not keep the text sent nor the address."
@@ -971,6 +975,7 @@
         "ESCALATION_SLA_AT_RISK": "The escalation of ticket {number} is at risk of breaching its target",
         "ESCALATION_SLA_BREACHED": "The escalation of ticket {number} breached its target",
         "REPLY_BOUNCED": "A reply on {number} was not delivered",
+        "AUTOMATION_NOTICE": "Automation on {number}",
         "other": "News on {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",

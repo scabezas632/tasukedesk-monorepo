@@ -661,6 +661,10 @@
         "summary": "Se envió al cliente el aviso de derivación",
         "detail": "Plantilla: aviso al derivar. El historial no guarda el texto enviado ni la dirección."
       },
+      "AUTOMATION_NOTICE_SENT": {
+        "summary": "Se envió al cliente el aviso de una automatización",
+        "detail": "Regla: {rule}. El historial no guarda el texto enviado ni la dirección."
+      },
       "NOT_SUPPORT_NOTICE_SENT": {
         "summary": "Se envió al cliente el aviso «no es soporte»",
         "detail": "Plantilla: aviso de un correo descartado porque no es soporte. El historial no guarda el texto enviado ni la dirección."
@@ -971,6 +975,7 @@
         "ESCALATION_SLA_AT_RISK": "La derivación del ticket {number} está en riesgo de vencer su plazo",
         "ESCALATION_SLA_BREACHED": "La derivación del ticket {number} venció su plazo",
         "REPLY_BOUNCED": "Una respuesta de {number} no se entregó",
+        "AUTOMATION_NOTICE": "Automatización en {number}",
         "other": "Novedad en {number}"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",

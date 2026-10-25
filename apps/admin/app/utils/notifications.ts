@@ -1,7 +1,7 @@
 import type { AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
 import { ticketPath } from './ticket-links';
 
-/** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text. */
+/** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text but a rule's notice's. */
 export interface BellItem {
   readonly id: string;
   readonly kind: string;
@@ -14,6 +14,8 @@ export interface BellItem {
   readonly slaClock?: NotificationSlaClock;
   /** ADR-0061 §7: why the reply of a `REPLY_BOUNCED` notice bounced; absent for every other kind. */
   readonly bounceCode?: string;
+  /** ADR-0085 §3: the rule of an `AUTOMATION_NOTICE` and the text its admin wrote, the one notice that carries one; absent for every other kind. */
+  readonly automation?: { readonly ruleName: string; readonly text: string };
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -35,6 +37,7 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
     read: notice.readAt !== null,
     ...(notice.slaClock == null ? {} : { slaClock: notice.slaClock }),
     ...(notice.bounceCode == null ? {} : { bounceCode: notice.bounceCode }),
+    ...(notice.automation == null ? {} : { automation: { ruleName: notice.automation.ruleName, text: notice.automation.text } }),
   }));
 }
 
