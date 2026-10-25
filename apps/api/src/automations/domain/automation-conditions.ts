@@ -1,6 +1,7 @@
 import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
-import type { StatusCategory } from '../../shared/kernel/status-category.js';
-import type { AutomationChannel, AutomationCondition, AutomationConditions, AutomationPriority, AutomationSlaClock } from './automation-rule.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
+import { thresholdMinutesOf } from './automation-rule.js';
+import type { AutomationChannel, AutomationCondition, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
 
 /**
  * What a rule's conditions look at in a ticket of its product (ADR-0085 §2), as ticketing answers it when the rule runs: ids and closed sets only. The status
@@ -19,6 +20,8 @@ export interface AutomationTicketFacts {
   readonly statusId: string;
   readonly statusCategory: StatusCategory;
   readonly sla: Readonly<Record<AutomationSlaClock, SlaStanding | null>>;
+  /** When the ticket entered its current status (ADR-0085 §1, clarification of 2026-10-24): a reopening or any other change of status starts it again. */
+  readonly statusEnteredAt: Date;
 }
 
 function valueOf(condition: AutomationCondition, facts: AutomationTicketFacts): unknown {
@@ -55,3 +58,23 @@ export function matchesConditions(conditions: AutomationConditions, facts: Autom
   if (!conditions.all.every((condition) => holds(condition, facts))) return false;
   return conditions.any.length === 0 || conditions.any.some((condition) => holds(condition, facts));
 }
+
+const MINUTE_MS = 60_000;
+
+/** ADR-0085 §1: a ticket that entered its current status before this instant has been in it for MORE than the rule's threshold at `now`. */
+export const timeRuleCutoffOf = (trigger: AutomationTimeTrigger, now: Date): Date => new Date(now.getTime() - thresholdMinutesOf(trigger.after) * MINUTE_MS);
+
+/**
+ * ADR-0085 §1: what of a rule by time does not change while the ticket does not: it is not closed (discarded and triage tickets have no facts at all), and it
+ * is in the status the rule names (a category and, optionally, one status of it by id), or in any status when it names none.
+ */
+export function inTimeRuleScope(trigger: AutomationTimeTrigger, facts: AutomationTicketFacts): boolean {
+  if (facts.statusCategory === StatusCategory.CLOSED) return false;
+  const { status } = trigger;
+  if (status === null) return true;
+  return facts.statusCategory === status.category && (status.statusId === null || facts.statusId === status.statusId);
+}
+
+/** ADR-0085 §1: the trigger of a rule by time holds on the ticket at `now`: in its scope, and in its current status for more than the threshold. */
+export const timeTriggerHolds = (trigger: AutomationTimeTrigger, facts: AutomationTicketFacts, now: Date): boolean =>
+  inTimeRuleScope(trigger, facts) && facts.statusEnteredAt < timeRuleCutoffOf(trigger, now);

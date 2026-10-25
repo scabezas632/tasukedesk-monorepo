@@ -126,7 +126,16 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       statusId: NEW,
       statusCategory: 'NEW',
       sla: { FIRST_RESPONSE: null, RESOLUTION: null },
+      statusEnteredAt: clock.now(),
     });
+  });
+
+  it('answers when the ticket entered its current status (ADR-0085 §1): the instant of its last change of status', async () => {
+    const entered = new Date('2026-05-20T09:30:00.000Z');
+    ticketId = await store({ statusChangedAt: entered });
+    expect((await gateway.factsOf(ticketId)).unwrap().statusEnteredAt).toEqual(entered);
+    expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'OPEN' })).toEqual({ outcome: 'DONE' });
+    expect((await gateway.factsOf(ticketId)).unwrap().statusEnteredAt).toEqual(clock.now());
   });
 
   it('answers nothing for a ticket in triage, a discarded one or an id that is not one', async () => {

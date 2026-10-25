@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { matchesConditions } from '../automation-conditions.js';
+import { inTimeRuleScope, matchesConditions, timeRuleCutoffOf, timeTriggerHolds } from '../automation-conditions.js';
 import type { AutomationTicketFacts } from '../automation-conditions.js';
-import type { AutomationCondition } from '../automation-rule.js';
+import type { AutomationCondition, AutomationTimeTrigger } from '../automation-rule.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
@@ -11,6 +11,9 @@ const STATUS = '00000000-0000-7000-8000-0000000000c2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
+
+const ENTERED = new Date('2026-10-20T12:00:00.000Z');
+const HOUR_MS = 3_600_000;
 
 const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicketFacts => ({
   ticketId: TICKET,
@@ -24,6 +27,7 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   statusId: STATUS,
   statusCategory: 'OPEN',
   sla: { FIRST_RESPONSE: 'BREACHED', RESOLUTION: null },
+  statusEnteredAt: ENTERED,
   ...overrides,
 });
 
@@ -70,5 +74,44 @@ describe('matchesConditions', () => {
     expect(matchesConditions({ all: [], any }, facts())).toBe(true);
     expect(matchesConditions({ all: [], any }, facts({ topicId: null }))).toBe(false);
     expect(matchesConditions({ all: [{ field: 'CHANNEL', operator: 'IS', value: 'WEB' }], any }, facts())).toBe(false);
+  });
+});
+
+describe('rules by time (ADR-0085 §1)', () => {
+  const solvedFor4Days: AutomationTimeTrigger = { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } };
+  const solved = facts({ statusCategory: 'SOLVED' });
+  const after = (hours: number) => new Date(ENTERED.getTime() + hours * HOUR_MS);
+
+  it('places the cutoff the threshold before now, whatever unit the admin wrote', () => {
+    const now = new Date('2026-10-25T12:00:00.000Z');
+    expect(timeRuleCutoffOf(solvedFor4Days, now)).toEqual(new Date('2026-10-21T12:00:00.000Z'));
+    expect(timeRuleCutoffOf({ ...solvedFor4Days, after: { amount: 4, unit: 'DAYS' } }, now)).toEqual(new Date('2026-10-21T12:00:00.000Z'));
+    expect(timeRuleCutoffOf({ ...solvedFor4Days, after: { amount: 90, unit: 'MINUTES' } }, now)).toEqual(new Date('2026-10-25T10:30:00.000Z'));
+  });
+
+  it.each<[string, number, boolean]>([
+    ['less than the threshold', 95, false],
+    ['exactly the threshold', 96, false],
+    ['more than the threshold', 97, true],
+  ])('holds only once the ticket has been in its current status for MORE than the threshold: %s', (_, hours, expected) => {
+    expect(timeTriggerHolds(solvedFor4Days, solved, after(hours))).toBe(expected);
+  });
+
+  it('counts from when the ticket entered its CURRENT status: a reopened ticket starts again', () => {
+    expect(timeTriggerHolds(solvedFor4Days, facts({ statusCategory: 'SOLVED', statusEnteredAt: after(50) }), after(100))).toBe(false);
+  });
+
+  it.each<[string, AutomationTimeTrigger['status'], Partial<AutomationTicketFacts>, boolean]>([
+    ['any status: an open ticket', null, { statusCategory: 'OPEN' }, true],
+    ['any status: a solved ticket', null, { statusCategory: 'SOLVED' }, true],
+    ['any status: never a closed ticket', null, { statusCategory: 'CLOSED' }, false],
+    ['the category it names', { category: 'SOLVED', statusId: null }, { statusCategory: 'SOLVED' }, true],
+    ['another category', { category: 'SOLVED', statusId: null }, { statusCategory: 'WAITING_CUSTOMER' }, false],
+    ['the status it names, by id', { category: 'OPEN', statusId: STATUS }, { statusCategory: 'OPEN', statusId: STATUS }, true],
+    ['another status of the category', { category: 'OPEN', statusId: STATUS }, { statusCategory: 'OPEN', statusId: TOPIC }, false],
+  ])('reaches the tickets in the status it names: %s', (_, status, overrides, expected) => {
+    const trigger: AutomationTimeTrigger = { ...solvedFor4Days, status };
+    expect(inTimeRuleScope(trigger, facts(overrides))).toBe(expected);
+    expect(timeTriggerHolds(trigger, facts(overrides), after(200))).toBe(expected);
   });
 });

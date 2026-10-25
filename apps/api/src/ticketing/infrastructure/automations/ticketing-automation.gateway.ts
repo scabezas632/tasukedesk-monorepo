@@ -109,6 +109,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       statusId: state.statusId,
       statusCategory: state.statusCategory,
       sla: { FIRST_RESPONSE: sla?.firstResponse.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
+      statusEnteredAt: snapshot.statusChangedAt,
     });
   }
 

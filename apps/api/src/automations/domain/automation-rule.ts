@@ -53,6 +53,7 @@ export interface AutomationStatusFilter {
 export type AutomationTrigger =
   | { readonly type: 'EVENT'; readonly event: AutomationEvent }
   | { readonly type: 'TIME'; readonly after: AutomationThreshold; readonly status: AutomationStatusFilter | null };
+export type AutomationTimeTrigger = Extract<AutomationTrigger, { readonly type: 'TIME' }>;
 
 export const ConditionOperator = { IS: 'IS', IS_NOT: 'IS_NOT' } as const;
 export type ConditionOperator = (typeof ConditionOperator)[keyof typeof ConditionOperator];

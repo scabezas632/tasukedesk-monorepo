@@ -43,6 +43,7 @@ class FakeTickets implements AutomationTicketGateway {
     statusId: STATUS,
     statusCategory: 'OPEN',
     sla: { FIRST_RESPONSE: null, RESOLUTION: null },
+    statusEnteredAt: new Date('2026-10-24T09:00:00.000Z'),
   };
   readonly changes: AutomationTicketChangeCommand[] = [];
   readonly notices: AutomationCustomerNoticeCommand[] = [];
