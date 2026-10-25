@@ -355,7 +355,8 @@ export class SendSystemNotice {
   private async sent(record: SystemNoticeRecord, ctx: DomainContext, ruleId?: string): Promise<TaskOutcome> {
     await this.deps.unitOfWork.run(async () => {
       if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
-      const payload = { ticketId: record.ticketId, productId: record.productId, ...(record.kind === SystemNoticeKind.AUTOMATION_NOTICE && ruleId !== undefined ? { ruleId } : {}) };
+      // The notice of a rule names it (its contract requires it); every run of that kind carries its rule, checked when it started.
+      const payload = { ticketId: record.ticketId, productId: record.productId, ...(record.kind === SystemNoticeKind.AUTOMATION_NOTICE ? { ruleId: ruleId as string } : {}) };
       await this.deps.events.record([eventOf(SENT_EVENT[record.kind], { type: 'Ticket', id: record.ticketId, productId: record.productId }, payload, ctx)]);
       return Ok(undefined);
     });
