@@ -22,9 +22,15 @@ const { t } = useI18n();
 const includeClosed = ref(false);
 const createdSinceDay = ref('');
 const pad = (value: number): string => String(value).padStart(2, '0');
-const now = new Date();
-/** Today in the browser's time zone: a cutoff in the future is refused by the API, so the picker stops there. */
-const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+const localDay = (at: Date): string => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+/**
+ * Today in the browser's time zone: a cutoff in the future is refused by the API, so the picker stops there. Read again whenever the field gets the focus,
+ * so a page left open past midnight offers the new day.
+ */
+const today = ref(localDay(new Date()));
+const refreshToday = (): void => {
+  today.value = localDay(new Date());
+};
 /** The chosen day as the instant its local midnight is, or undefined when none (or the field holds no date). */
 function createdSinceOf(day: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
@@ -74,6 +80,7 @@ const blockedReason = computed(() => {
         :label="t('zendeskImport.run.createdSince.label')"
         :hint="t('zendeskImport.run.createdSince.hint')"
         :control-attrs="{ max: today }"
+        @focusin="refreshToday"
       />
       <details class="zd-run__advanced">
         <summary>{{ t('zendeskImport.run.advanced') }}</summary>

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { aRun } from '../../../test-support/zendesk';
 import ZendeskRunStep from '../ZendeskRunStep.vue';
@@ -37,6 +37,24 @@ describe('a run step of the Zendesk import (ADR-0079 §4, §5, §6)', () => {
 
     expect(wrapper.emitted('start')).toEqual([[{ includeClosed: false }], [{ includeClosed: false, createdSince: new Date(2025, 5, 1).toISOString() }]]);
     wrapper.unmount();
+  });
+
+  it('stops the date picker at the current local day, also after midnight passes while the page stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 9, 25, 23, 59, 0));
+      const wrapper = make({ kind: 'import' });
+      const field = wrapper.get('[data-part="zendesk-created-since"] input');
+      expect(field.attributes('max')).toBe('2026-10-25');
+
+      vi.setSystemTime(new Date(2026, 9, 26, 0, 1, 0));
+      await field.trigger('focusin');
+
+      expect(field.attributes('max')).toBe('2026-10-26');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers no creation date on the cutover, which keeps the cutoff of the import it resumes', () => {

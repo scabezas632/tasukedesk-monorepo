@@ -32,7 +32,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ### Cambios que rompen
 
-Ninguno.
+- **`INVALID_ZENDESK_IMPORT_RUN` responde 422 en vez de 400.** El error de `POST /v1/imports/zendesk/runs` usa ahora el
+  mismo estado que los demás errores de validación de la importación desde Zendesk, para cualquier campo. Un cliente
+  debe tratar cualquier Problem 4xx por su `code`, no por el estado.
 
 ## 0.5.0 — 2026-10-25
 

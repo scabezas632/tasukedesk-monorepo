@@ -172,6 +172,23 @@ describe('ZendeskImportRunBatch', () => {
       expect(logger.infos.find((line) => line.event === 'zendesk_import_run_page_collected')?.fields).toMatchObject({ read: 6, collected: 6, leftOut: 5 });
     });
 
+    // Documented in the guides: with no item there is no way to tell a count-only ticket was seen, so one the export hands out again counts again.
+    it('counts a count-only ticket the export hands out twice (updated again while collecting) twice, still with no item', async () => {
+      const cutoff = new Date('2026-06-01T00:00:00Z');
+      const runId = await queue({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });
+      const older = zdTicket({ id: 3, created_at: '2026-01-01T00:00:00Z' });
+      const unmapped = zdTicket({ id: 4, created_at: '2026-07-01T00:00:00Z', brand_id: 999 });
+      zendesk
+        .on(at(INCREMENTAL, { start_time: String(cutoff.getTime() / 1000) }), json(incrementalPage([older, unmapped], 'c1', false)))
+        .on(at(INCREMENTAL, { cursor: 'c1' }), json(incrementalPage([{ ...older, updated_at: '2026-09-03T11:00:00Z' }, { ...unmapped, updated_at: '2026-09-03T11:00:00Z' }], 'c2', true)));
+
+      await advance(runId);
+      await advance(runId);
+
+      expect(stored(runId)).toMatchObject({ phase: 'IMPORTING', counters: { collected: 4, leftOut: { created_before_start: 2, unmapped_brand: 2 } } });
+      expect(await items.listAfter(runId, undefined, 10)).toEqual([]);
+    });
+
     it('leaves out at import a ticket whose creation moved before the cutoff, as the collection would', async () => {
       const cutoff = new Date('2026-06-01T00:00:00Z');
       const runId = await queue({ start: { kind: 'START_TIME', startTime: cutoff }, createdSince: cutoff });

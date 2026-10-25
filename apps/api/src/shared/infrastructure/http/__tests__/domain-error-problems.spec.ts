@@ -87,6 +87,7 @@ import {
   InvalidCannedResponseError,
   InvalidCannedResponseQueryError,
 } from '../../../../canned-responses/domain/canned-response.errors.js';
+import { InvalidZendeskImportRunError } from '../../../../ticketing/domain/zendesk-import.errors.js';
 import { buildProblem } from '../build-problem.js';
 import { DOMAIN_ERROR_PROBLEMS, problemRowFor } from '../domain-error-problems.js';
 
@@ -239,6 +240,10 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CommonReplyCancelNotAllowedError(), 403, 'Common reply cancel not allowed', 'COMMON_REPLY_CANCEL_NOT_ALLOWED'],
     [new ReplyInCommonReplyError(), 409, 'Reply in common reply', 'REPLY_IN_COMMON_REPLY'],
     [new CommonReplyTicketsRefusedError('NOT_IN_GROUP'), 409, 'Common reply tickets refused', 'COMMON_REPLY_TICKETS_REFUSED'],
+    // v0.6.0: 422 for every field (it was 400), like the other Zendesk validation errors.
+    [new InvalidZendeskImportRunError('start'), 422, 'Invalid Zendesk import run', 'INVALID_ZENDESK_IMPORT_RUN'],
+    [new InvalidZendeskImportRunError('startedBy'), 422, 'Invalid Zendesk import run', 'INVALID_ZENDESK_IMPORT_RUN'],
+    [new InvalidZendeskImportRunError('createdSince', 'IN_THE_FUTURE'), 422, 'Invalid Zendesk import run', 'INVALID_ZENDESK_IMPORT_RUN'],
   ])('maps %j to %i with its stable code', (error, status, title, code) => {
     expect(problemRowFor(error)).toEqual({ status, title });
     const { problem } = buildProblem({ kind: 'domain', error }, { baseUri: 'https://desk.example.com/problems', instance: '/v1/x' });
