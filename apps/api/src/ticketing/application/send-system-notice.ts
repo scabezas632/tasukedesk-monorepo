@@ -139,6 +139,16 @@ export interface SendSystemNoticeDeps {
 }
 
 const normalized = (address: string): string => address.trim().toLowerCase();
+
+/**
+ * ADR-0085 §3: the rule of an automation notice is its record's; a record stored before records named their rule takes its run's. A notice that names none is
+ * never sent: its template is unknown and its sent event would not name the rule its contract requires.
+ */
+const ruleOf = (record: SystemNoticeRecord, run: SendSystemNoticeRun): string => {
+  const ruleId = record.ruleId ?? run.ruleId;
+  if (ruleId === undefined) throw new Error('An automation notice names its rule');
+  return ruleId;
+};
 /** `jane+tag@x` is `jane@x`: the directory keeps the mailboxes without their subaddresses. */
 const withoutSubaddress = (address: string): string => {
   const [local = '', domain = ''] = normalized(address).split('@');
@@ -184,13 +194,15 @@ export class SendSystemNotice {
     const escalation = run.kind === SystemNoticeKind.ESCALATION_NOTICE;
     const automation = run.kind === SystemNoticeKind.AUTOMATION_NOTICE;
     if (escalation && run.windowKey === undefined) throw new Error('An escalation notice runs for its window'); // the task handler never runs one without it
-    if (automation && (run.ruleId === undefined || run.noticeKey === undefined)) throw new Error('An automation notice runs for its rule and key');
+    if (automation && run.noticeKey === undefined) throw new Error('An automation notice runs for its key');
     const windowKey = escalation ? (run.windowKey ?? null) : automation ? (run.noticeKey ?? null) : null;
-    const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now, windowKey });
+    const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now, windowKey, ...(automation ? { ruleId: run.ruleId ?? null } : {}) });
     if (record.status !== 'PENDING') return TaskOutcome.completed();
+    // Defined exactly for an automation notice: the rule its template and its sent event belong to.
+    const ruleId = automation ? ruleOf(record, run) : undefined;
     const snapshot = ticket.toSnapshot();
     const recipient = snapshot.contact.email;
-    const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(automation ? { scope: run.ruleId as string } : {}), recipient: normalized(recipient), noticeId: record.id };
+    const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(ruleId === undefined ? {} : { scope: ruleId }), recipient: normalized(recipient), noticeId: record.id };
     if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, place, 'RETRIES_EXHAUSTED', ctx);
     // ADR-0050 §5: the hour it may wait for its channel is counted from the first wait; past it, the channel is never called again.
     if (record.waitingSince !== null && ctx.now.getTime() - record.waitingSince.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);
@@ -199,7 +211,7 @@ export class SendSystemNotice {
     if (settings.isNone()) return this.skip(record, place, NoticeSkipReason.NOT_APPLICABLE, ctx);
     const product = settings.unwrap();
     const origin = await this.originOf(run, ticket.id);
-    const automationTemplate = automation ? await this.automationTemplateOf(ticket.productId, run.ruleId as string) : undefined;
+    const automationTemplate = ruleId === undefined ? undefined : await this.automationTemplateOf(ticket.productId, ruleId);
     const state = ticket.ticketState;
     const refusal = systemNoticeRefusal({
       kind: run.kind,
@@ -233,7 +245,7 @@ export class SendSystemNotice {
     const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
     const outcome = await this.handOver(notice);
-    return this.after(outcome, record, place, run, ctx);
+    return this.after(outcome, record, place, run, ruleId, ctx);
   }
 
   /**
@@ -325,10 +337,10 @@ export class SendSystemNotice {
     }
   }
 
-  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, place: QuotaPlace, run: SendSystemNoticeRun, ctx: DomainContext): Promise<TaskOutcome> {
+  private async after(outcome: SystemNoticeOutcome, record: SystemNoticeRecord, place: QuotaPlace, run: SendSystemNoticeRun, ruleId: string | undefined, ctx: DomainContext): Promise<TaskOutcome> {
     switch (outcome.kind) {
       case 'SENT':
-        return this.sent(record, ctx, run.ruleId);
+        return this.sent(record, ctx, ruleId);
       case 'PERMANENT_FAILURE':
         return this.fail(record, place, outcome.reason, ctx);
       case 'UNAVAILABLE':
@@ -355,8 +367,8 @@ export class SendSystemNotice {
   private async sent(record: SystemNoticeRecord, ctx: DomainContext, ruleId?: string): Promise<TaskOutcome> {
     await this.deps.unitOfWork.run(async () => {
       if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
-      // The notice of a rule names it (its contract requires it); every run of that kind carries its rule, checked when it started.
-      const payload = { ticketId: record.ticketId, productId: record.productId, ...(record.kind === SystemNoticeKind.AUTOMATION_NOTICE ? { ruleId: ruleId as string } : {}) };
+      // The notice of a rule names it (its contract requires it): its rule was resolved, or the run refused, before it was handed over.
+      const payload = { ticketId: record.ticketId, productId: record.productId, ...(ruleId === undefined ? {} : { ruleId }) };
       await this.deps.events.record([eventOf(SENT_EVENT[record.kind], { type: 'Ticket', id: record.ticketId, productId: record.productId }, payload, ctx)]);
       return Ok(undefined);
     });

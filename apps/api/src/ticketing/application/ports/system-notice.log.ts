@@ -19,6 +19,11 @@ export interface SystemNoticeRecord {
    * rule and event, ADR-0085 §3); `null` for the notices that are once per ticket.
    */
   readonly windowKey: string | null;
+  /**
+   * ADR-0085 §3: the rule of an automation notice, whose template it sends and which its sent event names; `null` for the other kinds, and for an automation
+   * notice recorded before records named their rule (its run's rule stands for it then).
+   */
+  readonly ruleId: string | null;
   readonly productId: string;
   readonly status: NoticeStatus;
   readonly reason: NoticeSkipReason | NoticeFailureReason | null;
@@ -44,6 +49,8 @@ export interface OpenNotice {
   readonly at: Date;
   /** The escalation window of an escalation notice; absent (`null`) for the others. */
   readonly windowKey?: string | null;
+  /** The rule of an automation notice; absent (`null`) for the others. Written with the record only: a record that is already there keeps its own. */
+  readonly ruleId?: string | null;
 }
 
 /**

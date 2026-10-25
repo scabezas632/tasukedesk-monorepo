@@ -35,6 +35,16 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect((await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).windowKey).toBeNull();
     });
 
+    it('keeps the rule of an automation notice with its record (ADR-0085 §3): a second open keeps the first\'s rule, the other kinds name none', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const [key, rule] = [anId(), anId()];
+      const first = await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: AT, windowKey: key, ruleId: rule });
+      expect(first).toMatchObject({ kind: 'AUTOMATION_NOTICE', windowKey: key, ruleId: rule, status: 'PENDING' });
+      expect(await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: AT, windowKey: key, ruleId: anId() })).toEqual(first);
+      expect((await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).ruleId).toBeNull();
+    });
+
     it('answers when a kind of notice last left for a ticket: only SENT records count, the latest one', async () => {
       const log = await make();
       const ticketId = anId();

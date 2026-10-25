@@ -40,6 +40,15 @@ describe('MongoSystemNoticeLog and MongoSystemNoticeQuota', () => {
     expect(keys).not.toContain('{"tenantId":1,"ticketId":1,"kind":1}');
   });
 
+  it('reads an automation notice stored before records named their rule as naming none, so its run\'s rule stands for it', async () => {
+    const log = new MongoSystemNoticeLog(scoped(notices));
+    const ticketId = '00000000-0000-7000-8000-0000000009a1';
+    const key = '00000000-0000-7000-8000-0000000009a2';
+    const opened = await log.open({ id: '00000000-0000-7000-8000-0000000009a3', ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: new Date('2026-10-24T12:00:00.000Z'), windowKey: key, ruleId: '00000000-0000-7000-8000-0000000009a4' });
+    await notices.collection.updateOne({ windowKey: key }, { $unset: { ruleId: '' } });
+    expect(await log.open({ id: '00000000-0000-7000-8000-0000000009a5', ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: new Date(), windowKey: key })).toEqual({ ...opened, ruleId: null });
+  });
+
   it('keeps no recoverable address: a keyed hash, never the address nor its bare SHA-256 (a dictionary would reverse it)', async () => {
     await quotas.deleteMany({});
     expect(await reserve(new MongoSystemNoticeQuota(scoped(quotas), hasher, { limit: 3, windowMs: 86_400_000 }))).toBe('RESERVED');

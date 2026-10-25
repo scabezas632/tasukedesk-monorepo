@@ -12,7 +12,7 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
     const windowKey = input.windowKey ?? null;
     const existing = this.rows.values().find((row) => row.ticketId === input.ticketId && row.kind === input.kind && row.windowKey === windowKey);
     if (existing !== undefined) return Promise.resolve({ ...existing });
-    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, windowKey, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
+    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, windowKey, ruleId: input.ruleId ?? null, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
     this.rows.set(input.id, record);
     return Promise.resolve({ ...record });
   }

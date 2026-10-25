@@ -139,4 +139,39 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     await run((tickets[3] as { ticketId: string }).ticketId, OTHER_RULE);
     expect(channel.handed).toHaveLength(4);
   });
+
+  describe('the rule a notice names', () => {
+    const sentRules = () => events.events.filter((event) => event.type === 'ticketing.automation-notice-sent').map((event) => (event.payload as { ruleId?: unknown }).ruleId);
+    const stored = (ticketId: string, ruleId?: string) => log.open({ id: ids.next(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: clock.now(), windowKey: KEY, ...(ruleId === undefined ? {} : { ruleId }) });
+    const runWithout = (ticketId: string) => send.execute({ tenantId: TEST_TENANT_ID, ticketId, kind: 'AUTOMATION_NOTICE', noticeKey: KEY, attempt: 2 });
+
+    it('keeps the rule on the notice\'s record', async () => {
+      const opened = await openTicket();
+      await run(opened.ticketId);
+      expect(log.records()).toEqual([expect.objectContaining({ windowKey: KEY, ruleId: RULE, status: 'SENT' })]);
+    });
+
+    it('names the rule of the record in the sent event, whatever the run carries', async () => {
+      const opened = await openTicket();
+      await stored(opened.ticketId, RULE);
+      expect(await runWithout(opened.ticketId)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed).toHaveLength(1);
+      expect(sentRules()).toEqual([RULE]);
+    });
+
+    it('takes the run\'s rule for a record stored before records named their rule', async () => {
+      const opened = await openTicket();
+      await stored(opened.ticketId);
+      await run(opened.ticketId);
+      expect(sentRules()).toEqual([RULE]);
+    });
+
+    it('never sends a notice whose rule neither its record nor its run names', async () => {
+      const opened = await openTicket();
+      await stored(opened.ticketId);
+      await expect(runWithout(opened.ticketId)).rejects.toThrow('An automation notice names its rule');
+      expect(channel.handed).toEqual([]);
+      expect(events.events).toEqual([]);
+    });
+  });
 });

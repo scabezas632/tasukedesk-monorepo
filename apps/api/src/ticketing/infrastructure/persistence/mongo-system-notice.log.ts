@@ -22,6 +22,8 @@ export interface SystemNoticeDoc {
   kind: string;
   /** ADR-0053 §5: the escalation window of an escalation notice (the id of the escalation that opened it); `null` (or absent, before it) for the others. */
   windowKey?: string | null;
+  /** ADR-0085 §3: the rule of an automation notice; `null` for the other kinds, and absent on the records written before it. */
+  ruleId?: Binary | null;
   productId: Binary;
   status: string;
   reason: string | null;
@@ -39,6 +41,7 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
     ticketId: { type: Schema.Types.UUID, required: true },
     kind: { type: String, required: true },
     windowKey: { type: String, default: null },
+    ruleId: { type: Schema.Types.UUID, default: null },
     productId: { type: Schema.Types.UUID, required: true },
     status: { type: String, required: true },
     reason: { type: String, default: null },
@@ -85,6 +88,7 @@ const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   ticketId: fromBinary(doc.ticketId),
   kind: doc.kind as SystemNoticeKind,
   windowKey: doc.windowKey ?? null,
+  ruleId: doc.ruleId === undefined || doc.ruleId === null ? null : fromBinary(doc.ruleId),
   productId: fromBinary(doc.productId),
   status: doc.status as SystemNoticeRecord['status'],
   reason: doc.reason as SystemNoticeRecord['reason'],
@@ -101,7 +105,7 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
   async open(input: OpenNotice): Promise<SystemNoticeRecord> {
     // `windowKey: null` also matches a record written before the field existed: the same notice, never a second one.
     const filter = { ticketId: toBinary(input.ticketId), kind: input.kind, windowKey: input.windowKey ?? null };
-    const insert = { $setOnInsert: { _id: toBinary(input.id), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
+    const insert = { $setOnInsert: { _id: toBinary(input.id), ruleId: input.ruleId === undefined || input.ruleId === null ? null : toBinary(input.ruleId), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
     try {
       const doc = await this.notices.findOneAndUpdate(filter, insert, { upsert: true });
       if (doc !== null) return recordOf(doc);
