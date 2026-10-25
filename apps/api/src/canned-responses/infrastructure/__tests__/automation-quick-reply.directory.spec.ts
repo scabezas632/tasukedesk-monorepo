@@ -36,5 +36,8 @@ describe('CannedResponsesAutomationQuickReplyDirectory', () => {
     const directory = new CannedResponsesAutomationQuickReplyDirectory(replies);
     expect(await directory.isProductReplyOf(PRODUCT, product.toUpperCase())).toBe(true);
     for (const id of [archived, team, personal, foreign, 'not-an-id']) expect(await directory.isProductReplyOf(PRODUCT, id)).toBe(false);
+    // The text a rule's note takes when it runs: only of such a reply, never of a team's, a personal or an archived one (golden rule 1: only ever a note).
+    expect((await directory.productReplyTextOf(PRODUCT, product)).unwrap()).toBe('Hola');
+    for (const id of [archived, team, personal, foreign, 'not-an-id']) expect((await directory.productReplyTextOf(PRODUCT, id)).isNone()).toBe(true);
   });
 });

@@ -13,10 +13,16 @@ import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryState
  * `IMPORTED` author wrote it in another help desk and matched no agent here (ADR-0078 §4): only the name it showed there, never an id, so it is never an actor
  * and never resolved as an agent or a contact. `id?: never` keeps `author.id` readable (as `undefined`) on the union. PERSONAL DATA: the display name.
  */
-export type MessageAuthor = PersonAuthor | ImportedAuthor;
+export type MessageAuthor = PersonAuthor | AutomationAuthor | ImportedAuthor;
 
 export interface PersonAuthor {
   type: 'CONTACT' | 'AGENT';
+  id: string;
+}
+
+/** ADR-0085 §3, §5: a rule of the product left an internal note; `id` is the rule's. Never a public message: a rule never writes to the customer (golden rule 1). */
+export interface AutomationAuthor {
+  type: 'AUTOMATION';
   id: string;
 }
 
@@ -372,6 +378,16 @@ export class Message extends AggregateRoot<string> {
       ctx.nextId(),
       ctx,
     );
+    if (message.isErr()) return message;
+    const created = message.unwrap();
+    created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));
+    return Ok(created);
+  }
+
+  /** ADR-0085 §3: a rule of the ticket's product leaves an internal note, authored by the rule. Whether it may is the use case's; it carries no files. */
+  static automationNote(input: { ticketId: string; productId: string; ruleId: string; body: string }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+    if (!isCanonicalUuid(input.productId)) return invalid('productId');
+    const message = Message.create(MessageVisibility.INTERNAL, { ticketId: input.ticketId, body: input.body, author: { type: 'AUTOMATION', id: input.ruleId }, attachmentIds: [] }, ctx.nextId(), ctx);
     if (message.isErr()) return message;
     const created = message.unwrap();
     created.record(eventOf(INTERNAL_NOTE_ADDED, { type: 'Message', id: created.id, productId: input.productId }, { ticketId: input.ticketId, productId: input.productId, messageId: created.id, visibility: MessageVisibility.INTERNAL }, ctx));

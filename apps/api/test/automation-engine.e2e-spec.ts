@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleRunListSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleRunListSchema, cannedResponseCreatedSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -89,6 +89,26 @@ describe('automation rules by event through the app', () => {
     await settle();
     expect(await ticket(ticketId)).toMatchObject({ priority: 'HIGH' });
     expect(await runsOf(ruleId)).toHaveLength(1);
+  });
+
+  it('leaves internal notes authored by the rule: its own text, and a PRODUCT quick reply filled for the ticket', async () => {
+    const quickReplyId = cannedResponseCreatedSchema.parse(
+      (await w.as(w.http.post('/v1/canned-responses'), admin).send({ productId: w.productA, scope: 'PRODUCT', usage: 'ANY', title: 'Aviso interno', text: 'Caso {{ticket.number}} de {{product.name}}, por {{agent.displayName}}' }).expect(201)).body,
+    ).id;
+    const ruleId = await createRule({
+      name: 'Notas nuevas',
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar la factura' } }, { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId } }],
+    });
+    const ticketId = await openTicket();
+    await settle();
+    const view = await ticket(ticketId);
+    const notes = (view['messages'] as Array<Record<string, unknown>>).filter((message) => message['visibility'] === 'INTERNAL');
+    expect(notes.map((note) => [note['author'], note['body']])).toEqual([
+      [{ type: 'AUTOMATION', id: ruleId }, 'Revisar la factura'],
+      [{ type: 'AUTOMATION', id: ruleId }, `Caso ${view['number'] as string} de Product AAA, por Notas nuevas`],
+    ]);
+    expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body).not.toMatchObject({ messages: expect.arrayContaining([expect.objectContaining({ body: 'Revisar la factura' })]) });
   });
 
   it('runs only the rules of the ticket\'s own product', async () => {

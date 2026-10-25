@@ -645,8 +645,20 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         changePriority: ChangeTicketPriority,
         changeTopic: ChangeTicketTopic,
         transition: TransitionTicket,
-      ) => new TicketingAutomationGateway({ tickets, sla, assign, changePriority, changeTopic, moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }) }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket],
+        addNote: AddInternalNote,
+        settings: ReplySettingsDirectory,
+      ) =>
+        new TicketingAutomationGateway({
+          tickets,
+          sla,
+          assign,
+          changePriority,
+          changeTopic,
+          moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
+          addNote,
+          productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
+        }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY],
     },
     {
       provide: ApplyTicketBulkAction,

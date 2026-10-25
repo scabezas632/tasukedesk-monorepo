@@ -156,13 +156,15 @@ export class StoreTicketDigests implements TicketDigests {
     if (message.author.type === 'AGENT') {
       const name = await this.sources.agents.displayNameOf(message.author.id);
       authorName = name.isSome() ? name.unwrap() : null;
+    } else if (message.author.type === 'AUTOMATION') {
+      authorName = null; // ADR-0085 §3: a note of a rule, mirrored as support's without a person's name (the rule's name is configuration, not looked up here)
     } else {
       authorName = ticket !== undefined && ticket.contactId === message.author.id ? ticket.contact.displayName : null;
     }
     return {
       ticketId: message.ticketId,
       visibility: message.visibility,
-      author: message.author.type === 'AGENT' ? 'AGENT' : 'CUSTOMER',
+      author: message.author.type === 'AGENT' || message.author.type === 'AUTOMATION' ? 'AGENT' : 'CUSTOMER',
       authorName,
       body: withoutAddresses(text, ticket === undefined ? [] : await this.addressesOf([ticket]), this.mark),
       attachments: message.attachmentIds.length,

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -12,6 +13,7 @@ import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-co
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { Err } from '../../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../../shared/kernel/status-category.js';
+import { AddInternalNote } from '../../../application/add-internal-note.js';
 import { AssignTicket } from '../../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../../application/change-ticket-priority.js';
 import { ChangeTicketTopic } from '../../../application/change-ticket-topic.js';
@@ -40,6 +42,8 @@ const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactI
 
 describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and changes a ticket for a rule)', () => {
   let tickets: InMemoryTicketRepository;
+  let messages: InMemoryMessageRepository;
+  let statusesOf: FakeStatusDirectory;
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -73,7 +77,9 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
 
   beforeEach(async () => {
     tickets = new InMemoryTicketRepository();
+    messages = new InMemoryMessageRepository();
     const statuses = new FakeStatusDirectory();
+    statusesOf = statuses;
     statuses.set(PRODUCT, NEW, StatusCategory.NEW);
     statuses.set(PRODUCT, OPEN, StatusCategory.OPEN);
     statuses.set(PRODUCT, SOLVED, StatusCategory.SOLVED);
@@ -95,6 +101,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
       changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
       moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
+      addNote: new AddInternalNote(tickets, messages, statuses, access, uow, contexts),
+      productNameOf: (productId) => Promise.resolve(productId === PRODUCT ? 'Portal' : ''),
     });
     ticketId = await store();
   });
@@ -137,6 +145,25 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(await change({ type: 'SET_STATUS_CATEGORY', category: 'SOLVED' })).toEqual({ outcome: 'REFUSED', code: 'TRANSITION_NOT_ALLOWED' });
     expect(await change({ type: 'SET_PRIORITY', priority: 'HIGH' }, { ...rule, productId: OTHER_PRODUCT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
     expect(tickets.outbox).toEqual([]);
+  });
+
+  it('leaves the note of a rule as it is written, authored by the rule', async () => {
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'Revisar {{ticket.number}}' } })).toEqual({ outcome: 'DONE' });
+    const [note] = await messages.findByTicket(ticketId);
+    expect(note?.toSnapshot()).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: 'Revisar {{ticket.number}}' });
+  });
+
+  it('fills a quick reply of the rule with the ticket\'s values, and the rule\'s name for the agent (ADR-0080 §4, ADR-0085 §5)', async () => {
+    const template = 'Hola {{contact.firstName}}, el ticket {{ticket.number}} de {{product.name}} lo revisa {{agent.displayName}}.';
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template, authorName: 'Facturas al equipo' } })).toEqual({ outcome: 'DONE' });
+    const [note] = await messages.findByTicket(ticketId);
+    expect(note?.toSnapshot().body).toBe('Hola Jane, el ticket IBU-7 de Portal lo revisa Facturas al equipo.');
+  });
+
+  it('reports a note on a closed ticket as refused', async () => {
+    ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'CLOSED', workflowVersion: 1 } });
+    statusesOf.set(PRODUCT, SOLVED, StatusCategory.CLOSED);
+    expect(await change({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'x' } })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' });
   });
 
   it('throws a conflicting write, so the event is handled again', async () => {

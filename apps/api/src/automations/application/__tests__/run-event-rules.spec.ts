@@ -16,6 +16,7 @@ import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../../domain/automation-rule-run
 import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
 import { AutomationRule } from '../../domain/automation-rule.js';
 import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
+import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
 import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
 import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf, RunEventRules } from '../run-event-rules.js';
 
@@ -61,6 +62,20 @@ class FakeTickets implements AutomationTicketGateway {
     }
     if (change.type === 'SET_ASSIGNEE') this.facts = { ...facts, assigneeId: change.agentId };
     return Promise.resolve({ outcome: 'DONE' });
+  }
+}
+
+const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f1';
+const ARCHIVED_REPLY = '00000000-0000-7000-8000-0000000000f2';
+
+/** The active PRODUCT replies of the product (ADR-0080): one, with fields to fill. */
+class FakeQuickReplies implements AutomationQuickReplyDirectory {
+  isProductReplyOf(productId: string, quickReplyId: string): Promise<boolean> {
+    return Promise.resolve(productId === PRODUCT && quickReplyId === QUICK_REPLY);
+  }
+
+  productReplyTextOf(productId: string, quickReplyId: string): Promise<Option<string>> {
+    return Promise.resolve(productId === PRODUCT && quickReplyId === QUICK_REPLY ? Some('Hola {{contact.firstName}}, lo ve {{agent.displayName}}') : None);
   }
 }
 
@@ -113,7 +128,7 @@ describe('RunEventRules', () => {
     tally = new InMemoryAutomationTicketTally();
     events = new InMemoryEventRecorder();
     logger = new FakeAppLogger();
-    run = new RunEventRules({ rules, orders, tickets, runs, tally, events, contexts, logger });
+    run = new RunEventRules({ rules, orders, tickets, quickReplies: new FakeQuickReplies(), runs, tally, events, contexts, logger });
   });
 
   it('applies a matching rule with its own actor and the chain of the automation, and logs the run', async () => {
@@ -178,6 +193,32 @@ describe('RunEventRules', () => {
     tickets.facts = undefined;
     await runOn();
     expect(runs.all()).toEqual([]);
+  });
+
+  describe('ADD_INTERNAL_NOTE (§3)', () => {
+    it('leaves the rule\'s own text as a note', async () => {
+      await given({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Revisar la factura' } }] });
+      await runOn();
+      expect(tickets.changes.map((change) => change.change)).toEqual([{ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: 'Revisar la factura' } }]);
+    });
+
+    it('leaves the text of a PRODUCT quick reply as a note, with the rule\'s name for the agent', async () => {
+      await given({ name: 'Facturas al equipo', actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } }] });
+      await runOn();
+      expect(tickets.changes.map((change) => change.change)).toEqual([
+        { type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template: 'Hola {{contact.firstName}}, lo ve {{agent.displayName}}', authorName: 'Facturas al equipo' } },
+      ]);
+    });
+
+    it('logs a quick reply that is no longer an active product reply as refused, and leaves no note', async () => {
+      await given({ actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: ARCHIVED_REPLY } }, { type: 'SET_PRIORITY', priority: 'HIGH' }] });
+      await runOn();
+      expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_PRIORITY']);
+      expect(runs.all()[0]?.actions).toEqual([
+        { type: 'ADD_INTERNAL_NOTE', outcome: 'REFUSED', code: 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE' },
+        { type: 'SET_PRIORITY', outcome: 'DONE' },
+      ]);
+    });
   });
 
   describe('the limit of automatic changes per ticket', () => {

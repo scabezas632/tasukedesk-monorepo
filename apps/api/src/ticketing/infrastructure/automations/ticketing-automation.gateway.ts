@@ -1,11 +1,14 @@
 import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../../../automations/application/ports/automation-ticket.gateway.js';
 import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
+import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { contactFirstNameOf } from '../../../shared/kernel/escalation-notice-template.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { AddInternalNote } from '../../application/add-internal-note.js';
 import type { AssignTicket } from '../../application/assign-ticket.js';
 import type { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
@@ -22,6 +25,9 @@ export interface TicketingAutomationGatewayDeps {
   readonly changePriority: Pick<ChangeTicketPriority, 'execute'>;
   readonly changeTopic: Pick<ChangeTicketTopic, 'execute'>;
   readonly moveToCategory: Pick<MoveTicketToCategory, 'execute'>;
+  readonly addNote: Pick<AddInternalNote, 'execute'>;
+  /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
+  readonly productNameOf: (productId: string) => Promise<string>;
 }
 
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
@@ -39,7 +45,8 @@ const outcomeOfResult = <T>(ticketId: string, result: Result<T, DomainError>, ch
 /**
  * Ticketing's side of the automations port (ADR-0085 §2, §3): the facts of a product ticket a rule's conditions read, and each change of a rule through the
  * use case of the change by hand, with the rule's actor and the automation's correlation. Who may is those use cases' (golden rule 9): the policy lets an
- * automation act only on the tickets of its rule's product, and a transition only along an edge that asks nothing of who moves (decision 3a).
+ * automation act only on the tickets of its rule's product, and a transition only along an edge that asks nothing of who moves (decision 3a). A note of a
+ * rule is authored by the rule and is internal.
  */
 export class TicketingAutomationGateway implements AutomationTicketGateway {
   constructor(private readonly deps: TicketingAutomationGatewayDeps) {}
@@ -79,6 +86,26 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOfResult(ticketId, await this.deps.changeTopic.execute({ ...base, topicId: change.topicId }), (r) => r.changed);
       case 'SET_STATUS_CATEGORY':
         return outcomeOf(ticketId, await this.deps.moveToCategory.execute({ ...base, category: change.category }));
+      case 'ADD_INTERNAL_NOTE': {
+        const body = change.note.kind === 'TEXT' ? change.note.text : await this.render(ticketId, change.note.template, change.note.authorName);
+        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body }), () => true);
+      }
     }
+  }
+
+  /**
+   * ADR-0080 §4-§5 as on insert: the contact's first name, the number, the product's name, and for the agent the rule's name (the note's author is the rule,
+   * ADR-0085 §5). A ticket that is gone renders with empty values; the note then refuses it as not found.
+   */
+  private async render(ticketId: string, template: string, authorName: string): Promise<string> {
+    const id = canonicalUuid(ticketId);
+    const found = id === undefined ? None : await this.deps.tickets.findById(id);
+    const snapshot = found.isSome() ? found.unwrap().toSnapshot() : undefined;
+    return renderCannedResponse(template, {
+      contactFirstName: snapshot === undefined ? '' : contactFirstNameOf(snapshot.contact.displayName),
+      ticketNumber: snapshot?.number ?? '',
+      productName: snapshot?.productId === null || snapshot === undefined ? '' : await this.deps.productNameOf(snapshot.productId),
+      agentDisplayName: authorName,
+    });
   }
 }

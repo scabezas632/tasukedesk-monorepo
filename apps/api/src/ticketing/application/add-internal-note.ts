@@ -1,6 +1,6 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -8,6 +8,7 @@ import { Message } from '../domain/message.js';
 import type { EmailDetails } from '../domain/message.js';
 import type { EmailAlreadyReceivedError } from '../domain/ticketing.errors.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentNotFoundError, NoteNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
@@ -51,7 +52,8 @@ export type AddInternalNoteError =
  * exists, so they are refused instead. A note never leaves through a customer channel (golden rule 2) and a CLOSED ticket is immutable.
  * The note announces itself (`internal-note-added`); the ticket only counts it. Its files (ADR-0049) are linked in the same unit of work and are as internal
  * as the note: they never leave through a customer channel either. A ticket in triage (no product yet)
- * takes the notes of any agent with a team (ADR-0018, ADR-0051), and its event has no product.
+ * takes the notes of any agent with a team (ADR-0018, ADR-0051), and its event has no product. A rule of the ticket's product (ADR-0085 §3) leaves a text
+ * authored by the rule, without files.
  */
 export class AddInternalNote {
   constructor(
@@ -75,8 +77,10 @@ export class AddInternalNote {
         // ADR-0018, ADR-0051: a ticket without a product is worked by any agent with a team; nobody else knows it exists.
         if (!this.access.canWorkTriage(command.actor)) return Err(new TicketNotFoundError());
       } else if (command.actor.type === 'AUTOMATION') {
-        // ADR-0085 §5: an automation reaches its rule's product only. Its note action needs a note authored by the rule, which does not exist yet.
-        return Err(this.access.automates(command.actor, ticket) ? new NoteNotAllowedError() : new TicketNotFoundError());
+        // ADR-0085 §3, §5: a rule reaches its product's tickets only, and leaves a text authored by the rule: no files, never an e-mail.
+        if (!this.access.automates(command.actor, ticket)) return Err(new TicketNotFoundError());
+        if ((command.attachmentIds ?? []).length > 0 || command.email !== undefined || command.received !== undefined) return Err(new NoteNotAllowedError());
+        return this.addAutomationNote(command.actor, ticket, command.body, ctx);
       } else {
         const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
         if (viewer.isNone()) return Err(new TicketNotFoundError());
@@ -102,5 +106,17 @@ export class AddInternalNote {
       }
       return Ok({ messageId: note.unwrap().id });
     });
+  }
+
+  private async addAutomationNote(actor: Extract<ActorRef, { type: 'AUTOMATION' }>, ticket: Ticket, body: string, ctx: DomainContext): Promise<Result<{ messageId: string }, AddInternalNoteError>> {
+    const note = Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body }, ctx); // `automates`: it has a product
+    if (note.isErr()) return note;
+    const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
+    if (accepted.isErr()) return accepted;
+    const savedTicket = await this.tickets.save(ticket);
+    if (savedTicket.isErr()) return savedTicket;
+    const savedNote = await this.messages.save(note.unwrap());
+    if (savedNote.isErr()) return savedNote;
+    return Ok({ messageId: note.unwrap().id });
   }
 }

@@ -13,7 +13,12 @@ export type AutomationTicketChange =
   | { readonly type: 'SET_ASSIGNEE'; readonly agentId: string | null }
   | { readonly type: 'SET_PRIORITY'; readonly priority: AutomationPriority }
   | { readonly type: 'SET_TOPIC'; readonly topicId: string }
-  | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory };
+  | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
+  /**
+   * ADR-0085 §3: an internal note authored by the rule: its own text as written, or the text of a PRODUCT quick reply, whose fields (ADR-0080 §4) ticketing
+   * fills with the ticket's values and `authorName` (the rule's name) for `{{agent.displayName}}`. A quick reply in a rule is only ever a note (golden rule 1).
+   */
+  | { readonly type: 'ADD_INTERNAL_NOTE'; readonly note: { readonly kind: 'TEXT'; readonly text: string } | { readonly kind: 'QUICK_REPLY'; readonly template: string; readonly authorName: string } };
 
 export interface AutomationTicketChangeCommand {
   readonly actor: AutomationActor;

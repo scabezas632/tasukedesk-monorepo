@@ -2,6 +2,8 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { matchesConditions } from '../domain/automation-conditions.js';
 import type { AutomationTicketFacts } from '../domain/automation-conditions.js';
@@ -9,6 +11,7 @@ import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../domain/automation-rule-run.js
 import type { AutomationActionOutcome, AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import type { AutomationAction, AutomationEvent, AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
+import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
 import type { AutomationActor, AutomationTicketChange, AutomationTicketGateway } from './ports/automation-ticket.gateway.js';
 
 /** ADR-0085 §4: a ticket reached the limit of automatic changes; the panel flags it to review the rules. Ids only. */
@@ -18,6 +21,8 @@ export const AUTOMATION_TICKET_LIMIT_REACHED = 'automations.ticket-limit-reached
 export const LIMIT_REACHED_CODE = 'AUTOMATION_CHANGE_LIMIT_REACHED';
 /** An action this engine cannot run yet: logged as refused, never a fault. */
 export const ACTION_UNAVAILABLE_CODE = 'AUTOMATION_ACTION_UNAVAILABLE';
+/** The quick reply of a note is no longer an active PRODUCT reply of the product (archived since, ADR-0080): the note is not left. */
+export const QUICK_REPLY_UNAVAILABLE_CODE = 'AUTOMATION_RULE_QUICK_REPLY_UNAVAILABLE';
 
 /**
  * ADR-0085 §4, «sin encadenar»: the correlation every change of a rule is made with. Each event that change records carries it, and so does every event the
@@ -47,6 +52,7 @@ export interface RunEventRulesDeps {
   readonly rules: AutomationRuleRepository;
   readonly orders: AutomationRuleOrderRepository;
   readonly tickets: AutomationTicketGateway;
+  readonly quickReplies: AutomationQuickReplyDirectory;
   readonly runs: AutomationRuleRunLog;
   readonly tally: AutomationTicketTally;
   readonly events: EventRecorder;
@@ -114,7 +120,7 @@ export class RunEventRules {
         actions.push({ type: action.type, outcome: 'REFUSED', code: LIMIT_REACHED_CODE });
         continue;
       }
-      const outcome = await this.run(action, actor, command, ctx.correlationId);
+      const outcome = await this.run(action, rule, actor, command, ctx.correlationId);
       actions.push({ type: action.type, ...outcome });
       if (outcome.outcome !== 'DONE') continue;
       pass.stale = true;
@@ -123,10 +129,30 @@ export class RunEventRules {
     await this.deps.runs.record({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId: command.ticketId, event: command.event, triggerEventId: command.triggerEventId, ranAt: ctx.now, actions });
   }
 
-  private run(action: AutomationAction, actor: AutomationActor, command: RunEventRulesCommand, correlationId: string): Promise<AutomationActionOutcome> {
-    const change = changeOf(action);
-    if (change === undefined) return Promise.resolve({ outcome: 'REFUSED', code: ACTION_UNAVAILABLE_CODE });
-    return this.deps.tickets.change({ actor, ticketId: command.ticketId, change, correlationId });
+  private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, correlationId: string): Promise<AutomationActionOutcome> {
+    const change = await this.changeOf(action, rule);
+    if (change.isErr()) return { outcome: 'REFUSED', code: change.unwrapErr() };
+    return this.deps.tickets.change({ actor, ticketId: command.ticketId, change: change.unwrap(), correlationId });
+  }
+
+  /** The ticket change of an action, or the code that refuses it before ticketing is asked. */
+  private async changeOf(action: AutomationAction, rule: AutomationRule): Promise<Result<AutomationTicketChange, string>> {
+    switch (action.type) {
+      case 'SET_ASSIGNEE':
+      case 'SET_PRIORITY':
+      case 'SET_TOPIC':
+      case 'SET_STATUS_CATEGORY':
+        return Ok(action);
+      case 'ADD_INTERNAL_NOTE': {
+        if (action.note.source === 'TEXT') return Ok({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'TEXT', text: action.note.text } });
+        // ADR-0080, ADR-0085 §3: read when the rule runs, so an edit of the reply is what the note says and an archived reply leaves none.
+        const template = await this.deps.quickReplies.productReplyTextOf(rule.productId, action.note.quickReplyId);
+        if (template.isNone()) return Err(QUICK_REPLY_UNAVAILABLE_CODE);
+        return Ok({ type: 'ADD_INTERNAL_NOTE', note: { kind: 'QUICK_REPLY', template: template.unwrap(), authorName: rule.name } });
+      }
+      default:
+        return Err(ACTION_UNAVAILABLE_CODE);
+    }
   }
 
   /** One more automatic change of the ticket; the one that reaches the limit flags it, once. */
@@ -137,18 +163,5 @@ export class RunEventRules {
     const payload = { ticketId: command.ticketId, productId: rule.productId, ruleId: rule.id };
     await this.deps.events.record([eventOf(AUTOMATION_TICKET_LIMIT_REACHED, { type: 'Ticket', id: command.ticketId, productId: rule.productId }, payload, ctx)]);
     this.deps.logger.warn('automation_ticket_limit_reached', payload);
-  }
-}
-
-/** The ticket change of a field action; `undefined` for the actions that are not one. */
-function changeOf(action: AutomationAction): AutomationTicketChange | undefined {
-  switch (action.type) {
-    case 'SET_ASSIGNEE':
-    case 'SET_PRIORITY':
-    case 'SET_TOPIC':
-    case 'SET_STATUS_CATEGORY':
-      return action;
-    default:
-      return undefined;
   }
 }

@@ -105,6 +105,10 @@ class FakeQuickReplies implements AutomationQuickReplyDirectory {
   isProductReplyOf(productId: string, quickReplyId: string): Promise<boolean> {
     return Promise.resolve(productId === PRODUCT && quickReplyId === QUICK_REPLY);
   }
+
+  productReplyTextOf(productId: string, quickReplyId: string): Promise<Option<string>> {
+    return Promise.resolve(productId === PRODUCT && quickReplyId === QUICK_REPLY ? Some('Hola') : None);
+  }
 }
 
 const agent = (role: ProductRole | null, productId = PRODUCT, tenantAdmin = false): ActorRef => ({

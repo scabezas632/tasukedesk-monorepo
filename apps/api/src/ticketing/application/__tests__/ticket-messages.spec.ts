@@ -341,12 +341,20 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       await nothingWritten();
     });
 
-    // ADR-0085 §5: an automation reaches the tickets of its rule's product only. Its note action needs a note authored by the rule, which does not exist yet: until
-    // then it is refused there, and elsewhere it is told the ticket does not exist.
-    it('refuses a note by an automation of the ticket\'s product, and does not find the ticket for one of another product', async () => {
+    // ADR-0085 §3, §5: a rule leaves notes on the tickets of its product only, authored by the rule (never an agent); elsewhere the ticket does not exist.
+    it('takes a note by an automation of the ticket\'s product, authored by its rule and announced as the rule', async () => {
+      const RULE = '00000000-0000-7000-8000-0000000000f1';
+      const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
+      const { messageId } = expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar la factura', correlationId: 'automation:x' }));
+      const [stored] = await messages.findByTicket(ticketId);
+      expect(stored?.toSnapshot()).toMatchObject({ id: messageId, visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: 'Revisar la factura' });
+      expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.internal-note-added', { type: 'AUTOMATION', id: RULE }, 'automation:x']]);
+    });
+
+    it('does not find the ticket for an automation of another product, and refuses files or an e-mail from one', async () => {
       const automation = (productId: string): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: '00000000-0000-7000-8000-0000000000f1' });
-      expectErr(await addInternalNote.execute({ actor: automation(PRODUCT), ticketId, body: 'x' }), NoteNotAllowedError);
       expectErr(await addInternalNote.execute({ actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ actor: automation(PRODUCT), ticketId, body: 'x', attachmentIds: ['00000000-0000-7000-8000-0000000000f7'] }), NoteNotAllowedError);
       await nothingWritten();
     });
 

@@ -342,9 +342,10 @@ export const agentTicketViewSchema = z
         visibility: z.enum(['PUBLIC', 'INTERNAL']),
         /**
          * A contact or an agent by id, or (ADR-0078 §4) an author of a comment imported from another help desk who matched no agent here: only the name it showed
-         * there, never an id, and never an actor. Clients tolerate the IMPORTED branch the way they tolerate new values.
+         * there, never an id, and never an actor. Clients tolerate the IMPORTED branch the way they tolerate new values. `AUTOMATION` (ADR-0085 §3): an internal
+         * note a rule of the product left, by the rule's id; never a public message.
          */
-        author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
+        author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         body: z.string(),
         createdAt: instant,
         /** The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9), with the signature it leaves with; `null` for any other message. */
