@@ -20,9 +20,9 @@ export interface AutomationRuleRun {
   readonly ruleId: string;
   readonly productId: string;
   readonly ticketId: string;
-  /** The event of the ticket the rule ran on. */
-  readonly event: AutomationEvent;
-  /** The id of that event: a rule runs once per event and ticket. */
+  /** The event of the ticket the rule ran on; `null` for a rule by time, which runs on the hourly check (ADR-0085 §4). */
+  readonly event: AutomationEvent | null;
+  /** The id of that event, or of the application of a rule by time: a rule runs once per both and ticket. */
   readonly triggerEventId: string;
   readonly ranAt: Date;
   readonly actions: readonly AutomationActionRun[];

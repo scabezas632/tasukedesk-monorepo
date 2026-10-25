@@ -37,6 +37,11 @@ export function automationRuleRunsContract(make: () => Promise<{ runs: Automatio
       expect(await runs.pageOf(RULE, { limit: 10 })).toEqual([run(1)]);
     });
 
+    it('keeps a run of a rule by time, which ran on the hourly check and on no event (ADR-0085 §4)', async () => {
+      await runs.record(run(1, { event: null }));
+      expect(await runs.pageOf(RULE, { limit: 10 })).toEqual([run(1, { event: null })]);
+    });
+
     it('pages the runs of one rule, newest first, after a run id', async () => {
       for (const n of [1, 2, 3]) await runs.record(run(n));
       await runs.record(run(4, { ruleId: OTHER_RULE }));

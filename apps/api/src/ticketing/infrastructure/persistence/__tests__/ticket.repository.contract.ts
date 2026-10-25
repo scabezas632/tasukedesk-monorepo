@@ -338,6 +338,50 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findRetentionStartedBefore(resolvedAt(60), 10))).toEqual([]);
     });
 
+    // ADR-0085 §1, §4: the hourly check of a rule by time walks the tickets of a product that entered their status before a cutoff, oldest first.
+    it('walks the tickets of a product that entered their current status before an instant, not closed, oldest first, then by id, after a cursor', async () => {
+      const at = (minutes: number): Date => new Date(ctx.now.getTime() + minutes * 60_000);
+      const movedAt = async (minutes: number, move: { statusId: string; statusCategory: StatusCategory }, override: Partial<OpenTicketInput> = {}, id?: string): Promise<Ticket> => {
+        const opened = aTicket(override);
+        const ticket = id === undefined ? opened : Ticket.fromSnapshot({ ...opened.toSnapshot(), id });
+        expectOk(ticket.transitionTo(move, { ...ctx, now: at(minutes) }));
+        expectOk(await world.repository.save(ticket));
+        return ticket;
+      };
+      const solved = { statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED };
+      const late = await movedAt(30, solved);
+      const tiedB = await movedAt(10, solved, {}, '00000000-0000-7000-8000-00000000f0b2');
+      const tiedA = await movedAt(10, solved, {}, '00000000-0000-7000-8000-00000000f0b1');
+      const waiting = await movedAt(5, { statusId: TOPIC, statusCategory: StatusCategory.WAITING_CUSTOMER });
+      await movedAt(60, solved); // at the cutoff: not before it
+      await movedAt(3, { statusId: NEXT_STATUS, statusCategory: StatusCategory.CLOSED }); // closed: never looked at by time
+      await movedAt(3, solved, { productId: OTHER_PRODUCT });
+      const gone = aTicket(); // NEW, entered at the start: discarded, it leaves the product's work
+      expectOk(gone.discard('NOT_SUPPORT', { ...ctx, now: at(4) }));
+      expectOk(await world.repository.save(gone));
+      const enteredBefore = at(60);
+
+      const all = await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10);
+      expect(all).toEqual([
+        { id: waiting.id, statusChangedAt: at(5) },
+        { id: tiedA.id, statusChangedAt: at(10) },
+        { id: tiedB.id, statusChangedAt: at(10) },
+        { id: late.id, statusChangedAt: at(30) },
+      ]);
+      expect((await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 2)).map((ticket) => ticket.id)).toEqual([waiting.id, tiedA.id]);
+      for (let index = 0; index < all.length; index += 1) {
+        const after = all[index] as (typeof all)[number];
+        expect(await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10, after)).toEqual(all.slice(index + 1)); // the tie included
+      }
+      expect((await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: StatusCategory.SOLVED, statusId: null }, 10)).map((ticket) => ticket.id)).toEqual([tiedA.id, tiedB.id, late.id]);
+      expect((await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: StatusCategory.WAITING_CUSTOMER, statusId: TOPIC }, 10)).map((ticket) => ticket.id)).toEqual([waiting.id]);
+      expect(await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: StatusCategory.WAITING_CUSTOMER, statusId: NEXT_STATUS }, 10)).toEqual([]);
+      expect(await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: StatusCategory.CLOSED, statusId: null }, 10)).toEqual([]);
+      expect(await world.repository.findEnteredStatusBefore({ productId: 'not-an-id', enteredBefore, statusCategory: null, statusId: null }, 10)).toEqual([]);
+      expect(await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10, { id: 'not-an-id', statusChangedAt: at(5) })).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10))).toEqual([]);
+    });
+
     it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {
       const ticket = aTicket({ topicId: TOPIC });
       expectOk(await world.repository.save(ticket));

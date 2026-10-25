@@ -2,7 +2,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { AutomationTicketFacts } from '../../domain/automation-conditions.js';
-import type { AutomationPriority } from '../../domain/automation-rule.js';
+import type { AutomationPriority, AutomationStatusFilter } from '../../domain/automation-rule.js';
 import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
 
 /** ADR-0085 §5: the actor of a rule, which identifies it and reaches no further than its product. */
@@ -41,6 +41,19 @@ export interface AutomationTicketChangeCommand {
   readonly correlationId: string;
 }
 
+/** The tickets a rule by time looks at (ADR-0085 §1): of the product, in the status the rule names (any when `null`), entered before `enteredBefore`. */
+export interface AutomationTimeQuery {
+  readonly productId: string;
+  readonly enteredBefore: Date;
+  readonly status: AutomationStatusFilter | null;
+}
+
+/** A ticket of that walk and when it entered its current status: also the cursor of the next page. */
+export interface AutomationTimeCandidate {
+  readonly ticketId: string;
+  readonly statusEnteredAt: Date;
+}
+
 /**
  * What the automations context asks of ticketing (ADR-0085 §2, §3), which implements it over its own use cases: the facts a rule's conditions read, and the
  * changes a rule makes, each authorized by the use case with the rule's actor (golden rule 9). A refusal is an outcome with its code, never a fault; a
@@ -49,6 +62,11 @@ export interface AutomationTicketChangeCommand {
 export interface AutomationTicketGateway {
   /** The ticket when it is a ticket of a product (not in triage nor discarded); `None` otherwise. */
   factsOf(ticketId: string): Promise<Option<AutomationTicketFacts>>;
+  /**
+   * ADR-0085 §1, §4: a page of the tickets of the product in its work (not in triage, not discarded, not CLOSED) that entered their current status before the
+   * query's instant, in the status it names, oldest entry first and then by id, `limit` of them after `after`.
+   */
+  ticketsInStatusBefore(query: AutomationTimeQuery, limit: number, after?: AutomationTimeCandidate): Promise<readonly AutomationTimeCandidate[]>;
   change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome>;
   /**
    * ADR-0085 §3, §6 (golden rule 1): the rule's notice to the customer, ALWAYS a system notice: scheduled through the system notice task, which reads the

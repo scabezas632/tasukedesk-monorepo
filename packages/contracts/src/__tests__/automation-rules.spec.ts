@@ -47,4 +47,10 @@ describe('automationRuleRunSchema (ADR-0085 §7: the history of a rule)', () => 
     for (const option of automationActionSchema.options) expect(run(option.shape.type.value)).toBe(true);
     expect(run('SEND_WEBHOOK')).toBe(false);
   });
+
+  it('takes the run of a rule by time, which ran on no event, and refuses an unknown event', () => {
+    const run = (event: unknown) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event, ranAt: '2026-10-24T12:00:00.000Z', actions: [] }).success;
+    expect(run(null)).toBe(true);
+    expect(run('TIME')).toBe(false);
+  });
 });

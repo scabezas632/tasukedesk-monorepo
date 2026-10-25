@@ -18,7 +18,7 @@ import { AutomationRule } from '../../domain/automation-rule.js';
 import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
 import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
-import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
+import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate } from '../ports/automation-ticket.gateway.js';
 import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf } from '../automation-rule-executor.js';
 import { RunEventRules } from '../run-event-rules.js';
 
@@ -57,6 +57,10 @@ class FakeTickets implements AutomationTicketGateway {
 
   factsOf(): Promise<Option<AutomationTicketFacts>> {
     return Promise.resolve(this.facts === undefined ? None : Some({ ...this.facts }));
+  }
+
+  ticketsInStatusBefore(): Promise<readonly AutomationTimeCandidate[]> {
+    return Promise.resolve([]); // the rules by event never walk tickets
   }
 
   change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome> {

@@ -1,6 +1,8 @@
 import { Ticket } from '../../src/ticketing/domain/ticket.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
-import type { AssignedTicketPosition, ExternalTicketKey, RetentionStartedTicket, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
+import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../src/ticketing/domain/ticket.repository.js';
+import { TicketStateType } from '../../src/ticketing/domain/ticket-vocabulary.js';
+import { StatusCategory } from '../../src/shared/kernel/status-category.js';
 import { TicketAlreadyExistsError } from '../../src/ticketing/domain/ticketing.errors.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
@@ -97,6 +99,24 @@ export class InMemoryTicketRepository implements TicketRepository {
       .filter((t) => cursor === undefined || oldestFirst(cursor, t) < 0)
       .sort(oldestFirst);
     return Promise.resolve(started.slice(0, limit));
+  }
+
+  findEnteredStatusBefore(query: EnteredStatusQuery, limit: number, after?: StatusEnteredTicket): Promise<readonly StatusEnteredTicket[]> {
+    const productId = canonicalUuid(query.productId);
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (productId === undefined || (after !== undefined && afterId === undefined) || query.statusCategory === StatusCategory.CLOSED) return Promise.resolve([]);
+    const oldestFirst = (a: StatusEnteredTicket, b: StatusEnteredTicket): number => a.statusChangedAt.getTime() - b.statusChangedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const cursor = after === undefined || afterId === undefined ? undefined : { id: afterId, statusChangedAt: after.statusChangedAt };
+    const entered = [...this.rows.values()]
+      .flatMap((r) => {
+        const { state } = r;
+        if (r.productId !== productId || state.type !== TicketStateType.PRODUCT || state.statusCategory === StatusCategory.CLOSED) return [];
+        if ((query.statusCategory !== null && state.statusCategory !== query.statusCategory) || (query.statusId !== null && state.statusId !== query.statusId)) return [];
+        return r.statusChangedAt.getTime() < query.enteredBefore.getTime() ? [{ id: r.id, statusChangedAt: new Date(r.statusChangedAt) }] : [];
+      })
+      .filter((t) => cursor === undefined || oldestFirst(cursor, t) < 0)
+      .sort(oldestFirst);
+    return Promise.resolve(entered.slice(0, limit));
   }
 
   save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {

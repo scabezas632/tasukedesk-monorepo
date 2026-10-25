@@ -54,9 +54,9 @@ export interface AutomationRuleExecutorDeps {
 export interface AutomationRuleApplication {
   readonly tenantId: TenantId;
   readonly ticketId: string;
-  /** The event the rule ran on. */
-  readonly event: AutomationEvent;
-  /** The key of the run and the root of the automation's chain: the id of the ticket's event. */
+  /** The event the rule ran on; `null` for the hourly check of a rule by time. */
+  readonly event: AutomationEvent | null;
+  /** The key of the run and the root of the automation's chain: the id of the ticket's event, or of the application of a rule by time. */
   readonly triggerEventId: string;
 }
 

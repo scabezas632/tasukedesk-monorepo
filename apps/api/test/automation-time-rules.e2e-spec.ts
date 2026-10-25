@@ -1,0 +1,69 @@
+import { automationRuleCreatedSchema, automationRuleRunListSchema } from '@tasuke/contracts';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { configurationWorld } from './support/configuration-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const HOUR_MS = 3_600_000;
+
+/** The rules by time through the real app (ADR-0085 §1, §4): the hourly check of a product, scheduled by its rules, applies them as their own actor. */
+describe('automation rules by time through the app: automations.run-time-rules', () => {
+  const world = configurationWorld({ scheduler: { enabled: false } });
+  const { w } = world;
+  let admin: Headers;
+  let runner: ScheduledTaskRunner;
+
+  beforeAll(() => {
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+  });
+
+  beforeEach(async () => {
+    await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_runs', 'automation_ticket_tallies', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
+    admin = await world.productAdminOf(w.productA);
+  });
+
+  const rules = (productId = w.productA) => `/v1/products/${productId}/automation-rules`;
+  const createRule = async (body: Record<string, unknown>): Promise<string> => {
+    const { id } = automationRuleCreatedSchema.parse((await w.as(w.http.post(rules()), admin).send({ conditions: { all: [], any: [] }, stopProcessing: false, enabled: true, ...body }).expect(201)).body);
+    return id;
+  };
+  const settle = async (): Promise<void> => {
+    while ((await w.dispatcher.drain()) > 0);
+  };
+  /** A new ticket of product A that entered its status `hours` ago (moved in the store: an agent's token would not outlive a jump of the clock). */
+  const ticketInStatusFor = async (hours: number): Promise<string> => {
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: 'My invoice is wrong' }).expect(201)).body as { id: string }).id;
+    await settle();
+    await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { statusChangedAt: new Date(w.clock.now().getTime() - hours * HOUR_MS) } });
+    return ticketId;
+  };
+  const ticket = async (ticketId: string) => (await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body as Record<string, unknown>;
+  const timeTasks = async (): Promise<Array<Record<string, unknown>>> => w.connection.collection('scheduled_tasks').find({ type: 'automations.run-time-rules' }).toArray();
+
+  it('applies an enabled rule by time on the check its creation scheduled, logs a run of no event, and checks again in an hour', async () => {
+    const chained = await createRule({ name: 'Encadenada', trigger: { type: 'EVENT', event: 'PRIORITY_CHANGED' }, actions: [{ type: 'SET_ASSIGNEE', agentId: w.ada }] });
+    const ruleId = await createRule({ name: 'Viejos urgentes', trigger: { type: 'TIME', after: { amount: 2, unit: 'HOURS' }, status: null }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] });
+    const old = await ticketInStatusFor(3);
+    const recent = await ticketInStatusFor(1);
+    await settle(); // the rules' events schedule the check of the product, due now
+
+    expect(await runner.runDue()).toBeGreaterThan(0);
+    await settle();
+
+    expect(await ticket(old)).toMatchObject({ priority: 'URGENT', assigneeId: null }); // no rule by event runs on what a rule did (§4)
+    expect(await ticket(recent)).toMatchObject({ priority: 'NORMAL' });
+    const page = automationRuleRunListSchema.parse((await w.as(w.http.get(`${rules()}/${ruleId}/runs`), admin).expect(200)).body);
+    expect(page.items).toEqual([{ id: expect.any(String), ticketId: old, event: null, ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }]);
+    expect(await w.count('automation_rule_runs', { ruleId: toBinary(chained) })).toBe(0);
+    const tasks = await timeTasks();
+    expect(tasks.map((task) => [task['status'], task['payload'], (task['runAt'] as Date).getTime() - w.clock.now().getTime()])).toEqual([['PENDING', { productId: w.productA }, HOUR_MS]]);
+  });
+
+  it('refuses a rule by time whose threshold is out of range, and one that names the closed category', async () => {
+    const refused = async (trigger: Record<string, unknown>) => w.problem(await w.as(w.http.post(rules()), admin).send({ name: 'Mal', trigger, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false }).expect(422));
+    expect(await refused({ type: 'TIME', after: { amount: 0, unit: 'HOURS' }, status: null })).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'trigger', reason: 'OUT_OF_RANGE' });
+    expect(await refused({ type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'CLOSED', statusId: null } })).toMatchObject({ code: 'INVALID_AUTOMATION_RULE', field: 'trigger' });
+  });
+});

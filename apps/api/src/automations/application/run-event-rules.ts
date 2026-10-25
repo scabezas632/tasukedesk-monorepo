@@ -1,9 +1,10 @@
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { matchesConditions } from '../domain/automation-conditions.js';
-import type { AutomationEvent, AutomationRule } from '../domain/automation-rule.js';
+import type { AutomationEvent } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
 import { AutomationRuleExecutor } from './automation-rule-executor.js';
 import type { AutomationRuleExecutorDeps } from './automation-rule-executor.js';
+import { enabledRulesOf } from './enabled-rules.js';
 
 export interface RunEventRulesCommand {
   readonly tenantId: TenantId;
@@ -32,7 +33,7 @@ export class RunEventRules {
   }
 
   async execute(command: RunEventRulesCommand): Promise<void> {
-    const rules = await this.rulesOf(command.productId, command.event);
+    const rules = await enabledRulesOf(this.deps, command.productId, (rule) => rule.trigger.type === 'EVENT' && rule.trigger.event === command.event);
     if (rules.length === 0) return;
     const facts = await this.deps.tickets.factsOf(command.ticketId);
     if (facts.isNone() || facts.unwrap().productId !== command.productId) return;
@@ -46,16 +47,5 @@ export class RunEventRules {
       await this.executor.apply(rule, { tenantId, ticketId, event, triggerEventId }, pass);
       if (rule.stopProcessing) return;
     }
-  }
-
-  /** The enabled rules of the product's list that run on this event, first to last. A rule the list does not hold yet is not run. */
-  private async rulesOf(productId: string, event: AutomationEvent): Promise<AutomationRule[]> {
-    const order = await this.deps.orders.findByProduct(productId);
-    if (order.isNone()) return [];
-    const byId = new Map((await this.deps.rules.listByProduct(productId)).map((rule) => [rule.id, rule]));
-    return order
-      .unwrap()
-      .ruleIds.map((id) => byId.get(id))
-      .filter((rule): rule is AutomationRule => rule !== undefined && rule.enabled && rule.trigger.type === 'EVENT' && rule.trigger.event === event);
   }
 }

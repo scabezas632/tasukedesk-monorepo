@@ -144,6 +144,16 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect((await gateway.factsOf('IBU-7')).isNone()).toBe(true);
   });
 
+  it('walks the tickets a rule by time looks at, oldest in their status first, with when each entered it (ADR-0085 §1, §4)', async () => {
+    const early = new Date('2026-05-01T00:00:00.000Z');
+    ticketId = await store({ statusChangedAt: early });
+    const cutoff = new Date('2026-05-15T00:00:00.000Z');
+    expect(await gateway.ticketsInStatusBefore({ productId: PRODUCT, enteredBefore: cutoff, status: { category: 'NEW', statusId: NEW } }, 10)).toEqual([{ ticketId, statusEnteredAt: early }]);
+    expect(await gateway.ticketsInStatusBefore({ productId: PRODUCT, enteredBefore: cutoff, status: null }, 10, { ticketId, statusEnteredAt: early })).toEqual([]);
+    expect(await gateway.ticketsInStatusBefore({ productId: PRODUCT, enteredBefore: cutoff, status: { category: 'SOLVED', statusId: null } }, 10)).toEqual([]);
+    expect(await gateway.ticketsInStatusBefore({ productId: PRODUCT, enteredBefore: early, status: null }, 10)).toEqual([]);
+  });
+
   it('changes the ticket through the use case, as the rule and in the chain of the automation', async () => {
     expect(await change({ type: 'SET_PRIORITY', priority: 'URGENT' })).toEqual({ outcome: 'DONE' });
     expect(tickets.outbox.map((event) => [event.type, event.actor, event.correlationId])).toEqual([['ticketing.ticket-priority-changed', { type: 'AUTOMATION', id: RULE }, CHAIN]]);

@@ -10,7 +10,7 @@ const runOf = (doc: AutomationRuleRunDoc): AutomationRuleRun => ({
   ruleId: fromBinary(doc.ruleId),
   productId: fromBinary(doc.productId),
   ticketId: fromBinary(doc.ticketId),
-  event: doc.event as AutomationEvent,
+  event: (doc.event ?? null) as AutomationEvent | null,
   triggerEventId: fromBinary(doc.triggerEventId),
   ranAt: new Date(doc.ranAt),
   actions: doc.actions.map((action) => ({ type: action.type, outcome: action.outcome, ...(action.code === undefined || action.code === null ? {} : { code: action.code }) }) as AutomationActionRun),

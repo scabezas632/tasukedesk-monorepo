@@ -267,6 +267,9 @@ TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, {
 // ADR-0072 §6, §7: the expiry of attachments walks, per organization, the tickets whose retention started before an instant, oldest first and then by id (a
 // cursor): a range after the tenant, in the order of the walk. PARTIAL: only the tickets whose retention runs (SOLVED, CLOSED or discarded) are in it.
 TicketSchema.index({ tenantId: 1, retentionStartsAt: 1, _id: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+// ADR-0085 §1, §4: the hourly check of a rule by time walks, per product, the tickets that entered their current status before a cutoff, oldest first and then by
+// id (a cursor): a range after the product's equality, in the order of the walk. The state and the category are read from the documents it reaches.
+TicketSchema.index({ tenantId: 1, productId: 1, statusChangedAt: 1, _id: 1 });
 // "My tickets" (ADR-0035 section 6): the customer's own tickets in the product of their token, in the same order. Both equalities come first, so the planner reads
 // the customer's tickets in order and stops at the limit, never a scan of the product's tickets and never a sort.
 TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 });

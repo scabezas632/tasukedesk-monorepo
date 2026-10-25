@@ -149,7 +149,8 @@ const automationActionTypeSchema = z.enum(automationActionSchema.options.map((op
 export const listAutomationRuleRunsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the query's properties become the parameters
 
 /**
- * One application of a rule to a ticket (ADR-0085 §7): when it ran, on which ticket, on what event, and what each action did, in the rule's order: `DONE`,
+ * One application of a rule to a ticket (ADR-0085 §7): when it ran, on which ticket, on what event (`null` for a rule by time, which runs on the hourly check),
+ * and what each action did, in the rule's order: `DONE`,
  * `UNCHANGED` (the ticket already was so) or `REFUSED` with the stable `code` of what refused it (`AUTOMATION_CHANGE_LIMIT_REACHED` once the ticket made the
  * limit of automatic changes). Ids, closed sets and codes only.
  */
@@ -157,7 +158,7 @@ export const automationRuleRunSchema = z
   .object({
     id,
     ticketId: id,
-    event: automationEventSchema,
+    event: automationEventSchema.nullable(),
     ranAt: instant,
     actions: z.array(z.object({ type: automationActionTypeSchema, outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
   })

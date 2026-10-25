@@ -15,7 +15,8 @@ export interface AutomationRuleRunDoc {
   ruleId: Binary;
   productId: Binary;
   ticketId: Binary;
-  event: string;
+  /** The event the rule ran on; `null` for a rule by time (the hourly check, ADR-0085 §4). */
+  event: string | null;
   triggerEventId: Binary;
   ranAt: Date;
   actions: Array<{ type: string; outcome: string; code?: string }>;
@@ -28,7 +29,7 @@ export const AutomationRuleRunSchema = new Schema<AutomationRuleRunDoc>(
     ruleId: { type: Schema.Types.UUID, required: true },
     productId: { type: Schema.Types.UUID, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
-    event: { type: String, required: true },
+    event: { type: String, required: false, default: null },
     triggerEventId: { type: Schema.Types.UUID, required: true },
     ranAt: { type: Date, required: true },
     actions: { type: Schema.Types.Mixed, required: true }, // a closed shape the engine writes: `{ type, outcome, code? }` per action

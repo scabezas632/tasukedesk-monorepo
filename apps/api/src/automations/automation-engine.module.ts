@@ -1,38 +1,51 @@
 import { Inject, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
+import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import type { AutomationRuleExecutorDeps } from './application/automation-rule-executor.js';
 import type { AutomationAgentNotifier } from './application/ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import type { AutomationTicketGateway } from './application/ports/automation-ticket.gateway.js';
 import { RunEventRules } from './application/run-event-rules.js';
+import { RunTimeRules } from './application/run-time-rules.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
 import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY } from './automations.tokens.js';
 import type { AutomationRuleRunLog, AutomationTicketTally } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import { AutomationEventRulesHandler } from './infrastructure/messaging/automation-event-rules.handler.js';
+import { AutomationTimeRulesScheduleHandler } from './infrastructure/messaging/automation-time-rules-schedule.handler.js';
+import { RunTimeRulesTaskHandler } from './infrastructure/scheduling/run-time-rules.task-handler.js';
+
+/** What the executor of a rule needs, shared by the rules by event and by time (ADR-0085 §3, §4). */
+const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
 
 /**
- * The engine of the rules by event (ADR-0085 §4): Nest wiring only. It reads the rules through their store and acts on tickets through the port ticketing binds
- * (`AUTOMATION_TICKET_GATEWAY`), so it imports ticketing and ticketing never imports it. The handler of the ticket's events is registered here.
+ * The engine of the rules (ADR-0085 §4): Nest wiring only. It reads the rules through their store and acts on tickets through the port ticketing binds
+ * (`AUTOMATION_TICKET_GATEWAY`), so it imports ticketing and ticketing never imports it. The handlers of the ticket's and the rules' events and the hourly
+ * check of the rules by time are registered here.
  */
 @Module({
-  imports: [SharedModule, EventingModule, AutomationRuleStoreModule, TicketingModule, CannedResponseStoreModule, NotificationsModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AutomationRuleStoreModule, TicketingModule, CannedResponseStoreModule, NotificationsModule],
   providers: [
     {
-      provide: RunEventRules,
+      provide: EXECUTOR_DEPS,
       useFactory: (
-        rules: AutomationRuleRepository,
-        orders: AutomationRuleOrderRepository,
         tickets: AutomationTicketGateway,
         quickReplies: AutomationQuickReplyDirectory,
         agents: AutomationAgentNotifier,
@@ -40,18 +53,33 @@ import { AutomationEventRulesHandler } from './infrastructure/messaging/automati
         tally: AutomationTicketTally,
         events: EventRecorder,
         contexts: DomainContextFactory,
-      ) => new RunEventRules({ rules, orders, tickets, quickReplies, agents, runs, tally, events, contexts, logger: new NestAppLogger('AutomationEngine') }),
-      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_TICKET_GATEWAY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
+      ): AutomationRuleExecutorDeps => ({ tickets, quickReplies, agents, runs, tally, events, contexts, logger: new NestAppLogger('AutomationEngine') }),
+      inject: [AUTOMATION_TICKET_GATEWAY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RunEventRules,
+      useFactory: (executor: AutomationRuleExecutorDeps, rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository) => new RunEventRules({ ...executor, rules, orders }),
+      inject: [EXECUTOR_DEPS, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY],
+    },
+    {
+      provide: RunTimeRules,
+      useFactory: (executor: AutomationRuleExecutorDeps, rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository, unitOfWork: UnitOfWork) => new RunTimeRules({ ...executor, rules, orders, unitOfWork }),
+      inject: [EXECUTOR_DEPS, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, UNIT_OF_WORK],
     },
   ],
 })
 export class AutomationEngineModule implements OnModuleInit {
   constructor(
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
-    @Inject(RunEventRules) private readonly rules: RunEventRules,
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(SCHEDULER) private readonly scheduler: Scheduler,
+    @Inject(RunEventRules) private readonly eventRules: RunEventRules,
+    @Inject(RunTimeRules) private readonly timeRules: RunTimeRules,
   ) {}
 
   onModuleInit(): void {
-    this.registry.register(new AutomationEventRulesHandler(this.rules));
+    this.registry.register(new AutomationEventRulesHandler(this.eventRules));
+    this.registry.register(new AutomationTimeRulesScheduleHandler(this.scheduler));
+    this.tasks.register(new RunTimeRulesTaskHandler(this.timeRules));
   }
 }

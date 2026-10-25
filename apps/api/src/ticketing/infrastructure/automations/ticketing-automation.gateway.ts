@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway } from '../../../automations/application/ports/automation-ticket.gateway.js';
+import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate, AutomationTimeQuery } from '../../../automations/application/ports/automation-ticket.gateway.js';
 import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
@@ -111,6 +111,14 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       sla: { FIRST_RESPONSE: sla?.firstResponse.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
       statusEnteredAt: snapshot.statusChangedAt,
     });
+  }
+
+  /** ADR-0085 §1, §4: the repository's walk over the product's tickets by the instant they entered their status (`findEnteredStatusBefore`). */
+  async ticketsInStatusBefore(query: AutomationTimeQuery, limit: number, after?: AutomationTimeCandidate): Promise<readonly AutomationTimeCandidate[]> {
+    const { productId, enteredBefore, status } = query;
+    const cursor = after === undefined ? undefined : { id: after.ticketId, statusChangedAt: after.statusEnteredAt };
+    const page = await this.deps.tickets.findEnteredStatusBefore({ productId, enteredBefore, statusCategory: status?.category ?? null, statusId: status?.statusId ?? null }, limit, cursor);
+    return page.map((ticket) => ({ ticketId: ticket.id, statusEnteredAt: ticket.statusChangedAt }));
   }
 
   async change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome> {

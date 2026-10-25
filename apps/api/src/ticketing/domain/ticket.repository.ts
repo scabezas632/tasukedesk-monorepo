@@ -1,5 +1,6 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { Ticket } from './ticket.js';
 import type { TicketAlreadyExistsError } from './ticketing.errors.js';
 import type { TicketSource } from './ticket-vocabulary.js';
@@ -25,6 +26,20 @@ export interface AssignedTicketPosition {
 export interface RetentionStartedTicket {
   readonly id: string;
   readonly retentionStartsAt: Date;
+}
+
+/** Where a ticket sits in the walk of a rule by time (`findEnteredStatusBefore`): oldest entry into its current status first, then by id. */
+export interface StatusEnteredTicket {
+  readonly id: string;
+  readonly statusChangedAt: Date;
+}
+
+/** The tickets a rule by time looks at (ADR-0085 §1): of one product, not closed, in a category (and one status of it) when given, entered before an instant. */
+export interface EnteredStatusQuery {
+  readonly productId: string;
+  readonly enteredBefore: Date;
+  readonly statusCategory: StatusCategory | null;
+  readonly statusId: string | null;
 }
 
 export interface TicketRepository {
@@ -66,6 +81,12 @@ export interface TicketRepository {
    * the expiry reads their files with `AttachmentRepository.findExpirable`.
    */
   findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]>;
+  /**
+   * ADR-0085 §1, §4: the tickets of a product in its work (not in triage, not discarded, not CLOSED) that entered their current status before
+   * `query.enteredBefore`, in the category and status the query names when it does, oldest entry first and then by id, `limit` of them after `after`.
+   * Empty for a product or a cursor that is not an id, and for the CLOSED category.
+   */
+  findEnteredStatusBefore(query: EnteredStatusQuery, limit: number, after?: StatusEnteredTicket): Promise<readonly StatusEnteredTicket[]>;
   /**
    * Aggregate + outbox rows, one transaction. `Err(ConcurrencyError)` on a stale write or a second creation of the same id.
    * `Err(TicketAlreadyExistsError)` when another ticket has the key (the external id of intake, the ticket a follow-up continues, the message a split

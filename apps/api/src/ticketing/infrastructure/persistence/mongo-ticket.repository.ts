@@ -13,7 +13,7 @@ import { Ticket } from '../../domain/ticket.js';
 import { SLA_NOTICES, slaBreachAtOf, slaDueKeyOf, slaNoticeKeyOf } from '../../domain/ticket-sla.js';
 import type { SlaNoticeKey, TicketSlaSnapshot } from '../../domain/ticket-sla.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
-import type { AssignedTicketPosition, ExternalTicketKey, RetentionStartedTicket, TicketRepository } from '../../domain/ticket.repository.js';
+import type { AssignedTicketPosition, EnteredStatusQuery, ExternalTicketKey, RetentionStartedTicket, StatusEnteredTicket, TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import type { TicketOrigin, TicketPriority, TicketSource, TicketState } from '../../domain/ticket-vocabulary.js';
 import { isDiscardReason, isImportSystem, PRIORITY_RANK, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
@@ -182,6 +182,16 @@ const retentionStartedFilter = (before: Date, after?: RetentionStartedTicket): R
   ...(after === undefined ? {} : { $or: [{ retentionStartsAt: { $gt: after.retentionStartsAt } }, { retentionStartsAt: after.retentionStartsAt, _id: { $gt: toBinary(after.id) } }] }),
 });
 
+/** ADR-0085 §1: the tickets of a product in its work, not CLOSED, in the category and status asked when they are, entered before the cutoff, after the cursor. */
+const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: string }, after?: StatusEnteredTicket): Record<string, unknown> => ({
+  productId: toBinary(query.productId),
+  state: TicketStateType.PRODUCT,
+  statusCategory: query.statusCategory ?? { $ne: StatusCategory.CLOSED },
+  ...(query.statusId === null ? {} : { statusId: toBinary(query.statusId) }),
+  statusChangedAt: { $type: 'date', $lt: query.enteredBefore },
+  ...(after === undefined ? {} : { $or: [{ statusChangedAt: { $gt: after.statusChangedAt } }, { statusChangedAt: after.statusChangedAt, _id: { $gt: toBinary(after.id) } }] }),
+});
+
 export class MongoTicketRepository implements TicketRepository {
   constructor(
     private readonly tickets: TenantScopedCollection<TicketDoc>,
@@ -268,6 +278,17 @@ export class MongoTicketRepository implements TicketRepository {
     // The driver's collection, like the walk over an agent's tickets: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
     const docs = await this.tickets.driver.find(retentionStartedFilter(before, cursor), { projection: { _id: 1, retentionStartsAt: 1 }, sort: { retentionStartsAt: 1, _id: 1 }, limit });
     return docs.map((doc) => ({ id: fromBinary(doc._id), retentionStartsAt: doc.retentionStartsAt as Date }));
+  }
+
+  async findEnteredStatusBefore(query: EnteredStatusQuery, limit: number, after?: StatusEnteredTicket): Promise<readonly StatusEnteredTicket[]> {
+    const productId = canonicalUuid(query.productId);
+    const statusId = query.statusId === null ? null : canonicalUuid(query.statusId);
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (productId === undefined || statusId === undefined || (after !== undefined && afterId === undefined) || query.statusCategory === StatusCategory.CLOSED) return []; // not ids of ours
+    const cursor = after === undefined || afterId === undefined ? undefined : { id: afterId, statusChangedAt: after.statusChangedAt };
+    // The driver's collection, like the walk of the expiry: Mongoose cannot compare a BSON UUID with `$gt`, and the cursor needs it on `_id`.
+    const docs = await this.tickets.driver.find(enteredStatusFilter({ ...query, productId, statusId }, cursor), { projection: { _id: 1, statusChangedAt: 1 }, sort: { statusChangedAt: 1, _id: 1 }, limit });
+    return docs.map((doc) => ({ id: fromBinary(doc._id), statusChangedAt: doc.statusChangedAt as Date }));
   }
 
   async save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
