@@ -1,0 +1,35 @@
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { AutomationTicketFacts } from '../../domain/automation-conditions.js';
+import type { AutomationPriority } from '../../domain/automation-rule.js';
+import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
+
+/** ADR-0085 §5: the actor of a rule, which identifies it and reaches no further than its product. */
+export type AutomationActor = Extract<ActorRef, { type: 'AUTOMATION' }>;
+
+/** A change a rule makes to a ticket (ADR-0085 §3), as the values the rule holds: each through the same use case as the change by hand. */
+export type AutomationTicketChange =
+  | { readonly type: 'SET_ASSIGNEE'; readonly agentId: string | null }
+  | { readonly type: 'SET_PRIORITY'; readonly priority: AutomationPriority }
+  | { readonly type: 'SET_TOPIC'; readonly topicId: string }
+  | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory };
+
+export interface AutomationTicketChangeCommand {
+  readonly actor: AutomationActor;
+  readonly ticketId: string;
+  readonly change: AutomationTicketChange;
+  /** The chain of the automation (`automationCorrelationOf`): every event the change records carries it, so no event rule runs on them (§4). */
+  readonly correlationId: string;
+}
+
+/**
+ * What the automations context asks of ticketing (ADR-0085 §2, §3), which implements it over its own use cases: the facts a rule's conditions read, and the
+ * changes a rule makes, each authorized by the use case with the rule's actor (golden rule 9). A refusal is an outcome with its code, never a fault; a
+ * conflicting write throws, so the whole event is handled again.
+ */
+export interface AutomationTicketGateway {
+  /** The ticket when it is a ticket of a product (not in triage nor discarded); `None` otherwise. */
+  factsOf(ticketId: string): Promise<Option<AutomationTicketFacts>>;
+  change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome>;
+}

@@ -1,0 +1,203 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
+import { InMemoryAutomationRuleRunLog, InMemoryAutomationTicketTally } from '../../../../test/fakes/in-memory-automation-runs.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
+import type { AutomationTicketFacts } from '../../domain/automation-conditions.js';
+import { AutomationRuleOrder } from '../../domain/automation-rule-order.js';
+import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../../domain/automation-rule-run.js';
+import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
+import { AutomationRule } from '../../domain/automation-rule.js';
+import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
+import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
+import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf, RunEventRules } from '../run-event-rules.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000a1';
+const EVENT = '00000000-0000-7000-8000-0000000000a9';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const STATUS = '00000000-0000-7000-8000-0000000000c2';
+const ADA = '00000000-0000-7000-8000-0000000000e1';
+const ADMIN = '00000000-0000-7000-8000-0000000000e9';
+
+/** The ticket as ticketing answers it, changed by what the rules ask (a refusal is set per change type). */
+class FakeTickets implements AutomationTicketGateway {
+  facts: AutomationTicketFacts | undefined = {
+    ticketId: TICKET,
+    productId: PRODUCT,
+    channel: 'EMAIL',
+    topicId: null,
+    priority: 'NORMAL',
+    assigneeId: null,
+    ownerTeamId: TEAM,
+    companyId: null,
+    statusId: STATUS,
+    statusCategory: 'OPEN',
+    sla: { FIRST_RESPONSE: null, RESOLUTION: null },
+  };
+  readonly changes: AutomationTicketChangeCommand[] = [];
+  readonly refusals = new Map<string, string>();
+
+  factsOf(): Promise<Option<AutomationTicketFacts>> {
+    return Promise.resolve(this.facts === undefined ? None : Some({ ...this.facts }));
+  }
+
+  change(command: AutomationTicketChangeCommand): Promise<AutomationActionOutcome> {
+    this.changes.push(command);
+    const refusal = this.refusals.get(command.change.type);
+    if (refusal !== undefined) return Promise.resolve({ outcome: 'REFUSED', code: refusal });
+    const facts = this.facts as AutomationTicketFacts;
+    const { change } = command;
+    if (change.type === 'SET_PRIORITY') {
+      if (facts.priority === change.priority) return Promise.resolve({ outcome: 'UNCHANGED' });
+      this.facts = { ...facts, priority: change.priority };
+    }
+    if (change.type === 'SET_ASSIGNEE') this.facts = { ...facts, assigneeId: change.agentId };
+    return Promise.resolve({ outcome: 'DONE' });
+  }
+}
+
+const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
+const ids = new FakeIdGenerator();
+const contexts = new DefaultDomainContextFactory(clock, ids);
+const adminCtx = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADMIN, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] } });
+
+const definition = (overrides: Partial<AutomationRuleDefinition> = {}): AutomationRuleDefinition => ({
+  name: 'Urgentes a Ada',
+  trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+  conditions: { all: [], any: [] },
+  actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }],
+  stopProcessing: false,
+  ...overrides,
+});
+
+describe('RunEventRules', () => {
+  let rules: InMemoryAutomationRuleRepository;
+  let orders: InMemoryAutomationRuleOrderRepository;
+  let tickets: FakeTickets;
+  let runs: InMemoryAutomationRuleRunLog;
+  let tally: InMemoryAutomationTicketTally;
+  let events: InMemoryEventRecorder;
+  let logger: FakeAppLogger;
+  let run: RunEventRules;
+
+  /** Saves the rules in the order given, as the administration does. */
+  async function given(...definitions: Array<Partial<AutomationRuleDefinition> & { enabled?: boolean }>): Promise<string[]> {
+    const order = AutomationRuleOrder.empty(PRODUCT);
+    const created: string[] = [];
+    for (const { enabled = true, ...overrides } of definitions) {
+      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled, ...definition(overrides) }, adminCtx()));
+      expectOk(await rules.save(rule));
+      order.append(rule.id);
+      created.push(rule.id);
+    }
+    expectOk(await orders.save(order));
+    return created;
+  }
+
+  const runOn = (event: AutomationEvent = 'TICKET_CREATED') =>
+    run.execute({ tenantId: TEST_TENANT_ID, event, ticketId: TICKET, productId: PRODUCT, triggerEventId: EVENT });
+
+  beforeEach(() => {
+    rules = new InMemoryAutomationRuleRepository();
+    orders = new InMemoryAutomationRuleOrderRepository();
+    tickets = new FakeTickets();
+    runs = new InMemoryAutomationRuleRunLog();
+    tally = new InMemoryAutomationTicketTally();
+    events = new InMemoryEventRecorder();
+    logger = new FakeAppLogger();
+    run = new RunEventRules({ rules, orders, tickets, runs, tally, events, contexts, logger });
+  });
+
+  it('applies a matching rule with its own actor and the chain of the automation, and logs the run', async () => {
+    const [ruleId] = await given({});
+    await runOn();
+    expect(tickets.changes).toEqual([
+      {
+        actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId },
+        ticketId: TICKET,
+        change: { type: 'SET_PRIORITY', priority: 'URGENT' },
+        correlationId: automationCorrelationOf(EVENT),
+      },
+    ]);
+    expect(runs.all()).toEqual([
+      expect.objectContaining({ ruleId, productId: PRODUCT, ticketId: TICKET, event: 'TICKET_CREATED', triggerEventId: EVENT, ranAt: clock.now(), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }),
+    ]);
+  });
+
+  it('leaves out disabled rules, rules of another event, time rules and rules whose conditions do not hold', async () => {
+    await given(
+      { enabled: false },
+      { trigger: { type: 'EVENT', event: 'CUSTOMER_REPLIED' } },
+      { trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: null } },
+      { conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'WEB' }], any: [] } },
+    );
+    await runOn();
+    expect(tickets.changes).toEqual([]);
+    expect(runs.all()).toEqual([]);
+  });
+
+  it('applies every matching rule in the order of the list, and stops after one that says so', async () => {
+    const [first, second] = await given(
+      { actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }] },
+      { actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: true },
+      { actions: [{ type: 'SET_PRIORITY', priority: 'LOW' }] },
+    );
+    await runOn();
+    expect(tickets.changes.map((change) => [change.actor.ruleId, change.change.type])).toEqual([
+      [first, 'SET_ASSIGNEE'],
+      [second, 'SET_PRIORITY'],
+    ]);
+  });
+
+  it('reads the ticket again after a rule changed it, so a later rule sees the change', async () => {
+    await given({ actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }, { conditions: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'URGENT' }], any: [] }, actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }] });
+    await runOn();
+    expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_PRIORITY', 'SET_ASSIGNEE']);
+  });
+
+  it('logs a refused action with its code and goes on with the other actions and rules', async () => {
+    const [first, second] = await given({ actions: [{ type: 'SET_STATUS_CATEGORY', category: 'SOLVED' }, { type: 'SET_ASSIGNEE', agentId: ADA }] }, { actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    tickets.refusals.set('SET_STATUS_CATEGORY', 'NO_TRANSITION_TO_CATEGORY');
+    await runOn();
+    expect(runs.all().map((entry) => [entry.ruleId, entry.actions])).toEqual([
+      [first, [{ type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' }, { type: 'SET_ASSIGNEE', outcome: 'DONE' }]],
+      [second, [{ type: 'SET_PRIORITY', outcome: 'DONE' }]],
+    ]);
+  });
+
+  it('runs nothing for a ticket ticketing does not answer (in triage, discarded, gone)', async () => {
+    await given({});
+    tickets.facts = undefined;
+    await runOn();
+    expect(runs.all()).toEqual([]);
+  });
+
+  describe('the limit of automatic changes per ticket', () => {
+    it('counts the changes that wrote something, never the unchanged ones', async () => {
+      await given({ actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }, { type: 'SET_ASSIGNEE', agentId: ADA }] });
+      await runOn();
+      expect(await tally.changesOf(TICKET)).toBe(1);
+    });
+
+    it('flags the ticket once it reaches the limit, and changes nothing more of it', async () => {
+      const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'SET_PRIORITY', priority: 'URGENT' }] });
+      tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);
+      await runOn();
+      expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_ASSIGNEE']);
+      expect(runs.all()[0]?.actions).toEqual([
+        { type: 'SET_ASSIGNEE', outcome: 'DONE' },
+        { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
+      ]);
+      expect(events.events.map((event) => [event.type, event.payload, event.actor])).toEqual([[AUTOMATION_TICKET_LIMIT_REACHED, { ticketId: TICKET, productId: PRODUCT, ruleId }, { type: 'AUTOMATION', id: ruleId }]]);
+      expect(logger.warnings.map((line) => line.event)).toEqual(['automation_ticket_limit_reached']);
+    });
+  });
+});

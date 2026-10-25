@@ -387,6 +387,15 @@ export class AutomationRule extends AggregateRoot<string> {
     return this.state.enabled;
   }
 
+  /** Configuration an admin wrote: what a note of the rule shows as its author (ADR-0085 §5), never in an event or a log. */
+  get name(): string {
+    return this.state.name;
+  }
+
+  get stopProcessing(): boolean {
+    return this.state.stopProcessing;
+  }
+
   get trigger(): AutomationTrigger {
     return copy(this.state.trigger);
   }

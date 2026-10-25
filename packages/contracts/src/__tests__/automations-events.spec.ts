@@ -3,6 +3,7 @@ import { automationsEventSchemas } from '../index.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const RULE = '00000000-0000-7000-8000-0000000000bb';
+const TICKET = '00000000-0000-7000-8000-0000000000cc';
 
 /** A well-formed payload of each automations event (ADR-0085 §7: ids only). */
 const valid = {
@@ -12,6 +13,7 @@ const valid = {
   'automations.rule-disabled': { ruleId: RULE, productId: PRODUCT },
   'automations.rule-deleted': { ruleId: RULE, productId: PRODUCT },
   'automations.rules-reordered': { productId: PRODUCT },
+  'automations.ticket-limit-reached': { ticketId: TICKET, productId: PRODUCT, ruleId: RULE },
 } as const;
 type AutomationsEvent = keyof typeof valid;
 const types = Object.keys(valid) as AutomationsEvent[];

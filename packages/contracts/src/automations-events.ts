@@ -16,6 +16,11 @@ export const automationsEventSchemas = {
   'automations.rule-deleted': ruleFacts,
   /** The order of the product's rules changed, as a whole (ADR-0085 §4, §7). */
   'automations.rules-reordered': z.strictObject({ productId: id }),
+  /**
+   * ADR-0085 §4: the rules made the limit of automatic changes to a ticket (100); they change its fields and notes no more and the panel flags it. Once per
+   * ticket; `ruleId` is the rule whose change reached it. The actor is that rule's.
+   */
+  'automations.ticket-limit-reached': z.strictObject({ ticketId: id, productId: id, ruleId: id }),
 } as const;
 
 export type AutomationsEventType = keyof typeof automationsEventSchemas;
