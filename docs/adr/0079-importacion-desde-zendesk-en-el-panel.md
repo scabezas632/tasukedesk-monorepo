@@ -184,6 +184,36 @@ Detalles de la implementación que precisan lo decidido arriba sin cambiar sus d
   La conexión de §2 (y el comando de ADR-0078) tienen que pasar a OAuth antes de esa fecha, con su propio ADR. Hasta
   entonces, las guías piden no dejar pasar 30 días entre corridas.
 
+## Actualización (2026-10-25): importar desde una fecha de creación
+Una cuenta real con unos 1,84 millones de tickets y más de 20 marcas, de la que se importa una sola marca, mostró dos
+costos de §4: la recolección recorre la exportación desde 1970 (unas 3 horas a 10 pedidos por minuto de la exportación
+incremental) y guarda un ítem por ticket, también por cada ticket de una marca que no se importa. La exportación
+incremental no filtra por marca ni por estado; solo acepta un instante de inicio (`start_time`), y devuelve los tickets
+**modificados** desde ese instante, no los creados.
+
+Decisión:
+
+- **Fecha de creación opcional en la primera corrida** («Importar tickets creados desde» en el panel,
+  `createdSince` en `POST /v1/imports/zendesk/runs`, `--created-since` en el comando). La corrida la guarda y la
+  exportación empieza en esa fecha en vez de en 0. Como `start_time` trae los tickets modificados desde ahí, también
+  llegan tickets más viejos que alguien tocó después: la recolección deja fuera todo ticket creado antes de la fecha con
+  el motivo `created_before_start`. Ese control va después de `deleted` y `unknown_status` y antes de la revisión de
+  abiertos e importados, así un ticket creado antes de la fecha nunca se importa ni se actualiza.
+- **El corte hereda la fecha.** La pasada que sigue desde el cursor de una importación completa (§6) usa la fecha de esa
+  importación sin pedirla de nuevo; pedirle otra (o una cuando aquella no tenía) se rechaza, porque los tickets antes de
+  su cursor siguieron la otra regla. Una fecha futura también se rechaza. Los rechazos son `422
+  INVALID_ZENDESK_IMPORT_RUN` con `field: createdSince` y un `reason` (`IN_THE_FUTURE`, `DIFFERS_FROM_RESUMED_RUN`,
+  `NOT_A_DATE`); el comando guarda la fecha en su archivo de estado con el mismo efecto.
+- **Tickets que solo se cuentan.** Los tickets de una marca sin mapear (`unmapped_brand`) y los creados antes de la
+  fecha (`created_before_start`) ya no guardan un ítem: suman a los contadores `collected` y `leftOut` de la corrida,
+  pero no tienen fila en el listado ni en el informe, cuyos totales sí los incluyen. Sin ítem no hay cómo reconocer un
+  ticket ya visto, así que un ticket modificado durante la recolección puede contarse más de una vez.
+- **«Solo abiertos» sigue siendo el valor por defecto**, sin selector de estados.
+- **La API de búsqueda por marca no se eligió.** Filtraría por marca en Zendesk, pero su índice se actualiza con minutos
+  de demora (un ticket recién creado o modificado puede faltar), no está documentado si devuelve los tickets archivados,
+  y su cursor de paginación vence en una hora, menos de lo que tarda una cuenta grande. La exportación incremental con
+  fecha de inicio es completa y reanudable; si hiciera falta filtrar más, se evaluará en otro ADR.
+
 ## Consecuencias
 - Una organización se puede mudar desde Zendesk sola, también en el servicio gestionado, sin pedirle nada a quien opera la
   instalación.

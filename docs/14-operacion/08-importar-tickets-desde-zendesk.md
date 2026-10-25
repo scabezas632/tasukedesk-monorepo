@@ -140,7 +140,7 @@ respuestas.
 ## Cómo se corre el comando
 
 ```text
-import zendesk --organization <id|slug> --mapping <archivo> (--start <fecha ISO> | --state <archivo>)
+import zendesk --organization <id|slug> --mapping <archivo> (--start <fecha ISO> | --created-since <fecha ISO> | --state <archivo>)
                [--state <archivo>] [--include-closed] [--dry-run] [--report <archivo>]
 ```
 
@@ -149,6 +149,7 @@ import zendesk --organization <id|slug> --mapping <archivo> (--start <fecha ISO>
 | `--organization` | La organización a la que van los tickets: su id o su slug (`default` en una instalación de una sola organización) |
 | `--mapping` | El archivo de mapeo |
 | `--start` | Primera pasada: lee los tickets que Zendesk **modificó desde esa fecha** (ISO 8601, por ejemplo `2015-01-01` o `2015-01-01T00:00:00Z`) |
+| `--created-since` | Primera pasada: importa solo los tickets **creados desde esa fecha** (ISO 8601) y lee la exportación desde ella. Los creados antes quedan fuera (`created_before_start`), también los abiertos. No se combina con `--start`. El archivo de estado la guarda: las pasadas siguientes la heredan y rechazan otra |
 | `--state` | Archivo con el cursor de la exportación. Si existe, la pasada sigue desde ese cursor (y `--start` se ignora); al terminar guarda el cursor nuevo, si la ejecución se completó sin tickets fallidos |
 | `--include-closed` | También los tickets resueltos y cerrados |
 | `--dry-run` | Revisa cada ticket y dice qué pasaría, sin escribir tickets, contactos ni adjuntos (tampoco el archivo de estado). Solo guarda la ejecución y su resultado por ticket |
@@ -289,12 +290,17 @@ Motivos que hay que revisar antes de seguir:
 
 | Dónde | Motivo | Qué hacer |
 |---|---|---|
-| `leftOut` | `unmapped_brand` | Falta esa marca en `brands`, si se quería importar |
+| `leftOut` | `unmapped_brand` | Falta esa marca en `brands`, si se quería importar. Solo se cuenta: no tiene fila en `tickets` |
+| `leftOut` | `created_before_start` | Creado antes de `--created-since`: no se importa. Solo se cuenta: no tiene fila en `tickets` |
 | `leftOut` | `not_open`, `deleted`, `unknown_status`, `gone` | Resuelto o cerrado y nunca importado (sin `--include-closed`), eliminado, con un estado desconocido o ya inexistente en Zendesk: no se importa |
 | `rejected` | `unknown_product`, `unknown_team`, `unknown_mailbox`, `unmapped_status` | Corregir el mapeo, o el producto en Tasuke (casilla conectada, un estado de esa categoría) |
 | `rejected` | `requester_without_email` | El solicitante no tiene correo en Zendesk: no se puede importar |
 | `rejected` | `no_comments`, `invalid_data` (con `field`) | Datos de Zendesk que Tasuke no acepta; el campo dice cuál |
 | `skipped` | `answered_in_tasuke`, `not_modifiable`, `unchanged`, `open_escalations` | Solo en una segunda pasada: ver el paso 5 |
+
+Los tickets de `unmapped_brand` y `created_before_start` no tienen fila en `tickets` del informe; suman en
+`counts.read` y `counts.leftOut`. Los contadores pueden contar más de una vez un ticket que se modificó durante la
+recolección.
 
 **Lo que la prueba no ve:** no resuelve los contactos, así que un ticket cuyo correo de usuario final Tasuke no acepta
 aparece como `would_import` y la pasada real lo rechaza con `invalid_data` y `field: contact`.
@@ -305,6 +311,10 @@ Una importación completa mientras se sigue atendiendo en Zendesk: el mismo coma
 `--state`. La exportación incremental de Zendesk lee los tickets **modificados** desde `--start`: para no dejar afuera un
 ticket abierto que nadie tocó en mucho tiempo, usar una fecha anterior a la creación de la cuenta de Zendesk.
 
+- **Con `--created-since <fecha>`** en lugar de `--start`, la pasada lee la exportación desde esa fecha e importa solo
+  los tickets creados desde ella: en una cuenta con años de historial termina mucho antes, pero **los tickets creados
+  antes quedan en Zendesk**, también los abiertos. El archivo de estado guarda la fecha (`createdSince`) y el corte la
+  usa solo; pasar otra fecha, o agregarla a un estado que no la tiene, se rechaza.
 - Al terminar, el archivo de estado guarda el cursor. **No borrarlo ni editarlo:** la pasada del corte sigue desde ahí.
 - Los tickets aparecen en el panel con su número nuevo. Para encontrar uno por su número de Zendesk, escribir en la
   búsqueda `zendesk 12345` (también vale `Zendesk #12345`); el encabezado del ticket muestra «Zendesk #12345».
@@ -414,10 +424,12 @@ corridas del panel sobreviven a un reinicio o una actualización de la API: el l
 
 | Síntoma | Causa | Qué hacer |
 |---|---|---|
-| Termina con 64 y muestra el uso | Falta `--organization`, `--mapping`, o `--start`/`--state`; una fecha no es ISO 8601 | Revisar las opciones |
+| Termina con 64 y muestra el uso | Falta `--organization`, `--mapping`, o `--start`/`--created-since`/`--state`; se pasaron `--start` y `--created-since` juntos; una fecha no es ISO 8601 | Revisar las opciones |
 | `import zendesk: invalid or missing environment variables: …` | Falta una variable `ZENDESK_*` o tiene un valor inválido | Pasarla al contenedor (`-e`, o el Secret en Kubernetes) |
 | `import zendesk: The Zendesk mapping file is invalid: /brands/… (…)` | Una sección o un campo del mapeo está mal | Corregir lo que nombra (un id de Zendesk no numérico, un id de Tasuke que no es un UUID, una dirección inválida) |
-| `the state file does not exist yet: the first run needs --start` | Se pasó `--state` con un archivo que todavía no existe y sin `--start` | Primera pasada: agregar `--start` |
+| `the state file does not exist yet: the first run needs --start or --created-since` | Se pasó `--state` con un archivo que todavía no existe, sin `--start` ni `--created-since` | Primera pasada: agregar una de las dos |
+| `--created-since differs from the cutoff the state file keeps` o `the state file was saved without --created-since` | La pasada sigue desde un estado con otra fecha de creación, o sin ninguna | Quitar `--created-since`: la pasada usa la del estado |
+| `--created-since is in the future` | La fecha es posterior a ahora | Usar una fecha pasada |
 | `there is no organization with that id or slug` | `--organization` no corresponde a ninguna organización | En una sola organización, `default` |
 | Termina con 1 y `failureReason` es `ZENDESK_UNAUTHORIZED` o `ZENDESK_FORBIDDEN` | Token, correo o subdominio equivocados, o el usuario no es administrador | Revisar las variables y el token |
 | `the organization already has a Zendesk import run in progress` | Otra ejecución de la organización está en curso (otra pasada del comando o una lanzada desde el panel) | Esperar a que termine |

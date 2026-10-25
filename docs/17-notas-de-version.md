@@ -12,6 +12,28 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## v0.6.0 (sin publicar)
+
+### Qué trae
+
+**Importación desde Zendesk desde una fecha de creación**
+([ADR-0079, actualización del 2026-10-25](adr/0079-importacion-desde-zendesk-en-el-panel.md#actualización-2026-10-25-importar-desde-una-fecha-de-creación))
+
+- **Importar solo los tickets recientes.** En el panel, la vista previa y la primera importación tienen el campo
+  opcional «Importar tickets creados desde»; el comando `import zendesk`, la opción `--created-since`. La corrida lee la
+  exportación desde esa fecha y deja fuera los tickets creados antes (`created_before_start`), también los abiertos, que
+  quedan en Zendesk. El corte usa la misma fecha sin pedirla. Una fecha futura, u otra fecha para el corte, se rechaza.
+- **Menos filas por ticket que no se importa.** Los tickets de una marca sin mapear y los creados antes de la fecha solo
+  se cuentan: no tienen fila en el informe por ticket, y los totales los incluyen.
+- **El progreso nombra los motivos** de los tickets fuera de la importación, junto a su código.
+- API (altas, no rupturas): `POST /v1/imports/zendesk/runs` acepta `createdSince` (fecha y hora ISO 8601) y cada corrida
+  devuelve `createdSince` (o `null`). El rechazo es `422 INVALID_ZENDESK_IMPORT_RUN` con `field: createdSince`. El SDK se
+  regeneró.
+
+### Cambios que rompen
+
+Ninguno.
+
 ## 0.5.0 — 2026-10-25
 
 Publicada desde la etiqueta `v0.5.0` (commit `63347eb4`). Las referencias de las imágenes y del chart están en

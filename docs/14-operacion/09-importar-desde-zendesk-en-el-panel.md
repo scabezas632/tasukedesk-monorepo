@@ -94,6 +94,9 @@ adjuntos. Al terminar, el informe dice qué se importaría, qué se actualizarí
 el motivo de cada ticket. Los motivos y qué hacer con cada uno están en
 [la guía del comando](08-importar-tickets-desde-zendesk.md#paso-3-prueba-sin-escribir-nada).
 
+Con **Importar tickets creados desde** (opcional) la vista previa recorre solo desde esa fecha, igual que la importación
+que la use (ver el paso 4).
+
 Corregir el mapeo o los productos y repetir la vista previa hasta que los rechazos sean los esperados. La vista previa
 no ve una cosa: no resuelve los contactos, así que un correo de usuario final que Tasuke Desk no acepta aparece como
 «Se importaría» y la importación lo rechaza con `invalid_data`.
@@ -105,6 +108,11 @@ sigue atendiendo en Zendesk. Cada ticket recibe un número nuevo de Tasuke Desk;
 («Zendesk #12345») y se busca con `zendesk 12345`. La importación no envía nada a los clientes ni a los agentes, y no
 arranca relojes de SLA.
 
+- **Importar tickets creados desde** (opcional): solo se importan los tickets creados desde ese día, a las 0:00 de la
+  zona horaria del navegador. La corrida lee la exportación desde esa fecha en vez de desde el primer ticket, así en una
+  cuenta con años de historial termina mucho antes. **Los tickets creados antes quedan en Zendesk**, también los que
+  siguen abiertos: quedan fuera con el motivo `created_before_start` y no se importan ni se actualizan. La fecha no
+  puede ser futura. El corte (paso 5) usa la misma fecha sin pedirla: no se ofrece allí.
 - **Solo los tickets que no están cerrados**, por defecto. En «Opciones avanzadas», **Incluir tickets cerrados** suma los
   resueltos y cerrados; en una cuenta grande tarda bastante más.
 - **La corrida sigue en el servidor.** Recargar, cerrar la pestaña o entrar desde otro equipo no la afecta, y un reinicio
@@ -128,6 +136,13 @@ vista previa y la primera importación leen siempre desde el primer ticket.
 Cada corrida tiene su **informe**: una fila por ticket de Zendesk con el número de Zendesk, el número de Tasuke Desk, el
 resultado y el motivo (un código como `unmapped_brand`), y los adjuntos que no se importaron, con su nombre de archivo.
 Se filtra por resultado y por motivo.
+
+- **Los tickets de una marca sin mapear (`unmapped_brand`) y los creados antes de la fecha elegida
+  (`created_before_start`) no tienen fila**: en una cuenta con muchas marcas o años de historial son la mayoría, y solo se
+  cuentan. Aparecen en el contador «Fuera de la importación» de la corrida y en los totales del informe (`counts`), no en
+  la tabla ni en la descarga por ticket. Los contadores pueden contar más de una vez un ticket que se modificó durante la
+  recolección.
+- El progreso muestra cada motivo con su nombre y su código, por ejemplo «Marca sin mapear (unmapped_brand): 120».
 
 - **Descargar JSON** entrega el mismo contenido que el informe del comando (`--report`); **Descargar CSV**, una fila por
   ticket y una más por cada archivo que no se importó. La descarga empieza enseguida aunque la corrida sea grande.
@@ -223,6 +238,7 @@ Zendesk está retirando los tokens de API
 | «Falta guardar un mapeo con al menos una marca» | Mapear al menos una marca y guardar |
 | «Ya hay una corrida en curso» | Esperar a que termine o cancelarla. Puede ser una del comando `import zendesk` |
 | «La migración ya terminó» | El asistente es de solo lectura: conectar la cuenta otra vez para volver a importar |
+| «La fecha de creación no es válida…» | La fecha es futura, o se pidió otra fecha para una pasada que sigue desde una importación completa (que usa la suya). Elegir otra fecha, o ninguna |
 
 Si una corrida falla, su pantalla dice por qué:
 
