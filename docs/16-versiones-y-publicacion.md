@@ -50,8 +50,9 @@ publica en GitHub Container Registry (GHCR):
 
 - **Una versión preliminar** (`X.Y.Z-rc.N`) solo publica su propia etiqueta y `sha-<commit>`: nunca mueve `X.Y`, `X`
   ni `latest`.
-- **Imágenes multiarquitectura:** `linux/amd64` y `linux/arm64` (por ejemplo, nodos Graviton). Docker y Kubernetes
-  eligen la que corresponde sola.
+- **Imágenes solo para `linux/amd64`:** mientras dure el piloto no se publica `linux/arm64` (nodos Graviton, por
+  ejemplo), porque compilarla con emulación consumía la mayor parte de los minutos del release. Volver a publicarla
+  requiere compilar cada plataforma en un runner nativo.
 - **El chart `X.Y.Z` instala las imágenes `X.Y.Z`:** su `version` y su `appVersion` son la versión publicada, y la
   etiqueta por defecto de las imágenes es la `appVersion`. La imagen de la API registra esa versión
   (`TASUKE_VERSION`) con cada migración que aplica.
