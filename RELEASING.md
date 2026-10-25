@@ -4,7 +4,7 @@ For maintainers. What a release publishes, the version policy and how installers
 [docs/16-versiones-y-publicacion.md](docs/16-versiones-y-publicacion.md) (Spanish).
 
 A release is a `vX.Y.Z` tag on a commit of `main`. Pushing the tag runs
-[`.github/workflows/release.yml`](.github/workflows/release.yml): the full CI, then both images (amd64 + arm64) and
+[`.github/workflows/release.yml`](.github/workflows/release.yml): the full CI, then both images (linux/amd64) and
 the Helm chart pushed to GHCR. The packages are **private** until the core licence is decided (ADR-0029); never
 change their visibility as part of a release.
 

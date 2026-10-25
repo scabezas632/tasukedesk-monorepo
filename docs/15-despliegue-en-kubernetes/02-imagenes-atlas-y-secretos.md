@@ -13,8 +13,8 @@ Los pasos 1 a 3: las imágenes, la base en MongoDB Atlas y los secretos. Forma p
 
 ## 1. Imágenes
 
-Cada versión publica en GHCR las imágenes `tasuke-api` y `tasuke-panel` para `linux/amd64` y `linux/arm64` (nodos
-Graviton incluidos) y el chart `tasuke-desk` con la misma versión: el chart `X.Y.Z` usa por defecto las imágenes
+Cada versión publica en GHCR las imágenes `tasuke-api` y `tasuke-panel` para `linux/amd64` (por ahora no para `linux/arm64`:
+los nodos Graviton no sirven) y el chart `tasuke-desk` con la misma versión: el chart `X.Y.Z` usa por defecto las imágenes
 `X.Y.Z` ([16](../16-versiones-y-publicacion.md#qué-publica-una-versión)). Hay dos formas de que los nodos las descarguen:
 
 - **Caché de extracción de ECR (recomendada):** una regla de ECR trae las imágenes de GHCR la primera vez y los nodos

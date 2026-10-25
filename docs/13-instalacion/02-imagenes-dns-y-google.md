@@ -13,7 +13,7 @@ Los pasos 1 a 3: las imágenes, el registro DNS y el cliente OAuth con el que en
 
 ## 1. Imágenes
 
-Las imágenes de la API y del panel se publican con cada versión en GHCR, para `linux/amd64` y `linux/arm64`
+Las imágenes de la API y del panel se publican con cada versión en GHCR, para `linux/amd64` (por ahora no para `linux/arm64`)
 ([16](../16-versiones-y-publicacion.md)). Usan Node 24 (`node:24-trixie-slim`), corren con el usuario sin privilegios
 `node` y solo llevan las dependencias de producción.
 
