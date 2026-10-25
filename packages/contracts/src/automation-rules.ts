@@ -142,6 +142,9 @@ export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
 export const reorderAutomationRulesRequestSchema = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) }).meta({ id: 'ReorderAutomationRulesRequest' });
 export type ReorderAutomationRulesRequest = z.infer<typeof reorderAutomationRulesRequestSchema>;
 
+/** The type of every action a rule can hold, taken from `automationActionSchema` itself so that a run's actions never drift from the rule's. */
+const automationActionTypeSchema = z.enum(automationActionSchema.options.map((option) => option.shape.type.value) as [AutomationAction['type'], ...AutomationAction['type'][]]);
+
 /** `GET /v1/products/:productId/automation-rules/:ruleId/runs`: a page of the rule's history, newest first. STRICT. */
 export const listAutomationRuleRunsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the query's properties become the parameters
 
@@ -156,7 +159,7 @@ export const automationRuleRunSchema = z
     ticketId: id,
     event: automationEventSchema,
     ranAt: instant,
-    actions: z.array(z.object({ type: z.enum(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'ADD_INTERNAL_NOTE', 'NOTIFY_AGENTS', 'SEND_CUSTOMER_NOTICE']), outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
+    actions: z.array(z.object({ type: automationActionTypeSchema, outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
   })
   .meta({ id: 'AutomationRuleRun' });
 export type AutomationRuleRun = z.infer<typeof automationRuleRunSchema>;

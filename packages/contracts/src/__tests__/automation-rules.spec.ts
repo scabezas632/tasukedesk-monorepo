@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAutomationRuleRequestSchema, reorderAutomationRulesRequestSchema, updateAutomationRuleRequestSchema } from '../index.js';
+import { automationActionSchema, automationRuleRunSchema, createAutomationRuleRequestSchema, reorderAutomationRulesRequestSchema, updateAutomationRuleRequestSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000aa';
 const rule = {
@@ -38,5 +38,13 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(reorderAutomationRulesRequestSchema.safeParse({ ruleIds: [ID], expectedVersion: 0 }).success).toBe(true);
     expect(reorderAutomationRulesRequestSchema.safeParse({ ruleIds: ['r1'], expectedVersion: 0 }).success).toBe(false);
     expect(reorderAutomationRulesRequestSchema.safeParse({ ruleIds: [ID] }).success).toBe(false);
+  });
+});
+
+describe('automationRuleRunSchema (ADR-0085 §7: the history of a rule)', () => {
+  it('takes in a run every action type a rule can hold, and nothing else', () => {
+    const run = (type: string) => automationRuleRunSchema.safeParse({ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type, outcome: 'DONE' }] }).success;
+    for (const option of automationActionSchema.options) expect(run(option.shape.type.value)).toBe(true);
+    expect(run('SEND_WEBHOOK')).toBe(false);
   });
 });
