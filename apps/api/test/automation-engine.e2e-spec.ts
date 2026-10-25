@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleRunListSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -38,8 +38,10 @@ describe('automation rules by event through the app', () => {
 
     expect(await ticket(ticketId)).toMatchObject({ priority: 'URGENT' });
     expect((await history(ticketId)).find((line) => line['type'] === 'PRIORITY_CHANGED')).toMatchObject({ from: 'NORMAL', to: 'URGENT', actor: { type: 'AUTOMATION', id: ruleId } });
-    const [run] = await runsOf(ruleId);
-    expect(run).toMatchObject({ event: 'TICKET_CREATED', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] });
+    const page = automationRuleRunListSchema.parse((await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs`), admin).expect(200)).body);
+    expect(page).toEqual({ items: [{ id: expect.any(String), ticketId, event: 'TICKET_CREATED', ranAt: expect.any(String), actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }], nextCursor: null });
+    expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs`), w.agent(w.ada)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(w.problem(await w.as(w.http.get(`${rules}${w.productA}/automation-rules/${ruleId}/runs?cursor=!!`), admin).expect(422))).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
     expect(JSON.stringify(await w.connection.collection('automation_rule_runs').find().toArray())).not.toMatch(/Canary|Urgentes/);
   });
 

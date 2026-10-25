@@ -1,7 +1,8 @@
+import { pageBounds, pageOf } from '../../shared/application/page-query.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { ConcurrencyError, InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../products/domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import type { ProductConfigurationPolicy } from '../../shared/kernel/product-configuration.policy.js';
@@ -9,6 +10,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AutomationRuleOrder } from '../domain/automation-rule-order.js';
+import type { AutomationRuleRun, AutomationRuleRunLog } from '../domain/automation-rule-run.js';
 import { AutomationRuleNotFoundError } from '../domain/automation-rule.errors.js';
 import type { AutomationRuleOrderMismatchError, InvalidAutomationRuleError } from '../domain/automation-rule.errors.js';
 import { AutomationRule } from '../domain/automation-rule.js';
@@ -315,5 +317,32 @@ export class GetAutomationRule {
     const [order, rules] = [await orderOf(this.deps.orders, productId), await this.deps.rules.listByProduct(productId)];
     const view = ordered(rules, order).find((rule) => rule.id === loaded.unwrap().id);
     return view === undefined ? Err(new AutomationRuleNotFoundError()) : Ok(view);
+  }
+}
+
+export interface ListAutomationRuleRunsCommand extends RuleCommand {
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
+export type ListAutomationRuleRunsError = ProductAdministrationNotAllowedError | ProductNotFoundError | AutomationRuleNotFoundError | InvalidListQueryError;
+
+/**
+ * ADR-0085 §7, «historial de ejecuciones»: a page of the rule's runs, newest first (25 by default, 1 to 100): when it ran, on which ticket and what each
+ * action did or why it could not. The PRODUCT_ADMIN of the product, as for the rule itself; a rule of another product is not found.
+ */
+export class ListAutomationRuleRuns {
+  constructor(private readonly deps: AutomationRuleAdministrationDeps & { readonly runs: AutomationRuleRunLog }) {}
+
+  async execute(command: ListAutomationRuleRunsCommand): Promise<Result<{ readonly items: readonly AutomationRuleRun[]; readonly nextCursor: string | null }, ListAutomationRuleRunsError>> {
+    const productId = canonical(command.productId);
+    const allowed = await authorize(this.deps, command.actor, productId);
+    if (allowed.isErr()) return allowed;
+    const loaded = await loadRule(this.deps.rules, productId, command.ruleId);
+    if (loaded.isErr()) return loaded;
+    const bounds = pageBounds(command);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const rows = await this.deps.runs.pageOf(loaded.unwrap().id, { limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
+    return Ok(pageOf(rows, bounds.limit));
   }
 }

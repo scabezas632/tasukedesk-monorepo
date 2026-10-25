@@ -318,6 +318,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/enable`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/enable`, NOT_FOUND),
   ],
+  'GET /v1/products/{productId}/automation-rules/{ruleId}/runs': (a, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/runs`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/runs`, NOT_FOUND),
+  ],
   'POST /v1/products/{productId}/automation-rules/{ruleId}/disable': (a, b) => [
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules/${b.automationRuleId}/disable`, NOT_FOUND),

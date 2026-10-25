@@ -16,6 +16,7 @@ import {
   DisableAutomationRule,
   EnableAutomationRule,
   GetAutomationRule,
+  ListAutomationRuleRuns,
   ListAutomationRules,
   ReorderAutomationRules,
   UpdateAutomationRule,
@@ -25,7 +26,8 @@ import type { AutomationAgentDirectory } from './application/ports/automation-ag
 import type { AutomationProductDirectory } from './application/ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY } from './automations.tokens.js';
+import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG } from './automations.tokens.js';
+import type { AutomationRuleRunLog } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import { AutomationRulesController } from './infrastructure/http/automation-rules.controller.js';
 
@@ -34,7 +36,7 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
 /**
  * The automation rules of ADR-0085: Nest wiring only. The application classes are plain TypeScript built here. What they ask of other contexts comes through
  * ports those contexts bind: products (topics, statuses, teams), identity (an agent's role in a product, the agent guard) and canned-responses (product quick
- * replies). Nothing runs a rule yet.
+ * replies). The engine that runs the rules is `AutomationEngineModule`.
  */
 @Module({
   imports: [SharedModule, MongoModule, AutomationRuleStoreModule, ProductsModule, IdentityModule, CannedResponseStoreModule],
@@ -62,6 +64,11 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
     useCase(DisableAutomationRule),
     useCase(DeleteAutomationRule),
     useCase(ReorderAutomationRules),
+    {
+      provide: ListAutomationRuleRuns,
+      useFactory: (deps: AutomationRuleAdministrationDeps, runs: AutomationRuleRunLog) => new ListAutomationRuleRuns({ ...deps, runs }),
+      inject: [AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_RUN_LOG],
+    },
   ],
 })
 export class AutomationsModule {}

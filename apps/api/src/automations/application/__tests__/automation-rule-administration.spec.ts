@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
+import { InMemoryAutomationRuleRunLog } from '../../../../test/fakes/in-memory-automation-runs.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -12,6 +13,7 @@ import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../../products/domain/product.errors.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
 import { ProductConfigurationPolicy } from '../../../shared/kernel/product-configuration.policy.js';
+import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -34,6 +36,7 @@ import {
   DisableAutomationRule,
   EnableAutomationRule,
   GetAutomationRule,
+  ListAutomationRuleRuns,
   ListAutomationRules,
   ReorderAutomationRules,
   UpdateAutomationRule,
@@ -173,6 +176,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expectErr(await new EnableAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       expectErr(await new DeleteAutomationRule(deps).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       expectErr(await new ReorderAutomationRules(deps).execute({ ...command, ruleIds: [ruleId], expectedVersion: 1 }), ProductAdministrationNotAllowedError);
+      expectErr(await new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog() }).execute({ ...command, ruleId }), ProductAdministrationNotAllowedError);
       nothingWritten();
     });
   });
@@ -288,6 +292,39 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expectErr(await new GetAutomationRule(deps).execute({ actor: otherAdmin, productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
       expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: UNKNOWN }), AutomationRuleNotFoundError);
       expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: 'not-an-id' }), AutomationRuleNotFoundError);
+    });
+  });
+
+  describe('ListAutomationRuleRuns (§7: the history of a rule)', () => {
+    const TICKET = '00000000-0000-7000-8000-0000000000a1';
+    const runOf = (n: number, ruleId: string) => ({
+      id: `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`,
+      ruleId,
+      productId: PRODUCT,
+      ticketId: TICKET,
+      event: 'TICKET_CREATED' as const,
+      triggerEventId: `00000000-0000-7000-8000-${String(n + 500).padStart(12, '0')}`,
+      ranAt: new Date('2026-10-24T12:00:00.000Z'),
+      actions: [{ type: 'SET_PRIORITY' as const, outcome: 'DONE' as const }],
+    });
+
+    it('pages the runs of a rule of the product, newest first, with a cursor to the next page', async () => {
+      const ruleId = await created();
+      const runs = new InMemoryAutomationRuleRunLog();
+      for (const n of [1, 2, 3]) await runs.record(runOf(n, ruleId));
+      const history = new ListAutomationRuleRuns({ ...deps, runs });
+      const first = expectOk(await history.execute({ actor: admin, productId: PRODUCT, ruleId, limit: 2 }));
+      expect(first.items.map((run) => run.id)).toEqual([runOf(3, ruleId).id, runOf(2, ruleId).id]);
+      expect(first.nextCursor).not.toBeNull();
+      const second = expectOk(await history.execute({ actor: admin, productId: PRODUCT, ruleId, limit: 2, cursor: first.nextCursor as string }));
+      expect(second).toEqual({ items: [runOf(1, ruleId)], nextCursor: null });
+    });
+
+    it('finds no rule of another product, and refuses a cursor that cannot exist naming the field only', async () => {
+      const ruleId = await created();
+      const history = new ListAutomationRuleRuns({ ...deps, runs: new InMemoryAutomationRuleRunLog() });
+      expectErr(await history.execute({ actor: agent('PRODUCT_ADMIN', OTHER_PRODUCT), productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
+      expect(expectErr(await history.execute({ actor: admin, productId: PRODUCT, ruleId, cursor: '!!' }), InvalidListQueryError).field).toBe('cursor');
     });
   });
 

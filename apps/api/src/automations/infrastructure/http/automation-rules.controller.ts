@@ -1,14 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   automationRuleCreatedSchema,
   automationRuleListSchema,
+  automationRuleRunListSchema,
   automationRuleSchema,
   automationVersionSchema,
   createAutomationRuleRequestSchema,
+  listAutomationRuleRunsQuerySchema,
   reorderAutomationRulesRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationRuleRunList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -22,6 +24,7 @@ import {
   DisableAutomationRule,
   EnableAutomationRule,
   GetAutomationRule,
+  ListAutomationRuleRuns,
   ListAutomationRules,
   ReorderAutomationRules,
   UpdateAutomationRule,
@@ -34,6 +37,7 @@ const productPath = z.object({ productId: z.string().min(1).max(100) });
 type ProductPath = z.infer<typeof productPath>;
 const rulePath = z.object({ productId: z.string().min(1).max(100), ruleId: z.string().min(1).max(100) });
 type RulePath = z.infer<typeof rulePath>;
+type RunsQuery = z.infer<typeof listAutomationRuleRunsQuerySchema>;
 
 /** The wire shape of a rule: plain JSON copies, dates as ISO text. The response schema is an allowlist, so the shapes cannot drift apart unnoticed. */
 const toWire = (view: AutomationRuleView): AutomationRule => JSON.parse(JSON.stringify(view)) as AutomationRule;
@@ -64,6 +68,7 @@ export class AutomationRulesController {
     private readonly disableAutomationRule: DisableAutomationRule,
     private readonly deleteAutomationRule: DeleteAutomationRule,
     private readonly reorderAutomationRules: ReorderAutomationRules,
+    private readonly listAutomationRuleRuns: ListAutomationRuleRuns,
   ) {}
 
   /** Every rule of the product in the order they apply, each with its `position`, and the `version` of that order (what a reorder names). */
@@ -101,6 +106,21 @@ export class AutomationRulesController {
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: rulePath }) path: RulePath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRule> {
     return toWire(orProblem(await this.getAutomationRule.execute({ actor, productId: path.productId, ruleId: path.ruleId })));
+  }
+
+  /**
+   * ADR-0085 §7: a page of the rule's history, newest first: when it ran, on which ticket, on what event and what each action did (`DONE`, `UNCHANGED`, or
+   * `REFUSED` with its code). 422 `INVALID_LIST_QUERY` for a limit or a cursor that cannot exist.
+   */
+  @Get(':productId/automation-rules/:ruleId/runs')
+  @ApiOk(automationRuleRunListSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async runs(@Param({ schema: rulePath }) path: RulePath, @Query({ schema: listAutomationRuleRunsQuerySchema }) query: RunsQuery, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleRunList> {
+    const page = orProblem(await this.listAutomationRuleRuns.execute({ actor, productId: path.productId, ruleId: path.ruleId, ...(query.limit === undefined ? {} : { limit: query.limit }), ...(query.cursor === undefined ? {} : { cursor: query.cursor }) }));
+    return {
+      items: page.items.map((run) => ({ id: run.id, ticketId: run.ticketId, event: run.event, ranAt: run.ranAt.toISOString(), actions: run.actions.map((action) => ({ ...action })) })),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** Replaces the whole definition at `expectedVersion` (409 `CONCURRENT_MODIFICATION` for another); answers the next version. Whether it runs and its place do not change. */

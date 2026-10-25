@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -138,3 +139,25 @@ export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
  */
 export const reorderAutomationRulesRequestSchema = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) }).meta({ id: 'ReorderAutomationRulesRequest' });
 export type ReorderAutomationRulesRequest = z.infer<typeof reorderAutomationRulesRequestSchema>;
+
+/** `GET /v1/products/:productId/automation-rules/:ruleId/runs`: a page of the rule's history, newest first. STRICT. */
+export const listAutomationRuleRunsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // no component of its own: the query's properties become the parameters
+
+/**
+ * One application of a rule to a ticket (ADR-0085 §7): when it ran, on which ticket, on what event, and what each action did, in the rule's order: `DONE`,
+ * `UNCHANGED` (the ticket already was so) or `REFUSED` with the stable `code` of what refused it (`AUTOMATION_CHANGE_LIMIT_REACHED` once the ticket made the
+ * limit of automatic changes). Ids, closed sets and codes only.
+ */
+export const automationRuleRunSchema = z
+  .object({
+    id,
+    ticketId: id,
+    event: automationEventSchema,
+    ranAt: instant,
+    actions: z.array(z.object({ type: z.enum(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'ADD_INTERNAL_NOTE', 'NOTIFY_AGENTS', 'SEND_CUSTOMER_NOTICE']), outcome: z.enum(['DONE', 'UNCHANGED', 'REFUSED']), code: z.string().optional() })),
+  })
+  .meta({ id: 'AutomationRuleRun' });
+export type AutomationRuleRun = z.infer<typeof automationRuleRunSchema>;
+
+export const automationRuleRunListSchema = z.object({ items: z.array(automationRuleRunSchema), nextCursor: z.string().nullable() }).meta({ id: 'AutomationRuleRunList' });
+export type AutomationRuleRunList = z.infer<typeof automationRuleRunListSchema>;
