@@ -10,5 +10,9 @@ GET /v1/tickets/{id} added `subschema #1, subschema #2` to the `oneOf[#/componen
 # The history of a ticket tells that it was imported from another help desk: «Importado desde Zendesk #12345» (ADR-0078 §2).
 GET /v1/tickets/{id}/activity added `subschema #33` to the `items/items/` response property `oneOf` list for the response status `200`
 
-# The history of a ticket names the automation rule that changed it: «Automatización: <regla>» (ADR-0085 §5).
-GET /v1/tickets/{id}/activity added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5, subschema #6, subschema #7, subschema #8, subschema #9, subschema #10, subschema #11, subschema #12, subschema #13, subschema #14, subschema #15, subschema #16, subschema #17, subschema #18, subschema #19, subschema #20, subschema #21, subschema #22, subschema #23, subschema #24, subschema #25, subschema #26, subschema #27, subschema #28, subschema #29, subschema #30, subschema #31, subschema #32, subschema #33` to the `items/items/` response property `oneOf` list for the response status `200`
+# The history of a ticket names the automation rule that changed it: «Automatización: <regla>» (ADR-0085 §5), and tells when a rule's notice reached the
+# customer (ADR-0085 §3, AUTOMATION_NOTICE_SENT).
+GET /v1/tickets/{id}/activity added `subschema #1, subschema #2, subschema #3, subschema #4, subschema #5, subschema #6, subschema #7, subschema #8, subschema #9, subschema #10, subschema #11, subschema #12, subschema #13, subschema #14, subschema #15, subschema #16, subschema #17, subschema #18, subschema #19, subschema #20, subschema #21, subschema #22, subschema #23, subschema #24, subschema #25, subschema #26, subschema #27, subschema #28, subschema #29, subschema #30, subschema #31, subschema #32, subschema #33, subschema #34` to the `items/items/` response property `oneOf` list for the response status `200`
+
+# The bell tells of a notice an automation rule sent to agents (ADR-0085 §3); clients tolerate kinds they do not know (the contract of NotificationKind).
+GET /v1/me/notifications added the new `AUTOMATION_NOTICE` enum value to the `items/items/kind` response property for the response status `200`
