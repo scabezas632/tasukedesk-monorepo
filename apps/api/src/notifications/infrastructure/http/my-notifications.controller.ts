@@ -42,7 +42,8 @@ export class MyNotificationsController {
       }),
     );
     return {
-      items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), readAt: row.readAt === null ? null : row.readAt.toISOString() })),
+      // `automation` only on an AUTOMATION_NOTICE (ADR-0085 §3): every other notice keeps the shape it had.
+      items: page.items.map(({ automation, ...row }) => ({ ...row, ...(automation === null ? {} : { automation }), createdAt: row.createdAt.toISOString(), readAt: row.readAt === null ? null : row.readAt.toISOString() })),
       nextCursor: page.nextCursor,
       unreadCount: page.unreadCount,
     };

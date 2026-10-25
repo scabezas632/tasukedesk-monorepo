@@ -28,6 +28,8 @@ import type { AgentProductAccessQuery } from '../products/application/ports/agen
 import { ProductsModule } from '../products/products.module.js';
 import { AGENT_PRODUCT_ACCESS, ESCALATION_TEAM_DIRECTORY } from '../products/products.tokens.js';
 import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
+import { NotificationsAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
+import { AUTOMATION_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
 import { NotifyAgents } from './application/notify-agents.js';
@@ -80,6 +82,12 @@ class NotificationHandlerRegistration implements OnModuleInit {
         new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access) }),
       inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
     },
+    // ADR-0085 §3: the notice of a rule to agents, for the automations engine.
+    {
+      provide: AUTOMATION_AGENT_NOTIFIER,
+      useFactory: (notify: NotifyAgents, teams: EscalationTeamDirectory, access: AgentProductAccessQuery) => new NotificationsAutomationAgentNotifier(notify, teams, access),
+      inject: [NotifyAgents, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
+    },
     {
       provide: ListMyNotifications,
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory) => new ListMyNotifications({ notifications, tickets }),
@@ -102,6 +110,6 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     NotificationHandlerRegistration,
   ],
-  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER],
 })
 export class NotificationsModule {}

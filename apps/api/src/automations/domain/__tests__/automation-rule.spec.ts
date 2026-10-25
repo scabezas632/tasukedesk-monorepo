@@ -175,6 +175,7 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Ticket urgente' },
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: TEAM }, text: 'Ticket urgente' },
+      { type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'Ticket urgente' },
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA] }, text: 'Ticket urgente' },
       { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos tu consulta {{ticket.number}} de {{product.name}}, {{contact.firstName}}.' },
     ])('takes %j', (action) => {

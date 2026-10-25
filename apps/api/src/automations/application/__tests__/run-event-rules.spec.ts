@@ -16,6 +16,7 @@ import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../../domain/automation-rule-run
 import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
 import { AutomationRule } from '../../domain/automation-rule.js';
 import type { AutomationEvent, AutomationRuleDefinition } from '../../domain/automation-rule.js';
+import type { AutomationAgentNoticeCommand, AutomationAgentNotifier } from '../ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from '../ports/automation-quick-reply.directory.js';
 import type { AutomationTicketChangeCommand, AutomationTicketGateway } from '../ports/automation-ticket.gateway.js';
 import { AUTOMATION_TICKET_LIMIT_REACHED, automationCorrelationOf, RunEventRules } from '../run-event-rules.js';
@@ -79,6 +80,15 @@ class FakeQuickReplies implements AutomationQuickReplyDirectory {
   }
 }
 
+/** Records what the rules ask to tell; somebody is always there to tell. */
+class FakeNotifier implements AutomationAgentNotifier {
+  readonly notices: AutomationAgentNoticeCommand[] = [];
+  notify(command: AutomationAgentNoticeCommand): Promise<AutomationActionOutcome> {
+    this.notices.push(command);
+    return Promise.resolve({ outcome: 'DONE' });
+  }
+}
+
 const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
 const ids = new FakeIdGenerator();
 const contexts = new DefaultDomainContextFactory(clock, ids);
@@ -101,6 +111,7 @@ describe('RunEventRules', () => {
   let tally: InMemoryAutomationTicketTally;
   let events: InMemoryEventRecorder;
   let logger: FakeAppLogger;
+  let notifier: FakeNotifier;
   let run: RunEventRules;
 
   /** Saves the rules in the order given, as the administration does. */
@@ -128,7 +139,8 @@ describe('RunEventRules', () => {
     tally = new InMemoryAutomationTicketTally();
     events = new InMemoryEventRecorder();
     logger = new FakeAppLogger();
-    run = new RunEventRules({ rules, orders, tickets, quickReplies: new FakeQuickReplies(), runs, tally, events, contexts, logger });
+    notifier = new FakeNotifier();
+    run = new RunEventRules({ rules, orders, tickets, quickReplies: new FakeQuickReplies(), agents: notifier, runs, tally, events, contexts, logger });
   });
 
   it('applies a matching rule with its own actor and the chain of the automation, and logs the run', async () => {
@@ -221,6 +233,17 @@ describe('RunEventRules', () => {
     });
   });
 
+  describe('NOTIFY_AGENTS (§3)', () => {
+    it('asks to tell the agents of the rule, with the ticket as the rule saw it, its name and text, keyed by the event', async () => {
+      const [ruleId] = await given({ name: 'Avisar', actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Revisar hoy' }] });
+      await runOn();
+      expect(notifier.notices).toEqual([
+        { actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: TICKET, recipients: { kind: 'ASSIGNEE' }, assigneeId: ADA, ownerTeamId: TEAM, ruleName: 'Avisar', text: 'Revisar hoy', triggerEventId: EVENT },
+      ]);
+      expect(await tally.changesOf(TICKET)).toBe(1); // the notice is not an automatic change of the ticket
+    });
+  });
+
   describe('the limit of automatic changes per ticket', () => {
     it('counts the changes that wrote something, never the unchanged ones', async () => {
       await given({ actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }, { type: 'SET_ASSIGNEE', agentId: ADA }] });
@@ -229,13 +252,14 @@ describe('RunEventRules', () => {
     });
 
     it('flags the ticket once it reaches the limit, and changes nothing more of it', async () => {
-      const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'SET_PRIORITY', priority: 'URGENT' }] });
+      const [ruleId] = await given({ actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }, { type: 'SET_PRIORITY', priority: 'URGENT' }, { type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'x' }] });
       tally.seed(TICKET, PRODUCT, AUTOMATION_TICKET_CHANGE_LIMIT - 1);
       await runOn();
       expect(tickets.changes.map((change) => change.change.type)).toEqual(['SET_ASSIGNEE']);
       expect(runs.all()[0]?.actions).toEqual([
         { type: 'SET_ASSIGNEE', outcome: 'DONE' },
         { type: 'SET_PRIORITY', outcome: 'REFUSED', code: 'AUTOMATION_CHANGE_LIMIT_REACHED' },
+        { type: 'NOTIFY_AGENTS', outcome: 'DONE' }, // notices keep going past the limit
       ]);
       expect(events.events.map((event) => [event.type, event.payload, event.actor])).toEqual([[AUTOMATION_TICKET_LIMIT_REACHED, { ticketId: TICKET, productId: PRODUCT, ruleId }, { type: 'AUTOMATION', id: ruleId }]]);
       expect(logger.warnings.map((line) => line.event)).toEqual(['automation_ticket_limit_reached']);

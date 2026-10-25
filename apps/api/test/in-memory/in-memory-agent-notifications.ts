@@ -12,6 +12,7 @@ const rowOf = (notice: AgentNotification): AgentNotificationRow => ({
   ticketNumber: notice.ticketNumber,
   productId: notice.productId,
   slaClock: notice.slaClock,
+  automation: notice.automation ?? null,
   bounceCode: notice.bounceCode,
   createdAt: notice.createdAt,
   readAt: notice.readAt,

@@ -35,7 +35,9 @@ export type NotificationFact =
    * A reply that was sent bounced (`ticketing.reply-bounced`, ADR-0061 §7): the system's, nobody did it. `authorId` wrote the reply; the caller reads the SUPERVISORs and
    * above of the help desk that owns the ticket when nobody has it (empty otherwise), with the same lookup as the SLA notices.
    */
-  | { readonly kind: 'REPLY_BOUNCED'; readonly ticket: NotifiedTicket; readonly authorId: string; readonly supervisorIds: readonly string[] };
+  | { readonly kind: 'REPLY_BOUNCED'; readonly ticket: NotifiedTicket; readonly authorId: string; readonly supervisorIds: readonly string[] }
+  /** ADR-0085 §3: the agents a rule of the product names, resolved when it ran (the assignee, a team's active members, some agents). */
+  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticket: NotifiedTicket; readonly recipientIds: readonly string[] };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
@@ -62,6 +64,8 @@ const isActor = (by: ActorSummary, agentId: string): boolean => by.type === 'AGE
  * - A level target of an escalation is at risk or breached: who took its current leg or, while nobody did, the SUPERVISORs and above of its team (ADR-0058 §6).
  * - A reply bounced: its author and the agent the ticket is assigned to or, when nobody has it, the SUPERVISORs and above of its help desk, each once (ADR-0061 §7).
  *   The author is told even when they are the assignee: a bounce is the system's, never theirs.
+ *
+ * - A rule of the product tells agents (ADR-0085 §3): the ones it names, each once.
  *
  * Whether a recipient may see the ticket is not decided here: it is asked when the notice is shown, so a notice of a ticket they lose access to hides itself.
  */
@@ -93,6 +97,8 @@ export class NotificationPolicy {
         return fact.takerId === null ? [...new Set(fact.supervisorIds)] : [fact.takerId];
       case 'REPLY_BOUNCED':
         return [...new Set([fact.authorId, ...(fact.ticket.assigneeId === null ? fact.supervisorIds : [fact.ticket.assigneeId])])];
+      case 'AUTOMATION_NOTICE':
+        return [...new Set(fact.recipientIds)];
     }
   }
 }

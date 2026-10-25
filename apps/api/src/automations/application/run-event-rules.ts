@@ -11,6 +11,7 @@ import { AUTOMATION_TICKET_CHANGE_LIMIT } from '../domain/automation-rule-run.js
 import type { AutomationActionOutcome, AutomationActionRun, AutomationRuleRunLog, AutomationTicketTally } from '../domain/automation-rule-run.js';
 import type { AutomationAction, AutomationEvent, AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
+import type { AutomationAgentNotifier } from './ports/automation-agent.notifier.js';
 import type { AutomationQuickReplyDirectory } from './ports/automation-quick-reply.directory.js';
 import type { AutomationActor, AutomationTicketChange, AutomationTicketGateway } from './ports/automation-ticket.gateway.js';
 
@@ -53,6 +54,7 @@ export interface RunEventRulesDeps {
   readonly orders: AutomationRuleOrderRepository;
   readonly tickets: AutomationTicketGateway;
   readonly quickReplies: AutomationQuickReplyDirectory;
+  readonly agents: AutomationAgentNotifier;
   readonly runs: AutomationRuleRunLog;
   readonly tally: AutomationTicketTally;
   readonly events: EventRecorder;
@@ -87,13 +89,9 @@ export class RunEventRules {
     const pass: Pass = { facts: facts.unwrap(), stale: false, changes: await this.deps.tally.changesOf(command.ticketId) };
 
     for (const rule of rules) {
-      if (pass.stale) {
-        const fresh = await this.deps.tickets.factsOf(command.ticketId);
-        if (fresh.isNone()) return; // a rule took it out of its product's work (it cannot today): nothing more applies
-        pass.facts = fresh.unwrap();
-        pass.stale = false;
-      }
-      if (!matchesConditions(rule.conditions, pass.facts)) continue;
+      const facts = await this.current(pass, command.ticketId);
+      if (facts === undefined) return; // a rule took it out of its product's work (it cannot today): nothing more applies
+      if (!matchesConditions(rule.conditions, facts)) continue;
       await this.apply(rule, command, pass);
       if (rule.stopProcessing) return;
     }
@@ -120,7 +118,7 @@ export class RunEventRules {
         actions.push({ type: action.type, outcome: 'REFUSED', code: LIMIT_REACHED_CODE });
         continue;
       }
-      const outcome = await this.run(action, rule, actor, command, ctx.correlationId);
+      const outcome = await this.run(action, rule, actor, command, pass, ctx.correlationId);
       actions.push({ type: action.type, ...outcome });
       if (outcome.outcome !== 'DONE') continue;
       pass.stale = true;
@@ -129,10 +127,27 @@ export class RunEventRules {
     await this.deps.runs.record({ id: ctx.nextId(), ruleId: rule.id, productId: rule.productId, ticketId: command.ticketId, event: command.event, triggerEventId: command.triggerEventId, ranAt: ctx.now, actions });
   }
 
-  private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, correlationId: string): Promise<AutomationActionOutcome> {
+  private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, command: RunEventRulesCommand, pass: Pass, correlationId: string): Promise<AutomationActionOutcome> {
+    if (action.type === 'NOTIFY_AGENTS') {
+      // Whom «the assignee» and «the owner team» mean is read now: an earlier action of the rule may have changed them.
+      const facts = await this.current(pass, command.ticketId);
+      if (facts === undefined) return { outcome: 'UNCHANGED' };
+      const { assigneeId, ownerTeamId } = facts;
+      return this.deps.agents.notify({ actor, ticketId: command.ticketId, recipients: action.recipients, assigneeId, ownerTeamId, ruleName: rule.name, text: action.text, triggerEventId: command.triggerEventId });
+    }
     const change = await this.changeOf(action, rule);
     if (change.isErr()) return { outcome: 'REFUSED', code: change.unwrapErr() };
     return this.deps.tickets.change({ actor, ticketId: command.ticketId, change: change.unwrap(), correlationId });
+  }
+
+  /** The ticket as it is now: read again only when an action changed it since it was last read. */
+  private async current(pass: Pass, ticketId: string): Promise<AutomationTicketFacts | undefined> {
+    if (!pass.stale) return pass.facts;
+    const fresh = await this.deps.tickets.factsOf(ticketId);
+    if (fresh.isNone()) return undefined;
+    pass.facts = fresh.unwrap();
+    pass.stale = false;
+    return pass.facts;
   }
 
   /** The ticket change of an action, or the code that refuses it before ticketing is asked. */

@@ -54,7 +54,7 @@ describe('the personal notices of an agent', () => {
       await notice(3, SAM);
       const page = expectOk(await list.execute({ actor: ada }));
       expect(page.items.map((item) => item.ticketNumber)).toEqual(['IBU-2', 'IBU-1']);
-      expect(page.items[0]).toEqual({ id: noticeId(2), kind: 'TICKET_ASSIGNED', ticketId: ticketId(2), ticketNumber: 'IBU-2', productId: PRODUCT, slaClock: null, bounceCode: null, createdAt: clock.now(), readAt: null });
+      expect(page.items[0]).toEqual({ id: noticeId(2), kind: 'TICKET_ASSIGNED', ticketId: ticketId(2), ticketNumber: 'IBU-2', productId: PRODUCT, slaClock: null, bounceCode: null, automation: null, createdAt: clock.now(), readAt: null });
       expect(page).toMatchObject({ nextCursor: null, unreadCount: 2 });
     });
 

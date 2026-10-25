@@ -24,6 +24,8 @@ export const NotificationKind = {
   ESCALATION_SLA_BREACHED: 'ESCALATION_SLA_BREACHED',
   /** ADR-0061 §7: a reply that was sent bounced. `bounceCode` says why. */
   REPLY_BOUNCED: 'REPLY_BOUNCED',
+  /** ADR-0085 §3: a rule of the product told the agent about the ticket. `automation` says which rule and what its admin wrote. */
+  AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -66,11 +68,23 @@ export interface NewAgentNotification {
   readonly bounceCode: NotificationBounceCode | null;
   /** The event that caused it: one notice per recipient and event (the dedupe key, next to the inbox of the handler). */
   readonly sourceEventId: string;
+  /**
+   * The rule of an `AUTOMATION_NOTICE` (ADR-0085 §3, §5): its id, its name and the text its admin wrote for the agents, as they were when it ran (the bell shows
+   * «Automatización: <name>»). Configuration of the product, never a customer's or an agent's words. `null` for every other kind.
+   */
+  readonly automation?: AutomationNoticeFacts | null;
+}
+
+export interface AutomationNoticeFacts {
+  readonly ruleId: string;
+  readonly ruleName: string;
+  readonly text: string;
 }
 
 /**
  * A personal notice of one agent (SP-17). Minimal on purpose (golden rule 7): ids, the number of the ticket and the kind; never a customer's address, a message body
- * or an internal note (golden rule 2), so nothing in it depends on the visibility of a message. Whether the agent may still see the ticket is asked when it is read,
+ * or an internal note (golden rule 2), so nothing in it depends on the visibility of a message. An automation notice keeps its rule's text, configuration of
+ * the product (ADR-0085 §3). Whether the agent may still see the ticket is asked when it is read,
  * never stored: a notice of a ticket they lost access to is hidden, not deleted.
  */
 export interface AgentNotification extends NewAgentNotification {

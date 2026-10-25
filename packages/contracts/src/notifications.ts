@@ -14,9 +14,10 @@ const instant = z.iso.datetime();
  * (ADR-0061 §7): a reply that was sent bounced, told to its author and the assignee or, when nobody has the ticket, to its help desk's supervisors.
  * `ESCALATION_ASSIGNED` and `ESCALATION_UNASSIGNED` (ADR-0071 §5): an escalation was assigned to the agent, or taken from them, by somebody else.
  * `ESCALATION_RELEASED` (ADR-0071 §9): a person released an escalation of the agent's team, which waits for somebody to take it.
+ * `AUTOMATION_NOTICE` (ADR-0085 §3): a rule of the product told the agent about the ticket; the one kind that carries a text, its admin's (`automation`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -40,6 +41,11 @@ export const agentNotificationSchema = z
     slaClock: notificationSlaClockSchema.nullable().optional(),
     /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` (or absent) for every other kind. */
     bounceCode: notificationBounceCodeSchema.nullable().optional(),
+    /**
+     * The rule of an `AUTOMATION_NOTICE` (ADR-0085 §3, §5): its id, its name and the text its admin wrote for the agents, as they were when it ran. Configuration
+     * of the product, never a customer's or an agent's words. `null` (or absent) for every other kind.
+     */
+    automation: z.object({ ruleId: id, ruleName: z.string(), text: z.string() }).nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

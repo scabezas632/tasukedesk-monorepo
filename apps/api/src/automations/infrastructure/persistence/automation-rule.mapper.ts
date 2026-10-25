@@ -34,13 +34,13 @@ const conditionFrom = (stored: StoredPart): AutomationCondition =>
 function recipientsTo(recipients: AutomationNoticeRecipients): StoredPart {
   if (recipients.kind === 'TEAM') return { kind: 'TEAM', teamId: toBinary(recipients.teamId) };
   if (recipients.kind === 'AGENTS') return { kind: 'AGENTS', agentIds: recipients.agentIds.map(toBinary) };
-  return { kind: 'ASSIGNEE' };
+  return { kind: recipients.kind };
 }
 
 function recipientsFrom(stored: StoredPart): AutomationNoticeRecipients {
   if (stored.kind === 'TEAM') return { kind: 'TEAM', teamId: idFromRequired(stored.teamId) };
   if (stored.kind === 'AGENTS') return { kind: 'AGENTS', agentIds: (stored.agentIds as unknown[]).map(idFromRequired) };
-  return { kind: 'ASSIGNEE' };
+  return stored.kind === 'OWNER_TEAM' ? { kind: 'OWNER_TEAM' } : { kind: 'ASSIGNEE' };
 }
 
 function actionTo(action: AutomationAction): StoredPart {

@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AgentNotification } from '../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../domain/agent-notification.repository.js';
 import { NotificationsNotAllowedError } from '../domain/notification.errors.js';
-import type { NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
+import type { AutomationNoticeFacts, NotificationBounceCode, NotificationSlaClock } from '../domain/agent-notification.js';
 import type { EscalationSlaKind, EscalationStepKind, NotificationFact, NotificationPolicy, SlaNoticeKind } from './notification.policy.js';
 import type { HelpDeskSupervisorDirectory } from './ports/help-desk-supervisor.directory.js';
 import type { NotifiedTicket, NotifiedTicketDirectory } from './ports/notified-ticket.directory.js';
@@ -35,7 +35,9 @@ export type NotificationTrigger =
    */
   | { readonly kind: EscalationSlaKind; readonly ticketId: string; readonly clock: NotificationSlaClock; readonly takerId: string | null; readonly teamId: string }
   /** A reply of the ticket that was sent bounced (ADR-0061 §7): `authorId` wrote it, `bounceCode` says why. */
-  | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode };
+  | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode }
+  /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
+  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticketId: string; readonly recipientIds: readonly string[]; readonly automation: AutomationNoticeFacts };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -82,6 +84,8 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
       return { kind: trigger.kind, ticket, clock: trigger.clock, takerId: trigger.takerId, supervisorIds };
     case 'REPLY_BOUNCED':
       return { kind: 'REPLY_BOUNCED', ticket, authorId: trigger.authorId, supervisorIds };
+    case 'AUTOMATION_NOTICE':
+      return { kind: 'AUTOMATION_NOTICE', ticket, recipientIds: trigger.recipientIds };
   }
 }
 
@@ -94,19 +98,25 @@ export class NotifyAgents {
   constructor(private readonly deps: NotifyAgentsDeps) {}
 
   async execute(command: NotifyAgentsCommand): Promise<Result<{ readonly recipients: number }, NotifyAgentsError>> {
-    if (command.actor.type !== 'SYSTEM') return Err(new NotificationsNotAllowedError());
-    const found = await this.deps.tickets.find(command.trigger.ticketId);
+    const { actor, trigger } = command;
+    // The system tells of what happened; a rule (ADR-0085 §3, §5) only sends its own notice, and only on a ticket of its product.
+    const byRule = actor.type === 'AUTOMATION' && trigger.kind === 'AUTOMATION_NOTICE';
+    if (actor.type !== 'SYSTEM' && !byRule) return Err(new NotificationsNotAllowedError());
+    if (actor.type === 'SYSTEM' && trigger.kind === 'AUTOMATION_NOTICE') return Err(new NotificationsNotAllowedError());
+    const found = await this.deps.tickets.find(trigger.ticketId);
     if (found.isNone()) return Ok({ recipients: 0 });
     const ticket = found.unwrap();
     const { productId } = ticket;
     if (productId === null) return Ok({ recipients: 0 });
+    if (actor.type === 'AUTOMATION' && actor.productId !== productId) return Err(new NotificationsNotAllowedError());
     const recipients = this.deps.policy.recipientsOf(factOf(command.trigger, ticket, await this.supervisorsFor(command.trigger, ticket, productId)));
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
+    const automation = command.trigger.kind === 'AUTOMATION_NOTICE' ? { ...command.trigger.automation } : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
-        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, bounceCode, sourceEventId: command.sourceEventId },
+        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, bounceCode, automation, sourceEventId: command.sourceEventId },
         now,
       );
       await this.deps.notifications.add(notice);

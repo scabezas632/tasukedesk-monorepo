@@ -1,4 +1,4 @@
-import type { NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import type { AutomationNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -11,6 +11,8 @@ export interface AgentNotificationRow {
   readonly slaClock: NotificationSlaClock | null;
   /** Why the reply bounced, for a `REPLY_BOUNCED` notice; `null` otherwise. */
   readonly bounceCode: NotificationBounceCode | null;
+  /** The rule and its text, for an `AUTOMATION_NOTICE` (ADR-0085 §3); `null` otherwise. */
+  readonly automation: AutomationNoticeFacts | null;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }

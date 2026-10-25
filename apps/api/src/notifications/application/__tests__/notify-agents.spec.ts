@@ -176,4 +176,23 @@ describe('NotifyAgents', () => {
       expect(store.all().map((n) => n.recipientId).sort()).toEqual([GRACE, SAM].sort());
     });
   });
+  describe('AUTOMATION_NOTICE (ADR-0085 §3: a rule of the product tells some agents)', () => {
+    const RULE = '00000000-0000-7000-8000-0000000000d9';
+    const automation = (productId = PRODUCT) => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: RULE }) as const;
+    const trigger = { kind: 'AUTOMATION_NOTICE', ticketId: TICKET, recipientIds: [ADA, SAM, ADA], automation: { ruleId: RULE, ruleName: 'Urgentes', text: 'Revisar hoy' } } as const;
+
+    it('tells each agent the rule names once, keeping what its admin wrote for the bell', async () => {
+      expect(expectOk(await notify.execute({ actor: automation(), sourceEventId: EVENT, trigger }))).toEqual({ recipients: 2 });
+      expect(store.all().map((notice) => [notice.recipientId, notice.kind, notice.automation])).toEqual([
+        [ADA, 'AUTOMATION_NOTICE', { ruleId: RULE, ruleName: 'Urgentes', text: 'Revisar hoy' }],
+        [SAM, 'AUTOMATION_NOTICE', { ruleId: RULE, ruleName: 'Urgentes', text: 'Revisar hoy' }],
+      ]);
+    });
+
+    it('refuses a rule of another product, and any other kind from a rule', async () => {
+      expectErr(await notify.execute({ actor: automation('00000000-0000-7000-8000-0000000000e2'), sourceEventId: EVENT, trigger }), NotificationsNotAllowedError);
+      expectErr(await notify.execute({ actor: automation(), sourceEventId: EVENT, trigger: { kind: 'CUSTOMER_MESSAGE', ticketId: TICKET } }), NotificationsNotAllowedError);
+      expect(store.all()).toEqual([]);
+    });
+  });
 });

@@ -75,6 +75,8 @@ export const automationActionSchema = z
       type: z.literal('NOTIFY_AGENTS'),
       recipients: z.discriminatedUnion('kind', [
         z.strictObject({ kind: z.literal('ASSIGNEE') }),
+        /** The ticket's owner team when the rule runs (decision 2a of 2026-10-24); `TEAM` names one of the product. */
+        z.strictObject({ kind: z.literal('OWNER_TEAM') }),
         z.strictObject({ kind: z.literal('TEAM'), teamId: id }),
         z.strictObject({ kind: z.literal('AGENTS'), agentIds: z.array(id).max(200) }),
       ]),

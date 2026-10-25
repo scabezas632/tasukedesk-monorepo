@@ -93,8 +93,15 @@ export interface AutomationConditions {
 /** An internal note a rule leaves: written in the rule, or the text of a PRODUCT quick reply of its product (ADR-0080), which never reaches the customer. */
 export type AutomationNote = { readonly source: 'TEXT'; readonly text: string } | { readonly source: 'QUICK_REPLY'; readonly quickReplyId: string };
 
-/** Who a rule's notice to agents goes to: the ticket's assignee, the members of a team of the product, or some agents of it. */
-export type AutomationNoticeRecipients = { readonly kind: 'ASSIGNEE' } | { readonly kind: 'TEAM'; readonly teamId: string } | { readonly kind: 'AGENTS'; readonly agentIds: readonly string[] };
+/**
+ * Who a rule's notice to agents goes to: the ticket's assignee, the members of the ticket's owner team (whichever it is when the rule runs) or of a named team of
+ * the product (decision 2a of 2026-10-24), or some agents of it.
+ */
+export type AutomationNoticeRecipients =
+  | { readonly kind: 'ASSIGNEE' }
+  | { readonly kind: 'OWNER_TEAM' }
+  | { readonly kind: 'TEAM'; readonly teamId: string }
+  | { readonly kind: 'AGENTS'; readonly agentIds: readonly string[] };
 
 /**
  * ADR-0085 §3: what a rule does, each through the same use case as the change by hand, with the rule's actor (§5). The status is set by CATEGORY (ADR-0084 §3).
@@ -264,6 +271,7 @@ function parseNote(raw: unknown): Parsed<AutomationNote> {
 function parseRecipients(raw: unknown): Parsed<AutomationNoticeRecipients> {
   if (!isRecord(raw)) return invalid('actions', 'INVALID');
   if (raw.kind === 'ASSIGNEE') return Ok({ kind: 'ASSIGNEE' });
+  if (raw.kind === 'OWNER_TEAM') return Ok({ kind: 'OWNER_TEAM' });
   if (raw.kind === 'TEAM') {
     const teamId = typeof raw.teamId === 'string' ? canonicalUuid(raw.teamId) : undefined;
     return teamId === undefined ? invalid('actions', 'INVALID') : Ok({ kind: 'TEAM', teamId });

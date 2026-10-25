@@ -58,7 +58,7 @@ const EVERYTHING: AutomationRuleDefinition = {
     { type: 'SET_STATUS_CATEGORY', category: 'CLOSED' },
     { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'Cerrado por inactividad' } },
     { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
-    { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'Cerrado' },
+    { type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'Cerrado' }, // no id, like ASSIGNEE: never read back as the assignee
     { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: TEAM }, text: 'Cerrado' },
     { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA, GRACE] }, text: 'Cerrado' },
     { type: 'SEND_CUSTOMER_NOTICE', template: 'Cerramos {{ticket.number}}' },

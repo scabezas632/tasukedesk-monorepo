@@ -3,7 +3,7 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 
 export const AGENT_NOTIFICATIONS_COLLECTION = 'agent_notifications';
 
-/** One personal notice of one agent (SP-17). Ids are BSON UUIDs; nothing a person wrote is kept (golden rule 7). */
+/** One personal notice of one agent (SP-17). Ids are BSON UUIDs; nothing a customer or an agent wrote is kept (golden rule 7), only a rule's notice text. */
 export interface AgentNotificationDoc {
   _id: Binary;
   tenantId: Binary;
@@ -16,6 +16,8 @@ export interface AgentNotificationDoc {
   slaClock?: string | null;
   /** The bounce code of a `REPLY_BOUNCED` notice (ADR-0061 §7); absent or null for the other kinds, and on notices stored before it. */
   bounceCode?: string | null;
+  /** The rule of an `AUTOMATION_NOTICE` (ADR-0085 §3) and the text its admin wrote: configuration, never a customer's words. Absent or null otherwise. */
+  automation?: { ruleId: Binary; ruleName: string; text: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -34,6 +36,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     productId: { type: Schema.Types.UUID, required: true },
     slaClock: { type: String, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
+    automation: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

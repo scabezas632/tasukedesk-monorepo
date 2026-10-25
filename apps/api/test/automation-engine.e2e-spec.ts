@@ -111,6 +111,17 @@ describe('automation rules by event through the app', () => {
     expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body).not.toMatchObject({ messages: expect.arrayContaining([expect.objectContaining({ body: 'Revisar la factura' })]) });
   });
 
+  it('tells the agents of the ticket\'s owner team in their bell, with the rule\'s name and text', async () => {
+    const ruleId = await createRule({ name: 'Avisar al equipo', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'Ticket nuevo de facturación' }] });
+    const ticketId = await openTicket();
+    await settle();
+    const bell = (await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body as { items: Array<Record<string, unknown>> };
+    expect(bell.items.filter((item) => item['kind'] === 'AUTOMATION_NOTICE')).toEqual([
+      expect.objectContaining({ ticketId, automation: { ruleId, ruleName: 'Avisar al equipo', text: 'Ticket nuevo de facturación' } }),
+    ]);
+    expect(JSON.stringify(bell)).not.toMatch(/Canary|4242/);
+  });
+
   it('runs only the rules of the ticket\'s own product', async () => {
     const adminOfB = await world.productAdminOf(w.productB);
     const ofB = await createRule({ name: 'De B', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }] }, w.productB, adminOfB);
