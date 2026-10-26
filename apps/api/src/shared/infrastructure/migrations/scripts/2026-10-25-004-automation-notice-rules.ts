@@ -9,6 +9,10 @@ const RULES = 'automation_rules';
 const ORDERS = 'automation_rule_orders';
 const SEEDS = 'automation_notice_rule_seeds';
 const PENDING = 'PENDING';
+const TASKS = 'scheduled_tasks';
+const ROLLOUT_TASK = 'automations.finish-notice-rule-rollout';
+/** See `FINISH_NOTICE_RULE_ROLLOUT_DELAY_MS`: frozen here with the migration. */
+const ROLLOUT_DELAY_MS = 3_600_000;
 type Language = 'es' | 'en';
 const SUGGESTED_ACKNOWLEDGEMENT: Readonly<Record<Language, string>> = {
   es: 'Hola:\n\nRecibimos tu mensaje y lo registramos con el número {{ticket.number}}. Te responderemos lo antes posible.\n\nSi quieres agregar algo, responde a este correo.\n\nEquipo de {{product.name}}',
@@ -105,7 +109,8 @@ async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Bin
  * `seededAt`, so a run that dies half way leaves a mark the next run finishes with the same rules. No event is recorded for the rules, as for every migration.
  *
  * Forward only: the old notices stop being scheduled in the same release; the rules that are on wait pending activation while processes of the previous
- * release may still run, and `SendSystemNotice` keeps one notice per occasion across an old notice and its rule.
+ * release may still run, and `SendSystemNotice` keeps one notice per occasion across an old notice and its rule. Each organization of the location gets the
+ * post-rollout step an hour later (`FinishNoticeRuleRollout`): it activates them and seeds the products a process of the previous release created meanwhile.
  */
 export const automationNoticeRules: Migration = {
   id: '2026-10-25-004-automation-notice-rules',
@@ -115,7 +120,9 @@ export const automationNoticeRules: Migration = {
     const rules = db.collection(RULES);
     const ids = new UuidV7IdGenerator();
     const projection = { _id: 1, tenantId: 1, replySettings: 1, acknowledgement: 1, escalationNotice: 1 };
+    const tenants = new Map<string, Binary>();
     for await (const product of db.collection<ProductRow>(PRODUCTS).find({}, { projection })) {
+      tenants.set(Buffer.from(product.tenantId.buffer).toString('hex'), product.tenantId);
       const now = new Date();
       await seeds.updateOne(
         { _id: product._id },
@@ -135,5 +142,20 @@ export const automationNoticeRules: Migration = {
       await prependToOrder(db, product, [seed.acknowledgementRuleId, seed.escalationNoticeRuleId]);
       await seeds.updateOne({ _id: product._id }, { $set: { seededAt: now } });
     }
+    for (const tenantId of tenants.values()) await scheduleRollout(db, tenantId, ids);
   },
 };
+
+/**
+ * The post-rollout step of one organization (`automations.finish-notice-rule-rollout`, empty payload), due an hour from now, as the scheduler writes a task:
+ * an upsert on its dedupe key, which an active task holds, never adds a second one, and a concurrent insert of the same task counts as scheduled.
+ */
+async function scheduleRollout(db: MigrationDb, tenantId: Binary, ids: UuidV7IdGenerator): Promise<void> {
+  const now = new Date();
+  const task = { _id: toBinary(ids.next()), type: ROLLOUT_TASK, payload: {}, runAt: new Date(now.getTime() + ROLLOUT_DELAY_MS), status: 'PENDING', attempts: 0, claimedBy: null, leaseUntil: null, lastError: null, createdAt: now, finishedAt: null };
+  try {
+    await db.collection(TASKS).updateOne({ tenantId, dedupeKey: ROLLOUT_TASK }, { $setOnInsert: task }, { upsert: true });
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+  }
+}

@@ -16,6 +16,7 @@ import {
   AUTOMATION_RULE_MODEL,
   AUTOMATION_RULE_ORDER_MODEL,
   AUTOMATION_RULE_ORDER_REPOSITORY,
+  AUTOMATION_PENDING_RULES,
   AUTOMATION_RULE_REPOSITORY,
   AUTOMATION_RULE_RUN_LOG,
   AUTOMATION_RULE_RUN_MODEL,
@@ -47,7 +48,7 @@ import type { AutomationRuleRepository } from './domain/automation-rule.reposito
 import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
-import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from './infrastructure/persistence/mongo-automation-rule.repository.js';
+import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository, MongoPendingAutomationRules } from './infrastructure/persistence/mongo-automation-rule.repository.js';
 
 /** Registers the payload contract of every automations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -69,6 +70,12 @@ class AutomationEventRegistration implements OnModuleInit {
       provide: AUTOMATION_RULE_REPOSITORY,
       useFactory: (model: Model<AutomationRuleDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAutomationRuleRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [AUTOMATION_RULE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
+    // ADR-0085 §9: the migrated notice rules pending activation, which the post-rollout step makes plain enabled.
+    {
+      provide: AUTOMATION_PENDING_RULES,
+      useFactory: (model: Model<AutomationRuleDoc>, tenants: TenantContext) => new MongoPendingAutomationRules(new TenantScopedCollection(model, tenants)),
+      inject: [AUTOMATION_RULE_MODEL, TENANT_CONTEXT],
     },
     {
       provide: AUTOMATION_RULE_ORDER_REPOSITORY,
@@ -115,6 +122,6 @@ class AutomationEventRegistration implements OnModuleInit {
     { provide: PRECREATED_NOTICE_RULE_DIRECTORY, useFactory: (seeds: AutomationNoticeRuleSeeds) => new AutomationPrecreatedNoticeRules(seeds), inject: [AUTOMATION_NOTICE_RULE_SEEDS] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY],
+  exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

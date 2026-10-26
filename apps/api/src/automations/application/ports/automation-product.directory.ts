@@ -23,3 +23,9 @@ export interface AutomationProductDirectory {
 export interface AutomationProductNotices {
   customerNoticesOf(productId: string): Promise<Option<ProductCustomerNotices>>;
 }
+
+/** The products of the organization of the context (ADR-0085 §9: the post-rollout step reconciles each one). The products context implements it. */
+export interface AutomationProductList {
+  /** Every product of the organization of the context, active or not. */
+  productIds(): Promise<readonly string[]>;
+}

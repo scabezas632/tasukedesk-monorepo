@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
@@ -33,7 +34,17 @@ describe('ProductsAutomationDirectory', () => {
     catalogs = new InMemoryStatusCatalogRepository();
     teams = new InMemoryTeamRepository();
     products = new InMemoryProductRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products);
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products));
+  });
+
+  it('lists every product of the organization, page after page (ADR-0085 §9: the post-rollout step reconciles each one)', async () => {
+    const created: string[] = [];
+    for (let index = 0; index < 105; index += 1) {
+      const product = expectOk(Product.create({ name: `P${String(index)}`, prefix: `P${String.fromCharCode(65 + Math.floor(index / 26))}${String.fromCharCode(65 + (index % 26))}`, timeZone: 'America/Santiago' }, ctx()));
+      expectOk(await products.save(product));
+      created.push(product.id);
+    }
+    expect([...(await directory.productIds())].sort()).toEqual(created.sort());
   });
 
   it('says whether the product exists in the organization', async () => {

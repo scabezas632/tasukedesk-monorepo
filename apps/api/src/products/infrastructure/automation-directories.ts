@@ -1,10 +1,13 @@
-import type { AutomationProductDirectory, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
+import type { AutomationProductDirectory, AutomationProductList, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
 import type { ProductCustomerNotices } from '../../automations/domain/automation-notice-rules.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductReader } from '../application/ports/product.reader.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+
+const PAGE = 100;
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
@@ -13,13 +16,24 @@ import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
  * Implements the automations ports (ADR-0085 §2, §3, §9): the topics, statuses and teams of THE product a rule names, and the customer notices its pre-created
  * rules start from, from the aggregates of this context. An id that is not an id never reaches a store (the BSON conversion would throw on it): it is "not found".
  */
-export class ProductsAutomationDirectory implements AutomationProductDirectory, AutomationProductNotices {
+export class ProductsAutomationDirectory implements AutomationProductDirectory, AutomationProductNotices, AutomationProductList {
   constructor(
     private readonly trees: TopicTreeRepository,
     private readonly catalogs: StatusCatalogRepository,
     private readonly teams: TeamRepository,
     private readonly products: ProductRepository,
+    private readonly reader: ProductReader,
   ) {}
+
+  /** ADR-0085 §9: every product of the organization, read page by page through the products' listing (its projection, no aggregate loaded). */
+  async productIds(): Promise<readonly string[]> {
+    const ids: string[] = [];
+    for (;;) {
+      const page = await this.reader.page({ limit: PAGE, ...(ids.length === 0 ? {} : { after: ids[ids.length - 1] }) });
+      ids.push(...page.map((row) => row.id));
+      if (page.length < PAGE) return ids;
+    }
+  }
 
   async productExists(productId: string): Promise<boolean> {
     const product = canonicalUuid(productId);

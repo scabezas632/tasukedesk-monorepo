@@ -21,7 +21,8 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import type { AutomationRuleExecutorDeps } from './application/automation-rule-executor.js';
 import type { AutomationAgentNotifier } from './application/ports/automation-agent.notifier.js';
-import type { AutomationProductNotices } from './application/ports/automation-product.directory.js';
+import type { AutomationProductList, AutomationProductNotices } from './application/ports/automation-product.directory.js';
+import { FinishNoticeRuleRollout } from './application/finish-notice-rule-rollout.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import type { AutomationTicketGateway } from './application/ports/automation-ticket.gateway.js';
 import { RunEventRules } from './application/run-event-rules.js';
@@ -29,17 +30,18 @@ import { RearmTimeRules } from './application/rearm-time-rules.js';
 import { RunTimeRules } from './application/run-time-rules.js';
 import { SeedExampleRules } from './application/seed-example-rules.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PRODUCT_NOTICES } from './automations.tokens.js';
+import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PENDING_RULES, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODUCT_NOTICES } from './automations.tokens.js';
 import type { AutomationExampleSeeds } from './domain/automation-rule-examples.js';
 import type { AutomationNoticeRuleSeeds } from './domain/automation-notice-rules.js';
 import type { AutomationRuleRunLog, AutomationTicketTally } from './domain/automation-rule-run.js';
-import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
+import type { AutomationRuleOrderRepository, AutomationRuleRepository, PendingAutomationRules } from './domain/automation-rule.repository.js';
 import type { AutomationTimeRuleApplications } from './domain/automation-time-rule-application.js';
 import { AutomationEventRulesHandler } from './infrastructure/messaging/automation-event-rules.handler.js';
 import { AutomationExamplesHandler } from './infrastructure/messaging/automation-examples.handler.js';
 import { AutomationTimeRulesRearmHandler } from './infrastructure/messaging/automation-time-rules-rearm.handler.js';
 import { AutomationTimeRulesScheduleHandler } from './infrastructure/messaging/automation-time-rules-schedule.handler.js';
 import { RunTimeRulesTaskHandler } from './infrastructure/scheduling/run-time-rules.task-handler.js';
+import { FinishNoticeRuleRolloutTaskHandler } from './infrastructure/scheduling/finish-notice-rule-rollout.task-handler.js';
 
 /** What the executor of a rule needs, shared by the rules by event and by time (ADR-0085 §3, §4). */
 const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
@@ -90,6 +92,11 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PRODUCT_NOTICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
+      provide: FinishNoticeRuleRollout,
+      useFactory: (products: AutomationProductList, seed: SeedExampleRules, pending: PendingAutomationRules) => new FinishNoticeRuleRollout({ products, seed, pending }),
+      inject: [AUTOMATION_PRODUCT_LIST, SeedExampleRules, AUTOMATION_PENDING_RULES],
+    },
+    {
       provide: RearmTimeRules,
       useFactory: (rules: AutomationRuleRepository, tickets: AutomationTicketGateway, applications: AutomationTimeRuleApplications) => new RearmTimeRules({ rules, tickets, applications }),
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TIME_RULE_APPLICATIONS],
@@ -106,6 +113,7 @@ export class AutomationEngineModule implements OnModuleInit {
     @Inject(RearmTimeRules) private readonly rearm: RearmTimeRules,
     @Inject(AUTOMATION_RULE_REPOSITORY) private readonly rules: AutomationRuleRepository,
     @Inject(SeedExampleRules) private readonly examples: SeedExampleRules,
+    @Inject(FinishNoticeRuleRollout) private readonly rollout: FinishNoticeRuleRollout,
   ) {}
 
   onModuleInit(): void {
@@ -114,5 +122,6 @@ export class AutomationEngineModule implements OnModuleInit {
     this.registry.register(new AutomationTimeRulesRearmHandler(this.rearm));
     this.registry.register(new AutomationExamplesHandler(this.examples));
     this.tasks.register(new RunTimeRulesTaskHandler(this.timeRules));
+    this.tasks.register(new FinishNoticeRuleRolloutTaskHandler(this.rollout));
   }
 }

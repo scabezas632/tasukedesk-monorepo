@@ -35,7 +35,7 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
     await database.close();
   });
   beforeEach(async () => {
-    await Promise.all(['products', 'automation_rules', 'automation_rule_orders', 'automation_notice_rule_seeds'].map((name) => db.collection(name).deleteMany({})));
+    await Promise.all(['products', 'automation_rules', 'automation_rule_orders', 'automation_notice_rule_seeds', 'scheduled_tasks'].map((name) => db.collection(name).deleteMany({})));
     await db.collection<Row>('products').insertMany([
       {
         _id: toBinary(PRODUCT_1),
@@ -153,6 +153,21 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
     expect((await rulesOf(PRODUCT_1)).map((row) => fromBinary(row._id)).sort()).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId)]);
     expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(escalationNoticeRuleId), fromBinary(acknowledgementRuleId), ADMIN_RULE]);
     expect(await db.collection<Row>('automation_notice_rule_seeds').findOne({ _id: toBinary(PRODUCT_1) })).toMatchObject({ seededAt: expect.any(Date) });
+  });
+
+  it('schedules the post-rollout step once per organization of the location, an hour later, and never a second one', async () => {
+    const before = Date.now();
+    await automationNoticeRules.up(db);
+    const after = Date.now();
+    await automationNoticeRules.up(db);
+    const tasks = await db.collection<Row>('scheduled_tasks').find({ type: 'automations.finish-notice-rule-rollout' }).toArray();
+    expect(tasks.map((task) => fromBinary(task['tenantId'] as Binary)).sort()).toEqual([fromBinary(TENANT_A), fromBinary(TENANT_B)].sort());
+    for (const task of tasks) {
+      expect(task).toMatchObject({ payload: {}, status: 'PENDING', attempts: 0, dedupeKey: 'automations.finish-notice-rule-rollout' });
+      const runAt = (task['runAt'] as Date).getTime();
+      expect(runAt).toBeGreaterThanOrEqual(before + 3_600_000);
+      expect(runAt).toBeLessThanOrEqual(after + 3_600_000);
+    }
   });
 
   it('runs on a location without products', async () => {

@@ -31,3 +31,7 @@ export const AUTOMATION_NOTICE_RULE_SEED_MODEL = Symbol('AutomationNoticeRuleSee
 export const AUTOMATION_NOTICE_RULE_SEEDS = Symbol('AutomationNoticeRuleSeeds');
 /** `ProductsAutomationDirectory`, bound by `ProductsModule`: the customer notices of a product (`AutomationProductNotices`). */
 export const AUTOMATION_PRODUCT_NOTICES = Symbol('AutomationProductNotices');
+/** `ProductsAutomationDirectory`, bound by `ProductsModule`: the products of the organization (`AutomationProductList`). */
+export const AUTOMATION_PRODUCT_LIST = Symbol('AutomationProductList');
+/** `MongoPendingAutomationRules`, bound by `AutomationRuleStoreModule`: the rules pending activation (`PendingAutomationRules`, ADR-0085 §9). */
+export const AUTOMATION_PENDING_RULES = Symbol('PendingAutomationRules');
