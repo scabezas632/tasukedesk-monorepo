@@ -27,7 +27,7 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
       status.value = 'idle';
       return;
     }
-    if (status.value !== 'ready') status.value = 'loading';
+    status.value = 'loading';
     code.value = undefined;
     try {
       const list = await api<AutomationRuleList>(`/api/products/${product}/automation-rules`);
