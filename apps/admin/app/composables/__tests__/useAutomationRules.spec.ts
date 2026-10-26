@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { nextTick, ref } from 'vue';
+import { effectScope, nextTick, ref } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import { useAutomationRules } from '../useAutomationRules';
 
 interface Pending {
   resolve: (value: { items: AutomationRule[]; version: number }) => void;
+  reject: (error: unknown) => void;
 }
 
 const rule = (id: string, productId: string): AutomationRule => ({
@@ -26,18 +27,20 @@ const rule = (id: string, productId: string): AutomationRule => ({
 
 let pending: Pending[];
 let api: ReturnType<typeof vi.fn>;
+let scope: ReturnType<typeof effectScope>;
 
 beforeEach(() => {
   pending = [];
   api = vi.fn(
     () =>
-      new Promise<{ items: AutomationRule[]; version: number }>((resolve) => {
-        pending.push({ resolve });
+      new Promise<{ items: AutomationRule[]; version: number }>((resolve, reject) => {
+        pending.push({ resolve, reject });
       }),
   );
   vi.stubGlobal('useApi', () => api);
 });
 afterEach(() => {
+  scope?.stop();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -47,11 +50,16 @@ const settle = async (): Promise<void> => {
   await nextTick();
 };
 
+const mount = (productId = ref<string | undefined>('p1'), active = ref(true)) => {
+  scope = effectScope();
+  return scope.run(() => useAutomationRules(productId, active))!;
+};
+
 describe('useAutomationRules', () => {
   it('ignores a stale list answer when the product changes before it arrives', async () => {
     const productId = ref<string | undefined>('p1');
     const active = ref(true);
-    const { items } = useAutomationRules(productId, active);
+    const { items } = mount(productId, active);
     await settle();
     expect(pending).toHaveLength(1);
 
@@ -69,17 +77,19 @@ describe('useAutomationRules', () => {
     expect(items.value.map((item) => item.id)).toEqual(['r2']);
   });
 
-  it('ignores a list answer that arrives after entitlement ends', async () => {
+  it('does not apply a list answer after entitlement ends while the fetch was in flight', async () => {
     const productId = ref<string | undefined>('p1');
     const active = ref(true);
-    const { items, status } = useAutomationRules(productId, active);
+    const { items, status } = mount(productId, active);
     await settle();
+    expect(api).toHaveBeenCalledTimes(1);
 
     active.value = false;
     await settle();
     pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
     await settle();
 
+    expect(api).toHaveBeenCalledTimes(1);
     expect(items.value).toEqual([]);
     expect(status.value).toBe('idle');
   });
@@ -87,7 +97,7 @@ describe('useAutomationRules', () => {
   it('clears the list when the page is no longer entitled to read rules', async () => {
     const productId = ref<string | undefined>('p1');
     const active = ref(true);
-    const { items, status } = useAutomationRules(productId, active);
+    const { items, status } = mount(productId, active);
     await settle();
     pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
     await settle();
@@ -97,5 +107,14 @@ describe('useAutomationRules', () => {
     await settle();
     expect(items.value).toEqual([]);
     expect(status.value).toBe('idle');
+  });
+
+  it('keeps the problem code when the list cannot be read', async () => {
+    const refusal = Object.assign(new Error('x'), { data: { data: { code: 'API_UNREACHABLE' } } });
+    api.mockImplementationOnce(() => Promise.reject(refusal));
+    const { status, code } = mount();
+    await settle();
+    expect(status.value).toBe('error');
+    expect(code.value).toBe('API_UNREACHABLE');
   });
 });
