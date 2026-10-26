@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -52,6 +52,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let log: InMemorySystemNoticeLog;
   let events: InMemoryEventRecorder;
   let templates: FakeTemplates;
+  let quota: InMemorySystemNoticeQuota;
   let send: SendSystemNotice;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -71,13 +72,14 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     log = new InMemorySystemNoticeLog();
     events = new InMemoryEventRecorder();
     templates = new FakeTemplates();
+    quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
     send = new SendSystemNotice({
       tickets, messages, conversations, settings, teams, channel, log, events, contexts,
       addresses: new InMemorySupportAddressDirectory(),
       logger: new FakeAppLogger(),
       escalations: new FakeOpenEscalationsReader(),
       automationNotices: templates,
-      quota: new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 }),
+      quota,
       channelCheck: new CustomerChannelCheck({ anyReadOnly: () => Promise.resolve(false) }, conversations),
       unitOfWork: new InMemoryUnitOfWork(),
     });
@@ -166,12 +168,24 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
       expect(sentRules()).toEqual([RULE]);
     });
 
-    it('never sends a notice whose rule neither its record nor its run names', async () => {
+    it('settles as FAILED, for good, a notice whose rule neither its record nor its run names: never sent, no event, no retry', async () => {
       const opened = await openTicket();
       await stored(opened.ticketId);
-      await expect(runWithout(opened.ticketId)).rejects.toThrow('An automation notice names its rule');
+      expect(await runWithout(opened.ticketId)).toEqual({ kind: 'COMPLETED' });
+      expect(log.records()).toEqual([expect.objectContaining({ ticketId: opened.ticketId, status: 'FAILED', reason: 'RULE_UNKNOWN' })]);
+      expect(await runWithout(opened.ticketId)).toEqual({ kind: 'COMPLETED' }); // settled: a later run finds nothing to do
       expect(channel.handed).toEqual([]);
       expect(events.events).toEqual([]);
+    });
+
+    it("takes the record's rule over the run's: its template, its place in the per-address limit and its sent event", async () => {
+      const opened = await openTicket();
+      await stored(opened.ticketId, RULE);
+      const reserve = vi.spyOn(quota, 'reserve');
+      await run(opened.ticketId, OTHER_RULE);
+      expect(channel.handed.map((notice) => notice.text)).toEqual([`Hola Jane: recibimos «My order» (${opened.number}) en Acme.`]);
+      expect(reserve.mock.calls.map(([place]) => place.scope)).toEqual([RULE]);
+      expect(sentRules()).toEqual([RULE]);
     });
   });
 });

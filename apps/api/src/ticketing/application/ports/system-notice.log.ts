@@ -4,7 +4,8 @@ export const NoticeStatus = { PENDING: 'PENDING', SENT: 'SENT', SKIPPED: 'SKIPPE
 export type NoticeStatus = (typeof NoticeStatus)[keyof typeof NoticeStatus];
 
 /** Why a notice that tried to leave never will: the channel refused it, its attempts ran out, or the channel stayed unavailable too long. */
-export type NoticeFailureReason = 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED' | 'RETRIES_EXHAUSTED' | 'CHANNEL_UNAVAILABLE';
+/** `RULE_UNKNOWN`: an automation notice whose record and run name no rule (ADR-0085 §3), so it has no template and cannot be sent. */
+export type NoticeFailureReason = 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED' | 'RETRIES_EXHAUSTED' | 'CHANNEL_UNAVAILABLE' | 'RULE_UNKNOWN';
 
 /**
  * The record of one notice of one ticket (ADR-0050 §4.4: at most one acknowledgement per ticket; ADR-0035 §3: at most one NOT_SUPPORT notice per discarded

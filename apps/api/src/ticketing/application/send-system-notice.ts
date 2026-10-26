@@ -141,14 +141,10 @@ export interface SendSystemNoticeDeps {
 const normalized = (address: string): string => address.trim().toLowerCase();
 
 /**
- * ADR-0085 §3: the rule of an automation notice is its record's; a record stored before records named their rule takes its run's. A notice that names none is
- * never sent: its template is unknown and its sent event would not name the rule its contract requires.
+ * ADR-0085 §3: the rule of an automation notice is its record's; a record stored before records named their rule takes its run's. `undefined` when neither
+ * names one: such a notice is never sent (its template is unknown and its sent event would not name the rule its contract requires).
  */
-const ruleOf = (record: SystemNoticeRecord, run: SendSystemNoticeRun): string => {
-  const ruleId = record.ruleId ?? run.ruleId;
-  if (ruleId === undefined) throw new Error('An automation notice names its rule');
-  return ruleId;
-};
+const ruleOf = (record: SystemNoticeRecord, run: SendSystemNoticeRun): string | undefined => record.ruleId ?? run.ruleId;
 /** `jane+tag@x` is `jane@x`: the directory keeps the mailboxes without their subaddresses. */
 const withoutSubaddress = (address: string): string => {
   const [local = '', domain = ''] = normalized(address).split('@');
@@ -203,6 +199,8 @@ export class SendSystemNotice {
     const snapshot = ticket.toSnapshot();
     const recipient = snapshot.contact.email;
     const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(ruleId === undefined ? {} : { scope: ruleId }), recipient: normalized(recipient), noticeId: record.id };
+    // No rule to send it for: settled for good, before any retry is spent on it, so its record never stays PENDING (nothing handed over, no event).
+    if (automation && ruleId === undefined) return this.fail(record, place, 'RULE_UNKNOWN', ctx);
     if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, place, 'RETRIES_EXHAUSTED', ctx);
     // ADR-0050 §5: the hour it may wait for its channel is counted from the first wait; past it, the channel is never called again.
     if (record.waitingSince !== null && ctx.now.getTime() - record.waitingSince.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);

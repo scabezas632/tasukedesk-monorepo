@@ -8,6 +8,7 @@ const NOTICE_FAILURE_REASON_SET: Readonly<Record<NoticeFailureReason, true>> = {
   MESSAGE_REJECTED: true,
   RETRIES_EXHAUSTED: true,
   CHANNEL_UNAVAILABLE: true,
+  RULE_UNKNOWN: true,
 };
 const NOTICE_FAILURE_REASONS = Object.keys(NOTICE_FAILURE_REASON_SET) as NoticeFailureReason[];
 const KIND = { kind: { oneOf: SYSTEM_NOTICE_KINDS } } as const;
