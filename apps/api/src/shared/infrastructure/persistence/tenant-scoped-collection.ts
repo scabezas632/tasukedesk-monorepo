@@ -287,6 +287,13 @@ export class TenantScopedCollection<TDoc extends object> {
     return { deletedCount: result.deletedCount };
   }
 
+  /** Deletes every document of the tenant of the context that matches, joining the ambient transaction. Another tenant's never matches. */
+  async deleteMany(filter: Clause): Promise<{ readonly deletedCount: number }> {
+    const tenantId = await this.located();
+    const result = await this.model.deleteMany(this.scoped(filter, tenantId) as never).exec();
+    return { deletedCount: result.deletedCount };
+  }
+
   /** Inserts documents of the tenant of the context, joining the ambient transaction. */
   async create(docs: ReadonlyArray<UnscopedDoc<TDoc>>): Promise<void> {
     const tenantId = await this.located();

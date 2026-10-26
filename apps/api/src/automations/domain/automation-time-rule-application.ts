@@ -25,4 +25,6 @@ export interface AutomationTimeRuleApplications {
    * one remembered since for a new stay is kept, so a late change of the ticket never re-arms what the hourly check applied after it. Idempotent.
    */
   forget(ruleId: string, ticketId: string, statusEnteredAt: Date): Promise<void>;
+  /** The rule is re-armed for every ticket: its trigger or conditions were edited, or it was deleted. Idempotent. */
+  forgetRule(ruleId: string): Promise<void>;
 }

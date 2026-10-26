@@ -26,9 +26,10 @@ import type { AutomationAgentDirectory } from './application/ports/automation-ag
 import type { AutomationProductDirectory } from './application/ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG } from './automations.tokens.js';
+import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ADMINISTRATION_DEPS, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TIME_RULE_APPLICATIONS } from './automations.tokens.js';
 import type { AutomationRuleRunLog } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
+import type { AutomationTimeRuleApplications } from './domain/automation-time-rule-application.js';
 import { AutomationRulesController } from './infrastructure/http/automation-rules.controller.js';
 
 const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => ({ provide: type, useFactory: (deps: AutomationRuleAdministrationDeps) => new type(deps), inject: [AUTOMATION_RULE_ADMINISTRATION_DEPS] });
@@ -52,9 +53,10 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
         quickReplies: AutomationQuickReplyDirectory,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ): AutomationRuleAdministrationDeps => ({ rules, orders, products, agents, quickReplies, policy: new ProductConfigurationPolicy(), unitOfWork, contexts }),
+        applications: AutomationTimeRuleApplications,
+      ): AutomationRuleAdministrationDeps => ({ rules, orders, products, agents, quickReplies, applications, policy: new ProductConfigurationPolicy(), unitOfWork, contexts }),
       // AGENT_PRODUCT_ACCESS: identity's role of an agent in a product, the same adapter ticketing asks to assign a ticket (ADR-0063 §3).
-      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY, AGENT_PRODUCT_ACCESS, AUTOMATION_QUICK_REPLY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY, AGENT_PRODUCT_ACCESS, AUTOMATION_QUICK_REPLY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_TIME_RULE_APPLICATIONS],
     },
     useCase(ListAutomationRules),
     useCase(GetAutomationRule),

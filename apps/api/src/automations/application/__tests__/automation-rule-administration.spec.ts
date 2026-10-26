@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
-import { InMemoryAutomationRuleRunLog } from '../../../../test/fakes/in-memory-automation-runs.js';
+import { InMemoryAutomationRuleRunLog, InMemoryAutomationTimeRuleApplications } from '../../../../test/fakes/in-memory-automation-runs.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -60,6 +60,8 @@ const OUTSIDER = '00000000-0000-7000-8000-0000000000e3';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f1';
 const TEAM_REPLY = '00000000-0000-7000-8000-0000000000f2';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
+const TICKET_A = '00000000-0000-7000-8000-0000000000d1';
+const TICKET_B = '00000000-0000-7000-8000-0000000000d2';
 
 /** The configuration of the products as the test sets it. */
 class FakeProducts implements AutomationProductDirectory {
@@ -135,11 +137,14 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
   let orders: InMemoryAutomationRuleOrderRepository;
   let deps: AutomationRuleAdministrationDeps;
   let create: CreateAutomationRule;
+  let applications: InMemoryAutomationTimeRuleApplications;
 
   beforeEach(() => {
     rules = new InMemoryAutomationRuleRepository();
     orders = new InMemoryAutomationRuleOrderRepository();
+    applications = new InMemoryAutomationTimeRuleApplications();
     deps = {
+      applications,
       rules,
       orders,
       products: new FakeProducts(),
@@ -353,6 +358,36 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       const otherAdmin: ActorRef = { ...admin, memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }] } as ActorRef;
       expectErr(await new UpdateAutomationRule(deps).execute({ actor: otherAdmin, productId: OTHER_PRODUCT, ruleId, expectedVersion: 1, rule: definition() }), AutomationRuleNotFoundError);
       expect(rules.outbox.map((event) => event.type)).toEqual([AUTOMATION_RULE_CREATED]);
+    });
+  });
+
+  describe('UpdateAutomationRule of a rule by time: what it remembered (§4, decision of 2026-10-25)', () => {
+    const byTime = { trigger: { type: 'TIME', after: { amount: 48, unit: 'HOURS' }, status: { category: 'WAITING_CUSTOMER', statusId: null } } } as const;
+    const remembered = async (ruleId: string) => (await applications.appliedTo(ruleId, [TICKET_A, TICKET_B])).size;
+    const rememberFor = async (ruleId: string) => {
+      for (const ticketId of [TICKET_A, TICKET_B]) await applications.remember({ id: ticketId, ruleId, productId: PRODUCT, ticketId, statusEnteredAt: new Date('2026-10-20T00:00:00.000Z'), appliedAt: new Date('2026-10-24T00:00:00.000Z') });
+    };
+    const update = (ruleId: string, overrides: Partial<AutomationRuleDefinition>) =>
+      new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition({ ...byTime, ...overrides }) });
+
+    it.each<[string, Partial<AutomationRuleDefinition>]>([
+      ['its threshold', { trigger: { ...byTime.trigger, after: { amount: 72, unit: 'HOURS' } } }],
+      ['its status', { trigger: { ...byTime.trigger, status: null } }],
+      ['its conditions', { conditions: { all: [], any: [{ field: 'PRIORITY', operator: 'IS', value: 'HIGH' }] } }],
+      ['its trigger, into a rule by event', { trigger: { type: 'EVENT', event: 'TICKET_CREATED' } }],
+    ])('forgets the tickets it applied to when the admin edits %s, so it applies again to the tickets that meet it', async (_, overrides) => {
+      const ruleId = await created(byTime);
+      await rememberFor(ruleId);
+      expectOk(await update(ruleId, overrides));
+      expect(await remembered(ruleId)).toBe(0);
+    });
+
+    it('forgets nothing when the admin edits only its name, its actions or «no seguir», nor on an edit refused', async () => {
+      const ruleId = await created(byTime);
+      await rememberFor(ruleId);
+      expectOk(await update(ruleId, { name: 'Otra', actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: true }));
+      expectErr(await new UpdateAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId, expectedVersion: 1, rule: definition({ ...byTime, conditions: { all: [], any: [] } }) }), ConcurrencyError);
+      expect(await remembered(ruleId)).toBe(2);
     });
   });
 

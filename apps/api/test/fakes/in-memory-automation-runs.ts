@@ -88,6 +88,12 @@ export class InMemoryAutomationTimeRuleApplications implements AutomationTimeRul
     return Promise.resolve();
   }
 
+  forgetRule(ruleId: string): Promise<void> {
+    const rule = canonicalUuid(ruleId);
+    for (const row of this.rows.values().filter((kept) => kept.ruleId === rule)) this.rows.delete(`${row.ruleId}:${row.ticketId}`);
+    return Promise.resolve();
+  }
+
   all(): AutomationTimeRuleApplication[] {
     return this.rows.values().map((row) => structuredClone(row));
   }

@@ -68,10 +68,23 @@ export function automationTimeRuleApplicationsContract(make: () => Promise<{ app
       expect(await applications.ofTicket(TICKET)).toEqual([]);
     });
 
+    it('forgets every ticket of one rule at once, idempotently, and leaves the other rules', async () => {
+      await applications.remember(application());
+      await applications.remember(application({ ticketId: OTHER_TICKET }));
+      await applications.remember(application({ ruleId: OTHER_RULE }));
+      await applications.forgetRule(RULE.toUpperCase());
+      await applications.forgetRule(RULE);
+      await applications.forgetRule('not-an-id');
+      expect(await applications.appliedTo(RULE, [TICKET, OTHER_TICKET])).toEqual(new Map());
+      expect((await applications.ofTicket(TICKET)).map((kept) => kept.ruleId)).toEqual([OTHER_RULE]);
+    });
+
     it('sees nothing of another tenant', async () => {
       await applications.remember(application());
       expect(await inTenant(OTHER_TENANT_ID, () => applications.ofTicket(TICKET))).toEqual([]);
       expect(await inTenant(OTHER_TENANT_ID, () => applications.appliedTo(RULE, [TICKET]))).toEqual(new Map());
+      await inTenant(OTHER_TENANT_ID, () => applications.forgetRule(RULE));
+      expect(await applications.ofTicket(TICKET)).toHaveLength(1);
     });
   });
 }

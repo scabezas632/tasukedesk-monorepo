@@ -16,6 +16,7 @@ import type { AutomationRuleOrderMismatchError, InvalidAutomationRuleError } fro
 import { AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationAction, AutomationConditions, AutomationRuleDefinition, AutomationTrigger } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
+import type { AutomationTimeRuleApplications } from '../domain/automation-time-rule-application.js';
 import { checkReferences } from './automation-rule-references.js';
 import type { AutomationReferenceError } from './automation-rule-references.js';
 import type { AutomationAgentDirectory } from './ports/automation-agent.directory.js';
@@ -29,6 +30,8 @@ export interface AutomationRuleAdministrationDeps {
   readonly products: AutomationProductDirectory;
   readonly agents: AutomationAgentDirectory;
   readonly quickReplies: AutomationQuickReplyDirectory;
+  /** The tickets each rule by time applied to (ADR-0085 §4), forgotten when what decides them changes. */
+  readonly applications: AutomationTimeRuleApplications;
   readonly policy: ProductConfigurationPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
@@ -167,7 +170,14 @@ export interface UpdateAutomationRuleCommand extends RuleCommand {
 
 export type UpdateAutomationRuleError = ProductAdministrationNotAllowedError | ProductNotFoundError | AutomationRuleNotFoundError | InvalidAutomationRuleError | AutomationReferenceError | ConcurrencyError;
 
-/** ADR-0085 §7: replaces the whole definition of a rule at the version the admin saw. Whether it runs and its place in the list do not change. */
+/** What decides which tickets a rule by time applies to: its trigger and its conditions (its name, actions and «no seguir» do not). */
+const timeScopeOf = (rule: AutomationRule): string => JSON.stringify([rule.trigger, rule.conditions]);
+
+/**
+ * ADR-0085 §7: replaces the whole definition of a rule at the version the admin saw. Whether it runs and its place in the list do not change. When the admin
+ * edited the trigger or the conditions of a rule by time, its remembered applications are forgotten in the same unit of work (decision of 2026-10-25), so
+ * it applies again to the tickets that meet it now.
+ */
 export class UpdateAutomationRule {
   constructor(private readonly deps: AutomationRuleAdministrationDeps) {}
 
@@ -181,12 +191,15 @@ export class UpdateAutomationRule {
       if (loaded.isErr()) return loaded;
       const rule = loaded.unwrap();
       if (rule.version !== command.expectedVersion) return Err(new ConcurrencyError('AutomationRule', rule.id));
+      const wasByTime = rule.trigger.type === 'TIME';
+      const scopeBefore = timeScopeOf(rule);
       const updated = rule.update(command.rule, ctx);
       if (updated.isErr()) return updated;
       const references = await checkReferences(this.deps, rule);
       if (references.isErr()) return references;
       const saved = await this.deps.rules.save(rule);
       if (saved.isErr()) return saved;
+      if (wasByTime && timeScopeOf(rule) !== scopeBefore) await this.deps.applications.forgetRule(rule.id);
       return Ok({ version: rule.version + 1 });
     });
   }

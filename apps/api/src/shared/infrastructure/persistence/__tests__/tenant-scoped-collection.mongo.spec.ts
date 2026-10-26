@@ -109,6 +109,14 @@ describe('TenantScopedCollection', () => {
     await expect(things.deleteOne({ _id: toBinary(A2) })).rejects.toBeInstanceOf(TenantContextError);
   });
 
+  it('deletes many documents of the tenant of the context only, and refuses a filter that names the tenant', async () => {
+    expect(await inB(() => things.deleteMany({ _id: { $in: [toBinary(A1), toBinary(A2)] } }))).toEqual({ deletedCount: 0 });
+    expect(await inA(() => things.deleteMany({}))).toEqual({ deletedCount: 2 });
+    expect(ids(await model.find().lean<ThingDoc[]>())).toEqual([B1]);
+    await expect(inA(() => things.deleteMany({ tenantId: toBinary(OTHER_TENANT_ID) }))).rejects.toBeInstanceOf(TenantIsolationError);
+    await expect(things.deleteMany({})).rejects.toBeInstanceOf(TenantContextError);
+  });
+
   it('updates many documents of the tenant of the context only, and refuses an update that names the tenant', async () => {
     expect(await inA(() => things.updateMany({ name: { $in: ['one', 'two'] } }, { $inc: { count: 10 } }))).toEqual({ matchedCount: 2 });
     expect((await model.find().lean<ThingDoc[]>()).map((doc) => [fromBinary(doc._id), doc.count]).sort()).toEqual([[A1, 11], [A2, 12], [B1, 1]]);
