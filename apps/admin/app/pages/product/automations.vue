@@ -17,8 +17,12 @@ const state = computed(() => {
   return 'ready';
 });
 const code = computed(() => baseCode.value ?? (rules.status.value === 'error' ? rules.code.value : undefined));
-/** Mount the list only with a concrete product id (useConfigScreen never uses `ready` without `hasProduct`). */
-const panelProductId = computed(() => (state.value === 'ready' && productId.value !== undefined ? productId.value : undefined));
+/** Mount the list only with a non-empty product id (useConfigScreen never uses `ready` without `hasProduct`). */
+const panelProductId = computed((): string | undefined => {
+  if (state.value !== 'ready') return undefined;
+  const id = productId.value;
+  return id !== undefined && id !== '' ? id : undefined;
+});
 const retryAll = async (): Promise<void> => {
   await retry();
   await rules.refresh();
@@ -37,7 +41,7 @@ useHead({ title: () => t('config.automations.title') });
     @retry="retryAll"
   >
     <AutomationsPanel
-      v-if="panelProductId"
+      v-if="panelProductId !== undefined"
       :product-id="panelProductId"
       :rules="rules.items.value"
       :actions="rules.actions"

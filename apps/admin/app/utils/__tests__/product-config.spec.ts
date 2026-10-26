@@ -177,12 +177,9 @@ describe('the state of a configuration screen', () => {
     expect(screenState({ ...base, directoryError: 'PRODUCT_NOT_FOUND', directoryReady: false })).toEqual({ state: 'error', code: 'PRODUCT_NOT_FOUND' });
   });
 
-  it('says there is no product when the agent works in none', () => {
+  it('says there is no product when the agent works in none, and never reaches ready without one', () => {
     expect(screenState({ ...base, hasProduct: false, entitled: false, directoryReady: false })).toEqual({ state: 'noProduct' });
-  });
-
-  it('never reaches ready without a product', () => {
-    expect(screenState({ ...base, hasProduct: false })).toEqual({ state: 'noProduct' });
+    expect(screenState({ ...base, hasProduct: false, entitled: true, directoryReady: true })).toEqual({ state: 'noProduct' });
   });
 
   it('is forbidden to whoever does not administer the product, and asks nothing of the configuration: it never shows it', () => {
