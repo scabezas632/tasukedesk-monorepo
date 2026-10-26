@@ -2,7 +2,7 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { AutomationTicketFacts } from '../../domain/automation-conditions.js';
-import type { AutomationPriority, AutomationStatusFilter } from '../../domain/automation-rule.js';
+import type { AutomationEvent, AutomationPriority, AutomationStatusFilter } from '../../domain/automation-rule.js';
 import type { AutomationActionOutcome } from '../../domain/automation-rule-run.js';
 
 /** ADR-0085 §5: the actor of a rule, which identifies it and reaches no further than its product. */
@@ -31,6 +31,11 @@ export interface AutomationCustomerNoticeCommand {
   readonly ticketId: string;
   /** The event the rule ran on: with the rule, the key of one notice per run. */
   readonly triggerEventId: string;
+  /**
+   * The trigger the rule ran on, `null` for a rule by time. On «escalation created» the notice stands for the ADR-0053 escalation notice (ADR-0085 §9) and
+   * waits its grace time before it runs.
+   */
+  readonly event: AutomationEvent | null;
 }
 
 export interface AutomationTicketChangeCommand {

@@ -208,12 +208,21 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
 
   it('schedules the notice of the rule to the customer through the system notice task, once per rule and event (golden rule 1)', async () => {
     const EVENT = '00000000-0000-7000-8000-0000000000a9';
-    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'DONE' });
-    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'DONE' });
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT, event: 'TICKET_CREATED' })).toEqual({ outcome: 'DONE' });
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT, event: 'TICKET_CREATED' })).toEqual({ outcome: 'DONE' });
     const tasks = scheduler.pending();
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({ type: 'ticketing.send-system-notice', payload: { ticketId, kind: 'AUTOMATION_NOTICE', ruleId: RULE, noticeKey: expect.any(String) }, runAt: clock.now() });
-    expect(await gateway.noticeCustomer({ actor: { ...rule, productId: OTHER_PRODUCT }, ticketId, triggerEventId: EVENT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
+    expect(await gateway.noticeCustomer({ actor: { ...rule, productId: OTHER_PRODUCT }, ticketId, triggerEventId: EVENT, event: 'TICKET_CREATED' })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
+  });
+
+  it('schedules the notice of a rule that runs on «escalation created» after the 5-minute grace wait of ADR-0053, and any other at once', async () => {
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: '00000000-0000-7000-8000-0000000000a7', event: 'ESCALATION_CREATED' })).toEqual({ outcome: 'DONE' });
+    expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: '00000000-0000-7000-8000-0000000000a8', event: null })).toEqual({ outcome: 'DONE' });
+    const [escalated, byTime] = scheduler.pending();
+    expect(escalated).toMatchObject({ payload: { ticketId, kind: 'AUTOMATION_NOTICE', ruleId: RULE, noticeKey: expect.any(String) }, runAt: new Date(clock.now().getTime() + 5 * 60_000) });
+    expect(Object.keys(escalated?.payload ?? {}).sort()).toEqual(['kind', 'noticeKey', 'ruleId', 'ticketId']); // the payload the previous release reads too
+    expect(byTime).toMatchObject({ runAt: clock.now() });
   });
 
   it('throws a conflicting write, so the event is handled again', async () => {

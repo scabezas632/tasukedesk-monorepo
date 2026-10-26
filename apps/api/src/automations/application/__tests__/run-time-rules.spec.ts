@@ -265,7 +265,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
     tickets.add(aTicket(1));
     await pass();
     const triggerEventId = runs.all()[0]?.triggerEventId;
-    expect(tickets.notices).toEqual([{ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: ticketId(1), triggerEventId }]);
+    expect(tickets.notices).toEqual([{ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: ticketId(1), triggerEventId, event: null }]);
     expect(notifier.notices.map((notice) => [notice.ticketId, notice.ownerTeamId, notice.triggerEventId])).toEqual([[ticketId(1), TEAM, triggerEventId]]);
   });
 

@@ -21,7 +21,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import type { EmailDetails, Message } from '../domain/message.js';
 import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
-import type { AutomationNoticeTemplateDirectory } from './ports/automation-notice-template.directory.js';
+import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from './ports/automation-notice-template.directory.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
 import type { PrecreatedNoticeRuleDirectory, PrecreatedNoticeRules } from './ports/precreated-notice-rule.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
@@ -218,10 +218,17 @@ export class SendSystemNotice {
     if (escalation && run.windowKey === undefined) throw new Error('An escalation notice runs for its window'); // the task handler never runs one without it
     if (automation && run.noticeKey === undefined) throw new Error('An automation notice runs for its key');
     const windowKey = escalation ? (run.windowKey ?? null) : automation ? (run.noticeKey ?? null) : null;
-    const record = await this.deps.log.open({ id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now, windowKey, ...(automation ? { ruleId: run.ruleId ?? null } : {}) });
+    // The notice of the run's rule, read before the record is opened: whether it stands for the escalation notice is written with the record (ADR-0085 §9).
+    const announced = automation && run.ruleId !== undefined ? await this.automationNoticeOf(ticket.productId, run.ruleId) : undefined;
+    const record = await this.deps.log.open({
+      id: ctx.nextId(), ticketId: ticket.id, kind: run.kind, productId: ticket.productId, at: ctx.now, windowKey,
+      ...(automation ? { ruleId: run.ruleId ?? null, onEscalation: announced?.onEscalation === true } : {}),
+    });
     if (record.status !== 'PENDING') return TaskOutcome.completed();
     // Defined exactly for an automation notice: the rule its template and its sent event belong to.
     const ruleId = automation ? ruleOf(record, run) : undefined;
+    // ADR-0053 §4.3-4.6 for the escalation notice and for the notice of a rule that stands for it, as its record says.
+    const escalationGuards = escalation || record.onEscalation;
     const snapshot = ticket.toSnapshot();
     const recipient = snapshot.contact.email;
     const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(ruleId === undefined ? {} : { scope: ruleId }), recipient: normalized(recipient), noticeId: record.id };
@@ -236,7 +243,8 @@ export class SendSystemNotice {
     if (settings.isNone()) return this.skip(record, place, NoticeSkipReason.NOT_APPLICABLE, ctx);
     const product = settings.unwrap();
     const origin = await this.originOf(run, ticket.id);
-    const automationTemplate = ruleId === undefined ? undefined : await this.automationTemplateOf(ticket.productId, ruleId);
+    const automationNotice = ruleId === undefined ? undefined : ruleId === run.ruleId ? announced : await this.automationNoticeOf(ticket.productId, ruleId);
+    const automationTemplate = automationNotice?.template;
     const state = ticket.ticketState;
     const refusal = systemNoticeRefusal({
       kind: run.kind,
@@ -246,9 +254,10 @@ export class SendSystemNotice {
       acknowledgementEnabled: product.acknowledgement.enabled && product.acknowledgement.template !== null,
       escalationNoticeEnabled: product.escalationNotice.enabled && product.escalationNotice.template !== null,
       automationNoticeEnabled: automationTemplate !== undefined,
+      automationOnEscalation: automation && record.onEscalation,
       statusCategory: state.type === 'PRODUCT' ? state.statusCategory : null,
-      escalationWindowOpen: escalation && (await this.deps.escalations.openWindowOf(ticket.id)) === run.windowKey,
-      notifiedRecently: escalation && (await this.notifiedRecently(ticket.id, record.id, ctx)),
+      escalationWindowOpen: escalationGuards && (await this.escalationWindowOpen(ticket.id, run)),
+      notifiedRecently: escalationGuards && (await this.notifiedRecently(ticket.id, record.id, ctx)),
       senderAuthenticated: origin.email?.senderAuthenticated === true,
       recipient,
       recipientIsMailbox: await this.deps.addresses.isMailboxAddress(withoutSubaddress(recipient)),
@@ -290,7 +299,8 @@ export class SendSystemNotice {
   }
 
   /**
-   * ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window. One of another window that may have left without an
+   * ADR-0053 §4.4: an escalation notice of the ticket left within the last 24 hours, whatever its window, the notices of the rules that stand for it
+   * included (ADR-0085 §9). One of another window that may have left without an
    * answer (handed over, still pending its retry), opened within `UNCERTAIN_NOTICE_HORIZON_MS`, counts as left now: its retry is then skipped as WINDOW_CLOSED, so it is never known, and two notices to
    * the customer within 24 hours are worse than one (at most once).
    */
@@ -318,11 +328,21 @@ export class SendSystemNotice {
     return others.some((other) => other.status === 'SENT' || (other.status === 'PENDING' && openedBefore(other, record)));
   }
 
-  /** ADR-0085 §3: the template of the rule's notice while the rule is on and still sends it; read when it runs, as the product's templates are. */
-  private async automationTemplateOf(productId: string, ruleId: string): Promise<string | undefined> {
+  /** ADR-0085 §3: the rule's notice while the rule is on and still sends it; read when it runs, as the product's templates are. */
+  private async automationNoticeOf(productId: string, ruleId: string): Promise<AutomationRuleNotice | undefined> {
     if (this.deps.automationNotices === undefined) return undefined;
-    const template = await this.deps.automationNotices.templateOf(productId, ruleId);
-    return template.isSome() ? template.unwrap() : undefined;
+    const notice = await this.deps.automationNotices.noticeOf(productId, ruleId);
+    return notice.isSome() ? notice.unwrap() : undefined;
+  }
+
+  /**
+   * ADR-0053 §4.3, §4.5: the escalation notice leaves only while its own window is the ticket's open one. The notice of a rule on «escalation created» was
+   * scheduled after the same grace wait and leaves while the ticket has an open window: every escalation closed during the wait sends nothing, and a window
+   * that opened again meanwhile has its own run of the rule, which the 24 hours between two notices keeps to one (ADR-0085 §9).
+   */
+  private async escalationWindowOpen(ticketId: string, run: SendSystemNoticeRun): Promise<boolean> {
+    const open = await this.deps.escalations.openWindowOf(ticketId);
+    return run.kind === SystemNoticeKind.ESCALATION_NOTICE ? open === run.windowKey : open !== null;
   }
 
   private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[], automationTemplate?: string): Promise<OutboundSystemNotice> {

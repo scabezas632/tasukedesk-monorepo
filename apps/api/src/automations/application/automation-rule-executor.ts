@@ -113,8 +113,8 @@ export class AutomationRuleExecutor {
   }
 
   private async run(action: AutomationAction, rule: AutomationRule, actor: AutomationActor, application: AutomationRuleApplication, pass: AutomationPass, correlationId: string, actionIndex: number): Promise<AutomationActionOutcome> {
-    const { ticketId, triggerEventId } = application;
-    if (action.type === 'SEND_CUSTOMER_NOTICE') return this.deps.tickets.noticeCustomer({ actor, ticketId, triggerEventId }); // golden rule 1
+    const { ticketId, triggerEventId, event } = application;
+    if (action.type === 'SEND_CUSTOMER_NOTICE') return this.deps.tickets.noticeCustomer({ actor, ticketId, triggerEventId, event }); // golden rule 1
     if (action.type === 'NOTIFY_AGENTS') {
       // Whom «the assignee» and «the owner team» mean is read now: an earlier action of the rule may have changed them.
       const facts = await this.current(pass, ticketId);

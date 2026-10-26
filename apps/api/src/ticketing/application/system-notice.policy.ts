@@ -46,7 +46,12 @@ export interface SystemNoticeFacts {
   readonly escalationNoticeEnabled: boolean;
   /** The rule of an automation notice is still on and still sends a notice to the customer (ADR-0085 §3). Only that notice reads it. */
   readonly automationNoticeEnabled: boolean;
-  /** The category of the ticket's status, `null` without one (triage). Only the escalation notice reads it. */
+  /**
+   * ADR-0085 §9: the automation notice is of a rule that runs on «escalation created», so it stands for the escalation notice and keeps its guards (ADR-0053
+   * §4.3-4.6). Only that notice reads it.
+   */
+  readonly automationOnEscalation: boolean;
+  /** The category of the ticket's status, `null` without one (triage). Only the escalation notice (and a rule's that stands for it) reads it. */
   readonly statusCategory: StatusCategory | null;
   /** The escalation window this notice belongs to is still the ticket's open window (ADR-0053 §4.3, §4.5). Only the escalation notice reads it. */
   readonly escalationWindowOpen: boolean;
@@ -79,7 +84,8 @@ export function isSystemAddress(address: string): boolean {
  * (never in triage, never once discarded) of a product that has it on; the NOT_SUPPORT notice only on a ticket that is still discarded for that reason; the
  * escalation notice only on a product ticket that is neither discarded nor SOLVED or CLOSED, of a product that has it on, while its escalation window is still
  * open and when the ticket had none in the last 24 hours; a rule's notice on a product ticket, neither in triage nor discarded, while its rule still sends
- * it (ADR-0085 §3: the rule decides when, by its trigger and conditions); all only to an authenticated sender that is neither a machine nor one of our mailboxes, and never
+ * it (ADR-0085 §3: the rule decides when, by its trigger and conditions), and with the escalation notice's guards when the rule runs on «escalation
+ * created» (ADR-0085 §9); all only to an authenticated sender that is neither a machine nor one of our mailboxes, and never
  * through a READ_ONLY mailbox. The e-mail that caused it already passed the automatic-mail filter (ADR-0024): ignored mail opens nothing and joins nothing.
  * The per-address limit is counted apart, last.
  */
@@ -90,7 +96,8 @@ export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason 
     if (facts.ticketState === 'DISCARDED') return NoticeSkipReason.TICKET_DISCARDED;
     if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT && !facts.acknowledgementEnabled) return NoticeSkipReason.DISABLED;
     if (facts.kind === SystemNoticeKind.AUTOMATION_NOTICE && !facts.automationNoticeEnabled) return NoticeSkipReason.DISABLED;
-    if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE) {
+    if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE && !facts.escalationNoticeEnabled) return NoticeSkipReason.DISABLED;
+    if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE || (facts.kind === SystemNoticeKind.AUTOMATION_NOTICE && facts.automationOnEscalation)) {
       const refusal = escalationRefusal(facts);
       if (refusal !== undefined) return refusal;
     }
@@ -104,9 +111,8 @@ export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason 
   return undefined;
 }
 
-/** ADR-0053 §4.1, §4.3-4.6: what only the escalation notice asks, in that order. */
+/** ADR-0053 §4.3-4.6: what only the escalation notice asks, in that order, and the notice of a rule that runs on «escalation created» (ADR-0085 §9). */
 function escalationRefusal(facts: SystemNoticeFacts): NoticeSkipReason | undefined {
-  if (!facts.escalationNoticeEnabled) return NoticeSkipReason.DISABLED;
   if (facts.statusCategory === 'SOLVED' || facts.statusCategory === 'CLOSED') return NoticeSkipReason.TICKET_RESOLVED;
   if (!facts.escalationWindowOpen) return NoticeSkipReason.WINDOW_CLOSED;
   if (facts.notifiedRecently) return NoticeSkipReason.NOTIFIED_RECENTLY;

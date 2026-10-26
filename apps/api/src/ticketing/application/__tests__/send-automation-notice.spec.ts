@@ -19,7 +19,7 @@ import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
-import type { AutomationNoticeTemplateDirectory } from '../ports/automation-notice-template.directory.js';
+import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../ports/automation-notice-template.directory.js';
 import { SendSystemNotice } from '../send-system-notice.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -28,6 +28,10 @@ const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const RULE = '00000000-0000-7000-8000-0000000000d1';
 const OTHER_RULE = '00000000-0000-7000-8000-0000000000d2';
+const ESCALATION_RULE = '00000000-0000-7000-8000-0000000000d3';
+const OTHER_ESCALATION_RULE = '00000000-0000-7000-8000-0000000000d4';
+const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c2';
+const WINDOW = '00000000-0000-7000-8000-0000000000e1';
 const KEY = '00000000-0000-7000-8000-0000000000f1';
 const LATER_KEY = '00000000-0000-7000-8000-0000000000f2';
 const BODY = 'It never arrived, my card is 4111';
@@ -37,10 +41,14 @@ class FakeTemplates implements AutomationNoticeTemplateDirectory {
   readonly templates = new Map<string, string>([
     [RULE, 'Hola {{contact.firstName}}: recibimos «{{ticket.subject}}» ({{ticket.number}}) en {{product.name}}.'],
     [OTHER_RULE, 'Tu consulta {{ticket.number}} sigue abierta.'],
+    [ESCALATION_RULE, 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.'],
+    [OTHER_ESCALATION_RULE, 'Otro equipo sigue con {{ticket.number}}.'],
   ]);
-  templateOf(productId: string, ruleId: string): Promise<Option<string>> {
+  /** The rules whose trigger is «escalation created». */
+  readonly onEscalation = new Set<string>([ESCALATION_RULE, OTHER_ESCALATION_RULE]);
+  noticeOf(productId: string, ruleId: string): Promise<Option<AutomationRuleNotice>> {
     const template = this.templates.get(ruleId);
-    return Promise.resolve(productId === PRODUCT && template !== undefined ? Some(template) : None);
+    return Promise.resolve(productId === PRODUCT && template !== undefined ? Some({ template, onEscalation: this.onEscalation.has(ruleId) }) : None);
   }
 }
 
@@ -53,6 +61,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
   let events: InMemoryEventRecorder;
   let templates: FakeTemplates;
   let quota: InMemorySystemNoticeQuota;
+  let escalations: FakeOpenEscalationsReader;
   let send: SendSystemNotice;
   let number = 3000;
   const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -65,7 +74,7 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     messages = new InMemoryMessageRepository();
     const conversations = new InMemoryEmailConversationRepository();
     const settings = new FakeReplySettingsDirectory();
-    settings.set(PRODUCT, 'Acme');
+    settings.set(PRODUCT, 'Acme', { escalationNotice: { enabled: true, template: 'Hola {{contact.firstName}}: otro equipo revisa {{ticket.number}}.' } });
     const teams = new FakeTeamDirectory();
     teams.name(TEAM, 'Soporte Acme');
     channel = new FakeSystemNoticeChannel();
@@ -73,11 +82,12 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     events = new InMemoryEventRecorder();
     templates = new FakeTemplates();
     quota = new InMemorySystemNoticeQuota({ limit: 3, windowMs: 24 * 3600 * 1000 });
+    escalations = new FakeOpenEscalationsReader();
     send = new SendSystemNotice({
       tickets, messages, conversations, settings, teams, channel, log, events, contexts,
       addresses: new InMemorySupportAddressDirectory(),
       logger: new FakeAppLogger(),
-      escalations: new FakeOpenEscalationsReader(),
+      escalations,
       automationNotices: templates,
       quota,
       channelCheck: new CustomerChannelCheck({ anyReadOnly: () => Promise.resolve(false) }, conversations),
@@ -140,6 +150,69 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
     expect(log.records().map((record) => record.reason)).toEqual([null, null, null, 'RATE_LIMITED']);
     await run((tickets[3] as { ticketId: string }).ticketId, OTHER_RULE);
     expect(channel.handed).toHaveLength(4);
+  });
+
+  describe('a rule that runs on «escalation created»: the guards of the ADR-0053 notice it replaced (ADR-0085 §9)', () => {
+    const reasons = (ticketId: string) => log.records().filter((record) => record.ticketId === ticketId).map((record) => [record.status, record.reason]);
+    const sentEscalationNotice = async (ticketId: string, at: Date) => {
+      const record = await log.open({ id: ids.next(), ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at, windowKey: ids.next() });
+      await log.settle(record.id, { status: 'SENT', at });
+    };
+
+    it('leaves while the ticket still has an open escalation, never once every escalation closed during the grace wait', async () => {
+      const open = await openTicket();
+      escalations.open(open.ticketId, WINDOW);
+      await run(open.ticketId, ESCALATION_RULE);
+      const closed = await openTicket();
+      await run(closed.ticketId, ESCALATION_RULE);
+      expect(reasons(open.ticketId)).toEqual([['SENT', null]]);
+      expect(reasons(closed.ticketId)).toEqual([['SKIPPED', 'WINDOW_CLOSED']]);
+      expect(log.records().every((record) => record.onEscalation)).toBe(true);
+    });
+
+    it('does not leave for a ticket solved or closed meanwhile', async () => {
+      const opened = await openTicket();
+      escalations.open(opened.ticketId, WINDOW);
+      const ticket = (await tickets.findById(opened.ticketId)).unwrap();
+      expectOk(ticket.transitionTo({ statusId: SOLVED_STATUS, statusCategory: 'SOLVED' }, system()));
+      expectOk(await tickets.save(ticket));
+      await run(opened.ticketId, ESCALATION_RULE);
+      expect(reasons(opened.ticketId)).toEqual([['SKIPPED', 'TICKET_RESOLVED']]);
+    });
+
+    it('leaves at most one escalation notice per ticket every 24 hours, whether a rule or the old notice sent the earlier one', async () => {
+      const old = await openTicket();
+      escalations.open(old.ticketId, WINDOW);
+      await sentEscalationNotice(old.ticketId, new Date(clock.now().getTime() - 3_600_000));
+      await run(old.ticketId, ESCALATION_RULE);
+      expect(reasons(old.ticketId)).toEqual([['SENT', null], ['SKIPPED', 'NOTIFIED_RECENTLY']]);
+
+      const opened = await openTicket();
+      escalations.open(opened.ticketId, WINDOW);
+      await run(opened.ticketId, ESCALATION_RULE, KEY);
+      await run(opened.ticketId, OTHER_ESCALATION_RULE, LATER_KEY);
+      expect(reasons(opened.ticketId)).toEqual([['SENT', null], ['SKIPPED', 'NOTIFIED_RECENTLY']]);
+      clock.advance({ minutes: 24 * 60 });
+      await run(opened.ticketId, ESCALATION_RULE, '00000000-0000-7000-8000-0000000000f3');
+      expect(reasons(opened.ticketId).at(-1)).toEqual(['SENT', null]);
+    });
+
+    it('makes the old escalation notice yield to a rule\'s escalation notice of the last 24 hours as well', async () => {
+      const opened = await openTicket();
+      escalations.open(opened.ticketId, WINDOW);
+      await run(opened.ticketId, ESCALATION_RULE);
+      await send.execute({ tenantId: TEST_TENANT_ID, ticketId: opened.ticketId, kind: 'ESCALATION_NOTICE', windowKey: WINDOW, attempt: 1 });
+      expect(reasons(opened.ticketId)).toEqual([['SENT', null], ['SKIPPED', 'NOTIFIED_RECENTLY']]);
+    });
+
+    it('keeps every other rule\'s notice as it was: no open escalation needed, and not counted as an escalation notice', async () => {
+      const opened = await openTicket();
+      await run(opened.ticketId);
+      escalations.open(opened.ticketId, WINDOW);
+      await run(opened.ticketId, ESCALATION_RULE, LATER_KEY);
+      expect(reasons(opened.ticketId)).toEqual([['SENT', null], ['SENT', null]]);
+      expect(log.records().map((record) => record.onEscalation)).toEqual([false, true]);
+    });
   });
 
   describe('the rule a notice names', () => {

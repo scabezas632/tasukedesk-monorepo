@@ -17,6 +17,12 @@ export const MAX_ESCALATION_NOTICE_LENGTH = 2000;
 /** ADR-0053 §2: `{{contact.firstName}}` is the first word of the contact's name, cut to this many characters. */
 export const MAX_CONTACT_FIRST_NAME = 40;
 
+/**
+ * ADR-0053 §5 and "Puntos resueltos" 2: the notice waits this long after the window opens, a fixed value in the pilot; an escalation made by mistake and
+ * closed within the wait sends nothing. The notice of a rule on «escalation created» keeps it (ADR-0085 §9).
+ */
+export const ESCALATION_NOTICE_GRACE_MS = 5 * 60_000;
+
 /** ADR-0053 §4.4: never two escalation notices to the same ticket within this time, even for different windows; a fixed value in the pilot. */
 export const ESCALATION_NOTICE_SEPARATION_MS = 24 * 3_600_000;
 

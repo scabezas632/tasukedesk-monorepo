@@ -260,7 +260,7 @@ describe('RunEventRules', () => {
     it('asks ticketing for the rule\'s system notice to the customer, keyed by the event, without counting it', async () => {
       const [ruleId] = await given({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }] });
       await runOn();
-      expect(tickets.notices).toEqual([{ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: TICKET, triggerEventId: EVENT }]);
+      expect(tickets.notices).toEqual([{ actor: { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId }, ticketId: TICKET, triggerEventId: EVENT, event: 'TICKET_CREATED' }]);
       expect(tickets.changes).toEqual([]);
       expect(await tally.changesOf(TICKET)).toBe(0);
     });

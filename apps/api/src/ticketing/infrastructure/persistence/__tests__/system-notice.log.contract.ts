@@ -79,6 +79,28 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, AT)).toBe(false);
     });
 
+    it('counts the notice of a rule that runs on «escalation created» as an escalation notice of its ticket (ADR-0085 §9, ADR-0053 §4.4)', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const plain = await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId(), ruleId: anId() });
+      expect(plain.onEscalation).toBe(false);
+      await log.handOver(plain.id);
+      await log.settle(plain.id, { status: 'SENT', at: AT });
+      const exceptId = anId();
+      expect(await log.lastSentAt(ticketId, 'ESCALATION_NOTICE')).toBeUndefined();
+
+      const escalated = await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: AT, windowKey: anId(), ruleId: anId(), onEscalation: true });
+      expect(escalated.onEscalation).toBe(true);
+      expect((await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: AT, windowKey: escalated.windowKey, onEscalation: false })).onEscalation).toBe(true); // kept from the first open
+      await log.handOver(escalated.id);
+      expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', exceptId, AT)).toBe(true);
+      const later = new Date(AT.getTime() + 60_000);
+      await log.settle(escalated.id, { status: 'SENT', at: later });
+      expect(await log.lastSentAt(ticketId, 'ESCALATION_NOTICE')).toEqual(later);
+      expect(await log.lastSentAt(ticketId, 'AUTOMATION_NOTICE')).toEqual(later);
+      expect((await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT })).onEscalation).toBe(false);
+    });
+
     it('lists the records of a ticket of a kind opened since an instant, of one rule when it names one (ADR-0085 §9)', async () => {
       const log = await make();
       const ticketId = anId();

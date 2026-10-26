@@ -4,7 +4,7 @@ import type { AutomationTicketFacts } from '../../../automations/domain/automati
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { contactFirstNameOf } from '../../../shared/kernel/escalation-notice-template.js';
+import { contactFirstNameOf, ESCALATION_NOTICE_GRACE_MS } from '../../../shared/kernel/escalation-notice-template.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { Scheduler } from '../../../shared/application/scheduler.js';
@@ -148,7 +148,10 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     if (found.isNone() || !this.deps.access.automates(command.actor, found.unwrap())) return { outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' };
     const ticket = found.unwrap();
     const { ruleId } = command.actor;
-    await this.deps.scheduler.schedule(automationNoticeTaskOf({ ticketId: ticket.id, ruleId, noticeKey: automationNoticeKeyOf(command.triggerEventId, ruleId) }, this.deps.clock.now()));
+    // ADR-0085 §9: the notice of a rule on «escalation created» stands for the ADR-0053 escalation notice and waits its grace time, as that notice did.
+    const wait = command.event === 'ESCALATION_CREATED' ? ESCALATION_NOTICE_GRACE_MS : 0;
+    const runAt = new Date(this.deps.clock.now().getTime() + wait);
+    await this.deps.scheduler.schedule(automationNoticeTaskOf({ ticketId: ticket.id, ruleId, noticeKey: automationNoticeKeyOf(command.triggerEventId, ruleId) }, runAt));
     return { outcome: 'DONE' };
   }
 

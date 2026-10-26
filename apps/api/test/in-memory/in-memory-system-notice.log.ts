@@ -4,6 +4,9 @@ import type { NoticeChange, OpenNotice, QuotaAnswer, QuotaPlace, SupportAddressD
 import type { SystemNoticeKind } from '../../src/ticketing/application/system-notice.policy.js';
 import { TenantRows } from './tenant-rows.js';
 
+/** The escalation notice counts the automation notices that replaced it (ADR-0085 §9). */
+const standsFor = (row: SystemNoticeRecord, kind: SystemNoticeKind): boolean => row.kind === kind || (kind === 'ESCALATION_NOTICE' && row.kind === 'AUTOMATION_NOTICE' && row.onEscalation);
+
 /** Same contract as the Mongo log: one record per ticket, kind and window, and only a PENDING record moves. */
 export class InMemorySystemNoticeLog implements SystemNoticeLog {
   private readonly rows = new TenantRows<SystemNoticeRecord>();
@@ -13,19 +16,19 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
     const windowKey = input.windowKey ?? null;
     const existing = this.rows.values().find((row) => row.ticketId === input.ticketId && row.kind === input.kind && row.windowKey === windowKey);
     if (existing !== undefined) return Promise.resolve({ ...existing });
-    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, windowKey, ruleId: input.ruleId ?? null, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
+    const record: SystemNoticeRecord = { id: input.id, ticketId: input.ticketId, kind: input.kind, windowKey, ruleId: input.ruleId ?? null, onEscalation: input.onEscalation === true, productId: input.productId, status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at };
     this.rows.set(input.id, record);
     return Promise.resolve({ ...record });
   }
 
   lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
-    const sent = this.rows.values().filter((row) => row.ticketId === ticketId && row.kind === kind && row.status === 'SENT').map((row) => this.settledAt.get(row.id)?.getTime() ?? 0);
+    const sent = this.rows.values().filter((row) => row.ticketId === ticketId && standsFor(row, kind) && row.status === 'SENT').map((row) => this.settledAt.get(row.id)?.getTime() ?? 0);
     return Promise.resolve(sent.length === 0 ? undefined : new Date(Math.max(...sent)));
   }
 
   uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string, since: Date): Promise<boolean> {
     return Promise.resolve(
-      this.rows.values().some((row) => row.ticketId === ticketId && row.kind === kind && row.id !== exceptId && row.status === 'PENDING' && row.handedOver > 0 && row.createdAt >= since),
+      this.rows.values().some((row) => row.ticketId === ticketId && standsFor(row, kind) && row.id !== exceptId && row.status === 'PENDING' && row.handedOver > 0 && row.createdAt >= since),
     );
   }
 

@@ -10,6 +10,7 @@ const acknowledgement: SystemNoticeFacts = {
   acknowledgementEnabled: true,
   escalationNoticeEnabled: false,
   automationNoticeEnabled: false,
+  automationOnEscalation: false,
   statusCategory: 'NEW',
   escalationWindowOpen: false,
   notifiedRecently: false,
@@ -21,12 +22,20 @@ const acknowledgement: SystemNoticeFacts = {
 const notSupport: SystemNoticeFacts = { ...acknowledgement, kind: 'NOT_SUPPORT', ticketState: 'DISCARDED', discardReason: 'NOT_SUPPORT', acknowledgementEnabled: false };
 const escalation: SystemNoticeFacts = { ...acknowledgement, kind: 'ESCALATION_NOTICE', acknowledgementEnabled: false, escalationNoticeEnabled: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
 const automation: SystemNoticeFacts = { ...acknowledgement, kind: 'AUTOMATION_NOTICE', acknowledgementEnabled: false, automationNoticeEnabled: true, statusCategory: 'SOLVED' };
+const onEscalation: SystemNoticeFacts = { ...automation, automationOnEscalation: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
 
 describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4)', () => {
   it.each<[string, SystemNoticeFacts, string | undefined]>([
     ['an acknowledgement of an e-mail ticket of a product that has it on, to an authenticated sender', acknowledgement, undefined],
     ['an acknowledgement when the product has it off', { ...acknowledgement, acknowledgementEnabled: false }, 'DISABLED'],
     ['an acknowledgement of a widget ticket', { ...acknowledgement, source: 'WEB' }, 'NOT_EMAIL'],
+    ['a rule\'s notice on «escalation created» while the window is open (ADR-0085 §9)', onEscalation, undefined],
+    ['a rule\'s notice on «escalation created», the old escalation notice being off', { ...onEscalation, escalationNoticeEnabled: false }, undefined],
+    ['a rule\'s notice on «escalation created» for a solved ticket', { ...onEscalation, statusCategory: 'SOLVED' }, 'TICKET_RESOLVED'],
+    ['a rule\'s notice on «escalation created» for a closed ticket', { ...onEscalation, statusCategory: 'CLOSED' }, 'TICKET_RESOLVED'],
+    ['a rule\'s notice on «escalation created» once every escalation closed', { ...onEscalation, escalationWindowOpen: false }, 'WINDOW_CLOSED'],
+    ['a rule\'s notice on «escalation created» within 24 hours of another', { ...onEscalation, notifiedRecently: true }, 'NOTIFIED_RECENTLY'],
+    ['a rule\'s notice on «escalation created» of a rule turned off', { ...onEscalation, automationNoticeEnabled: false }, 'DISABLED'],
     ['an acknowledgement of an API ticket', { ...acknowledgement, source: 'API' }, 'NOT_EMAIL'],
     ['an acknowledgement of a ticket in triage', { ...acknowledgement, ticketState: 'PENDING_TRIAGE' }, 'IN_TRIAGE'],
     ['an acknowledgement of a ticket discarded meanwhile', { ...acknowledgement, ticketState: 'DISCARDED', discardReason: 'SPAM' }, 'TICKET_DISCARDED'],

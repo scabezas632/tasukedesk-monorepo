@@ -24,8 +24,9 @@ export const systemNoticeTaskOf = (payload: SendSystemNoticePayload, runAt: Date
 });
 
 /**
- * The notice of a rule of the product (ADR-0085 §3), scheduled by the rule's run: due now (the rule decides when, by its trigger). `noticeKey` is the key of
- * that run (one per rule and event), so one task and one notice per run, whatever runs again. Ids only: the template is read when it runs.
+ * The notice of a rule of the product (ADR-0085 §3), scheduled by the rule's run: due at `runAt` (now; the grace wait of ADR-0053 for a rule on «escalation
+ * created», ADR-0085 §9). `noticeKey` is the key of that run (one per rule and event), so one task and one notice per run, whatever runs again. Ids only:
+ * the template is read when it runs. The payload keeps the shape the previous release reads, so either one may run a task the other scheduled.
  */
 export const automationNoticeTaskOf = (notice: { readonly ticketId: string; readonly ruleId: string; readonly noticeKey: string }, runAt: Date): ScheduleTask => ({
   type: SEND_SYSTEM_NOTICE_TASK,

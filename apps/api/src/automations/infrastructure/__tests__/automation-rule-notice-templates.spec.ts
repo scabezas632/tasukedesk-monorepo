@@ -17,15 +17,22 @@ const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENA
 describe('AutomationRuleNoticeTemplates (ADR-0085 §3: the template of a rule\'s customer notice, when it runs)', () => {
   it('answers the template of an enabled rule of the product that still sends a notice, and nothing otherwise', async () => {
     const rules = new InMemoryAutomationRuleRepository();
-    const stored = async (enabled: boolean, actions: AutomationAction[]): Promise<string> => {
-      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled, name: 'Acuse', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions, stopProcessing: false }, ctx()));
+    const stored = async (enabled: boolean, actions: AutomationAction[], event: 'TICKET_CREATED' | 'ESCALATION_CREATED' = 'TICKET_CREATED'): Promise<string> => {
+      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled, name: 'Acuse', trigger: { type: 'EVENT', event }, conditions: { all: [], any: [] }, actions, stopProcessing: false }, ctx()));
       expectOk(await rules.save(rule));
       return rule.id;
     };
     const notice: AutomationAction = { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' };
     const [on, off, without] = [await stored(true, [notice]), await stored(false, [notice]), await stored(true, [{ type: 'SET_PRIORITY', priority: 'HIGH' }])];
     const templates = new AutomationRuleNoticeTemplates(rules);
-    expect((await templates.templateOf(PRODUCT, on)).unwrap()).toBe('Recibimos {{ticket.number}}');
-    for (const [productId, ruleId] of [[PRODUCT, off], [PRODUCT, without], [OTHER_PRODUCT, on], [PRODUCT, 'not-an-id']] as const) expect((await templates.templateOf(productId, ruleId)).isNone()).toBe(true);
+    expect((await templates.noticeOf(PRODUCT, on)).unwrap()).toEqual({ template: 'Recibimos {{ticket.number}}', onEscalation: false });
+    for (const [productId, ruleId] of [[PRODUCT, off], [PRODUCT, without], [OTHER_PRODUCT, on], [PRODUCT, 'not-an-id']] as const) expect((await templates.noticeOf(productId, ruleId)).isNone()).toBe(true);
+  });
+
+  it('tells whether the rule runs on «escalation created», whose notice keeps the guards of ADR-0053 (ADR-0085 §9)', async () => {
+    const rules = new InMemoryAutomationRuleRepository();
+    const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'Aviso', trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Otro equipo revisa {{ticket.number}}' }], stopProcessing: false }, ctx()));
+    expectOk(await rules.save(rule));
+    expect((await new AutomationRuleNoticeTemplates(rules).noticeOf(PRODUCT, rule.id)).unwrap()).toEqual({ template: 'Otro equipo revisa {{ticket.number}}', onEscalation: true });
   });
 });

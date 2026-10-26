@@ -19,7 +19,7 @@ import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { CustomerChannelCheck } from '../customer-channel-check.js';
-import type { AutomationNoticeTemplateDirectory } from '../ports/automation-notice-template.directory.js';
+import type { AutomationNoticeTemplateDirectory, AutomationRuleNotice } from '../ports/automation-notice-template.directory.js';
 import type { PrecreatedNoticeRuleDirectory, PrecreatedNoticeRules } from '../ports/precreated-notice-rule.directory.js';
 import type { SystemNoticeKind } from '../system-notice.policy.js';
 import { SendSystemNotice } from '../send-system-notice.js';
@@ -36,8 +36,9 @@ const KEY = '00000000-0000-7000-8000-0000000000f1';
 const DAY_MS = 24 * 3_600_000;
 
 class FakeTemplates implements AutomationNoticeTemplateDirectory {
-  templateOf(productId: string, ruleId: string): Promise<Option<string>> {
-    return Promise.resolve(productId === PRODUCT && [ACKNOWLEDGEMENT_RULE, ESCALATION_RULE, ADMIN_RULE].includes(ruleId) ? Some(`Rule {{ticket.number}}`) : None);
+  /** None of them runs on «escalation created» here: what is pinned is the transition between an old notice and its rule (`superseded`). */
+  noticeOf(productId: string, ruleId: string): Promise<Option<AutomationRuleNotice>> {
+    return Promise.resolve(productId === PRODUCT && [ACKNOWLEDGEMENT_RULE, ESCALATION_RULE, ADMIN_RULE].includes(ruleId) ? Some({ template: `Rule {{ticket.number}}`, onEscalation: false }) : None);
   }
 }
 

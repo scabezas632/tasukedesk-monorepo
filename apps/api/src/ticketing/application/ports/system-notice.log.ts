@@ -25,6 +25,11 @@ export interface SystemNoticeRecord {
    * notice recorded before records named their rule (its run's rule stands for it then).
    */
   readonly ruleId: string | null;
+  /**
+   * ADR-0085 §9: an automation notice of a rule that runs on «escalation created», which stands for the ADR-0053 escalation notice: counted with the
+   * escalation notices of its ticket (`lastSentAt`, `uncertainOther`). `false` for every other notice.
+   */
+  readonly onEscalation: boolean;
   readonly productId: string;
   readonly status: NoticeStatus;
   readonly reason: NoticeSkipReason | NoticeFailureReason | null;
@@ -52,6 +57,8 @@ export interface OpenNotice {
   readonly windowKey?: string | null;
   /** The rule of an automation notice; absent (`null`) for the others. Written with the record only: a record that is already there keeps its own. */
   readonly ruleId?: string | null;
+  /** An automation notice that stands for the escalation notice (`SystemNoticeRecord.onEscalation`). Written with the record only, like its rule. */
+  readonly onEscalation?: boolean;
 }
 
 /**
@@ -61,11 +68,15 @@ export interface OpenNotice {
  */
 export interface SystemNoticeLog {
   open(input: OpenNotice): Promise<SystemNoticeRecord>;
-  /** When a notice of this kind last left for the ticket (the latest SENT record), or `undefined` when none did (ADR-0053 §4.4). */
+  /**
+   * When a notice of this kind last left for the ticket (the latest SENT record), or `undefined` when none did (ADR-0053 §4.4). `ESCALATION_NOTICE` counts
+   * the automation notices that stand for it (`onEscalation`) as well (ADR-0085 §9).
+   */
   lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined>;
   /**
    * Whether another notice of this kind for the ticket than `exceptId`, opened at or after `since`, may have left without an answer: still PENDING, handed
    * over at least once. An older one is not counted: its attempts are over, and a run that died with it must not silence the ticket for good.
+   * `ESCALATION_NOTICE` counts the automation notices that stand for it (`onEscalation`) as well.
    */
   uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string, since: Date): Promise<boolean>;
   /**

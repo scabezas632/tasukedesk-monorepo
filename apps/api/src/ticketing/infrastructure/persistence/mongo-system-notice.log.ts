@@ -24,6 +24,8 @@ export interface SystemNoticeDoc {
   windowKey?: string | null;
   /** ADR-0085 §3: the rule of an automation notice; `null` for the other kinds, and absent on the records written before it. */
   ruleId?: Binary | null;
+  /** ADR-0085 §9: an automation notice that stands for the escalation notice; absent (false) on every other record. */
+  onEscalation?: boolean;
   productId: Binary;
   status: string;
   reason: string | null;
@@ -42,6 +44,7 @@ export const SystemNoticeSchema = new Schema<SystemNoticeDoc>(
     kind: { type: String, required: true },
     windowKey: { type: String, default: null },
     ruleId: { type: Schema.Types.UUID, default: null },
+    onEscalation: { type: Boolean },
     productId: { type: Schema.Types.UUID, required: true },
     status: { type: String, required: true },
     reason: { type: String, default: null },
@@ -83,12 +86,17 @@ export const SystemNoticeQuotaSchema = new Schema<SystemNoticeQuotaDoc>(
 SystemNoticeQuotaSchema.index({ tenantId: 1, key: 1 }, { unique: true });
 SystemNoticeQuotaSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+/** The records a kind stands for: the escalation notice and the automation notices that replaced it (ADR-0085 §9); any other kind, itself. */
+const kindFilter = (kind: SystemNoticeKind): Record<string, unknown> =>
+  kind === 'ESCALATION_NOTICE' ? { $or: [{ kind }, { kind: 'AUTOMATION_NOTICE', onEscalation: true }] } : { kind };
+
 const recordOf = (doc: SystemNoticeDoc): SystemNoticeRecord => ({
   id: fromBinary(doc._id),
   ticketId: fromBinary(doc.ticketId),
   kind: doc.kind as SystemNoticeKind,
   windowKey: doc.windowKey ?? null,
   ruleId: doc.ruleId === undefined || doc.ruleId === null ? null : fromBinary(doc.ruleId),
+  onEscalation: doc.onEscalation === true,
   productId: fromBinary(doc.productId),
   status: doc.status as SystemNoticeRecord['status'],
   reason: doc.reason as SystemNoticeRecord['reason'],
@@ -105,7 +113,7 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
   async open(input: OpenNotice): Promise<SystemNoticeRecord> {
     // `windowKey: null` also matches a record written before the field existed: the same notice, never a second one.
     const filter = { ticketId: toBinary(input.ticketId), kind: input.kind, windowKey: input.windowKey ?? null };
-    const insert = { $setOnInsert: { _id: toBinary(input.id), ruleId: input.ruleId === undefined || input.ruleId === null ? null : toBinary(input.ruleId), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
+    const insert = { $setOnInsert: { _id: toBinary(input.id), ruleId: input.ruleId === undefined || input.ruleId === null ? null : toBinary(input.ruleId), ...(input.onEscalation === true ? { onEscalation: true } : {}), productId: toBinary(input.productId), status: 'PENDING', reason: null, admitted: false, handedOver: 0, waitingSince: null, createdAt: input.at, settledAt: null } };
     try {
       const doc = await this.notices.findOneAndUpdate(filter, insert, { upsert: true });
       if (doc !== null) return recordOf(doc);
@@ -120,7 +128,7 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
   async lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
     const canonical = canonicalUuid(ticketId);
     if (canonical === undefined) return undefined;
-    const [latest] = await this.notices.find({ ticketId: toBinary(canonical), kind, status: 'SENT' }, { sort: { settledAt: -1 }, limit: 1 });
+    const [latest] = await this.notices.find({ ticketId: toBinary(canonical), ...kindFilter(kind), status: 'SENT' }, { sort: { settledAt: -1 }, limit: 1 });
     return latest?.settledAt ?? undefined;
   }
 
@@ -128,7 +136,7 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     const canonical = canonicalUuid(ticketId);
     const except = canonicalUuid(exceptId);
     if (canonical === undefined || except === undefined) return false;
-    const [other] = await this.notices.find({ ticketId: toBinary(canonical), kind, status: 'PENDING', handedOver: { $gt: 0 }, createdAt: { $gte: since }, _id: { $ne: toBinary(except) } }, { limit: 1 });
+    const [other] = await this.notices.find({ ticketId: toBinary(canonical), ...kindFilter(kind), status: 'PENDING', handedOver: { $gt: 0 }, createdAt: { $gte: since }, _id: { $ne: toBinary(except) } }, { limit: 1 });
     return other !== undefined;
   }
 
