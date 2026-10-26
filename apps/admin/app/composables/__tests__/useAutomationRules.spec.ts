@@ -7,7 +7,6 @@ import { useAutomationRules } from '../useAutomationRules';
 
 interface Pending {
   resolve: (value: { items: AutomationRule[]; version: number }) => void;
-  reject: (error: unknown) => void;
 }
 
 const rule = (id: string, productId: string): AutomationRule => ({
@@ -33,8 +32,8 @@ beforeEach(() => {
   pending = [];
   api = vi.fn(
     () =>
-      new Promise<{ items: AutomationRule[]; version: number }>((resolve, reject) => {
-        pending.push({ resolve, reject });
+      new Promise<{ items: AutomationRule[]; version: number }>((resolve) => {
+        pending.push({ resolve });
       }),
   );
   vi.stubGlobal('useApi', () => api);

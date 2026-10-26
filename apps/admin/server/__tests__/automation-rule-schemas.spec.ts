@@ -32,7 +32,7 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
     ).toBe(true);
   });
 
-  it('accepts a 365-day ceiling in DAYS, HOURS and MINUTES and refuses one step over each', () => {
+  it('caps TIME triggers at 365 days for each unit', () => {
     const time = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') => ({
       ...base,
       trigger: { type: 'TIME', after: { amount, unit }, status: null },
