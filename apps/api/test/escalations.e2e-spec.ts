@@ -35,8 +35,9 @@ describe('escalations through the app', () => {
     expect(await statusOf(ticketId)).toEqual(toBinary(status.REVIEW));
     // ADR-0053 §7: the customer keeps reading «En curso» while the ticket is in internal review.
     expect((await w.as(w.http.get(`/v1/tickets/${ticketId}`), await w.customer()).expect(200)).body).toMatchObject({ viewer: 'CONTACT', statusCategory: 'OPEN' });
-    // ADR-0053 §4-5: the notice of the window, keyed by the escalation that opened it.
-    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.windowKey': id })).toBe(1);
+    // ADR-0053 §4-5, ADR-0085 §9: the window is announced, keyed by the escalation that opened it, for the pre-created rule; no old notice is scheduled.
+    expect(await w.count('outbox', { type: 'ticketing.escalation-window-opened', 'payload.escalationId': id })).toBe(1);
+    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.windowKey': id })).toBe(0);
 
     expect((await act(id, 'take', w.agent(w.grace)).expect(200)).body).toEqual({ escalationId: id, state: 'IN_PROGRESS' });
     expect((await act(id, 'request-information', w.agent(w.grace), { question: 'Which card?' }).expect(200)).body).toMatchObject({ escalationId: id, state: 'AWAITING_INFORMATION' });

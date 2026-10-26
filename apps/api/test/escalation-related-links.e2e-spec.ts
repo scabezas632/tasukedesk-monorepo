@@ -59,9 +59,10 @@ describe('escalating a ticket with related tickets through the app (ADR-0076 §2
     const escalation = await view(id);
     expect(escalation.ticketIds).toEqual([origin, open]);
     expect(escalation.relatedLinkSkips).toEqual([{ ticketId: solved, reason: 'SOLVED' }]);
-    // ADR-0066 §3 for the linked ticket: internal review, and the ADR-0053 notice of the window it opened
+    // ADR-0066 §3 for the linked ticket: internal review, and the window it opened, announced for its pre-created rule (ADR-0085 §9)
     expect(await statusOf(open)).toEqual(toBinary(status.REVIEW));
-    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.ticketId': open })).toBe(1);
+    expect(await w.count('outbox', { type: 'ticketing.escalation-window-opened', 'payload.ticketId': open })).toBe(1);
+    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.ticketId': open })).toBe(0);
     // golden rule 6: the SOLVED one is not reopened, nor told anything
     expect(await statusOf(solved)).toEqual(toBinary(status.SOLVED));
     expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.ticketId': solved })).toBe(0);

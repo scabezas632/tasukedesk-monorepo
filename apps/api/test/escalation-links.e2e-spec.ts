@@ -51,8 +51,9 @@ describe('linking tickets to an escalation through the app (ADR-0066)', () => {
     expectNoContact(linked);
     expect(await statusOf(other)).toEqual(toBinary(status.REVIEW));
     expect(await view(id)).toMatchObject({ ticketIds: [origin, other], originTicketId: origin });
-    // ADR-0053: the linked ticket opened its own window keyed by this escalation, so its notice is scheduled
-    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.ticketId': other })).toBe(1);
+    // ADR-0053, ADR-0085 §9: the linked ticket opened its own window, announced for its pre-created rule; no old notice is scheduled any more
+    expect(await w.count('outbox', { type: 'ticketing.escalation-window-opened', 'payload.ticketId': other })).toBe(1);
+    expect(await w.count('scheduled_tasks', { type: 'ticketing.send-system-notice', 'payload.ticketId': other })).toBe(0);
     const [event] = await events('escalations.ticket-linked');
     expect(event?.['payload']).toEqual({ escalationId: id, productId: w.productA, ticketId: other, windowKey: id, teamId: (await w.teamIdsOf(w.grace))[0] });
 
