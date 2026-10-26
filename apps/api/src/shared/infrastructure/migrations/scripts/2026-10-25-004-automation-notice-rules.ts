@@ -79,9 +79,14 @@ const ruleFieldsOf = (setting: NoticeSetting | null | undefined, suggested: stri
   return { enabled: false, ...(on ? { activation: PENDING } : {}), actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: template ?? suggested }] };
 };
 
-/** Puts the rules the list does not hold yet FIRST, in their order, a new version of it (the order is versioned for the reorders of the panel). */
+/**
+ * Puts the rules FIRST, in their order (the acknowledgement, then the escalation notice), before the rest of the list as it is, a new version of it (the
+ * order is versioned for the reorders of the panel). A list that already holds them all is left alone, so a rerun changes nothing; one that holds only some
+ * gets them all in that order, whatever the place of the ones it held.
+ */
 async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Binary[]): Promise<void> {
   const orders = db.collection<OrderRow>(ORDERS);
+  const ours = (id: Binary): boolean => ruleIds.some((rule) => sameId(rule, id));
   for (;;) {
     const order = await orders.findOne({ _id: product._id });
     if (order === null) {
@@ -93,9 +98,9 @@ async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Bin
         continue; // created meanwhile: read it again
       }
     }
-    const missing = ruleIds.filter((id) => !order.ruleIds.some((held) => sameId(held, id)));
-    if (missing.length === 0) return;
-    const { matchedCount } = await orders.updateOne({ _id: product._id, version: order.version }, { $push: { ruleIds: { $each: missing, $position: 0 } }, $inc: { version: 1 } });
+    if (ruleIds.every((id) => order.ruleIds.some((held) => sameId(held, id)))) return;
+    const reordered = [...ruleIds, ...order.ruleIds.filter((held) => !ours(held))];
+    const { matchedCount } = await orders.updateOne({ _id: product._id, version: order.version }, { $set: { ruleIds: reordered }, $inc: { version: 1 } });
     if (matchedCount === 1) return;
   }
 }

@@ -144,15 +144,38 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
     expect(await orderOf(PRODUCT_1)).toBeNull();
   });
 
-  it('finishes a product a run that died left half way, with the same rules', async () => {
+  it('finishes a product a run that died left half way, with the same rules, the acknowledgement first and then the escalation notice', async () => {
+    // What a run that died between its writes leaves: the mark without `seededAt`, the first rule upserted, the list not touched yet.
     const acknowledgementRuleId = toBinary('00000000-0000-7000-8000-0000000000e1');
     const escalationNoticeRuleId = toBinary('00000000-0000-7000-8000-0000000000e2');
     await db.collection<Row>('automation_notice_rule_seeds').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, acknowledgementRuleId, escalationNoticeRuleId, seededAt: null });
-    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 2, ruleIds: [acknowledgementRuleId, toBinary(ADMIN_RULE)] });
+    await db.collection<Row>('automation_rules').insertOne({ _id: acknowledgementRuleId, version: 1, tenantId: TENANT_A, productId: toBinary(PRODUCT_1), name: 'Acuse de recibo', enabled: false });
+    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 2, ruleIds: [toBinary(ADMIN_RULE)] });
     await automationNoticeRules.up(db);
     expect((await rulesOf(PRODUCT_1)).map((row) => fromBinary(row._id)).sort()).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId)]);
-    expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(escalationNoticeRuleId), fromBinary(acknowledgementRuleId), ADMIN_RULE]);
+    expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId), ADMIN_RULE]);
     expect(await db.collection<Row>('automation_notice_rule_seeds').findOne({ _id: toBinary(PRODUCT_1) })).toMatchObject({ seededAt: expect.any(Date) });
+  });
+
+  it('finishes a product whose list a run that died already changed without a new version of it', async () => {
+    // The run died after its list update, before `seededAt`: the list already holds both rules first.
+    const acknowledgementRuleId = toBinary('00000000-0000-7000-8000-0000000000e1');
+    const escalationNoticeRuleId = toBinary('00000000-0000-7000-8000-0000000000e2');
+    await db.collection<Row>('automation_notice_rule_seeds').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, acknowledgementRuleId, escalationNoticeRuleId, seededAt: null });
+    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 3, ruleIds: [acknowledgementRuleId, escalationNoticeRuleId, toBinary(ADMIN_RULE)] });
+    await automationNoticeRules.up(db);
+    const order = await orderOf(PRODUCT_1);
+    expect(order?.['version']).toBe(3);
+    expect(idsOf(order)).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId), ADMIN_RULE]);
+  });
+
+  it('keeps the documented order even when the list holds only the escalation notice', async () => {
+    const acknowledgementRuleId = toBinary('00000000-0000-7000-8000-0000000000e1');
+    const escalationNoticeRuleId = toBinary('00000000-0000-7000-8000-0000000000e2');
+    await db.collection<Row>('automation_notice_rule_seeds').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, acknowledgementRuleId, escalationNoticeRuleId, seededAt: null });
+    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 2, ruleIds: [toBinary(ADMIN_RULE), escalationNoticeRuleId] });
+    await automationNoticeRules.up(db);
+    expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId), ADMIN_RULE]);
   });
 
   it('schedules the post-rollout step once per organization of the location, an hour later, and never a second one', async () => {
