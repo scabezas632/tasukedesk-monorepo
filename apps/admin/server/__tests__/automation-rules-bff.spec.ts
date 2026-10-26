@@ -90,4 +90,21 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(conflict.status).toBe(409);
     expect(await conflict.json()).toMatchObject({ data: { code: 'CONCURRENT_MODIFICATION' } });
   });
+
+  it('creates, updates, deletes and reorders rules through the API', async () => {
+    const createBody = { name: 'Nueva', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false };
+    api.stub('POST', `/v1/products/${PRODUCT}/automation-rules`, { status: 201, body: { id: RULE, version: 1 } });
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules`, createBody)).status).toBe(200);
+    expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules`)?.body).toEqual(createBody);
+
+    const updateBody = { ...createBody, name: 'Cambiada', expectedVersion: 2 };
+    api.stub('PUT', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 200, body: { version: 3 } });
+    expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/automation-rules/${RULE}`, updateBody)).status).toBe(200);
+
+    api.stub('DELETE', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 204 });
+    expect((await mutate(jar, 'DELETE', `/api/products/${PRODUCT}/automation-rules/${RULE}`)).status).toBe(204);
+
+    api.stub('POST', `/v1/products/${PRODUCT}/automation-rules/reorder`, { status: 200, body: { version: 4 } });
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules/reorder`, { ruleIds: [RULE], expectedVersion: 2 })).status).toBe(200);
+  });
 });

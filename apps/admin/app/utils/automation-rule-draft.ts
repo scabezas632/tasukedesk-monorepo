@@ -1,0 +1,114 @@
+import type {
+  AutomationAction,
+  AutomationRule,
+  AutomationTrigger,
+  CreateAutomationRuleRequest,
+  UpdateAutomationRuleRequest,
+} from '@tasuke/sdk';
+
+export const AUTOMATION_EVENTS = [
+  'TICKET_CREATED',
+  'CUSTOMER_REPLIED',
+  'STATUS_CHANGED',
+  'ASSIGNEE_CHANGED',
+  'PRIORITY_CHANGED',
+  'TOPIC_CHANGED',
+  'SLA_BREACHED',
+  'ESCALATION_CREATED',
+] as const;
+
+export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];
+
+export type TimeStatusScope = 'any' | 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+
+export type TriggerDraft =
+  | { kind: 'EVENT'; event: AutomationEventName }
+  | {
+      kind: 'TIME';
+      amount: number;
+      unit: 'MINUTES' | 'HOURS' | 'DAYS';
+      statusScope: TimeStatusScope;
+      /** When the rule names one status of the category; `null` means any status in the category. */
+      statusId: string | null;
+    };
+
+export interface RuleDraft {
+  name: string;
+  stopProcessing: boolean;
+  enabled: boolean;
+  trigger: TriggerDraft;
+  conditions: AutomationRule['conditions'];
+  actions: AutomationAction[];
+}
+
+export function emptyRuleDraft(): RuleDraft {
+  return {
+    name: '',
+    stopProcessing: false,
+    enabled: false,
+    trigger: { kind: 'EVENT', event: 'TICKET_CREATED' },
+    conditions: { all: [], any: [] },
+    actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }],
+  };
+}
+
+export function ruleToDraft(rule: AutomationRule): RuleDraft {
+  return {
+    name: rule.name,
+    stopProcessing: rule.stopProcessing,
+    enabled: rule.enabled,
+    trigger: triggerToDraft(rule.trigger),
+    conditions: { all: [...rule.conditions.all], any: [...rule.conditions.any] },
+    actions: [...rule.actions],
+  };
+}
+
+export function triggerToDraft(trigger: AutomationTrigger): TriggerDraft {
+  if (trigger.type === 'EVENT') return { kind: 'EVENT', event: trigger.event };
+  const category = trigger.status?.category;
+  return {
+    kind: 'TIME',
+    amount: trigger.after.amount,
+    unit: trigger.after.unit,
+    statusScope: category === undefined || category === null ? 'any' : category,
+    statusId: trigger.status?.statusId ?? null,
+  };
+}
+
+export function draftToTrigger(draft: TriggerDraft): AutomationTrigger {
+  if (draft.kind === 'EVENT') return { type: 'EVENT', event: draft.event };
+  const status =
+    draft.statusScope === 'any'
+      ? null
+      : { category: draft.statusScope, statusId: draft.statusId };
+  return { type: 'TIME', after: { amount: draft.amount, unit: draft.unit }, status };
+}
+
+export function draftToCreate(draft: RuleDraft): CreateAutomationRuleRequest {
+  return {
+    name: draft.name.trim(),
+    trigger: draftToTrigger(draft.trigger),
+    conditions: draft.conditions,
+    actions: draft.actions,
+    stopProcessing: draft.stopProcessing,
+    enabled: draft.enabled ? true : undefined,
+  };
+}
+
+export function draftToUpdate(draft: RuleDraft, expectedVersion: number): UpdateAutomationRuleRequest {
+  return {
+    name: draft.name.trim(),
+    trigger: draftToTrigger(draft.trigger),
+    conditions: draft.conditions,
+    actions: draft.actions,
+    stopProcessing: draft.stopProcessing,
+    expectedVersion,
+  };
+}
+
+export function validateRuleDraft(draft: RuleDraft): boolean {
+  if (draft.name.trim() === '') return false;
+  if (draft.actions.length === 0) return false;
+  if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return false;
+  return true;
+}

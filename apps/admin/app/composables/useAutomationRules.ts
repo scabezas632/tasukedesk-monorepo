@@ -1,10 +1,19 @@
 import { ref, watch, type Ref } from 'vue';
-import type { AutomationRule, AutomationRuleList } from '@tasuke/sdk';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationVersion } from '@tasuke/sdk';
+import type { UpdateAutomationRuleRequest } from '@tasuke/sdk';
+import type { RuleDraft } from '../utils/automation-rule-draft';
+import { draftToCreate, draftToUpdate } from '../utils/automation-rule-draft';
 import { problemCode } from '../utils/problem';
 
+export type AutomationOutcome = { ok: true } | { ok: false; code?: string };
+
 export interface AutomationRuleActions {
-  enable(ruleId: string): Promise<{ ok: boolean; code?: string }>;
-  disable(ruleId: string): Promise<{ ok: boolean; code?: string }>;
+  enable(ruleId: string): Promise<AutomationOutcome>;
+  disable(ruleId: string): Promise<AutomationOutcome>;
+  create(draft: RuleDraft): Promise<AutomationOutcome & { id?: string }>;
+  update(ruleId: string, draft: RuleDraft, expectedVersion: number): Promise<AutomationOutcome>;
+  remove(ruleId: string): Promise<AutomationOutcome>;
+  reorder(ruleIds: readonly string[]): Promise<AutomationOutcome>;
 }
 
 /**
@@ -54,20 +63,67 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
     void refresh();
   }, { immediate: true });
 
-  const mutateToggle = async (ruleId: string, on: boolean): Promise<{ ok: boolean; code?: string }> => {
+  const fail = (error: unknown): AutomationOutcome => ({ ok: false, code: problemCode(error) });
+
+  const mutateToggle = async (ruleId: string, on: boolean): Promise<AutomationOutcome> => {
     if (productId.value === undefined) return { ok: false, code: 'UNKNOWN' };
     try {
       await api(`/api/products/${productId.value}/automation-rules/${ruleId}/${on ? 'enable' : 'disable'}`, { method: 'POST' });
       await refresh();
       return { ok: true };
     } catch (error) {
-      return { ok: false, code: problemCode(error) };
+      return fail(error);
+    }
+  };
+
+  const mutate = async (run: () => Promise<unknown>): Promise<AutomationOutcome> => {
+    if (productId.value === undefined) return { ok: false, code: 'UNKNOWN' };
+    try {
+      await run();
+      await refresh();
+      return { ok: true };
+    } catch (error) {
+      return fail(error);
     }
   };
 
   const actions: AutomationRuleActions = {
     enable: (ruleId) => mutateToggle(ruleId, true),
     disable: (ruleId) => mutateToggle(ruleId, false),
+    create: async (draft) => {
+      const product = productId.value;
+      if (product === undefined) return { ok: false, code: 'UNKNOWN' };
+      try {
+        const created = await api<AutomationRuleCreated>(`/api/products/${product}/automation-rules`, {
+          method: 'POST',
+          body: draftToCreate(draft),
+        });
+        await refresh();
+        return { ok: true, id: created.id };
+      } catch (error) {
+        return fail(error);
+      }
+    },
+    update: async (ruleId, draft, expectedVersion) =>
+      mutate(() =>
+        api(`/api/products/${productId.value}/automation-rules/${ruleId}`, {
+          method: 'PUT',
+          body: draftToUpdate(draft, expectedVersion) satisfies UpdateAutomationRuleRequest,
+        }),
+      ),
+    remove: (ruleId) =>
+      mutate(() => api(`/api/products/${productId.value}/automation-rules/${ruleId}`, { method: 'DELETE' })),
+    reorder: async (ruleIds) => {
+      const product = productId.value;
+      if (product === undefined) return { ok: false, code: 'UNKNOWN' };
+      const version = orderVersion.value;
+      return mutate(() =>
+        api<AutomationVersion>(`/api/products/${product}/automation-rules/reorder`, {
+          method: 'POST',
+          body: { ruleIds: [...ruleIds], expectedVersion: version },
+        }),
+      );
+    },
   };
 
   return { items, orderVersion, status, code, refresh, actions };
