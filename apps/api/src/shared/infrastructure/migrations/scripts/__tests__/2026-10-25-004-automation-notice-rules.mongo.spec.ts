@@ -68,7 +68,7 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
       version: 1,
       enabled: true,
       trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
-      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] },
       actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Got it: {{ticket.number}} {{ticket.subject}}' }],
       stopProcessing: false,
       createdAt: expect.any(Date),

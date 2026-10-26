@@ -20,7 +20,8 @@ const SUGGESTED_ESCALATION_NOTICE: Readonly<Record<Language, string>> = {
 const ACKNOWLEDGEMENT = {
   name: 'Acuse de recibo',
   trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
-  conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+  // As the old acknowledgement: a follow-up of a closed ticket included, never a split. An imported ticket never triggers «ticket created».
+  conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] },
   stopProcessing: false,
 };
 const ESCALATION_NOTICE = {

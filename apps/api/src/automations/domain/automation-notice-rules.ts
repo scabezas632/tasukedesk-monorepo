@@ -37,8 +37,8 @@ const ruleOf = (setting: ProductNoticeSetting | null, suggested: string, definit
 });
 
 /**
- * ADR-0085 §9: the acknowledgement of ADR-0050 and the escalation notice of ADR-0053 become ordinary rules of the product, «Ticket creado, canal correo → aviso
- * al cliente» and «Derivación creada → aviso al cliente», on or off and with the text the product has. The notice of a rule is a system notice with the allowed
+ * ADR-0085 §9: the acknowledgement of ADR-0050 and the escalation notice of ADR-0053 become ordinary rules of the product, «Ticket creado, canal correo, no
+ * dividido → aviso al cliente» and «Derivación creada → aviso al cliente», on or off and with the text the product has. The notice of a rule is a system notice with the allowed
  * fields only (golden rule 1), and the escalation notice's fields never include the team, the reason nor any internal data (`AUTOMATION_NOTICE_FIELDS`).
  */
 export function noticeRulesOf(notices: ProductCustomerNotices): { readonly acknowledgement: PrecreatedRule; readonly escalationNotice: PrecreatedRule } {
@@ -46,7 +46,9 @@ export function noticeRulesOf(notices: ProductCustomerNotices): { readonly ackno
     acknowledgement: ruleOf(notices.acknowledgement, DEFAULT_ACKNOWLEDGEMENT_TEMPLATES[notices.customerLanguage], (template) => ({
       name: ACKNOWLEDGEMENT_RULE_NAME,
       trigger: { type: 'EVENT', event: AutomationEvent.TICKET_CREATED },
-      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+      // ADR-0050 §4.1, §5: a new e-mail ticket, a follow-up of a closed one included, never a split (its customer sent nothing new). An imported ticket
+      // never triggers «ticket created» (ADR-0078 §2).
+      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] },
       actions: [{ type: 'SEND_CUSTOMER_NOTICE', template }],
       stopProcessing: false,
     })),

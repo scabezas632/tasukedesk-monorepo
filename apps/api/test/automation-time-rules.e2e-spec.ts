@@ -107,7 +107,7 @@ describe('automation rules by time through the app: automations.run-time-rules',
         enabled: false,
         position: 0,
         trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
-        conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+        conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] },
         actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ACKNOWLEDGEMENT_TEMPLATES.es }],
       }),
       expect.objectContaining({

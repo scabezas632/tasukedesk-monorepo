@@ -99,7 +99,7 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
       const example = await exampleOf();
       expect((await orders.findByProduct(PRODUCT)).unwrap().ruleIds).toEqual([acknowledgement?.id, escalationNotice?.id, example?.id]);
       expect(acknowledgement?.trigger).toEqual({ type: 'EVENT', event: 'TICKET_CREATED' });
-      expect(acknowledgement?.conditions).toEqual({ all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] });
+      expect(acknowledgement?.conditions).toEqual({ all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] });
       expect(escalationNotice?.trigger).toEqual({ type: 'EVENT', event: 'ESCALATION_CREATED' });
       const created = rules.outbox.filter((event) => event.type === 'automations.rule-created' && [acknowledgement?.id, escalationNotice?.id].includes(event.aggregateId));
       expect(created.map((event) => event.actor.type)).toEqual(['SYSTEM', 'SYSTEM']);
