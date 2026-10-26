@@ -3,8 +3,8 @@ import { describeAutomationTrigger } from '../automation-rules';
 
 const t = (key: string, params?: Record<string, string | number>): string => {
   if (key === 'config.automations.trigger.event.TICKET_CREATED') return 'When a ticket is created';
-  if (key === 'config.automations.trigger.timeUnit.HOURS') return 'hours';
-  if (key === 'config.automations.trigger.timeAny') return `After ${params?.amount} ${params?.unit}`;
+  if (key === 'config.automations.trigger.timeUnit.HOURS') return `${params?.count} hours`;
+  if (key === 'config.automations.trigger.timeAny') return `After ${params?.unit}`;
   return key;
 };
 

@@ -16,22 +16,27 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
   const orderVersion = ref(0);
   const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const code = ref<string>();
+  let generation = 0;
 
   const refresh = async (): Promise<void> => {
-    if (productId.value === undefined) {
+    const product = productId.value;
+    const mine = ++generation;
+    if (product === undefined) {
       items.value = [];
       orderVersion.value = 0;
       status.value = 'idle';
       return;
     }
-    status.value = 'loading';
+    if (status.value !== 'ready') status.value = 'loading';
     code.value = undefined;
     try {
-      const list = await api<AutomationRuleList>(`/api/products/${productId.value}/automation-rules`);
+      const list = await api<AutomationRuleList>(`/api/products/${product}/automation-rules`);
+      if (mine !== generation) return;
       items.value = list.items;
       orderVersion.value = list.version;
       status.value = 'ready';
     } catch (error) {
+      if (mine !== generation) return;
       code.value = problemCode(error);
       status.value = 'error';
     }
@@ -39,6 +44,7 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
 
   watch([productId, active], () => {
     if (!active.value) {
+      generation++;
       items.value = [];
       orderVersion.value = 0;
       status.value = 'idle';

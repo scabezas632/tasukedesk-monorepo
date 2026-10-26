@@ -1800,8 +1800,8 @@
         "text": "When you add rules, they appear here in the order they apply."
       },
       "trigger": {
-        "timeAny": "After {amount} {unit} in the current status",
-        "timeInStatus": "After {amount} {unit} in {category}",
+        "timeAny": "After {unit} in the current status",
+        "timeInStatus": "After {unit} in {category}",
         "timeUnit": {
           "MINUTES": "{count} minute | {count} minutes",
           "HOURS": "{count} hour | {count} hours",

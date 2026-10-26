@@ -1800,8 +1800,8 @@
         "text": "Cuando agregues reglas, aparecerán aquí en el orden en que se aplican."
       },
       "trigger": {
-        "timeAny": "Tras {amount} {unit} en el estado actual",
-        "timeInStatus": "Tras {amount} {unit} en {category}",
+        "timeAny": "Tras {unit} en el estado actual",
+        "timeInStatus": "Tras {unit} en {category}",
         "timeUnit": {
           "MINUTES": "{count} minuto | {count} minutos",
           "HOURS": "{count} hora | {count} horas",

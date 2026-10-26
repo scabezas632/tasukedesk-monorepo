@@ -74,4 +74,20 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(await (await send(jar, `/api/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=25`)).json()).toEqual(runs);
     expect(callTo('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=25`)).toBeDefined();
   });
+
+  it('refuses bad ids and bodies before the API sees them, and forwards API problems', async () => {
+    expect((await send(jar, '/api/products/not-a-uuid/automation-rules')).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=0`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+
+    const invalidCreate = { name: '   ', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false };
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules`, invalidCreate)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+
+    api.stub('POST', `/v1/products/${PRODUCT}/automation-rules`, { status: 409, code: 'CONCURRENT_MODIFICATION' });
+    const validCreate = { name: 'Nueva', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false };
+    const conflict = await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules`, validCreate);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ data: { code: 'CONCURRENT_MODIFICATION' } });
+  });
 });

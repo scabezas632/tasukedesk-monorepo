@@ -6,9 +6,9 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 export function describeAutomationTrigger(trigger: AutomationTrigger, t: Translate): string {
   if (trigger.type === 'EVENT') return t(`config.automations.trigger.event.${trigger.event}`);
   const unit = t(`config.automations.trigger.timeUnit.${trigger.after.unit}`, { count: trigger.after.amount });
-  if (trigger.status === null) return t('config.automations.trigger.timeAny', { amount: trigger.after.amount, unit });
+  if (trigger.status === null) return t('config.automations.trigger.timeAny', { unit });
   const category = t(`config.automations.statusCategory.${trigger.status.category}`);
-  return t('config.automations.trigger.timeInStatus', { amount: trigger.after.amount, unit, category });
+  return t('config.automations.trigger.timeInStatus', { unit, category });
 }
 
 /** How many actions the rule holds, for the list row. */

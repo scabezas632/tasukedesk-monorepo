@@ -7,7 +7,17 @@ const id = z.uuid();
 const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
 const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 const operator = z.enum(['IS', 'IS_NOT']);
-const name = z.string().max(400);
+/** Same ceiling as `MAX_TIME_TRIGGER_MINUTES` in the automations domain (365 days). */
+const MAX_TIME_TRIGGER_MINUTES = 365 * 24 * 60;
+const minutesPerTimeUnit = { MINUTES: 1, HOURS: 60, DAYS: 1440 } as const;
+const automationTimeThresholdSchema = z
+  .strictObject({ amount: z.number().int().min(1), unit: z.enum(['MINUTES', 'HOURS', 'DAYS']) })
+  .superRefine((after, ctx) => {
+    if (after.amount * minutesPerTimeUnit[after.unit] > MAX_TIME_TRIGGER_MINUTES) {
+      ctx.addIssue({ code: 'custom', message: 'OUT_OF_RANGE', path: ['amount'] });
+    }
+  });
+const name = z.string().trim().min(1).max(400);
 const noteText = z.string().max(20_000);
 const agentNoticeText = z.string().max(2_000);
 const template = z.string().max(8_000);
@@ -18,7 +28,7 @@ const automationTriggerSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('EVENT'), event: automationEventSchema }),
   z.strictObject({
     type: z.literal('TIME'),
-    after: z.strictObject({ amount: z.number().int(), unit: z.enum(['MINUTES', 'HOURS', 'DAYS']) }),
+    after: automationTimeThresholdSchema,
     status: z.strictObject({ category: statusCategory, statusId: id.nullable() }).nullable(),
   }),
 ]);
