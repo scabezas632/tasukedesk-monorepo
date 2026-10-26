@@ -35,8 +35,8 @@ useHead({ title: () => t('config.automations.title') });
     @retry="retryAll"
   >
     <AutomationsPanel
-      v-if="state === 'ready' && productId"
-      :product-id="productId"
+      v-if="state === 'ready'"
+      :product-id="productId!"
       :rules="rules.items.value"
       :actions="rules.actions"
     />

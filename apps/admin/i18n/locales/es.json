@@ -1843,6 +1843,8 @@
         "moreError": "No pudimos cargar ejecuciones más antiguas. Lo que ves sigue siendo válido.",
         "timeCheck": "En el control horario",
         "ticketLink": "Ver ticket",
+        "unknownEvent": "Disparador desconocido",
+        "unknownAction": "Acción desconocida",
         "outcome": {
           "DONE": "Hecho",
           "UNCHANGED": "Sin cambios",

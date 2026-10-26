@@ -1843,6 +1843,8 @@
         "moreError": "We could not load older runs. What you see is still valid.",
         "timeCheck": "On the hourly time check",
         "ticketLink": "View ticket",
+        "unknownEvent": "Unknown trigger",
+        "unknownAction": "Unknown action",
         "outcome": {
           "DONE": "Done",
           "UNCHANGED": "No change needed",

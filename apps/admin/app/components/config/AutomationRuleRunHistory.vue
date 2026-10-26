@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, shallowRef, watch } from 'vue';
 import type { AutomationRule, AutomationRuleRun } from '@tasuke/sdk';
-import { describeRunActions, runEventLabelKey } from '../../utils/automation-rule-runs';
+import { describeRunActions, runEventLabel } from '../../utils/automation-rule-runs';
 import { formatDateTime } from '../../utils/format';
 import { createPagedList, type PagedList } from '../../utils/paged-list';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -83,7 +83,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
           <p class="automation-runs__when">
             <time :datetime="run.ranAt">{{ formatDateTime(run.ranAt, locale) }}</time>
             <span aria-hidden="true"> · </span>
-            <span>{{ t(runEventLabelKey(run.event)) }}</span>
+            <span>{{ runEventLabel(run.event, t, (key) => te(key)) }}</span>
           </p>
           <p class="automation-runs__ticket">
             <NuxtLink :to="ticketPath(run.ticketId)">
@@ -92,7 +92,7 @@ const refused = (code: string): string => t(problemMessageKey(code, (key) => te(
           </p>
           <ul class="automation-runs__actions">
             <li
-              v-for="(line, index) in describeRunActions(run, t, refused)"
+              v-for="(line, index) in describeRunActions(run, t, (key) => te(key), refused)"
               :key="index"
             >
               {{ line }}

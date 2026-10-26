@@ -1,6 +1,10 @@
 import type { AutomationRuleRun, AutomationRuleRunActionsItem } from '@tasuke/sdk';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
+type HasKey = (key: string) => boolean;
+
+const UNKNOWN_EVENT = 'config.automations.runs.unknownEvent';
+const UNKNOWN_ACTION = 'config.automations.runs.unknownAction';
 
 /** i18n key for what triggered the run (`null` = hourly time check). */
 export function runEventLabelKey(event: AutomationRuleRun['event']): string {
@@ -18,10 +22,16 @@ export function runOutcomeLabelKey(outcome: AutomationRuleRunActionsItem['outcom
   return `config.automations.runs.outcome.${outcome}`;
 }
 
+export function runEventLabel(event: AutomationRuleRun['event'], t: Translate, te: HasKey): string {
+  const key = runEventLabelKey(event);
+  return te(key) ? t(key) : t(UNKNOWN_EVENT);
+}
+
 /** One line per action in a run, for the history list. */
-export function describeRunActions(run: AutomationRuleRun, t: Translate, refused: (code: string) => string): string[] {
+export function describeRunActions(run: AutomationRuleRun, t: Translate, te: HasKey, refused: (code: string) => string): string[] {
   return run.actions.map((action) => {
-    const label = t(runActionLabelKey(action.type));
+    const actionKey = runActionLabelKey(action.type);
+    const label = te(actionKey) ? t(actionKey) : t(UNKNOWN_ACTION);
     const outcome = t(runOutcomeLabelKey(action.outcome));
     if (action.outcome === 'REFUSED' && action.code !== undefined) return `${label}: ${outcome} (${refused(action.code)})`;
     return `${label}: ${outcome}`;
