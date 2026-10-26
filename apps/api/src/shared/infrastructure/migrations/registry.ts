@@ -6,9 +6,10 @@ import { ticketRetentionStartsAt } from './scripts/2026-10-21-001-ticket-retenti
 import { ticketStatusChangedAt } from './scripts/2026-10-25-001-ticket-status-changed-at.js';
 import { automationAutoCloseExample } from './scripts/2026-10-25-002-automation-auto-close-example.js';
 import { automationTimeRulesSchedule } from './scripts/2026-10-25-003-automation-time-rules-schedule.js';
+import { automationNoticeRules } from './scripts/2026-10-25-004-automation-notice-rules.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules];

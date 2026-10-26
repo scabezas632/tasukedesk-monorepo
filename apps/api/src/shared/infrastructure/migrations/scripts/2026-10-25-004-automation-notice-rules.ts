@@ -1,0 +1,130 @@
+import { UuidV7IdGenerator } from '../../uuid-v7-id-generator.js';
+import { toBinary } from '../../persistence/uuid-binary.js';
+import type { Binary } from '../../persistence/uuid-binary.js';
+import type { Migration, MigrationDb } from '../migration.js';
+
+/** Frozen with the migration: the names, the rules and the suggested texts as they were when it was written, never imported from code that may change. */
+const PRODUCTS = 'products';
+const RULES = 'automation_rules';
+const ORDERS = 'automation_rule_orders';
+const SEEDS = 'automation_notice_rule_seeds';
+type Language = 'es' | 'en';
+const SUGGESTED_ACKNOWLEDGEMENT: Readonly<Record<Language, string>> = {
+  es: 'Hola:\n\nRecibimos tu mensaje y lo registramos con el número {{ticket.number}}. Te responderemos lo antes posible.\n\nSi quieres agregar algo, responde a este correo.\n\nEquipo de {{product.name}}',
+  en: 'Hello,\n\nWe received your message and logged it as ticket {{ticket.number}}. We will reply as soon as we can.\n\nTo add anything, reply to this email.\n\nThe {{product.name}} team',
+};
+const SUGGESTED_ESCALATION_NOTICE: Readonly<Record<Language, string>> = {
+  es: 'Hola {{contact.firstName}}: tu consulta {{ticket.number}} necesita la revisión de otro equipo de {{product.name}}. Seguimos a cargo y te vamos a escribir en este mismo hilo cuando tengamos novedades. No hace falta que respondas este correo.',
+  en: 'Hello {{contact.firstName}}, your request {{ticket.number}} needs a review by another {{product.name}} team. We are still in charge and will write to you in this same thread as soon as we have news. There is no need to reply to this email.',
+};
+const ACKNOWLEDGEMENT = {
+  name: 'Acuse de recibo',
+  trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+  conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+  stopProcessing: false,
+};
+const ESCALATION_NOTICE = {
+  name: 'Aviso al derivar',
+  trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' },
+  conditions: { all: [], any: [] },
+  stopProcessing: false,
+};
+
+interface NoticeSetting {
+  enabled: boolean;
+  template?: string | null;
+}
+
+interface ProductRow {
+  _id: Binary;
+  tenantId: Binary;
+  replySettings?: { customerLanguage?: string } | null;
+  acknowledgement?: NoticeSetting | null;
+  escalationNotice?: NoticeSetting | null;
+}
+
+interface SeedRow {
+  _id: Binary;
+  tenantId: Binary;
+  acknowledgementRuleId: Binary;
+  escalationNoticeRuleId: Binary;
+  seededAt: Date | null;
+}
+
+interface OrderRow {
+  _id: Binary;
+  tenantId: Binary;
+  version: number;
+  ruleIds: Binary[];
+}
+
+const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+const sameId = (a: Binary, b: Binary): boolean => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
+
+/** On only with a template saved, as the old sender read it; never configured (`null`, off by default) or without a template: off, with the suggested text. */
+const ruleFieldsOf = (setting: NoticeSetting | null | undefined, suggested: string): { enabled: boolean; actions: unknown[] } => {
+  const template = typeof setting?.template === 'string' ? setting.template : null;
+  return { enabled: setting?.enabled === true && template !== null, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: template ?? suggested }] };
+};
+
+/** Puts the rules the list does not hold yet FIRST, in their order, a new version of it (the order is versioned for the reorders of the panel). */
+async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Binary[]): Promise<void> {
+  const orders = db.collection<OrderRow>(ORDERS);
+  for (;;) {
+    const order = await orders.findOne({ _id: product._id });
+    if (order === null) {
+      try {
+        await orders.insertOne({ _id: product._id, tenantId: product.tenantId, version: 1, ruleIds });
+        return;
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        continue; // created meanwhile: read it again
+      }
+    }
+    const missing = ruleIds.filter((id) => !order.ruleIds.some((held) => sameId(held, id)));
+    if (missing.length === 0) return;
+    const { matchedCount } = await orders.updateOne({ _id: product._id, version: order.version }, { $push: { ruleIds: { $each: missing, $position: 0 } }, $inc: { version: 1 } });
+    if (matchedCount === 1) return;
+  }
+}
+
+/**
+ * ADR-0085 §9: every product that exists gets its acknowledgement (ADR-0050) and its escalation notice (ADR-0053) as pre-created rules, «Acuse de recibo» and
+ * «Aviso al derivar», FIRST in its list (an earlier «stop» never blocks them), on or off and with the text it has configured; a product that never configured
+ * one gets it off (both are off by default) with the suggested text in its customer's language. A new product gets them from the handler of its creation,
+ * `SeedExampleRules`, with the same mark in `automation_notice_rule_seeds` (`_id` = the product), which outlives the rules: a product marked is never seeded
+ * again, so a rerun adds nothing and a rule the admin deleted never comes back. The mark is written first, with the ids of the rules to write and no
+ * `seededAt`, so a run that dies half way leaves a mark the next run finishes with the same rules. No event is recorded for the rules, as for every migration.
+ *
+ * Forward only: the old notices stop being scheduled in the same release, and `SendSystemNotice` keeps one notice per occasion across an old notice and its rule.
+ */
+export const automationNoticeRules: Migration = {
+  id: '2026-10-25-004-automation-notice-rules',
+  target: 'organization',
+  async up(db: MigrationDb): Promise<void> {
+    const seeds = db.collection<SeedRow>(SEEDS);
+    const rules = db.collection(RULES);
+    const ids = new UuidV7IdGenerator();
+    const projection = { _id: 1, tenantId: 1, replySettings: 1, acknowledgement: 1, escalationNotice: 1 };
+    for await (const product of db.collection<ProductRow>(PRODUCTS).find({}, { projection })) {
+      const now = new Date();
+      await seeds.updateOne(
+        { _id: product._id },
+        { $setOnInsert: { tenantId: product.tenantId, acknowledgementRuleId: toBinary(ids.next()), escalationNoticeRuleId: toBinary(ids.next()), seededAt: null } },
+        { upsert: true },
+      );
+      const seed = await seeds.findOne({ _id: product._id });
+      if (seed === null || seed.seededAt !== null) continue;
+      const language: Language = product.replySettings?.customerLanguage === 'en' ? 'en' : 'es';
+      const written = [
+        { _id: seed.acknowledgementRuleId, ...ACKNOWLEDGEMENT, ...ruleFieldsOf(product.acknowledgement, SUGGESTED_ACKNOWLEDGEMENT[language]) },
+        { _id: seed.escalationNoticeRuleId, ...ESCALATION_NOTICE, ...ruleFieldsOf(product.escalationNotice, SUGGESTED_ESCALATION_NOTICE[language]) },
+      ];
+      for (const { _id, ...rule } of written) {
+        await rules.updateOne({ _id }, { $setOnInsert: { version: 1, tenantId: product.tenantId, productId: product._id, ...rule, createdAt: now, updatedAt: now } }, { upsert: true });
+      }
+      await prependToOrder(db, product, [seed.acknowledgementRuleId, seed.escalationNoticeRuleId]);
+      await seeds.updateOne({ _id: product._id }, { $set: { seededAt: now } });
+    }
+  },
+};

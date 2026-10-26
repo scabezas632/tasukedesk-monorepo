@@ -1,0 +1,154 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { openTestDatabase } from '../../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../../test/support/mongo.js';
+import { DEFAULT_ACKNOWLEDGEMENT_TEMPLATES } from '../../../../kernel/acknowledgement-template.js';
+import { DEFAULT_ESCALATION_NOTICE_TEMPLATES } from '../../../../kernel/escalation-notice-template.js';
+import { fromBinary, toBinary } from '../../../persistence/uuid-binary.js';
+import type { Binary } from '../../../persistence/uuid-binary.js';
+import type { MigrationDb } from '../../migration.js';
+import { MIGRATIONS } from '../../registry.js';
+import { automationNoticeRules } from '../2026-10-25-004-automation-notice-rules.js';
+
+interface Row {
+  _id: Binary;
+  [field: string]: unknown;
+}
+
+const TENANT_A = toBinary('00000000-0000-7000-8000-00000000aaaa');
+const TENANT_B = toBinary('00000000-0000-7000-8000-00000000bbbb');
+const PRODUCT_1 = '00000000-0000-7000-8000-000000000001';
+const PRODUCT_2 = '00000000-0000-7000-8000-000000000002';
+const EXAMPLE_RULE = '00000000-0000-7000-8000-0000000000a1';
+const ADMIN_RULE = '00000000-0000-7000-8000-0000000000a2';
+
+/** ADR-0085 §9: every product that exists gets its acknowledgement and escalation notice as pre-created rules, first, as configured, once. */
+describe('migration 2026-10-25-004-automation-notice-rules', () => {
+  let database: TestDatabase;
+  let db: MigrationDb;
+  beforeAll(async () => {
+    database = await openTestDatabase();
+    db = database.connection.db as MigrationDb;
+  });
+  afterAll(async () => {
+    await database.close();
+  });
+  beforeEach(async () => {
+    await Promise.all(['products', 'automation_rules', 'automation_rule_orders', 'automation_notice_rule_seeds'].map((name) => db.collection(name).deleteMany({})));
+    await db.collection<Row>('products').insertMany([
+      {
+        _id: toBinary(PRODUCT_1),
+        tenantId: TENANT_A,
+        name: 'Portal',
+        replySettings: { customerLanguage: 'en' },
+        acknowledgement: { enabled: true, template: 'Got it: {{ticket.number}} {{ticket.subject}}' },
+        escalationNotice: { enabled: false, template: 'Hi {{contact.firstName}}, {{ticket.number}} was escalated' },
+      },
+      { _id: toBinary(PRODUCT_2), tenantId: TENANT_B, name: 'Billing' }, // never configured: no replySettings, no notices
+    ]);
+  });
+
+  const rulesOf = (productId: string) => db.collection<Row>('automation_rules').find({ productId: toBinary(productId) }).toArray();
+  const ruleNamed = async (productId: string, name: string) => (await rulesOf(productId)).find((rule) => rule['name'] === name);
+  const orderOf = (productId: string) => db.collection<Row>('automation_rule_orders').findOne({ _id: toBinary(productId) });
+  const idsOf = (order: Row | null) => ((order?.['ruleIds'] ?? []) as Binary[]).map((id) => fromBinary(id));
+
+  it('is registered for every organization location, after the example', () => {
+    expect(MIGRATIONS).toContain(automationNoticeRules);
+    expect(automationNoticeRules.target).toBe('organization');
+    expect(MIGRATIONS.map((migration) => migration.id).indexOf(automationNoticeRules.id)).toBeGreaterThan(MIGRATIONS.map((migration) => migration.id).indexOf('2026-10-25-002-automation-auto-close-example'));
+  });
+
+  it('turns the notices a product configured into rules with its switch and text, in its tenant, and marks it', async () => {
+    await automationNoticeRules.up(db);
+
+    const acknowledgement = await ruleNamed(PRODUCT_1, 'Acuse de recibo');
+    const escalationNotice = await ruleNamed(PRODUCT_1, 'Aviso al derivar');
+    expect(acknowledgement).toMatchObject({
+      tenantId: TENANT_A,
+      version: 1,
+      enabled: true,
+      trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+      conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+      actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Got it: {{ticket.number}} {{ticket.subject}}' }],
+      stopProcessing: false,
+      createdAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    });
+    expect(escalationNotice).toMatchObject({
+      tenantId: TENANT_A,
+      version: 1,
+      enabled: false,
+      trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' },
+      conditions: { all: [], any: [] },
+      actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hi {{contact.firstName}}, {{ticket.number}} was escalated' }],
+      stopProcessing: false,
+    });
+    expect(await orderOf(PRODUCT_1)).toMatchObject({ tenantId: TENANT_A, version: 1, ruleIds: [acknowledgement?._id, escalationNotice?._id] });
+    expect(await db.collection<Row>('automation_notice_rule_seeds').findOne({ _id: toBinary(PRODUCT_1) })).toMatchObject({
+      tenantId: TENANT_A,
+      acknowledgementRuleId: acknowledgement?._id,
+      escalationNoticeRuleId: escalationNotice?._id,
+      seededAt: expect.any(Date),
+    });
+  });
+
+  it('gives a product that never configured them (both off by default) disabled rules with the suggested texts, in Spanish without reply settings', async () => {
+    await automationNoticeRules.up(db);
+    expect(await ruleNamed(PRODUCT_2, 'Acuse de recibo')).toMatchObject({ tenantId: TENANT_B, enabled: false, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ACKNOWLEDGEMENT_TEMPLATES.es }] });
+    expect(await ruleNamed(PRODUCT_2, 'Aviso al derivar')).toMatchObject({ tenantId: TENANT_B, enabled: false, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ESCALATION_NOTICE_TEMPLATES.es }] });
+  });
+
+  it('keeps disabled, with the suggested text in the customer\'s language, a notice switched on without a template, and keeps the text of one switched off', async () => {
+    await db.collection('products').updateOne({ _id: toBinary(PRODUCT_1) }, { $set: { acknowledgement: { enabled: true, template: null }, escalationNotice: { enabled: false, template: null } } });
+    await automationNoticeRules.up(db);
+    expect(await ruleNamed(PRODUCT_1, 'Acuse de recibo')).toMatchObject({ enabled: false, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ACKNOWLEDGEMENT_TEMPLATES.en }] });
+    expect(await ruleNamed(PRODUCT_1, 'Aviso al derivar')).toMatchObject({ enabled: false, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ESCALATION_NOTICE_TEMPLATES.en }] });
+  });
+
+  it('puts them FIRST in the list a product already has, before an earlier «stop», a new version of it', async () => {
+    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 3, ruleIds: [toBinary(ADMIN_RULE), toBinary(EXAMPLE_RULE)] });
+    await automationNoticeRules.up(db);
+    const order = await orderOf(PRODUCT_1);
+    expect(order?.['version']).toBe(4);
+    const acknowledgement = await ruleNamed(PRODUCT_1, 'Acuse de recibo');
+    const escalationNotice = await ruleNamed(PRODUCT_1, 'Aviso al derivar');
+    expect(idsOf(order)).toEqual([fromBinary(acknowledgement?._id as Binary), fromBinary(escalationNotice?._id as Binary), ADMIN_RULE, EXAMPLE_RULE]);
+  });
+
+  it('runs again without duplicating them, and never brings back one an admin deleted', async () => {
+    await automationNoticeRules.up(db);
+    await automationNoticeRules.up(db);
+    expect(await rulesOf(PRODUCT_1)).toHaveLength(2);
+    expect((await orderOf(PRODUCT_1))?.['version']).toBe(1);
+
+    const acknowledgement = await ruleNamed(PRODUCT_1, 'Acuse de recibo');
+    await db.collection<Row>('automation_rules').deleteOne({ _id: acknowledgement?._id as Binary });
+    await db.collection<{ _id: Binary; version: number; ruleIds: Binary[] }>('automation_rule_orders').updateOne({ _id: toBinary(PRODUCT_1) }, { $pull: { ruleIds: acknowledgement?._id as Binary }, $inc: { version: 1 } });
+    await automationNoticeRules.up(db);
+    expect((await rulesOf(PRODUCT_1)).map((rule) => rule['name'])).toEqual(['Aviso al derivar']);
+    expect(idsOf(await orderOf(PRODUCT_1))).toHaveLength(1);
+  });
+
+  it('leaves alone a product the handler of its creation already seeded', async () => {
+    await db.collection<Row>('automation_notice_rule_seeds').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, acknowledgementRuleId: toBinary(ADMIN_RULE), escalationNoticeRuleId: toBinary(EXAMPLE_RULE), seededAt: new Date() });
+    await automationNoticeRules.up(db);
+    expect(await rulesOf(PRODUCT_1)).toEqual([]);
+    expect(await orderOf(PRODUCT_1)).toBeNull();
+  });
+
+  it('finishes a product a run that died left half way, with the same rules', async () => {
+    const acknowledgementRuleId = toBinary('00000000-0000-7000-8000-0000000000e1');
+    const escalationNoticeRuleId = toBinary('00000000-0000-7000-8000-0000000000e2');
+    await db.collection<Row>('automation_notice_rule_seeds').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, acknowledgementRuleId, escalationNoticeRuleId, seededAt: null });
+    await db.collection<Row>('automation_rule_orders').insertOne({ _id: toBinary(PRODUCT_1), tenantId: TENANT_A, version: 2, ruleIds: [acknowledgementRuleId, toBinary(ADMIN_RULE)] });
+    await automationNoticeRules.up(db);
+    expect((await rulesOf(PRODUCT_1)).map((row) => fromBinary(row._id)).sort()).toEqual([fromBinary(acknowledgementRuleId), fromBinary(escalationNoticeRuleId)]);
+    expect(idsOf(await orderOf(PRODUCT_1))).toEqual([fromBinary(escalationNoticeRuleId), fromBinary(acknowledgementRuleId), ADMIN_RULE]);
+    expect(await db.collection<Row>('automation_notice_rule_seeds').findOne({ _id: toBinary(PRODUCT_1) })).toMatchObject({ seededAt: expect.any(Date) });
+  });
+
+  it('runs on a location without products', async () => {
+    await db.collection('products').drop().catch(() => undefined);
+    await expect(automationNoticeRules.up(db)).resolves.toBeUndefined();
+  });
+});
