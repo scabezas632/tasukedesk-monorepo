@@ -243,7 +243,10 @@ export class DisableAutomationRule extends SwitchAutomationRule {
 
 export type DeleteAutomationRuleError = ProductAdministrationNotAllowedError | ProductNotFoundError | AutomationRuleNotFoundError | ConcurrencyError;
 
-/** ADR-0085 §7: the definitive delete of a rule, on or off; it leaves the product's list and the others keep their order. */
+/**
+ * ADR-0085 §7: the definitive delete of a rule, on or off; it leaves the product's list and the others keep their order. The tickets it remembered as a
+ * rule by time (§4) are forgotten in the same unit of work, so nothing of it waits for the next change of a ticket.
+ */
 export class DeleteAutomationRule {
   constructor(private readonly deps: AutomationRuleAdministrationDeps) {}
 
@@ -264,7 +267,10 @@ export class DeleteAutomationRule {
           if (savedOrder.isErr()) return savedOrder;
         }
         rule.delete(ctx);
-        return this.deps.rules.save(rule);
+        const saved = await this.deps.rules.save(rule);
+        if (saved.isErr()) return saved;
+        await this.deps.applications.forgetRule(rule.id);
+        return Ok(undefined);
       }),
     );
   }

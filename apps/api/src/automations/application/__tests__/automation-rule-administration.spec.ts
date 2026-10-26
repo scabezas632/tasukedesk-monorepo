@@ -425,6 +425,15 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expect(rules.outbox.at(-1)?.type).toBe(AUTOMATION_RULE_DELETED);
       expectErr(await new DeleteAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: second }), AutomationRuleNotFoundError);
     });
+
+    it('forgets the tickets a deleted rule by time applied to, in the same unit of work, and leaves those of the other rules (§4)', async () => {
+      const byTime = { trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: null } } as const;
+      const deleted = await created(byTime);
+      const kept = await created({ ...byTime, name: 'Segunda' });
+      for (const ruleId of [deleted, kept]) await applications.remember({ id: ruleId, ruleId, productId: PRODUCT, ticketId: TICKET_A, statusEnteredAt: new Date('2026-10-20T00:00:00.000Z'), appliedAt: new Date('2026-10-24T00:00:00.000Z') });
+      expectOk(await new DeleteAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: deleted }));
+      expect((await applications.ofTicket(TICKET_A)).map((application) => application.ruleId)).toEqual([kept]);
+    });
   });
 
   describe('ReorderAutomationRules', () => {
