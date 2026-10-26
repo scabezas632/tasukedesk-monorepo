@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleRunListSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleListSchema, automationRuleRunListSchema } from '@tasuke/contracts';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
@@ -90,6 +90,27 @@ describe('automation rules by time through the app: automations.run-time-rules',
     await setPriority('HIGH');
     await check();
     expect(await w.count('automation_rule_runs', { ruleId: toBinary(ruleId) })).toBe(2);
+  });
+
+  it('gives a new product the disabled auto-close example (§8), once, which schedules no check while it is off', async () => {
+    const { id: productId } = (await w.as(w.http.post('/v1/products'), world.owner).send({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' }).expect(201)).body as { id: string };
+    await settle();
+    await w.dispatcher.drain(); // nothing more to do: handled once
+
+    const list = automationRuleListSchema.parse((await w.as(w.http.get(rules(productId)), await world.productAdminOf(productId)).expect(200)).body);
+    expect(list.items).toEqual([
+      expect.objectContaining({
+        name: 'Cerrar los resueltos tras 4 días',
+        enabled: false,
+        position: 0,
+        trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' }],
+        stopProcessing: false,
+      }),
+    ]);
+    expect(await w.count('automation_example_seeds', { _id: toBinary(productId) })).toBe(1);
+    expect(await w.count('scheduled_tasks', { type: 'automations.run-time-rules', 'payload.productId': productId })).toBe(0);
   });
 
   it('refuses a rule by time whose threshold is out of range, and one that names the closed category', async () => {

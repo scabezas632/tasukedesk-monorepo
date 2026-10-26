@@ -120,6 +120,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Sets statusChangedAt (P18, ADR-0085 §1) on the tickets stored without one, from their outbox events, in every organization location: of every tenant there.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-25-002-automation-auto-close-example.ts',
+    classes: [],
+    reason: 'Gives every product the disabled auto-close example rule (ADR-0085 §8) once, with its order and mark, in every organization location: in the tenant of each product.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

@@ -23,3 +23,6 @@ export const AUTOMATION_AGENT_NOTIFIER = Symbol('AutomationAgentNotifier');
 export const AUTOMATION_TIME_RULE_APPLICATION_MODEL = Symbol('AutomationTimeRuleApplicationModel');
 /** `MongoAutomationTimeRuleApplications`: the tickets each rule by time applied to (`AutomationTimeRuleApplications`). */
 export const AUTOMATION_TIME_RULE_APPLICATIONS = Symbol('AutomationTimeRuleApplications');
+export const AUTOMATION_EXAMPLE_SEED_MODEL = Symbol('AutomationExampleSeedModel');
+/** `MongoAutomationExampleSeeds`: the products that got their example rules (`AutomationExampleSeeds`). */
+export const AUTOMATION_EXAMPLE_SEEDS = Symbol('AutomationExampleSeeds');

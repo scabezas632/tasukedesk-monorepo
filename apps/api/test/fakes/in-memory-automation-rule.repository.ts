@@ -1,5 +1,6 @@
 import { AutomationRuleOrder } from '../../src/automations/domain/automation-rule-order.js';
 import type { AutomationRuleOrderSnapshot } from '../../src/automations/domain/automation-rule-order.js';
+import type { AutomationExampleSeeds } from '../../src/automations/domain/automation-rule-examples.js';
 import { AutomationRule } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleSnapshot } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../../src/automations/domain/automation-rule.repository.js';
@@ -53,5 +54,22 @@ export class InMemoryAutomationRuleOrderRepository implements AutomationRuleOrde
     this.rows.set(snapshot.productId, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...order.pullEvents());
     return Promise.resolve(Ok(undefined));
+  }
+}
+
+/** Same contract as the Mongo store: one mark per product; a second one is a fault. */
+export class InMemoryAutomationExampleSeeds implements AutomationExampleSeeds {
+  private readonly rows = new TenantRows<{ ruleId: string; seededAt: Date }>();
+
+  isSeeded(productId: string): Promise<boolean> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(product !== undefined && this.rows.get(product) !== undefined);
+  }
+
+  markSeeded(productId: string, ruleId: string, at: Date): Promise<void> {
+    const product = canonicalUuid(productId) ?? productId;
+    if (this.rows.get(product) !== undefined) return Promise.reject(new Error('E11000 duplicate key: automation example seed'));
+    this.rows.set(product, { ruleId, seededAt: at });
+    return Promise.resolve();
   }
 }

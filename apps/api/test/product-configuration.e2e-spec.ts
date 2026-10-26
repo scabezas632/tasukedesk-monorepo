@@ -123,6 +123,7 @@ describe('a product and its configuration through the app', () => {
       'products.status-added', 'products.status-added', 'products.status-renamed', 'products.status-archived', 'products.default-new-status-changed',
       'products.workflow-version-published', 'products.workflow-version-published', 'products.workflow-version-published',
       'products.topic-added', 'products.topic-renamed', 'products.topic-archived',
+      'automations.rule-created', // ADR-0085 §8: the new product's disabled auto-close example
     ].sort());
     expect(JSON.stringify(await connection.collection('audit_entries').find({}).toArray())).not.toMatch(/Esperando a un tercero|Recibido|Facturación|Cobros/);
   });

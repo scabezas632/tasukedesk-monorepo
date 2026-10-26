@@ -25,12 +25,15 @@ import type { AutomationTicketGateway } from './application/ports/automation-tic
 import { RunEventRules } from './application/run-event-rules.js';
 import { RearmTimeRules } from './application/rearm-time-rules.js';
 import { RunTimeRules } from './application/run-time-rules.js';
+import { SeedExampleRules } from './application/seed-example-rules.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS } from './automations.tokens.js';
+import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS } from './automations.tokens.js';
+import type { AutomationExampleSeeds } from './domain/automation-rule-examples.js';
 import type { AutomationRuleRunLog, AutomationTicketTally } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import type { AutomationTimeRuleApplications } from './domain/automation-time-rule-application.js';
 import { AutomationEventRulesHandler } from './infrastructure/messaging/automation-event-rules.handler.js';
+import { AutomationExamplesHandler } from './infrastructure/messaging/automation-examples.handler.js';
 import { AutomationTimeRulesRearmHandler } from './infrastructure/messaging/automation-time-rules-rearm.handler.js';
 import { AutomationTimeRulesScheduleHandler } from './infrastructure/messaging/automation-time-rules-schedule.handler.js';
 import { RunTimeRulesTaskHandler } from './infrastructure/scheduling/run-time-rules.task-handler.js';
@@ -40,8 +43,8 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
 
 /**
  * The engine of the rules (ADR-0085 §4): Nest wiring only. It reads the rules through their store and acts on tickets through the port ticketing binds
- * (`AUTOMATION_TICKET_GATEWAY`), so it imports ticketing and ticketing never imports it. The handlers of the ticket's and the rules' events and the hourly
- * check of the rules by time are registered here.
+ * (`AUTOMATION_TICKET_GATEWAY`), so it imports ticketing and ticketing never imports it. The handlers of the ticket's, the rules' and the products' events
+ * and the hourly check of the rules by time are registered here.
  */
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AutomationRuleStoreModule, TicketingModule, CannedResponseStoreModule, NotificationsModule],
@@ -71,6 +74,12 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
       inject: [EXECUTOR_DEPS, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, UNIT_OF_WORK, AUTOMATION_TIME_RULE_APPLICATIONS],
     },
     {
+      provide: SeedExampleRules,
+      useFactory: (rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository, seeds: AutomationExampleSeeds, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new SeedExampleRules({ rules, orders, seeds, unitOfWork, contexts }),
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_EXAMPLE_SEEDS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
       provide: RearmTimeRules,
       useFactory: (rules: AutomationRuleRepository, tickets: AutomationTicketGateway, applications: AutomationTimeRuleApplications) => new RearmTimeRules({ rules, tickets, applications }),
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TIME_RULE_APPLICATIONS],
@@ -86,12 +95,14 @@ export class AutomationEngineModule implements OnModuleInit {
     @Inject(RunTimeRules) private readonly timeRules: RunTimeRules,
     @Inject(RearmTimeRules) private readonly rearm: RearmTimeRules,
     @Inject(AUTOMATION_RULE_REPOSITORY) private readonly rules: AutomationRuleRepository,
+    @Inject(SeedExampleRules) private readonly examples: SeedExampleRules,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new AutomationEventRulesHandler(this.eventRules));
     this.registry.register(new AutomationTimeRulesScheduleHandler(this.scheduler, this.rules));
     this.registry.register(new AutomationTimeRulesRearmHandler(this.rearm));
+    this.registry.register(new AutomationExamplesHandler(this.examples));
     this.tasks.register(new RunTimeRulesTaskHandler(this.timeRules));
   }
 }
