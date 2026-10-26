@@ -41,7 +41,7 @@ export class RearmTimeRules {
     const facts = found.isSome() ? found.unwrap() : undefined;
     for (const application of applications) {
       const rule = await this.deps.rules.findById(application.ruleId);
-      if (!stillHolds(application, rule.isSome() ? rule.unwrap() : undefined, facts)) await this.deps.applications.forget(application.ruleId, application.ticketId);
+      if (!stillHolds(application, rule.isSome() ? rule.unwrap() : undefined, facts)) await this.deps.applications.forget(application.ruleId, application.ticketId, application.statusEnteredAt);
     }
   }
 }

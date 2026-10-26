@@ -47,11 +47,17 @@ export function automationTimeRuleApplicationsContract(make: () => Promise<{ app
     it('forgets one rule of the ticket, idempotently, and leaves the others', async () => {
       await applications.remember(application());
       await applications.remember(application({ ruleId: OTHER_RULE }));
-      await applications.forget(RULE.toUpperCase(), TICKET);
-      await applications.forget(RULE, TICKET);
-      await applications.forget('not-an-id', TICKET);
+      await applications.forget(RULE.toUpperCase(), TICKET, ENTERED);
+      await applications.forget(RULE, TICKET, ENTERED);
+      await applications.forget('not-an-id', TICKET, ENTERED);
       expect((await applications.ofTicket(TICKET)).map((kept) => kept.ruleId)).toEqual([OTHER_RULE]);
       expect(await applications.appliedTo(RULE, [TICKET])).toEqual(new Map());
+    });
+
+    it('forgets only the application that was read: one remembered since for a new stay of the ticket in its status is kept', async () => {
+      await applications.remember(application({ statusEnteredAt: LATER }));
+      await applications.forget(RULE, TICKET, ENTERED);
+      expect(await applications.appliedTo(RULE, [TICKET])).toEqual(new Map([[TICKET, LATER]]));
     });
 
     it('sees nothing of another tenant', async () => {

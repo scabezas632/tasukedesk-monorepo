@@ -315,7 +315,7 @@ describe('RunTimeRules (ADR-0085 §1, §4: the hourly check of the rules by time
       const [ruleId] = await given(noteRule);
       tickets.add(waiting(1));
       await pass();
-      await applications.forget(ruleId as string, ticketId(1));
+      await applications.forget(ruleId as string, ticketId(1), hoursAgo(100));
       await pass();
       expect(changed()).toHaveLength(2);
     });

@@ -20,6 +20,9 @@ export interface AutomationTimeRuleApplications {
   appliedTo(ruleId: string, ticketIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
   /** Every rule remembered for the ticket. */
   ofTicket(ticketId: string): Promise<AutomationTimeRuleApplication[]>;
-  /** The rule is re-armed for the ticket. Idempotent. */
-  forget(ruleId: string, ticketId: string): Promise<void>;
+  /**
+   * The rule is re-armed for the ticket, only while what is remembered is still the application of the stay that entered its status at `statusEnteredAt`:
+   * one remembered since for a new stay is kept, so a late change of the ticket never re-arms what the hourly check applied after it. Idempotent.
+   */
+  forget(ruleId: string, ticketId: string, statusEnteredAt: Date): Promise<void>;
 }

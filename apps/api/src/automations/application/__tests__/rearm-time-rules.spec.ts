@@ -100,8 +100,19 @@ describe('RearmTimeRules (ADR-0085 §4: a change of the ticket that makes a rule
     expect(await remembered()).toEqual([]);
   });
 
+  it('keeps the application the hourly check remembered for the new stay while a late change of the ticket still read the old one', async () => {
+    const later = new Date('2026-10-23T12:00:00.000Z');
+    facts = { ...waitingHigh, statusEnteredAt: later };
+    const stale = await applications.ofTicket(TICKET);
+    // the hourly check applies the rule again for the new stay between the read of the change and its forget
+    await applications.remember({ id: '00000000-0000-7000-8000-0000000000f2', ruleId, productId: PRODUCT, ticketId: TICKET, statusEnteredAt: later, appliedAt: clock.now() });
+    const racing = Object.assign(Object.create(applications) as InMemoryAutomationTimeRuleApplications, { ofTicket: () => Promise.resolve(stale) });
+    await new RearmTimeRules({ rules, tickets, applications: racing }).execute({ ticketId: TICKET });
+    expect(await applications.appliedTo(ruleId, [TICKET])).toEqual(new Map([[TICKET, later]]));
+  });
+
   it('does nothing for a ticket no rule by time applied to', async () => {
-    await applications.forget(ruleId, TICKET);
+    await applications.forget(ruleId, TICKET, ENTERED);
     facts = undefined;
     await expect(rearm()).resolves.toBeUndefined();
   });

@@ -42,10 +42,10 @@ export class MongoAutomationTimeRuleApplications implements AutomationTimeRuleAp
     return (await this.applications.find({ ticketId: toBinary(ticket) })).map(applicationOf);
   }
 
-  async forget(ruleId: string, ticketId: string): Promise<void> {
+  async forget(ruleId: string, ticketId: string, statusEnteredAt: Date): Promise<void> {
     const rule = canonicalUuid(ruleId);
     const ticket = canonicalUuid(ticketId);
     if (rule === undefined || ticket === undefined) return;
-    await this.applications.deleteOne({ ruleId: toBinary(rule), ticketId: toBinary(ticket) });
+    await this.applications.deleteOne({ ruleId: toBinary(rule), ticketId: toBinary(ticket), statusEnteredAt });
   }
 }
