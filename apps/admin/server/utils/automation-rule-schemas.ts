@@ -1,0 +1,75 @@
+import { z } from 'zod';
+
+/**
+ * ADR-0085: the bodies the BFF accepts for automation rules. Keep aligned with `packages/contracts/src/automation-rules.ts` (the admin cannot import contracts).
+ */
+const id = z.uuid();
+const statusCategory = z.enum(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
+const priority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+const operator = z.enum(['IS', 'IS_NOT']);
+const name = z.string().max(400);
+const noteText = z.string().max(20_000);
+const agentNoticeText = z.string().max(2_000);
+const template = z.string().max(8_000);
+
+const automationEventSchema = z.enum(['TICKET_CREATED', 'CUSTOMER_REPLIED', 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', 'PRIORITY_CHANGED', 'TOPIC_CHANGED', 'SLA_BREACHED', 'ESCALATION_CREATED']);
+
+const automationTriggerSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('EVENT'), event: automationEventSchema }),
+  z.strictObject({
+    type: z.literal('TIME'),
+    after: z.strictObject({ amount: z.number().int(), unit: z.enum(['MINUTES', 'HOURS', 'DAYS']) }),
+    status: z.strictObject({ category: statusCategory, statusId: id.nullable() }).nullable(),
+  }),
+]);
+
+const automationConditionSchema = z.discriminatedUnion('field', [
+  z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API']) }),
+  z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) }),
+  z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
+  z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
+  z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),
+  z.strictObject({ field: z.literal('OWNER_TEAM'), operator, value: id }),
+  z.strictObject({ field: z.literal('COMPANY'), operator, value: id.nullable() }),
+  z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
+  z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
+  z.strictObject({ field: z.literal('STATUS'), operator, value: id }),
+]);
+
+const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) });
+
+const automationActionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('SET_ASSIGNEE'), agentId: id.nullable() }),
+  z.strictObject({ type: z.literal('SET_PRIORITY'), priority }),
+  z.strictObject({ type: z.literal('SET_TOPIC'), topicId: id }),
+  z.strictObject({ type: z.literal('SET_STATUS_CATEGORY'), category: statusCategory }),
+  z.strictObject({
+    type: z.literal('ADD_INTERNAL_NOTE'),
+    note: z.discriminatedUnion('source', [z.strictObject({ source: z.literal('TEXT'), text: noteText }), z.strictObject({ source: z.literal('QUICK_REPLY'), quickReplyId: id })]),
+  }),
+  z.strictObject({
+    type: z.literal('NOTIFY_AGENTS'),
+    recipients: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('ASSIGNEE') }),
+      z.strictObject({ kind: z.literal('OWNER_TEAM') }),
+      z.strictObject({ kind: z.literal('TEAM'), teamId: id }),
+      z.strictObject({ kind: z.literal('AGENTS'), agentIds: z.array(id).max(200) }),
+    ]),
+    text: agentNoticeText,
+  }),
+  z.strictObject({ type: z.literal('SEND_CUSTOMER_NOTICE'), template }),
+]);
+
+const definition = {
+  name,
+  trigger: automationTriggerSchema,
+  conditions: automationConditionsSchema,
+  actions: z.array(automationActionSchema).max(50),
+  stopProcessing: z.boolean(),
+};
+
+export const createAutomationRuleBody = z.strictObject({ ...definition, enabled: z.boolean().optional() });
+export const updateAutomationRuleBody = z.strictObject({ ...definition, expectedVersion: z.number().int().min(1) });
+export const reorderAutomationRulesBody = z.strictObject({ ruleIds: z.array(id).max(10_000), expectedVersion: z.number().int().min(0) });
+
+export const automationRuleRunsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();

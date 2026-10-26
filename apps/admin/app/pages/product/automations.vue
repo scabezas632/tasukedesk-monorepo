@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import AutomationsPanel from '../../components/config/AutomationsPanel.vue';
+import ConfigPage from '../../components/config/ConfigPage.vue';
+import { useAutomationRules } from '../../composables/useAutomationRules';
+
+// ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
+const { t } = useI18n();
+const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
+const entitled = computed(() => baseState.value === 'ready');
+const rules = useAutomationRules(productId, entitled);
+
+const state = computed(() => {
+  if (baseState.value !== 'ready') return baseState.value;
+  if (rules.status.value === 'error') return 'error';
+  if (rules.status.value !== 'ready') return 'loading';
+  return 'ready';
+});
+const code = computed(() => baseCode.value ?? (rules.status.value === 'error' ? rules.code.value : undefined));
+const retryAll = async (): Promise<void> => {
+  await retry();
+  await rules.refresh();
+};
+useHead({ title: () => t('config.automations.title') });
+</script>
+
+<template>
+  <ConfigPage
+    group="channels"
+    :title="t('config.automations.title')"
+    :description="t('config.automations.description')"
+    :product-name="productName"
+    :state="state"
+    :code="code"
+    @retry="retryAll"
+  >
+    <AutomationsPanel
+      v-if="state === 'ready'"
+      :rules="rules.items.value"
+      :actions="rules.actions"
+    />
+  </ConfigPage>
+</template>

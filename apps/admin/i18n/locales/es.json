@@ -916,6 +916,7 @@
       "sla": "SLA",
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
+      "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
       "quickReplies": "Respuestas rápidas",
@@ -1784,6 +1785,47 @@
       },
       "save": "Guardar",
       "signatureTooLong": "La firma admite hasta {max} caracteres."
+    },
+    "automations": {
+      "title": "Automatizaciones",
+      "description": "Reglas que cambian tickets, dejan notas internas, avisan a agentes o envían avisos del sistema cuando ocurre algo o tras un tiempo en un estado. Se aplican en el orden de la lista.",
+      "enabled": "Activa",
+      "disabled": "Apagada",
+      "turnOn": "Encender",
+      "turnOff": "Apagar",
+      "stopProcessing": "No sigue con las demás",
+      "actionCount": "Sin acciones | {count} acción | {count} acciones",
+      "empty": {
+        "title": "Aún no hay reglas",
+        "text": "Cuando agregues reglas, aparecerán aquí en el orden en que se aplican."
+      },
+      "trigger": {
+        "timeAny": "Tras {amount} {unit} en el estado actual",
+        "timeInStatus": "Tras {amount} {unit} en {category}",
+        "timeUnit": {
+          "MINUTES": "{count} minuto | {count} minutos",
+          "HOURS": "{count} hora | {count} horas",
+          "DAYS": "{count} día | {count} días"
+        },
+        "event": {
+          "TICKET_CREATED": "Cuando se crea un ticket",
+          "CUSTOMER_REPLIED": "Cuando el cliente responde",
+          "STATUS_CHANGED": "Cuando cambia el estado",
+          "ASSIGNEE_CHANGED": "Cuando cambia el asignado",
+          "PRIORITY_CHANGED": "Cuando cambia la prioridad",
+          "TOPIC_CHANGED": "Cuando cambia el tema",
+          "SLA_BREACHED": "Cuando se vence un SLA",
+          "ESCALATION_CREATED": "Cuando se crea una derivación"
+        }
+      },
+      "statusCategory": {
+        "NEW": "Nuevo",
+        "OPEN": "Abierto",
+        "WAITING_CUSTOMER": "Esperando al cliente",
+        "ON_HOLD": "En espera",
+        "SOLVED": "Resuelto",
+        "CLOSED": "Cerrado"
+      }
     },
     "acknowledgement": {
       "firstUse": {

@@ -916,6 +916,7 @@
       "sla": "SLA",
       "identity": "Customer identity",
       "replies": "Replies",
+      "automations": "Automations",
       "mailbox": "Mailbox",
       "slack": "Slack",
       "quickReplies": "Quick replies",
@@ -1784,6 +1785,47 @@
       },
       "save": "Save",
       "signatureTooLong": "The signature takes up to {max} characters."
+    },
+    "automations": {
+      "title": "Automations",
+      "description": "Rules that change tickets, leave internal notes, notify agents or send system notices when something happens or after time in a status. They run in the order shown.",
+      "enabled": "On",
+      "disabled": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "stopProcessing": "Stops later rules",
+      "actionCount": "No actions | {count} action | {count} actions",
+      "empty": {
+        "title": "No rules yet",
+        "text": "When you add rules, they appear here in the order they apply."
+      },
+      "trigger": {
+        "timeAny": "After {amount} {unit} in the current status",
+        "timeInStatus": "After {amount} {unit} in {category}",
+        "timeUnit": {
+          "MINUTES": "{count} minute | {count} minutes",
+          "HOURS": "{count} hour | {count} hours",
+          "DAYS": "{count} day | {count} days"
+        },
+        "event": {
+          "TICKET_CREATED": "When a ticket is created",
+          "CUSTOMER_REPLIED": "When the customer replies",
+          "STATUS_CHANGED": "When the status changes",
+          "ASSIGNEE_CHANGED": "When the assignee changes",
+          "PRIORITY_CHANGED": "When the priority changes",
+          "TOPIC_CHANGED": "When the topic changes",
+          "SLA_BREACHED": "When an SLA is breached",
+          "ESCALATION_CREATED": "When an escalation is created"
+        }
+      },
+      "statusCategory": {
+        "NEW": "New",
+        "OPEN": "Open",
+        "WAITING_CUSTOMER": "Waiting for customer",
+        "ON_HOLD": "On hold",
+        "SOLVED": "Solved",
+        "CLOSED": "Closed"
+      }
     },
     "acknowledgement": {
       "firstUse": {

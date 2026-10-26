@@ -1,0 +1,77 @@
+import { fileURLToPath } from 'node:url';
+import { setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, mutate, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { panelTestEnv } from './support/panel-env';
+
+/** The automation rules of a product (ADR-0085 §10) as the panel meets them: shape and forward to the API. */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: 240_000,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
+const RULE = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
+
+const rule = {
+  id: RULE,
+  productId: PRODUCT,
+  name: 'Urgentes',
+  enabled: true,
+  position: 0,
+  trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+  conditions: { all: [], any: [] },
+  actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }],
+  stopProcessing: false,
+  version: 1,
+  createdAt: '2026-10-24T12:00:00.000Z',
+  updatedAt: '2026-10-24T12:00:00.000Z',
+};
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+
+describe('the automation rules of a product (ADR-0085)', () => {
+  it('lists the rules in apply order', async () => {
+    const list = { items: [rule], version: 2 };
+    api.stub('GET', `/v1/products/${PRODUCT}/automation-rules`, { status: 200, body: list });
+    const response = await send(jar, `/api/products/${PRODUCT}/automation-rules`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(list);
+  });
+
+  it('turns a rule off and on through the API', async () => {
+    api.stub('POST', `/v1/products/${PRODUCT}/automation-rules/${RULE}/disable`, { status: 204 });
+    api.stub('POST', `/v1/products/${PRODUCT}/automation-rules/${RULE}/enable`, { status: 204 });
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules/${RULE}/disable`)).status).toBe(204);
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules/${RULE}/enable`)).status).toBe(204);
+    expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules/${RULE}/disable`)).toBeDefined();
+    expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules/${RULE}/enable`)).toBeDefined();
+  });
+
+  it('reads one rule and a page of its runs', async () => {
+    const runs = { items: [{ id: '00000000-0000-7000-8000-0000000000a1', ticketId: '00000000-0000-7000-8000-0000000000a2', event: 'TICKET_CREATED', ranAt: '2026-10-24T12:00:00.000Z', actions: [{ type: 'SET_PRIORITY', outcome: 'DONE' }] }], nextCursor: null };
+    api.stub('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 200, body: rule });
+    api.stub('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=25`, { status: 200, body: runs });
+    expect(await (await send(jar, `/api/products/${PRODUCT}/automation-rules/${RULE}`)).json()).toEqual(rule);
+    expect(await (await send(jar, `/api/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=25`)).json()).toEqual(runs);
+    expect(callTo('GET', `/v1/products/${PRODUCT}/automation-rules/${RULE}/runs?limit=25`)).toBeDefined();
+  });
+});

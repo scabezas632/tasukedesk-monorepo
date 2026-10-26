@@ -133,6 +133,7 @@ export const slaBody = z
  */
 export const slaPolicyBody = z.object({ name: z.string().min(1).max(200), ...slaTargets }).strict();
 export const slaPolicyParams = z.object({ productId: uuid, policyId: uuid });
+export const automationRuleParams = z.object({ productId: uuid, ruleId: uuid });
 export const defaultSlaPolicyBody = z.object({ policyId: uuid }).strict();
 /** ADR-0060 §3: a company of the organization gets a policy of the product, or `null` for the default one. */
 export const companySlaPolicyBody = z.object({ policyId: uuid.nullable() }).strict();
