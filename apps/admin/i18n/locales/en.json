@@ -1833,6 +1833,31 @@
       "moveDown": "Move down",
       "deleteTitle": "Delete this rule?",
       "deleteText": "“{name}” will stop running and cannot be restored.",
+      "runs": {
+        "open": "Run history",
+        "title": "Run history — {name}",
+        "purpose": "When this rule ran on tickets and what each action did, newest first.",
+        "none": "This rule has not run yet.",
+        "loadError": "We could not load the run history.",
+        "more": "Show older runs",
+        "moreError": "We could not load older runs. What you see is still valid.",
+        "timeCheck": "On the hourly time check",
+        "ticketLink": "View ticket",
+        "outcome": {
+          "DONE": "Done",
+          "UNCHANGED": "No change needed",
+          "REFUSED": "Refused"
+        },
+        "action": {
+          "SET_ASSIGNEE": "Set assignee",
+          "SET_PRIORITY": "Set priority",
+          "SET_TOPIC": "Set topic",
+          "SET_STATUS_CATEGORY": "Set status category",
+          "ADD_INTERNAL_NOTE": "Add internal note",
+          "NOTIFY_AGENTS": "Notify agents",
+          "SEND_CUSTOMER_NOTICE": "Send customer notice"
+        }
+      },
       "editor": {
         "name": "Name",
         "triggerKind": "Trigger type",

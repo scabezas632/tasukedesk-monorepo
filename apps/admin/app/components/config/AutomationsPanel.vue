@@ -6,13 +6,16 @@ import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
 import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
 import AutomationRuleEditor from './AutomationRuleEditor.vue';
+import AutomationRuleRunHistory from './AutomationRuleRunHistory.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiDialog from '../ui/UiDialog.vue';
 import UiState from '../ui/UiState.vue';
 
 /** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
 const props = defineProps<{
+  productId: string;
   rules: readonly AutomationRule[];
   actions: AutomationRuleActions;
 }>();
@@ -21,6 +24,7 @@ const { t, te } = useI18n();
 const busy = ref<string>();
 const notice = ref<string>();
 const editing = ref<{ kind: 'new' } | { kind: 'edit'; id: string }>();
+const historyOf = ref<AutomationRule>();
 const edited = (): AutomationRule | undefined => {
   const state = editing.value;
   if (state?.kind !== 'edit') return undefined;
@@ -177,6 +181,13 @@ async function confirmDelete(): Promise<void> {
           <div class="automations__toolbar">
             <UiButton
               variant="secondary"
+              data-part="automation-runs"
+              @click="historyOf = rule"
+            >
+              {{ t('config.automations.runs.open') }}
+            </UiButton>
+            <UiButton
+              variant="secondary"
               data-part="automation-edit"
               @click="editing = { kind: 'edit', id: rule.id }"
             >
@@ -208,6 +219,18 @@ async function confirmDelete(): Promise<void> {
         {{ notice }}
       </p>
     </template>
+
+    <UiDialog
+      :open="historyOf !== undefined"
+      :title="t('config.automations.runs.title', { name: historyOf?.name ?? '' })"
+      @close="historyOf = undefined"
+    >
+      <AutomationRuleRunHistory
+        v-if="historyOf !== undefined"
+        :product-id="productId"
+        :rule="historyOf"
+      />
+    </UiDialog>
 
     <ConfigDialog
       :open="pendingDelete !== undefined"

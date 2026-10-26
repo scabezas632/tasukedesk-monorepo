@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import type { AutomationRule } from '@tasuke/sdk';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
 import AutomationsPanel from '../AutomationsPanel.vue';
@@ -21,6 +21,13 @@ const rule: AutomationRule = {
   updatedAt: '2026-10-24T12:00:00.000Z',
 };
 
+beforeEach(() => {
+  vi.stubGlobal('useApi', () => vi.fn(() => Promise.resolve({ items: [], nextCursor: null })));
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 function make(remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true }))) {
   const actions: AutomationRuleActions = {
     enable: vi.fn(),
@@ -30,7 +37,7 @@ function make(remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.reso
     remove,
     reorder: vi.fn(),
   };
-  const wrapper = mount(AutomationsPanel, { props: { rules: [rule], actions }, attachTo: document.body });
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, rules: [rule], actions }, attachTo: document.body });
   return { wrapper, remove };
 }
 
@@ -38,6 +45,16 @@ const submitDelete = async () => {
   document.querySelector<HTMLFormElement>('[data-part="automation-delete-dialog"]')?.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
   await flushPromises();
 };
+
+describe('the run history dialog', () => {
+  it('opens from the list and names the rule', async () => {
+    const { wrapper } = make();
+    await wrapper.get('[data-part="automation-runs"]').trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain(`Historial de ejecuciones — ${rule.name}`);
+    wrapper.unmount();
+  });
+});
 
 describe('deleting an automation rule', () => {
   it('keeps the dialog open with the refusal when remove fails', async () => {

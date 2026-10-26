@@ -1833,6 +1833,31 @@
       "moveDown": "Bajar",
       "deleteTitle": "¿Eliminar esta regla?",
       "deleteText": "«{name}» dejará de ejecutarse y no se puede recuperar.",
+      "runs": {
+        "open": "Historial de ejecuciones",
+        "title": "Historial de ejecuciones — {name}",
+        "purpose": "Cuándo se aplicó esta regla en tickets y qué hizo cada acción, de la más reciente a la más antigua.",
+        "none": "Esta regla todavía no se ejecutó.",
+        "loadError": "No pudimos cargar el historial de ejecuciones.",
+        "more": "Ver ejecuciones más antiguas",
+        "moreError": "No pudimos cargar ejecuciones más antiguas. Lo que ves sigue siendo válido.",
+        "timeCheck": "En el control horario",
+        "ticketLink": "Ver ticket",
+        "outcome": {
+          "DONE": "Hecho",
+          "UNCHANGED": "Sin cambios",
+          "REFUSED": "Rechazado"
+        },
+        "action": {
+          "SET_ASSIGNEE": "Asignar responsable",
+          "SET_PRIORITY": "Cambiar prioridad",
+          "SET_TOPIC": "Cambiar tema",
+          "SET_STATUS_CATEGORY": "Cambiar categoría de estado",
+          "ADD_INTERNAL_NOTE": "Agregar nota interna",
+          "NOTIFY_AGENTS": "Avisar a agentes",
+          "SEND_CUSTOMER_NOTICE": "Enviar aviso al cliente"
+        }
+      },
       "editor": {
         "name": "Nombre",
         "triggerKind": "Tipo de disparador",
