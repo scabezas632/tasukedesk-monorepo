@@ -1395,6 +1395,39 @@
             "properties": {
               "field": {
                 "enum": [
+                  "ORIGIN"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "enum": [
+                  "NEW",
+                  "FOLLOW_UP",
+                  "SPLIT",
+                  "IMPORTED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
                   "TOPIC"
                 ],
                 "type": "string"

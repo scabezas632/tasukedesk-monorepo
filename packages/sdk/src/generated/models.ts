@@ -820,6 +820,10 @@ export type AutomationCondition = {
   operator: 'IS' | 'IS_NOT';
   value: 'WEB' | 'EMAIL' | 'API';
 } | {
+  field: 'ORIGIN';
+  operator: 'IS' | 'IS_NOT';
+  value: 'NEW' | 'FOLLOW_UP' | 'SPLIT' | 'IMPORTED';
+} | {
   field: 'TOPIC';
   operator: 'IS' | 'IS_NOT';
   /**
