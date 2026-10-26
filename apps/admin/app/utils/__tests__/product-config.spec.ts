@@ -181,6 +181,10 @@ describe('the state of a configuration screen', () => {
     expect(screenState({ ...base, hasProduct: false, entitled: false, directoryReady: false })).toEqual({ state: 'noProduct' });
   });
 
+  it('never reaches ready without a product', () => {
+    expect(screenState({ ...base, hasProduct: false })).toEqual({ state: 'noProduct' });
+  });
+
   it('is forbidden to whoever does not administer the product, and asks nothing of the configuration: it never shows it', () => {
     expect(screenState({ ...base, entitled: false })).toEqual({ state: 'forbidden' });
     expect(screenState({ ...base, entitled: false, directoryReady: false, directoryError: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' })).toEqual({ state: 'forbidden' });
