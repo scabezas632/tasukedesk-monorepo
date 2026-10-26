@@ -19,7 +19,10 @@ export const AUTOMATION_EVENTS = [
 
 export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];
 
-export type TimeStatusScope = 'any' | 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
+/** Status categories a time rule may name (ADR-0085 §1: never `CLOSED`). */
+export const TIME_RULE_STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED'] as const;
+
+export type TimeStatusScope = 'any' | (typeof TIME_RULE_STATUS_CATEGORIES)[number];
 
 export type TriggerDraft =
   | { kind: 'EVENT'; event: AutomationEventName }
@@ -70,7 +73,8 @@ export function triggerToDraft(trigger: AutomationTrigger): TriggerDraft {
     kind: 'TIME',
     amount: trigger.after.amount,
     unit: trigger.after.unit,
-    statusScope: category === undefined || category === null ? 'any' : category,
+    statusScope:
+      category === undefined || category === null || category === 'CLOSED' ? 'any' : category,
     statusId: trigger.status?.statusId ?? null,
   };
 }
@@ -106,9 +110,18 @@ export function draftToUpdate(draft: RuleDraft, expectedVersion: number): Update
   };
 }
 
+export type RuleDraftValidationIssue = 'name' | 'actions' | 'timeAmount' | 'noteText' | 'noticeText';
+
+export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationIssue | undefined {
+  if (draft.name.trim() === '') return 'name';
+  if (draft.actions.length === 0) return 'actions';
+  if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return 'timeAmount';
+  const primary = draft.actions[0];
+  if (primary?.type === 'ADD_INTERNAL_NOTE' && primary.note.source === 'TEXT' && primary.note.text.trim() === '') return 'noteText';
+  if (primary?.type === 'SEND_CUSTOMER_NOTICE' && primary.template.trim() === '') return 'noticeText';
+  return undefined;
+}
+
 export function validateRuleDraft(draft: RuleDraft): boolean {
-  if (draft.name.trim() === '') return false;
-  if (draft.actions.length === 0) return false;
-  if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return false;
-  return true;
+  return ruleDraftValidationIssue(draft) === undefined;
 }

@@ -91,20 +91,31 @@ describe('the automation rules of a product (ADR-0085)', () => {
     expect(await conflict.json()).toMatchObject({ data: { code: 'CONCURRENT_MODIFICATION' } });
   });
 
-  it('creates, updates, deletes and reorders rules through the API', async () => {
-    const createBody = { name: 'Nueva', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false };
+  const createBody = { name: 'Nueva', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false };
+
+  it('creates a rule and forwards the body', async () => {
     api.stub('POST', `/v1/products/${PRODUCT}/automation-rules`, { status: 201, body: { id: RULE, version: 1 } });
     expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules`, createBody)).status).toBe(200);
     expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules`)?.body).toEqual(createBody);
+  });
 
+  it('updates a rule at the expected version', async () => {
     const updateBody = { ...createBody, name: 'Cambiada', expectedVersion: 2 };
     api.stub('PUT', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 200, body: { version: 3 } });
     expect((await mutate(jar, 'PUT', `/api/products/${PRODUCT}/automation-rules/${RULE}`, updateBody)).status).toBe(200);
+    expect(callTo('PUT', `/v1/products/${PRODUCT}/automation-rules/${RULE}`)?.body).toEqual(updateBody);
+  });
 
+  it('deletes a rule', async () => {
     api.stub('DELETE', `/v1/products/${PRODUCT}/automation-rules/${RULE}`, { status: 204 });
     expect((await mutate(jar, 'DELETE', `/api/products/${PRODUCT}/automation-rules/${RULE}`)).status).toBe(204);
+    expect(callTo('DELETE', `/v1/products/${PRODUCT}/automation-rules/${RULE}`)).toBeDefined();
+  });
 
+  it('reorders rules with the version of the list', async () => {
+    const reorderBody = { ruleIds: [RULE], expectedVersion: 2 };
     api.stub('POST', `/v1/products/${PRODUCT}/automation-rules/reorder`, { status: 200, body: { version: 4 } });
-    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules/reorder`, { ruleIds: [RULE], expectedVersion: 2 })).status).toBe(200);
+    expect((await mutate(jar, 'POST', `/api/products/${PRODUCT}/automation-rules/reorder`, reorderBody)).status).toBe(200);
+    expect(callTo('POST', `/v1/products/${PRODUCT}/automation-rules/reorder`)?.body).toEqual(reorderBody);
   });
 });

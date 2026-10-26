@@ -1,6 +1,14 @@
 import type { AutomationRule, AutomationTrigger } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
-import { draftToCreate, draftToTrigger, emptyRuleDraft, ruleToDraft, triggerToDraft, validateRuleDraft } from '../automation-rule-draft';
+import {
+  draftToCreate,
+  draftToTrigger,
+  emptyRuleDraft,
+  ruleDraftValidationIssue,
+  ruleToDraft,
+  triggerToDraft,
+  validateRuleDraft,
+} from '../automation-rule-draft';
 
 const RULE: AutomationRule = {
   id: '00000000-0000-7000-8000-0000000000aa',
@@ -33,5 +41,17 @@ describe('automation-rule-draft', () => {
   it('refuses an empty name or no actions', () => {
     expect(validateRuleDraft(emptyRuleDraft())).toBe(false);
     expect(validateRuleDraft({ ...emptyRuleDraft(), name: 'X' })).toBe(true);
+    expect(ruleDraftValidationIssue(emptyRuleDraft())).toBe('name');
+    expect(ruleDraftValidationIssue({ ...emptyRuleDraft(), name: 'X', actions: [] })).toBe('actions');
+  });
+
+  it('maps a time rule scoped to CLOSED to any in the editor', () => {
+    const trigger: AutomationTrigger = {
+      type: 'TIME',
+      after: { amount: 1, unit: 'HOURS' },
+      status: { category: 'CLOSED', statusId: null },
+    };
+    const draft = triggerToDraft(trigger);
+    expect(draft.kind === 'TIME' ? draft.statusScope : undefined).toBe('any');
   });
 });

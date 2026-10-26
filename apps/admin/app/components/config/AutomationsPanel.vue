@@ -66,13 +66,20 @@ async function move(rule: AutomationRule, offset: -1 | 1): Promise<void> {
 }
 
 const pendingDelete = ref<AutomationRule>();
+const deleteError = ref<string>();
+function askDelete(rule: AutomationRule): void {
+  notice.value = undefined;
+  deleteError.value = undefined;
+  pendingDelete.value = rule;
+}
 async function confirmDelete(): Promise<void> {
   const rule = pendingDelete.value;
   if (rule === undefined || busy.value !== undefined) return;
   busy.value = rule.id;
+  deleteError.value = undefined;
   try {
     const outcome = await props.actions.remove(rule.id);
-    if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+    if (!outcome.ok) deleteError.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
     else pendingDelete.value = undefined;
   } finally {
     busy.value = undefined;
@@ -177,7 +184,7 @@ async function confirmDelete(): Promise<void> {
             <UiButton
               variant="secondary"
               data-part="automation-delete"
-              @click="pendingDelete = rule"
+              @click="askDelete(rule)"
             >
               {{ t('config.automations.delete') }}
             </UiButton>
@@ -206,6 +213,7 @@ async function confirmDelete(): Promise<void> {
       :title="t('config.automations.deleteTitle')"
       :submit-label="t('config.automations.delete')"
       :busy="busy !== undefined"
+      :error="deleteError"
       @submit="confirmDelete"
       @close="pendingDelete = undefined"
     >

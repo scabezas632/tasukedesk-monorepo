@@ -4,10 +4,12 @@ import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import {
   AUTOMATION_EVENTS,
+  TIME_RULE_STATUS_CATEGORIES,
   type RuleDraft,
   type TimeStatusScope,
-  validateRuleDraft,
+  ruleDraftValidationIssue,
 } from '../../utils/automation-rule-draft';
+import { STATUS_CATEGORIES } from '../../utils/ticket-query';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -122,22 +124,23 @@ const noticeTemplate = computed({
 
 const eventOptions = computed(() => AUTOMATION_EVENTS.map((event) => ({ value: event, label: t(`config.automations.trigger.event.${event}`) })));
 const categoryOptions = computed(() =>
-  ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((value) => ({
+  STATUS_CATEGORIES.map((value) => ({
     value,
     label: t(`config.automations.statusCategory.${value}`),
   })),
 );
 const timeScopeOptions = computed(() => [
   { value: 'any', label: t('config.automations.editor.timeScopeAny') },
-  ...['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED'].map((value) => ({
+  ...TIME_RULE_STATUS_CATEGORIES.map((value) => ({
     value,
     label: t(`config.automations.statusCategory.${value}`),
   })),
 ]);
 
 async function submit(): Promise<void> {
-  if (busy.value || !validateRuleDraft(form.value)) {
-    notice.value = t('config.automations.editor.invalid');
+  const issue = ruleDraftValidationIssue(form.value);
+  if (busy.value || issue !== undefined) {
+    notice.value = issue === undefined ? undefined : t(`config.automations.editor.validation.${issue}`);
     return;
   }
   busy.value = true;

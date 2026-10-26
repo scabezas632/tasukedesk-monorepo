@@ -1853,7 +1853,14 @@
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
         "enabledOnCreate": "Encender al crearla",
-        "invalid": "Completá el nombre y al menos una acción válida."
+        "invalid": "Completá el nombre y al menos una acción válida.",
+        "validation": {
+          "name": "Escribí un nombre para la regla.",
+          "actions": "Elegí al menos una acción.",
+          "timeAmount": "Ingresá un número entero de al menos 1.",
+          "noteText": "Escribí el texto de la nota interna.",
+          "noticeText": "Escribí la plantilla del aviso al cliente."
+        }
       }
     },
     "acknowledgement": {

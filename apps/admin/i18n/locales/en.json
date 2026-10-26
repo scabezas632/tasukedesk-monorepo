@@ -1853,7 +1853,14 @@
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
         "enabledOnCreate": "Turn on when created",
-        "invalid": "Fill in the name and at least one valid action."
+        "invalid": "Fill in the name and at least one valid action.",
+        "validation": {
+          "name": "Enter a name for this rule.",
+          "actions": "Choose at least one action.",
+          "timeAmount": "Enter a whole number of at least 1.",
+          "noteText": "Write the internal note text.",
+          "noticeText": "Write the customer notice template."
+        }
       }
     },
     "acknowledgement": {
