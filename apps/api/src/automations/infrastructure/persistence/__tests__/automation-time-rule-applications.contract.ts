@@ -60,6 +60,14 @@ export function automationTimeRuleApplicationsContract(make: () => Promise<{ app
       expect(await applications.appliedTo(RULE, [TICKET])).toEqual(new Map([[TICKET, LATER]]));
     });
 
+    it('remembers, finds and forgets an application remembered with upper-case ids', async () => {
+      await applications.remember(application({ ruleId: RULE.toUpperCase(), ticketId: TICKET.toUpperCase() }));
+      expect(await applications.appliedTo(RULE, [TICKET])).toEqual(new Map([[TICKET, ENTERED]]));
+      expect(await applications.ofTicket(TICKET)).toEqual([expect.objectContaining({ ruleId: RULE, ticketId: TICKET })]);
+      await applications.forget(RULE, TICKET, ENTERED);
+      expect(await applications.ofTicket(TICKET)).toEqual([]);
+    });
+
     it('sees nothing of another tenant', async () => {
       await applications.remember(application());
       expect(await inTenant(OTHER_TENANT_ID, () => applications.ofTicket(TICKET))).toEqual([]);

@@ -56,9 +56,13 @@ export class InMemoryAutomationTimeRuleApplications implements AutomationTimeRul
   private readonly rows = new TenantRows<AutomationTimeRuleApplication>();
 
   remember(application: AutomationTimeRuleApplication): Promise<void> {
-    const key = `${application.ruleId}:${application.ticketId}`;
+    // canonical ids, as the Mongo store keeps them through toBinary, so appliedTo, ofTicket and forget find them by any letter case
+    const canonical = (id: string): string => canonicalUuid(id) ?? id;
+    const ruleId = canonical(application.ruleId);
+    const ticketId = canonical(application.ticketId);
+    const key = `${ruleId}:${ticketId}`;
     const kept = this.rows.get(key);
-    this.rows.set(key, { ...structuredClone(application), id: kept?.id ?? application.id, productId: kept?.productId ?? application.productId });
+    this.rows.set(key, { ...structuredClone(application), ruleId, ticketId, id: kept?.id ?? canonical(application.id), productId: kept?.productId ?? canonical(application.productId) });
     return Promise.resolve();
   }
 
