@@ -124,6 +124,10 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
   describe('the conditions (§2)', () => {
     it.each<AutomationCondition>([
       { field: 'CHANNEL', operator: 'IS', value: 'EMAIL' },
+      { field: 'ORIGIN', operator: 'IS', value: 'NEW' },
+      { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' },
+      { field: 'ORIGIN', operator: 'IS', value: 'FOLLOW_UP' },
+      { field: 'ORIGIN', operator: 'IS', value: 'IMPORTED' },
       { field: 'TOPIC', operator: 'IS', value: TOPIC },
       { field: 'TOPIC', operator: 'IS', value: null },
       { field: 'PRIORITY', operator: 'IS_NOT', value: 'LOW' },
@@ -150,6 +154,8 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       ['an unknown category', { field: 'STATUS_CATEGORY', operator: 'IS', value: 'DONE' }],
       ['an unknown operator', { field: 'PRIORITY', operator: 'CONTAINS', value: 'URGENT' }],
       ['an unknown channel', { field: 'CHANNEL', operator: 'IS', value: 'SLACK' }],
+      ['an unknown origin', { field: 'ORIGIN', operator: 'IS', value: 'MERGED' }],
+      ['no origin', { field: 'ORIGIN', operator: 'IS', value: null }],
       ['an unknown SLA clock', { field: 'SLA', operator: 'IS', clock: 'TAKE', value: 'BREACHED' }],
       ['an unknown SLA standing', { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'LATE' }],
       ['an owner team that is not an id', { field: 'OWNER_TEAM', operator: 'IS', value: 'Mesa de ayuda' }],

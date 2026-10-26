@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AutomationCustomerNoticeCommand, AutomationTicketChangeCommand, AutomationTicketGateway, AutomationTimeCandidate, AutomationTimeQuery } from '../../../automations/application/ports/automation-ticket.gateway.js';
 import type { AutomationTicketFacts } from '../../../automations/domain/automation-conditions.js';
+import type { AutomationOrigin } from '../../../automations/domain/automation-rule.js';
 import type { AutomationActionOutcome } from '../../../automations/domain/automation-rule-run.js';
 import { renderCannedResponse } from '../../../shared/kernel/canned-response-template.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
@@ -20,6 +21,7 @@ import type { MoveTicketToCategory, TicketChangeResult } from '../../application
 import { automationNoticeTaskOf } from '../../application/system-notice-task.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
+import type { TicketSnapshot } from '../../domain/ticket.js';
 import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { TicketStateType } from '../../domain/ticket-vocabulary.js';
 
@@ -68,6 +70,12 @@ export function automationNoteIdOf(triggerEventId: string, ruleId: string, actio
 /** The key of a rule's run on an event: a UUID derived from both, the same on every delivery of the event. */
 export const automationNoticeKeyOf = (eventId: string, ruleId: string): string => derivedUuid('automation-customer-notice', `${eventId}:${ruleId}`);
 
+/** Where the ticket came from (ADR-0085 §2): imported (ADR-0078), split out of a message or a follow-up (ADR-0035), else a new request. */
+const originOf = (ticket: TicketSnapshot): AutomationOrigin => {
+  if (ticket.importedFrom !== undefined) return 'IMPORTED';
+  return ticket.origin?.kind ?? 'NEW';
+};
+
 /** A refusal is an outcome; a conflicting write is not: thrown, so the whole event is handled again on the ticket as it is now. */
 function outcomeOf(ticketId: string, result: TicketChangeResult): AutomationActionOutcome {
   if (result.outcome === 'CHANGED') return { outcome: 'DONE' };
@@ -101,6 +109,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       ticketId: snapshot.id,
       productId,
       channel: snapshot.source,
+      origin: originOf(snapshot),
       topicId: snapshot.topicId,
       priority: snapshot.priority,
       assigneeId: snapshot.assigneeId,

@@ -36,6 +36,7 @@ class FakeTickets implements AutomationTicketGateway {
     ticketId: TICKET,
     productId: PRODUCT,
     channel: 'EMAIL',
+    origin: 'NEW',
     topicId: null,
     priority: 'NORMAL',
     assigneeId: null,

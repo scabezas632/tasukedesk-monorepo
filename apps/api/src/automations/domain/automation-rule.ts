@@ -62,6 +62,13 @@ export type ConditionOperator = (typeof ConditionOperator)[keyof typeof Conditio
 export const AutomationChannel = { WEB: 'WEB', EMAIL: 'EMAIL', API: 'API' } as const;
 export type AutomationChannel = (typeof AutomationChannel)[keyof typeof AutomationChannel];
 
+/**
+ * Where a ticket came from (the ticketing vocabulary, kept here): a new request, the follow-up a customer message opens on a closed ticket, a ticket split out
+ * of a message of another one (ADR-0035), or a ticket imported from another help desk (ADR-0078).
+ */
+export const AutomationOrigin = { NEW: 'NEW', FOLLOW_UP: 'FOLLOW_UP', SPLIT: 'SPLIT', IMPORTED: 'IMPORTED' } as const;
+export type AutomationOrigin = (typeof AutomationOrigin)[keyof typeof AutomationOrigin];
+
 /** The fixed priorities of a ticket (ADR-0020). */
 export const AutomationPriority = { LOW: 'LOW', NORMAL: 'NORMAL', HIGH: 'HIGH', URGENT: 'URGENT' } as const;
 export type AutomationPriority = (typeof AutomationPriority)[keyof typeof AutomationPriority];
@@ -76,6 +83,7 @@ export type AutomationSlaClock = (typeof AutomationSlaClock)[keyof typeof Automa
  */
 export type AutomationCondition =
   | { readonly field: 'CHANNEL'; readonly operator: ConditionOperator; readonly value: AutomationChannel }
+  | { readonly field: 'ORIGIN'; readonly operator: ConditionOperator; readonly value: AutomationOrigin }
   | { readonly field: 'TOPIC'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'PRIORITY'; readonly operator: ConditionOperator; readonly value: AutomationPriority }
   | { readonly field: 'ASSIGNEE'; readonly operator: ConditionOperator; readonly value: string | null }
@@ -219,6 +227,8 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
   switch (condition.field) {
     case 'CHANNEL':
       return isOneOf(AutomationChannel, value) ? { field: 'CHANNEL', operator, value } : undefined;
+    case 'ORIGIN':
+      return isOneOf(AutomationOrigin, value) ? { field: 'ORIGIN', operator, value } : undefined;
     case 'PRIORITY':
       return isOneOf(AutomationPriority, value) ? { field: 'PRIORITY', operator, value } : undefined;
     case 'STATUS_CATEGORY':

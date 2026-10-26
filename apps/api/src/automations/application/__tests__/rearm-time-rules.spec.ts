@@ -25,6 +25,7 @@ const waitingHigh: AutomationTicketFacts = {
   ticketId: TICKET,
   productId: PRODUCT,
   channel: 'EMAIL',
+  origin: 'NEW',
   topicId: null,
   priority: 'HIGH',
   assigneeId: null,

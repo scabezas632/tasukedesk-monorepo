@@ -36,6 +36,8 @@ const SOLVED = '00000000-0000-7000-8000-0000000000c3';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const LINUS = '00000000-0000-7000-8000-0000000000e3';
 const RULE = '00000000-0000-7000-8000-0000000000f9';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000f1';
+const OTHER_MESSAGE = '00000000-0000-7000-8000-0000000000f2';
 const CHAIN = 'automation:00000000-0000-7000-8000-0000000000a9';
 
 const rule: AutomationActor = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
@@ -118,6 +120,7 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       ticketId,
       productId: PRODUCT,
       channel: 'EMAIL',
+      origin: 'NEW',
       topicId: null,
       priority: 'NORMAL',
       assigneeId: null,
@@ -128,6 +131,19 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       sla: { FIRST_RESPONSE: null, RESOLUTION: null },
       statusEnteredAt: clock.now(),
     });
+  });
+
+  it('answers where the ticket came from: new, a follow-up of a closed ticket, split out of a message, or imported (ADR-0035, ADR-0078)', async () => {
+    const origins = [];
+    for (const override of [
+      { origin: { kind: 'FOLLOW_UP' as const, ticketId: OTHER_TICKET } },
+      { origin: { kind: 'SPLIT' as const, ticketId: OTHER_TICKET, messageId: OTHER_MESSAGE } },
+      { importedFrom: 'ZENDESK' as const, externalId: 'zendesk:12345' },
+    ]) {
+      ticketId = await store(override);
+      origins.push((await gateway.factsOf(ticketId)).unwrap().origin);
+    }
+    expect(origins).toEqual(['FOLLOW_UP', 'SPLIT', 'IMPORTED']);
   });
 
   it('answers when the ticket entered its current status (ADR-0085 §1): the instant of its last change of status', async () => {

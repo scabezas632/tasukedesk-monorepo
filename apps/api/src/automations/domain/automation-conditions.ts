@@ -1,7 +1,7 @@
 import type { SlaStanding } from '../../shared/kernel/sla-clock.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { thresholdMinutesOf } from './automation-rule.js';
-import type { AutomationChannel, AutomationCondition, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
+import type { AutomationChannel, AutomationCondition, AutomationOrigin, AutomationConditions, AutomationPriority, AutomationSlaClock, AutomationTimeTrigger } from './automation-rule.js';
 
 /**
  * What a rule's conditions look at in a ticket of its product (ADR-0085 §2), as ticketing answers it when the rule runs: ids and closed sets only. The status
@@ -12,6 +12,7 @@ export interface AutomationTicketFacts {
   readonly ticketId: string;
   readonly productId: string;
   readonly channel: AutomationChannel;
+  readonly origin: AutomationOrigin;
   readonly topicId: string | null;
   readonly priority: AutomationPriority;
   readonly assigneeId: string | null;
@@ -28,6 +29,8 @@ function valueOf(condition: AutomationCondition, facts: AutomationTicketFacts): 
   switch (condition.field) {
     case 'CHANNEL':
       return facts.channel;
+    case 'ORIGIN':
+      return facts.origin;
     case 'TOPIC':
       return facts.topicId;
     case 'PRIORITY':

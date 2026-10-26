@@ -35,11 +35,13 @@ export type AutomationTrigger = z.infer<typeof automationTriggerSchema>;
 
 /**
  * ADR-0085 §2: one test of a ticket. References are ids: a status by its id, never by its name (golden rule 5). `null` is "none" (no topic, no assignee, no
- * company). The SLA is how one customer clock stands, as its badge says it (ADR-0058 §4).
+ * company). The SLA is how one customer clock stands, as its badge says it (ADR-0058 §4). The origin is where the ticket came from: a new request, the
+ * follow-up of a closed ticket, a split out of a message of another one (ADR-0035) or an import from another help desk (ADR-0078).
  */
 export const automationConditionSchema = z
   .discriminatedUnion('field', [
     z.strictObject({ field: z.literal('CHANNEL'), operator, value: z.enum(['WEB', 'EMAIL', 'API']) }),
+    z.strictObject({ field: z.literal('ORIGIN'), operator, value: z.enum(['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) }),
     z.strictObject({ field: z.literal('TOPIC'), operator, value: id.nullable() }),
     z.strictObject({ field: z.literal('PRIORITY'), operator, value: priority }),
     z.strictObject({ field: z.literal('ASSIGNEE'), operator, value: id.nullable() }),

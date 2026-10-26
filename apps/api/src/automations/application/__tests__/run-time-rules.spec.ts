@@ -38,6 +38,7 @@ const aTicket = (n: number, overrides: Partial<AutomationTicketFacts> = {}): Aut
   ticketId: ticketId(n),
   productId: PRODUCT,
   channel: 'EMAIL',
+  origin: 'NEW',
   topicId: null,
   priority: 'NORMAL',
   assigneeId: null,

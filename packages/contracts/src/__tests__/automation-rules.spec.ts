@@ -23,6 +23,13 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(updateAutomationRuleRequestSchema.safeParse(rule).success).toBe(false);
   });
 
+  it('takes a condition on where the ticket came from: new, a follow-up, a split or an import', () => {
+    for (const value of ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED']) {
+      expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS_NOT', value }], any: [] } }).success).toBe(true);
+    }
+    expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS', value: 'MERGED' }], any: [] } }).success).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],

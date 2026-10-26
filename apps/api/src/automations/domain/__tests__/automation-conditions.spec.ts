@@ -19,6 +19,7 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   ticketId: TICKET,
   productId: PRODUCT,
   channel: 'EMAIL',
+  origin: 'NEW',
   topicId: TOPIC,
   priority: 'HIGH',
   assigneeId: null,
@@ -39,6 +40,9 @@ describe('matchesConditions', () => {
   it.each<[string, AutomationCondition, boolean]>([
     ['channel is', { field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, true],
     ['channel is not', { field: 'CHANNEL', operator: 'IS_NOT', value: 'EMAIL' }, false],
+    ['origin is new', { field: 'ORIGIN', operator: 'IS', value: 'NEW' }, true],
+    ['origin is a split', { field: 'ORIGIN', operator: 'IS', value: 'SPLIT' }, false],
+    ['origin is not a split', { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }, true],
     ['topic is', { field: 'TOPIC', operator: 'IS', value: TOPIC }, true],
     ['topic is another', { field: 'TOPIC', operator: 'IS', value: OTHER_TOPIC }, false],
     ['topic is none', { field: 'TOPIC', operator: 'IS', value: null }, false],
