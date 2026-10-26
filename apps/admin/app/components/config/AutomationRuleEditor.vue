@@ -66,7 +66,13 @@ const timeScope = computed({
   get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.statusScope : 'any'),
   set: (scope: string) => {
     if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, statusScope: scope as TimeStatusScope, statusId: scope === 'any' ? null : form.value.trigger.statusId };
+    const next = scope as TimeStatusScope;
+    const prev = form.value.trigger.statusScope;
+    form.value.trigger = {
+      ...form.value.trigger,
+      statusScope: next,
+      statusId: next === 'any' || next !== prev ? null : form.value.trigger.statusId,
+    };
   },
 });
 
@@ -205,6 +211,7 @@ async function submit(): Promise<void> {
       />
       <UiSelect
         v-model="timeScope"
+        data-part="automation-time-scope"
         :label="t('config.automations.editor.timeScope')"
         :options="timeScopeOptions"
       />

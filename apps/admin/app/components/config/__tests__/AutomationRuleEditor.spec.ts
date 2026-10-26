@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
+import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
+import type { RuleDraft } from '../../../utils/automation-rule-draft';
+import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
+import AutomationRuleEditor from '../AutomationRuleEditor.vue';
+
+const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
+
+function actions(create = vi.fn(() => Promise.resolve({ ok: true }))): AutomationRuleActions {
+  return {
+    enable: vi.fn(),
+    disable: vi.fn(),
+    create,
+    update: vi.fn(() => Promise.resolve({ ok: true })),
+    remove: vi.fn(),
+    reorder: vi.fn(),
+  };
+}
+
+function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
+  const create = vi.fn(() => Promise.resolve({ ok: true }));
+  const update = vi.fn(() => Promise.resolve({ ok: true }));
+  const wrapper = mount(AutomationRuleEditor, {
+    props: { draft, actions: { ...actions(create), update }, ruleId, version },
+    attachTo: document.body,
+  });
+  return { wrapper, create, update };
+}
+
+const timeScopeSelect = (wrapper: ReturnType<typeof mount>) => wrapper.get('[data-part="automation-time-scope"] select');
+const timeScopeValues = (wrapper: ReturnType<typeof mount>) => {
+  const select = timeScopeSelect(wrapper).element as HTMLSelectElement;
+  return [...select.options].map((option) => option.value);
+};
+
+describe('the time scope of an automation rule', () => {
+  it('lists CLOSED only for a legacy rule that already has it, not for a new time rule', () => {
+    const legacy: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Legacy',
+      trigger: { kind: 'TIME', amount: 1, unit: 'HOURS', statusScope: 'CLOSED', statusId: STATUS_ID },
+    };
+    const { wrapper: legacyWrapper } = mountEditor(legacy, 'rule-1');
+    expect(timeScopeValues(legacyWrapper)).toContain('CLOSED');
+    legacyWrapper.unmount();
+
+    const { wrapper: newWrapper } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Nueva',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
+    });
+    expect(timeScopeValues(newWrapper)).not.toContain('CLOSED');
+    newWrapper.unmount();
+  });
+
+  it('refuses to save a legacy CLOSED scope and clears statusId when the scope changes', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Legacy',
+      trigger: { kind: 'TIME', amount: 1, unit: 'HOURS', statusScope: 'CLOSED', statusId: STATUS_ID },
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await wrapper.get('form').trigger('submit');
+    expect(update).not.toHaveBeenCalled();
+    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.timeScopeClosed);
+
+    await timeScopeSelect(wrapper).setValue('OPEN');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        trigger: expect.objectContaining({ statusScope: 'OPEN', statusId: null }),
+      }),
+      1,
+    );
+    wrapper.unmount();
+  });
+});
