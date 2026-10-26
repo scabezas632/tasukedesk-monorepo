@@ -260,5 +260,37 @@ describe('SendSystemNotice: the notice of an automation rule (ADR-0085 §3)', ()
       expect(reserve.mock.calls.map(([place]) => place.scope)).toEqual([RULE]);
       expect(sentRules()).toEqual([RULE]);
     });
+
+    describe('a reused record of another rule: the record\'s rule and its ADR-0053 guards win, whatever the run names', () => {
+      const storedFor = (ticketId: string, ruleId: string, onEscalation: boolean) =>
+        log.open({ id: ids.next(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: clock.now(), windowKey: KEY, ruleId, onEscalation });
+      const outcome = (ticketId: string) => log.records().filter((record) => record.ticketId === ticketId).map((record) => [record.ruleId, record.onEscalation, record.status, record.reason]);
+
+      it('guards a record of a rule on «escalation created» run under a plain rule: skipped once the escalation closed, sent with its template while open', async () => {
+        const closed = await openTicket();
+        await storedFor(closed.ticketId, ESCALATION_RULE, true);
+        await run(closed.ticketId, RULE);
+        expect(outcome(closed.ticketId)).toEqual([[ESCALATION_RULE, true, 'SKIPPED', 'WINDOW_CLOSED']]);
+
+        const open = await openTicket();
+        escalations.open(open.ticketId, WINDOW);
+        await storedFor(open.ticketId, ESCALATION_RULE, true);
+        await run(open.ticketId, RULE);
+        expect(outcome(open.ticketId)).toEqual([[ESCALATION_RULE, true, 'SENT', null]]);
+        expect(channel.handed.map((notice) => notice.text)).toEqual([`Hola Jane: otro equipo revisa ${open.number}.`]);
+        expect(sentRules()).toEqual([ESCALATION_RULE]);
+      });
+
+      it('never guards a record of a plain rule run under a rule on «escalation created»: no open escalation needed, not held back by a recent escalation notice', async () => {
+        const opened = await openTicket();
+        const earlier = await log.open({ id: ids.next(), ticketId: opened.ticketId, kind: 'ESCALATION_NOTICE', productId: PRODUCT, at: clock.now(), windowKey: WINDOW });
+        await log.settle(earlier.id, { status: 'SENT', at: clock.now() });
+        await storedFor(opened.ticketId, RULE, false);
+        await run(opened.ticketId, ESCALATION_RULE);
+        expect(outcome(opened.ticketId).at(-1)).toEqual([RULE, false, 'SENT', null]);
+        expect(channel.handed.map((notice) => notice.text)).toEqual([`Hola Jane: recibimos «My order» (${opened.number}) en Acme.`]);
+        expect(sentRules()).toEqual([RULE]);
+      });
+    });
   });
 });
