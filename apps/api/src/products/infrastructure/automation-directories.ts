@@ -6,11 +6,11 @@ import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
 import type { ProductRepository } from '../domain/product.repository.js';
-
-const PAGE = 100;
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
+
+const PAGE = 100;
 
 /**
  * Implements the automations ports (ADR-0085 §2, §3, §9): the topics, statuses and teams of THE product a rule names, and the customer notices its pre-created
@@ -23,15 +23,20 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly teams: TeamRepository,
     private readonly products: ProductRepository,
     private readonly reader: ProductReader,
+    /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
+    private readonly pageSize: number = PAGE,
   ) {}
 
-  /** ADR-0085 §9: every product of the organization, read page by page through the products' listing (its projection, no aggregate loaded). */
+  /**
+   * ADR-0085 §9: every product of the organization, active or not, read page by page through the products' listing (its projection, no aggregate loaded):
+   * the listing is keyed by the id, newest first, so the next page starts after the last id of the previous one and each product is read once.
+   */
   async productIds(): Promise<readonly string[]> {
     const ids: string[] = [];
     for (;;) {
-      const page = await this.reader.page({ limit: PAGE, ...(ids.length === 0 ? {} : { after: ids[ids.length - 1] }) });
+      const page = await this.reader.page({ limit: this.pageSize, ...(ids.length === 0 ? {} : { after: ids[ids.length - 1] }) });
       ids.push(...page.map((row) => row.id));
-      if (page.length < PAGE) return ids;
+      if (page.length < this.pageSize) return ids;
     }
   }
 

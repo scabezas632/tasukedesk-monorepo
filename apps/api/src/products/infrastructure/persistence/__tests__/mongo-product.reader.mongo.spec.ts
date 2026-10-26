@@ -16,6 +16,7 @@ import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/ou
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Product } from '../../../domain/product.js';
+import { ProductsAutomationDirectory } from '../../automation-directories.js';
 import { MongoProductReader, PRODUCT_LIST_PROJECTION, PRODUCT_LIST_SORT, productListFilter } from '../mongo-product.reader.js';
 import { MongoProductRepository } from '../mongo-product.repository.js';
 import { ProductSchema } from '../product.schema.js';
@@ -116,6 +117,26 @@ describe('MongoProductReader', () => {
       const ids = await seedMany();
       const { examined, returned } = await plan({ productIds: [ids[3], ids[17], ids[44]] as string[], limit: 26 });
       expect([examined, returned]).toEqual([3, 3]);
+    });
+  });
+
+  // ADR-0085 §9: the post-rollout step reconciles every product of the organization through this reader, a page after another by the last id.
+  describe('every product, page after page (ProductsAutomationDirectory)', () => {
+    it('pages in id order, newest first, inactive products included, each product once', async () => {
+      await reset();
+      const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+      const ids: string[] = [];
+      for (const prefix of ['AAA', 'BBB', 'CCC', 'DDD', 'EEE']) {
+        const product = expectOk(Product.create({ name: prefix, prefix, timeZone: 'America/Santiago' }, ctx));
+        expectOk(await repository.save(product));
+        ids.push(product.id);
+      }
+      await products.collection.updateOne({ _id: toBinary(ids[2] ?? '') }, { $set: { active: false } });
+
+      const newestFirst = [...ids].reverse();
+      expect((await reader.page({ limit: 2, after: newestFirst[1] as string })).map((row) => [row.id, row.active])).toEqual([[newestFirst[2], false], [newestFirst[3], true]]);
+      const directory = new ProductsAutomationDirectory({} as never, {} as never, {} as never, {} as never, reader, 2);
+      expect(await directory.productIds()).toEqual(newestFirst);
     });
   });
 });
