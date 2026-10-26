@@ -1,8 +1,11 @@
 import type { ScheduleTask } from '../../shared/application/scheduler.js';
-import { ESCALATION_NOTICE_GRACE_MS } from '../../shared/kernel/escalation-notice-template.js';
 import { SystemNoticeKind } from './system-notice.policy.js';
 
-/** The scheduler task that sends one automatic notice (ADR-0050 §5, ADR-0035 §3-4, ADR-0053 §5). Its payload is ids and a kind: never an address or a text (golden rule 7). */
+/**
+ * The scheduler task that sends one automatic notice (ADR-0050 §5, ADR-0035 §3-4, ADR-0053 §5, ADR-0085 §3). The acknowledgement and the escalation notice are no
+ * longer scheduled (their pre-created rules send them, ADR-0085 §9), but one scheduled before that release still runs with its own payload. Its payload is
+ * ids and a kind: never an address or a text (golden rule 7).
+ */
 export const SEND_SYSTEM_NOTICE_TASK = 'ticketing.send-system-notice';
 
 export interface SendSystemNoticePayload {
@@ -18,18 +21,6 @@ export const systemNoticeTaskOf = (payload: SendSystemNoticePayload, runAt: Date
   payload: { ticketId: payload.ticketId, messageId: payload.messageId, kind: payload.kind },
   runAt,
   dedupeKey: `${SEND_SYSTEM_NOTICE_TASK}:${payload.kind}:${payload.ticketId}`,
-});
-
-/**
- * The escalation notice of one escalation window (ADR-0053 §4-5), scheduled by whoever learns that the ticket went from no open escalation to at least one,
- * `ESCALATION_NOTICE_GRACE_MS` after that instant: an escalation made by mistake and closed within the wait sends nothing. `windowKey` is the id of the
- * escalation that opened the window: one task and one notice per window, whatever runs again. No e-mail id: the notice answers the ticket's thread as a reply does.
- */
-export const escalationNoticeTaskOf = (window: { readonly ticketId: string; readonly windowKey: string }, openedAt: Date): ScheduleTask => ({
-  type: SEND_SYSTEM_NOTICE_TASK,
-  payload: { ticketId: window.ticketId, kind: SystemNoticeKind.ESCALATION_NOTICE, windowKey: window.windowKey },
-  runAt: new Date(openedAt.getTime() + ESCALATION_NOTICE_GRACE_MS),
-  dedupeKey: `${SEND_SYSTEM_NOTICE_TASK}:${SystemNoticeKind.ESCALATION_NOTICE}:${window.ticketId}:${window.windowKey}`,
 });
 
 /**

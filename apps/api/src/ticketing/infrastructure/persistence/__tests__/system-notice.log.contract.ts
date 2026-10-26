@@ -79,6 +79,25 @@ export function systemNoticeLogContract(make: () => Promise<SystemNoticeLog>): v
       expect(await log.uncertainOther(ticketId, 'ESCALATION_NOTICE', second.id, AT)).toBe(false);
     });
 
+    it('lists the records of a ticket of a kind opened since an instant, of one rule when it names one (ADR-0085 §9)', async () => {
+      const log = await make();
+      const ticketId = anId();
+      const [rule, otherRule] = [anId(), anId()];
+      const later = new Date(AT.getTime() + 60_000);
+      const acknowledged = await log.open({ id: anId(), ticketId, kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT });
+      await log.settle(acknowledged.id, { status: 'SENT', at: AT });
+      const ofRule = await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: later, windowKey: anId(), ruleId: rule });
+      await log.open({ id: anId(), ticketId, kind: 'AUTOMATION_NOTICE', productId: PRODUCT, at: later, windowKey: anId(), ruleId: otherRule });
+      await log.open({ id: anId(), ticketId: anId(), kind: 'ACKNOWLEDGEMENT', productId: PRODUCT, at: AT });
+
+      expect(await log.recordsOf(ticketId, 'ACKNOWLEDGEMENT', AT)).toEqual([expect.objectContaining({ id: acknowledged.id, status: 'SENT', createdAt: AT })]);
+      expect(await log.recordsOf(ticketId, 'ACKNOWLEDGEMENT', later)).toEqual([]);
+      expect(await log.recordsOf(ticketId, 'AUTOMATION_NOTICE', AT, rule.toUpperCase())).toEqual([expect.objectContaining({ id: ofRule.id, ruleId: rule, status: 'PENDING' })]);
+      expect(await log.recordsOf(ticketId, 'AUTOMATION_NOTICE', AT)).toHaveLength(2);
+      expect(await log.recordsOf(ticketId, 'AUTOMATION_NOTICE', AT, 'not-an-id')).toEqual([]);
+      expect(await log.recordsOf('not-an-id', 'ACKNOWLEDGEMENT', AT)).toEqual([]);
+    });
+
     it('counts the hand-overs, marks the admission and settles once: a settled record never moves again', async () => {
       const log = await make();
       const ticketId = anId();

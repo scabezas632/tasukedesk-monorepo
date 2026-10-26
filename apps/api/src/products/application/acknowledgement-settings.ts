@@ -40,6 +40,9 @@ export const loadProduct = async (products: ProductRepository, productId: string
 /**
  * ADR-0050 §1-3: the PRODUCT_ADMIN of the product turns the acknowledgement of new e-mail tickets on or off and writes its template (only the allowed
  * fields; turning it on needs one). Policy first; the whole setting is replaced; the change is audited without the text.
+ *
+ * @deprecated ADR-0085 §9: the acknowledgement is now the product's pre-created rule «Acuse de recibo», and this setting no longer sends anything. Kept, with its
+ * endpoint, for the panel until the rule editor replaces its screen.
  */
 export class ConfigureAcknowledgement {
   constructor(

@@ -5,8 +5,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { SeedExampleRules } from '../src/automations/application/seed-example-rules.js';
 import { SendSystemNotice } from '../src/ticketing/application/send-system-notice.js';
-import { escalationNoticeTaskOf } from '../src/ticketing/application/system-notice-task.js';
 import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { Scheduler } from '../src/shared/application/scheduler.js';
 import { FakeOpenEscalationsReader } from './fakes/fake-ticketing-ports.js';
@@ -25,9 +25,10 @@ const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke
 await google.start();
 
 /**
- * The automatic notices of golden rule 1 through the app, against the fake of Gmail: the acknowledgement of ADR-0050 (TicketOpened from the outbox schedules it,
- * the scheduler task sends it through the system notice port), the NOT_SUPPORT notice of ADR-0035 §3-4 and the escalation notice of ADR-0053 (the test plays
- * the escalations context: it opens the window and schedules the task as its consumer will).
+ * The automatic notices of golden rule 1 through the app, against the fake of Gmail: the acknowledgement, now the product's pre-created rule «Acuse de recibo»
+ * (ADR-0085 §9: TicketOpened from the outbox runs the rule, whose notice the scheduler task sends through the system notice port), the NOT_SUPPORT notice of
+ * ADR-0035 §3-4, and the old acknowledgement and escalation notice of ADR-0050 and ADR-0053 that were scheduled before the release that replaced them by rules
+ * (the test schedules their tasks with the payloads that release wrote).
  */
 describe('email through the app: automatic notices', () => {
   const escalations = new FakeOpenEscalationsReader();
@@ -40,6 +41,7 @@ describe('email through the app: automatic notices', () => {
   const { w } = world;
   let admin: Headers;
   let support: string;
+  let acknowledgementRule: string;
   let sequence = 0;
 
   afterAll(async () => {
@@ -47,14 +49,27 @@ describe('email through the app: automatic notices', () => {
   });
   beforeEach(async () => {
     await Promise.all(
-      ['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'scheduled_tasks', 'system_notices', 'system_notice_quotas', 'automation_rules', 'automation_rule_orders', 'automation_rule_runs'].map((name) => w.connection.collection(name).deleteMany({})),
+      ['support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'scheduled_tasks', 'system_notices', 'system_notice_quotas', 'automation_rules', 'automation_rule_orders', 'automation_rule_runs', 'automation_notice_rule_seeds', 'automation_example_seeds'].map((name) => w.connection.collection(name).deleteMany({})),
     );
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
     google.reset();
     admin = await world.productAdminOf(w.productA);
     support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
+    // The product configured its acknowledgement before it got its pre-created rules: the rule takes it over, on and with its text (ADR-0085 §9).
     await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: true, template: TEMPLATE }).expect(204);
+    await w.app.get(SeedExampleRules).execute({ tenantId: TEST_TENANT_ID, productId: w.productA });
+    acknowledgementRule = fromBinary((await w.connection.collection('automation_notice_rule_seeds').findOne({}))?.['acknowledgementRuleId'] as never);
   });
+
+  const switchRule = async (ruleId: string, to: 'enable' | 'disable') => w.as(w.http.post(`/v1/products/${w.productA}/automation-rules/${ruleId}/${to}`), admin).expect(204);
+  /** The task the release before ADR-0085 §9 scheduled for an old notice, with the payload it wrote; it may still be pending when the new release starts. */
+  const scheduleOldNotice = async (payload: { ticketId: string; kind: 'ACKNOWLEDGEMENT'; messageId: string } | { ticketId: string; kind: 'ESCALATION_NOTICE'; windowKey: string }) =>
+    w.app.get<Scheduler>(SCHEDULER).schedule({
+      type: 'ticketing.send-system-notice',
+      payload,
+      runAt: new Date(),
+      dedupeKey: `ticketing.send-system-notice:${payload.kind}:${payload.ticketId}${payload.kind === 'ESCALATION_NOTICE' ? `:${payload.windowKey}` : ''}`,
+    });
 
   const poll = (mailboxId = support) => w.app.get(PollMailbox).execute({ tenantId: TEST_TENANT_ID, mailboxId });
   const mail = (headers: readonly string[], options: { authenticated?: boolean } = {}): string => {
@@ -74,7 +89,7 @@ describe('email through the app: automatic notices', () => {
   const notices = async () => Promise.all(google.sent(SUPPORT).map((sent) => PostalMime.parse(sent.raw)));
   const recordsByReason = async (): Promise<string[]> => (await w.connection.collection('system_notices').find().toArray()).map((doc) => String(doc['reason'] ?? doc['status']));
 
-  it('acknowledges a new e-mail ticket once, in its thread, as an automatic reply with the number and never the message', async () => {
+  it('acknowledges a new e-mail ticket once, by its pre-created rule, in its thread, as an automatic reply with the number and never the message', async () => {
     google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
     await poll();
     await runNotices();
@@ -92,11 +107,38 @@ describe('email through the app: automatic notices', () => {
 
     await w.dispatcher.drain();
     const audit = await w.audit.listByAggregate('Ticket', fromBinary(ticket?._id as never));
-    expect(audit.filter((entry) => entry.eventType === 'ticketing.acknowledgement-sent')).toHaveLength(1);
+    expect(audit.filter((entry) => entry.eventType === 'ticketing.automation-notice-sent').map((entry) => entry.facts)).toEqual([expect.objectContaining({ ruleId: acknowledgementRule })]);
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ 'payload.kind': 'ACKNOWLEDGEMENT' })).toBe(0); // the old acknowledgement is no longer scheduled
+  });
+
+  it('still sends an old acknowledgement scheduled before the deploy, once, when the rule sent nothing', async () => {
+    await switchRule(acknowledgementRule, 'disable');
+    google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
+    await poll();
+    const ticket = await w.connection.collection('tickets').findOne({});
+    const message = await w.connection.collection('messages').findOne({ ticketId: ticket?._id });
+    await scheduleOldNotice({ ticketId: fromBinary(ticket?._id as never), kind: 'ACKNOWLEDGEMENT', messageId: fromBinary(message?._id as never) });
+    await runNotices();
+    await runNotices();
+
+    expect(await notices()).toHaveLength(1);
+    expect((await w.connection.collection('system_notices').find().toArray()).map((doc): unknown[] => [doc['kind'], doc['status']])).toEqual([['ACKNOWLEDGEMENT', 'SENT']]);
+  });
+
+  it('never sends both an old acknowledgement and the notice of the rule that replaced it for one ticket (an old process scheduled both)', async () => {
+    google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
+    await poll();
+    const ticket = await w.connection.collection('tickets').findOne({});
+    const message = await w.connection.collection('messages').findOne({ ticketId: ticket?._id });
+    await scheduleOldNotice({ ticketId: fromBinary(ticket?._id as never), kind: 'ACKNOWLEDGEMENT', messageId: fromBinary(message?._id as never) });
+    await runNotices();
+
+    expect(await notices()).toHaveLength(1);
+    expect((await recordsByReason()).sort()).toEqual(['SENT', 'SUPERSEDED']);
   });
 
   it('sends the notice of a rule through the system notice port, once per rule and event, with its template and the allowed fields only (ADR-0085 §3)', async () => {
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: TEMPLATE }).expect(204);
+    await switchRule(acknowledgementRule, 'disable');
     const created = (await w.as(w.http.post(`/v1/products/${w.productA}/automation-rules`), admin).send({
       name: 'Acuse por regla',
       enabled: true,
@@ -123,7 +165,7 @@ describe('email through the app: automatic notices', () => {
     expect(history.items.filter((line) => line['type'] === 'AUTOMATION_NOTICE_SENT')).toEqual([expect.objectContaining({ ruleId: created.id })]);
   });
 
-  it('does not acknowledge an unauthenticated sender, a noreply address, automatic mail nor the e-mail of a product that has it off', async () => {
+  it('does not acknowledge an unauthenticated sender, a noreply address, automatic mail nor the e-mail of a product whose rule is off', async () => {
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Sin firma'], { authenticated: false }));
     google.deliver(SUPPORT, mail(['From: noreply@example.org', `To: ${SUPPORT}`, 'Subject: Pedido 77']));
     google.deliver(SUPPORT, mail(['From: bo@example.org', `To: ${SUPPORT}`, 'Subject: Fuera de la oficina', 'Auto-Submitted: auto-replied']));
@@ -132,7 +174,7 @@ describe('email through the app: automatic notices', () => {
     expect(google.sent(SUPPORT)).toEqual([]);
     expect((await recordsByReason()).sort()).toEqual(['SENDER_NOT_AUTHENTICATED', 'SYSTEM_ADDRESS']); // the automatic mail opened no ticket at all (ADR-0024)
 
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: TEMPLATE }).expect(204);
+    await switchRule(acknowledgementRule, 'disable');
     google.deliver(SUPPORT, mail(['From: cy@example.org', `To: ${SUPPORT}`, 'Subject: Hola']));
     await poll();
     await runNotices();
@@ -161,7 +203,7 @@ describe('email through the app: automatic notices', () => {
   });
 
   it('tells a customer who writes on a ticket discarded as NOT_SUPPORT, once, with the fixed text and nothing of the ticket', async () => {
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: null }).expect(204);
+    await switchRule(acknowledgementRule, 'disable');
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Quiero comprar']));
     await poll();
     const first = sequence;
@@ -180,8 +222,8 @@ describe('email through the app: automatic notices', () => {
     expect(await w.connection.collection('tickets').countDocuments()).toBe(1);
   });
 
-  it('tells the customer once per escalation window, after the grace wait, in the thread and with nothing of the escalation (ADR-0053)', async () => {
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: null }).expect(204);
+  it('still sends an old escalation notice scheduled before the deploy, once per window, in the thread and with nothing of the escalation (ADR-0053)', async () => {
+    await switchRule(acknowledgementRule, 'disable');
     await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
     google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
     await poll();
@@ -189,8 +231,8 @@ describe('email through the app: automatic notices', () => {
     const ticketId = fromBinary(ticket?._id as never);
 
     escalations.open(ticketId, ESCALATION);
-    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date()));
-    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date())); // the event delivered twice
+    await scheduleOldNotice({ ticketId, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION });
+    await scheduleOldNotice({ ticketId, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION }); // scheduled twice
     expect(await w.connection.collection('scheduled_tasks').countDocuments({ type: 'ticketing.send-system-notice', status: 'PENDING' })).toBe(1);
     await runNotices();
     await runNotices();
@@ -210,13 +252,13 @@ describe('email through the app: automatic notices', () => {
     escalations.close(ticketId);
   });
 
-  it('sends nothing when the escalations of the window were closed during the grace wait', async () => {
+  it('sends nothing for an old escalation notice whose window was closed during the grace wait', async () => {
     await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: false, template: null }).expect(204);
+    await switchRule(acknowledgementRule, 'disable');
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Otra consulta']));
     await poll();
     const ticketId = fromBinary((await w.connection.collection('tickets').findOne({ 'pii.originalSubject': 'Otra consulta' }))?._id as never);
-    await w.app.get<Scheduler>(SCHEDULER).schedule(escalationNoticeTaskOf({ ticketId, windowKey: ESCALATION }, new Date()));
+    await scheduleOldNotice({ ticketId, kind: 'ESCALATION_NOTICE', windowKey: ESCALATION });
     await runNotices();
     expect(google.sent(SUPPORT)).toEqual([]);
     expect((await w.connection.collection('system_notices').find({ kind: 'ESCALATION_NOTICE' }).toArray()).map((doc): unknown[] => [doc['status'], doc['reason'], doc['windowKey']])).toEqual([['SKIPPED', 'WINDOW_CLOSED', ESCALATION]]);

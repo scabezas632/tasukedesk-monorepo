@@ -67,7 +67,6 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { TicketOpenedAcknowledgementHandler } from './infrastructure/notices/ticket-opened-acknowledgement.handler.js';
 import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -248,8 +247,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0072 §7, §10: the daily expiry of the files whose retention ran out, brought forward when the retention is saved.
     this.tasks.register(new ExpireAttachmentsTaskHandler(this.expiry));
     this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
-    // ADR-0050 §5, ADR-0035 §3-4: TicketOpened schedules the acknowledgement; the task sends either notice through the system notice port.
-    this.events.register(new TicketOpenedAcknowledgementHandler(this.scheduler));
+    // ADR-0035 §3-4, ADR-0085 §3: the task sends a notice through the system notice port. The acknowledgement and the escalation notice are no longer
+    // scheduled (their pre-created rules send them, ADR-0085 §9); one scheduled before the deploy still runs here.
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
     // ADR-0059 §3: a change of a product's calendar moves the due instants of its running SLA clocks, in the background.
     this.events.register(new SlaConfiguredHandler(this.scheduler));
@@ -603,9 +602,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // ADR-0055 §5: the ticket's side of an escalation, which the escalations context calls inside the unit of work of each command.
     {
       provide: SyncTicketWithEscalations,
-      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, scheduler: Scheduler, access: TicketAccessPolicy, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
-        new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name), sla }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, SCHEDULER, TicketAccessPolicy, UNIT_OF_WORK, TicketSlaKeeper],
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, workflows: WorkflowDirectory, access: TicketAccessPolicy, unitOfWork: UnitOfWork, sla: TicketSlaKeeper) =>
+        new SyncTicketWithEscalations({ tickets, statuses, workflows, access, unitOfWork, logger: new NestAppLogger(SyncTicketWithEscalations.name), sla }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, TicketSlaKeeper],
     },
     {
       provide: TransitionTicket,

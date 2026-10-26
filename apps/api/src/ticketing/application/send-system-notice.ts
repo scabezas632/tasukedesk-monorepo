@@ -13,6 +13,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
@@ -22,6 +23,7 @@ import { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import type { AutomationNoticeTemplateDirectory } from './ports/automation-notice-template.directory.js';
 import type { OpenEscalationsReader } from './ports/open-escalations.reader.js';
+import type { PrecreatedNoticeRuleDirectory, PrecreatedNoticeRules } from './ports/precreated-notice-rule.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { OutboundSystemNotice, SystemNoticeChannel, SystemNoticeOutcome } from './ports/system-notice.channel.js';
 import type { NoticeChange, NoticeFailureReason, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from './ports/system-notice.log.js';
@@ -130,6 +132,8 @@ export interface SendSystemNoticeDeps {
   readonly escalations: OpenEscalationsReader;
   /** The templates of the rules' notices (ADR-0085 §3). Without it, an automation notice never leaves (skipped as not applicable). */
   readonly automationNotices?: AutomationNoticeTemplateDirectory;
+  /** Which rules of a product replaced its old notices (ADR-0085 §9). Without it, an old notice and its rule never read each other's records. */
+  readonly precreatedRules?: PrecreatedNoticeRuleDirectory;
   readonly events: EventRecorder;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
@@ -145,6 +149,27 @@ const normalized = (address: string): string => address.trim().toLowerCase();
  * names one: such a notice is never sent (its template is unknown and its sent event would not name the rule its contract requires).
  */
 const ruleOf = (record: SystemNoticeRecord, run: SendSystemNoticeRun): string | undefined => record.ruleId ?? run.ruleId;
+/** What an old notice and the notice of the pre-created rule that replaced it look for of each other (ADR-0085 §9); `undefined` for any other notice. */
+function counterpartOf(kind: SystemNoticeKind, ruleId: string | undefined, rules: PrecreatedNoticeRules): { readonly kind: SystemNoticeKind; readonly ruleId?: string; readonly oncePerTicket: boolean } | undefined {
+  const rule = ruleId === undefined ? undefined : canonicalUuid(ruleId);
+  switch (kind) {
+    case SystemNoticeKind.ACKNOWLEDGEMENT:
+      return { kind: SystemNoticeKind.AUTOMATION_NOTICE, ruleId: rules.acknowledgementRuleId, oncePerTicket: true };
+    case SystemNoticeKind.ESCALATION_NOTICE:
+      return { kind: SystemNoticeKind.AUTOMATION_NOTICE, ruleId: rules.escalationNoticeRuleId, oncePerTicket: false };
+    case SystemNoticeKind.AUTOMATION_NOTICE:
+      if (rule !== undefined && rule === canonicalUuid(rules.acknowledgementRuleId)) return { kind: SystemNoticeKind.ACKNOWLEDGEMENT, oncePerTicket: true };
+      if (rule !== undefined && rule === canonicalUuid(rules.escalationNoticeRuleId)) return { kind: SystemNoticeKind.ESCALATION_NOTICE, oncePerTicket: false };
+      return undefined;
+    case SystemNoticeKind.NOT_SUPPORT:
+      return undefined;
+  }
+}
+
+/** The record opened first, by its instant and then its id: two runs that compare the same two records always agree on which one it is. */
+const openedBefore = (other: SystemNoticeRecord, mine: SystemNoticeRecord): boolean =>
+  other.createdAt.getTime() < mine.createdAt.getTime() || (other.createdAt.getTime() === mine.createdAt.getTime() && other.id < mine.id);
+
 /** `jane+tag@x` is `jane@x`: the directory keeps the mailboxes without their subaddresses. */
 const withoutSubaddress = (address: string): string => {
   const [local = '', domain = ''] = normalized(address).split('@');
@@ -152,9 +177,10 @@ const withoutSubaddress = (address: string): string => {
 };
 
 /**
- * Sends one of the automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4, ADR-0053, ADR-0085 §3), run by the scheduler task that `TicketOpened`
- * (acknowledgement), an e-mail on a discarded ticket (NOT_SUPPORT), the opening of an escalation window (escalation notice) or a rule of the product (its
- * notice, once per rule and event, counted per rule in the per-address limit) scheduled. The only holder of the system notice port.
+ * Sends one of the automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4, ADR-0053, ADR-0085 §3), run by the scheduler task that an e-mail on a
+ * discarded ticket (NOT_SUPPORT) or a rule of the product (its notice, once per rule and event, counted per rule in the per-address limit) scheduled. The
+ * acknowledgement and the escalation notice are pre-created rules now (ADR-0085 §9); an old one scheduled before that release still runs here, and never
+ * leaves next to the notice of the rule that replaced it (`superseded`). The only holder of the system notice port.
  *
  * 1. The record of the ticket, kind and window is opened first, with a conditional write: a notice leaves at most once per ticket (once per window for the
  *    escalation notice), whatever runs again.
@@ -201,6 +227,7 @@ export class SendSystemNotice {
     const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(ruleId === undefined ? {} : { scope: ruleId }), recipient: normalized(recipient), noticeId: record.id };
     // No rule to send it for: settled for good, before any retry is spent on it, so its record never stays PENDING (nothing handed over, no event).
     if (automation && ruleId === undefined) return this.fail(record, place, 'RULE_UNKNOWN', ctx);
+    if (await this.superseded(record, ruleId, ctx)) return this.skip(record, place, NoticeSkipReason.SUPERSEDED, ctx);
     if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, place, 'RETRIES_EXHAUSTED', ctx);
     // ADR-0050 §5: the hour it may wait for its channel is counted from the first wait; past it, the channel is never called again.
     if (record.waitingSince !== null && ctx.now.getTime() - record.waitingSince.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);
@@ -271,6 +298,24 @@ export class SendSystemNotice {
     const last = await this.deps.log.lastSentAt(ticketId, SystemNoticeKind.ESCALATION_NOTICE);
     if (last !== undefined && ctx.now.getTime() - last.getTime() < ESCALATION_NOTICE_SEPARATION_MS) return true;
     return this.deps.log.uncertainOther(ticketId, SystemNoticeKind.ESCALATION_NOTICE, recordId, new Date(ctx.now.getTime() - UNCERTAIN_NOTICE_HORIZON_MS));
+  }
+
+  /**
+   * ADR-0085 §9: the acknowledgement and the escalation notice became pre-created rules, and the release that did it stopped scheduling the old notices. A
+   * process of the previous release may still schedule both an old notice and the notice of its rule for one occasion until it is replaced (the migration
+   * runs before the old processes stop), and an old notice scheduled before the deploy still runs. So an old notice and the notice of the rule that
+   * replaced it read each other's records of the ticket: once its counterpart left, or was opened first and may still leave, this one is superseded (never
+   * both; at most once, as the notices prefer). The counterpart of the acknowledgement is any of the ticket (one per ticket); that of the escalation notice
+   * one of the last 24 hours (ADR-0053 §4.4: never two in 24 hours).
+   */
+  private async superseded(record: SystemNoticeRecord, ruleId: string | undefined, ctx: DomainContext): Promise<boolean> {
+    if (this.deps.precreatedRules === undefined || record.kind === SystemNoticeKind.NOT_SUPPORT) return false;
+    const rules = await this.deps.precreatedRules.noticeRulesOf(record.productId);
+    const counterpart = rules === undefined ? undefined : counterpartOf(record.kind, ruleId, rules);
+    if (counterpart === undefined) return false;
+    const since = counterpart.oncePerTicket ? new Date(0) : new Date(ctx.now.getTime() - ESCALATION_NOTICE_SEPARATION_MS);
+    const others = await this.deps.log.recordsOf(record.ticketId, counterpart.kind, since, counterpart.ruleId);
+    return others.some((other) => other.status === 'SENT' || (other.status === 'PENDING' && openedBefore(other, record)));
   }
 
   /** ADR-0085 §3: the template of the rule's notice while the rule is on and still sends it; read when it runs, as the product's templates are. */

@@ -28,6 +28,11 @@ export const NoticeSkipReason = {
   WINDOW_CLOSED: 'WINDOW_CLOSED',
   /** ADR-0053 §4.4: the ticket had an escalation notice in the last 24 hours. */
   NOTIFIED_RECENTLY: 'NOTIFIED_RECENTLY',
+  /**
+   * ADR-0085 §9: an old acknowledgement or escalation notice and the pre-created rule that replaced it both ran for one occasion (a process of the previous
+   * release scheduled both); the other one left, or was opened first.
+   */
+  SUPERSEDED: 'SUPERSEDED',
 } as const;
 export type NoticeSkipReason = (typeof NoticeSkipReason)[keyof typeof NoticeSkipReason];
 

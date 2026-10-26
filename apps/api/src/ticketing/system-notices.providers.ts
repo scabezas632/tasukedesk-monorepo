@@ -1,4 +1,5 @@
 import type { AutomationNoticeTemplateDirectory } from './application/ports/automation-notice-template.directory.js';
+import type { PrecreatedNoticeRuleDirectory } from './application/ports/precreated-notice-rule.directory.js';
 import type { Provider } from '@nestjs/common';
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import type { Metrics } from '../shared/application/metrics.js';
@@ -31,7 +32,7 @@ import type { TicketRepository } from './domain/ticket.repository.js';
 import { NotConfiguredSystemNoticeChannel, SwitchableSupportAddressDirectory, SwitchableSystemNoticeChannel } from './infrastructure/notices/switchable-system-notices.js';
 import { MongoSystemNoticeLog, MongoSystemNoticeQuota, SystemNoticeQuotaSchema, SystemNoticeSchema } from './infrastructure/persistence/mongo-system-notice.log.js';
 import type { SystemNoticeDoc, SystemNoticeQuotaDoc } from './infrastructure/persistence/mongo-system-notice.log.js';
-import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA, TICKET_REPOSITORY } from './ticketing.tokens.js';
+import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA, TICKET_REPOSITORY } from './ticketing.tokens.js';
 
 /**
  * The automatic notices of golden rule 1 (ADR-0035 §4, ADR-0050, ADR-0053), in the ticketing context: the system notice port (the e-mail context plugs its channel and its
@@ -70,14 +71,15 @@ export const SYSTEM_NOTICE_PROVIDERS: Provider[] = [
       unitOfWork: UnitOfWork,
       contexts: DomainContextFactory,
       automationNotices: AutomationNoticeTemplateDirectory,
+      precreatedRules: PrecreatedNoticeRuleDirectory,
       metrics: Metrics | undefined,
     ) =>
       new SendSystemNotice({
-        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS,
+        tickets, messages, conversations, settings, teams, channel, log, quota, addresses, channelCheck, escalations, automationNotices, precreatedRules, events, unitOfWork, contexts, logger: new NestAppLogger(SendSystemNotice.name), metrics: metrics ?? NOOP_METRICS,
       }),
     inject: [
       TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_TEAM_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SYSTEM_NOTICE_QUOTA,
-      SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, OPEN_ESCALATIONS_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, { token: METRICS, optional: true },
+      SUPPORT_ADDRESS_DIRECTORY, CustomerChannelCheck, OPEN_ESCALATIONS_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY, { token: METRICS, optional: true },
     ],
   },
 ];

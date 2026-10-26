@@ -68,6 +68,11 @@ export interface SystemNoticeLog {
    * over at least once. An older one is not counted: its attempts are over, and a run that died with it must not silence the ticket for good.
    */
   uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string, since: Date): Promise<boolean>;
+  /**
+   * The records of the ticket of this kind opened at or after `since`, of the rule `ruleId` only when it is given (an automation notice). ADR-0085 §9: an old
+   * notice and the pre-created rule that replaced it read each other's.
+   */
+  recordsOf(ticketId: string, kind: SystemNoticeKind, since: Date, ruleId?: string): Promise<SystemNoticeRecord[]>;
   /** Marks it counted in the per-address limit. False when it is no longer PENDING. */
   admit(id: string): Promise<boolean>;
   /** Counts one more hand-over to the channel. False when it is no longer PENDING. */

@@ -132,6 +132,14 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     return other !== undefined;
   }
 
+  async recordsOf(ticketId: string, kind: SystemNoticeKind, since: Date, ruleId?: string): Promise<SystemNoticeRecord[]> {
+    const canonical = canonicalUuid(ticketId);
+    const rule = ruleId === undefined ? undefined : canonicalUuid(ruleId);
+    if (canonical === undefined || (ruleId !== undefined && rule === undefined)) return [];
+    const docs = await this.notices.find({ ticketId: toBinary(canonical), kind, createdAt: { $gte: since }, ...(rule === undefined ? {} : { ruleId: toBinary(rule) }) });
+    return docs.map(recordOf);
+  }
+
   admit(id: string): Promise<boolean> {
     return this.pending(id, { $set: { admitted: true } });
   }

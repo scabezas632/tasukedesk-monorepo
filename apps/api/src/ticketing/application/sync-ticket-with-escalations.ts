@@ -1,5 +1,4 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
-import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
@@ -13,7 +12,6 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { WorkflowDirectory } from './ports/workflow.directory.js';
-import { escalationNoticeTaskOf } from './system-notice-task.js';
 import { isTriageTicket } from './ticket-access.policy.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
@@ -30,7 +28,6 @@ export interface SyncTicketWithEscalationsDeps {
   readonly tickets: TicketRepository;
   readonly statuses: StatusDirectory;
   readonly workflows: WorkflowDirectory;
-  readonly scheduler: Scheduler;
   readonly access: TicketAccessPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly logger: AppLogger;
@@ -45,8 +42,9 @@ const SYNC_REASON = 'escalation-sync';
  * What ticketing does for the escalations context (ADR-0053 §4, ADR-0055 §5 and §8), called INSIDE the unit of work of each escalation command through the
  * escalations port `EscalatedTickets`:
  *
- * - The first open escalation of a ticket opens its escalation window: the ticket moves to the status that holds the INTERNAL_REVIEW role and the ADR-0053
- *   escalation notice of that window is scheduled.
+ * - The first open escalation of a ticket opens its escalation window: the ticket moves to the status that holds the INTERNAL_REVIEW role and the window is
+ *   announced (`ticketing.escalation-window-opened`). The ADR-0053 escalation notice is no longer scheduled here: the product's pre-created rule «Aviso al
+ *   derivar» runs on that event (ADR-0085 §9).
  * - The last one that closes leaves the window: to the PENDING_COMMUNICATION status when an escalation of the window was resolved, else to the REOPEN one.
  * - Opening another escalation, or closing one that is not the last, moves nothing.
  *
@@ -79,10 +77,7 @@ export class SyncTicketWithEscalations {
         ticket.openEscalationWindow(change.windowKey, systemOf(ctx));
       }
       await this.deps.sla.keep(ticket, ctx);
-      const saved = await this.save(ticket);
-      // Only once the ticket is saved: a conflicting write (the loser of two openings) schedules nothing, whether or not the scheduler joins the transaction.
-      if (saved.isOk() && opens) await this.deps.scheduler.schedule(escalationNoticeTaskOf({ ticketId: ticket.id, windowKey: change.windowKey }, ctx.now));
-      return saved;
+      return this.save(ticket);
     });
   }
 

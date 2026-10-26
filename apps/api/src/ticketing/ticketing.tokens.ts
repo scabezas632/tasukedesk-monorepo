@@ -91,3 +91,5 @@ export const TEXT_TICKET_SEARCH = Symbol('TextTicketSearch');
 export const ATLAS_TICKET_SEARCH = Symbol('AtlasTicketSearch');
 /** `AutomationRuleNoticeTemplates`, bound by `AutomationRuleStoreModule`: the template of a rule's customer notice (`AutomationNoticeTemplateDirectory`). */
 export const AUTOMATION_NOTICE_TEMPLATE_DIRECTORY = Symbol('AutomationNoticeTemplateDirectory');
+/** `AutomationPrecreatedNoticeRules`, bound by `AutomationRuleStoreModule`: the rules a product's old notices became (`PrecreatedNoticeRuleDirectory`). */
+export const PRECREATED_NOTICE_RULE_DIRECTORY = Symbol('PrecreatedNoticeRuleDirectory');

@@ -34,6 +34,8 @@ import { MongoAutomationExampleSeeds } from './infrastructure/persistence/mongo-
 import { AutomationNoticeRuleSeedSchema } from './infrastructure/persistence/automation-notice-rule-seed.schema.js';
 import type { AutomationNoticeRuleSeedDoc } from './infrastructure/persistence/automation-notice-rule-seed.schema.js';
 import { MongoAutomationNoticeRuleSeeds } from './infrastructure/persistence/mongo-automation-notice-rule-seeds.js';
+import { AutomationPrecreatedNoticeRules } from './infrastructure/automation-precreated-notice-rules.js';
+import type { AutomationNoticeRuleSeeds } from './domain/automation-notice-rules.js';
 import { AutomationTimeRuleApplicationSchema } from './infrastructure/persistence/automation-time-rule-application.schema.js';
 import type { AutomationTimeRuleApplicationDoc } from './infrastructure/persistence/automation-time-rule-application.schema.js';
 import { MongoAutomationTimeRuleApplications } from './infrastructure/persistence/mongo-automation-time-rule-applications.js';
@@ -42,7 +44,7 @@ import type { AutomationRuleRunDoc, AutomationTicketTallyDoc } from './infrastru
 import { MongoAutomationRuleRunLog, MongoAutomationTicketTally } from './infrastructure/persistence/mongo-automation-rule-runs.js';
 import { AutomationRuleNoticeTemplates } from './infrastructure/automation-rule-notice-templates.js';
 import type { AutomationRuleRepository } from './domain/automation-rule.repository.js';
-import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
+import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
 import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from './infrastructure/persistence/mongo-automation-rule.repository.js';
@@ -109,8 +111,10 @@ class AutomationEventRegistration implements OnModuleInit {
     },
     // ADR-0085 §3: ticketing reads the template of a rule's customer notice when it runs.
     { provide: AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleNoticeTemplates(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
+    // ADR-0085 §9: ticketing tells an old notice from the notice of the rule that replaced it.
+    { provide: PRECREATED_NOTICE_RULE_DIRECTORY, useFactory: (seeds: AutomationNoticeRuleSeeds) => new AutomationPrecreatedNoticeRules(seeds), inject: [AUTOMATION_NOTICE_RULE_SEEDS] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

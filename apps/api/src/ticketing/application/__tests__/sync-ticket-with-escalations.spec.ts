@@ -3,7 +3,6 @@ import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
-import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -17,7 +16,6 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { escalationNoticeTaskOf } from '../system-notice-task.js';
 import { SyncTicketWithEscalations } from '../sync-ticket-with-escalations.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
@@ -45,7 +43,6 @@ const agent = (teamIds: string[], role: 'AGENT' | 'SUPERVISOR' = 'AGENT'): Actor
 describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket follows its escalation window)', () => {
   let tickets: InMemoryTicketRepository;
   let workflows: FakeWorkflowDirectory;
-  let scheduler: InMemoryScheduler;
   let logger: FakeAppLogger;
   let sync: SyncTicketWithEscalations;
   let ticketId: string;
@@ -73,9 +70,8 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
     for (const [from, to] of [[NEW, REVIEW], [IN_PROGRESS, REVIEW], [REVIEW, PENDING], [REVIEW, IN_PROGRESS]] as const) {
       workflows.add({ productId: PRODUCT, version: 1, from, to, toCategory: StatusCategory.OPEN, conditions: { minimumRole: null, assigneeOnly: false, teamIds: [] } });
     }
-    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     logger = new FakeAppLogger();
-    sync = new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper() });
+    sync = new SyncTicketWithEscalations({ tickets, statuses, workflows, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper() });
     const opened = expectOk(
       Ticket.open(
         {
@@ -109,14 +105,13 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
   });
 
   describe('escalationOpened', () => {
-    it('opens the window: moves the ticket to the INTERNAL_REVIEW status as the system and schedules the escalation notice of the window', async () => {
+    it('opens the window: moves the ticket to the INTERNAL_REVIEW status as the system; the window\'s event alone stands for the notice (its pre-created rule sends it, ADR-0085 §9)', async () => {
       expectOk(await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper()));
       expect((await current()).state).toEqual({ type: 'PRODUCT', statusId: REVIEW, statusCategory: 'ON_HOLD', workflowVersion: 1 });
       expect(tickets.outbox.map((event) => [event.type, event.actor, event.payload['toStatusId']])).toEqual([
         ['ticketing.ticket-status-changed', { type: 'SYSTEM', id: 'escalation-sync' }, REVIEW],
         ['ticketing.escalation-window-opened', { type: 'SYSTEM', id: 'escalation-sync' }, undefined],
       ]);
-      expect(scheduler.pending()).toEqual([expect.objectContaining(escalationNoticeTaskOf({ ticketId, windowKey: WINDOW }, clock.now()))]);
       expect(logger.warnings).toEqual([]);
     });
 
@@ -134,27 +129,25 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       expect(tickets.outbox.map((event) => event.type)).toEqual(['ticketing.escalation-window-opened']);
     });
 
-    it('takes the ticket id in any spelling of its UUID, and schedules the notice under its canonical id', async () => {
+    it('takes the ticket id in any spelling of its UUID, and announces the window under its canonical id', async () => {
       expectOk(await sync.escalationOpened({ ticketId: ticketId.toUpperCase(), windowKey: WINDOW, opensWindow: true }, helper()));
 
       expect((await current()).state).toMatchObject({ statusId: REVIEW });
-      expect(scheduler.pending()).toEqual([expect.objectContaining(escalationNoticeTaskOf({ ticketId, windowKey: WINDOW }, clock.now()))]);
+      expect(tickets.outbox.find((event) => event.type === 'ticketing.escalation-window-opened')?.payload).toMatchObject({ ticketId });
     });
 
-    it('schedules the notice only once the ticket is saved: a conflicting write schedules nothing, whatever the scheduler joins', async () => {
+    it('answers a conflicting write as such, so the escalation command runs again', async () => {
       tickets.save = () => Promise.resolve(Err(new ConcurrencyError('Ticket', ticketId)));
 
       expect((await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: true }, helper())).isErr()).toBe(true);
-      expect(scheduler.tasks).toEqual([]);
     });
 
-    it('joins an open window without moving the ticket or scheduling anything, but still writes the ticket (concurrent openings and closings conflict on it)', async () => {
+    it('joins an open window without moving or announcing anything, but still writes the ticket (concurrent openings and closings conflict on it)', async () => {
       const before = (await current()).version;
       expectOk(await sync.escalationOpened({ ticketId, windowKey: WINDOW, opensWindow: false }, helper()));
       expect((await current()).state).toMatchObject({ statusId: NEW });
       expect((await current()).version).toBe(before + 1);
       expect(tickets.outbox).toEqual([]);
-      expect(scheduler.pending()).toEqual([]);
     });
 
     it('moves the ticket even when its workflow version lacks the transition, and leaves a warning with ids only', async () => {
@@ -206,7 +199,7 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
       statuses.setEscalationSync(PRODUCT, REVIEW, PENDING);
       const terms = new FakeSlaTermsDirectory();
       terms.configure(PRODUCT, slaOn({ pauseOnHold }));
-      return new SyncTicketWithEscalations({ tickets, statuses, workflows, scheduler, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper(terms) });
+      return new SyncTicketWithEscalations({ tickets, statuses, workflows, access: new TicketAccessPolicy(), unitOfWork: new InMemoryUnitOfWork(), logger, sla: slaKeeper(terms) });
     };
     const clocks = async () => (await tickets.findById(ticketId)).unwrap().slaClocks;
 

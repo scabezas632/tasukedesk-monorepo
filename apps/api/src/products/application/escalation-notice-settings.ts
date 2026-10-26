@@ -33,6 +33,9 @@ export interface EscalationNoticeView extends EscalationNoticeSettings {
 /**
  * ADR-0053 §1-2: the PRODUCT_ADMIN of the product turns the notice to the customer of an escalated ticket on or off and writes its template (only the
  * allowed fields; turning it on needs one). Policy first; the whole setting is replaced; the change is audited without the text.
+ *
+ * @deprecated ADR-0085 §9: the escalation notice is now the product's pre-created rule «Aviso al derivar», and this setting no longer sends anything. Kept, with its
+ * endpoint, for the panel until the rule editor replaces its screen.
  */
 export class ConfigureEscalationNotice {
   constructor(

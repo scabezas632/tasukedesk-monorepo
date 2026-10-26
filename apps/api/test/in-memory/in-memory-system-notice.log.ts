@@ -1,3 +1,4 @@
+import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { assertQuotaOptions } from '../../src/ticketing/application/ports/system-notice.log.js';
 import type { NoticeChange, OpenNotice, QuotaAnswer, QuotaPlace, SupportAddressDirectory, SystemNoticeLog, SystemNoticeQuota, SystemNoticeRecord } from '../../src/ticketing/application/ports/system-notice.log.js';
 import type { SystemNoticeKind } from '../../src/ticketing/application/system-notice.policy.js';
@@ -25,6 +26,14 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
   uncertainOther(ticketId: string, kind: SystemNoticeKind, exceptId: string, since: Date): Promise<boolean> {
     return Promise.resolve(
       this.rows.values().some((row) => row.ticketId === ticketId && row.kind === kind && row.id !== exceptId && row.status === 'PENDING' && row.handedOver > 0 && row.createdAt >= since),
+    );
+  }
+
+  recordsOf(ticketId: string, kind: SystemNoticeKind, since: Date, ruleId?: string): Promise<SystemNoticeRecord[]> {
+    const rule = ruleId === undefined ? undefined : canonicalUuid(ruleId);
+    if (ruleId !== undefined && rule === undefined) return Promise.resolve([]);
+    return Promise.resolve(
+      this.rows.values().filter((row) => row.ticketId === ticketId && row.kind === kind && row.createdAt >= since && (rule === undefined || (row.ruleId !== null && canonicalUuid(row.ruleId) === rule))).map((row) => ({ ...row })),
     );
   }
 
