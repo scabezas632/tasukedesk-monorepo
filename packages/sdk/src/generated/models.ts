@@ -973,7 +973,10 @@ export type AutomationRuleRunActionsItem = {
   type: AutomationRuleRunActionsItemType;
 };
 
-export type AutomationRuleRunEvent = typeof AutomationRuleRunEvent[keyof typeof AutomationRuleRunEvent];
+/**
+ * @nullable
+ */
+export type AutomationRuleRunEvent = typeof AutomationRuleRunEvent[keyof typeof AutomationRuleRunEvent] | null;
 
 
 export const AutomationRuleRunEvent = {
@@ -989,6 +992,7 @@ export const AutomationRuleRunEvent = {
 
 export interface AutomationRuleRun {
   actions: AutomationRuleRunActionsItem[];
+  /** @nullable */
   event: AutomationRuleRunEvent;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;

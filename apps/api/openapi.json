@@ -1837,6 +1837,7 @@
               "SLA_BREACHED",
               "ESCALATION_CREATED"
             ],
+            "nullable": true,
             "type": "string"
           },
           "id": {
