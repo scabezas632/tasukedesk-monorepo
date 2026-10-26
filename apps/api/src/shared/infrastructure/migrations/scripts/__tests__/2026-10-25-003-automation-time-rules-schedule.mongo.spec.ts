@@ -33,6 +33,8 @@ describe('migration 2026-10-25-003-automation-time-rules-schedule', () => {
   beforeAll(async () => {
     database = await openTestDatabase();
     db = database.connection.db as MigrationDb;
+    // The scheduler's own index (scheduled-task.schema): one active task per tenant and dedupe key; a terminal task has given its key up.
+    await db.collection('scheduled_tasks').createIndex({ tenantId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } });
   });
   afterAll(async () => {
     await database.close();
@@ -73,6 +75,46 @@ describe('migration 2026-10-25-003-automation-time-rules-schedule', () => {
     await automationTimeRulesSchedule.up(db);
     await automationTimeRulesSchedule.up(db);
     expect((await tasks()).map((task) => task._id)).toEqual([pending]);
+  });
+
+  it('schedules a new check for a product whose previous one finished or failed (a terminal task gave its dedupe key up)', async () => {
+    await db.collection<Row>('automation_rules').insertMany([rule(TENANT_A, PRODUCT_1, true), rule(TENANT_A, PRODUCT_2, true)]);
+    // As the runner leaves a terminal task: COMPLETED or FAILED, without its dedupe key (mongo-scheduler, scheduled-task-runner).
+    const [completed, failed] = [toBinary('00000000-0000-7000-8000-0000000000f2'), toBinary('00000000-0000-7000-8000-0000000000f3')];
+    await db.collection<Row>('scheduled_tasks').insertMany([
+      { _id: completed, tenantId: TENANT_A, type: TASK, payload: { productId: PRODUCT_1 }, runAt: new Date(), status: 'COMPLETED', attempts: 1 },
+      { _id: failed, tenantId: TENANT_A, type: TASK, payload: { productId: PRODUCT_2 }, runAt: new Date(), status: 'FAILED', attempts: 1 },
+    ]);
+    await automationTimeRulesSchedule.up(db);
+    const pending = (await tasks()).filter((task) => task['status'] === 'PENDING');
+    expect(pending.map((task) => [task['payload'], task['dedupeKey']])).toEqual([[{ productId: PRODUCT_1 }, `${TASK}:${PRODUCT_1}`], [{ productId: PRODUCT_2 }, `${TASK}:${PRODUCT_2}`]]);
+    expect(pending.map((task) => task._id)).not.toContainEqual(completed);
+  });
+
+  it('takes the active task another writer inserted at the same time as the check already scheduled (a duplicate key on the dedupe index)', async () => {
+    await db.collection<Row>('automation_rules').insertOne(rule(TENANT_A, PRODUCT_1, true));
+    const theirs = toBinary('00000000-0000-7000-8000-0000000000f4');
+    // The scheduler wrote the task between the upsert's read and its insert: the insert hits the unique (tenantId, dedupeKey) index.
+    const racing = new Proxy(db, {
+      get: (target, property, receiver) => {
+        if (property !== 'collection') return Reflect.get(target, property, receiver) as unknown;
+        return (name: string) => {
+          const collection = target.collection(name);
+          if (name !== 'scheduled_tasks') return collection;
+          return new Proxy(collection, {
+            get: (inner, key, innerReceiver) => {
+              if (key !== 'updateOne') return Reflect.get(inner, key, innerReceiver) as unknown;
+              return async (filter: Record<string, unknown>, update: { $setOnInsert: Record<string, unknown> }) => {
+                await inner.insertOne({ ...update.$setOnInsert, ...filter, _id: theirs } as never);
+                return inner.insertOne({ ...update.$setOnInsert, ...filter }); // E11000 on { tenantId, dedupeKey }
+              };
+            },
+          });
+        };
+      },
+    });
+    await expect(automationTimeRulesSchedule.up(racing)).resolves.toBeUndefined();
+    expect((await tasks()).map((task) => task._id)).toEqual([theirs]);
   });
 
   it('runs on a location without rules', async () => {
