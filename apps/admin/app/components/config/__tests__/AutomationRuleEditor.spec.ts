@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
 import type { RuleDraft } from '../../../utils/automation-rule-draft';
@@ -8,6 +8,11 @@ import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 
 const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
+
+const attached: VueWrapper[] = [];
+afterEach(() => {
+  while (attached.length) attached.pop()?.unmount();
+});
 
 function actions(create = vi.fn(() => Promise.resolve({ ok: true }))): AutomationRuleActions {
   return {
@@ -27,11 +32,12 @@ function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
     props: { draft, actions: { ...actions(create), update }, ruleId, version },
     attachTo: document.body,
   });
+  attached.push(wrapper);
   return { wrapper, create, update };
 }
 
-const timeScopeSelect = (wrapper: ReturnType<typeof mount>) => wrapper.get('[data-part="automation-time-scope"] select');
-const timeScopeValues = (wrapper: ReturnType<typeof mount>) => {
+const timeScopeSelect = (wrapper: VueWrapper) => wrapper.get('[data-part="automation-time-scope"] select');
+const timeScopeValues = (wrapper: VueWrapper) => {
   const select = timeScopeSelect(wrapper).element as HTMLSelectElement;
   return [...select.options].map((option) => option.value);
 };
@@ -45,7 +51,6 @@ describe('the time scope of an automation rule', () => {
     };
     const { wrapper: legacyWrapper } = mountEditor(legacy, 'rule-1');
     expect(timeScopeValues(legacyWrapper)).toContain('CLOSED');
-    legacyWrapper.unmount();
 
     const { wrapper: newWrapper } = mountEditor({
       ...emptyRuleDraft(),
@@ -53,7 +58,6 @@ describe('the time scope of an automation rule', () => {
       trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
     });
     expect(timeScopeValues(newWrapper)).not.toContain('CLOSED');
-    newWrapper.unmount();
   });
 
   it('refuses to save a legacy CLOSED scope and clears statusId when the scope changes', async () => {
@@ -77,6 +81,24 @@ describe('the time scope of an automation rule', () => {
       }),
       1,
     );
-    wrapper.unmount();
+  });
+
+  it('keeps statusId when the time scope is set to its current value', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Scoped',
+      trigger: { kind: 'TIME', amount: 1, unit: 'HOURS', statusScope: 'OPEN', statusId: STATUS_ID },
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await timeScopeSelect(wrapper).setValue('OPEN');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        trigger: expect.objectContaining({ statusScope: 'OPEN', statusId: STATUS_ID }),
+      }),
+      1,
+    );
   });
 });
