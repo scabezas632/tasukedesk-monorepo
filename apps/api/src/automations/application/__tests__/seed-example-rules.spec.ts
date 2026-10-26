@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationExampleSeeds, InMemoryAutomationNoticeRuleSeeds, InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
@@ -35,6 +36,7 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
   let seeds: InMemoryAutomationExampleSeeds;
   let noticeSeeds: InMemoryAutomationNoticeRuleSeeds;
   let products: FakeProductNotices;
+  let logger: FakeAppLogger;
   let seed: SeedExampleRules;
 
   const seedProduct = () => seed.execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT.toUpperCase() });
@@ -45,7 +47,8 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
     seeds = new InMemoryAutomationExampleSeeds();
     noticeSeeds = new InMemoryAutomationNoticeRuleSeeds();
     products = new FakeProductNotices();
-    seed = new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts });
+    logger = new FakeAppLogger();
+    seed = new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts, logger });
   });
 
   const exampleOf = async () => (await rules.listByProduct(PRODUCT)).find((rule) => rule.name === AUTO_CLOSE_SOLVED_EXAMPLE.name);
@@ -84,6 +87,18 @@ describe('SeedExampleRules (ADR-0085 §8: every product gets the auto-close exam
     expectOk(await rules.save(example as AutomationRule));
     await seedProduct();
     expect(await exampleOf()).toBeUndefined();
+  });
+
+  it('skips a product it cannot read: completes, writes nothing and marks nothing, so a redelivered event never fails forever', async () => {
+    products.notices.delete(PRODUCT);
+
+    await expect(seedProduct()).resolves.toBeUndefined();
+
+    expect(await rules.listByProduct(PRODUCT)).toEqual([]);
+    expect((await orders.findByProduct(PRODUCT)).isNone()).toBe(true);
+    expect(await seeds.isSeeded(PRODUCT)).toBe(false);
+    expect(await noticeSeeds.isSeeded(PRODUCT)).toBe(false);
+    expect(logger.warnings).toEqual([{ event: 'automation_seed_product_not_found', fields: { productId: PRODUCT } }]);
   });
 
   describe('the pre-created notice rules (ADR-0085 §9)', () => {

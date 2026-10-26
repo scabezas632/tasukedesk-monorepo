@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAutomationExampleSeeds, InMemoryAutomationNoticeRuleSeeds, InMemoryAutomationRuleOrderRepository, InMemoryAutomationRuleRepository } from '../../../../test/fakes/in-memory-automation-rule.repository.js';
@@ -16,6 +17,7 @@ import { SeedExampleRules } from '../seed-example-rules.js';
 
 const SEEDED = '00000000-0000-7000-8000-0000000000a1';
 const FROM_OLD_POD = '00000000-0000-7000-8000-0000000000a2';
+const UNREADABLE = '00000000-0000-7000-8000-0000000000a0';
 const ACKNOWLEDGED = { customerLanguage: 'es', acknowledgement: { enabled: true, template: 'Recibimos {{ticket.number}}' }, escalationNotice: null } as const;
 
 class FakeProducts implements AutomationProductNotices, AutomationProductList {
@@ -26,8 +28,11 @@ class FakeProducts implements AutomationProductNotices, AutomationProductList {
     return Promise.resolve(notices === undefined ? None : Some(notices));
   }
 
+  /** The list may name a product whose notices cannot be read (`unreadable`), listed first. */
+  readonly unreadable: string[] = [];
+
   productIds(): Promise<readonly string[]> {
-    return Promise.resolve([...this.notices.keys()]);
+    return Promise.resolve([...this.unreadable, ...this.notices.keys()]);
   }
 }
 
@@ -47,6 +52,7 @@ describe('FinishNoticeRuleRollout', () => {
   let noticeSeeds: InMemoryAutomationNoticeRuleSeeds;
   let exampleSeeds: InMemoryAutomationExampleSeeds;
   let pending: FakePendingRules;
+  let products: FakeProducts;
   let finish: FinishNoticeRuleRollout;
 
   beforeEach(async () => {
@@ -54,8 +60,8 @@ describe('FinishNoticeRuleRollout', () => {
     noticeSeeds = new InMemoryAutomationNoticeRuleSeeds();
     exampleSeeds = new InMemoryAutomationExampleSeeds();
     pending = new FakePendingRules();
-    const products = new FakeProducts();
-    const seed = new SeedExampleRules({ rules, orders: new InMemoryAutomationRuleOrderRepository(), seeds: exampleSeeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts });
+    products = new FakeProducts();
+    const seed = new SeedExampleRules({ rules, orders: new InMemoryAutomationRuleOrderRepository(), seeds: exampleSeeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: new FakeAppLogger() });
     finish = new FinishNoticeRuleRollout({ products, seed, pending });
     // The migration (or the handler of its creation) seeded this one, and its admin deleted every rule since: never recreated.
     await seed.execute({ tenantId: TEST_TENANT_ID, productId: SEEDED });
@@ -79,5 +85,14 @@ describe('FinishNoticeRuleRollout', () => {
     const count = (await rules.listByProduct(FROM_OLD_POD)).length;
     expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 0 });
     expect(await rules.listByProduct(FROM_OLD_POD)).toHaveLength(count);
+  });
+
+  it('never lets a product it cannot read stop the rest of the organization', async () => {
+    products.unreadable.push(UNREADABLE);
+
+    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 3, activated: 2 });
+
+    expect(await noticeSeeds.isSeeded(FROM_OLD_POD)).toBe(true);
+    expect(await rules.listByProduct(UNREADABLE)).toEqual([]);
   });
 });

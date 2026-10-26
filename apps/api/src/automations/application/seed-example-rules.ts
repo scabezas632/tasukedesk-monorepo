@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -29,6 +30,7 @@ export interface SeedExampleRulesDeps {
   readonly products: AutomationProductNotices;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  readonly logger: AppLogger;
 }
 
 /**
@@ -40,6 +42,9 @@ export interface SeedExampleRulesDeps {
  *
  * Each group has its own mark, which outlives its rules: a product marked gets nothing of that group again, so a redelivered event changes nothing and a rule
  * the admin deleted never comes back. The existing products get both from organization migrations that keep the same marks.
+ *
+ * A product whose notices cannot be read (none in the organization of the context) is skipped whole with a warning: no rule and no mark, never a rule of a
+ * product the organization does not have. Throwing instead would fail its event on every redelivery and stop the post-rollout step's other products.
  */
 export class SeedExampleRules {
   constructor(private readonly deps: SeedExampleRulesDeps) {}
@@ -49,8 +54,12 @@ export class SeedExampleRules {
     if (productId === undefined) throw new Error('A product is seeded by its id'); // the event's contract has one
     const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'automation-examples' } });
-      const example = (await this.deps.seeds.isSeeded(productId)) ? undefined : createRule(productId, { enabled: false, definition: AUTO_CLOSE_SOLVED_EXAMPLE }, ctx);
       const notices = (await this.deps.noticeSeeds.isSeeded(productId)) ? undefined : await this.noticeRulesOf(productId, ctx);
+      if (notices === null) {
+        this.deps.logger.warn('automation_seed_product_not_found', { productId });
+        return Ok(undefined);
+      }
+      const example = (await this.deps.seeds.isSeeded(productId)) ? undefined : createRule(productId, { enabled: false, definition: AUTO_CLOSE_SOLVED_EXAMPLE }, ctx);
       if (example === undefined && notices === undefined) return Ok(undefined);
       const order = (await this.deps.orders.findByProduct(productId)).unwrapOr(AutomationRuleOrder.empty(productId));
       if (notices !== undefined) order.prepend([notices.acknowledgement.id, notices.escalationNotice.id]);
@@ -70,9 +79,10 @@ export class SeedExampleRules {
     if (outcome.isErr()) throw outcome.unwrapErr();
   }
 
-  private async noticeRulesOf(productId: string, ctx: DomainContext): Promise<{ readonly acknowledgement: AutomationRule; readonly escalationNotice: AutomationRule }> {
+  /** `null` for a product whose notices cannot be read. */
+  private async noticeRulesOf(productId: string, ctx: DomainContext): Promise<{ readonly acknowledgement: AutomationRule; readonly escalationNotice: AutomationRule } | null> {
     const notices = await this.deps.products.customerNoticesOf(productId);
-    if (notices.isNone()) throw new Error(`The product ${productId} to seed does not exist`); // the event of its creation names it: never input
+    if (notices.isNone()) return null;
     const rules = noticeRulesOf(notices.unwrap());
     return { acknowledgement: createRule(productId, rules.acknowledgement, ctx), escalationNotice: createRule(productId, rules.escalationNotice, ctx) };
   }

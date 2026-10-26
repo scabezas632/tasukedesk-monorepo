@@ -88,7 +88,7 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
         products: AutomationProductNotices,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork, contexts }),
+      ) => new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork, contexts, logger: new NestAppLogger('AutomationExamples') }),
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PRODUCT_NOTICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
