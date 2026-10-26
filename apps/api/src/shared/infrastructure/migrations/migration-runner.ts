@@ -1,6 +1,7 @@
 import type { Connection } from 'mongoose';
 import type { Clock } from '../../kernel/clock.js';
 import { isTenantDatabaseName } from '../../kernel/tenant-database.js';
+import { DIRECTORY_COLLECTIONS } from '../directory/directory.schema.js';
 import { databaseLocationsIn } from '../directory/mongo-global-directory.js';
 import { TenantLocationError } from '../persistence/tenant-models.js';
 import { classifyError, describeError } from '../safe-error-code.js';
@@ -61,6 +62,8 @@ interface MigrationLocation {
   readonly target: MigrationTarget;
   readonly label: string;
   readonly db: MigrationDb;
+  /** The organizations whose data the location holds (`MigrationContext`); none for the directory. */
+  readonly tenantIds: readonly unknown[];
 }
 
 export interface MigrationReport {
@@ -133,16 +136,22 @@ export class MigrationRunner {
   }
 
   private async locations(): Promise<MigrationLocation[]> {
-    const organizations: MigrationLocation[] = [{ target: 'organization', label: 'SHARED', db: dbOf(this.shared) }];
+    const tenants = await this.directory
+      .collection<{ _id: unknown; location?: { kind?: unknown; database?: unknown } }>(DIRECTORY_COLLECTIONS.tenants)
+      .find({}, { projection: { _id: 1, location: 1 } })
+      .toArray();
+    const tenantsIn = (database: string | null): unknown[] =>
+      tenants.filter((tenant) => (database === null ? tenant.location?.kind !== 'DATABASE' : tenant.location?.kind === 'DATABASE' && tenant.location.database === database)).map((tenant) => tenant._id);
+    const organizations: MigrationLocation[] = [{ target: 'organization', label: 'SHARED', db: dbOf(this.shared), tenantIds: tenantsIn(null) }];
     const databases = (await databaseLocationsIn(this.directory)).flatMap((location) => (location.kind === 'DATABASE' ? [location.database] : []));
     for (const database of [...new Set(databases)].sort()) {
       // The same rule as the registry of the tenants' models: never a server database, the shared one or the directory.
       if (!isTenantDatabaseName(database) || database === this.shared.name || database === this.directory.name) {
         throw new TenantLocationError('A tenant data location is not a database of its own: no migration runs until the directory is fixed');
       }
-      organizations.push({ target: 'organization', label: `DATABASE:${database}`, db: dbOf(this.shared.useDb(database, { useCache: true })) });
+      organizations.push({ target: 'organization', label: `DATABASE:${database}`, db: dbOf(this.shared.useDb(database, { useCache: true })), tenantIds: tenantsIn(database) });
     }
-    return [{ target: 'directory', label: 'DIRECTORY', db: dbOf(this.directory) }, ...organizations];
+    return [{ target: 'directory', label: 'DIRECTORY', db: dbOf(this.directory), tenantIds: [] }, ...organizations];
   }
 
   /** What each location recorded; throws on unknown ids unless the downgrade is allowed, in which case it warns. */
@@ -168,7 +177,7 @@ export class MigrationRunner {
     log.log(`migration_started id=${migration.id} location=${location.label}`);
     const started = clock.now();
     try {
-      await migration.up(location.db);
+      await migration.up(location.db, { tenantIds: location.tenantIds });
     } catch (error) {
       log.error(`migration_failed id=${migration.id} location=${location.label} ${describeError(error)}`);
       throw new MigrationFailedError(migration.id, location.label, error);

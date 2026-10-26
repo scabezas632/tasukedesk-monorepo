@@ -1,7 +1,7 @@
 import { UuidV7IdGenerator } from '../../uuid-v7-id-generator.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
 import type { Binary } from '../../persistence/uuid-binary.js';
-import type { Migration, MigrationDb } from '../migration.js';
+import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 
 /** Frozen with the migration: the names, the rules and the suggested texts as they were when it was written, never imported from code that may change. */
 const PRODUCTS = 'products';
@@ -65,6 +65,8 @@ interface OrderRow {
 }
 
 const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+/** A tenant id as the directory stores it (BSON UUID, ADR-0018); any other value is not one this migration can schedule for. */
+const isUuidBinary = (value: unknown): value is Binary => typeof value === 'object' && value !== null && (value as { _bsontype?: unknown })._bsontype === 'Binary' && (value as { sub_type?: unknown }).sub_type === 4;
 const sameId = (a: Binary, b: Binary): boolean => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
 
 /**
@@ -120,12 +122,15 @@ async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Bin
 export const automationNoticeRules: Migration = {
   id: '2026-10-25-004-automation-notice-rules',
   target: 'organization',
-  async up(db: MigrationDb): Promise<void> {
+  async up(db: MigrationDb, context?: MigrationContext): Promise<void> {
     const seeds = db.collection<SeedRow>(SEEDS);
     const rules = db.collection(RULES);
     const ids = new UuidV7IdGenerator();
     const projection = { _id: 1, tenantId: 1, replySettings: 1, acknowledgement: 1, escalationNotice: 1 };
+    // Every organization of the location, as the directory records it: one without products yet still gets the step, which seeds a first product a
+    // process of the previous release creates meanwhile. The products' organizations as well, should the directory miss one.
     const tenants = new Map<string, Binary>();
+    for (const tenantId of context?.tenantIds ?? []) if (isUuidBinary(tenantId)) tenants.set(Buffer.from(tenantId.buffer).toString('hex'), tenantId);
     for await (const product of db.collection<ProductRow>(PRODUCTS).find({}, { projection })) {
       tenants.set(Buffer.from(product.tenantId.buffer).toString('hex'), product.tenantId);
       const now = new Date();

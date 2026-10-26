@@ -86,6 +86,20 @@ describe('MigrationRunner (memory replica set)', () => {
     expect(log.lines).toContain(`log migration_applied id=2026-10-11-002-org location=DATABASE:${own[1]} durationMs=0`);
   });
 
+  it('tells an organization migration the organizations its location holds, as the directory records them, and a directory migration none', async () => {
+    const seen: string[] = [];
+    const recording = (id: string, target: MigrationTarget): Migration => ({
+      id,
+      target,
+      up(db, context) {
+        seen.push(`${db.databaseName}:${[...(context?.tenantIds ?? [])].map(String).sort().join(',')}`);
+        return Promise.resolve();
+      },
+    });
+    await runner([recording('2026-10-11-001-dir', 'directory'), recording('2026-10-11-002-org', 'organization')]).run();
+    expect(seen).toEqual([`${directory.name}:`, `${shared.name}:tenant-d`, `${own[0]}:tenant-a,tenant-c`, `${own[1]}:tenant-b`]);
+  });
+
   it('applies nothing on a second run: what is recorded is done', async () => {
     const migrations = [tracked('2026-10-11-001-dir', 'directory', runs), tracked('2026-10-11-002-org', 'organization', runs)];
     await runner(migrations).run();

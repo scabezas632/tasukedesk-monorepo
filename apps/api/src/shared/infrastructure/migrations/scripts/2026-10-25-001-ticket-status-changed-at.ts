@@ -1,4 +1,4 @@
-import type { Migration, MigrationDb } from '../migration.js';
+import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 
 /** Frozen with the migration: the names and words as they were when it was written, never imported from code that may change. */
 const TICKETS = 'tickets';
@@ -34,7 +34,8 @@ const keyOf = (id: unknown): string => (typeof id === 'object' && id !== null &&
 export const ticketStatusChangedAt = {
   id: '2026-10-25-001-ticket-status-changed-at',
   target: 'organization',
-  async up(db: MigrationDb, page = PAGE): Promise<void> {
+  // The runner passes its context second (`MigrationContext`), which this migration does not need: the page size, for its tests, comes after it.
+  async up(db: MigrationDb, _context?: MigrationContext, page = PAGE): Promise<void> {
     const tickets = db.collection<TicketRow>(TICKETS);
     const outbox = db.collection(OUTBOX);
     for (;;) {

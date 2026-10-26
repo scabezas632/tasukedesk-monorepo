@@ -107,7 +107,7 @@ describe('migration 2026-10-25-001-ticket-status-changed-at', () => {
 
   it('fills every ticket that lacks it, in more than one page', async () => {
     await db.collection<TicketRow>('tickets').insertMany([aTicketDoc(TICKET_A), aTicketDoc(TICKET_B), aTicketDoc(TICKET_C)]);
-    await ticketStatusChangedAt.up(db, 2);
+    await ticketStatusChangedAt.up(db, { tenantIds: [] }, 2);
     for (const id of [TICKET_A, TICKET_B, TICKET_C]) expect(await enteredAtOf(id), id).toEqual(CREATED_AT);
   });
 

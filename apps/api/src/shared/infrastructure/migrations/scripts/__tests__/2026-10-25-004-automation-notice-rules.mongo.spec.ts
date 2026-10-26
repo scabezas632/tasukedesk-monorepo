@@ -18,6 +18,8 @@ interface Row {
 
 const TENANT_A = toBinary('00000000-0000-7000-8000-00000000aaaa');
 const TENANT_B = toBinary('00000000-0000-7000-8000-00000000bbbb');
+/** An organization of the location without any product at migration time. */
+const TENANT_C = toBinary('00000000-0000-7000-8000-00000000cccc');
 const PRODUCT_1 = '00000000-0000-7000-8000-000000000001';
 const PRODUCT_2 = '00000000-0000-7000-8000-000000000002';
 const EXAMPLE_RULE = '00000000-0000-7000-8000-0000000000a1';
@@ -191,6 +193,12 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
       expect(runAt).toBeGreaterThanOrEqual(before + 3_600_000);
       expect(runAt).toBeLessThanOrEqual(after + 3_600_000);
     }
+  });
+
+  it('schedules the post-rollout step for every organization of the location, one without products included, so its first product still gets caught up', async () => {
+    await automationNoticeRules.up(db, { tenantIds: [TENANT_A, TENANT_B, TENANT_C] });
+    const tasks = await db.collection<Row>('scheduled_tasks').find({ type: 'automations.finish-notice-rule-rollout' }).toArray();
+    expect(tasks.map((task) => fromBinary(task['tenantId'] as Binary)).sort()).toEqual([fromBinary(TENANT_A), fromBinary(TENANT_B), fromBinary(TENANT_C)].sort());
   });
 
   it('runs on a location without products', async () => {

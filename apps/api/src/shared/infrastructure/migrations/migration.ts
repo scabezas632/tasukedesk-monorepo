@@ -20,7 +20,17 @@ export interface Migration {
   /** `YYYY-MM-DD-NNN-description`: sortable, the order the migrations run in. Never changed once released: it is the record in every database. */
   readonly id: string;
   readonly target: MigrationTarget;
-  up(db: MigrationDb): Promise<void>;
+  /** The runner always passes `context`; a migration that needs nothing of it may leave it out. */
+  up(db: MigrationDb, context?: MigrationContext): Promise<void>;
+}
+
+/**
+ * What the runner knows of the location a migration runs on: the organizations whose data it holds, by their stored `_id`, as the directory's `tenants`
+ * collection records them (ADR-0030 §2: the shared database holds the SHARED ones, a database of its own the ones that name it). An organization of the
+ * location may have no data yet: this is the only list that names it. Empty for the directory.
+ */
+export interface MigrationContext {
+  readonly tenantIds: readonly unknown[];
 }
 
 /** The registry of this build is broken: a bug, found at boot before anything runs. */
