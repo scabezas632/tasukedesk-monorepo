@@ -1,4 +1,5 @@
 import { UuidV7IdGenerator } from '../../uuid-v7-id-generator.js';
+import { isDuplicateKeyOn } from '../../persistence/mongo-errors.js';
 import { toBinary } from '../../persistence/uuid-binary.js';
 import type { Binary } from '../../persistence/uuid-binary.js';
 import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
@@ -64,7 +65,6 @@ interface OrderRow {
   ruleIds: Binary[];
 }
 
-const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 /** A tenant id as the directory stores it (BSON UUID, ADR-0018); any other value is not one this migration can schedule for. */
 const isUuidBinary = (value: unknown): value is Binary => typeof value === 'object' && value !== null && (value as { _bsontype?: unknown })._bsontype === 'Binary' && (value as { sub_type?: unknown }).sub_type === 4;
 const sameId = (a: Binary, b: Binary): boolean => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
@@ -96,7 +96,7 @@ async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Bin
         await orders.insertOne({ _id: product._id, tenantId: product.tenantId, version: 1, ruleIds });
         return;
       } catch (error) {
-        if (!isDuplicateKey(error)) throw error;
+        if (!isDuplicateKeyOn(error, '_id')) throw error;
         continue; // created meanwhile: read it again
       }
     }
@@ -166,6 +166,7 @@ async function scheduleRollout(db: MigrationDb, tenantId: Binary, ids: UuidV7IdG
   try {
     await db.collection(TASKS).updateOne({ tenantId, dedupeKey: ROLLOUT_TASK }, { $setOnInsert: task }, { upsert: true });
   } catch (error) {
-    if (!isDuplicateKey(error)) throw error;
+    // The scheduler's partial unique index: a concurrent insert of the same step. A duplicate on any other index is a fault.
+    if (!isDuplicateKeyOn(error, 'tenantId', 'dedupeKey')) throw error;
   }
 }

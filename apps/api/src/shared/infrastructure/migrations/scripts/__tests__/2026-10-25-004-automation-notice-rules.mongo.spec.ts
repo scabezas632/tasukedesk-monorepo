@@ -201,6 +201,44 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
     expect(tasks.map((task) => fromBinary(task['tenantId'] as Binary)).sort()).toEqual([fromBinary(TENANT_A), fromBinary(TENANT_B), fromBinary(TENANT_C)].sort());
   });
 
+  describe('a concurrent schedule of the step (the partial unique index of the scheduler on tenantId and dedupeKey)', () => {
+    const competitor = (tenantId: Binary) => ({ _id: toBinary('00000000-0000-7000-8000-0000000000f9'), tenantId, type: 'automations.finish-notice-rule-rollout', dedupeKey: 'automations.finish-notice-rule-rollout', status: 'PENDING', payload: {} });
+    /** The location, with the step's upsert replaced by what a concurrent writer makes the server answer: the real error of `duplicate`. */
+    const racing = (duplicate: (tasks: ReturnType<MigrationDb['collection']>) => Promise<unknown>): MigrationDb =>
+      new Proxy(db, {
+        get(target, property, receiver) {
+          if (property !== 'collection') return Reflect.get(target, property, receiver) as unknown;
+          return (name: string) => {
+            const collection = target.collection(name);
+            if (name !== 'scheduled_tasks') return collection;
+            return new Proxy(collection, { get: (inner, key, innerReceiver) => (key === 'updateOne' ? () => duplicate(collection) : (Reflect.get(inner, key, innerReceiver) as unknown)) });
+          };
+        },
+      });
+
+    beforeEach(async () => {
+      await db.collection('scheduled_tasks').createIndex({ tenantId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } });
+      await db.collection('products').deleteMany({ _id: toBinary(PRODUCT_2) });
+    });
+
+    it('counts a concurrent insert of the same step as scheduled', async () => {
+      const location = racing(async (tasks) => {
+        await tasks.insertOne(competitor(TENANT_A) as never);
+        return tasks.insertOne({ ...competitor(TENANT_A), _id: toBinary('00000000-0000-7000-8000-0000000000fa') } as never);
+      });
+      await expect(automationNoticeRules.up(location, { tenantIds: [TENANT_A] })).resolves.toBeUndefined();
+      expect(await db.collection('scheduled_tasks').countDocuments({ tenantId: TENANT_A, type: 'automations.finish-notice-rule-rollout' })).toBe(1);
+    });
+
+    it('throws a duplicate key on any other index: never taken as scheduled', async () => {
+      const location = racing(async (tasks) => {
+        await tasks.insertOne({ ...competitor(TENANT_A), dedupeKey: 'other' } as never);
+        return tasks.insertOne({ ...competitor(TENANT_A), dedupeKey: 'another' } as never);
+      });
+      await expect(automationNoticeRules.up(location, { tenantIds: [TENANT_A] })).rejects.toMatchObject({ code: 11000 });
+    });
+  });
+
   it('runs on a location without products', async () => {
     await db.collection('products').drop().catch(() => undefined);
     await expect(automationNoticeRules.up(db)).resolves.toBeUndefined();
