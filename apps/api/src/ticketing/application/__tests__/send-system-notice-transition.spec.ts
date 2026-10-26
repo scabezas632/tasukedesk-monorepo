@@ -36,7 +36,7 @@ const KEY = '00000000-0000-7000-8000-0000000000f1';
 const DAY_MS = 24 * 3_600_000;
 
 class FakeTemplates implements AutomationNoticeTemplateDirectory {
-  /** None of them runs on «escalation created» here: what is pinned is the transition between an old notice and its rule (`superseded`). */
+  /** None of them runs on «escalation created» here: what is pinned is the transition between an old notice and its rule (`counterpartState`). */
   noticeOf(productId: string, ruleId: string): Promise<Option<AutomationRuleNotice>> {
     return Promise.resolve(productId === PRODUCT && [ACKNOWLEDGEMENT_RULE, ESCALATION_RULE, ADMIN_RULE].includes(ruleId) ? Some({ template: `Rule {{ticket.number}}`, onEscalation: false }) : None);
   }
@@ -157,6 +157,41 @@ describe('SendSystemNotice: an old notice and the pre-created rule that replaced
       await log.settle(old.id, { status: 'SKIPPED', reason: 'SENDER_NOT_AUTHENTICATED', at: clock.now() });
       await ruleNotice(skipped, ACKNOWLEDGEMENT_RULE);
       expect(outcomes(skipped.ticketId)).toEqual([['ACKNOWLEDGEMENT', 'SKIPPED', 'SENDER_NOT_AUTHENTICATED'], ['AUTOMATION_NOTICE', 'SENT', null]]);
+    });
+
+    it('lets the rule\'s notice leave next to an old one a dead run left pending past the uncertainty horizon: it never silences the ticket for good', async () => {
+      const opened = await openTicket();
+      await pending(opened.ticketId, 'ACKNOWLEDGEMENT', -(26 * 3_600_000 + 60_000));
+      await ruleNotice(opened, ACKNOWLEDGEMENT_RULE);
+      expect(channel.handed.map((notice) => notice.kind)).toEqual(['AUTOMATION_NOTICE']);
+    });
+
+    it.each([
+      ['FAILED', { status: 'FAILED', reason: 'RETRIES_EXHAUSTED' }],
+      ['SKIPPED', { status: 'SKIPPED', reason: 'SENDER_NOT_AUTHENTICATED' }],
+    ] as const)('waits, without settling, while the counterpart opened first is pending, and leaves once it ends %s', async (_, change) => {
+      const opened = await openTicket();
+      const old = await pending(opened.ticketId, 'ACKNOWLEDGEMENT', -1);
+
+      const waiting = await ruleNotice(opened, ACKNOWLEDGEMENT_RULE);
+      expect(waiting.kind).toBe('DEFERRED');
+      expect(outcomes(opened.ticketId)).toEqual([['ACKNOWLEDGEMENT', 'PENDING', null], ['AUTOMATION_NOTICE', 'PENDING', null]]);
+
+      await log.settle(old.id, { ...change, at: clock.now() });
+      clock.advance({ minutes: 1 });
+      await ruleNotice(opened, ACKNOWLEDGEMENT_RULE);
+      expect(outcomes(opened.ticketId)).toEqual([['ACKNOWLEDGEMENT', change.status, change.reason], ['AUTOMATION_NOTICE', 'SENT', null]]);
+    });
+
+    it('skips the waiting notice once the pending counterpart opened first left', async () => {
+      const opened = await openTicket();
+      const old = await pending(opened.ticketId, 'ACKNOWLEDGEMENT', -1);
+      await ruleNotice(opened, ACKNOWLEDGEMENT_RULE);
+      await log.settle(old.id, { status: 'SENT', at: clock.now() });
+      clock.advance({ minutes: 1 });
+      await ruleNotice(opened, ACKNOWLEDGEMENT_RULE);
+      expect(outcomes(opened.ticketId)).toEqual([['ACKNOWLEDGEMENT', 'SENT', null], ['AUTOMATION_NOTICE', 'SKIPPED', 'SUPERSEDED']]);
+      expect(channel.handed).toEqual([]);
     });
 
     it('changes nothing for a product without pre-created rules', async () => {

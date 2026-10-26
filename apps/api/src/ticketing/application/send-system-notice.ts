@@ -180,7 +180,7 @@ const withoutSubaddress = (address: string): string => {
  * Sends one of the automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4, ADR-0053, ADR-0085 §3), run by the scheduler task that an e-mail on a
  * discarded ticket (NOT_SUPPORT) or a rule of the product (its notice, once per rule and event, counted per rule in the per-address limit) scheduled. The
  * acknowledgement and the escalation notice are pre-created rules now (ADR-0085 §9); an old one scheduled before that release still runs here, and never
- * leaves next to the notice of the rule that replaced it (`superseded`). The only holder of the system notice port.
+ * leaves next to the notice of the rule that replaced it (`counterpartState`). The only holder of the system notice port.
  *
  * 1. The record of the ticket, kind and window is opened first, with a conditional write: a notice leaves at most once per ticket (once per window for the
  *    escalation notice), whatever runs again.
@@ -234,7 +234,9 @@ export class SendSystemNotice {
     const place: QuotaPlace = { productId: ticket.productId, kind: run.kind, ...(ruleId === undefined ? {} : { scope: ruleId }), recipient: normalized(recipient), noticeId: record.id };
     // No rule to send it for: settled for good, before any retry is spent on it, so its record never stays PENDING (nothing handed over, no event).
     if (automation && ruleId === undefined) return this.fail(record, place, 'RULE_UNKNOWN', ctx);
-    if (await this.superseded(record, ruleId, ctx)) return this.skip(record, place, NoticeSkipReason.SUPERSEDED, ctx);
+    const counterpart = await this.counterpartState(record, ruleId, ctx);
+    if (counterpart.state === 'LEFT') return this.skip(record, place, NoticeSkipReason.SUPERSEDED, ctx);
+    if (counterpart.state === 'PENDING') return TaskOutcome.deferred(counterpart.until);
     if (run.attempt > NOTICE_ATTEMPTS) return this.fail(record, place, 'RETRIES_EXHAUSTED', ctx);
     // ADR-0050 §5: the hour it may wait for its channel is counted from the first wait; past it, the channel is never called again.
     if (record.waitingSince !== null && ctx.now.getTime() - record.waitingSince.getTime() >= NOTICE_UNAVAILABLE_LIMIT_MS) return this.fail(record, place, 'CHANNEL_UNAVAILABLE', ctx);
@@ -314,18 +316,30 @@ export class SendSystemNotice {
    * ADR-0085 §9: the acknowledgement and the escalation notice became pre-created rules, and the release that did it stopped scheduling the old notices. A
    * process of the previous release may still schedule both an old notice and the notice of its rule for one occasion until it is replaced (the migration
    * runs before the old processes stop), and an old notice scheduled before the deploy still runs. So an old notice and the notice of the rule that
-   * replaced it read each other's records of the ticket: once its counterpart left, or was opened first and may still leave, this one is superseded (never
-   * both; at most once, as the notices prefer). The counterpart of the acknowledgement is any of the ticket (one per ticket); that of the escalation notice
-   * one of the last 24 hours (ADR-0053 §4.4: never two in 24 hours).
+   * replaced it read each other's records of the ticket (never both; at most once, as the notices prefer):
+   *
+   * - `LEFT`: its counterpart left: this one is superseded.
+   * - `PENDING`: its counterpart was opened first and may still leave: this one waits for it (deferred, no attempt spent, nothing settled), to `until`, and
+   *   reads again. Only one opened within `UNCERTAIN_NOTICE_HORIZON_MS` counts, as for `uncertainOther`: a run that died with it never silences the ticket.
+   * - `NONE`: no counterpart left nor may still leave (FAILED and SKIPPED ones never count): this one goes on.
+   *
+   * The counterpart of the acknowledgement is any of the ticket (one per ticket); that of the escalation notice one of the last 24 hours (ADR-0053 §4.4:
+   * never two in 24 hours).
    */
-  private async superseded(record: SystemNoticeRecord, ruleId: string | undefined, ctx: DomainContext): Promise<boolean> {
-    if (this.deps.precreatedRules === undefined || record.kind === SystemNoticeKind.NOT_SUPPORT) return false;
+  private async counterpartState(record: SystemNoticeRecord, ruleId: string | undefined, ctx: DomainContext): Promise<{ readonly state: 'LEFT' | 'NONE' } | { readonly state: 'PENDING'; readonly until: Date }> {
+    if (this.deps.precreatedRules === undefined || record.kind === SystemNoticeKind.NOT_SUPPORT) return { state: 'NONE' };
     const rules = await this.deps.precreatedRules.noticeRulesOf(record.productId);
     const counterpart = rules === undefined ? undefined : counterpartOf(record.kind, ruleId, rules);
-    if (counterpart === undefined) return false;
+    if (counterpart === undefined) return { state: 'NONE' };
     const since = counterpart.oncePerTicket ? new Date(0) : new Date(ctx.now.getTime() - ESCALATION_NOTICE_SEPARATION_MS);
     const others = await this.deps.log.recordsOf(record.ticketId, counterpart.kind, since, counterpart.ruleId);
-    return others.some((other) => other.status === 'SENT' || (other.status === 'PENDING' && openedBefore(other, record)));
+    if (others.some((other) => other.status === 'SENT')) return { state: 'LEFT' };
+    const horizon = ctx.now.getTime() - UNCERTAIN_NOTICE_HORIZON_MS;
+    const awaited = others.filter((other) => other.status === 'PENDING' && openedBefore(other, record) && other.createdAt.getTime() >= horizon);
+    if (awaited.length === 0) return { state: 'NONE' };
+    // Read again within a minute, and never later than the moment the oldest awaited one stops counting.
+    const stopsCounting = Math.min(...awaited.map((other) => other.createdAt.getTime() + UNCERTAIN_NOTICE_HORIZON_MS));
+    return { state: 'PENDING', until: new Date(Math.min(ctx.now.getTime() + UNAVAILABLE_WAIT_MS, stopsCounting)) };
   }
 
   /** ADR-0085 §3: the rule's notice while the rule is on and still sends it; read when it runs, as the product's templates are. */
