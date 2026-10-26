@@ -41,3 +41,9 @@ Do not dump raw JSON unless debugging; the user wants to understand what the rev
 
 - User explicitly says "skip review", "no gentle-ai", or "land without review" for **that** change.
 - `gentle-ai review mode disable` is a product-level off switch; do not re-enable without user request.
+
+## Pending: Claude Code follow-up (user 2026-10-26)
+
+**gentle-ai does not replace a Claude Code review.** After landing work authored in Cursor (this session and later), append the commit range to `odd/tasks/cursor-authored-claude-review.md` and remind the user that a **Claude pass is still owed** unless they mark the row reviewed.
+
+When the user opens Claude Code to continue ODD, surface that backlog first if it has open rows. Do not treat gentle-ai ack as "fully reviewed by Claude."

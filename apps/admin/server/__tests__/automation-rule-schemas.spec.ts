@@ -31,4 +31,17 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
       }).success,
     ).toBe(true);
   });
+
+  it('accepts the maximum time threshold and refuses one minute over it', () => {
+    const time = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') => ({
+      ...base,
+      trigger: { type: 'TIME', after: { amount, unit }, status: null },
+    });
+    expect(createAutomationRuleBody.safeParse(time(365, 'DAYS')).success).toBe(true);
+    expect(createAutomationRuleBody.safeParse(time(366, 'DAYS')).success).toBe(false);
+    expect(createAutomationRuleBody.safeParse(time(525_600, 'MINUTES')).success).toBe(true);
+    expect(createAutomationRuleBody.safeParse(time(525_601, 'MINUTES')).success).toBe(false);
+    expect(createAutomationRuleBody.safeParse(time(8_760, 'HOURS')).success).toBe(true);
+    expect(createAutomationRuleBody.safeParse(time(8_761, 'HOURS')).success).toBe(false);
+  });
 });
