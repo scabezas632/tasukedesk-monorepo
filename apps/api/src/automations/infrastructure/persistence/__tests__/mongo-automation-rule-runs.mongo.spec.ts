@@ -37,4 +37,9 @@ describe('MongoAutomationRuleRunLog and MongoAutomationTicketTally', () => {
     const keys = (await runs.collection.indexes()).map((index) => [Object.keys(index.key).join(','), index.unique === true]);
     expect(keys).toEqual(expect.arrayContaining([['tenantId,ruleId,_id', false], ['tenantId,ruleId,triggerEventId', true]]));
   });
+
+  it('deletes a run 90 days after it ran (decision of 2026-10-24): a TTL index on its instant', async () => {
+    const ttl = (await runs.collection.indexes()).find((index) => Object.keys(index.key).join(',') === 'ranAt');
+    expect(ttl?.expireAfterSeconds).toBe(90 * 86_400);
+  });
 });

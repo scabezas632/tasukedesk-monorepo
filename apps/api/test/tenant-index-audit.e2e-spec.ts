@@ -63,6 +63,7 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   { collection: 'system_notice_quotas', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a recipient a window after its last notice (ADR-0050 §4.5).' },
   { collection: 'agent_invitations', key: ID_KEY, reason: 'Keyed by the SHA-256 of a 256-bit random link value, unique across tenants; read through the chokepoint, which adds the tenant (ADR-0069 §3).' },
   { collection: 'agent_invitations', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes an agent invitation once it expired (ADR-0069 §3).' },
+  { collection: 'automation_rule_runs', key: '{"ranAt":1}', reason: 'A TTL index must be single-field (MongoDB): it deletes a run of an automation rule 90 days after it ran (ADR-0085 §7).' },
   { collection: 'agent_notifications', key: '{"expiresAt":1}', reason: 'A TTL index must be single-field (MongoDB): it removes a personal notice 90 days after it was made (SP-17).' },
   { collection: 'slack_inbox', key: '{"receivedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets the key of a Slack envelope a day after it arrived (ADR-0054 §1).' },
   { collection: 'slack_home_views', key: '{"lastOpenedAt":1}', reason: 'A TTL index must be single-field (MongoDB): it forgets a Slack user 14 days after their last opening of the Home (ADR-0074 §5).' },

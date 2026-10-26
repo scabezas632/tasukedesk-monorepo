@@ -4,9 +4,12 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 export const AUTOMATION_RULE_RUNS_COLLECTION = 'automation_rule_runs';
 export const AUTOMATION_TICKET_TALLIES_COLLECTION = 'automation_ticket_tallies';
 
+/** How long the history of a rule keeps a run (decision of 2026-10-24): then MongoDB deletes it (the TTL index on `ranAt`). */
+export const AUTOMATION_RULE_RUN_RETENTION_DAYS = 90;
+
 /**
  * One application of a rule to a ticket (ADR-0085 §7): ids, closed sets and codes only (golden rule 7). Unique per rule and trigger event, so a run is kept
- * once whatever handles the event again. No retention is set: none is decided for the history of a rule yet (as for the outbox, ADR-0021).
+ * once whatever handles the event again. Kept `AUTOMATION_RULE_RUN_RETENTION_DAYS` days after it ran.
  */
 export interface AutomationRuleRunDoc {
   _id: Binary;
@@ -40,6 +43,9 @@ export const AutomationRuleRunSchema = new Schema<AutomationRuleRunDoc>(
 // Every index starts with the tenant (ADR-0030). The history of a rule, newest first (keyset on the UUIDv7 id), and one run per rule and event.
 AutomationRuleRunSchema.index({ tenantId: 1, ruleId: 1, _id: -1 });
 AutomationRuleRunSchema.index({ tenantId: 1, ruleId: 1, triggerEventId: 1 }, { unique: true });
+// The retention of the history (decision of 2026-10-24): a TTL index must be single-field (MongoDB), so it does not lead with the tenant. MongoDB's monitor
+// deletes a run within about a minute after `ranAt` plus 90 days.
+AutomationRuleRunSchema.index({ ranAt: 1 }, { expireAfterSeconds: AUTOMATION_RULE_RUN_RETENTION_DAYS * 86_400 });
 
 /** The automatic changes of one ticket (ADR-0085 §4): `_id` is the ticket id, apart from the ticket so that counting never touches its version. */
 export interface AutomationTicketTallyDoc {
