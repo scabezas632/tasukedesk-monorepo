@@ -79,7 +79,7 @@ async function confirmDelete(): Promise<void> {
   deleteError.value = undefined;
   try {
     const outcome = await props.actions.remove(rule.id);
-    if (!outcome.ok) deleteError.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
+    if (!outcome.ok) deleteError.value = outcome.code ?? 'UNKNOWN';
     else pendingDelete.value = undefined;
   } finally {
     busy.value = undefined;
@@ -217,9 +217,12 @@ async function confirmDelete(): Promise<void> {
       @submit="confirmDelete"
       @close="pendingDelete = undefined"
     >
-      <p v-if="pendingDelete">
-        {{ t('config.automations.deleteText', { name: pendingDelete.name }) }}
-      </p>
+      <div
+        v-if="pendingDelete"
+        data-part="automation-delete-dialog"
+      >
+        <p>{{ t('config.automations.deleteText', { name: pendingDelete.name }) }}</p>
+      </div>
     </ConfigDialog>
   </section>
 </template>

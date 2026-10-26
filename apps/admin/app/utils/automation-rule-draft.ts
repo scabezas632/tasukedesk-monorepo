@@ -22,7 +22,13 @@ export type AutomationEventName = (typeof AUTOMATION_EVENTS)[number];
 /** Status categories a time rule may name (ADR-0085 §1: never `CLOSED`). */
 export const TIME_RULE_STATUS_CATEGORIES = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED'] as const;
 
-export type TimeStatusScope = 'any' | (typeof TIME_RULE_STATUS_CATEGORIES)[number];
+/** Legacy scopes the API may still return; the editor does not offer them for new rules. */
+export const TIME_LEGACY_STATUS_SCOPES = ['CLOSED'] as const;
+
+export type TimeStatusScope =
+  | 'any'
+  | (typeof TIME_RULE_STATUS_CATEGORIES)[number]
+  | (typeof TIME_LEGACY_STATUS_SCOPES)[number];
 
 export type TriggerDraft =
   | { kind: 'EVENT'; event: AutomationEventName }
@@ -73,9 +79,8 @@ export function triggerToDraft(trigger: AutomationTrigger): TriggerDraft {
     kind: 'TIME',
     amount: trigger.after.amount,
     unit: trigger.after.unit,
-    statusScope:
-      category === undefined || category === null || category === 'CLOSED' ? 'any' : category,
-    statusId: trigger.status?.statusId ?? null,
+    statusScope: category === undefined || category === null ? 'any' : category,
+    statusId: category === undefined || category === null ? null : (trigger.status?.statusId ?? null),
   };
 }
 

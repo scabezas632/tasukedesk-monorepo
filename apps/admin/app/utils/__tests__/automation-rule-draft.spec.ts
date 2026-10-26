@@ -45,13 +45,47 @@ describe('automation-rule-draft', () => {
     expect(ruleDraftValidationIssue({ ...emptyRuleDraft(), name: 'X', actions: [] })).toBe('actions');
   });
 
-  it('maps a time rule scoped to CLOSED to any in the editor', () => {
+  it('refuses invalid time amount and blank primary note or notice text', () => {
+    const timeDraft = {
+      ...emptyRuleDraft(),
+      name: 'X',
+      trigger: { kind: 'TIME' as const, amount: 0, unit: 'HOURS' as const, statusScope: 'any' as const, statusId: null },
+    };
+    expect(ruleDraftValidationIssue(timeDraft)).toBe('timeAmount');
+    expect(
+      ruleDraftValidationIssue({
+        ...emptyRuleDraft(),
+        name: 'X',
+        actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '   ' } }],
+      }),
+    ).toBe('noteText');
+    expect(
+      ruleDraftValidationIssue({
+        ...emptyRuleDraft(),
+        name: 'X',
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: '' }],
+      }),
+    ).toBe('noticeText');
+  });
+
+  it('round-trips a legacy TIME rule scoped to CLOSED', () => {
     const trigger: AutomationTrigger = {
       type: 'TIME',
       after: { amount: 1, unit: 'HOURS' },
-      status: { category: 'CLOSED', statusId: null },
+      status: { category: 'CLOSED', statusId: '00000000-0000-7000-8000-0000000000dd' },
     };
-    const draft = triggerToDraft(trigger);
-    expect(draft.kind === 'TIME' ? draft.statusScope : undefined).toBe('any');
+    expect(draftToTrigger(triggerToDraft(trigger))).toEqual(trigger);
+  });
+
+  it('drops statusId when the time scope is any', () => {
+    expect(
+      draftToTrigger({
+        kind: 'TIME',
+        amount: 2,
+        unit: 'MINUTES',
+        statusScope: 'any',
+        statusId: '00000000-0000-7000-8000-0000000000ee',
+      }),
+    ).toEqual({ type: 'TIME', after: { amount: 2, unit: 'MINUTES' }, status: null });
   });
 });

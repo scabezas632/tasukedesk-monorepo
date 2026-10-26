@@ -129,13 +129,18 @@ const categoryOptions = computed(() =>
     label: t(`config.automations.statusCategory.${value}`),
   })),
 );
-const timeScopeOptions = computed(() => [
-  { value: 'any', label: t('config.automations.editor.timeScopeAny') },
-  ...TIME_RULE_STATUS_CATEGORIES.map((value) => ({
-    value,
-    label: t(`config.automations.statusCategory.${value}`),
-  })),
-]);
+const timeScopeOptions = computed(() => {
+  const scope = form.value.trigger.kind === 'TIME' ? form.value.trigger.statusScope : 'any';
+  const categories =
+    scope === 'CLOSED' ? [...TIME_RULE_STATUS_CATEGORIES, 'CLOSED'] : [...TIME_RULE_STATUS_CATEGORIES];
+  return [
+    { value: 'any', label: t('config.automations.editor.timeScopeAny') },
+    ...categories.map((value) => ({
+      value,
+      label: t(`config.automations.statusCategory.${value}`),
+    })),
+  ];
+});
 
 async function submit(): Promise<void> {
   const issue = ruleDraftValidationIssue(form.value);
