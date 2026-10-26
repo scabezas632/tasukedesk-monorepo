@@ -23,3 +23,12 @@ export interface AutomationRuleOrderRepository {
   /** Writes the list with its events, conditional on the version it was loaded with (0: it is new); a stale write is `Err(ConcurrencyError)`. */
   save(order: AutomationRuleOrder): Promise<Result<void, ConcurrencyError>>;
 }
+
+/**
+ * ADR-0085 §9, rolling update: the migrated notice rules that were on are stored so that the previous release never runs them (its old handlers still send
+ * those notices) while this one does. Once no process of the previous release can run, the post-rollout step makes them plain enabled rules.
+ */
+export interface PendingAutomationRules {
+  /** Every rule of the organization of the context pending activation becomes a plain enabled rule. Idempotent; the number activated. */
+  activatePending(): Promise<number>;
+}

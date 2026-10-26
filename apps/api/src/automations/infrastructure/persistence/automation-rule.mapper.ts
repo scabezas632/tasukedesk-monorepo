@@ -2,6 +2,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { AutomationRule } from '../../domain/automation-rule.js';
 import type { AutomationAction, AutomationCondition, AutomationNote, AutomationNoticeRecipients, AutomationRuleSnapshot, AutomationTrigger } from '../../domain/automation-rule.js';
+import { PENDING_ACTIVATION } from './automation-rule.schema.js';
 import type { AutomationRuleDoc, StoredPart } from './automation-rule.schema.js';
 
 /**
@@ -99,7 +100,7 @@ export function toAggregate(doc: AutomationRuleDoc): AutomationRule {
     version: doc.version,
     productId: fromBinary(doc.productId),
     name: doc.name,
-    enabled: doc.enabled,
+    enabled: doc.enabled || doc.activation === PENDING_ACTIVATION, // ADR-0085 §9: a rule pending activation is on for this release
     trigger: triggerFrom(doc.trigger),
     conditions: { all: doc.conditions.all.map(conditionFrom), any: doc.conditions.any.map(conditionFrom) },
     actions: doc.actions.map(actionFrom),

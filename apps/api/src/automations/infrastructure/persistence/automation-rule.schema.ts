@@ -9,6 +9,13 @@ export const AUTOMATION_RULE_ORDERS_COLLECTION = 'automation_rule_orders';
 export type StoredPart = Record<string, unknown>;
 
 /**
+ * ADR-0085 §9, rolling update: a rule stored `enabled: false` with this `activation` is ENABLED for this release and disabled for the previous one (v0.5.0
+ * reads `enabled` alone), so the migrated notice rules that were on never run on a process of the previous release, which still sends those notices with
+ * its old handlers. The post-rollout step makes them plain enabled (`MongoPendingAutomationRules`).
+ */
+export const PENDING_ACTIVATION = 'PENDING';
+
+/**
  * One automation rule (ADR-0085). A new collection: nothing existing changes shape. The trigger, the conditions and the actions are a closed set of small
  * shapes the domain validates, stored as they are with their ids as BSON UUIDs; nothing queries inside them (the engine reads a product's rules whole).
  */
@@ -18,6 +25,8 @@ export interface AutomationRuleDoc extends VersionedDoc {
   productId: Binary;
   name: string;
   enabled: boolean;
+  /** `PENDING_ACTIVATION` while the rule waits for the post-rollout step; absent (or `null`) otherwise. */
+  activation?: typeof PENDING_ACTIVATION | null;
   trigger: StoredPart;
   conditions: { all: StoredPart[]; any: StoredPart[] };
   actions: StoredPart[];
@@ -34,6 +43,7 @@ export const AutomationRuleSchema = new Schema<AutomationRuleDoc>(
     productId: { type: Schema.Types.UUID, required: true },
     name: { type: String, required: true },
     enabled: { type: Boolean, required: true },
+    activation: { type: String },
     trigger: { type: Schema.Types.Mixed, required: true },
     conditions: { type: Schema.Types.Mixed, required: true },
     actions: { type: Schema.Types.Mixed, required: true },

@@ -18,11 +18,13 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { AutomationRuleOrderSchema, AutomationRuleSchema } from '../automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from '../automation-rule.schema.js';
-import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository } from '../mongo-automation-rule.repository.js';
+import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository, MongoPendingAutomationRules } from '../mongo-automation-rule.repository.js';
 import { automationRuleRepositoryContract } from './automation-rule.repository.contract.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ID = '00000000-0000-7000-8000-0000000000c1';
+const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+const ctx = () => contextOfCurrentTenant(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
 
 describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository', () => {
   let db: TestDatabase;
@@ -82,5 +84,57 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     }
     const indexes = await rules.collection.indexes();
     expect(indexes.map((index) => Object.keys(index.key).join(','))).toContain('tenantId,productId,_id');
+  });
+
+  /**
+   * ADR-0085 §9, rolling update: a migrated notice rule that was on is stored disabled and `activation: 'PENDING'`, which the previous release (v0.5.0) reads
+   * as disabled and never runs (its old handlers still send that notice), while this release reads it as enabled. The post-rollout step makes it plain enabled.
+   */
+  describe('a rule pending activation', () => {
+    const pendingRule = async (): Promise<string> => {
+      await reset();
+      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: false, name: 'Acuse de recibo', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos {{ticket.number}}' }], stopProcessing: false }, ctx()));
+      expectOk(await ruleRepository.save(rule));
+      await rules.collection.updateOne({}, { $set: { activation: 'PENDING' } });
+      return rule.id;
+    };
+    const stored = async () => (await rules.collection.findOne({})) as unknown as { enabled: boolean; activation?: string; version: number; name: string };
+
+    it('reads as enabled, in the product\'s list as well', async () => {
+      const id = await pendingRule();
+      expect((await ruleRepository.findById(id)).unwrap().enabled).toBe(true);
+      expect((await ruleRepository.listByProduct(PRODUCT)).map((rule) => rule.enabled)).toEqual([true]);
+    });
+
+    it('stays in the form the previous release ignores when it is saved still enabled', async () => {
+      const id = await pendingRule();
+      const rule = (await ruleRepository.findById(id)).unwrap();
+      expectOk(rule.update({ name: 'Acuse', trigger: rule.trigger, conditions: rule.conditions, actions: rule.actions, stopProcessing: false }, ctx()));
+      expectOk(await ruleRepository.save(rule));
+      expect(await stored()).toMatchObject({ name: 'Acuse', enabled: false, activation: 'PENDING' });
+      expect((await ruleRepository.findById(id)).unwrap().enabled).toBe(true);
+    });
+
+    it('is no longer pending once an admin turns it off', async () => {
+      const id = await pendingRule();
+      const rule = (await ruleRepository.findById(id)).unwrap();
+      rule.disable(ctx());
+      expectOk(await ruleRepository.save(rule));
+      expect((await stored()).enabled).toBe(false);
+      expect((await ruleRepository.findById(id)).unwrap().enabled).toBe(false);
+    });
+
+    it('becomes a plain enabled rule when the pending ones are activated, at a new version: a save loaded before it conflicts', async () => {
+      const id = await pendingRule();
+      const loaded = (await ruleRepository.findById(id)).unwrap();
+      const before = (await stored()).version;
+      const pending = new MongoPendingAutomationRules(scoped(rules));
+      expect(await pending.activatePending()).toBe(1);
+      expect(await stored()).toEqual(expect.objectContaining({ enabled: true, version: before + 1 }));
+      expect((await stored()).activation).toBeUndefined();
+      expect(await pending.activatePending()).toBe(0);
+      loaded.disable(ctx());
+      expect((await ruleRepository.save(loaded)).isErr()).toBe(true);
+    });
   });
 });

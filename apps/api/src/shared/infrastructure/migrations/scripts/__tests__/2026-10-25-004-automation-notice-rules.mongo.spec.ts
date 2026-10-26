@@ -8,6 +8,8 @@ import type { Binary } from '../../../persistence/uuid-binary.js';
 import type { MigrationDb } from '../../migration.js';
 import { MIGRATIONS } from '../../registry.js';
 import { automationNoticeRules } from '../2026-10-25-004-automation-notice-rules.js';
+import { toAggregate } from '../../../../../automations/infrastructure/persistence/automation-rule.mapper.js';
+import type { AutomationRuleDoc } from '../../../../../automations/infrastructure/persistence/automation-rule.schema.js';
 
 interface Row {
   _id: Binary;
@@ -63,10 +65,13 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
 
     const acknowledgement = await ruleNamed(PRODUCT_1, 'Acuse de recibo');
     const escalationNotice = await ruleNamed(PRODUCT_1, 'Aviso al derivar');
+    // ADR-0085 §9, rolling update: a notice that was on is stored pending activation: v0.5.0 reads `enabled` alone and never runs it (its old handler
+    // still sends the acknowledgement), this release reads it as enabled; the post-rollout step makes it plain enabled.
     expect(acknowledgement).toMatchObject({
       tenantId: TENANT_A,
       version: 1,
-      enabled: true,
+      enabled: false,
+      activation: 'PENDING',
       trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
       conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }, { field: 'ORIGIN', operator: 'IS_NOT', value: 'SPLIT' }], any: [] },
       actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Got it: {{ticket.number}} {{ticket.subject}}' }],
@@ -83,6 +88,9 @@ describe('migration 2026-10-25-004-automation-notice-rules', () => {
       actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hi {{contact.firstName}}, {{ticket.number}} was escalated' }],
       stopProcessing: false,
     });
+    expect(toAggregate(acknowledgement as unknown as AutomationRuleDoc).enabled).toBe(true);
+    expect(escalationNotice).not.toHaveProperty('activation');
+    expect(toAggregate(escalationNotice as unknown as AutomationRuleDoc).enabled).toBe(false);
     expect(await orderOf(PRODUCT_1)).toMatchObject({ tenantId: TENANT_A, version: 1, ruleIds: [acknowledgement?._id, escalationNotice?._id] });
     expect(await db.collection<Row>('automation_notice_rule_seeds').findOne({ _id: toBinary(PRODUCT_1) })).toMatchObject({
       tenantId: TENANT_A,

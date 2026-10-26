@@ -8,6 +8,7 @@ const PRODUCTS = 'products';
 const RULES = 'automation_rules';
 const ORDERS = 'automation_rule_orders';
 const SEEDS = 'automation_notice_rule_seeds';
+const PENDING = 'PENDING';
 type Language = 'es' | 'en';
 const SUGGESTED_ACKNOWLEDGEMENT: Readonly<Record<Language, string>> = {
   es: 'Hola:\n\nRecibimos tu mensaje y lo registramos con el número {{ticket.number}}. Te responderemos lo antes posible.\n\nSi quieres agregar algo, responde a este correo.\n\nEquipo de {{product.name}}',
@@ -62,10 +63,16 @@ interface OrderRow {
 const isDuplicateKey = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 const sameId = (a: Binary, b: Binary): boolean => Buffer.from(a.buffer).equals(Buffer.from(b.buffer));
 
-/** On only with a template saved, as the old sender read it; never configured (`null`, off by default) or without a template: off, with the suggested text. */
-const ruleFieldsOf = (setting: NoticeSetting | null | undefined, suggested: string): { enabled: boolean; actions: unknown[] } => {
+/**
+ * On only with a template saved, as the old sender read it; never configured (`null`, off by default) or without a template: off, with the suggested text.
+ * A rule that is on is written PENDING activation: `enabled: false`, which the previous release (v0.5.0) reads alone, so its processes, which still send the
+ * old notice by its old handlers during the rolling update, never run the rule too; this release reads `activation: 'PENDING'` as enabled. The post-rollout
+ * step makes it plain enabled.
+ */
+const ruleFieldsOf = (setting: NoticeSetting | null | undefined, suggested: string): { enabled: boolean; activation?: typeof PENDING; actions: unknown[] } => {
   const template = typeof setting?.template === 'string' ? setting.template : null;
-  return { enabled: setting?.enabled === true && template !== null, actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: template ?? suggested }] };
+  const on = setting?.enabled === true && template !== null;
+  return { enabled: false, ...(on ? { activation: PENDING } : {}), actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: template ?? suggested }] };
 };
 
 /** Puts the rules the list does not hold yet FIRST, in their order, a new version of it (the order is versioned for the reorders of the panel). */
@@ -97,7 +104,8 @@ async function prependToOrder(db: MigrationDb, product: ProductRow, ruleIds: Bin
  * again, so a rerun adds nothing and a rule the admin deleted never comes back. The mark is written first, with the ids of the rules to write and no
  * `seededAt`, so a run that dies half way leaves a mark the next run finishes with the same rules. No event is recorded for the rules, as for every migration.
  *
- * Forward only: the old notices stop being scheduled in the same release, and `SendSystemNotice` keeps one notice per occasion across an old notice and its rule.
+ * Forward only: the old notices stop being scheduled in the same release; the rules that are on wait pending activation while processes of the previous
+ * release may still run, and `SendSystemNotice` keeps one notice per occasion across an old notice and its rule.
  */
 export const automationNoticeRules: Migration = {
   id: '2026-10-25-004-automation-notice-rules',

@@ -7,8 +7,9 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { AutomationRuleOrder } from '../../domain/automation-rule-order.js';
 import type { AutomationRule } from '../../domain/automation-rule.js';
-import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../../domain/automation-rule.repository.js';
+import type { AutomationRuleOrderRepository, AutomationRuleRepository, PendingAutomationRules } from '../../domain/automation-rule.repository.js';
 import { toAggregate, toDocument } from './automation-rule.mapper.js';
+import { PENDING_ACTIVATION } from './automation-rule.schema.js';
 import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './automation-rule.schema.js';
 
 const RULE = 'AutomationRule';
@@ -34,9 +35,16 @@ export class MongoAutomationRuleRepository implements AutomationRuleRepository {
     return (await this.rules.find({ productId: toBinary(product) })).map(toAggregate);
   }
 
-  save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>> {
+  /**
+   * A rule pending activation (ADR-0085 §9) stays in the form the previous release ignores while it is saved still enabled, and stops being pending once it
+   * is turned off. Read at the version the save is conditional on: the activation moves the version, so a save loaded before it conflicts.
+   */
+  async save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>> {
     if (rule.isDeleted) return this.remove(rule);
-    return this.writer.saveAggregate(this.rules, rule, { aggregateType: RULE, document: toDocument(rule.toSnapshot()) });
+    const document = toDocument(rule.toSnapshot());
+    const pending = rule.version > 0 && (await this.rules.findOne({ _id: toBinary(rule.id), version: rule.version, activation: PENDING_ACTIVATION }, { projection: { _id: 1 } })) !== null;
+    const stored = pending ? { ...document, enabled: false, ...(rule.enabled ? {} : { activation: null }) } : document;
+    return this.writer.saveAggregate(this.rules, rule, { aggregateType: RULE, document: stored });
   }
 
   /** The definitive delete (ADR-0085 §7): the record goes, conditional on the version it was loaded with, and its event is written in the same transaction. */
@@ -50,6 +58,19 @@ export class MongoAutomationRuleRepository implements AutomationRuleRepository {
     });
     if (outcome.isOk()) rule.acknowledgeEvents(events);
     return outcome;
+  }
+}
+
+/**
+ * ADR-0085 §9, after the rolling update: every rule of the tenant pending activation becomes a plain enabled rule, at a new version (no event: nothing
+ * changes for this release, which already ran it). Idempotent; the number activated.
+ */
+export class MongoPendingAutomationRules implements PendingAutomationRules {
+  constructor(private readonly rules: TenantScopedCollection<AutomationRuleDoc>) {}
+
+  async activatePending(): Promise<number> {
+    const { matchedCount } = await this.rules.updateMany({ activation: PENDING_ACTIVATION, enabled: false }, { $set: { enabled: true }, $unset: { activation: '' }, $inc: { version: 1 } });
+    return matchedCount;
   }
 }
 
