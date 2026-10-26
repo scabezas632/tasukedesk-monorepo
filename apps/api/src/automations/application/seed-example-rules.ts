@@ -5,11 +5,15 @@ import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { noticeRulesOf } from '../domain/automation-notice-rules.js';
+import type { AutomationNoticeRuleSeeds, PrecreatedRule } from '../domain/automation-notice-rules.js';
 import { AutomationRuleOrder } from '../domain/automation-rule-order.js';
 import { AUTO_CLOSE_SOLVED_EXAMPLE } from '../domain/automation-rule-examples.js';
 import type { AutomationExampleSeeds } from '../domain/automation-rule-examples.js';
 import { AutomationRule } from '../domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../domain/automation-rule.repository.js';
+import type { AutomationProductNotices } from './ports/automation-product.directory.js';
 
 export interface SeedExampleRulesCommand {
   readonly tenantId: TenantId;
@@ -20,14 +24,22 @@ export interface SeedExampleRulesDeps {
   readonly rules: AutomationRuleRepository;
   readonly orders: AutomationRuleOrderRepository;
   readonly seeds: AutomationExampleSeeds;
+  /** The marks of the pre-created notice rules (ADR-0085 §9), apart from the example's. */
+  readonly noticeSeeds: AutomationNoticeRuleSeeds;
+  readonly products: AutomationProductNotices;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
 }
 
 /**
- * ADR-0085 §8: gives a new product its example rule, «Cerrar los resueltos tras 4 días», DISABLED and last in its list, as the system, and marks the product
- * as seeded, all in one unit of work. A product already marked gets nothing, so a redelivered event changes nothing and an example the admin deleted never
- * comes back. The existing products get it from an organization migration that keeps the same mark.
+ * Gives a new product the rules every product starts with, as the system, in one unit of work with their marks:
+ *
+ * - ADR-0085 §9: the acknowledgement and the escalation notice as pre-created rules, FIRST in its list (an earlier «stop» never blocks them), on or off and
+ *   with the text the product has (a new product has none configured: off, with the suggested text in its customer's language);
+ * - ADR-0085 §8: the example «Cerrar los resueltos tras 4 días», DISABLED and last.
+ *
+ * Each group has its own mark, which outlives its rules: a product marked gets nothing of that group again, so a redelivered event changes nothing and a rule
+ * the admin deleted never comes back. The existing products get both from organization migrations that keep the same marks.
  */
 export class SeedExampleRules {
   constructor(private readonly deps: SeedExampleRulesDeps) {}
@@ -36,21 +48,39 @@ export class SeedExampleRules {
     const productId = canonicalUuid(command.productId);
     if (productId === undefined) throw new Error('A product is seeded by its id'); // the event's contract has one
     const outcome = await this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
-      if (await this.deps.seeds.isSeeded(productId)) return Ok(undefined);
       const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'automation-examples' } });
-      const created = AutomationRule.create({ productId, enabled: false, ...AUTO_CLOSE_SOLVED_EXAMPLE }, ctx);
-      if (created.isErr()) throw new Error(`The example rule is invalid: ${created.unwrapErr().code}`); // a bug of the example, never input
-      const rule = created.unwrap();
+      const example = (await this.deps.seeds.isSeeded(productId)) ? undefined : createRule(productId, { enabled: false, definition: AUTO_CLOSE_SOLVED_EXAMPLE }, ctx);
+      const notices = (await this.deps.noticeSeeds.isSeeded(productId)) ? undefined : await this.noticeRulesOf(productId, ctx);
+      if (example === undefined && notices === undefined) return Ok(undefined);
       const order = (await this.deps.orders.findByProduct(productId)).unwrapOr(AutomationRuleOrder.empty(productId));
-      order.append(rule.id);
+      if (notices !== undefined) order.prepend([notices.acknowledgement.id, notices.escalationNotice.id]);
+      if (example !== undefined) order.append(example.id);
       const savedOrder = await this.deps.orders.save(order);
       if (savedOrder.isErr()) return savedOrder;
-      const savedRule = await this.deps.rules.save(rule);
-      if (savedRule.isErr()) return savedRule;
-      await this.deps.seeds.markSeeded(productId, rule.id, ctx.now);
+      for (const rule of [notices?.acknowledgement, notices?.escalationNotice, example]) {
+        if (rule === undefined) continue;
+        const saved = await this.deps.rules.save(rule);
+        if (saved.isErr()) return saved;
+      }
+      if (notices !== undefined) await this.deps.noticeSeeds.markSeeded(productId, { acknowledgementRuleId: notices.acknowledgement.id, escalationNoticeRuleId: notices.escalationNotice.id }, ctx.now);
+      if (example !== undefined) await this.deps.seeds.markSeeded(productId, example.id, ctx.now);
       return Ok(undefined);
     });
     // An admin created a rule of the product meanwhile: thrown, so the event is handled again on the order as it is then.
     if (outcome.isErr()) throw outcome.unwrapErr();
   }
+
+  private async noticeRulesOf(productId: string, ctx: DomainContext): Promise<{ readonly acknowledgement: AutomationRule; readonly escalationNotice: AutomationRule }> {
+    const notices = await this.deps.products.customerNoticesOf(productId);
+    if (notices.isNone()) throw new Error(`The product ${productId} to seed does not exist`); // the event of its creation names it: never input
+    const rules = noticeRulesOf(notices.unwrap());
+    return { acknowledgement: createRule(productId, rules.acknowledgement, ctx), escalationNotice: createRule(productId, rules.escalationNotice, ctx) };
+  }
+}
+
+/** A rule every product starts with: one that is invalid is a bug of ours (the example, or a template the products context already parsed), never input. */
+function createRule(productId: string, rule: PrecreatedRule, ctx: DomainContext): AutomationRule {
+  const created = AutomationRule.create({ productId, enabled: rule.enabled, ...rule.definition }, ctx);
+  if (created.isErr()) throw new Error(`A pre-created rule is invalid: ${created.unwrapErr().code}`);
+  return created.unwrap();
 }

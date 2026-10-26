@@ -1,4 +1,5 @@
-import type { AutomationProductDirectory } from '../../automations/application/ports/automation-product.directory.js';
+import type { AutomationProductDirectory, AutomationProductNotices } from '../../automations/application/ports/automation-product.directory.js';
+import type { ProductCustomerNotices } from '../../automations/domain/automation-notice-rules.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -9,10 +10,10 @@ import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 
 /**
- * Implements the automations port (ADR-0085 §2, §3): the topics, statuses and teams of THE product a rule names, from the aggregates of this context. An id
- * that is not an id never reaches a store (the BSON conversion would throw on it): it is "not found".
+ * Implements the automations ports (ADR-0085 §2, §3, §9): the topics, statuses and teams of THE product a rule names, and the customer notices its pre-created
+ * rules start from, from the aggregates of this context. An id that is not an id never reaches a store (the BSON conversion would throw on it): it is "not found".
  */
-export class ProductsAutomationDirectory implements AutomationProductDirectory {
+export class ProductsAutomationDirectory implements AutomationProductDirectory, AutomationProductNotices {
   constructor(
     private readonly trees: TopicTreeRepository,
     private readonly catalogs: StatusCatalogRepository,
@@ -45,5 +46,15 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory {
     const [product, id] = [canonicalUuid(productId), canonicalUuid(teamId)];
     if (product === undefined || id === undefined) return false;
     return (await this.teams.findById(id)).map((team) => team.toSnapshot().productId === product).unwrapOr(false);
+  }
+
+  /** As the product keeps them: `null` for a notice never configured (off), and the language of its customer, the default one until its replies are configured. */
+  async customerNoticesOf(productId: string): Promise<Option<ProductCustomerNotices>> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return None;
+    return (await this.products.findById(product)).map((found) => {
+      const snapshot = found.toSnapshot();
+      return { customerLanguage: found.replySettings.customerLanguage, acknowledgement: snapshot.acknowledgement, escalationNotice: snapshot.escalationNotice };
+    });
   }
 }

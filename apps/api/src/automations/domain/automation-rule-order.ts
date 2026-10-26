@@ -59,6 +59,12 @@ export class AutomationRuleOrder extends AggregateRoot<string> {
     if (!this.ids.includes(id)) this.ids = [...this.ids, id];
   }
 
+  /** Rules that go first, in this order, ahead of every other (the pre-created notice rules, ADR-0085 §9); one the list holds already stays where it is. */
+  prepend(ruleIds: readonly string[]): void {
+    const ids = [...new Set(ruleIds.map(canonical))].filter((id) => !this.ids.includes(id));
+    this.ids = [...ids, ...this.ids];
+  }
+
   /** A deleted rule leaves the list, by any letter case of its id; the others keep their order. Idempotent. */
   remove(ruleId: string): void {
     const id = canonical(ruleId);

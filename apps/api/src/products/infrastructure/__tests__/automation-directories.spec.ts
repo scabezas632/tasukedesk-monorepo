@@ -44,6 +44,20 @@ describe('ProductsAutomationDirectory', () => {
     expect(await directory.productExists('not-an-id')).toBe(false);
   });
 
+  it('answers the customer notices a product\'s pre-created rules start from (ADR-0085 §9), and none for a product that does not exist', async () => {
+    const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, ctx()));
+    expectOk(await products.save(product));
+    expect((await directory.customerNoticesOf(product.id)).unwrap()).toEqual({ customerLanguage: 'es', acknowledgement: null, escalationNotice: null });
+
+    const saved = (await products.findById(product.id)).unwrap();
+    expectOk(saved.configureReplySettings({ ...saved.replySettings, customerLanguage: 'en' }, ctx()));
+    expectOk(saved.configureAcknowledgement({ enabled: true, template: 'Ticket {{ticket.number}}' }, ctx()));
+    expectOk(await products.save(saved));
+    expect((await directory.customerNoticesOf(product.id.toUpperCase())).unwrap()).toEqual({ customerLanguage: 'en', acknowledgement: { enabled: true, template: 'Ticket {{ticket.number}}' }, escalationNotice: null });
+    expect((await directory.customerNoticesOf(PRODUCT)).isNone()).toBe(true);
+    expect((await directory.customerNoticesOf('not-an-id')).isNone()).toBe(true);
+  });
+
   it('answers a topic of the product with whether it is active, and none of another product or a value that is not an id', async () => {
     const tree = expectOk(TopicTree.plant(PRODUCT));
     const active = expectOk(tree.addTopic({ name: 'Acceso', parentTopicId: null }, ctx()));

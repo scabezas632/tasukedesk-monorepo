@@ -56,7 +56,7 @@ import { CustomerIdentityDirectory } from './infrastructure/customer-identity.di
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
 import { ProductsEscalationTeamDirectory } from './infrastructure/escalation-team.directory.js';
 import { ProductsCannedResponseProductDirectory, ProductsCannedResponseTeamDirectory, ProductsCannedResponseTopicDirectory } from './infrastructure/canned-response-directories.js';
-import { AUTOMATION_PRODUCT_DIRECTORY } from '../automations/automations.tokens.js';
+import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES } from '../automations/automations.tokens.js';
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { ProductsIntakeDirectory, ProductsStatusDirectory, ProductsReplySettingsDirectory, ProductsTeamDirectory, ProductsTopicDirectory, ProductsWorkflowDirectory } from './infrastructure/ticketing-directories.js';
@@ -236,6 +236,8 @@ class ProductsHandlerRegistration implements OnModuleInit {
       useFactory: (trees: TopicTreeRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, products: ProductRepository) => new ProductsAutomationDirectory(trees, catalogs, teams, products),
       inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY],
     },
+    // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
+    { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
     {
@@ -261,7 +263,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    AUTOMATION_PRODUCT_DIRECTORY,
+    AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES,
   ],
 })
 export class ProductsModule {}

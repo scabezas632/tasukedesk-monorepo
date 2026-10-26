@@ -25,10 +25,15 @@ import {
   AUTOMATION_TIME_RULE_APPLICATIONS,
   AUTOMATION_EXAMPLE_SEED_MODEL,
   AUTOMATION_EXAMPLE_SEEDS,
+  AUTOMATION_NOTICE_RULE_SEED_MODEL,
+  AUTOMATION_NOTICE_RULE_SEEDS,
 } from './automations.tokens.js';
 import { AutomationExampleSeedSchema } from './infrastructure/persistence/automation-example-seed.schema.js';
 import type { AutomationExampleSeedDoc } from './infrastructure/persistence/automation-example-seed.schema.js';
 import { MongoAutomationExampleSeeds } from './infrastructure/persistence/mongo-automation-example-seeds.js';
+import { AutomationNoticeRuleSeedSchema } from './infrastructure/persistence/automation-notice-rule-seed.schema.js';
+import type { AutomationNoticeRuleSeedDoc } from './infrastructure/persistence/automation-notice-rule-seed.schema.js';
+import { MongoAutomationNoticeRuleSeeds } from './infrastructure/persistence/mongo-automation-notice-rule-seeds.js';
 import { AutomationTimeRuleApplicationSchema } from './infrastructure/persistence/automation-time-rule-application.schema.js';
 import type { AutomationTimeRuleApplicationDoc } from './infrastructure/persistence/automation-time-rule-application.schema.js';
 import { MongoAutomationTimeRuleApplications } from './infrastructure/persistence/mongo-automation-time-rule-applications.js';
@@ -95,10 +100,17 @@ class AutomationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AutomationExampleSeedDoc>, tenants: TenantContext) => new MongoAutomationExampleSeeds(new TenantScopedCollection(model, tenants)),
       inject: [AUTOMATION_EXAMPLE_SEED_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0085 §9: the products that got their pre-created notice rules.
+    { provide: AUTOMATION_NOTICE_RULE_SEED_MODEL, useFactory: (models: TenantModels) => models.model<AutomationNoticeRuleSeedDoc>('AutomationNoticeRuleSeed', AutomationNoticeRuleSeedSchema), inject: [TENANT_MODELS] },
+    {
+      provide: AUTOMATION_NOTICE_RULE_SEEDS,
+      useFactory: (model: Model<AutomationNoticeRuleSeedDoc>, tenants: TenantContext) => new MongoAutomationNoticeRuleSeeds(new TenantScopedCollection(model, tenants)),
+      inject: [AUTOMATION_NOTICE_RULE_SEED_MODEL, TENANT_CONTEXT],
+    },
     // ADR-0085 §3: ticketing reads the template of a rule's customer notice when it runs.
     { provide: AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, useFactory: (rules: AutomationRuleRepository) => new AutomationRuleNoticeTemplates(rules), inject: [AUTOMATION_RULE_REPOSITORY] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
+  exports: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

@@ -3,6 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { DEFAULT_ACKNOWLEDGEMENT_TEMPLATES } from '../src/shared/kernel/acknowledgement-template.js';
+import { DEFAULT_ESCALATION_NOTICE_TEMPLATES } from '../src/shared/kernel/escalation-notice-template.js';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
@@ -92,17 +94,34 @@ describe('automation rules by time through the app: automations.run-time-rules',
     expect(await w.count('automation_rule_runs', { ruleId: toBinary(ruleId) })).toBe(2);
   });
 
-  it('gives a new product the disabled auto-close example (§8), once, which schedules no check while it is off', async () => {
+  it('gives a new product the disabled auto-close example (§8) after its pre-created notice rules (§9), once, which schedules no check while it is off', async () => {
     const { id: productId } = (await w.as(w.http.post('/v1/products'), world.owner).send({ name: 'Billing', prefix: 'BIL', timeZone: 'America/Santiago' }).expect(201)).body as { id: string };
     await settle();
     await w.dispatcher.drain(); // nothing more to do: handled once
 
     const list = automationRuleListSchema.parse((await w.as(w.http.get(rules(productId)), await world.productAdminOf(productId)).expect(200)).body);
     expect(list.items).toEqual([
+      // ADR-0085 §9: a new product has neither notice configured (both off by default): disabled, with the suggested texts in its customer's language.
+      expect.objectContaining({
+        name: 'Acuse de recibo',
+        enabled: false,
+        position: 0,
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+        conditions: { all: [{ field: 'CHANNEL', operator: 'IS', value: 'EMAIL' }], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ACKNOWLEDGEMENT_TEMPLATES.es }],
+      }),
+      expect.objectContaining({
+        name: 'Aviso al derivar',
+        enabled: false,
+        position: 1,
+        trigger: { type: 'EVENT', event: 'ESCALATION_CREATED' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: DEFAULT_ESCALATION_NOTICE_TEMPLATES.es }],
+      }),
       expect.objectContaining({
         name: 'Cerrar los resueltos tras 4 días',
         enabled: false,
-        position: 0,
+        position: 2,
         trigger: { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: { category: 'SOLVED', statusId: null } },
         conditions: { all: [], any: [] },
         actions: [{ type: 'SET_STATUS_CATEGORY', category: 'CLOSED' }],
@@ -110,6 +129,7 @@ describe('automation rules by time through the app: automations.run-time-rules',
       }),
     ]);
     expect(await w.count('automation_example_seeds', { _id: toBinary(productId) })).toBe(1);
+    expect(await w.count('automation_notice_rule_seeds', { _id: toBinary(productId) })).toBe(1);
     expect(await w.count('scheduled_tasks', { type: 'automations.run-time-rules', 'payload.productId': productId })).toBe(0);
   });
 

@@ -33,6 +33,14 @@ describe('AutomationRuleOrder (ADR-0085 §4, §7: the ordered list of a product\
     expect(list.ruleIds).toEqual([R2]);
   });
 
+  it('puts pre-created rules first, in their order, and leaves one it already holds where it is (ADR-0085 §9)', () => {
+    const list = order([R2]);
+    list.prepend([R1.toUpperCase(), R3, R2]);
+    expect(list.ruleIds).toEqual([R1, R3, R2]);
+    list.prepend([R2, R3]);
+    expect(list.ruleIds).toEqual([R1, R3, R2]);
+  });
+
   // Ids are canonical inside (`canonicalUuid`): any letter case of a rule's id is the same rule, so an entry never outlives its rule.
   it('keeps every rule id canonical, whatever letter case it is appended, removed or stored in', () => {
     const list = AutomationRuleOrder.empty(PRODUCT);

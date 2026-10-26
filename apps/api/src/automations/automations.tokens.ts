@@ -26,3 +26,8 @@ export const AUTOMATION_TIME_RULE_APPLICATIONS = Symbol('AutomationTimeRuleAppli
 export const AUTOMATION_EXAMPLE_SEED_MODEL = Symbol('AutomationExampleSeedModel');
 /** `MongoAutomationExampleSeeds`: the products that got their example rules (`AutomationExampleSeeds`). */
 export const AUTOMATION_EXAMPLE_SEEDS = Symbol('AutomationExampleSeeds');
+export const AUTOMATION_NOTICE_RULE_SEED_MODEL = Symbol('AutomationNoticeRuleSeedModel');
+/** `MongoAutomationNoticeRuleSeeds`: the products that got their pre-created notice rules (`AutomationNoticeRuleSeeds`). */
+export const AUTOMATION_NOTICE_RULE_SEEDS = Symbol('AutomationNoticeRuleSeeds');
+/** `ProductsAutomationDirectory`, bound by `ProductsModule`: the customer notices of a product (`AutomationProductNotices`). */
+export const AUTOMATION_PRODUCT_NOTICES = Symbol('AutomationProductNotices');

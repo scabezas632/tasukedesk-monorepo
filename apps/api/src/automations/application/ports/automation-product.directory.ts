@@ -1,5 +1,6 @@
 import type { Option } from '../../../shared/kernel/result.js';
 import type { StatusCategory } from '../../../shared/kernel/status-category.js';
+import type { ProductCustomerNotices } from '../../domain/automation-notice-rules.js';
 
 /**
  * What the automations context asks of the products context to check the references of a rule (ADR-0085 §2, §3): the topics, statuses and teams of THE
@@ -13,4 +14,12 @@ export interface AutomationProductDirectory {
   /** The category of a status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   isTeamOf(productId: string, teamId: string): Promise<boolean>;
+}
+
+/**
+ * What the automations context reads of a product to give it its pre-created notice rules (ADR-0085 §9): its acknowledgement, its escalation notice and its
+ * customer's language, as the products context keeps them. `None` for a product of no organization of the context. The products context implements it.
+ */
+export interface AutomationProductNotices {
+  customerNoticesOf(productId: string): Promise<Option<ProductCustomerNotices>>;
 }

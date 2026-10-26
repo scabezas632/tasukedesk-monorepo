@@ -18,8 +18,10 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { CannedResponseStoreModule } from '../canned-responses/canned-response-store.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { ProductsModule } from '../products/products.module.js';
 import type { AutomationRuleExecutorDeps } from './application/automation-rule-executor.js';
 import type { AutomationAgentNotifier } from './application/ports/automation-agent.notifier.js';
+import type { AutomationProductNotices } from './application/ports/automation-product.directory.js';
 import type { AutomationQuickReplyDirectory } from './application/ports/automation-quick-reply.directory.js';
 import type { AutomationTicketGateway } from './application/ports/automation-ticket.gateway.js';
 import { RunEventRules } from './application/run-event-rules.js';
@@ -27,8 +29,9 @@ import { RearmTimeRules } from './application/rearm-time-rules.js';
 import { RunTimeRules } from './application/run-time-rules.js';
 import { SeedExampleRules } from './application/seed-example-rules.js';
 import { AutomationRuleStoreModule } from './automation-rule-store.module.js';
-import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS } from './automations.tokens.js';
+import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_QUICK_REPLY_DIRECTORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PRODUCT_NOTICES } from './automations.tokens.js';
 import type { AutomationExampleSeeds } from './domain/automation-rule-examples.js';
+import type { AutomationNoticeRuleSeeds } from './domain/automation-notice-rules.js';
 import type { AutomationRuleRunLog, AutomationTicketTally } from './domain/automation-rule-run.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import type { AutomationTimeRuleApplications } from './domain/automation-time-rule-application.js';
@@ -47,7 +50,7 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
  * and the hourly check of the rules by time are registered here.
  */
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AutomationRuleStoreModule, TicketingModule, CannedResponseStoreModule, NotificationsModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AutomationRuleStoreModule, TicketingModule, CannedResponseStoreModule, NotificationsModule, ProductsModule],
   providers: [
     {
       provide: EXECUTOR_DEPS,
@@ -75,9 +78,16 @@ const EXECUTOR_DEPS = Symbol('AutomationRuleExecutorDeps');
     },
     {
       provide: SeedExampleRules,
-      useFactory: (rules: AutomationRuleRepository, orders: AutomationRuleOrderRepository, seeds: AutomationExampleSeeds, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new SeedExampleRules({ rules, orders, seeds, unitOfWork, contexts }),
-      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_EXAMPLE_SEEDS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        rules: AutomationRuleRepository,
+        orders: AutomationRuleOrderRepository,
+        seeds: AutomationExampleSeeds,
+        noticeSeeds: AutomationNoticeRuleSeeds,
+        products: AutomationProductNotices,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new SeedExampleRules({ rules, orders, seeds, noticeSeeds, products, unitOfWork, contexts }),
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_PRODUCT_NOTICES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: RearmTimeRules,

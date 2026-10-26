@@ -1,6 +1,7 @@
 import { AutomationRuleOrder } from '../../src/automations/domain/automation-rule-order.js';
 import type { AutomationRuleOrderSnapshot } from '../../src/automations/domain/automation-rule-order.js';
 import type { AutomationExampleSeeds } from '../../src/automations/domain/automation-rule-examples.js';
+import type { AutomationNoticeRuleSeeds, SeededNoticeRules } from '../../src/automations/domain/automation-notice-rules.js';
 import { AutomationRule } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleSnapshot } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../../src/automations/domain/automation-rule.repository.js';
@@ -71,5 +72,28 @@ export class InMemoryAutomationExampleSeeds implements AutomationExampleSeeds {
     if (this.rows.get(product) !== undefined) return Promise.reject(new Error('E11000 duplicate key: automation example seed'));
     this.rows.set(product, { ruleId, seededAt: at });
     return Promise.resolve();
+  }
+}
+
+/** Same contract as the Mongo store: one mark per product with its notice rules; a second one is a fault. */
+export class InMemoryAutomationNoticeRuleSeeds implements AutomationNoticeRuleSeeds {
+  private readonly rows = new TenantRows<{ rules: SeededNoticeRules; seededAt: Date }>();
+
+  isSeeded(productId: string): Promise<boolean> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(product !== undefined && this.rows.get(product) !== undefined);
+  }
+
+  markSeeded(productId: string, rules: SeededNoticeRules, at: Date): Promise<void> {
+    const product = canonicalUuid(productId) ?? productId;
+    if (this.rows.get(product) !== undefined) return Promise.reject(new Error('E11000 duplicate key: automation notice rule seed'));
+    this.rows.set(product, { rules: { acknowledgementRuleId: canonicalUuid(rules.acknowledgementRuleId) ?? rules.acknowledgementRuleId, escalationNoticeRuleId: canonicalUuid(rules.escalationNoticeRuleId) ?? rules.escalationNoticeRuleId }, seededAt: at });
+    return Promise.resolve();
+  }
+
+  seededRulesOf(productId: string): Promise<SeededNoticeRules | undefined> {
+    const product = canonicalUuid(productId);
+    const row = product === undefined ? undefined : this.rows.get(product);
+    return Promise.resolve(row === undefined ? undefined : { ...row.rules });
   }
 }
