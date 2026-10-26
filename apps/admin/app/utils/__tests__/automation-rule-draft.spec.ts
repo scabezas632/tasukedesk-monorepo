@@ -68,13 +68,15 @@ describe('automation-rule-draft', () => {
     ).toBe('noticeText');
   });
 
-  it('round-trips a legacy TIME rule scoped to CLOSED', () => {
+  it('loads a legacy TIME rule scoped to CLOSED but refuses to save it unchanged', () => {
     const trigger: AutomationTrigger = {
       type: 'TIME',
       after: { amount: 1, unit: 'HOURS' },
       status: { category: 'CLOSED', statusId: '00000000-0000-7000-8000-0000000000dd' },
     };
-    expect(draftToTrigger(triggerToDraft(trigger))).toEqual(trigger);
+    const draft = { ...emptyRuleDraft(), name: 'Legacy', trigger: triggerToDraft(trigger) };
+    expect(ruleDraftValidationIssue(draft)).toBe('timeScopeClosed');
+    expect(validateRuleDraft(draft)).toBe(false);
   });
 
   it('drops statusId when the time scope is any', () => {

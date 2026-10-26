@@ -79,6 +79,7 @@ async function confirmDelete(): Promise<void> {
   deleteError.value = undefined;
   try {
     const outcome = await props.actions.remove(rule.id);
+    // ConfigDialog maps :error through problemMessageKey (same as SlaPolicies).
     if (!outcome.ok) deleteError.value = outcome.code ?? 'UNKNOWN';
     else pendingDelete.value = undefined;
   } finally {

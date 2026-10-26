@@ -47,6 +47,7 @@ describe('deleting an automation rule', () => {
     await submitDelete();
     expect(remove).toHaveBeenCalledWith(rule.id);
     expect(wrapper.find('[data-part="automation-delete-dialog"]').exists()).toBe(true);
+    // ConfigDialog translates the problem code passed as :error.
     expect(document.body.querySelector('[data-part="error"]')?.textContent).toBe(es.errors.CONCURRENT_MODIFICATION);
     wrapper.unmount();
   });
@@ -59,6 +60,7 @@ describe('deleting an automation rule', () => {
     const { wrapper } = make(remove);
     await wrapper.get('[data-part="automation-delete"]').trigger('click');
     await submitDelete();
+    // ConfigDialog translates the problem code passed as :error.
     expect(document.body.querySelector('[data-part="error"]')?.textContent).toBe(es.errors.CONCURRENT_MODIFICATION);
     await wrapper.get('[data-part="automation-delete"]').trigger('click');
     expect(document.body.querySelector('[data-part="error"]')).toBeNull();

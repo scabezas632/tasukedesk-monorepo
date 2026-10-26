@@ -1858,6 +1858,7 @@
           "name": "Enter a name for this rule.",
           "actions": "Choose at least one action.",
           "timeAmount": "Enter a whole number of at least 1.",
+          "timeScopeClosed": "Time rules cannot use the Closed category. Choose another scope.",
           "noteText": "Write the internal note text.",
           "noticeText": "Write the customer notice template."
         }
