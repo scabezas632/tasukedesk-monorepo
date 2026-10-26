@@ -53,6 +53,7 @@ describe('FinishNoticeRuleRollout', () => {
   let exampleSeeds: InMemoryAutomationExampleSeeds;
   let pending: FakePendingRules;
   let products: FakeProducts;
+  let seed: SeedExampleRules;
   let finish: FinishNoticeRuleRollout;
 
   beforeEach(async () => {
@@ -61,7 +62,7 @@ describe('FinishNoticeRuleRollout', () => {
     exampleSeeds = new InMemoryAutomationExampleSeeds();
     pending = new FakePendingRules();
     products = new FakeProducts();
-    const seed = new SeedExampleRules({ rules, orders: new InMemoryAutomationRuleOrderRepository(), seeds: exampleSeeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: new FakeAppLogger() });
+    seed = new SeedExampleRules({ rules, orders: new InMemoryAutomationRuleOrderRepository(), seeds: exampleSeeds, noticeSeeds, products, unitOfWork: new InMemoryUnitOfWork(), contexts, logger: new FakeAppLogger() });
     finish = new FinishNoticeRuleRollout({ products, seed, pending });
     // The migration (or the handler of its creation) seeded this one, and its admin deleted every rule since: never recreated.
     await seed.execute({ tenantId: TEST_TENANT_ID, productId: SEEDED });
@@ -72,7 +73,7 @@ describe('FinishNoticeRuleRollout', () => {
   });
 
   it('gives a product created on a process of the previous release its pre-created rules and the example, as configured, and never recreates deleted ones', async () => {
-    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 2 });
+    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 2, failed: 0 });
     const reconciled = await rules.listByProduct(FROM_OLD_POD);
     expect(reconciled.map((rule) => [rule.name, rule.enabled])).toEqual(expect.arrayContaining([['Acuse de recibo', true], ['Aviso al derivar', false], ['Cerrar los resueltos tras 4 días', false]]));
     expect(await noticeSeeds.isSeeded(FROM_OLD_POD)).toBe(true);
@@ -83,16 +84,25 @@ describe('FinishNoticeRuleRollout', () => {
   it('activates the rules pending activation, and changes nothing when it runs again', async () => {
     await finish.execute({ tenantId: TEST_TENANT_ID });
     const count = (await rules.listByProduct(FROM_OLD_POD)).length;
-    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 0 });
+    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 0, failed: 0 });
     expect(await rules.listByProduct(FROM_OLD_POD)).toHaveLength(count);
   });
 
   it('never lets a product it cannot read stop the rest of the organization', async () => {
     products.unreadable.push(UNREADABLE);
 
-    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 3, activated: 2 });
+    expect(await finish.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 3, activated: 2, failed: 0 });
 
     expect(await noticeSeeds.isSeeded(FROM_OLD_POD)).toBe(true);
     expect(await rules.listByProduct(UNREADABLE)).toEqual([]);
+  });
+
+  it('seeds the other products and activates the pending rules when one product fails, and reports it so the step runs again', async () => {
+    const failing = { execute: (command: { tenantId: typeof TEST_TENANT_ID; productId: string }) => (command.productId === SEEDED ? Promise.reject(new Error('concurrent order change')) : seed.execute(command)) };
+    const step = new FinishNoticeRuleRollout({ products, seed: failing, pending });
+
+    expect(await step.execute({ tenantId: TEST_TENANT_ID })).toEqual({ products: 2, activated: 2, failed: 1 });
+
+    expect(await noticeSeeds.isSeeded(FROM_OLD_POD)).toBe(true);
   });
 });

@@ -31,15 +31,23 @@ export interface FinishNoticeRuleRolloutDeps {
  *    delivered to its handlers only).
  * 2. The rules pending activation become plain enabled rules. Until then this release already runs them and the previous one never does.
  *
- * Idempotent: a run that fails half way runs again whole.
+ * Idempotent: a run that fails half way runs again whole. A product whose seeding fails (an admin reordering its rules meanwhile, a fault) never stops the
+ * others nor the activation: it is counted in `failed`, and a run with failures is run again (the task handler retries it) instead of completing.
  */
 export class FinishNoticeRuleRollout {
   constructor(private readonly deps: FinishNoticeRuleRolloutDeps) {}
 
-  async execute(command: FinishNoticeRuleRolloutCommand): Promise<{ readonly products: number; readonly activated: number }> {
+  async execute(command: FinishNoticeRuleRolloutCommand): Promise<{ readonly products: number; readonly activated: number; readonly failed: number }> {
     const productIds = await this.deps.products.productIds();
-    for (const productId of productIds) await this.deps.seed.execute({ tenantId: command.tenantId, productId });
+    let failed = 0;
+    for (const productId of productIds) {
+      try {
+        await this.deps.seed.execute({ tenantId: command.tenantId, productId });
+      } catch {
+        failed += 1; // the run is retried whole: the next one seeds it from its marks
+      }
+    }
     const activated = await this.deps.pending.activatePending();
-    return { products: productIds.length, activated };
+    return { products: productIds.length, activated, failed };
   }
 }
