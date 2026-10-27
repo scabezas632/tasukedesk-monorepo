@@ -7,6 +7,7 @@ import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabular
 import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
 import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
 import type { ExportPosition, ZendeskClient, ZendeskFailure } from './zendesk.client.js';
+import { htmlToText } from '../../../../email/infrastructure/mime/html-marks.js';
 import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /** Zendesk's status → Tasuke's category (ADR-0078 §3, golden rule 5). `deleted` and anything unknown are not here: they are never imported. */
@@ -68,6 +69,16 @@ export interface ZendeskTicketSourceDeps {
 }
 
 const stripAngles = (messageId: string): string => messageId.trim().replace(/^<+/, '').replace(/>+$/, '').trim();
+
+/** Tasuke stores message bodies as plain text (ADR-0048): Zendesk HTML or escaped entities become real characters. */
+export function zendeskCommentBody(comment: Pick<ZendeskComment, 'plain_body' | 'body'>): string {
+  const preferred = comment.plain_body;
+  const raw = preferred !== null && preferred !== undefined && preferred !== '' ? preferred : (comment.body ?? '');
+  if (raw === '') return '';
+  if (/<[a-z][^>]*>/i.test(raw)) return htmlToText(raw);
+  if (/&(?:#\d+|#x[\da-f]+|\w+);/i.test(raw)) return htmlToText(`<div>${raw}</div>`);
+  return raw;
+}
 
 /**
  * Reads the tickets of a Zendesk account for the import engine (ADR-0078, ADR-0079 §4): one page of the incremental cursor export at a time as light heads
@@ -196,7 +207,7 @@ export class ZendeskTicketSource {
       sourceId: String(comment.id),
       public: comment.public,
       author: this.authorOf(comment.author_id),
-      body: comment.plain_body ?? comment.body ?? '',
+      body: zendeskCommentBody(comment),
       createdAt: new Date(comment.created_at),
       notificationMessageIds,
       attachments,

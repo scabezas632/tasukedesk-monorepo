@@ -3,7 +3,7 @@ import { FakeClock } from '../../../../../../test/fakes/fake-clock.js';
 import { StatusCategory } from '../../../../../shared/kernel/status-category.js';
 import { ZendeskAttachmentSource } from '../zendesk-attachment.source.js';
 import { parseZendeskMapping } from '../zendesk-mapping.js';
-import { ZendeskTicketSource } from '../zendesk-ticket.source.js';
+import { ZendeskTicketSource, zendeskCommentBody } from '../zendesk-ticket.source.js';
 import type { ZendeskReadOptions, ZendeskTicketItem } from '../zendesk-ticket.source.js';
 import { ZendeskClient } from '../zendesk.client.js';
 import type { ExportPosition, ZendeskFailure } from '../zendesk.client.js';
@@ -32,6 +32,21 @@ const USERS = '/api/v2/users/show_many.json';
 const NOTIFICATIONS = '/api/v2/email_notifications.json';
 
 type Outcome = { readonly items: ZendeskTicketItem[]; readonly cursors: string[]; readonly failure?: ZendeskFailure };
+
+describe('zendeskCommentBody', () => {
+  it('keeps plain text when Zendesk sends plain_body', () => {
+    expect(zendeskCommentBody({ plain_body: 'Hello there', body: '<p>ignored</p>' })).toBe('Hello there');
+  });
+
+  it('turns HTML body into text when plain_body is missing', () => {
+    expect(zendeskCommentBody({ plain_body: null, body: '<p>We are on it</p>' })).toBe('We are on it');
+  });
+
+  it('decodes non-breaking spaces from HTML or entity escapes', () => {
+    expect(zendeskCommentBody({ plain_body: null, body: '<p>Line one&nbsp;Line two</p>' })).toBe('Line one\u00a0Line two');
+    expect(zendeskCommentBody({ plain_body: 'Before&nbsp;after', body: null })).toBe('Before\u00a0after');
+  });
+});
 
 describe('ZendeskTicketSource', () => {
   let zendesk: FakeZendesk;
