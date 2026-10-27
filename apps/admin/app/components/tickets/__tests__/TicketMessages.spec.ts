@@ -145,6 +145,17 @@ describe('the conversation', () => {
     expect(wrapper.text()).not.toContain('rule-1');
   });
 
+  it('shows the rule name for an automation author when the resolver knows it', () => {
+    const ruled = { ...ticket().messages[2]!, author: { type: 'AUTOMATION' as const, id: 'rule-1' } };
+    const wrapper = make({
+      messages: [ruled],
+      automationRuleName: (id: string) => (id === 'rule-1' ? 'Acuse por regla' : undefined),
+    });
+    expect(wrapper.get('[data-part="author"]').text()).toBe(
+      es.tickets.activity.actor.automationRule.replace('{name}', 'Acuse por regla'),
+    );
+  });
+
   // ADR-0078 §4: a comment imported from another help desk whose author matched no agent keeps only the name it had there.
   it('names an imported author by the name it had in the other help desk, and never takes it for the agent reading', () => {
     const imported = { ...ticket().messages[2]!, author: { type: 'IMPORTED' as const, displayName: 'Former Agent' } };

@@ -559,6 +559,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :contact-id="ticket.contact.contactId"
           :contact-name="ticket.contact.displayName"
           :revision="activityRevision"
+          :automation-rule-name="automationRuleName"
         >
           <template #default="{ facts }">
             <TicketMessages

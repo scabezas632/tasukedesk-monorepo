@@ -38,24 +38,25 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+const ruleName = (id: string): string | undefined => (id === 'r1' ? 'Acuse por regla' : undefined);
+
 /** The conversation of the detail stands in the slot: it says how many facts «Todo» gave it. */
 const make = (props: Record<string, unknown> = {}) =>
   mount(TicketActivity, {
-    props: { ticketId: 'tk1', productId: 'p', view: 'conversation', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0, ...props },
+    props: { ticketId: 'tk1', productId: 'p', view: 'conversation', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0, automationRuleName: ruleName, ...props },
     slots: { default: (scope: { facts: readonly TicketActivityEntry[] }) => h('div', { 'data-part': 'conversation', 'data-facts': scope.facts.map((entry) => entry.id).join(',') }) },
     global: { stubs: { NuxtLink } },
   });
 
 const lines = (wrapper: ReturnType<typeof make>): string[] => wrapper.findAll('[data-part="history"] [data-part="what"]').map((line) => line.text());
-const LABELS = { url: '/api/products/p/automation-rules/labels' };
 
 describe('«Conversación»', () => {
   it('is the conversation as it was, without facts, and reads no history', async () => {
-    const wrapper = make();
+    const wrapper = make({ automationRuleName: ruleName });
     await flushPromises();
     expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('');
     expect(wrapper.find('[data-part="history"]').exists()).toBe(false);
-    expect(calls).toEqual([LABELS]);
+    expect(calls).toEqual([]);
   });
 });
 
@@ -86,7 +87,7 @@ describe('«Historial»', () => {
     await flushPromises();
     await wrapper.get('[data-part="more"]').trigger('click');
     await flushPromises();
-    expect(calls).toEqual([LABELS, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity', cursor: 'c2' }]);
+    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity', cursor: 'c2' }]);
     expect(lines(wrapper)).toHaveLength(3);
     expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
   });
@@ -180,7 +181,22 @@ describe('«Historial»', () => {
     await wrapper.setProps({ view: 'conversation' });
     await wrapper.setProps({ view: 'history' });
     await flushPromises();
-    expect(calls).toEqual([LABELS, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }]);
+    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }]);
+  });
+
+  it('names an automation notice in the detail when the resolver knows the rule (ADR-0085 §5)', async () => {
+    const notice: TicketActivityEntry = {
+      id: 'e8',
+      type: 'AUTOMATION_NOTICE_SENT',
+      occurredAt: '2026-10-18T18:00:00.000Z',
+      actor: { type: 'SYSTEM', id: null },
+      ruleId: 'r1',
+    };
+    pages['/api/tickets/tk1/activity'] = { items: [notice], nextCursor: null };
+    const wrapper = make({ view: 'history', automationRuleName: ruleName });
+    await flushPromises();
+    await wrapper.get('[data-part="history"] button').trigger('click');
+    expect(wrapper.get('[data-part="fact-detail"]').text()).toContain('Acuse por regla');
   });
 });
 
