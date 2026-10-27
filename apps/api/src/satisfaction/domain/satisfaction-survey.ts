@@ -87,12 +87,20 @@ export class InvalidSurveyRatingError extends Error {
   }
 }
 
+export class InvalidSatisfactionSurveyDataError extends Error {
+  readonly code = 'INVALID_SATISFACTION_SURVEY_DATA';
+  constructor() {
+    super('The satisfaction survey input is invalid');
+  }
+}
+
 export class SatisfactionSurvey extends AggregateRoot<string> {
   private constructor(private state: SatisfactionSurveySnapshot) {
     super(state.id, state.version);
   }
 
-  static open(input: OpenSatisfactionSurveyInput, ctx: DomainContext): Result<SatisfactionSurvey, never> {
+  static open(input: OpenSatisfactionSurveyInput, ctx: DomainContext): Result<SatisfactionSurvey, InvalidSatisfactionSurveyDataError> {
+    if (!validateOpenSurveyInput(input)) return Err(new InvalidSatisfactionSurveyDataError());
     const survey = new SatisfactionSurvey({
       id: ctx.nextId(),
       version: 0,
@@ -158,6 +166,7 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
     input: { readonly ticketId: string; readonly productId: string; readonly resolutionCycle: number; readonly reason: SurveySkipReason },
     ctx: DomainContext,
   ): ReturnType<typeof eventOf> {
+    if (!Number.isInteger(input.resolutionCycle) || input.resolutionCycle < 1) throw new InvalidSatisfactionSurveyDataError();
     const id = ctx.nextId();
     return eventOf(
       SATISFACTION_SURVEY_SKIPPED,

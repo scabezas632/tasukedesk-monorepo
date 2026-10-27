@@ -8,7 +8,8 @@ import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js'
 import { Product } from '../product.js';
 import { InvalidSatisfactionSurveySettingsError } from '../product.errors.js';
 
-const REASON = '00000000-0000-7000-8000-0000000000r1';
+const REASON_A = '00000000-0000-7000-8000-0000000000c5';
+const REASON_B = '00000000-0000-7000-8000-0000000000c6';
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({
   actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: false, memberships: [], teamIds: [] },
 });
@@ -56,7 +57,7 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     ['delay out of range', { delayHours: 0 }, 'delayHours', 'INVALID_DELAY'],
     ['frequency cap out of range', { frequencyCapDays: -1 }, 'frequencyCapDays', 'INVALID_FREQUENCY_CAP'],
     ['unknown scale', { scale: 'STARS' }, 'scale', 'INVALID_SCALE'],
-    ['duplicate reason ids', { lowRatingReasons: [{ id: REASON, text: 'A' }, { id: REASON, text: 'B' }] }, 'lowRatingReasons', 'INVALID_REASON'],
+    ['duplicate reason ids', { lowRatingReasons: [{ id: REASON_A, text: 'A' }, { id: REASON_A, text: 'B' }] }, 'lowRatingReasons', 'INVALID_REASON'],
   ])('refuses %s', (_, overrides, field, reason) => {
     const p = product();
     const refused = expectErr(p.configureSatisfactionSurvey(validInput(overrides), ctx), InvalidSatisfactionSurveySettingsError);

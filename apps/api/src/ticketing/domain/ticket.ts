@@ -818,8 +818,8 @@ export class Ticket extends AggregateRoot<string> {
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
     const enteredSolved = move.statusCategory === StatusCategory.SOLVED && current.statusCategory !== StatusCategory.SOLVED;
-    const resolutionCycle = enteredSolved ? this.state.resolutionCycle + 1 : this.state.resolutionCycle;
-    this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx, resolutionCycle);
+    this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx);
+    const resolutionCycle = this.state.resolutionCycle;
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
@@ -1196,8 +1196,13 @@ export class Ticket extends AggregateRoot<string> {
    * its attachments (ADR-0072 §6) move with it. The retention starts when the ticket comes into the resolved group (SOLVED, CLOSED, discarded) from outside it,
    * stays when it moves inside the group, and clears when it leaves. A ticket stored in the group without a start (before ADR-0072's migration) starts now.
    */
-  private enter(next: TicketState, ctx: DomainContext, resolutionCycle = this.state.resolutionCycle): void {
+  private enter(next: TicketState, ctx: DomainContext): void {
     const retentionStartsAt = isResolved(next) ? (isResolved(this.state.state) ? (this.state.retentionStartsAt ?? ctx.now) : ctx.now) : null;
+    let resolutionCycle = this.state.resolutionCycle;
+    if (next.type === TicketStateType.PRODUCT && next.statusCategory === StatusCategory.SOLVED) {
+      const prev = this.state.state;
+      if (prev.type === TicketStateType.PRODUCT && prev.statusCategory !== StatusCategory.SOLVED) resolutionCycle += 1;
+    }
     this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, resolutionCycle };
   }
 

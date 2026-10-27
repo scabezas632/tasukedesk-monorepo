@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import { SATISFACTION_RATED, SATISFACTION_SURVEY_SENT, SatisfactionSurvey } from '../satisfaction-survey.js';
+import { SATISFACTION_RATED, SATISFACTION_SURVEY_SENT, SATISFACTION_SURVEY_SKIPPED, SatisfactionSurvey } from '../satisfaction-survey.js';
 
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T12:00:00.000Z')), new FakeIdGenerator());
 const ctx = () =>
@@ -80,6 +80,15 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     expect(survey.rate({ rating: 1, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx()).unwrapErr().code).toBe('INVALID_SURVEY_RATING');
     survey.rate({ rating: 0, reasonIds: [REASON, REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: '   ' }, ctx());
     expect(survey.toSnapshot()).toMatchObject({ rating: 0, reasons: [{ id: REASON, text: 'Slow' }], comment: null });
+  });
+
+  it('refuses invalid open input and skip events with cycle zero', () => {
+    expect(
+      SatisfactionSurvey.open({ ticketId: 'bad', productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: AGENT, ownerTeamId: TEAM, expiresAt }, ctx()).unwrapErr().code,
+    ).toBe('INVALID_SATISFACTION_SURVEY_DATA');
+    expect(() => SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 0, reason: 'DISABLED' }, ctx())).toThrow();
+    const skipped = SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 1, reason: 'DISABLED' }, ctx());
+    expect(skipped.type).toBe(SATISFACTION_SURVEY_SKIPPED);
   });
 
   it('refuses rating before send or after expiry', () => {

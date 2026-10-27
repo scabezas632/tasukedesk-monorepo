@@ -24,4 +24,8 @@ describe('satisfactionEventSchemas (ADR-0086 §9)', () => {
       expect(satisfactionEventSchemas[type as keyof typeof valid].safeParse(payload).success).toBe(true);
     });
   }
+
+  it('refuses survey-skipped with resolution cycle zero', () => {
+    expect(satisfactionEventSchemas['satisfaction.survey-skipped'].safeParse({ ...valid['satisfaction.survey-skipped'], resolutionCycle: 0 }).success).toBe(false);
+  });
 });
