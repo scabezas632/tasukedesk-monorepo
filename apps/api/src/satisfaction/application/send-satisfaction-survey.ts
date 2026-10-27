@@ -95,7 +95,11 @@ export class SendSatisfactionSurvey {
       ticketId: ticket.ticketId,
       kind: SystemNoticeKind.SATISFACTION_SURVEY,
       surveyId: survey.id,
-      surveyLink: this.links.linkFor(survey.id),
+      surveyLink: await this.links.linkFor({
+        surveyId: survey.id,
+        tenantId: command.tenantId,
+        expiresAt: survey.toSnapshot().expiresAt ?? new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000),
+      }),
       attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;

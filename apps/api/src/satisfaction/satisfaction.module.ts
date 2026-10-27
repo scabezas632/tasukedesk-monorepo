@@ -1,4 +1,6 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
 import { satisfactionEventSchemas } from '@tasuke/contracts';
 import { ProductsModule } from '../products/products.module.js';
@@ -24,7 +26,11 @@ import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/sche
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { SharedModule } from '../shared/shared.module.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import type { Clock } from '../shared/kernel/clock.js';
+import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
+import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
+import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
 import { SendSystemNotice } from '../ticketing/application/send-system-notice.js';
 import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
 import type { MessageRepository } from '../ticketing/domain/message.repository.js';
@@ -35,14 +41,30 @@ import { MESSAGE_REPOSITORY, SYSTEM_NOTICE_LOG, TICKET_REPOSITORY } from '../tic
 import type { SystemNoticeLog } from '../ticketing/application/ports/system-notice.log.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
+import { GetSatisfactionSurveyPage } from './application/get-satisfaction-survey-page.js';
+import { SubmitSatisfactionSurveyRating } from './application/submit-satisfaction-survey-rating.js';
 import { ConfigSatisfactionSurveyLink } from './infrastructure/config/satisfaction-survey-link.js';
+import { createSatisfactionSurveyTokenIssuer } from './infrastructure/crypto/jose-satisfaction-survey-token.js';
+import type { SatisfactionSurveyTokenIssuer } from './application/ports/satisfaction-survey-token.js';
+import { PublicSatisfactionSurveyController } from './infrastructure/http/public-satisfaction-survey.controller.js';
+import { SatisfactionSurveyAddressGuard } from './infrastructure/http/satisfaction-survey-address.guard.js';
+import { SatisfactionSurveyTokenGuard } from './infrastructure/http/satisfaction-survey-token.guard.js';
 import { ScheduleSatisfactionSurveyHandler } from './infrastructure/messaging/schedule-satisfaction-survey.handler.js';
 import { MongoSatisfactionSurveyRepository } from './infrastructure/persistence/mongo-satisfaction-survey.repository.js';
 import { SatisfactionSurveySchema } from './infrastructure/persistence/satisfaction-survey.schema.js';
 import type { SatisfactionSurveyDoc } from './infrastructure/persistence/satisfaction-survey.schema.js';
 import { SendSatisfactionSurveyTaskHandler } from './infrastructure/scheduling/send-survey.task-handler.js';
 import { RepositoryTicketSurveyContextReader } from './infrastructure/ticketing/ticket-survey-context.reader.js';
-import { SATISFACTION_SURVEY_LINK, SATISFACTION_SURVEY_MODEL, SATISFACTION_SURVEY_REPOSITORY, TICKET_SURVEY_CONTEXT_READER } from './satisfaction.tokens.js';
+import {
+  SATISFACTION_SURVEY_LINK,
+  SATISFACTION_SURVEY_MODEL,
+  SATISFACTION_SURVEY_RATE_LIMITER,
+  SATISFACTION_SURVEY_REPOSITORY,
+  SATISFACTION_SURVEY_TOKEN,
+  TICKET_SURVEY_CONTEXT_READER,
+} from './satisfaction.tokens.js';
+
+const SURVEY_PUBLIC_RATE_LIMIT = { limit: 120, windowSeconds: 60, maxKeys: 10_000 };
 
 @Injectable()
 class SatisfactionHandlerRegistration implements OnModuleInit {
@@ -63,7 +85,8 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
 }
 
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig)],
+  controllers: [PublicSatisfactionSurveyController],
   providers: [
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
     {
@@ -78,9 +101,34 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY],
     },
     {
-      provide: SATISFACTION_SURVEY_LINK,
-      useFactory: () => new ConfigSatisfactionSurveyLink(parsePublicUrlEnv(process.env) ?? 'http://localhost:3000'),
+      provide: SATISFACTION_SURVEY_TOKEN,
+      useFactory: (config: ConfigType<typeof secretSealingConfig>) => createSatisfactionSurveyTokenIssuer(config),
+      inject: [secretSealingConfig.KEY],
     },
+    {
+      provide: SATISFACTION_SURVEY_RATE_LIMITER,
+      useFactory: (clock: Clock) => new InMemoryRateLimiter(clock, SURVEY_PUBLIC_RATE_LIMIT),
+      inject: [CLOCK],
+    },
+    {
+      provide: SATISFACTION_SURVEY_LINK,
+      useFactory: (tokens: SatisfactionSurveyTokenIssuer) => new ConfigSatisfactionSurveyLink(parsePublicUrlEnv(process.env) ?? 'http://localhost:3000', tokens),
+      inject: [SATISFACTION_SURVEY_TOKEN],
+    },
+    {
+      provide: GetSatisfactionSurveyPage,
+      useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketRepository, settings: ReplySettingsDirectory) =>
+        new GetSatisfactionSurveyPage(surveys, tickets, settings),
+      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY],
+    },
+    {
+      provide: SubmitSatisfactionSurveyRating,
+      useFactory: (surveys: MongoSatisfactionSurveyRepository, settings: ReplySettingsDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new SubmitSatisfactionSurveyRating(surveys, settings, unitOfWork, contexts),
+      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    SatisfactionSurveyAddressGuard,
+    SatisfactionSurveyTokenGuard,
     {
       provide: SendSatisfactionSurvey,
       useFactory: (
