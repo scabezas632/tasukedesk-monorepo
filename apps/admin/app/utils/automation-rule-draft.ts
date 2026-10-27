@@ -121,16 +121,25 @@ export type RuleDraftValidationIssue =
   | 'timeAmount'
   | 'timeScopeClosed'
   | 'noteText'
-  | 'noticeText';
+  | 'noticeText'
+  | 'agentNoticeText'
+  | 'topic'
+  | 'quickReply';
 
 export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationIssue | undefined {
   if (draft.name.trim() === '') return 'name';
   if (draft.actions.length === 0) return 'actions';
   if (draft.trigger.kind === 'TIME' && draft.trigger.statusScope === 'CLOSED') return 'timeScopeClosed';
   if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return 'timeAmount';
-  const primary = draft.actions[0];
-  if (primary?.type === 'ADD_INTERNAL_NOTE' && primary.note.source === 'TEXT' && primary.note.text.trim() === '') return 'noteText';
-  if (primary?.type === 'SEND_CUSTOMER_NOTICE' && primary.template.trim() === '') return 'noticeText';
+  for (const action of draft.actions) {
+    if (action.type === 'ADD_INTERNAL_NOTE') {
+      if (action.note.source === 'TEXT' && action.note.text.trim() === '') return 'noteText';
+      if (action.note.source === 'QUICK_REPLY' && action.note.quickReplyId === '') return 'quickReply';
+    }
+    if (action.type === 'SEND_CUSTOMER_NOTICE' && action.template.trim() === '') return 'noticeText';
+    if (action.type === 'NOTIFY_AGENTS' && action.text.trim() === '') return 'agentNoticeText';
+    if (action.type === 'SET_TOPIC' && action.topicId === '') return 'topic';
+  }
   return undefined;
 }
 

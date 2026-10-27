@@ -49,6 +49,15 @@ beforeEach(async () => {
 const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
 
 describe('the automation rules of a product (ADR-0085)', () => {
+  it('lists rule id and name labels for any product member (ADR-0085 §5)', async () => {
+    const labels = { items: [{ id: RULE, name: rule.name }] };
+    api.stub('GET', `/v1/products/${PRODUCT}/automation-rules/labels`, { status: 200, body: labels });
+    const response = await send(jar, `/api/products/${PRODUCT}/automation-rules/labels`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(labels);
+    expect(callTo('GET', `/v1/products/${PRODUCT}/automation-rules/labels`)).toBeDefined();
+  });
+
   it('lists the rules in apply order', async () => {
     const list = { items: [rule], version: 2 };
     api.stub('GET', `/v1/products/${PRODUCT}/automation-rules`, { status: 200, body: list });

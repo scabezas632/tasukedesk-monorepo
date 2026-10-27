@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
+import { useAutomationRuleNames } from '../../composables/useAutomationRuleNames';
 import type { TicketActivityEntry, TicketActivityPage } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -14,7 +15,8 @@ import ActivityFact from './ActivityFact.vue';
  * places them among the messages by date, and offers the earlier ones. The history is read again when the ticket opens, when it changed (`revision`) and each time a view that
  * shows it is chosen; an answer for an earlier read is dropped.
  */
-const props = defineProps<{ ticketId: string; view: ActivityView; lookup: Lookup; contactId: string; contactName: string; revision: number }>();
+const props = defineProps<{ ticketId: string; productId: string; view: ActivityView; lookup: Lookup; contactId: string; contactName: string; revision: number }>();
+const automationRuleName = useAutomationRuleNames(computed(() => props.productId));
 defineSlots<{ default(props: { facts: readonly TicketActivityEntry[] }): unknown }>();
 const { t, te } = useI18n();
 const api = useApi();
@@ -134,6 +136,7 @@ const loadMore = (): void => {
             :contact-id="contactId"
             :contact-name="contactName"
             :product-name="productName"
+            :automation-rule-name="automationRuleName"
           />
         </li>
       </ol>

@@ -1,16 +1,25 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
 import type { RuleDraft } from '../../../utils/automation-rule-draft';
 import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
+import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 
 const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
+const lookup = createLookup({
+  ...EMPTY_DIRECTORY,
+  statuses: [{ id: STATUS_ID, name: 'Open custom', category: 'OPEN', archived: false }],
+});
 
 const attached: VueWrapper[] = [];
+beforeEach(() => {
+  vi.stubGlobal('useApi', () => vi.fn(() => Promise.resolve({ items: [] })));
+});
 afterEach(() => {
+  vi.unstubAllGlobals();
   while (attached.length) attached.pop()?.unmount();
 });
 
@@ -29,7 +38,7 @@ function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
   const create = vi.fn(() => Promise.resolve({ ok: true }));
   const update = vi.fn(() => Promise.resolve({ ok: true }));
   const wrapper = mount(AutomationRuleEditor, {
-    props: { draft, actions: { ...actions(create), update }, ruleId, version },
+    props: { draft, productId: 'p', lookup, actions: { ...actions(create), update }, ruleId, version },
     attachTo: document.body,
   });
   attached.push(wrapper);

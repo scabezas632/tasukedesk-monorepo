@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import type { AutomationAction } from '@tasuke/sdk';
+import type { Lookup } from '../../utils/directory';
+import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
+import { STATUS_CATEGORIES } from '../../utils/ticket-query';
+import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
+
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number }>();
+const emit = defineEmits<{ 'update:modelValue': [AutomationAction] }>();
+const { t } = useI18n();
+const api = useApi();
+
+const action = computed({
+  get: () => props.modelValue,
+  set: (value: AutomationAction) => emit('update:modelValue', value),
+});
+
+const type = computed({
+  get: () => action.value.type,
+  set: (value: string) => {
+    action.value = defaultAutomationAction(value);
+  },
+});
+
+const typeOptions = computed(() =>
+  ACTION_TYPES.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`) })),
+);
+
+const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`) }));
+const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`) }));
+const agentOptions = computed(() => [
+  { value: '', label: t('config.automations.conditions.unassigned') },
+  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName })),
+]);
+const topicOptions = computed(() =>
+  props.lookup.activeTopics().map((topic) => ({
+    value: topic.id,
+    label: (props.lookup.topicPath(topic.id) ?? [topic.name]).join(' › '),
+  })),
+);
+const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
+
+const quickReplies = ref<readonly { id: string; title: string }[]>([]);
+onMounted(() => {
+  void api<{ items: Array<{ id: string; title: string; archived?: boolean }> }>(`/api/canned-responses/managed`, {
+    query: { productId: props.productId, scope: 'PRODUCT' },
+  }).then((page) => {
+    quickReplies.value = page.items.filter((item) => item.archived !== true);
+  }).catch(() => {
+    quickReplies.value = [];
+  });
+});
+
+const noteSource = computed({
+  get: () => (action.value.type === 'ADD_INTERNAL_NOTE' ? action.value.note.source : 'TEXT'),
+  set: (source: string) => {
+    if (action.value.type !== 'ADD_INTERNAL_NOTE') return;
+    action.value = {
+      type: 'ADD_INTERNAL_NOTE',
+      note: source === 'QUICK_REPLY'
+        ? { source: 'QUICK_REPLY', quickReplyId: quickReplies.value[0]?.id ?? '' }
+        : { source: 'TEXT', text: '' },
+    };
+  },
+});
+
+const notifyRecipients = computed({
+  get: () => (action.value.type === 'NOTIFY_AGENTS' ? action.value.recipients.kind : 'ASSIGNEE'),
+  set: (kind: string) => {
+    if (action.value.type !== 'NOTIFY_AGENTS') return;
+    if (kind === 'TEAM') {
+      const team = props.lookup.teams()[0];
+      action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: team?.id ?? '' }, text: action.value.text };
+      return;
+    }
+    if (kind === 'AGENTS') {
+      const agent = props.lookup.activeAgents()[0];
+      action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: agent === undefined ? [] : [agent.id] }, text: action.value.text };
+      return;
+    }
+    action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: kind as 'ASSIGNEE' | 'OWNER_TEAM' }, text: action.value.text };
+  },
+});
+</script>
+
+<template>
+  <fieldset
+    class="action"
+    :data-part="`automation-action-${index}`"
+  >
+    <legend class="action__legend">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</legend>
+    <UiSelect
+      v-model="type"
+      :label="t('config.automations.editor.action')"
+      :options="typeOptions"
+    />
+    <UiSelect
+      v-if="action.type === 'SET_PRIORITY'"
+      :model-value="action.priority"
+      :label="t('config.automations.editor.priority')"
+      :options="priorityOptions"
+      @update:model-value="(priority) => (action = { type: 'SET_PRIORITY', priority: priority as 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' })"
+    />
+    <UiSelect
+      v-else-if="action.type === 'SET_ASSIGNEE'"
+      :model-value="action.agentId ?? ''"
+      :label="t('config.automations.editor.assignee')"
+      :options="agentOptions"
+      @update:model-value="(agentId) => (action = { type: 'SET_ASSIGNEE', agentId: agentId === '' ? null : agentId })"
+    />
+    <UiSelect
+      v-else-if="action.type === 'SET_TOPIC'"
+      :model-value="action.topicId"
+      :label="t('config.automations.editor.topic')"
+      :options="topicOptions"
+      @update:model-value="(topicId) => (action = { type: 'SET_TOPIC', topicId })"
+    />
+    <UiSelect
+      v-else-if="action.type === 'SET_STATUS_CATEGORY'"
+      :model-value="action.category"
+      :label="t('config.automations.editor.statusCategory')"
+      :options="categoryOptions"
+      @update:model-value="(category) => (action = { type: 'SET_STATUS_CATEGORY', category: category as 'OPEN' })"
+    />
+    <template v-else-if="action.type === 'ADD_INTERNAL_NOTE'">
+      <UiSelect
+        v-model="noteSource"
+        :label="t('config.automations.editor.noteSource')"
+        :options="[
+          { value: 'TEXT', label: t('config.automations.editor.noteSourceText') },
+          { value: 'QUICK_REPLY', label: t('config.automations.editor.noteSourceQuickReply') },
+        ]"
+      />
+      <UiInput
+        v-if="action.note.source === 'TEXT'"
+        :model-value="action.note.text"
+        :label="t('config.automations.editor.noteText')"
+        multiline
+        @update:model-value="(text) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } })"
+      />
+      <UiSelect
+        v-else
+        :model-value="action.note.quickReplyId"
+        :label="t('config.automations.editor.quickReply')"
+        :options="quickReplies.map((item) => ({ value: item.id, label: item.title }))"
+        @update:model-value="(quickReplyId) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId } })"
+      />
+    </template>
+    <template v-else-if="action.type === 'NOTIFY_AGENTS'">
+      <UiSelect
+        v-model="notifyRecipients"
+        :label="t('config.automations.editor.notifyRecipients')"
+        :options="[
+          { value: 'ASSIGNEE', label: t('config.automations.editor.notifyAssignee') },
+          { value: 'OWNER_TEAM', label: t('config.automations.editor.notifyOwnerTeam') },
+          { value: 'TEAM', label: t('config.automations.editor.notifyTeam') },
+          { value: 'AGENTS', label: t('config.automations.editor.notifyAgents') },
+        ]"
+      />
+      <UiSelect
+        v-if="action.recipients.kind === 'TEAM'"
+        :model-value="action.recipients.teamId"
+        :label="t('config.automations.editor.team')"
+        :options="teamOptions"
+        @update:model-value="(teamId) => (action = { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId }, text: action.text })"
+      />
+      <UiInput
+        :model-value="action.text"
+        :label="t('config.automations.editor.agentNoticeText')"
+        multiline
+        @update:model-value="(text) => (action = { ...action, text })"
+      />
+    </template>
+    <UiInput
+      v-else-if="action.type === 'SEND_CUSTOMER_NOTICE'"
+      :model-value="action.template"
+      :label="t('config.automations.editor.noticeTemplate')"
+      multiline
+      @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
+    />
+  </fieldset>
+</template>
+
+<style scoped>
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.action__legend {
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+</style>

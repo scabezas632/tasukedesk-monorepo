@@ -41,12 +41,13 @@ afterEach(() => {
 /** The conversation of the detail stands in the slot: it says how many facts «Todo» gave it. */
 const make = (props: Record<string, unknown> = {}) =>
   mount(TicketActivity, {
-    props: { ticketId: 'tk1', view: 'conversation', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0, ...props },
+    props: { ticketId: 'tk1', productId: 'p', view: 'conversation', lookup, contactId: 'ct1', contactName: 'Jane Customer', revision: 0, ...props },
     slots: { default: (scope: { facts: readonly TicketActivityEntry[] }) => h('div', { 'data-part': 'conversation', 'data-facts': scope.facts.map((entry) => entry.id).join(',') }) },
     global: { stubs: { NuxtLink } },
   });
 
 const lines = (wrapper: ReturnType<typeof make>): string[] => wrapper.findAll('[data-part="history"] [data-part="what"]').map((line) => line.text());
+const LABELS = { url: '/api/products/p/automation-rules/labels' };
 
 describe('«Conversación»', () => {
   it('is the conversation as it was, without facts, and reads no history', async () => {
@@ -54,7 +55,7 @@ describe('«Conversación»', () => {
     await flushPromises();
     expect(wrapper.get('[data-part="conversation"]').attributes('data-facts')).toBe('');
     expect(wrapper.find('[data-part="history"]').exists()).toBe(false);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual([LABELS]);
   });
 });
 
@@ -85,7 +86,7 @@ describe('«Historial»', () => {
     await flushPromises();
     await wrapper.get('[data-part="more"]').trigger('click');
     await flushPromises();
-    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity', cursor: 'c2' }]);
+    expect(calls).toEqual([LABELS, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity', cursor: 'c2' }]);
     expect(lines(wrapper)).toHaveLength(3);
     expect(wrapper.find('[data-part="more"]').exists()).toBe(false);
   });
@@ -179,7 +180,7 @@ describe('«Historial»', () => {
     await wrapper.setProps({ view: 'conversation' });
     await wrapper.setProps({ view: 'history' });
     await flushPromises();
-    expect(calls).toEqual([{ url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }]);
+    expect(calls).toEqual([LABELS, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }, { url: '/api/tickets/tk1/activity' }]);
   });
 });
 

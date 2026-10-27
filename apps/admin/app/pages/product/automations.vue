@@ -3,10 +3,12 @@ import { computed } from 'vue';
 import AutomationsPanel from '../../components/config/AutomationsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import { useAutomationRules } from '../../composables/useAutomationRules';
+import { createLookup, EMPTY_DIRECTORY } from '../../utils/directory';
 
 // ADR-0085 §7, §10: the product's automation rules, for its PRODUCT_ADMIN.
 const { t } = useI18n();
-const { productId, productName, state: baseState, code: baseCode, retry } = useConfigScreen();
+const { productId, productName, directory, state: baseState, code: baseCode, retry } = useConfigScreen();
+const lookup = computed(() => createLookup(directory.value ?? EMPTY_DIRECTORY));
 const entitled = computed(() => baseState.value === 'ready');
 const rules = useAutomationRules(productId, entitled);
 
@@ -43,6 +45,7 @@ useHead({ title: () => t('config.automations.title') });
     <AutomationsPanel
       v-if="panelProductId !== undefined"
       :product-id="panelProductId"
+      :lookup="lookup"
       :rules="rules.items.value"
       :actions="rules.actions"
     />

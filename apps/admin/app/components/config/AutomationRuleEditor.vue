@@ -9,16 +9,22 @@ import {
   type TimeStatusScope,
   ruleDraftValidationIssue,
 } from '../../utils/automation-rule-draft';
-import { STATUS_CATEGORIES } from '../../utils/ticket-query';
+import type { Lookup } from '../../utils/directory';
+import { defaultAutomationAction } from '../../utils/automation-rule-actions';
+import { statusesInCategory } from '../../utils/automation-rule-condition-fields';
 import { problemMessageKey } from '../../utils/problem';
+import AutomationRuleActionEditor from './AutomationRuleActionEditor.vue';
+import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-/** Form to create or change one automation rule (ADR-0085 §7, D10-2): name, trigger, one action row at a time, stop flag. */
+/** Form to create or change one automation rule (ADR-0085 §7): trigger, conditions, actions, stop flag. */
 const props = defineProps<{
   draft: RuleDraft;
+  productId: string;
+  lookup: Lookup;
   ruleId?: string;
   version?: number;
   actions: AutomationRuleActions;
@@ -76,65 +82,23 @@ const timeScope = computed({
   },
 });
 
-const replacePrimaryAction = (action: AutomationAction): void => {
-  form.value.actions = [action, ...form.value.actions.slice(1)];
-};
-
-const actionType = computed({
-  get: () => form.value.actions[0]?.type ?? 'SET_PRIORITY',
-  set: (type: string) => {
-    replacePrimaryAction(defaultAction(type));
+const timeStatusId = computed({
+  get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.statusId ?? '' : ''),
+  set: (statusId: string) => {
+    if (form.value.trigger.kind !== 'TIME') return;
+    form.value.trigger = { ...form.value.trigger, statusId: statusId === '' ? null : statusId };
   },
 });
 
-function defaultAction(type: string): AutomationAction {
-  switch (type) {
-    case 'SET_STATUS_CATEGORY':
-      return { type: 'SET_STATUS_CATEGORY', category: 'OPEN' };
-    case 'ADD_INTERNAL_NOTE':
-      return { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: '' } };
-    case 'SEND_CUSTOMER_NOTICE':
-      return { type: 'SEND_CUSTOMER_NOTICE', template: '' };
-    default:
-      return { type: 'SET_PRIORITY', priority: 'NORMAL' };
-  }
-}
-
-const priority = computed({
-  get: () => (form.value.actions[0]?.type === 'SET_PRIORITY' ? form.value.actions[0].priority : 'NORMAL'),
-  set: (value: string) => {
-    replacePrimaryAction({ type: 'SET_PRIORITY', priority: value as 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' });
-  },
-});
-
-const statusCategory = computed({
-  get: () => (form.value.actions[0]?.type === 'SET_STATUS_CATEGORY' ? form.value.actions[0].category : 'OPEN'),
-  set: (value: string) => {
-    replacePrimaryAction({ type: 'SET_STATUS_CATEGORY', category: value as 'OPEN' });
-  },
-});
-
-const noteText = computed({
-  get: () => (form.value.actions[0]?.type === 'ADD_INTERNAL_NOTE' && form.value.actions[0].note.source === 'TEXT' ? form.value.actions[0].note.text : ''),
-  set: (text: string) => {
-    replacePrimaryAction({ type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text } });
-  },
-});
-
-const noticeTemplate = computed({
-  get: () => (form.value.actions[0]?.type === 'SEND_CUSTOMER_NOTICE' ? form.value.actions[0].template : ''),
-  set: (template: string) => {
-    replacePrimaryAction({ type: 'SEND_CUSTOMER_NOTICE', template });
-  },
+const timeStatusOptions = computed(() => {
+  if (form.value.trigger.kind !== 'TIME' || form.value.trigger.statusScope === 'any') return [];
+  return [
+    { value: '', label: t('config.automations.editor.timeStatusAnyInCategory') },
+    ...statusesInCategory(props.lookup, form.value.trigger.statusScope),
+  ];
 });
 
 const eventOptions = computed(() => AUTOMATION_EVENTS.map((event) => ({ value: event, label: t(`config.automations.trigger.event.${event}`) })));
-const categoryOptions = computed(() =>
-  STATUS_CATEGORIES.map((value) => ({
-    value,
-    label: t(`config.automations.statusCategory.${value}`),
-  })),
-);
 const timeScopeOptions = computed(() => {
   const scope = form.value.trigger.kind === 'TIME' ? form.value.trigger.statusScope : 'any';
   const categories =
@@ -147,6 +111,21 @@ const timeScopeOptions = computed(() => {
     })),
   ];
 });
+
+const setAction = (index: number, action: AutomationAction): void => {
+  const next = [...form.value.actions];
+  next[index] = action;
+  form.value.actions = next;
+};
+
+const addAction = (): void => {
+  form.value.actions = [...form.value.actions, defaultAutomationAction('SET_PRIORITY')];
+};
+
+const removeAction = (index: number): void => {
+  if (form.value.actions.length <= 1) return;
+  form.value.actions = form.value.actions.filter((_, i) => i !== index);
+};
 
 async function submit(): Promise<void> {
   const issue = ruleDraftValidationIssue(form.value);
@@ -215,41 +194,52 @@ async function submit(): Promise<void> {
         :label="t('config.automations.editor.timeScope')"
         :options="timeScopeOptions"
       />
+      <UiSelect
+        v-if="form.trigger.kind === 'TIME' && form.trigger.statusScope !== 'any' && timeStatusOptions.length > 0"
+        v-model="timeStatusId"
+        data-part="automation-time-status"
+        :label="t('config.automations.editor.timeStatus')"
+        :options="timeStatusOptions"
+      />
     </template>
-    <UiSelect
-      v-model="actionType"
-      :label="t('config.automations.editor.action')"
-      :options="[
-        { value: 'SET_PRIORITY', label: t('config.automations.editor.actionSetPriority') },
-        { value: 'SET_STATUS_CATEGORY', label: t('config.automations.editor.actionSetStatus') },
-        { value: 'ADD_INTERNAL_NOTE', label: t('config.automations.editor.actionNote') },
-        { value: 'SEND_CUSTOMER_NOTICE', label: t('config.automations.editor.actionNotice') },
-      ]"
+
+    <AutomationRuleConditionsEditor
+      v-model="form.conditions"
+      :lookup="lookup"
     />
-    <UiSelect
-      v-if="actionType === 'SET_PRIORITY'"
-      v-model="priority"
-      :label="t('config.automations.editor.priority')"
-      :options="['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`) }))"
-    />
-    <UiSelect
-      v-else-if="actionType === 'SET_STATUS_CATEGORY'"
-      v-model="statusCategory"
-      :label="t('config.automations.editor.statusCategory')"
-      :options="categoryOptions"
-    />
-    <UiInput
-      v-else-if="actionType === 'ADD_INTERNAL_NOTE'"
-      v-model="noteText"
-      :label="t('config.automations.editor.noteText')"
-      multiline
-    />
-    <UiInput
-      v-else-if="actionType === 'SEND_CUSTOMER_NOTICE'"
-      v-model="noticeTemplate"
-      :label="t('config.automations.editor.noticeTemplate')"
-      multiline
-    />
+
+    <div class="rule-editor__actions-block">
+      <h3 class="rule-editor__subheading">{{ t('config.automations.editor.actionsHeading') }}</h3>
+      <AutomationRuleActionEditor
+        v-for="(action, index) in form.actions"
+        :key="index"
+        :model-value="action"
+        :index="index"
+        :lookup="lookup"
+        :product-id="productId"
+        @update:model-value="(value) => setAction(index, value)"
+      />
+      <div class="rule-editor__action-buttons">
+        <UiButton
+          type="button"
+          variant="secondary"
+          data-part="add-action"
+          @click="addAction"
+        >
+          {{ t('config.automations.editor.addAction') }}
+        </UiButton>
+        <UiButton
+          v-if="form.actions.length > 1"
+          type="button"
+          variant="secondary"
+          data-part="remove-action"
+          @click="removeAction(form.actions.length - 1)"
+        >
+          {{ t('config.automations.editor.removeLastAction') }}
+        </UiButton>
+      </div>
+    </div>
+
     <UiCheckbox
       v-model="form.stopProcessing"
       :label="t('config.automations.stopProcessing')"
@@ -290,6 +280,21 @@ async function submit(): Promise<void> {
   flex-direction: column;
   gap: var(--space-4);
   max-width: 40rem;
+}
+.rule-editor__subheading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.rule-editor__actions-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.rule-editor__action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 .rule-editor__actions {
   display: flex;

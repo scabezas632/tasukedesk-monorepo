@@ -4,7 +4,10 @@ import type { AutomationRule } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
+import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationsPanel from '../AutomationsPanel.vue';
+
+const lookup = createLookup(EMPTY_DIRECTORY);
 
 const rule: AutomationRule = {
   id: '00000000-0000-7000-8000-0000000000aa',
@@ -37,7 +40,7 @@ function make(remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.reso
     remove,
     reorder: vi.fn(),
   };
-  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, rules: [rule], actions }, attachTo: document.body });
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules: [rule], actions }, attachTo: document.body });
   return { wrapper, remove };
 }
 

@@ -8,6 +8,7 @@ import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.j
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { ProductConfigurationPolicy } from '../shared/kernel/product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../shared/kernel/product-member-read.policy.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import {
@@ -17,6 +18,7 @@ import {
   EnableAutomationRule,
   GetAutomationRule,
   ListAutomationRuleRuns,
+  ListAutomationRuleLabels,
   ListAutomationRules,
   ReorderAutomationRules,
   UpdateAutomationRule,
@@ -59,6 +61,11 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
       inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY, AGENT_PRODUCT_ACCESS, AUTOMATION_QUICK_REPLY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AUTOMATION_TIME_RULE_APPLICATIONS],
     },
     useCase(ListAutomationRules),
+    {
+      provide: ListAutomationRuleLabels,
+      useFactory: (rules: AutomationRuleRepository) => new ListAutomationRuleLabels(rules, new ProductMemberReadPolicy()),
+      inject: [AUTOMATION_RULE_REPOSITORY],
+    },
     useCase(GetAutomationRule),
     useCase(CreateAutomationRule),
     useCase(UpdateAutomationRule),

@@ -32,6 +32,7 @@ import type {
   AuthSignInOptionsOfParams,
   AutomationRule,
   AutomationRuleCreated,
+  AutomationRuleLabelList,
   AutomationRuleList,
   AutomationRuleRunList,
   AutomationRulesRunsParams,
@@ -3756,6 +3757,27 @@ return tasukeFetch<AutomationRuleCreated>(getAutomationRulesCreateUrl(productId)
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(createAutomationRuleRequest)
+  }
+);}
+
+
+
+export const getAutomationRulesLabelsUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/automation-rules/labels`
+}
+
+export const automationRulesLabels = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AutomationRuleLabelList> => {
+
+  return tasukeFetch<AutomationRuleLabelList>(getAutomationRulesLabelsUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

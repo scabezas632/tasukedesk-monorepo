@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   automationRuleCreatedSchema,
+  automationRuleLabelListSchema,
   automationRuleListSchema,
   automationRuleRunListSchema,
   automationRuleSchema,
@@ -10,7 +11,7 @@ import {
   reorderAutomationRulesRequestSchema,
   updateAutomationRuleRequestSchema,
 } from '@tasuke/contracts';
-import type { AutomationRule, AutomationRuleCreated, AutomationRuleList, AutomationRuleRunList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
+import type { AutomationRule, AutomationRuleCreated, AutomationRuleLabelList, AutomationRuleList, AutomationRuleRunList, AutomationVersion, CreateAutomationRuleRequest, ReorderAutomationRulesRequest, UpdateAutomationRuleRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -24,6 +25,7 @@ import {
   DisableAutomationRule,
   EnableAutomationRule,
   GetAutomationRule,
+  ListAutomationRuleLabels,
   ListAutomationRuleRuns,
   ListAutomationRules,
   ReorderAutomationRules,
@@ -61,6 +63,7 @@ const definitionOf = (body: CreateAutomationRuleRequest | UpdateAutomationRuleRe
 export class AutomationRulesController {
   constructor(
     private readonly listAutomationRules: ListAutomationRules,
+    private readonly listAutomationRuleLabels: ListAutomationRuleLabels,
     private readonly getAutomationRule: GetAutomationRule,
     private readonly createAutomationRule: CreateAutomationRule,
     private readonly updateAutomationRule: UpdateAutomationRule,
@@ -78,6 +81,14 @@ export class AutomationRulesController {
   async list(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleList> {
     const list = orProblem(await this.listAutomationRules.execute({ actor, productId: path.productId }));
     return { items: list.items.map(toWire), version: list.version };
+  }
+
+  /** The id and name of each rule of the product, for agents who work in it (ADR-0085 §5). */
+  @Get(':productId/automation-rules/labels')
+  @ApiOk(automationRuleLabelListSchema)
+  @ApiProblems(401, 403, 500)
+  async labels(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<AutomationRuleLabelList> {
+    return orProblem(await this.listAutomationRuleLabels.execute({ actor, productId: path.productId }));
   }
 
   /**

@@ -42,6 +42,7 @@ const props = withDefaults(
     replyBusy?: string;
     /** «Todo»: the facts of the history to place among the messages, in the order the API gave them; none in «Conversación». */
     facts?: readonly TicketActivityEntry[];
+    automationRuleName?: (id: string) => string | undefined;
     /** The customer of the ticket, to name them in a fact. */
     contactId?: string;
   }>(),
@@ -131,7 +132,10 @@ const bodyText = (message: Message): MessageBody => bodies.value.get(message.id)
 const author = (message: Message, contactName: string, lookup: Lookup): string => {
   const { author: by } = message;
   if (by.type === 'IMPORTED') return by.displayName;
-  if (by.type === 'AUTOMATION') return t('tickets.activity.actor.AUTOMATION'); // ADR-0085 §5: a note of a rule, never by its id
+  if (by.type === 'AUTOMATION') {
+    const name = props.automationRuleName?.(by.id);
+    return name === undefined ? t('tickets.activity.actor.AUTOMATION') : t('tickets.activity.actor.automationRule', { name });
+  }
   return by.type === 'CONTACT' ? contactName : cellText(by.id, lookup.agentName(by.id));
 };
 /** Whether the agent reading wrote the message: only an agent by id can be (an imported author never is). */
@@ -157,6 +161,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :contact-id="contactId"
         :contact-name="contactName"
         :product-name="productName"
+        :automation-rule-name="automationRuleName"
       />
     </li>
     <li
@@ -362,15 +367,14 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   gap: var(--space-2);
   margin-block-start: var(--space-2);
   padding-inline-start: var(--space-2);
-  border-inline-start: 3px solid var(--color-line-strong);
   font-size: var(--text-sm);
 }
 
-.delivery--scheduled { border-color: var(--seal-waiting); }
-.delivery--sending { border-color: var(--seal-open); }
-.delivery--sent { border-color: var(--seal-solved); }
-.delivery--failed { border-color: var(--triage-urgent); }
-.delivery--cancelled { border-color: var(--color-line); color: var(--color-ink-muted); }
+.delivery--scheduled .delivery__state { color: var(--seal-waiting); }
+.delivery--sending .delivery__state { color: var(--seal-open); }
+.delivery--sent .delivery__state { color: var(--seal-solved); }
+.delivery--failed .delivery__state { color: var(--triage-urgent); }
+.delivery--cancelled { color: var(--color-ink-muted); }
 
 .delivery__wait {
   color: var(--color-ink-muted);

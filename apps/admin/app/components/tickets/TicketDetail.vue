@@ -23,6 +23,7 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
 import ReplyComposer from './ReplyComposer.vue';
 import { commonReplyUrl } from '../../utils/common-replies';
 import { awaitsDelivery } from '../../utils/delivery';
+import { useAutomationRuleNames } from '../../composables/useAutomationRuleNames';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import TicketActions from './TicketActions.vue';
@@ -174,6 +175,7 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
+const automationRuleName = useAutomationRuleNames(computed(() => ticket.value?.productId));
 /** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
 const openEscalations = ref(0);
 const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
@@ -551,6 +553,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           id="ticket-activity"
           data-part="activity"
           :ticket-id="ticket.id"
+          :product-id="ticket.productId"
           :view="activityView"
           :lookup="lookup"
           :contact-id="ticket.contact.contactId"
@@ -571,6 +574,7 @@ const onTouchEnd = (event: TouchEvent): void => {
               :reply-busy="replyBusy"
               :facts="facts"
               :contact-id="ticket.contact.contactId"
+              :automation-rule-name="automationRuleName"
               @split="askSplit"
               @undo="undoReply"
               @resend="resendReply"

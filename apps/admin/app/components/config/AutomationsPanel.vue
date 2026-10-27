@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
+import type { Lookup } from '../../utils/directory';
 import { emptyRuleDraft, ruleToDraft } from '../../utils/automation-rule-draft';
 import { automationActionCount, describeAutomationTrigger } from '../../utils/automation-rules';
 import { problemMessageKey } from '../../utils/problem';
@@ -16,6 +17,7 @@ import UiState from '../ui/UiState.vue';
 /** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
 const props = defineProps<{
   productId: string;
+  lookup: Lookup;
   rules: readonly AutomationRule[];
   actions: AutomationRuleActions;
 }>();
@@ -109,6 +111,8 @@ async function confirmDelete(): Promise<void> {
     <AutomationRuleEditor
       v-if="editing?.kind === 'new'"
       :draft="emptyRuleDraft()"
+      :product-id="productId"
+      :lookup="lookup"
       :actions="actions"
       @done="closeEditor"
       @cancel="closeEditor"
@@ -116,6 +120,8 @@ async function confirmDelete(): Promise<void> {
     <AutomationRuleEditor
       v-else-if="editing?.kind === 'edit' && edited()"
       :draft="ruleToDraft(edited()!)"
+      :product-id="productId"
+      :lookup="lookup"
       :rule-id="edited()!.id"
       :version="edited()!.version"
       :actions="actions"

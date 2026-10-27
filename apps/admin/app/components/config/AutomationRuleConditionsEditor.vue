@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { AutomationCondition, AutomationConditions } from '@tasuke/sdk';
+import type { Lookup } from '../../utils/directory';
+import { CONDITION_FIELDS, conditionFieldOptions, emptyCondition, type ConditionField } from '../../utils/automation-rule-condition-fields';
+import UiButton from '../ui/UiButton.vue';
+import UiSelect from '../ui/UiSelect.vue';
+
+const props = defineProps<{ modelValue: AutomationConditions; lookup: Lookup }>();
+const emit = defineEmits<{ 'update:modelValue': [AutomationConditions] }>();
+const { t } = useI18n();
+
+const patch = (part: Partial<AutomationConditions>): void => {
+  emit('update:modelValue', { all: props.modelValue.all, any: props.modelValue.any, ...part });
+};
+
+const replace = (group: 'all' | 'any', index: number, next: AutomationCondition): void => {
+  const list = [...props.modelValue[group]];
+  list[index] = next;
+  patch({ [group]: list });
+};
+
+const add = (group: 'all' | 'any'): void => {
+  patch({ [group]: [...props.modelValue[group], emptyCondition()] });
+};
+
+const remove = (group: 'all' | 'any', index: number): void => {
+  patch({ [group]: props.modelValue[group].filter((_, i) => i !== index) });
+};
+
+const setField = (group: 'all' | 'any', index: number, field: string): void => {
+  if (!CONDITION_FIELDS.includes(field as ConditionField)) return;
+  let next = emptyCondition(field as ConditionField);
+  if (next.field === 'OWNER_TEAM') {
+    const team = props.lookup.teams()[0];
+    if (team !== undefined) next = { ...next, value: team.id };
+  }
+  if (next.field === 'STATUS') {
+    const status = props.lookup.statuses().find((row) => !row.archived);
+    if (status !== undefined) next = { ...next, value: status.id };
+  }
+  replace(group, index, next);
+};
+
+const operatorOptions = [
+  { value: 'IS', label: t('config.automations.conditions.operator.IS') },
+  { value: 'IS_NOT', label: t('config.automations.conditions.operator.IS_NOT') },
+];
+
+const channelOptions = ['WEB', 'EMAIL', 'API'].map((value) => ({ value, label: t(`tickets.activity.source.${value}`) }));
+const originOptions = ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED'].map((value) => ({ value, label: t(`config.automations.conditions.origin.${value}`) }));
+const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`) }));
+const categoryOptions = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((value) => ({
+  value,
+  label: t(`config.automations.statusCategory.${value}`),
+}));
+const slaClockOptions = [
+  { value: 'FIRST_RESPONSE', label: t('tickets.sla.clock.FIRST_RESPONSE') },
+  { value: 'RESOLUTION', label: t('tickets.sla.clock.RESOLUTION') },
+];
+const slaValueOptions = ['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED'].map((value) => ({
+  value,
+  label: t(`config.automations.conditions.sla.${value}`),
+}));
+
+const topicOptions = computed(() =>
+  props.lookup.activeTopics().map((topic) => ({
+    value: topic.id,
+    label: (props.lookup.topicPath(topic.id) ?? [topic.name]).join(' › '),
+  })),
+);
+const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
+const agentOptions = computed(() => [
+  { value: '', label: t('config.automations.conditions.unassigned') },
+  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName })),
+]);
+const companyOptions = computed(() => [
+  { value: '', label: t('config.automations.conditions.noCompany') },
+  ...props.lookup.companies().map((company) => ({ value: company.id, label: company.name })),
+]);
+const statusOptions = computed(() =>
+  props.lookup
+    .statuses()
+    .filter((status) => !status.archived)
+    .map((status) => ({ value: status.id, label: status.name }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+);
+
+const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
+</script>
+
+<template>
+  <div
+    class="conditions"
+    data-part="automation-conditions"
+  >
+    <section
+      v-for="group in ['all', 'any'] as const"
+      :key="group"
+      class="conditions__group"
+    >
+      <h3 class="conditions__heading">{{ t(`config.automations.conditions.${group}`) }}</h3>
+      <p class="conditions__hint">{{ t(`config.automations.conditions.${group}Hint`) }}</p>
+      <div
+        v-for="(condition, index) in modelValue[group]"
+        :key="rowKey(group, index)"
+        class="conditions__row"
+        :data-part="`condition-${group}-${index}`"
+      >
+        <UiSelect
+          :model-value="condition.field"
+          :label="t('config.automations.conditions.fieldLabel')"
+          :options="conditionFieldOptions(t)"
+          @update:model-value="(field) => setField(group, index, field)"
+        />
+        <UiSelect
+          :model-value="condition.operator"
+          :label="t('config.automations.conditions.operatorLabel')"
+          :options="operatorOptions"
+          @update:model-value="(operator) => replace(group, index, { ...condition, operator: operator as 'IS' | 'IS_NOT' })"
+        />
+        <UiSelect
+          v-if="condition.field === 'CHANNEL'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="channelOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value as 'WEB' | 'EMAIL' | 'API' })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'ORIGIN'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="originOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value as 'NEW' | 'FOLLOW_UP' | 'SPLIT' | 'IMPORTED' })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'PRIORITY'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="priorityOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value as 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'STATUS_CATEGORY'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="categoryOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value as typeof condition.value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'TOPIC'"
+          :model-value="condition.value ?? ''"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="[{ value: '', label: t('config.automations.conditions.noTopic') }, ...topicOptions]"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'ASSIGNEE'"
+          :model-value="condition.value ?? ''"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="agentOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'OWNER_TEAM'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="teamOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'COMPANY'"
+          :model-value="condition.value ?? ''"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="companyOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
+        />
+        <template v-else-if="condition.field === 'SLA'">
+          <UiSelect
+            :model-value="condition.clock"
+            :label="t('config.automations.conditions.slaClock')"
+            :options="slaClockOptions"
+            @update:model-value="(clock) => replace(group, index, { ...condition, clock: clock as 'FIRST_RESPONSE' | 'RESOLUTION' })"
+          />
+          <UiSelect
+            :model-value="condition.value"
+            :label="t('config.automations.conditions.valueLabel')"
+            :options="slaValueOptions"
+            @update:model-value="(value) => replace(group, index, { ...condition, value: value as typeof condition.value })"
+          />
+        </template>
+        <UiSelect
+          v-else-if="condition.field === 'STATUS'"
+          :model-value="condition.value"
+          :label="t('config.automations.conditions.valueLabel')"
+          :options="statusOptions"
+          @update:model-value="(value) => replace(group, index, { ...condition, value })"
+        />
+        <UiButton
+          type="button"
+          variant="secondary"
+          data-part="remove-condition"
+          @click="remove(group, index)"
+        >
+          {{ t('config.automations.conditions.remove') }}
+        </UiButton>
+      </div>
+      <UiButton
+        type="button"
+        variant="secondary"
+        :data-part="`add-condition-${group}`"
+        @click="add(group)"
+      >
+        {{ t('config.automations.conditions.add') }}
+      </UiButton>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.conditions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.conditions__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.conditions__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.conditions__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+.conditions__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+</style>

@@ -1785,7 +1785,17 @@
         "en": "English"
       },
       "save": "Save",
-      "signatureTooLong": "The signature takes up to {max} characters."
+      "signatureTooLong": "The signature takes up to {max} characters.",
+      "customerNotices": {
+        "title": "Customer notices",
+        "purpose": "Automatic e-mails to the customer when a ticket is created by e-mail or when it is escalated.",
+        "lead": "These notices are automation rules of the product (ADR-0085). Edit them on the Automations screen, not here.",
+        "openAutomations": "Open automations",
+        "rule": {
+          "acknowledgement": "Acuse de recibo — new e-mail ticket",
+          "escalation": "Aviso al derivar — escalation created"
+        }
+      }
     },
     "automations": {
       "title": "Automations",
@@ -1861,6 +1871,51 @@
           "SEND_CUSTOMER_NOTICE": "Send customer notice"
         }
       },
+      "conditions": {
+        "all": "Match all of these",
+        "allHint": "Every condition below must hold.",
+        "any": "Match any of these",
+        "anyHint": "At least one condition below must hold (leave empty to skip).",
+        "add": "Add condition",
+        "remove": "Remove",
+        "fieldLabel": "Field",
+        "operatorLabel": "Operator",
+        "valueLabel": "Value",
+        "slaClock": "SLA clock",
+        "unassigned": "Unassigned",
+        "noTopic": "No topic",
+        "noCompany": "No company",
+        "operator": {
+          "IS": "is",
+          "IS_NOT": "is not"
+        },
+        "field": {
+          "CHANNEL": "Channel",
+          "ORIGIN": "Origin",
+          "TOPIC": "Topic",
+          "PRIORITY": "Priority",
+          "ASSIGNEE": "Assignee",
+          "OWNER_TEAM": "Owner team",
+          "COMPANY": "Company",
+          "SLA": "SLA",
+          "STATUS_CATEGORY": "Status category",
+          "STATUS": "Status"
+        },
+        "origin": {
+          "NEW": "New request",
+          "FOLLOW_UP": "Follow-up",
+          "SPLIT": "Split",
+          "IMPORTED": "Imported"
+        },
+        "sla": {
+          "ON_TIME": "On time",
+          "AT_RISK": "At risk",
+          "BREACHED": "Breached",
+          "PAUSED": "Paused",
+          "MET": "Met",
+          "STOPPED": "Stopped"
+        }
+      },
       "editor": {
         "name": "Name",
         "triggerKind": "Trigger type",
@@ -1881,6 +1936,25 @@
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
         "enabledOnCreate": "Turn on when created",
+        "actionsHeading": "Actions",
+        "addAction": "Add action",
+        "removeLastAction": "Remove last action",
+        "actionNumber": "Action {n}",
+        "assignee": "Assignee",
+        "topic": "Topic",
+        "team": "Team",
+        "timeStatus": "Status (optional)",
+        "timeStatusAnyInCategory": "Any status in the category",
+        "noteSource": "Note source",
+        "noteSourceText": "Written in the rule",
+        "noteSourceQuickReply": "Product quick reply",
+        "quickReply": "Quick reply",
+        "notifyRecipients": "Recipients",
+        "notifyAssignee": "Current assignee",
+        "notifyOwnerTeam": "Owner team",
+        "notifyTeam": "One team",
+        "notifyAgents": "Named agents",
+        "agentNoticeText": "Notice text",
         "invalid": "Fill in the name and at least one valid action.",
         "validation": {
           "name": "Enter a name for this rule.",
@@ -1888,7 +1962,10 @@
           "timeAmount": "Enter a whole number of at least 1.",
           "timeScopeClosed": "Time rules cannot use the Closed category. Choose another scope.",
           "noteText": "Write the internal note text.",
-          "noticeText": "Write the customer notice template."
+          "noticeText": "Write the customer notice template.",
+          "agentNoticeText": "Write the text agents should see.",
+          "topic": "Choose a topic.",
+          "quickReply": "Choose a quick reply."
         }
       }
     },

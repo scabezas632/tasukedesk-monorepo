@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
+import { EMPTY_DIRECTORY } from '../../utils/directory';
 import AutomationsPage from '../product/automations.vue';
 
 const PRODUCT = 'p1';
@@ -31,12 +32,13 @@ beforeEach(() => {
     if (url === `/api/products/${PRODUCT}/automation-rules`) return Promise.resolve({ items: [RULE], version: 1 });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
+  vi.stubGlobal('useApi', () => api);
   Object.assign(globalThis, {
-    useApi: () => api,
     useHead: () => undefined,
     useConfigScreen: () => ({
       productId: ref(PRODUCT),
       productName: ref('Product A'),
+      directory: ref(EMPTY_DIRECTORY),
       state: screenState,
       code: ref(undefined),
       retry: vi.fn(() => Promise.resolve()),
@@ -44,6 +46,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 

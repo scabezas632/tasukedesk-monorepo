@@ -6,6 +6,8 @@ import { ConcurrencyError, InvalidListQueryError } from '../../shared/kernel/dom
 import { ProductNotFoundError } from '../../products/domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import type { ProductConfigurationPolicy } from '../../shared/kernel/product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../../shared/kernel/product-member-read.policy.js';
+import type { AutomationRuleLabelList } from '@tasuke/contracts';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -363,5 +365,21 @@ export class ListAutomationRuleRuns {
     if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const rows = await this.deps.runs.pageOf(loaded.unwrap().id, { limit: bounds.limit + 1, ...(bounds.after === undefined ? {} : { after: bounds.after }) });
     return Ok(pageOf(rows, bounds.limit));
+  }
+}
+
+/** ADR-0085 §5: the name behind each rule id, for any agent with a role in the product (the activity and the thread resolve ids, never the admin API). */
+export class ListAutomationRuleLabels {
+  constructor(
+    private readonly rules: AutomationRuleRepository,
+    private readonly members: ProductMemberReadPolicy,
+  ) {}
+
+  async execute(query: ProductCommand): Promise<Result<AutomationRuleLabelList, ProductAdministrationNotAllowedError>> {
+    const productId = canonical(query.productId);
+    const allowed = this.members.check(query.actor, productId);
+    if (allowed.isErr()) return allowed;
+    const rows = await this.rules.listByProduct(productId);
+    return Ok({ items: rows.map((rule) => ({ id: rule.id, name: rule.toSnapshot().name })) });
   }
 }

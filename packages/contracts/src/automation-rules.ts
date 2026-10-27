@@ -136,6 +136,12 @@ export type AutomationRule = z.infer<typeof automationRuleSchema>;
 export const automationRuleListSchema = z.object({ items: z.array(automationRuleSchema), version: z.number().int().min(0) }).meta({ id: 'AutomationRuleList' });
 export type AutomationRuleList = z.infer<typeof automationRuleListSchema>;
 
+/** `GET /v1/products/:productId/automation-rules/labels`: id and name of each rule, for agents who work in the product (ADR-0085 §5). */
+export const automationRuleLabelSchema = z.strictObject({ id, name }).meta({ id: 'AutomationRuleLabel' });
+export type AutomationRuleLabel = z.infer<typeof automationRuleLabelSchema>;
+export const automationRuleLabelListSchema = z.strictObject({ items: z.array(automationRuleLabelSchema) }).meta({ id: 'AutomationRuleLabelList' });
+export type AutomationRuleLabelList = z.infer<typeof automationRuleLabelListSchema>;
+
 /**
  * `POST /v1/products/:productId/automation-rules/reorder` (ADR-0085 §4, §7): every rule of the product, first to last, at the `expectedVersion` of the order the
  * admin saw (0 for a product without rules). A rule created, deleted or a reorder made since is 409 `CONCURRENT_MODIFICATION`; a list that is not every rule once

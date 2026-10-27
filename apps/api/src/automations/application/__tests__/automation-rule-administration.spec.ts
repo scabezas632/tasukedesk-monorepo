@@ -13,6 +13,7 @@ import type { DomainError } from '../../../shared/kernel/domain-error.js';
 import { ProductNotFoundError } from '../../../products/domain/product.errors.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
 import { ProductConfigurationPolicy } from '../../../shared/kernel/product-configuration.policy.js';
+import { ProductMemberReadPolicy } from '../../../shared/kernel/product-member-read.policy.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -36,6 +37,7 @@ import {
   DisableAutomationRule,
   EnableAutomationRule,
   GetAutomationRule,
+  ListAutomationRuleLabels,
   ListAutomationRuleRuns,
   ListAutomationRules,
   ReorderAutomationRules,
@@ -301,6 +303,21 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expectErr(await new GetAutomationRule(deps).execute({ actor: otherAdmin, productId: OTHER_PRODUCT, ruleId }), AutomationRuleNotFoundError);
       expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: UNKNOWN }), AutomationRuleNotFoundError);
       expectErr(await new GetAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: 'not-an-id' }), AutomationRuleNotFoundError);
+    });
+  });
+
+  describe('ListAutomationRuleLabels (§5: names for activity and the thread)', () => {
+    it('lists id and name for every rule of the product for any member, not only admins', async () => {
+      const first = await created({ name: 'Primera' });
+      const second = await created({ name: 'Segunda' }, false);
+      const labels = expectOk(await new ListAutomationRuleLabels(deps.rules, new ProductMemberReadPolicy()).execute({ actor: agent('AGENT'), productId: PRODUCT }));
+      expect(labels.items.map((row) => [row.id, row.name])).toEqual([[first, 'Primera'], [second, 'Segunda']]);
+    });
+
+    it('refuses agents with no role in the product', async () => {
+      await created();
+      const outsider = agent('AGENT', OTHER_PRODUCT);
+      expectErr(await new ListAutomationRuleLabels(deps.rules, new ProductMemberReadPolicy()).execute({ actor: outsider, productId: PRODUCT }), ProductAdministrationNotAllowedError);
     });
   });
 

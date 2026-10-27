@@ -1785,7 +1785,17 @@
         "en": "Inglés"
       },
       "save": "Guardar",
-      "signatureTooLong": "La firma admite hasta {max} caracteres."
+      "signatureTooLong": "La firma admite hasta {max} caracteres.",
+      "customerNotices": {
+        "title": "Avisos al cliente",
+        "purpose": "Correos automáticos al cliente cuando se crea un ticket por correo o cuando se deriva.",
+        "lead": "Estos avisos son reglas de automatización del producto (ADR-0085). Editálos en Automatizaciones, no acá.",
+        "openAutomations": "Ir a automatizaciones",
+        "rule": {
+          "acknowledgement": "Acuse de recibo — ticket nuevo por correo",
+          "escalation": "Aviso al derivar — derivación creada"
+        }
+      }
     },
     "automations": {
       "title": "Automatizaciones",
@@ -1861,6 +1871,51 @@
           "SEND_CUSTOMER_NOTICE": "Enviar aviso al cliente"
         }
       },
+      "conditions": {
+        "all": "Cumplir todas estas",
+        "allHint": "Cada condición de abajo debe cumplirse.",
+        "any": "Cumplir alguna de estas",
+        "anyHint": "Al menos una condición de abajo debe cumplirse (dejá vacío para omitir).",
+        "add": "Agregar condición",
+        "remove": "Quitar",
+        "fieldLabel": "Campo",
+        "operatorLabel": "Operador",
+        "valueLabel": "Valor",
+        "slaClock": "Reloj de SLA",
+        "unassigned": "Sin asignar",
+        "noTopic": "Sin tema",
+        "noCompany": "Sin empresa",
+        "operator": {
+          "IS": "es",
+          "IS_NOT": "no es"
+        },
+        "field": {
+          "CHANNEL": "Canal",
+          "ORIGIN": "Origen",
+          "TOPIC": "Tema",
+          "PRIORITY": "Prioridad",
+          "ASSIGNEE": "Responsable",
+          "OWNER_TEAM": "Equipo dueño",
+          "COMPANY": "Empresa",
+          "SLA": "SLA",
+          "STATUS_CATEGORY": "Categoría de estado",
+          "STATUS": "Estado"
+        },
+        "origin": {
+          "NEW": "Solicitud nueva",
+          "FOLLOW_UP": "Seguimiento",
+          "SPLIT": "División",
+          "IMPORTED": "Importado"
+        },
+        "sla": {
+          "ON_TIME": "A tiempo",
+          "AT_RISK": "En riesgo",
+          "BREACHED": "Vencido",
+          "PAUSED": "Pausado",
+          "MET": "Cumplido",
+          "STOPPED": "Detenido"
+        }
+      },
       "editor": {
         "name": "Nombre",
         "triggerKind": "Tipo de disparador",
@@ -1881,6 +1936,25 @@
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
         "enabledOnCreate": "Encender al crearla",
+        "actionsHeading": "Acciones",
+        "addAction": "Agregar acción",
+        "removeLastAction": "Quitar la última acción",
+        "actionNumber": "Acción {n}",
+        "assignee": "Responsable",
+        "topic": "Tema",
+        "team": "Equipo",
+        "timeStatus": "Estado (opcional)",
+        "timeStatusAnyInCategory": "Cualquier estado de la categoría",
+        "noteSource": "Origen de la nota",
+        "noteSourceText": "Escrita en la regla",
+        "noteSourceQuickReply": "Respuesta rápida del producto",
+        "quickReply": "Respuesta rápida",
+        "notifyRecipients": "Destinatarios",
+        "notifyAssignee": "Responsable actual",
+        "notifyOwnerTeam": "Equipo dueño",
+        "notifyTeam": "Un equipo",
+        "notifyAgents": "Agentes indicados",
+        "agentNoticeText": "Texto del aviso",
         "invalid": "Completá el nombre y al menos una acción válida.",
         "validation": {
           "name": "Escribí un nombre para la regla.",
@@ -1888,7 +1962,10 @@
           "timeAmount": "Ingresá un número entero de al menos 1.",
           "timeScopeClosed": "Las reglas por tiempo no pueden usar la categoría Cerrado. Elegí otro alcance.",
           "noteText": "Escribí el texto de la nota interna.",
-          "noticeText": "Escribí la plantilla del aviso al cliente."
+          "noticeText": "Escribí la plantilla del aviso al cliente.",
+          "agentNoticeText": "Escribí el texto que verán los agentes.",
+          "topic": "Elegí un tema.",
+          "quickReply": "Elegí una respuesta rápida."
         }
       }
     },
