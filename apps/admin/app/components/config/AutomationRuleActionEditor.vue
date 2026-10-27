@@ -44,14 +44,27 @@ const topicOptions = computed(() =>
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 
 const quickReplies = ref<readonly { id: string; title: string }[]>([]);
+const quickRepliesLoadFailed = ref(false);
 onMounted(() => {
   void api<{ items: Array<{ id: string; title: string; archived?: boolean }> }>(`/api/canned-responses/managed`, {
-    query: { productId: props.productId, scope: 'PRODUCT' },
+    query: { productId: props.productId, scope: 'PRODUCT', includeArchived: true },
   }).then((page) => {
+    quickRepliesLoadFailed.value = false;
     quickReplies.value = page.items.filter((item) => item.archived !== true);
   }).catch(() => {
+    quickRepliesLoadFailed.value = true;
     quickReplies.value = [];
   });
+});
+
+const quickReplyOptions = computed(() => {
+  const options = quickReplies.value.map((item) => ({ value: item.id, label: item.title }));
+  if (action.value.type !== 'ADD_INTERNAL_NOTE' || action.value.note.source !== 'QUICK_REPLY') return options;
+  const selected = action.value.note.quickReplyId;
+  if (selected !== '' && !options.some((option) => option.value === selected)) {
+    return [...options, { value: selected, label: t('config.automations.editor.quickReplyMissing') }];
+  }
+  return options;
 });
 
 const noteSource = computed({
@@ -152,7 +165,8 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
         v-else
         :model-value="action.note.quickReplyId"
         :label="t('config.automations.editor.quickReply')"
-        :options="quickReplies.map((item) => ({ value: item.id, label: item.title }))"
+        :hint="quickRepliesLoadFailed ? t('config.automations.editor.quickReplyLoadFailed') : undefined"
+        :options="quickReplyOptions"
         @update:model-value="(quickReplyId) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId } })"
       />
     </template>

@@ -246,10 +246,12 @@ export class GetTicket {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
-    const readOnly = await this.readOnly(snapshot);
-    const reviewAutomationRules = await this.reviewAutomationRulesOf(snapshot.id);
-    const sla = await this.slaOf(snapshot.productId, snapshot.sla);
-    const addressBounce = await this.addressBounceOf(snapshot);
+    const [readOnly, reviewAutomationRules, sla, addressBounce] = await Promise.all([
+      this.readOnly(snapshot),
+      this.reviewAutomationRulesOf(snapshot.id),
+      this.slaOf(snapshot.productId, snapshot.sla),
+      this.addressBounceOf(snapshot),
+    ]);
     return {
       viewer: 'AGENT',
       id: snapshot.id,

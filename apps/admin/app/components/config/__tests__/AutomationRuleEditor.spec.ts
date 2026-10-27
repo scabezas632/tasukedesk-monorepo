@@ -92,7 +92,7 @@ describe('the time scope of an automation rule', () => {
     );
   });
 
-  it('refuses to save when a condition or notify action is incomplete', async () => {
+  it('refuses to save when a condition has an empty status id', async () => {
     const draft: RuleDraft = {
       ...emptyRuleDraft(),
       name: 'Bad',
@@ -102,6 +102,28 @@ describe('the time scope of an automation rule', () => {
     await wrapper.get('form').trigger('submit');
     expect(update).not.toHaveBeenCalled();
     expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.condition);
+  });
+
+  it('refuses to save when a notify-agents action has no recipients chosen', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Bad',
+      actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: 'Ping' }],
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await wrapper.get('form').trigger('submit');
+    expect(update).not.toHaveBeenCalled();
+    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.notifyAgents);
+  });
+
+  it('adds and removes actions, keeping at least one', async () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Multi' });
+    expect(wrapper.findAll('fieldset.action')).toHaveLength(1);
+    await wrapper.get('[data-part="add-action"]').trigger('click');
+    expect(wrapper.findAll('fieldset.action')).toHaveLength(2);
+    await wrapper.get('[data-part="remove-action"]').trigger('click');
+    expect(wrapper.findAll('fieldset.action')).toHaveLength(1);
+    expect(wrapper.find('[data-part="remove-action"]').exists()).toBe(false);
   });
 
   it('keeps statusId when the time scope is set to its current value', async () => {

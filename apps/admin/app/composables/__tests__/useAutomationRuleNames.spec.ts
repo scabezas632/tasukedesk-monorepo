@@ -64,4 +64,25 @@ describe('useAutomationRuleNames (ADR-0085 §5)', () => {
     await settle();
     expect(resolver()('r1')).toBeUndefined();
   });
+
+  it('reads labels again when the refresh counter changes', async () => {
+    api.mockResolvedValue({ items: [{ id: 'r1', name: 'Primera' }] });
+    const productId = ref('p1');
+    const refresh = ref(0);
+    const resolver = ref<ReturnType<typeof useAutomationRuleNames>>();
+    mount(
+      defineComponent({
+        setup() {
+          resolver.value = useAutomationRuleNames(productId, refresh);
+          return () => null;
+        },
+      }),
+    );
+    await settle();
+    api.mockResolvedValue({ items: [{ id: 'r1', name: 'Renombrada' }] });
+    refresh.value = 1;
+    await settle();
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(resolver.value!('r1')).toBe('Renombrada');
+  });
 });

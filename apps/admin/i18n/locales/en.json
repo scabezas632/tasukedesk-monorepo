@@ -1949,6 +1949,8 @@
         "noteSourceText": "Written in the rule",
         "noteSourceQuickReply": "Product quick reply",
         "quickReply": "Quick reply",
+        "quickReplyMissing": "Referenced quick reply (not in list)",
+        "quickReplyLoadFailed": "Could not load quick replies; choose again after saving other changes.",
         "notifyRecipients": "Recipients",
         "notifyAssignee": "Current assignee",
         "notifyOwnerTeam": "Owner team",

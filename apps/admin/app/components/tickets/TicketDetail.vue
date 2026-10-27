@@ -175,7 +175,7 @@ watch(
 );
 
 const ticket = computed(() => store.state.ticket);
-const automationRuleName = useAutomationRuleNames(computed(() => ticket.value?.productId));
+const automationRuleName = useAutomationRuleNames(computed(() => ticket.value?.productId), activityRevision);
 /** The open escalations of the ticket, as its panel last read them: a move to SOLVED refused by its validator then says why in so many words (golden rule 6). */
 const openEscalations = ref(0);
 const escalations = useTemplateRef<{ openEscalate: () => void; openLink: () => void }>('escalations');
