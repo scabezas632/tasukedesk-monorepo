@@ -178,8 +178,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   esta fase.
 - Proyecciones y dashboards en el panel.
 - Automatizaciones por evento y por tiempo; cierre automático
-  ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), aceptada, por implementar): condiciones por categoría de
-  estado y, opcionalmente, por el id de un estado concreto (nunca por nombre).
+  ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), aceptada): en el piloto — motor, API, panel por producto
+  (lista, editor, historial, acuse y aviso al derivar como reglas precreadas); condiciones por categoría de estado y,
+  opcionalmente, por el id de un estado concreto (nunca por nombre).
 - Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), Propuesta): llega al cliente como aviso del
   sistema (regla de oro 1), con un clic y por canal (correo en la Fase 2, widget en 8d).
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021). La retención de los
@@ -189,7 +190,10 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Exportación completa de tickets, mensajes y eventos.
 - Definición pública y documentada de cada métrica.
 - Pendientes de decisión, no incorporados: paso "pendiente de cierre" y regla de agradecimientos
-  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md)). Las etiquetas de estado visibles para
+  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md)); formato del cuerpo en la conversación
+  ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md), Propuesta — revisión de producto pendiente);
+  editor visual del flujo en pizarra ([ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), Propuesta — revisión pendiente).
+  Las etiquetas de estado visibles para
   el cliente (conflicto C14) quedaron resueltas por
   [ADR-0043](adr/0043-lo-que-ve-el-cliente-estado-y-asunto.md): una etiqueta fija por categoría de estado
   y el asunto original del ticket, en el widget (slice 8d).
