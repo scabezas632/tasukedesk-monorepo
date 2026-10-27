@@ -14,8 +14,17 @@ describe('JoseSatisfactionSurveyTokenIssuer (ADR-0086 §3)', () => {
     const expiresAt = new Date('2026-11-10T12:00:00.000Z');
     const tokens = issuer();
     const token = await tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt });
-    const claims = await tokens.verify(token);
-    expect(claims).toEqual({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt });
+    const verified = await tokens.verify(token);
+    expect(verified).toEqual({ status: 'active', claims: { surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt } });
+  });
+
+  it('returns expired status when the JWT is past exp but the signature is valid', async () => {
+    const tokens = issuer();
+    const expiresAt = new Date('2020-01-01T00:00:00.000Z');
+    const token = await tokens.issue({ surveyId: SURVEY, tenantId: TEST_TENANT_ID, expiresAt });
+    const verified = await tokens.verify(token);
+    expect(verified?.status).toBe('expired');
+    expect(verified?.claims.surveyId).toBe(SURVEY);
   });
 
   it('refuses a tampered token', async () => {

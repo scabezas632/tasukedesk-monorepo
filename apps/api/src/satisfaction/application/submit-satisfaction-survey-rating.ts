@@ -1,6 +1,6 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
@@ -11,6 +11,7 @@ export type SubmitSatisfactionSurveyOutcome = 'THANKS' | 'EXPIRED' | 'INVALID';
 
 export interface SubmitSatisfactionSurveyRatingCommand {
   readonly claims: SatisfactionSurveyTokenClaims | undefined;
+  readonly tokenStatus: 'active' | 'expired' | undefined;
   readonly rating: number;
   readonly reasonIds: readonly string[];
   readonly comment: string | null;
@@ -27,6 +28,7 @@ export class SubmitSatisfactionSurveyRating {
 
   async execute(command: SubmitSatisfactionSurveyRatingCommand): Promise<Result<SubmitSatisfactionSurveyOutcome, InvalidSurveyRatingError>> {
     if (command.claims === undefined) return Ok('INVALID');
+    if (command.tokenStatus === 'expired') return Ok('EXPIRED');
     const found = await this.surveys.findById(command.claims.surveyId);
     if (found.isNone()) return Ok('INVALID');
     const survey = found.unwrap();
@@ -44,7 +46,10 @@ export class SubmitSatisfactionSurveyRating {
       return Err(error);
     }
     const saved = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => await this.surveys.save(survey));
-    if (saved.isErr()) throw saved.unwrapErr();
+    if (saved.isErr()) {
+      if (saved.unwrapErr() instanceof ConcurrencyError) return Ok('THANKS');
+      throw saved.unwrapErr();
+    }
     return Ok('THANKS');
   }
 }

@@ -9,8 +9,12 @@ export class ConfigSatisfactionSurveyLink implements SatisfactionSurveyLink {
     private readonly tokens: SatisfactionSurveyTokenIssuer,
   ) {}
 
-  async linkFor(input: { readonly surveyId: string; readonly tenantId: TenantId; readonly expiresAt: Date }): Promise<string> {
-    if (!this.tokens.available) throw new Error('Satisfaction survey links require a configured sealing key');
+  get canIssue(): boolean {
+    return this.tokens.available;
+  }
+
+  async linkFor(input: { readonly surveyId: string; readonly tenantId: TenantId; readonly expiresAt: Date }): Promise<string | undefined> {
+    if (!this.canIssue) return undefined;
     const base = this.publicApiBaseUrl.replace(/\/+$/, '');
     const token = await this.tokens.issue(input);
     return `${base}/v1/public/satisfaction-surveys/${encodeURIComponent(token)}`;

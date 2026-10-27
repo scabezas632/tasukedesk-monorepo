@@ -51,7 +51,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       products,
       { execute: vi.fn() } as unknown as SendSystemNotice,
       new InMemorySystemNoticeLog(),
-      { linkFor: async () => 'https://desk.example/survey' } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: async () => 'https://desk.example/survey' } satisfies SatisfactionSurveyLink,
       events,
       new InMemoryUnitOfWork(),
       contexts,
@@ -82,7 +82,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       products,
       notices,
       noticeLog,
-      { linkFor: async ({ surveyId }) => `https://desk.example/v1/public/satisfaction-surveys/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/v1/public/satisfaction-surveys/${surveyId}` } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -116,7 +116,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       products,
       notices,
       noticeLog,
-      { linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -151,7 +151,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       products,
       notices,
       noticeLog,
-      { linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -161,5 +161,28 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1, attempt: 2 })).toEqual(TaskOutcome.completed());
     expect(notices.execute).toHaveBeenCalledTimes(2);
     expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).not.toBeNull();
+  });
+
+  it('records survey-skipped when a signed link cannot be built', async () => {
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+    });
+    const events = new InMemoryEventRecorder();
+    const send = new SendSatisfactionSurvey(
+      { contextOf: async () => baseContext() },
+      new InMemorySatisfactionSurveyRepository(),
+      products,
+      { execute: vi.fn() } as unknown as SendSystemNotice,
+      new InMemorySystemNoticeLog(),
+      { canIssue: false, linkFor: async () => undefined } satisfies SatisfactionSurveyLink,
+      events,
+      new InMemoryUnitOfWork(),
+      contexts,
+      new FakeAppLogger(),
+    );
+    await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
+    expect(events.events.map((e) => e.type)).toEqual([SATISFACTION_SURVEY_SKIPPED]);
+    expect((events.events[0]?.payload as { reason: string }).reason).toBe('SURVEY_LINK_UNAVAILABLE');
   });
 });

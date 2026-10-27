@@ -12,6 +12,7 @@ const surveySkipReason = z.enum([
   'FREQUENCY_CAP',
   'CYCLE_STALE',
   'TICKET_NOT_RESOLVED',
+  'SURVEY_LINK_UNAVAILABLE',
 ]);
 
 /** ADR-0086 §9: satisfaction survey outbox events (ids and ratings only; never comment or reason text). */

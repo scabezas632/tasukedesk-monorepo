@@ -25,6 +25,7 @@ export const DEFAULT_SURVEY_ACCENT_COLOR = '#1e3a8a';
 
 export interface GetSatisfactionSurveyPageQuery {
   readonly claims: SatisfactionSurveyTokenClaims | undefined;
+  readonly tokenStatus: 'active' | 'expired' | undefined;
   readonly acceptLanguage: string | undefined;
   readonly selectedRating: number | undefined;
   readonly thanks: boolean;
@@ -43,6 +44,7 @@ export class GetSatisfactionSurveyPage {
     const locale = pickSurveyLocale(query.acceptLanguage);
     const empty = this.emptyView(locale, SatisfactionScale.THUMBS);
     if (query.claims === undefined) return { ...empty, state: 'invalid' };
+    if (query.tokenStatus === 'expired') return this.loadedView(query, locale, 'expired', null, false, false);
     if (query.thanks) return this.loadedView(query, locale, 'thanks', null, false, false);
     const found = await this.surveys.findById(query.claims.surveyId);
     if (found.isNone()) return { ...empty, state: 'invalid' };

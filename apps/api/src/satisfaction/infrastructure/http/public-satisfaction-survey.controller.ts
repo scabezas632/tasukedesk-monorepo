@@ -10,7 +10,12 @@ import type { Clock } from '../../../shared/kernel/clock.js';
 import { GetSatisfactionSurveyPage } from '../../application/get-satisfaction-survey-page.js';
 import { SubmitSatisfactionSurveyRating } from '../../application/submit-satisfaction-survey-rating.js';
 import { renderSatisfactionSurveyPage } from './satisfaction-survey-page.js';
-import { SATISFACTION_SURVEY_CLAIMS_KEY, type SatisfactionSurveyHttpRequest } from './satisfaction-survey-request.js';
+import { surveyCommentOf } from './satisfaction-survey-form.js';
+import {
+  SATISFACTION_SURVEY_CLAIMS_KEY,
+  SATISFACTION_SURVEY_TOKEN_STATUS_KEY,
+  type SatisfactionSurveyHttpRequest,
+} from './satisfaction-survey-request.js';
 import { SatisfactionSurveyAddressGuard } from './satisfaction-survey-address.guard.js';
 import { SatisfactionSurveyTokenGuard } from './satisfaction-survey-token.guard.js';
 
@@ -36,6 +41,7 @@ export class PublicSatisfactionSurveyController {
   ): Promise<string> {
     const view = await this.page.execute({
       claims: request[SATISFACTION_SURVEY_CLAIMS_KEY],
+      tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
       acceptLanguage: request.headers?.['accept-language'],
       selectedRating: query.rating,
       thanks: query.thanks === '1',
@@ -55,11 +61,18 @@ export class PublicSatisfactionSurveyController {
   ): Promise<string | void> {
     const claims = request[SATISFACTION_SURVEY_CLAIMS_KEY];
     const reasonIds = body.reasonId === undefined ? [] : Array.isArray(body.reasonId) ? body.reasonId : [body.reasonId];
-    const result = await this.submit.execute({ claims, rating: body.rating, reasonIds, comment: body.comment ?? null });
+    const result = await this.submit.execute({
+      claims,
+      tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
+      rating: body.rating,
+      reasonIds,
+      comment: surveyCommentOf(body.comment),
+    });
     if (result.isErr()) {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       const view = await this.page.execute({
         claims,
+        tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
         acceptLanguage: request.headers?.['accept-language'],
         selectedRating: body.rating,
         thanks: false,
@@ -75,6 +88,7 @@ export class PublicSatisfactionSurveyController {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     const view = await this.page.execute({
       claims,
+      tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
       acceptLanguage: request.headers?.['accept-language'],
       selectedRating: undefined,
       thanks: false,

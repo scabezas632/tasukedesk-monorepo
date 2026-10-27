@@ -24,6 +24,8 @@ export const SurveySkipReason = {
   FREQUENCY_CAP: 'FREQUENCY_CAP',
   CYCLE_STALE: 'CYCLE_STALE',
   TICKET_NOT_RESOLVED: 'TICKET_NOT_RESOLVED',
+  /** Sealing key missing: a signed survey link cannot be built (ADR-0086 §3). */
+  SURVEY_LINK_UNAVAILABLE: 'SURVEY_LINK_UNAVAILABLE',
 } as const;
 export type SurveySkipReason = (typeof SurveySkipReason)[keyof typeof SurveySkipReason];
 

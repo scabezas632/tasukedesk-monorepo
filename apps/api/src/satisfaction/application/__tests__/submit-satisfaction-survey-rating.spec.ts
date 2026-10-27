@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { FakeReplySettingsDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { InMemorySatisfactionSurveyRepository } from '../../../../test/in-memory/in-memory-satisfaction-survey.repository.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Err, Ok } from '../../../shared/kernel/result.js';
+import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { SatisfactionSurvey } from '../../domain/satisfaction-survey.js';
+import { SubmitSatisfactionSurveyRating } from '../submit-satisfaction-survey-rating.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000e1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+
+describe('SubmitSatisfactionSurveyRating', () => {
+  const clock = new FakeClock(new Date('2026-10-27T16:00:00.000Z'));
+  const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+  const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+  const openSent = async (surveys: InMemorySatisfactionSurveyRepository): Promise<SatisfactionSurvey> => {
+    const survey = SatisfactionSurvey.open(
+      {
+        ticketId: TICKET,
+        productId: PRODUCT,
+        contactId: CONTACT,
+        resolutionCycle: 1,
+        source: 'EMAIL',
+        scale: SatisfactionScale.THUMBS,
+        assigneeId: null,
+        ownerTeamId: TEAM,
+        expiresAt: new Date('2026-11-10T00:00:00.000Z'),
+      },
+      ctx(),
+    ).unwrap();
+    survey.markSent(ctx());
+    await surveys.save(survey);
+    return survey;
+  };
+
+  it('returns EXPIRED when the JWT is expired', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x' } });
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
+    const outcome = await submit.execute({
+      claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2020-01-01') },
+      tokenStatus: 'expired',
+      rating: 1,
+      reasonIds: [],
+      comment: null,
+    });
+    expect(outcome.unwrap()).toBe('EXPIRED');
+  });
+
+  it('treats a concurrent save as success for the customer (duplicate POST)', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x' } });
+    const unitOfWork = {
+      run: async () => Err(new ConcurrencyError('SatisfactionSurvey', survey.id)),
+    };
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, unitOfWork as unknown as import('../../../shared/application/unit-of-work.js').UnitOfWork, contexts);
+    const outcome = await submit.execute({
+      claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') },
+      tokenStatus: 'active',
+      rating: 1,
+      reasonIds: [],
+      comment: null,
+    });
+    expect(outcome.unwrap()).toBe('THANKS');
+  });
+});

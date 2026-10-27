@@ -90,16 +90,21 @@ export class SendSatisfactionSurvey {
       if (persisted.isErr()) throw persisted.unwrapErr();
     }
 
+    const surveyLink = await this.links.linkFor({
+      surveyId: survey.id,
+      tenantId: command.tenantId,
+      expiresAt: survey.toSnapshot().expiresAt ?? new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000),
+    });
+    if (surveyLink === undefined) {
+      this.logger.warn('satisfaction_survey_link_unavailable', { ticketId: ticket.ticketId, resolutionCycle: command.resolutionCycle });
+      return this.recordSkip(ticket, command.resolutionCycle, 'SURVEY_LINK_UNAVAILABLE', ctx);
+    }
     const notice = await this.notices.execute({
       tenantId: command.tenantId,
       ticketId: ticket.ticketId,
       kind: SystemNoticeKind.SATISFACTION_SURVEY,
       surveyId: survey.id,
-      surveyLink: await this.links.linkFor({
-        surveyId: survey.id,
-        tenantId: command.tenantId,
-        expiresAt: survey.toSnapshot().expiresAt ?? new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000),
-      }),
+      surveyLink,
       attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;
