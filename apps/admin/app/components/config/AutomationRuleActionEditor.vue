@@ -4,6 +4,7 @@ import type { AutomationAction } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
+import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -76,13 +77,20 @@ const notifyRecipients = computed({
       return;
     }
     if (kind === 'AGENTS') {
-      const agent = props.lookup.activeAgents()[0];
-      action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: agent === undefined ? [] : [agent.id] }, text: action.value.text };
+      action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: action.value.text };
       return;
     }
     action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: kind as 'ASSIGNEE' | 'OWNER_TEAM' }, text: action.value.text };
   },
 });
+
+const toggleNotifyAgent = (agentId: string, on: boolean): void => {
+  if (action.value.type !== 'NOTIFY_AGENTS' || action.value.recipients.kind !== 'AGENTS') return;
+  const ids = new Set(action.value.recipients.agentIds);
+  if (on) ids.add(agentId);
+  else ids.delete(agentId);
+  action.value = { ...action.value, recipients: { kind: 'AGENTS', agentIds: [...ids] } };
+};
 </script>
 
 <template>
@@ -166,6 +174,20 @@ const notifyRecipients = computed({
         :options="teamOptions"
         @update:model-value="(teamId) => (action = { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId }, text: action.text })"
       />
+      <div
+        v-else-if="action.recipients.kind === 'AGENTS'"
+        class="action__agents"
+        role="group"
+        :aria-label="t('config.automations.editor.notifyAgentsPick')"
+      >
+        <UiCheckbox
+          v-for="agent in lookup.activeAgents()"
+          :key="agent.id"
+          :label="agent.displayName"
+          :model-value="action.recipients.agentIds.includes(agent.id)"
+          @update:model-value="(on) => toggleNotifyAgent(agent.id, on)"
+        />
+      </div>
       <UiInput
         :model-value="action.text"
         :label="t('config.automations.editor.agentNoticeText')"
@@ -197,5 +219,10 @@ const notifyRecipients = computed({
   padding: 0 var(--space-1);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+.action__agents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 </style>

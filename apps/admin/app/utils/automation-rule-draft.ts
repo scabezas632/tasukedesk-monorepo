@@ -1,5 +1,6 @@
 import type {
   AutomationAction,
+  AutomationCondition,
   AutomationRule,
   AutomationTrigger,
   CreateAutomationRuleRequest,
@@ -124,20 +125,35 @@ export type RuleDraftValidationIssue =
   | 'noticeText'
   | 'agentNoticeText'
   | 'topic'
-  | 'quickReply';
+  | 'quickReply'
+  | 'notifyTeam'
+  | 'notifyAgents'
+  | 'condition';
+
+const conditionInvalid = (condition: AutomationCondition): boolean => {
+  if (condition.field === 'OWNER_TEAM' || condition.field === 'STATUS') return condition.value === '';
+  return false;
+};
 
 export function ruleDraftValidationIssue(draft: RuleDraft): RuleDraftValidationIssue | undefined {
   if (draft.name.trim() === '') return 'name';
   if (draft.actions.length === 0) return 'actions';
   if (draft.trigger.kind === 'TIME' && draft.trigger.statusScope === 'CLOSED') return 'timeScopeClosed';
   if (draft.trigger.kind === 'TIME' && (!Number.isInteger(draft.trigger.amount) || draft.trigger.amount < 1)) return 'timeAmount';
+  for (const condition of [...draft.conditions.all, ...draft.conditions.any]) {
+    if (conditionInvalid(condition)) return 'condition';
+  }
   for (const action of draft.actions) {
     if (action.type === 'ADD_INTERNAL_NOTE') {
       if (action.note.source === 'TEXT' && action.note.text.trim() === '') return 'noteText';
       if (action.note.source === 'QUICK_REPLY' && action.note.quickReplyId === '') return 'quickReply';
     }
     if (action.type === 'SEND_CUSTOMER_NOTICE' && action.template.trim() === '') return 'noticeText';
-    if (action.type === 'NOTIFY_AGENTS' && action.text.trim() === '') return 'agentNoticeText';
+    if (action.type === 'NOTIFY_AGENTS') {
+      if (action.text.trim() === '') return 'agentNoticeText';
+      if (action.recipients.kind === 'TEAM' && action.recipients.teamId === '') return 'notifyTeam';
+      if (action.recipients.kind === 'AGENTS' && action.recipients.agentIds.length === 0) return 'notifyAgents';
+    }
     if (action.type === 'SET_TOPIC' && action.topicId === '') return 'topic';
   }
   return undefined;

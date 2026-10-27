@@ -92,6 +92,18 @@ describe('the time scope of an automation rule', () => {
     );
   });
 
+  it('refuses to save when a condition or notify action is incomplete', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Bad',
+      conditions: { all: [{ field: 'STATUS', operator: 'IS', value: '' }], any: [] },
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await wrapper.get('form').trigger('submit');
+    expect(update).not.toHaveBeenCalled();
+    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.condition);
+  });
+
   it('keeps statusId when the time scope is set to its current value', async () => {
     const draft: RuleDraft = {
       ...emptyRuleDraft(),

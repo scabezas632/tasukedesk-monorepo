@@ -1954,6 +1954,7 @@
         "notifyOwnerTeam": "Owner team",
         "notifyTeam": "One team",
         "notifyAgents": "Named agents",
+        "notifyAgentsPick": "Agents to notify",
         "agentNoticeText": "Notice text",
         "invalid": "Fill in the name and at least one valid action.",
         "validation": {
@@ -1965,7 +1966,10 @@
           "noticeText": "Write the customer notice template.",
           "agentNoticeText": "Write the text agents should see.",
           "topic": "Choose a topic.",
-          "quickReply": "Choose a quick reply."
+          "quickReply": "Choose a quick reply.",
+          "notifyTeam": "Choose a team.",
+          "notifyAgents": "Choose at least one agent.",
+          "condition": "Complete every condition (team and status need a value)."
         }
       }
     },

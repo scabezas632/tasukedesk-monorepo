@@ -23,11 +23,14 @@ test.describe('the escalation notice to the customer', () => {
       const row = page.locator('[data-part="automation-rule"]').filter({ hasText: ESC_RULE });
       await expect(row).toBeVisible();
       await row.getByRole('button', { name: message('config.automations.turnOn') }).click();
+      await expect(row.locator('[data-enabled="true"]')).toBeVisible();
       await row.getByRole('button', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
+      await expect(editor).toBeVisible();
       const template = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });
       await template.fill('Hola {{contact.firstName}}, seguimos con {{ticket.number}}');
       await editor.getByRole('button', { name: message('common.save') }).click();
+      await expect(editor).toHaveCount(0);
       await page.reload();
       await expect(page.locator('[data-part="automation-rule"]').filter({ hasText: ESC_RULE }).locator('[data-enabled="true"]')).toBeVisible();
     });

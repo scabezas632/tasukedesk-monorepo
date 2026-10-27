@@ -79,6 +79,34 @@ describe('automation-rule-draft', () => {
     expect(validateRuleDraft(draft)).toBe(false);
   });
 
+  it('refuses incomplete notify recipients and conditions with empty ids', () => {
+    const base = { ...emptyRuleDraft(), name: 'X' };
+    expect(
+      ruleDraftValidationIssue({
+        ...base,
+        actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: '' }, text: 'Hola' }],
+      }),
+    ).toBe('notifyTeam');
+    expect(
+      ruleDraftValidationIssue({
+        ...base,
+        actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: 'Hola' }],
+      }),
+    ).toBe('notifyAgents');
+    expect(
+      ruleDraftValidationIssue({
+        ...base,
+        conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: '' }], any: [] },
+      }),
+    ).toBe('condition');
+    expect(
+      ruleDraftValidationIssue({
+        ...base,
+        conditions: { all: [], any: [{ field: 'STATUS', operator: 'IS', value: '' }] },
+      }),
+    ).toBe('condition');
+  });
+
   it('drops statusId when the time scope is any', () => {
     expect(
       draftToTrigger({

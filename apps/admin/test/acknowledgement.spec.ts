@@ -25,6 +25,7 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
       const row = page.locator('[data-part="automation-rule"]').filter({ hasText: ACK_RULE });
       await expect(row).toBeVisible();
       await row.getByRole('button', { name: message('config.automations.turnOn') }).click();
+      await expect(row.locator('[data-enabled="true"]')).toBeVisible();
       await row.getByRole('button', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
       await expect(editor).toBeVisible();

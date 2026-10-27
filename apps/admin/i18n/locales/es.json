@@ -1954,6 +1954,7 @@
         "notifyOwnerTeam": "Equipo dueño",
         "notifyTeam": "Un equipo",
         "notifyAgents": "Agentes indicados",
+        "notifyAgentsPick": "Agentes a avisar",
         "agentNoticeText": "Texto del aviso",
         "invalid": "Completá el nombre y al menos una acción válida.",
         "validation": {
@@ -1965,7 +1966,10 @@
           "noticeText": "Escribí la plantilla del aviso al cliente.",
           "agentNoticeText": "Escribí el texto que verán los agentes.",
           "topic": "Elegí un tema.",
-          "quickReply": "Elegí una respuesta rápida."
+          "quickReply": "Elegí una respuesta rápida.",
+          "notifyTeam": "Elegí un equipo.",
+          "notifyAgents": "Elegí al menos un agente.",
+          "condition": "Completá cada condición (equipo y estado necesitan un valor)."
         }
       }
     },
