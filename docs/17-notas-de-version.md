@@ -30,11 +30,41 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   devuelve `createdSince` (o `null`). El rechazo es `422 INVALID_ZENDESK_IMPORT_RUN` con `field: createdSince`. El SDK se
   regeneró.
 
+**Automatizaciones de tickets en el panel** ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), Chunk D)
+
+- **Pantalla por producto** en «Automatizaciones»: lista ordenable, encender o apagar reglas, editor de disparador,
+  condiciones y acciones, e historial de ejecuciones por regla.
+- **Reglas por tiempo** en producción: revisión horaria con el programador en MongoDB (además de las reglas por evento
+  que ya traía 0.5.0).
+- **Acuse de recibo y aviso al derivar** pasan a ser **reglas precreadas** por producto (migración hacia adelante del
+  texto y el interruptor que ya tenía cada uno). En «Respuestas» del producto, la tarjeta de avisos al cliente enlaza a
+  Automatizaciones en lugar de los paneles antiguos.
+- **Tope de 100 cambios automáticos:** cuando un ticket lo alcanza, el detalle muestra un aviso con enlace a
+  Automatizaciones; los avisos al cliente de reglas no cuentan para el tope.
+- Guía nueva: [Reglas de automatización de tickets](14-operacion/10-reglas-de-automatizacion.md).
+
 ### Cambios que rompen
 
 - **`INVALID_ZENDESK_IMPORT_RUN` responde 422 en vez de 400.** El error de `POST /v1/imports/zendesk/runs` usa ahora el
   mismo estado que los demás errores de validación de la importación desde Zendesk, para cualquier campo. Un cliente
   debe tratar cualquier Problem 4xx por su `code`, no por el estado.
+
+### Actualizar desde 0.5.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md)) y respaldo previo:
+
+- **Migración de avisos al cliente:** al arrancar, la API crea o actualiza las reglas precreadas de acuse y aviso al
+  derivar por producto, con el estado y la plantilla que ya tenía cada uno. Los campos antiguos de configuración del
+  producto dejan de usarse para esos avisos; no hace falta reconfigurarlos a mano si ya estaban bien.
+- **Sin variables nuevas obligatorias** para el panel de automatizaciones.
+
+### Limitaciones conocidas (0.6.0)
+
+- Los avisos al cliente de una regla siguen saliendo solo en tickets que llegaron por **correo**; el widget y la API no
+  los reciben.
+- Regla configurable «un gracias no reabre» y aviso previo al cierre automático siguen **fuera de alcance** (conflicto
+  C13 en [11 §5](11-oportunidades-y-paridad.md)).
+- Las automatizaciones de Zendesk no se importan con el importador ([08](14-operacion/08-importar-tickets-desde-zendesk.md)).
 
 ## 0.5.0 — 2026-10-25
 

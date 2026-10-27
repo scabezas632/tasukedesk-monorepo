@@ -362,10 +362,40 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
 
 ## Automatizaciones
 
-- **Por evento:** cliente responde en `WAITING_CUSTOMER` → pasa a `OPEN` (ya es una regla fija del sistema, ver
-  «Estado automático de la conversación»); prioridad crítica → notificar al canal de incidentes.
-- **Por tiempo:** 3 días en `WAITING_CUSTOMER` → recordatorio; 7 días → `SOLVED`;
-  5 días en `SOLVED` → `CLOSED`. SLA por vencer → aviso por mensaje directo.
+Las reglas configurables por producto están en [ADR-0085](adr/0085-automatizaciones-de-tickets.md). El administrador
+del producto las define en el panel (lista ordenable, editor e historial) o por la API pública.
 
-Las reglas son datos configurables por producto. Se limita la profundidad de ejecución y
-se marcan las acciones originadas por automatizaciones para evitar loops.
+### Comportamientos fijos (no son reglas)
+
+- **Estado automático de la conversación** (sección anterior): al entregar una respuesta al cliente, un ticket en `NEW` u
+  `OPEN` pasa a `WAITING_CUSTOMER`; un mensaje del cliente en `WAITING_CUSTOMER` reabre a `OPEN` (o reapertura desde
+  `SOLVED` según ADR-0035). Esas transiciones usan el actor `SYSTEM` y **no** pasan por el motor de reglas.
+- Aviso de ticket descartado (`NOT_SUPPORT`, ADR-0035), avisos internos de derivación (ADR-0056) y avisos de SLA
+  (ADR-0058).
+
+### Reglas precreadas (migración ADR-0050 / ADR-0053)
+
+Cada producto recibe reglas encendibles para el **acuse de recibo** (ticket creado por correo → aviso al cliente) y el
+**aviso al derivar** (derivación creada → aviso al cliente), con el texto que ya tenía el producto. El administrador
+puede añadir condiciones (por ejemplo, solo ciertos temas) sin código nuevo.
+
+### Motor de reglas del producto
+
+- **Por evento:** ticket creado; cliente respondió; cambió estado (incluye reapertura y el paso automático a espera del
+  cliente, que cuenta como cambio de estado); cambió asignado, prioridad o tema; SLA vencido; derivación creada.
+- **Por tiempo:** horas o días en el estado actual, con filtro por categoría y opcionalmente por un estado concreto
+  (por id, nunca por nombre). Revisión **horaria**; tickets cerrados, descartados y en triage quedan fuera; los
+  resueltos entran. Cada regla recuerda a qué tickets ya se aplicó y no repite hasta que la condición se rompa y vuelva
+  a cumplirse.
+- **Condiciones:** canal, tema, prioridad, asignado, equipo dueño, empresa, SLA y estado (categoría o id), con «todas» o
+  «alguna».
+- **Acciones:** asignado, prioridad, tema, estado por categoría, nota interna (texto o respuesta rápida del producto),
+  avisar agentes, aviso al cliente (plantilla acotada, puerto de avisos del sistema).
+- **Orden y límites:** se aplican en el orden de la lista; «no seguir con las demás»; **sin encadenar** (un cambio de
+  regla no dispara otras por evento); tope de **100 cambios automáticos** por ticket en campos y notas (los avisos al
+  cliente no cuentan); el panel avisa cuando se alcanza el tope.
+
+Ejemplo precreado **apagado:** cerrar resueltos tras N días (sin aviso previo al cliente; ver conflicto C13 en
+[11](11-oportunidades-y-paridad.md)).
+
+Guía de operación: [Reglas de automatización de tickets](14-operacion/10-reglas-de-automatizacion.md).
