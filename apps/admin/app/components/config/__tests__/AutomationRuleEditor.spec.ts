@@ -46,6 +46,7 @@ function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
 }
 
 const timeScopeSelect = (wrapper: VueWrapper) => wrapper.get('[data-part="automation-time-scope"] select');
+const timeStatusSelect = (wrapper: VueWrapper) => wrapper.get('[data-part="automation-time-status"] select');
 const timeScopeValues = (wrapper: VueWrapper) => {
   const select = timeScopeSelect(wrapper).element as HTMLSelectElement;
   return [...select.options].map((option) => option.value);
@@ -124,6 +125,44 @@ describe('the time scope of an automation rule', () => {
     await wrapper.get('[data-part="remove-action"]').trigger('click');
     expect(wrapper.findAll('fieldset.action')).toHaveLength(1);
     expect(wrapper.find('[data-part="remove-action"]').exists()).toBe(false);
+  });
+
+  it('clears statusId when the time status is any in the category', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Scoped',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'OPEN', statusId: STATUS_ID },
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await timeStatusSelect(wrapper).setValue('');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        trigger: expect.objectContaining({ statusScope: 'OPEN', statusId: null }),
+      }),
+      1,
+    );
+  });
+
+  it('stores a concrete status from the time status select', async () => {
+    const draft: RuleDraft = {
+      ...emptyRuleDraft(),
+      name: 'Scoped',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'OPEN', statusId: null },
+    };
+    const { wrapper, update } = mountEditor(draft, 'rule-1');
+    await timeStatusSelect(wrapper).setValue(STATUS_ID);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        trigger: expect.objectContaining({ statusScope: 'OPEN', statusId: STATUS_ID }),
+      }),
+      1,
+    );
   });
 
   it('keeps statusId when the time scope is set to its current value', async () => {

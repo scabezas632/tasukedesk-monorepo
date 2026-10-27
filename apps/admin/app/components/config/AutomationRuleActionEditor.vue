@@ -165,10 +165,16 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
         v-else
         :model-value="action.note.quickReplyId"
         :label="t('config.automations.editor.quickReply')"
-        :hint="quickRepliesLoadFailed ? t('config.automations.editor.quickReplyLoadFailed') : undefined"
         :options="quickReplyOptions"
         @update:model-value="(quickReplyId) => (action = { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId } })"
       />
+      <p
+        v-if="quickRepliesLoadFailed"
+        class="action__quick-reply-warn"
+        role="status"
+      >
+        {{ t('config.automations.editor.quickReplyLoadFailed') }}
+      </p>
     </template>
     <template v-else-if="action.type === 'NOTIFY_AGENTS'">
       <UiSelect
@@ -238,5 +244,10 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+.action__quick-reply-warn {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 </style>
