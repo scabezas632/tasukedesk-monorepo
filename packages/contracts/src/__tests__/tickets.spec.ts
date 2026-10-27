@@ -157,6 +157,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     originalSubject: 'Factura duplicada',
     excerpt: 'My invoice is wrong',
     discard: null,
+    satisfactionSurveySuppressed: false,
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN, reply: null, attachments: [] }],
   };
 

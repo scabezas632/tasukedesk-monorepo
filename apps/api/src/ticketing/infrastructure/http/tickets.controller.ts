@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -17,6 +17,7 @@ import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
+import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
 import { ChangeTicketSubject } from '../../application/change-ticket-subject.js';
@@ -126,6 +127,7 @@ export class TicketsController {
     private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly changeTicketPriority: ChangeTicketPriority,
     private readonly changeTicketTopic: ChangeTicketTopic,
+    private readonly setTicketSatisfactionSurveySuppressed: SetTicketSatisfactionSurveySuppressed,
     private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
     private readonly countOpenTickets: CountCustomerOpenTickets,
     private readonly transitionTicket: TransitionTicket,
@@ -345,6 +347,22 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeSubject(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketSubjectRequestSchema }) body: ChangeTicketSubjectRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketSubject.execute({ actor, ticketId: path.id, subject: body.subject }));
+  }
+
+  /**
+   * ADR-0086 §4: the owner help desk marks whether the ticket may receive a satisfaction survey. Idempotent. 403 to one who sees the ticket and may not; 404 to whoever does not
+   * see it; 409 for a CLOSED or discarded ticket.
+   */
+  @Put(':id/satisfaction-survey-suppressed')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The ticket has that satisfaction survey suppression flag' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async setSatisfactionSurveySuppressed(
+    @Param({ schema: ticketPath }) path: TicketPath,
+    @Body({ schema: setTicketSatisfactionSurveySuppressedRequestSchema }) body: SetTicketSatisfactionSurveySuppressedRequest,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<void> {
+    orProblem(await this.setTicketSatisfactionSurveySuppressed.execute({ actor, ticketId: path.id, suppressed: body.suppressed }));
   }
 
   /**

@@ -116,6 +116,7 @@ import { CountCustomerOpenTickets } from './application/count-customer-open-tick
 import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
 import type { ContactCompanyLinker } from './application/ports/contact-company.linker.js';
 import { ChangeTicketSubject } from './application/change-ticket-subject.js';
+import { SetTicketSatisfactionSurveySuppressed } from './application/set-ticket-satisfaction-survey-suppressed.js';
 import { DiscardTicket } from './application/discard-ticket.js';
 import { GetTicket } from './application/get-ticket.js';
 import { ListMyTickets } from './application/list-my-tickets.js';
@@ -484,6 +485,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       provide: ChangeTicketSubject,
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new ChangeTicketSubject(tickets, statuses, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: SetTicketSatisfactionSurveySuppressed,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new SetTicketSatisfactionSurveySuppressed(tickets, statuses, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {

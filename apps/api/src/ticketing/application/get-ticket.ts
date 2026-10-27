@@ -92,6 +92,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. */
+  readonly satisfactionSurveySuppressed: boolean;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -274,6 +276,7 @@ export class GetTicket {
       originalSubject: snapshot.originalSubject,
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
+      satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),

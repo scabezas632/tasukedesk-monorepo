@@ -175,6 +175,7 @@
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto.",
     "INVALID_ESCALATION_NOTICE_SETTINGS": "Revisa el aviso de derivación: solo admite los campos de la lista y, para encenderlo, un texto.",
+    "INVALID_SATISFACTION_SURVEY_SETTINGS": "Revisa la encuesta de satisfacción: la plantilla necesita {'{'}{'{'}survey.link{'}'}{'}'} si está activa, y los números y motivos deben ser válidos.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "La instalación no tiene PUBLIC_URL ni GMAIL_OAUTH_REDIRECT_URI: Google no tendría adónde volver. Configura PUBLIC_URL.",
@@ -331,7 +332,9 @@
       "discardReason": "Motivo",
       "discardChoose": "Elige un motivo",
       "discardConfirm": "Descartar ticket",
-      "restore": "Restaurar ticket"
+      "restore": "Restaurar ticket",
+      "skipSurvey": "Sin encuesta de satisfacción",
+      "allowSurvey": "Permitir encuesta de satisfacción"
     },
     "message": {
       "conversation": "Conversación",
@@ -356,6 +359,10 @@
       "noteAdded": "Nota añadida",
       "priorityChanged": "Prioridad cambiada",
       "subjectChanged": "Asunto actualizado",
+      "surveySuppressed": "Encuesta de satisfacción desactivada para este ticket",
+      "surveyUnsuppressed": "Encuesta de satisfacción permitida para este ticket",
+      "surveySuppressed": "Encuesta de satisfacción desactivada para este ticket",
+      "surveyUnsuppressed": "Encuesta de satisfacción permitida para este ticket",
       "assigned": "Ticket asignado",
       "unassigned": "Ticket sin asignar",
       "moved": "Ticket movido a {status}",
@@ -396,6 +403,7 @@
     },
     "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
     "reviewAutomationRules": "Las reglas de automatización dejaron de cambiar este ticket tras demasiadas actualizaciones automáticas.",
+    "surveySuppressed": "Este ticket está marcado para no recibir encuesta de satisfacción.",
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
@@ -915,6 +923,7 @@
       "workflow": "Flujo",
       "topics": "Temas",
       "sla": "SLA",
+      "satisfactionSurvey": "Encuesta de satisfacción",
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
       "automations": "Automatizaciones",
@@ -1535,6 +1544,7 @@
       "repliesConfigured": "Configuración de respuestas guardada",
       "acknowledgementConfigured": "Acuse de recibo guardado",
       "escalationNoticeConfigured": "Aviso de derivación guardado",
+      "satisfactionSurveyConfigured": "Encuesta de satisfacción guardada",
       "slaConfigured": "SLA guardado",
       "slaPolicyCreated": "Política creada.",
       "slaPolicyUpdated": "Política guardada.",
@@ -2053,6 +2063,55 @@
         "readOnly": "Si la casilla del ticket está en solo lectura."
       },
       "save": "Guardar aviso"
+    },
+    "satisfactionSurvey": {
+      "title": "Encuesta de satisfacción",
+      "description": "Cuando un ticket queda resuelto, el cliente puede recibir una encuesta breve por correo. Defines la espera, la frecuencia, la escala y el texto del aviso.",
+      "cardPurpose": "Mide la satisfacción tras cada resolución (ADR-0086). Viene apagada hasta que la actives y guardes una plantilla con el enlace de la encuesta.",
+      "disabledBanner": "La encuesta está apagada en este producto. No se envía nada hasta que la actives y guardes la configuración.",
+      "firstUse": {
+        "text": "La encuesta está apagada. Parte del texto sugerido, ajusta los valores y guarda cuando quieras enviar.",
+        "action": "Configurar la encuesta"
+      },
+      "enabled": "Enviar encuesta de satisfacción tras una resolución",
+      "delayHours": "Espera antes de enviar (horas)",
+      "delayHoursHint": "Horas enteras tras entrar en Resuelto (24 por defecto).",
+      "frequencyCapDays": "Tope de frecuencia (días)",
+      "frequencyCapDaysHint": "Como máximo una encuesta por contacto y producto en este período; 0 = sin tope.",
+      "scale": {
+        "label": "Escala",
+        "THUMBS": "Bien / mal",
+        "ONE_TO_THREE": "1 a 3",
+        "ONE_TO_FIVE": "1 a 5"
+      },
+      "lowRatingBell": "Avisar al asignado cuando la calificación sea baja",
+      "reasons": {
+        "title": "Motivos de calificación baja (opcional)",
+        "hint": "El cliente los ve tras una calificación baja; déjalo vacío para no mostrar lista.",
+        "label": "Texto del motivo",
+        "add": "Añadir motivo",
+        "remove": "Quitar"
+      },
+      "useDefault": "Usar el texto sugerido",
+      "fields": "Insertar un campo",
+      "field": {
+        "ticketNumber": "Número de ticket",
+        "productName": "Nombre del producto",
+        "contactFirstName": "Nombre del cliente",
+        "surveyLink": "Enlace de la encuesta (obligatorio)"
+      },
+      "template": "Texto del aviso",
+      "templateHint": "Texto plano, hasta {max} caracteres. Debe incluir {'{'}{'{'}survey.link{'}'}{'}'} cuando la encuesta está activa.",
+      "templateRequired": "Escribe el texto del aviso para activarla.",
+      "templateLinkRequired": "Incluye {'{'}{'{'}survey.link{'}'}{'}'} en el texto.",
+      "templateUnknown": "Estos campos no existen: {fields}",
+      "templateTooLong": "El aviso admite hasta {max} caracteres.",
+      "preview": "Lo que verá el cliente",
+      "sample": {
+        "firstName": "Laura",
+        "link": "https://desk.example/encuesta/…"
+      },
+      "save": "Guardar encuesta"
     },
     "sla": {
       "title": "SLA",

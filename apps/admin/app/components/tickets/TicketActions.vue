@@ -36,6 +36,7 @@ const emit = defineEmits<{
   link: [];
   relate: [];
   'reply-related': [];
+  'toggle-survey-suppress': [];
 }>();
 const { t } = useI18n();
 const escalateWhyId = useId();
@@ -47,7 +48,7 @@ const reason = ref('');
 const reasonOptions = computed(() => (['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const).map((value) => ({ value, label: t(`tickets.discard.reason.${value}`) })));
 const canRestoreNow = computed(() => props.capabilities.restore && props.ticket.discard !== null && !restoreDeadline(props.ticket.discard.discardedAt, props.now).expired);
 /** The menu is there only when it holds something: on a phone the bar keeps its room for the way back and the arrows. */
-const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.capabilities.discard || canRestoreNow.value);
+const hasMore = computed(() => props.canLink || props.canRelate || props.canReplyRelated || props.capabilities.discard || props.capabilities.surveySuppress || canRestoreNow.value);
 
 function askDiscard(close: () => void): void {
   close();
@@ -146,6 +147,15 @@ function cancelDiscard(): void {
             @click="askReplyRelated(close)"
           >
             {{ t('tickets.related.replyAll') }}
+          </UiButton>
+          <UiButton
+            v-if="capabilities.surveySuppress"
+            variant="quiet"
+            data-part="survey-suppress"
+            :disabled="busy"
+            @click="() => { close(); emit('toggle-survey-suppress'); }"
+          >
+            {{ ticket.satisfactionSurveySuppressed ? t('tickets.actions.allowSurvey') : t('tickets.actions.skipSurvey') }}
           </UiButton>
           <UiButton
             v-if="capabilities.discard"

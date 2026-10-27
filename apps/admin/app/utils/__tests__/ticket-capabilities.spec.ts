@@ -100,7 +100,7 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   const escalated = ticket({ escalationAccess: true as const });
 
   it('offers the triage only (ADR-0063 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
-    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false });
+    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false, surveySuppress: false });
   });
 
   it('offers no triage once the ticket is discarded or closed', () => {

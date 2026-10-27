@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const satisfactionSurveyTokenParamSchema = z.string().min(1);
 
+export const satisfactionSurveyTokenPathSchema = z.object({ token: satisfactionSurveyTokenParamSchema });
+
 export const satisfactionSurveyPageQuerySchema = z.object({
   rating: z.coerce.number().int().optional(),
   thanks: z.literal('1').optional(),

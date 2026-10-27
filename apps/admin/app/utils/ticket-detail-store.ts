@@ -241,6 +241,11 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
           return true; // shown on the move itself, with its reason, not as a toast
         },
       ),
+    setSatisfactionSurveySuppressed: (suppressed: boolean) =>
+      change(
+        (id) => send(id, 'satisfaction-survey-suppressed', 'PUT', { suppressed }),
+        () => ok(suppressed ? 'tickets.toast.surveySuppressed' : 'tickets.toast.surveyUnsuppressed'),
+      ),
     discard: (reason: 'SPAM' | 'AUTOMATED' | 'NOT_SUPPORT') => change((id) => send(id, 'discard', 'POST', { reason }), () => ok('tickets.toast.discarded')),
     restore: () => change((id) => send(id, 'restore', 'POST'), () => ok('tickets.toast.restored')),
     split: (messageId: string) => change((id) => send(id, `messages/${messageId}/split`, 'POST') as Promise<TicketOpened>, (opened) => ok('tickets.toast.split', { number: opened.number })),

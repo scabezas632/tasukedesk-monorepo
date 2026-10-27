@@ -18,6 +18,12 @@ function actions(ticketOverrides: Record<string, unknown> = {}, props: Record<st
     attachTo: document.body,
   });
 }
+
+/** Isolate link/relate/reply tests: open owner-team tickets always get survey suppress in «Más acciones». */
+function capsWithoutSurveySuppress(ticketOverrides: Record<string, unknown> = {}) {
+  const t = ticket(ticketOverrides);
+  return { ...capabilitiesOf(me, t), surveySuppress: false };
+}
 const more = (wrapper: ReturnType<typeof actions>) => wrapper.get('[data-part="more-actions"]');
 async function openMore(wrapper: ReturnType<typeof actions>): Promise<void> {
   await more(wrapper).trigger('click');
@@ -43,11 +49,13 @@ describe('the actions of the ticket in the top bar', () => {
     wrapper.unmount();
   });
 
-  it('offer no menu when there is nothing rare to do, so the bar keeps its room on a phone', () => {
-    const open = ticket({ statusCategory: 'OPEN' }); // an OPEN ticket is not discardable and is not discarded
+  it('put satisfaction survey suppress behind «Más acciones» on an open ticket, so the bar still has escalate in sight', async () => {
+    const open = ticket({ statusCategory: 'OPEN' });
     const wrapper = actions({ statusCategory: 'OPEN' }, { capabilities: capabilitiesOf(me, open) });
-    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(true);
+    await openMore(wrapper);
+    expect(wrapper.get('[data-part="menu-panel"] [data-part="survey-suppress"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -186,7 +194,10 @@ describe('«Vincular a una derivación abierta» behind «Más acciones»', () =
   });
 
   it('is not offered when the agent may not link the ticket, and an OPEN ticket then has no menu', () => {
-    const wrapper = actions({ statusCategory: 'OPEN' });
+    const wrapper = actions(
+      { statusCategory: 'OPEN' },
+      { capabilities: capsWithoutSurveySuppress({ statusCategory: 'OPEN' }) },
+    );
     expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="link-escalation"]').exists()).toBe(false);
     wrapper.unmount();
@@ -207,7 +218,10 @@ describe('relating the ticket with another one', () => {
   });
 
   it('is not offered when the parent says the ticket cannot be related', () => {
-    const wrapper = actions({ statusCategory: 'OPEN' }, { canRelate: false });
+    const wrapper = actions(
+      { statusCategory: 'OPEN' },
+      { canRelate: false, capabilities: capsWithoutSurveySuppress({ statusCategory: 'OPEN' }) },
+    );
     expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -226,7 +240,10 @@ describe('replying to the related tickets', () => {
   });
 
   it('is not offered without related tickets', () => {
-    const wrapper = actions({ statusCategory: 'OPEN' }, { canReplyRelated: false });
+    const wrapper = actions(
+      { statusCategory: 'OPEN' },
+      { canReplyRelated: false, capabilities: capsWithoutSurveySuppress({ statusCategory: 'OPEN' }) },
+    );
     expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(false);
     wrapper.unmount();
   });

@@ -336,6 +336,8 @@ export const agentTicketViewSchema = z
      * replying to the customer (golden rule 1), the subject, discarding and linking a company still answer 404. It goes as soon as the ticket is on somebody else.
      */
     assigneeAccess: z.literal(true).optional(),
+    /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. Agents only. */
+    satisfactionSurveySuppressed: z.boolean(),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
@@ -393,6 +395,10 @@ export type TicketTransition = z.infer<typeof ticketTransitionSchema>;
  * internal: the customer's view of the ticket does not carry a subject (golden rule 2).
  */
 export const changeTicketSubjectRequestSchema = z.strictObject({ subject: subject.nullable() }).meta({ id: 'ChangeTicketSubjectRequest' });
+
+/** `PUT /v1/tickets/:id/satisfaction-survey-suppressed` (ADR-0086 §4): the owner help desk marks whether the ticket may receive a satisfaction survey. STRICT. */
+export const setTicketSatisfactionSurveySuppressedRequestSchema = z.strictObject({ suppressed: z.boolean() }).meta({ id: 'SetTicketSatisfactionSurveySuppressedRequest' });
+export type SetTicketSatisfactionSurveySuppressedRequest = z.infer<typeof setTicketSatisfactionSurveySuppressedRequestSchema>;
 
 /**
  * `PUT /v1/tickets/:id/priority` (A7): the help desk sets how urgent the ticket is. One of the fixed priorities of ADR-0020 (a ticket always has one: there is no `null`). STRICT:

@@ -51,6 +51,8 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
     split: modifiable,
     transition: modifiable,
     discard: open && ownerTeam && ticket.statusCategory === 'NEW',
+    /** ADR-0086 §4: skip the satisfaction survey for this ticket — owner help desk only. */
+    surveySuppress: open && ownerTeam,
     restore: discarded && ownerTeam,
     /** «Derivar» (ADR-0055 §1): offered to the owner help desk; on a ticket that takes no escalation it is shown disabled, with why (`notEscalatableReason`). */
     escalate: ownerTeam,

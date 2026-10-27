@@ -353,6 +353,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         originalSubject: 'Duplicate charge on my card', // ADR-0043: what the customer reads, so the panel can tell when the two differ
         excerpt: 'My invoice is wrong',
         discard: null,
+        satisfactionSurveySuppressed: false,
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },

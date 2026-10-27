@@ -49,6 +49,7 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   lastMessageAt: '2026-10-08T11:00:00.000Z',
   messageCount: 3,
   discard: null,
+  satisfactionSurveySuppressed: false,
   workflowVersion: 2,
   viewer: 'AGENT',
   messages: [

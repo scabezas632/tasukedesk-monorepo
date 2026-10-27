@@ -745,6 +745,9 @@
             ],
             "type": "boolean"
           },
+          "satisfactionSurveySuppressed": {
+            "type": "boolean"
+          },
           "sla": {
             "allOf": [
               {
@@ -821,6 +824,7 @@
           "originalSubject",
           "excerpt",
           "discard",
+          "satisfactionSurveySuppressed",
           "messages"
         ],
         "type": "object"
@@ -3028,6 +3032,52 @@
           "senderName",
           "signature",
           "customerLanguage"
+        ],
+        "type": "object"
+      },
+      "ConfigureSatisfactionSurveyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "delayHours": {
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "frequencyCapDays": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lowRatingBellEnabled": {
+            "type": "boolean"
+          },
+          "lowRatingReasons": {
+            "items": {
+              "$ref": "#/components/schemas/SatisfactionLowRatingReason"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/SatisfactionScale"
+          },
+          "template": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "delayHours",
+          "frequencyCapDays",
+          "scale",
+          "lowRatingReasons",
+          "lowRatingBellEnabled",
+          "template"
         ],
         "type": "object"
       },
@@ -7569,6 +7619,82 @@
         ],
         "type": "object"
       },
+      "SatisfactionLowRatingReason": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SatisfactionScale": {
+        "enum": [
+          "THUMBS",
+          "ONE_TO_THREE",
+          "ONE_TO_FIVE"
+        ],
+        "type": "string"
+      },
+      "SatisfactionSurveySettings": {
+        "additionalProperties": false,
+        "properties": {
+          "defaultTemplate": {
+            "type": "string"
+          },
+          "delayHours": {
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "frequencyCapDays": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lowRatingBellEnabled": {
+            "type": "boolean"
+          },
+          "lowRatingReasons": {
+            "items": {
+              "$ref": "#/components/schemas/SatisfactionLowRatingReason"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/SatisfactionScale"
+          },
+          "template": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "delayHours",
+          "frequencyCapDays",
+          "scale",
+          "lowRatingReasons",
+          "lowRatingBellEnabled",
+          "template",
+          "defaultTemplate"
+        ],
+        "type": "object"
+      },
       "SaveZendeskImportSetupRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7828,6 +7954,18 @@
         },
         "required": [
           "policyId"
+        ],
+        "type": "object"
+      },
+      "SetTicketSatisfactionSurveySuppressedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "suppressed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "suppressed"
         ],
         "type": "object"
       },
@@ -25415,6 +25553,171 @@
         ]
       }
     },
+    "/v1/products/{productId}/satisfaction-survey": {
+      "get": {
+        "operationId": "productsSatisfactionSurvey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SatisfactionSurveySettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      },
+      "put": {
+        "operationId": "productsConfigureSatisfactionSurvey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureSatisfactionSurveyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The product sends satisfaction surveys as configured"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Products"
+        ]
+      }
+    },
     "/v1/products/{productId}/sla": {
       "get": {
         "operationId": "productsSla",
@@ -27461,6 +27764,114 @@
         },
         "tags": [
           "Workflows"
+        ]
+      }
+    },
+    "/v1/public/satisfaction-surveys/{token}": {
+      "get": {
+        "operationId": "publicSatisfactionSurveyShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "thanks",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicSatisfactionSurvey"
+        ]
+      },
+      "post": {
+        "operationId": "publicSatisfactionSurveyPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "comment": {
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
+                  "rating": {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  "reasonId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "rating"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicSatisfactionSurvey"
         ]
       }
     },
@@ -31249,6 +31660,91 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Tickets"
+        ]
+      }
+    },
+    "/v1/tickets/{id}/satisfaction-survey-suppressed": {
+      "put": {
+        "operationId": "ticketsSetSatisfactionSurveySuppressed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTicketSatisfactionSurveySuppressedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The ticket has that satisfaction survey suppression flag"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "500": {
             "content": {

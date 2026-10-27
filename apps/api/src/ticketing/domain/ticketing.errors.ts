@@ -202,6 +202,14 @@ export class SubjectChangeNotAllowedError extends DomainError {
   }
 }
 
+/** ADR-0086 §4: who marks a ticket without a satisfaction survey — the members of its owner team, as for discarding it. */
+export class SatisfactionSurveySuppressNotAllowedError extends DomainError {
+  readonly code = 'SATISFACTION_SURVEY_SUPPRESS_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the satisfaction survey suppression of this ticket');
+  }
+}
+
 /**
  * Who sets the priority of a ticket (A7): the members of its owner team, with at least AGENT in the product, as for discarding it and rewriting its subject. The ones who see
  * the ticket (a SUPERVISOR outside the team, the customer) know it exists, so they are refused instead of told "not found".

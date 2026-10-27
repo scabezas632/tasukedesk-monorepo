@@ -71,6 +71,7 @@ import type {
   ConfigureGmailClientRequest,
   ConfigureIntegrationContentRequest,
   ConfigureReplySettingsRequest,
+  ConfigureSatisfactionSurveyRequest,
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
   Contact,
@@ -144,6 +145,8 @@ import type {
   ProductSla,
   ProductsListParams,
   ProvideEscalationInformationRequest,
+  PublicSatisfactionSurveyPostBody,
+  PublicSatisfactionSurveyShowParams,
   PublicTenant,
   PublishWorkflowVersionRequest,
   ReadinessStatus,
@@ -169,12 +172,14 @@ import type {
   ResolveEscalationRequest,
   ReturnEscalationRequest,
   RevokeSessionRequest,
+  SatisfactionSurveySettings,
   SaveZendeskImportSetupRequest,
   SearchContactsRequest,
   SearchTicketsRequest,
   SendCommonReplyRequest,
   SetDefaultNewStatusRequest,
   SetDefaultSlaPolicyRequest,
+  SetTicketSatisfactionSurveySuppressedRequest,
   SignInOptions,
   SlaPoliciesCompaniesParams,
   SlaPolicyCreated,
@@ -4241,6 +4246,63 @@ return tasukeFetch<void>(getProductsConfigureRepliesUrl(productId),
 
 
 
+export const getProductsSatisfactionSurveyUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey`
+}
+
+export const productsSatisfactionSurvey = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<SatisfactionSurveySettings> => {
+
+  return tasukeFetch<SatisfactionSurveySettings>(getProductsSatisfactionSurveyUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsConfigureSatisfactionSurveyUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey`
+}
+
+export const productsConfigureSatisfactionSurvey = async (productId: string,
+    configureSatisfactionSurveyRequest: ConfigureSatisfactionSurveyRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProductsConfigureSatisfactionSurveyUrl(productId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureSatisfactionSurveyRequest)
+  }
+);}
+
+
+
 export const getProductsSlaUrl = (productId: string,) => {
 
 
@@ -4911,6 +4973,72 @@ export const workflowsRead = async (productId: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getPublicSatisfactionSurveyShowUrl = (token: string,
+    params?: PublicSatisfactionSurveyShowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/public/satisfaction-surveys/${encodeURIComponent(String(token))}?${stringifiedParams}` : `/v1/public/satisfaction-surveys/${encodeURIComponent(String(token))}`
+}
+
+export const publicSatisfactionSurveyShow = async (token: string,
+    params?: PublicSatisfactionSurveyShowParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicSatisfactionSurveyShowUrl(token,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicSatisfactionSurveyPostUrl = (token: string,) => {
+
+
+
+
+  return `/v1/public/satisfaction-surveys/${encodeURIComponent(String(token))}`
+}
+
+export const publicSatisfactionSurveyPost = async (token: string,
+    publicSatisfactionSurveyPostBody: PublicSatisfactionSurveyPostBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getPublicSatisfactionSurveyPostUrl(token),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(publicSatisfactionSurveyPostBody)
   }
 );}
 
@@ -6002,6 +6130,42 @@ export const ticketsRestore = async (id: string, options?: Parameters<typeof tas
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getTicketsSetSatisfactionSurveySuppressedUrl = (id: string,) => {
+
+
+
+
+  return `/v1/tickets/${encodeURIComponent(String(id))}/satisfaction-survey-suppressed`
+}
+
+export const ticketsSetSatisfactionSurveySuppressed = async (id: string,
+    setTicketSatisfactionSurveySuppressedRequest: SetTicketSatisfactionSurveySuppressedRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getTicketsSetSatisfactionSurveySuppressedUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setTicketSatisfactionSurveySuppressedRequest)
   }
 );}
 

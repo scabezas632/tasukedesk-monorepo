@@ -635,6 +635,7 @@ export interface AgentTicketView {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
   reviewAutomationRules?: true;
+  satisfactionSurveySuppressed: boolean;
   sla?: TicketSlaDetail;
   source: AgentTicketViewSource;
   statusCategory: AgentTicketViewStatusCategory;
@@ -1549,6 +1550,48 @@ export interface ConfigureReplySettingsRequest {
      * @maximum 60
      */
   undoWindowSeconds: number;
+}
+
+export interface SatisfactionLowRatingReason {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  text: string;
+}
+
+export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];
+
+
+export const SatisfactionScale = {
+  THUMBS: 'THUMBS',
+  ONE_TO_THREE: 'ONE_TO_THREE',
+  ONE_TO_FIVE: 'ONE_TO_FIVE',
+} as const;
+
+export interface ConfigureSatisfactionSurveyRequest {
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  delayHours: number;
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 365
+     */
+  frequencyCapDays: number;
+  lowRatingBellEnabled: boolean;
+  /** @maxItems 20 */
+  lowRatingReasons: SatisfactionLowRatingReason[];
+  scale: SatisfactionScale;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  template: string | null;
 }
 
 export interface ConnectSlackAppRequest {
@@ -3905,6 +3948,27 @@ export interface RevokeSessionRequest {
   refreshToken: string;
 }
 
+export interface SatisfactionSurveySettings {
+  defaultTemplate: string;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  delayHours: number;
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 365
+     */
+  frequencyCapDays: number;
+  lowRatingBellEnabled: boolean;
+  /** @maxItems 20 */
+  lowRatingReasons: SatisfactionLowRatingReason[];
+  scale: SatisfactionScale;
+  /** @nullable */
+  template: string | null;
+}
+
 export type ZendeskMappingBrands = {[key: string]: {
   /** @pattern ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$ */
   mailboxAddress: string;
@@ -4082,6 +4146,10 @@ export interface SetDefaultSlaPolicyRequest {
      * @maxLength 100
      */
   policyId: string;
+}
+
+export interface SetTicketSatisfactionSurveySuppressedRequest {
+  suppressed: boolean;
 }
 
 export type SignInOptionsItemsItem = {
@@ -6765,6 +6833,33 @@ limit?: number;
  * @maxLength 200
  */
 cursor?: string;
+};
+
+export type PublicSatisfactionSurveyShowParams = {
+/**
+ * @minimum -9007199254740991
+ * @maximum 9007199254740991
+ */
+rating?: number;
+thanks?: PublicSatisfactionSurveyShowThanks;
+};
+
+export type PublicSatisfactionSurveyShowThanks = typeof PublicSatisfactionSurveyShowThanks[keyof typeof PublicSatisfactionSurveyShowThanks];
+
+
+export const PublicSatisfactionSurveyShowThanks = {
+  NUMBER_1: '1',
+} as const;
+
+export type PublicSatisfactionSurveyPostBody = {
+  /** @maxLength 1000 */
+  comment?: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  rating: number;
+  reasonId?: string | string[];
 };
 
 export type TicketsListParams = {

@@ -1,5 +1,5 @@
 import type { IdentityRequest } from './product-config';
-import type { ConfigureReplySettingsRequest } from '@tasuke/sdk';
+import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
 import type { MailboxMode, StatusCategory } from '@tasuke/sdk';
 import { problemCode } from './problem';
@@ -45,6 +45,7 @@ export type ConfigAction =
   | { readonly kind: 'replies.configure'; readonly productId: string; readonly settings: ConfigureReplySettingsRequest }
   | { readonly kind: 'acknowledgement.configure'; readonly productId: string; readonly enabled: boolean; readonly template: string | null }
   | { readonly kind: 'escalationNotice.configure'; readonly productId: string; readonly enabled: boolean; readonly template: string | null }
+  | { readonly kind: 'satisfactionSurvey.configure'; readonly productId: string; readonly body: ConfigureSatisfactionSurveyRequest }
   | { readonly kind: 'mailbox.register'; readonly address: string; readonly aliases: readonly string[]; readonly productId: string | null; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.update'; readonly mailboxId: string; readonly aliases: readonly string[]; readonly plusAddressing: boolean; readonly mode: MailboxMode }
   | { readonly kind: 'mailbox.disconnect'; readonly mailboxId: string };
@@ -154,6 +155,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/acknowledgement`, body: { enabled: action.enabled, template: action.template }, successKey: 'config.toast.acknowledgementConfigured' };
     case 'escalationNotice.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/escalation-notice`, body: { enabled: action.enabled, template: action.template }, successKey: 'config.toast.escalationNoticeConfigured' };
+    case 'satisfactionSurvey.configure':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/satisfaction-survey`, body: action.body, successKey: 'config.toast.satisfactionSurveyConfigured' };
     case 'replies.configure':
       return { method: 'PUT', url: `/api/products/${id(action.productId)}/reply-settings`, body: { ...action.settings }, successKey: 'config.toast.repliesConfigured' };
     case 'identity.configure':

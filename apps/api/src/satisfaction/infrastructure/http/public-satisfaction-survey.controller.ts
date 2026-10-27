@@ -2,7 +2,7 @@ import { Body, Controller, Get, Header, Inject, Param, Post, Query, Req, Res, Us
 import {
   satisfactionSurveyPageQuerySchema,
   satisfactionSurveySubmitBodySchema,
-  satisfactionSurveyTokenParamSchema,
+  satisfactionSurveyTokenPathSchema,
 } from '@tasuke/contracts';
 import type { SatisfactionSurveyPageQuery, SatisfactionSurveySubmitBody } from '@tasuke/contracts';
 import { CLOCK } from '../../../shared/shared.tokens.js';
@@ -34,7 +34,7 @@ export class PublicSatisfactionSurveyController {
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async show(
-    @Param({ schema: satisfactionSurveyTokenParamSchema }) token: string,
+    @Param({ schema: satisfactionSurveyTokenPathSchema }) path: { token: string },
     @Query({ schema: satisfactionSurveyPageQuerySchema }) query: SatisfactionSurveyPageQuery,
     @Req() request: SatisfactionSurveyHttpRequest,
   ): Promise<string> {
@@ -46,14 +46,14 @@ export class PublicSatisfactionSurveyController {
       thanks: query.thanks === '1',
       now: this.clock.now(),
     });
-    return renderSatisfactionSurveyPage(view, formActionOf(token));
+    return renderSatisfactionSurveyPage(view, formActionOf(path.token));
   }
 
   @Post(':token')
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async post(
-    @Param({ schema: satisfactionSurveyTokenParamSchema }) token: string,
+    @Param({ schema: satisfactionSurveyTokenPathSchema }) path: { token: string },
     @Body({ schema: satisfactionSurveySubmitBodySchema }) body: SatisfactionSurveySubmitBody,
     @Req() request: SatisfactionSurveyHttpRequest,
     @Res({ passthrough: true }) response: RedirectSink & { setHeader(name: string, value: string): void },
@@ -77,11 +77,11 @@ export class PublicSatisfactionSurveyController {
         thanks: false,
         now: this.clock.now(),
       });
-      return renderSatisfactionSurveyPage({ ...view, invalidRating: true }, formActionOf(token));
+      return renderSatisfactionSurveyPage({ ...view, invalidRating: true }, formActionOf(path.token));
     }
     const outcome = result.unwrap();
     if (outcome === 'THANKS') {
-      response.redirect(`${formActionOf(token)}?thanks=1`, 303);
+      response.redirect(`${formActionOf(path.token)}?thanks=1`, 303);
       return;
     }
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -95,7 +95,7 @@ export class PublicSatisfactionSurveyController {
     });
     return renderSatisfactionSurveyPage(
       { ...view, state: outcome === 'EXPIRED' ? 'expired' : 'invalid' },
-      formActionOf(token),
+      formActionOf(path.token),
     );
   }
 }

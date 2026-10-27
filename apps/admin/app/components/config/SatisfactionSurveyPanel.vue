@@ -1,0 +1,319 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
+import type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings } from '@tasuke/sdk';
+import { useDialogAction } from '../../composables/useDialogAction';
+import type { SubmitAction } from '../../composables/useDialogAction';
+import {
+  MAX_SATISFACTION_SURVEY_CHARACTERS,
+  previewSatisfactionSurvey,
+  satisfactionSurveyMissingLink,
+  satisfactionSurveyTooLong,
+  SATISFACTION_SURVEY_FIELDS,
+  unknownSatisfactionSurveyFields,
+} from '../../utils/satisfaction-survey';
+import type { SatisfactionSurveyField } from '../../utils/satisfaction-survey';
+import ConfigCard from './ConfigCard.vue';
+import ConfigFirstUse from './ConfigFirstUse.vue';
+import { problemMessageKey } from '../../utils/problem';
+import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiInput from '../ui/UiInput.vue';
+import UiSelect from '../ui/UiSelect.vue';
+
+const props = defineProps<{ productId: string; productName: string; settings: SatisfactionSurveySettings; submit: SubmitAction }>();
+const { t, te } = useI18n();
+const action = useDialogAction(props.submit);
+const root = ref<HTMLElement>();
+
+const enabled = ref(false);
+const delayHours = ref(24);
+const frequencyCapDays = ref(7);
+const scale = ref<SatisfactionScale>('THUMBS');
+const lowRatingBellEnabled = ref(true);
+const lowRatingReasons = ref<SatisfactionLowRatingReason[]>([]);
+const template = ref('');
+
+const load = (settings: SatisfactionSurveySettings): void => {
+  enabled.value = settings.enabled;
+  delayHours.value = settings.delayHours;
+  frequencyCapDays.value = settings.frequencyCapDays;
+  scale.value = settings.scale;
+  lowRatingBellEnabled.value = settings.lowRatingBellEnabled;
+  lowRatingReasons.value = settings.lowRatingReasons.map((r) => ({ ...r }));
+  template.value = settings.template ?? '';
+};
+watch(() => props.settings, load, { immediate: true });
+
+const scaleOptions = computed(() =>
+  (['THUMBS', 'ONE_TO_THREE', 'ONE_TO_FIVE'] as const).map((value) => ({ value, label: t(`config.satisfactionSurvey.scale.${value}`) })),
+);
+
+const unknown = computed(() => unknownSatisfactionSurveyFields(template.value));
+const templateError = computed(() => {
+  if (unknown.value.length > 0) return t('config.satisfactionSurvey.templateUnknown', { fields: unknown.value.join(', ') });
+  if (satisfactionSurveyTooLong(template.value)) return t('config.satisfactionSurvey.templateTooLong', { max: MAX_SATISFACTION_SURVEY_CHARACTERS });
+  if (enabled.value && template.value.trim() === '') return t('config.satisfactionSurvey.templateRequired');
+  if (enabled.value && satisfactionSurveyMissingLink(template.value)) return t('config.satisfactionSurvey.templateLinkRequired');
+  return undefined;
+});
+
+const firstName = computed(() => t('config.satisfactionSurvey.sample.firstName'));
+const preview = computed(() => {
+  const text = template.value.trim();
+  if (text === '') return '';
+  return previewSatisfactionSurvey(text, {
+    'ticket.number': t('config.replies.sample.ticket'),
+    'product.name': props.productName,
+    'contact.firstName': firstName.value,
+    'survey.link': t('config.satisfactionSurvey.sample.link'),
+  });
+});
+
+const FIELD_LABEL: Readonly<Record<SatisfactionSurveyField, string>> = {
+  'ticket.number': 'ticketNumber',
+  'product.name': 'productName',
+  'contact.firstName': 'contactFirstName',
+  'survey.link': 'surveyLink',
+};
+
+const started = ref(false);
+const showEditor = computed(() => props.settings.enabled || started.value);
+
+function useDefault(): void {
+  template.value = props.settings.defaultTemplate;
+}
+
+async function start(): Promise<void> {
+  if (template.value.trim() === '') template.value = props.settings.defaultTemplate;
+  started.value = true;
+  await nextTick();
+  root.value?.querySelector<HTMLTextAreaElement>('[data-part="csat-template"] textarea')?.focus();
+}
+
+function addReason(): void {
+  if (lowRatingReasons.value.length >= 20) return;
+  lowRatingReasons.value = [...lowRatingReasons.value, { id: crypto.randomUUID(), text: '' }];
+}
+
+function removeReason(id: string): void {
+  lowRatingReasons.value = lowRatingReasons.value.filter((r) => r.id !== id);
+}
+
+async function insert(field: SatisfactionSurveyField): Promise<void> {
+  const area = root.value?.querySelector<HTMLTextAreaElement>('[data-part="csat-template"] textarea');
+  const token = `{{${field}}}`;
+  const start = area?.selectionStart ?? template.value.length;
+  const next = `${template.value.slice(0, start)}${token}${template.value.slice(start)}`;
+  template.value = next;
+  if (area === undefined || area === null) return;
+  area.value = next;
+  await nextTick();
+  area.focus();
+  const caret = start + token.length;
+  area.setSelectionRange(caret, caret);
+}
+
+const body = (): ConfigureSatisfactionSurveyRequest => {
+  const text = template.value.trim();
+  return {
+    enabled: enabled.value,
+    delayHours: delayHours.value,
+    frequencyCapDays: frequencyCapDays.value,
+    scale: scale.value,
+    lowRatingBellEnabled: lowRatingBellEnabled.value,
+    lowRatingReasons: lowRatingReasons.value.map((r) => ({ id: r.id, text: r.text.trim() })).filter((r) => r.text !== ''),
+    template: text === '' ? null : text,
+  };
+};
+
+async function save(): Promise<void> {
+  if (templateError.value !== undefined) return;
+  await action.run({ kind: 'satisfactionSurvey.configure', productId: props.productId, body: body() });
+}
+</script>
+
+<template>
+  <p
+    v-if="!settings.enabled"
+    class="csat__off"
+    role="status"
+    data-part="disabled-banner"
+  >
+    {{ t('config.satisfactionSurvey.disabledBanner') }}
+  </p>
+  <ConfigCard
+    :title="t('config.satisfactionSurvey.title')"
+    :purpose="t('config.satisfactionSurvey.cardPurpose')"
+    :state="settings.enabled ? 'on' : 'off'"
+  >
+    <div
+      ref="root"
+      class="csat"
+    >
+      <ConfigFirstUse
+        v-if="!showEditor"
+        :text="t('config.satisfactionSurvey.firstUse.text')"
+      >
+        <UiButton
+          type="button"
+          @click="start"
+        >
+          {{ t('config.satisfactionSurvey.firstUse.action') }}
+        </UiButton>
+      </ConfigFirstUse>
+      <template v-else>
+        <UiCheckbox
+          v-model="enabled"
+          :label="t('config.satisfactionSurvey.enabled')"
+        />
+        <div class="csat__row">
+          <UiInput
+            :model-value="String(delayHours)"
+            type="number"
+            :control-attrs="{ min: '1', max: '720', inputmode: 'numeric' }"
+            :label="t('config.satisfactionSurvey.delayHours')"
+            :hint="t('config.satisfactionSurvey.delayHoursHint')"
+            @update:model-value="(v) => void (delayHours = Number(v))"
+          />
+          <UiInput
+            :model-value="String(frequencyCapDays)"
+            type="number"
+            :control-attrs="{ min: '0', max: '365', inputmode: 'numeric' }"
+            :label="t('config.satisfactionSurvey.frequencyCapDays')"
+            :hint="t('config.satisfactionSurvey.frequencyCapDaysHint')"
+            @update:model-value="(v) => void (frequencyCapDays = Number(v))"
+          />
+        </div>
+        <UiSelect
+          v-model="scale"
+          :label="t('config.satisfactionSurvey.scale.label')"
+          :options="scaleOptions"
+        />
+        <UiCheckbox
+          v-model="lowRatingBellEnabled"
+          :label="t('config.satisfactionSurvey.lowRatingBell')"
+        />
+        <section class="csat__reasons">
+          <h3>{{ t('config.satisfactionSurvey.reasons.title') }}</h3>
+          <p class="csat__hint">{{ t('config.satisfactionSurvey.reasons.hint') }}</p>
+          <div
+            v-for="reason in lowRatingReasons"
+            :key="reason.id"
+            class="csat__reason"
+          >
+            <UiInput
+              v-model="reason.text"
+              :label="t('config.satisfactionSurvey.reasons.label')"
+            />
+            <UiButton
+              type="button"
+              variant="quiet"
+              @click="removeReason(reason.id)"
+            >
+              {{ t('config.satisfactionSurvey.reasons.remove') }}
+            </UiButton>
+          </div>
+          <UiButton
+            type="button"
+            variant="secondary"
+            :disabled="lowRatingReasons.length >= 20"
+            @click="addReason"
+          >
+            {{ t('config.satisfactionSurvey.reasons.add') }}
+          </UiButton>
+        </section>
+        <UiButton
+          type="button"
+          variant="quiet"
+          @click="useDefault"
+        >
+          {{ t('config.satisfactionSurvey.useDefault') }}
+        </UiButton>
+        <div
+          class="csat__fields"
+          :aria-label="t('config.satisfactionSurvey.fields')"
+        >
+          <span class="csat__note">{{ t('config.satisfactionSurvey.fields') }}</span>
+          <UiButton
+            v-for="field in SATISFACTION_SURVEY_FIELDS"
+            :key="field"
+            type="button"
+            variant="quiet"
+            @click="insert(field)"
+          >
+            {{ t(`config.satisfactionSurvey.field.${FIELD_LABEL[field]}`) }}
+          </UiButton>
+        </div>
+        <UiInput
+          v-model="template"
+          data-part="csat-template"
+          multiline
+          :label="t('config.satisfactionSurvey.template')"
+          :hint="t('config.satisfactionSurvey.templateHint', { max: MAX_SATISFACTION_SURVEY_CHARACTERS })"
+          :error="templateError"
+        />
+        <figure
+          v-if="preview !== ''"
+          class="csat__preview"
+        >
+          <figcaption>{{ t('config.satisfactionSurvey.preview') }}</figcaption>
+          <pre>{{ preview }}</pre>
+        </figure>
+      </template>
+    </div>
+    <div
+      v-if="showEditor"
+      class="csat__actions cfg-card__foot"
+    >
+      <p
+        v-if="action.error.value"
+        class="csat__error"
+        role="alert"
+      >
+        {{ t(problemMessageKey(action.error.value, (key) => te(key))) }}
+      </p>
+      <UiButton
+        type="button"
+        data-part="csat-save"
+        :busy="action.busy.value"
+        :disabled="templateError !== undefined"
+        @click="save"
+      >
+        {{ t('config.satisfactionSurvey.save') }}
+      </UiButton>
+    </div>
+  </ConfigCard>
+</template>
+
+<style scoped>
+.csat__off {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.csat__row {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.csat__reasons {
+  display: grid;
+  gap: var(--space-3);
+}
+.csat__reason {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+.csat__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.csat__preview pre {
+  white-space: pre-wrap;
+  margin: 0;
+}
+</style>

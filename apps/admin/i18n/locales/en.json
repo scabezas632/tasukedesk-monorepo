@@ -175,6 +175,7 @@
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text.",
     "INVALID_ESCALATION_NOTICE_SETTINGS": "Check the escalation notice: it only takes the listed fields and, to turn it on, a text.",
+    "INVALID_SATISFACTION_SURVEY_SETTINGS": "Check the satisfaction survey settings: the template needs {'{'}{'{'}survey.link{'}'}{'}'} when it is on, and the numbers and reasons must be valid.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
     "GMAIL_REDIRECT_URI_UNKNOWN": "The installation has no PUBLIC_URL nor GMAIL_OAUTH_REDIRECT_URI: Google would have nowhere to return. Set PUBLIC_URL.",
@@ -331,7 +332,9 @@
       "discardReason": "Reason",
       "discardChoose": "Choose a reason",
       "discardConfirm": "Discard ticket",
-      "restore": "Restore ticket"
+      "restore": "Restore ticket",
+      "skipSurvey": "Skip satisfaction survey",
+      "allowSurvey": "Allow satisfaction survey"
     },
     "message": {
       "conversation": "Conversation",
@@ -356,6 +359,8 @@
       "noteAdded": "Note added",
       "priorityChanged": "Priority changed",
       "subjectChanged": "Subject updated",
+      "surveySuppressed": "Satisfaction survey skipped for this ticket",
+      "surveyUnsuppressed": "Satisfaction survey allowed for this ticket",
       "assigned": "Ticket assigned",
       "unassigned": "Ticket unassigned",
       "moved": "Ticket moved to {status}",
@@ -396,6 +401,7 @@
     },
     "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
     "reviewAutomationRules": "Automation rules stopped changing this ticket after too many automatic updates.",
+    "surveySuppressed": "This ticket is marked to skip the satisfaction survey.",
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
@@ -915,6 +921,7 @@
       "workflow": "Workflow",
       "topics": "Topics",
       "sla": "SLA",
+      "satisfactionSurvey": "Satisfaction survey",
       "identity": "Customer identity",
       "replies": "Replies",
       "automations": "Automations",
@@ -1535,6 +1542,7 @@
       "repliesConfigured": "Reply settings saved",
       "acknowledgementConfigured": "Acknowledgement saved",
       "escalationNoticeConfigured": "Escalation notice saved",
+      "satisfactionSurveyConfigured": "Satisfaction survey saved",
       "slaConfigured": "SLA saved",
       "slaPolicyCreated": "Policy created",
       "slaPolicyUpdated": "Policy saved",
@@ -2053,6 +2061,55 @@
         "readOnly": "When the ticket's mailbox is read-only."
       },
       "save": "Save notice"
+    },
+    "satisfactionSurvey": {
+      "title": "Satisfaction survey",
+      "description": "After a ticket is solved, the customer may receive a short satisfaction survey by email. You choose when it goes out, how often, the scale and the notice text.",
+      "cardPurpose": "Measures satisfaction after each resolution (ADR-0086). Off by default until you turn it on and save a template with the survey link.",
+      "disabledBanner": "The satisfaction survey is off for this product. Nothing is sent until you turn it on and save the settings.",
+      "firstUse": {
+        "text": "The survey is off. Start from the suggested text, adjust the settings, and save when you are ready to send.",
+        "action": "Set up the survey"
+      },
+      "enabled": "Send a satisfaction survey after a resolution",
+      "delayHours": "Wait before sending (hours)",
+      "delayHoursHint": "Whole hours after the ticket enters Solved (default 24).",
+      "frequencyCapDays": "Frequency cap (days)",
+      "frequencyCapDaysHint": "At most one survey per contact and product in this period; 0 means no cap.",
+      "scale": {
+        "label": "Scale",
+        "THUMBS": "Good / bad",
+        "ONE_TO_THREE": "1 to 3",
+        "ONE_TO_FIVE": "1 to 5"
+      },
+      "lowRatingBell": "Notify the assignee when the rating is low",
+      "reasons": {
+        "title": "Low-rating reasons (optional)",
+        "hint": "Shown to the customer after a low rating; leave empty to hide the list.",
+        "label": "Reason text",
+        "add": "Add a reason",
+        "remove": "Remove"
+      },
+      "useDefault": "Use the suggested text",
+      "fields": "Insert a field",
+      "field": {
+        "ticketNumber": "Ticket number",
+        "productName": "Product name",
+        "contactFirstName": "Customer first name",
+        "surveyLink": "Survey link (required)"
+      },
+      "template": "Notice text",
+      "templateHint": "Plain text, up to {max} characters. Must include {'{'}{'{'}survey.link{'}'}{'}'} when the survey is on.",
+      "templateRequired": "Write the notice text to turn it on.",
+      "templateLinkRequired": "Include {'{'}{'{'}survey.link{'}'}{'}'} in the text.",
+      "templateUnknown": "These fields do not exist: {fields}",
+      "templateTooLong": "The notice takes up to {max} characters.",
+      "preview": "What the customer will see",
+      "sample": {
+        "firstName": "Laura",
+        "link": "https://desk.example/survey/…"
+      },
+      "save": "Save survey settings"
     },
     "sla": {
       "title": "SLA",

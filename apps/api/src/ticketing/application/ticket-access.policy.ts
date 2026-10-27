@@ -134,6 +134,11 @@ export class TicketAccessPolicy {
     return this.canDiscard(actor, ticket);
   }
 
+  /** ADR-0086 §4: mark a ticket without a satisfaction survey — same owner-team rule as discarding it. */
+  canSuppressSatisfactionSurvey(actor: ActorRef, ticket: Ticket): boolean {
+    return this.canDiscard(actor, ticket);
+  }
+
   /**
    * Set the priority of a ticket (A7 as amended by ADR-0063 §2): every agent with a role in the ticket's product, whatever their team; it is triage, and the agents of
    * a product share it. The customer never does: the priority is the help desk's own triage (golden rule 2).

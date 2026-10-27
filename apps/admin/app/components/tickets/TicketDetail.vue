@@ -247,6 +247,10 @@ async function changeSubject(subject: string | null): Promise<void> {
   const done = await store.changeSubject(subject);
   if (forTicket === props.ticketId) header.value?.settle(done ? undefined : (store.state.failure ?? 'UNKNOWN'));
 }
+async function toggleSurveySuppress(): Promise<void> {
+  if (ticket.value === undefined) return;
+  await store.setSatisfactionSurveySuppressed(!ticket.value.satisfactionSurveySuppressed);
+}
 async function addNote(body: string, attachmentIds: string[]): Promise<void> {
   if (!(await store.addNote(body, attachmentIds))) return;
   composer.value?.clear();
@@ -348,6 +352,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :capabilities="capabilities"
         :busy="store.state.busy"
         @discard="store.discard"
+        @toggle-survey-suppress="toggleSurveySuppress"
         @restore="store.restore"
         :can-link="canLink"
         :can-relate="canRelate"
@@ -500,6 +505,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         data-part="read-only"
       >
         {{ t('tickets.readOnlyMailbox') }}
+      </p>
+      <p
+        v-if="ticket.satisfactionSurveySuppressed"
+        class="detail__stale"
+        role="status"
+        data-part="survey-suppressed"
+      >
+        {{ t('tickets.surveySuppressed') }}
       </p>
       <p
         v-if="ticket.reviewAutomationRules"

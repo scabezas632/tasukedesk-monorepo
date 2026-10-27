@@ -22,7 +22,7 @@ export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { satisfactionEventSchemas } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
-export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema } from './satisfaction-survey-public.js';
+export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema, satisfactionSurveyTokenPathSchema } from './satisfaction-survey-public.js';
 export type { SatisfactionSurveyPageQuery, SatisfactionSurveySubmitBody } from './satisfaction-survey-public.js';
 export { escalationsEventSchemas } from './escalations-events.js';
 export type { EscalationsEventType } from './escalations-events.js';
@@ -98,6 +98,13 @@ export { clientJwksSchema, clientKeyCreatedSchema, createIdentityProviderRequest
 export type { ClientJwks, ClientKeyCreated, CreateIdentityProviderRequest, IdentityProvider, IdentityProviderCreated, IdentityProviderList, SignInOptions, SignInOptionsQuery, UpdateIdentityProviderRequest } from './identity-providers.js';
 export { configureCustomerIdentityRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema, replySettingsSchema, configureReplySettingsRequestSchema, MAX_SIGNATURE_LENGTH, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, MAX_ACKNOWLEDGEMENT_LENGTH, escalationNoticeSettingsSchema, configureEscalationNoticeRequestSchema, MAX_ESCALATION_NOTICE_LENGTH } from './products.js';
 export type { ConfigureCustomerIdentityRequest, CreateProductRequest, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest, ReplySettings, ConfigureReplySettingsRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, EscalationNoticeSettings, ConfigureEscalationNoticeRequest } from './products.js';
+export {
+  configureSatisfactionSurveyRequestSchema,
+  MAX_SATISFACTION_SURVEY_TEMPLATE_LENGTH,
+  satisfactionScaleSchema,
+  satisfactionSurveySettingsSchema,
+} from './satisfaction-survey-settings.js';
+export type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings } from './satisfaction-survey-settings.js';
 export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS } from './product-sla.js';
 export type { ProductSla, UpdateProductSlaRequest } from './product-sla.js';
 export {
@@ -147,6 +154,7 @@ export {
   changeTicketPriorityRequestSchema,
   changeTicketTopicRequestSchema,
   changeTicketSubjectRequestSchema,
+  setTicketSatisfactionSurveySuppressedRequestSchema,
   customerOpenTicketsSchema,
   linkTicketCustomerCompanyRequestSchema,
   customerMessageCreatedSchema,
@@ -186,6 +194,7 @@ export type {
   ChangeTicketPriorityRequest,
   ChangeTicketTopicRequest,
   ChangeTicketSubjectRequest,
+  SetTicketSatisfactionSurveySuppressedRequest,
   CustomerOpenTickets,
   LinkTicketCustomerCompanyRequest,
   CustomerMessageCreated,

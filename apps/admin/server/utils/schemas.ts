@@ -86,6 +86,21 @@ export const escalationNoticeBody = z
   })
   .strict();
 
+/** ADR-0086: satisfaction survey product settings, as the API takes them. */
+export const satisfactionSurveyBody = z
+  .object({
+    enabled: z.boolean(),
+    delayHours: z.number().int().min(1).max(24 * 30),
+    frequencyCapDays: z.number().int().min(0).max(365),
+    scale: z.enum(['THUMBS', 'ONE_TO_THREE', 'ONE_TO_FIVE']),
+    lowRatingReasons: z.array(z.object({ id: uuid, text: z.string().trim().normalize('NFC').min(1).max(120) }).strict()).max(20),
+    lowRatingBellEnabled: z.boolean(),
+    template: z.string().trim().normalize('NFC').max(2000).nullable(),
+  })
+  .strict();
+
+export const satisfactionSurveySuppressedBody = z.object({ suppressed: z.boolean() }).strict();
+
 export const replySettingsBody = z
   .object({
     undoWindowSeconds: z.number().int().min(0).max(60),
