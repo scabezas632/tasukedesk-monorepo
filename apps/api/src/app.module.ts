@@ -34,6 +34,7 @@ import { InstallationModule } from './installation/installation.module.js';
 import { SlackModule } from './slack/slack.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
+import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-i
     ContactsHttpModule,
     ContactsModule,
     TicketingModule,
+    SatisfactionModule,
     EscalationsModule,
     CannedResponsesModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.

@@ -10,7 +10,7 @@ import { InvalidSatisfactionSurveyDataError, SATISFACTION_RATED, SATISFACTION_SU
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T12:00:00.000Z')), new FakeIdGenerator());
 const ctx = () =>
   contexts.create({
-    actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-test' },
+    actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'csat-test' },
   });
 
 const TICKET = '00000000-0000-4000-8000-000000000001';
@@ -68,7 +68,7 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     survey.markSent(ctx());
     survey.acknowledgeEvents(survey.peekEvents());
     const later = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T13:00:00.000Z')), new FakeIdGenerator()).create({
-      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-retry' },
+      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'csat-retry' },
     });
     survey.markSent(later);
     expect(survey.peekEvents()).toEqual([]);
@@ -104,7 +104,7 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, ctx()).unwrapErr().code).toBe('SURVEY_NOT_OPEN');
     survey.markSent(ctx());
     const late = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-11T00:00:00.000Z')), new FakeIdGenerator()).create({
-      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-late' },
+      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'csat-late' },
     });
     expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, late).unwrapErr().code).toBe('SURVEY_NOT_OPEN');
   });

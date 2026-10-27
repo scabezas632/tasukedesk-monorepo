@@ -5,6 +5,8 @@ import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalatio
 import type { AgentDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
 import type { ProductReplySettings, ReplySettingsDirectory } from '../../src/ticketing/application/ports/reply-settings.directory.js';
 import { DEFAULT_REPLY_SETTINGS } from '../../src/shared/kernel/reply-settings.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../src/shared/kernel/satisfaction-survey-settings.js';
+import type { SatisfactionSurveySettings } from '../../src/shared/kernel/satisfaction-survey-settings.js';
 import type { ReplySettings } from '../../src/shared/kernel/reply-settings.js';
 import type { ContactAddressBounce, ContactDirectory, RequesterClaims, ResolveRequesterError } from '../../src/ticketing/application/ports/contact.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../src/ticketing/application/ports/product-intake.directory.js';
@@ -251,8 +253,23 @@ export class FakeImportMailboxDirectory implements ImportMailboxDirectory {
 export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
   private readonly settings = new Map<string, ProductReplySettings>();
 
-  set(productId: string, productName: string, overrides: Partial<ReplySettings> & { readonly acknowledgement?: AcknowledgementSettings; readonly escalationNotice?: EscalationNoticeSettings } = {}): void {
-    this.settings.set(productId, { ...DEFAULT_REPLY_SETTINGS, acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS, escalationNotice: DEFAULT_ESCALATION_NOTICE_SETTINGS, ...overrides, productName });
+  set(
+    productId: string,
+    productName: string,
+    overrides: Partial<ReplySettings> & {
+      readonly acknowledgement?: AcknowledgementSettings;
+      readonly escalationNotice?: EscalationNoticeSettings;
+      readonly satisfactionSurvey?: SatisfactionSurveySettings;
+    } = {},
+  ): void {
+    this.settings.set(productId, {
+      ...DEFAULT_REPLY_SETTINGS,
+      acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS,
+      escalationNotice: DEFAULT_ESCALATION_NOTICE_SETTINGS,
+      satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS,
+      ...overrides,
+      productName,
+    });
   }
 
   replySettingsFor(productId: string): Promise<Option<ProductReplySettings>> {

@@ -1,0 +1,121 @@
+import type { EventRecorder } from '../../shared/application/event-recorder.js';
+import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
+import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { SATISFACTION_SURVEY_EXPIRY_DAYS } from '../../shared/kernel/satisfaction-survey-settings.js';
+import type { SatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
+import { SendSystemNotice } from '../../ticketing/application/send-system-notice.js';
+import { SystemNoticeKind } from '../../ticketing/application/system-notice.policy.js';
+import type { SatisfactionSurveyLink } from './ports/satisfaction-survey-link.js';
+import type { TicketSurveyContext, TicketSurveyContextReader } from './ports/ticket-survey-context.js';
+import { SatisfactionSurvey, type SurveySkipReason } from '../domain/satisfaction-survey.js';
+import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey.repository.js';
+
+export interface SendSatisfactionSurveyCommand {
+  readonly tenantId: TenantId;
+  readonly ticketId: string;
+  readonly resolutionCycle: number;
+}
+
+/**
+ * ADR-0086 §1, §4: runs when `satisfaction.send-survey` is due. Applies suppressions, opens the survey aggregate, sends the system notice, then records
+ * `satisfaction.survey-sent` when the channel accepts it. Skips record `satisfaction.survey-skipped` without creating a survey.
+ */
+export class SendSatisfactionSurvey {
+  constructor(
+    private readonly tickets: TicketSurveyContextReader,
+    private readonly surveys: SatisfactionSurveyRepository,
+    private readonly products: ReplySettingsDirectory,
+    private readonly notices: SendSystemNotice,
+    private readonly links: SatisfactionSurveyLink,
+    private readonly events: EventRecorder,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly contexts: DomainContextFactory,
+  ) {}
+
+  async execute(command: SendSatisfactionSurveyCommand): Promise<TaskOutcome> {
+    const ticket = await this.tickets.contextOf(command.ticketId);
+    if (ticket === undefined) return TaskOutcome.completed();
+    const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'satisfaction-survey' } });
+    const settings = await this.settingsOf(ticket.productId);
+    const skip = await this.skipReason(ticket, command.resolutionCycle, settings, ctx.now);
+    if (skip !== undefined) return this.recordSkip(ticket, command.resolutionCycle, skip, ctx);
+    if (ticket.statusCategory !== 'SOLVED' && ticket.statusCategory !== 'CLOSED') return TaskOutcome.completed();
+    if (ticket.resolutionCycle !== command.resolutionCycle) return TaskOutcome.completed();
+
+    const settingsOk = settings as SatisfactionSurveySettings;
+    const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
+    const opened = SatisfactionSurvey.open(
+      {
+        ticketId: ticket.ticketId,
+        productId: ticket.productId,
+        contactId: ticket.contactId,
+        resolutionCycle: command.resolutionCycle,
+        source: ticket.source,
+        scale: settingsOk.scale,
+        assigneeId: ticket.assigneeId,
+        ownerTeamId: ticket.ownerTeamId,
+        expiresAt,
+      },
+      ctx,
+    );
+    if (opened.isErr()) return TaskOutcome.completed();
+    const survey = opened.unwrap();
+    const persisted = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
+      const saved = await this.surveys.save(survey);
+      if (saved.isErr()) return saved;
+      return Ok(undefined);
+    });
+    if (persisted.isErr()) throw persisted.unwrapErr();
+
+    const notice = await this.notices.execute({
+      tenantId: command.tenantId,
+      ticketId: ticket.ticketId,
+      kind: SystemNoticeKind.SATISFACTION_SURVEY,
+      surveyId: survey.id,
+      surveyLink: this.links.linkFor(survey.id),
+      attempt: 1,
+    });
+    if (notice.kind !== 'COMPLETED') return notice;
+
+    const finished = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
+      survey.markSent(ctx);
+      return await this.surveys.save(survey);
+    });
+    if (finished.isErr()) throw finished.unwrapErr();
+    return TaskOutcome.completed();
+  }
+
+  private async settingsOf(productId: string): Promise<SatisfactionSurveySettings | undefined> {
+    const found = await this.products.replySettingsFor(productId);
+    return found.isNone() ? undefined : found.unwrap().satisfactionSurvey;
+  }
+
+  private async skipReason(ticket: TicketSurveyContext, cycle: number, settings: SatisfactionSurveySettings | undefined, now: Date): Promise<SurveySkipReason | undefined> {
+    if (settings === undefined || !settings.enabled || settings.template === null) return 'DISABLED';
+    if (ticket.discarded) return 'TICKET_DISCARDED';
+    if (ticket.satisfactionSurveySuppressed) return 'SURVEY_SUPPRESSED';
+    if (ticket.resolutionCycle !== cycle) return 'CYCLE_STALE';
+    if (ticket.source !== 'EMAIL') return 'CHANNEL_WITHOUT_SURVEY';
+    if (ticket.firstPublicAuthorType === 'AGENT') return 'NOT_CUSTOMER_REQUESTER';
+    if (ticket.statusCategory !== 'SOLVED' && ticket.statusCategory !== 'CLOSED') return 'TICKET_NOT_RESOLVED';
+    if ((await this.surveys.findByTicketAndCycle(ticket.ticketId, cycle)).isSome()) return 'ALREADY_EXISTS';
+    if (settings.frequencyCapDays > 0) {
+      const since = new Date(now.getTime() - settings.frequencyCapDays * 24 * 3_600_000);
+      if ((await this.surveys.countSentToContactSince(ticket.productId, ticket.contactId, since)) > 0) return 'FREQUENCY_CAP';
+    }
+    return undefined;
+  }
+
+  private async recordSkip(ticket: TicketSurveyContext, cycle: number, reason: SurveySkipReason, ctx: ReturnType<DomainContextFactory['create']>): Promise<TaskOutcome> {
+    const event = SatisfactionSurvey.recordSkipped({ ticketId: ticket.ticketId, productId: ticket.productId, resolutionCycle: cycle, reason }, ctx);
+    if (event.isErr()) return TaskOutcome.completed();
+    await this.events.record([event.unwrap()], { dedupeKey: `satisfaction.survey-skipped:${ticket.ticketId}:${cycle}:${reason}` });
+    return TaskOutcome.completed();
+  }
+}

@@ -6,7 +6,14 @@ import type { DiscardReason } from '../domain/ticket-vocabulary.js';
  * an e-mail on a ticket discarded as `NOT_SUPPORT` (ADR-0035 §3-4, fixed), the notice that the ticket was escalated (ADR-0053) and the notice of a rule of the
  * product (ADR-0085 §3: its admin's template with the allowed fields only). Anything else needs its own ADR.
  */
-export const SystemNoticeKind = { ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT', NOT_SUPPORT: 'NOT_SUPPORT', ESCALATION_NOTICE: 'ESCALATION_NOTICE', AUTOMATION_NOTICE: 'AUTOMATION_NOTICE' } as const;
+export const SystemNoticeKind = {
+  ACKNOWLEDGEMENT: 'ACKNOWLEDGEMENT',
+  NOT_SUPPORT: 'NOT_SUPPORT',
+  ESCALATION_NOTICE: 'ESCALATION_NOTICE',
+  AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
+  /** ADR-0086 §2: the CSAT notice; never a reply to the customer. */
+  SATISFACTION_SURVEY: 'SATISFACTION_SURVEY',
+} as const;
 export type SystemNoticeKind = (typeof SystemNoticeKind)[keyof typeof SystemNoticeKind];
 export const SYSTEM_NOTICE_KINDS: readonly SystemNoticeKind[] = Object.freeze(Object.values(SystemNoticeKind));
 
@@ -44,6 +51,8 @@ export interface SystemNoticeFacts {
   readonly discardReason: DiscardReason | null;
   readonly acknowledgementEnabled: boolean;
   readonly escalationNoticeEnabled: boolean;
+  /** ADR-0086 §2: only `SATISFACTION_SURVEY` reads it. */
+  readonly satisfactionSurveyEnabled: boolean;
   /** The rule of an automation notice is still on and still sends a notice to the customer (ADR-0085 §3). Only that notice reads it. */
   readonly automationNoticeEnabled: boolean;
   /**
@@ -97,6 +106,7 @@ export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason 
     if (facts.kind === SystemNoticeKind.ACKNOWLEDGEMENT && !facts.acknowledgementEnabled) return NoticeSkipReason.DISABLED;
     if (facts.kind === SystemNoticeKind.AUTOMATION_NOTICE && !facts.automationNoticeEnabled) return NoticeSkipReason.DISABLED;
     if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE && !facts.escalationNoticeEnabled) return NoticeSkipReason.DISABLED;
+    if (facts.kind === SystemNoticeKind.SATISFACTION_SURVEY && !facts.satisfactionSurveyEnabled) return NoticeSkipReason.DISABLED;
     if (facts.kind === SystemNoticeKind.ESCALATION_NOTICE || (facts.kind === SystemNoticeKind.AUTOMATION_NOTICE && facts.automationOnEscalation)) {
       const refusal = escalationRefusal(facts);
       if (refusal !== undefined) return refusal;

@@ -1,7 +1,9 @@
 import type { Option } from '../../../shared/kernel/result.js';
-import type { ReplySettings } from '../../../shared/kernel/reply-settings.js';
+import { DEFAULT_REPLY_SETTINGS, type ReplySettings } from '../../../shared/kernel/reply-settings.js';
 import type { AcknowledgementSettings } from '../../../shared/kernel/acknowledgement-template.js';
 import type { EscalationNoticeSettings } from '../../../shared/kernel/escalation-notice-template.js';
+import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../../shared/kernel/satisfaction-survey-settings.js';
 
 /**
  * What ticketing needs of the product of a ticket: how its replies leave and its name for the signature and the sender (`ReplyToCustomer`), and the
@@ -11,7 +13,17 @@ export interface ProductReplySettings extends ReplySettings {
   readonly productName: string;
   readonly acknowledgement: AcknowledgementSettings;
   readonly escalationNotice: EscalationNoticeSettings;
+  /** ADR-0086 §1: CSAT settings; defaults when never configured. */
+  readonly satisfactionSurvey: SatisfactionSurveySettings;
 }
+
+export const DEFAULT_PRODUCT_REPLY_SETTINGS = (productName: string): ProductReplySettings => ({
+  ...DEFAULT_REPLY_SETTINGS,
+  productName,
+  acknowledgement: { enabled: false, template: null },
+  escalationNotice: { enabled: false, template: null },
+  satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS,
+});
 
 /**
  * Asked of the products context (ADR-0048 §8): the reply settings of a product, its defaults when an admin never set them. `None` for a product that does not

@@ -1,0 +1,21 @@
+import type { TicketSource } from '../../../ticketing/domain/ticket-vocabulary.js';
+
+/** What `SendSatisfactionSurvey` reads of a ticket without importing the ticketing domain aggregate. */
+export interface TicketSurveyContext {
+  readonly ticketId: string;
+  readonly productId: string;
+  readonly contactId: string;
+  readonly ownerTeamId: string;
+  readonly assigneeId: string | null;
+  readonly source: TicketSource;
+  readonly resolutionCycle: number;
+  readonly satisfactionSurveySuppressed: boolean;
+  readonly statusCategory: 'SOLVED' | 'CLOSED' | 'NEW' | 'OPEN' | 'ON_HOLD' | 'WAITING_CUSTOMER';
+  readonly discarded: boolean;
+  /** The author of the first PUBLIC message: `AGENT` means an internal actor opened on behalf of someone (ADR-0086 §4). */
+  readonly firstPublicAuthorType: 'CONTACT' | 'AGENT' | 'IMPORTED' | 'NONE';
+}
+
+export interface TicketSurveyContextReader {
+  contextOf(ticketId: string): Promise<TicketSurveyContext | undefined>;
+}

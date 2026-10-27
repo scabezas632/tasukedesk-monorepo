@@ -9,6 +9,7 @@ const acknowledgement: SystemNoticeFacts = {
   discardReason: null,
   acknowledgementEnabled: true,
   escalationNoticeEnabled: false,
+  satisfactionSurveyEnabled: false,
   automationNoticeEnabled: false,
   automationOnEscalation: false,
   statusCategory: 'NEW',

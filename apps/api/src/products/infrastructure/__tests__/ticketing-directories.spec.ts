@@ -8,6 +8,7 @@ import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memor
 import { InMemoryWorkflowRepository } from '../../../../test/in-memory/in-memory-workflow.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { ProductReadiness } from '../../application/product-readiness.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
@@ -452,7 +453,7 @@ describe('what the products context offers ticketing', () => {
     it('answers the name of the product and the default settings of a product that never set them', async () => {
       const { productId } = await seedProduct();
       const settings = (await new ProductsReplySettingsDirectory(products).replySettingsFor(productId.toUpperCase())).unwrap();
-      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE', acknowledgement: { enabled: false, template: null }, escalationNotice: { enabled: false, template: null } });
+      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE', acknowledgement: { enabled: false, template: null }, escalationNotice: { enabled: false, template: null }, satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS });
     });
 
     it('answers the acknowledgement of new e-mail tickets as the PRODUCT_ADMIN configured it (ADR-0050)', async () => {

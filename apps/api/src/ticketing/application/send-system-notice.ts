@@ -6,6 +6,7 @@ import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js'
 import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { acknowledgementSubjectOf, renderAcknowledgement } from '../../shared/kernel/acknowledgement-template.js';
+import { renderSatisfactionSurveyTemplate } from '../../shared/kernel/satisfaction-survey-template.js';
 import { renderAutomationNotice } from '../../shared/kernel/automation-notice-template.js';
 import { contactFirstNameOf, ESCALATION_NOTICE_SEPARATION_MS, renderEscalationNotice } from '../../shared/kernel/escalation-notice-template.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -57,7 +58,7 @@ export const ESCALATION_NOTICE_SENT = 'ticketing.escalation-notice-sent';
 export const AUTOMATION_NOTICE_SENT = 'ticketing.automation-notice-sent';
 
 /** The event of the ticket's audit trail each kind of notice records when it left (by ids). */
-const SENT_EVENT: Readonly<Record<SystemNoticeKind, string>> = {
+const SENT_EVENT: Readonly<Partial<Record<SystemNoticeKind, string>>> = {
   ACKNOWLEDGEMENT: ACKNOWLEDGEMENT_SENT,
   NOT_SUPPORT: NOT_SUPPORT_NOTICE_SENT,
   ESCALATION_NOTICE: ESCALATION_NOTICE_SENT,
@@ -113,6 +114,10 @@ export interface SendSystemNoticeRun {
   /** The key of the rule's run (one per rule and event): an automation notice leaves at most once per key. */
   readonly noticeKey?: string;
   readonly kind: SystemNoticeKind;
+  /** ADR-0086 §2: the survey this notice carries; read when it runs. */
+  readonly surveyId?: string;
+  /** ADR-0086 §3: filled `{{survey.link}}`; never logged. */
+  readonly surveyLink?: string;
   /** This run's number (1-based), as the scheduler counts it. */
   readonly attempt: number;
 }
@@ -215,6 +220,8 @@ export class SendSystemNotice {
     }
     const escalation = run.kind === SystemNoticeKind.ESCALATION_NOTICE;
     const automation = run.kind === SystemNoticeKind.AUTOMATION_NOTICE;
+    const satisfaction = run.kind === SystemNoticeKind.SATISFACTION_SURVEY;
+    if (satisfaction && (run.surveyId === undefined || run.surveyLink === undefined)) throw new Error('A satisfaction survey notice runs for its survey');
     if (escalation && run.windowKey === undefined) throw new Error('An escalation notice runs for its window'); // the task handler never runs one without it
     if (automation && run.noticeKey === undefined) throw new Error('An automation notice runs for its key');
     const windowKey = escalation ? (run.windowKey ?? null) : automation ? (run.noticeKey ?? null) : null;
@@ -255,6 +262,7 @@ export class SendSystemNotice {
       discardReason: state.type === 'DISCARDED' ? state.reason : null,
       acknowledgementEnabled: product.acknowledgement.enabled && product.acknowledgement.template !== null,
       escalationNoticeEnabled: product.escalationNotice.enabled && product.escalationNotice.template !== null,
+      satisfactionSurveyEnabled: product.satisfactionSurvey.enabled && product.satisfactionSurvey.template !== null,
       automationNoticeEnabled: automationTemplate !== undefined,
       automationOnEscalation: automation && record.onEscalation,
       statusCategory: state.type === 'PRODUCT' ? state.statusCategory : null,
@@ -278,7 +286,7 @@ export class SendSystemNotice {
       if (!(await this.deps.log.admit(record.id))) return this.released(place); // another run settled it meanwhile
     }
 
-    const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate);
+    const notice = await this.noticeOf(run, ticket, product, record, origin.thread, automationTemplate, run.surveyLink);
     if (!(await this.deps.log.handOver(record.id))) return TaskOutcome.completed();
     const outcome = await this.handOver(notice);
     return this.after(outcome, record, place, run, ruleId, ctx);
@@ -290,7 +298,7 @@ export class SendSystemNotice {
    * `Message-ID`s of the PUBLIC messages the customer has seen (theirs and the replies that left), the latest one as `In-Reply-To`. Never an internal note.
    */
   private async originOf(run: SendSystemNoticeRun, ticketId: string): Promise<{ readonly email: EmailDetails | undefined; readonly thread: readonly string[] }> {
-    if (run.kind === SystemNoticeKind.ESCALATION_NOTICE || run.kind === SystemNoticeKind.AUTOMATION_NOTICE) {
+    if (run.kind === SystemNoticeKind.ESCALATION_NOTICE || run.kind === SystemNoticeKind.AUTOMATION_NOTICE || run.kind === SystemNoticeKind.SATISFACTION_SURVEY) {
       const seen = (await this.deps.messages.findByTicket(ticketId, { visibility: MessageVisibility.PUBLIC })).filter((message: Message) => message.deliveryStatus === undefined || message.deliveryStatus === 'SENT');
       const opening = seen.find((message) => message.deliveryStatus === undefined && message.toSnapshot().email !== undefined);
       return { email: opening?.toSnapshot().email ?? undefined, thread: seen.flatMap((message) => message.emailMessageId ?? message.knownMessageIds) }; // an imported message stands for the source's notifications (ADR-0078 §6)
@@ -359,7 +367,7 @@ export class SendSystemNotice {
     return run.kind === SystemNoticeKind.ESCALATION_NOTICE ? open === run.windowKey : open !== null;
   }
 
-  private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[], automationTemplate?: string): Promise<OutboundSystemNotice> {
+  private async noticeOf(run: SendSystemNoticeRun, ticket: Ticket, product: ProductReplySettings, record: SystemNoticeRecord, seen: readonly string[], automationTemplate?: string, surveyLink?: string): Promise<OutboundSystemNotice> {
     const snapshot = ticket.toSnapshot();
     const team = snapshot.ownerTeamId === null ? undefined : await this.deps.teams.nameOf(snapshot.ownerTeamId);
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
@@ -373,7 +381,7 @@ export class SendSystemNotice {
       productId: ticket.productId as string,
       ticketNumber: notSupport ? null : snapshot.number,
       subject: notSupport ? { kind: 'FIXED', text: NOT_SUPPORT_NOTICE_TEXTS[language].subject } : { kind: 'REPLY_TO', customerSubject: snapshot.originalSubject },
-      text: this.textOf(run.kind, snapshot, product, language, automationTemplate),
+      text: this.textOf(run.kind, snapshot, product, language, automationTemplate, surveyLink),
       senderName: team?.isSome() === true ? team.unwrap() : product.productName,
       to: { displayName: snapshot.contact.displayName, email: snapshot.contact.email },
       previousAttemptUncertain: record.handedOver > 0,
@@ -386,8 +394,15 @@ export class SendSystemNotice {
   }
 
   /** The product's template filled with its allowed fields only (acknowledgement, escalation notice), or the fixed text (NOT_SUPPORT): never a message body. */
-  private textOf(kind: SystemNoticeKind, snapshot: ReturnType<Ticket['toSnapshot']>, product: ProductReplySettings, language: CustomerLanguage, automationTemplate?: string): string {
+  private textOf(kind: SystemNoticeKind, snapshot: ReturnType<Ticket['toSnapshot']>, product: ProductReplySettings, language: CustomerLanguage, automationTemplate?: string, surveyLink?: string): string {
     switch (kind) {
+      case SystemNoticeKind.SATISFACTION_SURVEY:
+        return renderSatisfactionSurveyTemplate(product.satisfactionSurvey.template as string, {
+          ticketNumber: snapshot.number,
+          productName: product.productName,
+          contactFirstName: contactFirstNameOf(snapshot.contact.displayName),
+          surveyLink: surveyLink as string,
+        });
       case SystemNoticeKind.AUTOMATION_NOTICE:
         // Golden rule 1 (ADR-0085 §6): the admin's template with the allowed fields only, never a message nor internal data.
         return renderAutomationNotice(automationTemplate as string, {
@@ -446,7 +461,8 @@ export class SendSystemNotice {
       if (!(await this.deps.log.settle(record.id, { status: 'SENT', at: ctx.now }))) return Ok(undefined);
       // The notice of a rule names it (its contract requires it): its rule was resolved, or the run refused, before it was handed over.
       const payload = { ticketId: record.ticketId, productId: record.productId, ...(ruleId === undefined ? {} : { ruleId }) };
-      await this.deps.events.record([eventOf(SENT_EVENT[record.kind], { type: 'Ticket', id: record.ticketId, productId: record.productId }, payload, ctx)]);
+      const sentType = SENT_EVENT[record.kind];
+      if (sentType !== undefined) await this.deps.events.record([eventOf(sentType, { type: 'Ticket', id: record.ticketId, productId: record.productId }, payload, ctx)]);
       return Ok(undefined);
     });
     this.deps.logger.info('system_notice_sent', { ticketId: record.ticketId, kind: record.kind });

@@ -30,6 +30,11 @@ export class SendSystemNoticeTaskHandler implements ScheduledTaskHandler {
       const [ruleId, noticeKey] = [idOf(payload['ruleId']), idOf(payload['noticeKey'])];
       if (ruleId !== undefined && noticeKey !== undefined) return this.send.execute({ tenantId: run.tenantId, ticketId, ruleId, noticeKey, kind, attempt: run.attempt });
     }
+    if (ticketId !== undefined && kind === SystemNoticeKind.SATISFACTION_SURVEY && keys === 'kind,surveyId,surveyLink,ticketId') {
+      const surveyId = idOf(payload['surveyId']);
+      const surveyLink = typeof payload['surveyLink'] === 'string' && payload['surveyLink'] !== '' ? payload['surveyLink'] : undefined;
+      if (surveyId !== undefined && surveyLink !== undefined) return this.send.execute({ tenantId: run.tenantId, ticketId, surveyId, surveyLink, kind, attempt: run.attempt });
+    }
     if (ticketId !== undefined && kind !== undefined && kind !== SystemNoticeKind.ESCALATION_NOTICE && kind !== SystemNoticeKind.AUTOMATION_NOTICE && keys === 'kind,messageId,ticketId') {
       const messageId = idOf(payload['messageId']);
       if (messageId !== undefined) return this.send.execute({ tenantId: run.tenantId, ticketId, messageId, kind, attempt: run.attempt });
