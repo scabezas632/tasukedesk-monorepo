@@ -1,8 +1,9 @@
 # ADR-0086: Encuesta de satisfacción (CSAT) al resolver un ticket
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Fecha: 2026-10-24
-- Modificaría, si se acepta: la regla de oro 1 de `CLAUDE.md` (§10)
+- Aceptada: 2026-10-27 (dueño del producto)
+- Modifica: la regla de oro 1 de `CLAUDE.md` (§10)
 - Decisiones de producto (2026-10-24): una encuesta por ciclo de resolución, anclada a la entrada en `SOLVED`; se envía
   tras la espera aunque el ticket ya esté `CLOSED`; solo la cancela la reapertura del ciclo; un descartado nunca la
   recibe. Espera de 24 horas por defecto, ajustable por producto; vence a los 14 días del envío. Escala configurable
@@ -212,23 +213,8 @@ transacción y los consumidores son idempotentes.
   consultar.
 
 ### 10. La regla de oro 1 nombra la encuesta
-Decisión del dueño del producto (2026-10-24): al aceptarse este ADR, la regla de oro 1 de `CLAUDE.md` suma la encuesta
-a su lista de excepciones, como hizo ADR-0053. `CLAUDE.md` se edita solo cuando este ADR pase a Aceptada; mientras
-esté en Propuesta, no cambia. El texto propuesto:
-
-> 1. Only the `ReplyToCustomer` use case can reach the customer-facing outbound port.
->    Authorization is enforced in the use case (actor must belong to the help desk team
->    that owns the ticket), never only in a UI or adapter. The only exceptions are system
->    notices, sent through their own system-notice port and never carrying ticket message
->    content or internal data (an escalation's team or reason, internal notes): the ADR-0035
->    notice (a fixed template, only for an email to a ticket discarded as `NOT_SUPPORT`),
->    the customer notices of ADR-0085 automation rules (an admin-authored template limited
->    to its allowed placeholders) and the ADR-0086 satisfaction survey (an admin-authored
->    template limited to its allowed placeholders plus the survey link; it is the only
->    notice that collects customer input, through its own public page). The ADR-0050
->    acknowledgement of a new email ticket and the ADR-0053 escalation notice are such
->    notices; ADR-0085 turns them into pre-created rules. A quick reply in a rule is only
->    ever an internal note.
+Decisión del dueño del producto (2026-10-24), aplicada al aceptar el ADR (2026-10-27): la regla de oro 1 de
+`CLAUDE.md` incluye la encuesta en sus excepciones, como hizo ADR-0053. El texto vigente está en `CLAUDE.md` (regla 1).
 
 ### 11. Sin condiciones por tema ni empresa
 Decisión del dueño del producto (2026-10-24): en esta versión la encuesta no tiene condiciones por tema ni por

@@ -181,8 +181,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   ([ADR-0085](adr/0085-automatizaciones-de-tickets.md), aceptada): en el piloto — motor, API, panel por producto
   (lista, editor, historial, acuse y aviso al derivar como reglas precreadas); condiciones por categoría de estado y,
   opcionalmente, por el id de un estado concreto (nunca por nombre).
-- Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), Propuesta): llega al cliente como aviso del
-  sistema (regla de oro 1), con un clic y por canal (correo en la Fase 2, widget en 8d).
+- Encuesta CSAT al resolver ([ADR-0086](adr/0086-encuesta-csat.md), aceptada): llega al cliente como aviso del
+  sistema (regla de oro 1), con un clic y por canal (correo en esta fase; widget en 8d).
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre
   [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md).
