@@ -15,6 +15,6 @@ export class SendSatisfactionSurveyTaskHandler implements ScheduledTaskHandler {
     if (Object.keys(run.payload).length !== 2 || ticketId === undefined || !Number.isInteger(resolutionCycle) || (resolutionCycle as number) < 1) {
       return Promise.reject(new PermanentHandlerError('A satisfaction send-survey task outside its contract', 'INVALID_PAYLOAD'));
     }
-    return this.send.execute({ tenantId: run.tenantId, ticketId, resolutionCycle: resolutionCycle as number });
+    return this.send.execute({ tenantId: run.tenantId, ticketId, resolutionCycle: resolutionCycle as number, attempt: run.attempt });
   }
 }

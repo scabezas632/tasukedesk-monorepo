@@ -20,6 +20,8 @@ export interface SendSatisfactionSurveyCommand {
   readonly tenantId: TenantId;
   readonly ticketId: string;
   readonly resolutionCycle: number;
+  /** Scheduler attempt of `satisfaction.send-survey` (passed through to the system notice). */
+  readonly attempt?: number;
 }
 
 /**
@@ -48,30 +50,38 @@ export class SendSatisfactionSurvey {
     if (ticket.statusCategory !== 'SOLVED' && ticket.statusCategory !== 'CLOSED') return TaskOutcome.completed();
     if (ticket.resolutionCycle !== command.resolutionCycle) return TaskOutcome.completed();
 
+    const attempt = command.attempt ?? 1;
     const settingsOk = settings as SatisfactionSurveySettings;
-    const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
-    const opened = SatisfactionSurvey.open(
-      {
-        ticketId: ticket.ticketId,
-        productId: ticket.productId,
-        contactId: ticket.contactId,
-        resolutionCycle: command.resolutionCycle,
-        source: ticket.source,
-        scale: settingsOk.scale,
-        assigneeId: ticket.assigneeId,
-        ownerTeamId: ticket.ownerTeamId,
-        expiresAt,
-      },
-      ctx,
-    );
-    if (opened.isErr()) return TaskOutcome.completed();
-    const survey = opened.unwrap();
-    const persisted = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
-      const saved = await this.surveys.save(survey);
-      if (saved.isErr()) return saved;
-      return Ok(undefined);
-    });
-    if (persisted.isErr()) throw persisted.unwrapErr();
+    const existing = await this.surveys.findByTicketAndCycle(command.ticketId, command.resolutionCycle);
+    let survey: SatisfactionSurvey;
+    if (existing.isSome()) {
+      survey = existing.unwrap();
+      if (survey.toSnapshot().sentAt !== null) return TaskOutcome.completed();
+    } else {
+      const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
+      const opened = SatisfactionSurvey.open(
+        {
+          ticketId: ticket.ticketId,
+          productId: ticket.productId,
+          contactId: ticket.contactId,
+          resolutionCycle: command.resolutionCycle,
+          source: ticket.source,
+          scale: settingsOk.scale,
+          assigneeId: ticket.assigneeId,
+          ownerTeamId: ticket.ownerTeamId,
+          expiresAt,
+        },
+        ctx,
+      );
+      if (opened.isErr()) return TaskOutcome.completed();
+      survey = opened.unwrap();
+      const persisted = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
+        const saved = await this.surveys.save(survey);
+        if (saved.isErr()) return saved;
+        return Ok(undefined);
+      });
+      if (persisted.isErr()) throw persisted.unwrapErr();
+    }
 
     const notice = await this.notices.execute({
       tenantId: command.tenantId,
@@ -79,7 +89,7 @@ export class SendSatisfactionSurvey {
       kind: SystemNoticeKind.SATISFACTION_SURVEY,
       surveyId: survey.id,
       surveyLink: this.links.linkFor(survey.id),
-      attempt: 1,
+      attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;
 
@@ -104,7 +114,8 @@ export class SendSatisfactionSurvey {
     if (ticket.source !== 'EMAIL') return 'CHANNEL_WITHOUT_SURVEY';
     if (ticket.firstPublicAuthorType === 'AGENT') return 'NOT_CUSTOMER_REQUESTER';
     if (ticket.statusCategory !== 'SOLVED' && ticket.statusCategory !== 'CLOSED') return 'TICKET_NOT_RESOLVED';
-    if ((await this.surveys.findByTicketAndCycle(ticket.ticketId, cycle)).isSome()) return 'ALREADY_EXISTS';
+    const existing = await this.surveys.findByTicketAndCycle(ticket.ticketId, cycle);
+    if (existing.isSome() && existing.unwrap().toSnapshot().sentAt !== null) return 'ALREADY_EXISTS';
     if (settings.frequencyCapDays > 0) {
       const since = new Date(now.getTime() - settings.frequencyCapDays * 24 * 3_600_000);
       if ((await this.surveys.countSentToContactSince(ticket.productId, ticket.contactId, since)) > 0) return 'FREQUENCY_CAP';

@@ -64,4 +64,25 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect(saved.isSome()).toBe(true);
     expect(saved.unwrap().toSnapshot().sentAt).not.toBeNull();
   });
+
+  it('retries the system notice when a survey exists but was not sent yet', async () => {
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+    });
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const deferredUntil = new Date('2026-10-27T16:05:00.000Z');
+    const notices = {
+      execute: vi
+        .fn()
+        .mockResolvedValueOnce(TaskOutcome.deferred(deferredUntil))
+        .mockResolvedValueOnce(TaskOutcome.completed()),
+    } as unknown as SendSystemNotice;
+    const reader: TicketSurveyContextReader = { contextOf: async () => baseContext() };
+    const send = new SendSatisfactionSurvey(reader, surveys, products, notices, { linkFor: (id) => `https://desk.example/s/${id}` } satisfies SatisfactionSurveyLink, new InMemoryEventRecorder(), new InMemoryUnitOfWork(), contexts);
+    expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1, attempt: 1 })).toEqual(TaskOutcome.deferred(deferredUntil));
+    expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1, attempt: 2 })).toEqual(TaskOutcome.completed());
+    expect(notices.execute).toHaveBeenCalledTimes(2);
+    expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).not.toBeNull();
+  });
 });
