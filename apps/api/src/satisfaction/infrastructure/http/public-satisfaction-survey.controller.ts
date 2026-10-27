@@ -10,7 +10,6 @@ import type { Clock } from '../../../shared/kernel/clock.js';
 import { GetSatisfactionSurveyPage } from '../../application/get-satisfaction-survey-page.js';
 import { SubmitSatisfactionSurveyRating } from '../../application/submit-satisfaction-survey-rating.js';
 import { renderSatisfactionSurveyPage } from './satisfaction-survey-page.js';
-import { surveyCommentOf } from './satisfaction-survey-form.js';
 import {
   SATISFACTION_SURVEY_CLAIMS_KEY,
   SATISFACTION_SURVEY_TOKEN_STATUS_KEY,
@@ -66,7 +65,7 @@ export class PublicSatisfactionSurveyController {
       tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
       rating: body.rating,
       reasonIds,
-      comment: surveyCommentOf(body.comment),
+      comment: body.comment ?? null,
     });
     if (result.isErr()) {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');

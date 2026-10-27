@@ -10,8 +10,17 @@ export const satisfactionSurveyPageQuerySchema = z.object({
 export const satisfactionSurveySubmitBodySchema = z.object({
   rating: z.coerce.number().int(),
   reasonId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
-  comment: z.string().max(1000).optional(),
+  // HTML forms always send `comment`; blank input is `null` for the domain, not ''.
+  comment: z
+    .string()
+    .max(1000)
+    .optional()
+    .transform((value) => {
+      if (value === undefined) return null;
+      const trimmed = value.trim();
+      return trimmed === '' ? null : trimmed;
+    }),
 });
 
 export type SatisfactionSurveyPageQuery = z.infer<typeof satisfactionSurveyPageQuerySchema>;
-export type SatisfactionSurveySubmitBody = z.infer<typeof satisfactionSurveySubmitBodySchema>;
+export type SatisfactionSurveySubmitBody = z.output<typeof satisfactionSurveySubmitBodySchema>;
