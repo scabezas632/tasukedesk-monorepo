@@ -508,6 +508,12 @@ const onTouchEnd = (event: TouchEvent): void => {
         data-part="review-automation-rules"
       >
         {{ t('tickets.reviewAutomationRules') }}
+        <NuxtLink
+          class="detail__stale-link"
+          to="/product/automations"
+        >
+          {{ t('config.replies.customerNotices.openAutomations') }}
+        </NuxtLink>
       </p>
       <AddressBounceNotice
         v-if="ticket.contact.addressBounce"
@@ -745,6 +751,12 @@ const onTouchEnd = (event: TouchEvent): void => {
   background: var(--color-warning-bg);
   border-bottom: 1px solid var(--color-warning-line);
   font-size: var(--text-sm);
+}
+.detail__stale-link {
+  margin-inline-start: var(--space-2);
+  color: var(--color-link);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
 }
 
 /* The conversation lies on the canvas, a step below the header: the cards on it are white and amber, each with its edge. */

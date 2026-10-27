@@ -76,8 +76,13 @@ function installApi(): void {
 const splitDialog = (wrapper: ReturnType<typeof mountDetail>): HTMLDialogElement => wrapper.get('[data-part="confirm-split"]').element.closest('dialog') as HTMLDialogElement;
 
 const admin: AgentMe = { ...me, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] };
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const mountDetail = (ticketId: string, agent: AgentMe = me, workflows?: WorkflowVersions, showBack = false) =>
-  mount(TicketDetail, { props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack, ...(workflows === undefined ? {} : { workflows }) }, attachTo: document.body });
+  mount(TicketDetail, {
+    props: { ticketId, me: agent, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack, ...(workflows === undefined ? {} : { workflows }) },
+    attachTo: document.body,
+    global: { stubs: { NuxtLink } },
+  });
 
 // The neighbouring ticket is prefetched (the page does it), so opening it shows at once, without the loading state that would unmount the parts of the previous ticket by itself.
 beforeEach(async () => {
@@ -486,7 +491,11 @@ describe('the automation change limit flag (ADR-0085 §4)', () => {
   it('warns the agent to review the product automation rules', async () => {
     const wrapper = mountDetail('tk8');
     await flushPromises();
-    expect(wrapper.get('[data-part="review-automation-rules"]').text()).toBe(es.tickets.reviewAutomationRules);
+    const banner = wrapper.get('[data-part="review-automation-rules"]');
+    expect(banner.text()).toContain(es.tickets.reviewAutomationRules);
+    const link = banner.get('a');
+    expect(link.attributes('href')).toBe('/product/automations');
+    expect(link.text()).toBe(es.config.replies.customerNotices.openAutomations);
     wrapper.unmount();
   });
 });

@@ -395,7 +395,7 @@
       "archivedCurrent": "The current topic, {path}, is archived and no longer offered."
     },
     "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
-    "reviewAutomationRules": "Automation rules stopped changing this ticket after too many automatic updates. Review the product's automation rules.",
+    "reviewAutomationRules": "Automation rules stopped changing this ticket after too many automatic updates.",
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
