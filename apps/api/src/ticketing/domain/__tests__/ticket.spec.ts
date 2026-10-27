@@ -570,6 +570,8 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.toSnapshot().resolutionCycle).toBe(1);
       expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));
       expect(ticket.toSnapshot().resolutionCycle).toBe(2);
+      const solved = ticket.peekEvents().filter((e) => e.payload?.to === 'SOLVED').map((e) => e.payload);
+      expect(solved).toEqual([expect.objectContaining({ resolutionCycle: 1 }), expect.objectContaining({ resolutionCycle: 2 })]);
     });
 
     it.each([

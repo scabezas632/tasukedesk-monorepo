@@ -136,6 +136,8 @@ export const ticketingEventSchemas = {
     assigneeId: id.nullable(),
     importedFrom: importSystem,
     externalId: importedExternalId,
+    /** ADR-0086 §1: present when imported in `SOLVED` (no `ticket-status-changed` is emitted). */
+    resolutionCycle: z.number().int().positive().optional(),
   }),
   'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),

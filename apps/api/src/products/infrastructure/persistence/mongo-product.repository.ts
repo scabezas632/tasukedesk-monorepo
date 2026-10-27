@@ -14,9 +14,11 @@ import type { ProductSlaSettings } from '../../domain/product-sla.js';
 import type { SlaPolicySet } from '../../domain/sla-policy.js';
 import type { ProductRepository } from '../../domain/product.repository.js';
 import { PREFIX_INDEX_KEY } from './product.schema.js';
-import type { ProductDoc, SlaDoc, SlaPoliciesDoc } from './product.schema.js';
+import type { ProductDoc, SatisfactionSurveyDoc, SlaDoc, SlaPoliciesDoc } from './product.schema.js';
 import { QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
+import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
+import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
 const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
@@ -42,6 +44,20 @@ const slaPoliciesOf = (doc: SlaPoliciesDoc | null | undefined): SlaPolicySet | n
   doc === null || doc === undefined ? null : { defaultPolicyId: fromBinary(doc.defaultPolicyId), policies: doc.policies.map((p) => ({ id: fromBinary(p.id), name: p.name, ...copySlaTargets(p) })) };
 const slaPoliciesDocOf = (set: SlaPolicySet | null): SlaPoliciesDoc | null =>
   set === null ? null : { defaultPolicyId: toBinary(set.defaultPolicyId), policies: set.policies.map((p) => ({ id: toBinary(p.id), name: p.name, ...copySlaTargets(p) })) };
+
+/** ADR-0086: stored settings match what configuration validated; a bad `scale` is corruption, not a business outcome. */
+const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySettings => {
+  if (!isSatisfactionScale(doc.scale)) throw new Error('The product has corrupt satisfaction survey settings');
+  return {
+    enabled: doc.enabled,
+    delayHours: doc.delayHours,
+    frequencyCapDays: doc.frequencyCapDays,
+    scale: doc.scale,
+    lowRatingReasons: doc.lowRatingReasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
+    lowRatingBellEnabled: doc.lowRatingBellEnabled,
+    template: doc.template ?? null,
+  };
+};
 
 export class MongoProductRepository implements ProductRepository {
   constructor(
@@ -72,18 +88,7 @@ export class MongoProductRepository implements ProductRepository {
             },
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
-      satisfactionSurvey:
-        doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined
-          ? null
-          : {
-              enabled: doc.satisfactionSurvey.enabled,
-              delayHours: doc.satisfactionSurvey.delayHours,
-              frequencyCapDays: doc.satisfactionSurvey.frequencyCapDays,
-              scale: doc.satisfactionSurvey.scale,
-              lowRatingReasons: doc.satisfactionSurvey.lowRatingReasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
-              lowRatingBellEnabled: doc.satisfactionSurvey.lowRatingBellEnabled,
-              template: doc.satisfactionSurvey.template ?? null,
-            },
+      satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       sla: slaOf(doc.sla),
       slaTimeline: doc.slaTimeline === null || doc.slaTimeline === undefined ? null : copySlaTimeline({ enabledAt: doc.slaTimeline.enabledAt ?? null, calendarHistory: doc.slaTimeline.calendarHistory ?? [] }),
       slaPolicies: slaPoliciesOf(doc.slaPolicies),

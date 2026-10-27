@@ -102,6 +102,12 @@ describe('Ticket.import (a ticket brought from another help desk with its histor
     expect(imported().toSnapshot()).toMatchObject({ assigneeId: null, priority: 'NORMAL', subject: null, originalSubject: null });
   });
 
+  it('names the resolution cycle on ticket-imported when the ticket is imported SOLVED (ADR-0086 §1)', () => {
+    const ticket = imported({ status: { statusId: STATUS, statusCategory: StatusCategory.SOLVED } });
+    expect(ticket.toSnapshot().resolutionCycle).toBe(1);
+    expect(ticket.peekEvents()[0]?.payload).toMatchObject({ statusCategory: 'SOLVED', resolutionCycle: 1 });
+  });
+
   it.each([StatusCategory.SOLVED, StatusCategory.CLOSED])('starts the retention of a ticket imported in category %s at the import, not at its historic date (§8)', (category) => {
     const snapshot = imported({ status: { statusId: STATUS, statusCategory: category } }).toSnapshot();
     expect(snapshot.retentionStartsAt).toEqual(IMPORTED_AT);

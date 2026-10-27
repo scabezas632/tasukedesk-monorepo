@@ -83,6 +83,28 @@ describe('MongoProductRepository', () => {
     expect(policies.policies.map((p) => p.name)).toEqual(['Estándar']);
   });
 
+  it('refuses to load a product whose stored satisfaction scale is corrupt (ADR-0086)', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(
+      product.configureSatisfactionSurvey(
+        {
+          enabled: false,
+          delayHours: 24,
+          frequencyCapDays: 7,
+          scale: 'THUMBS',
+          lowRatingReasons: [],
+          lowRatingBellEnabled: true,
+          template: null,
+        },
+        system(),
+      ),
+    );
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $set: { 'satisfactionSurvey.scale': 'STARS' } });
+    await expect(repository.findById(product.id)).rejects.toThrow(/corrupt satisfaction survey/);
+  });
+
   it('reads the reply settings stored before ADR-0073 as quoting nothing, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');

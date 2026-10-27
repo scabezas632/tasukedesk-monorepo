@@ -567,6 +567,7 @@ export class Ticket extends AggregateRoot<string> {
           assigneeId,
           importedFrom: input.importedFrom,
           externalId,
+          ...(statusCategory === StatusCategory.SOLVED ? { resolutionCycle } : {}),
         },
         ctx,
       ),
@@ -817,9 +818,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
-    const enteredSolved = move.statusCategory === StatusCategory.SOLVED && current.statusCategory !== StatusCategory.SOLVED;
     this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx);
-    const resolutionCycle = this.state.resolutionCycle;
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
@@ -832,7 +831,7 @@ export class Ticket extends AggregateRoot<string> {
           from: current.statusCategory,
           to: move.statusCategory,
           workflowVersion: current.workflowVersion,
-          ...(enteredSolved ? { resolutionCycle } : {}),
+          ...(move.statusCategory === StatusCategory.SOLVED ? { resolutionCycle: this.state.resolutionCycle } : {}),
         },
         ctx,
       ),

@@ -55,9 +55,24 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
 
   it.each([
     ['delay out of range', { delayHours: 0 }, 'delayHours', 'INVALID_DELAY'],
+    ['delay above the cap', { delayHours: 24 * 30 + 1 }, 'delayHours', 'INVALID_DELAY'],
     ['frequency cap out of range', { frequencyCapDays: -1 }, 'frequencyCapDays', 'INVALID_FREQUENCY_CAP'],
+    ['frequency cap above the cap', { frequencyCapDays: 366 }, 'frequencyCapDays', 'INVALID_FREQUENCY_CAP'],
     ['unknown scale', { scale: 'STARS' }, 'scale', 'INVALID_SCALE'],
     ['duplicate reason ids', { lowRatingReasons: [{ id: REASON_A, text: 'A' }, { id: REASON_A, text: 'B' }] }, 'lowRatingReasons', 'INVALID_REASON'],
+    [
+      'too many low-rating reasons',
+      {
+        lowRatingReasons: Array.from({ length: 21 }, (_, i) => ({
+          id: `00000000-0000-7000-8000-${(0xc700 + i).toString(16).padStart(12, '0')}`,
+          text: `R${i}`,
+        })),
+      },
+      'lowRatingReasons',
+      'TOO_MANY_REASONS',
+    ],
+    ['reason text too long', { lowRatingReasons: [{ id: REASON_A, text: 'x'.repeat(121) }] }, 'lowRatingReasons', 'INVALID_REASON'],
+    ['reason id not a uuid', { lowRatingReasons: [{ id: 'not-a-uuid', text: 'Slow' }] }, 'lowRatingReasons', 'INVALID_REASON'],
   ])('refuses %s', (_, overrides, field, reason) => {
     const p = product();
     const refused = expectErr(p.configureSatisfactionSurvey(validInput(overrides), ctx), InvalidSatisfactionSurveySettingsError);

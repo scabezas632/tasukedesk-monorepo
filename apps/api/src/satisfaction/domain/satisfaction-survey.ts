@@ -165,14 +165,18 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
   static recordSkipped(
     input: { readonly ticketId: string; readonly productId: string; readonly resolutionCycle: number; readonly reason: SurveySkipReason },
     ctx: DomainContext,
-  ): ReturnType<typeof eventOf> {
-    if (!Number.isInteger(input.resolutionCycle) || input.resolutionCycle < 1) throw new InvalidSatisfactionSurveyDataError();
+  ): Result<ReturnType<typeof eventOf>, InvalidSatisfactionSurveyDataError> {
+    if (!isCanonicalUuid(input.ticketId) || !isCanonicalUuid(input.productId)) return Err(new InvalidSatisfactionSurveyDataError());
+    if (!Number.isInteger(input.resolutionCycle) || input.resolutionCycle < 1) return Err(new InvalidSatisfactionSurveyDataError());
+    if (!(Object.values(SurveySkipReason) as readonly string[]).includes(input.reason)) return Err(new InvalidSatisfactionSurveyDataError());
     const id = ctx.nextId();
-    return eventOf(
+    return Ok(
+      eventOf(
       SATISFACTION_SURVEY_SKIPPED,
       { type: 'SatisfactionSurvey', id, productId: input.productId },
-      { ticketId: input.ticketId, productId: input.productId, resolutionCycle: input.resolutionCycle, reason: input.reason },
-      ctx,
+        { ticketId: input.ticketId, productId: input.productId, resolutionCycle: input.resolutionCycle, reason: input.reason },
+        ctx,
+      ),
     );
   }
 

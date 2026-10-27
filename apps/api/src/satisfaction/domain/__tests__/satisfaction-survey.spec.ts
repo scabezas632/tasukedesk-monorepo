@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import { SATISFACTION_RATED, SATISFACTION_SURVEY_SENT, SATISFACTION_SURVEY_SKIPPED, SatisfactionSurvey } from '../satisfaction-survey.js';
+import { InvalidSatisfactionSurveyDataError, SATISFACTION_RATED, SATISFACTION_SURVEY_SENT, SATISFACTION_SURVEY_SKIPPED, SatisfactionSurvey } from '../satisfaction-survey.js';
 
 const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T12:00:00.000Z')), new FakeIdGenerator());
 const ctx = () =>
@@ -82,13 +83,20 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     expect(survey.toSnapshot()).toMatchObject({ rating: 0, reasons: [{ id: REASON, text: 'Slow' }], comment: null });
   });
 
-  it('refuses invalid open input and skip events with cycle zero', () => {
+  it('refuses invalid open input and skip events with bad ids or cycle', () => {
     expect(
       SatisfactionSurvey.open({ ticketId: 'bad', productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: AGENT, ownerTeamId: TEAM, expiresAt }, ctx()).unwrapErr().code,
     ).toBe('INVALID_SATISFACTION_SURVEY_DATA');
-    expect(() => SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 0, reason: 'DISABLED' }, ctx())).toThrow();
-    const skipped = SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 1, reason: 'DISABLED' }, ctx());
+    expectErr(SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 0, reason: 'DISABLED' }, ctx()), InvalidSatisfactionSurveyDataError);
+    expectErr(SatisfactionSurvey.recordSkipped({ ticketId: 'bad', productId: PRODUCT, resolutionCycle: 1, reason: 'DISABLED' }, ctx()), InvalidSatisfactionSurveyDataError);
+    const skipped = expectOk(SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 1, reason: 'DISABLED' }, ctx()));
     expect(skipped.type).toBe(SATISFACTION_SURVEY_SKIPPED);
+  });
+
+  it('refuses a comment longer than one thousand characters', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: 'a'.repeat(1001) }, ctx()).unwrapErr().code).toBe('INVALID_SURVEY_RATING');
   });
 
   it('refuses rating before send or after expiry', () => {
