@@ -1,6 +1,8 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
+import type { SystemNoticeLog } from '../../ticketing/application/ports/system-notice.log.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { SATISFACTION_SURVEY_EXPIRY_DAYS } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
@@ -34,10 +36,12 @@ export class SendSatisfactionSurvey {
     private readonly surveys: SatisfactionSurveyRepository,
     private readonly products: ReplySettingsDirectory,
     private readonly notices: SendSystemNotice,
+    private readonly noticeLog: SystemNoticeLog,
     private readonly links: SatisfactionSurveyLink,
     private readonly events: EventRecorder,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
+    private readonly logger: AppLogger,
   ) {}
 
   async execute(command: SendSatisfactionSurveyCommand): Promise<TaskOutcome> {
@@ -73,7 +77,10 @@ export class SendSatisfactionSurvey {
         },
         ctx,
       );
-      if (opened.isErr()) return TaskOutcome.completed();
+      if (opened.isErr()) {
+        this.logger.warn('satisfaction_survey_open_failed', { ticketId: command.ticketId, resolutionCycle: command.resolutionCycle });
+        return TaskOutcome.completed();
+      }
       survey = opened.unwrap();
       const persisted = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
         const saved = await this.surveys.save(survey);
@@ -92,6 +99,8 @@ export class SendSatisfactionSurvey {
       attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;
+    const record = await this.noticeLog.recordOf(ticket.ticketId, SystemNoticeKind.SATISFACTION_SURVEY, survey.id);
+    if (record?.status !== 'SENT') return TaskOutcome.completed();
 
     const finished = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       survey.markSent(ctx);

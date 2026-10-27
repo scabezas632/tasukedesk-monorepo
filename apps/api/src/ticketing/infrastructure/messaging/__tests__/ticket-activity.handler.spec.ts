@@ -60,7 +60,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
 
   it.each<[string, Record<string, unknown>, TicketActivityEntry['fact']]>([
     ['ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'NEW', to: 'OPEN', workflowVersion: 2 }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'NEW', toCategory: 'OPEN' }],
-    ['ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'SOLVED', toCategory: 'OPEN' }],
+    ['ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE, resolutionCycle: 1 }, { type: 'STATUS_CHANGED', fromStatusId: STATUS, toStatusId: OTHER_STATUS, fromCategory: 'SOLVED', toCategory: 'OPEN' }],
     ['ticketing.ticket-assigned', { ticketId: TICKET, productId: PRODUCT, from: null, to: OTHER_AGENT }, { type: 'TICKET_ASSIGNED', fromAgentId: null, toAgentId: OTHER_AGENT }],
     ['ticketing.ticket-unassigned', { ticketId: TICKET, productId: PRODUCT, from: OTHER_AGENT }, { type: 'TICKET_UNASSIGNED', fromAgentId: OTHER_AGENT }],
     ['ticketing.ticket-priority-changed', { ticketId: TICKET, productId: PRODUCT, from: 'NORMAL', to: 'URGENT' }, { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' }],

@@ -14,6 +14,8 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { EmailConversation } from '../../domain/email-conversation.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -28,6 +30,7 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c1';
 const JANE = '00000000-0000-7000-8000-0000000000c9';
 const MAILBOX = '00000000-0000-7000-8000-0000000000e9';
+const SOLVED_STATUS = '00000000-0000-7000-8000-0000000000c2';
 const BODY = 'It never arrived, my card is 4111';
 
 /** The two automatic notices of golden rule 1 (ADR-0050, ADR-0035 §3-4): when they leave, what they carry, and that they leave once. */
@@ -330,6 +333,30 @@ describe('SendSystemNotice', () => {
       await run(shadow, 'NOT_SUPPORT');
       expect(channel.handed).toEqual([]);
       expect([recordOf(unauthenticated.ticketId)?.reason, recordOf(shadow.ticketId)?.reason]).toEqual(['SENDER_NOT_AUTHENTICATED', 'MAILBOX_READ_ONLY']);
+    });
+  });
+
+  describe('the satisfaction survey notice (ADR-0086)', () => {
+    it('renders the template and keys the notice log by survey id', async () => {
+      settings.set(PRODUCT, 'Acme', {
+        satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{contact.firstName}}, rate us: {{survey.link}}' },
+      });
+      const opened = await openTicket();
+      const found = await tickets.findById(opened.ticketId);
+      const ticket = found.unwrap();
+      expectOk(ticket.transitionTo({ statusId: SOLVED_STATUS, statusCategory: StatusCategory.SOLVED }, system()));
+      expectOk(await tickets.save(ticket));
+      const surveyA = ids.next();
+      const surveyB = ids.next();
+      channel.answer({ kind: 'SENT' }, { kind: 'SENT' });
+      await send.execute({ tenantId: TEST_TENANT_ID, ticketId: opened.ticketId, kind: 'SATISFACTION_SURVEY', surveyId: surveyA, surveyLink: 'https://desk.example/s/a', attempt: 1 });
+      await send.execute({ tenantId: TEST_TENANT_ID, ticketId: opened.ticketId, kind: 'SATISFACTION_SURVEY', surveyId: surveyB, surveyLink: 'https://desk.example/s/b', attempt: 1 });
+      expect(channel.handed).toHaveLength(2);
+      expect(channel.handed[0]?.text).toContain('https://desk.example/s/a');
+      const records = log.records().filter((row) => row.kind === 'SATISFACTION_SURVEY');
+      expect(records).toHaveLength(2);
+      expect(records.map((r) => r.windowKey).sort()).toEqual([surveyA, surveyB].sort());
+      expect(records.every((r) => r.status === 'SENT')).toBe(true);
     });
   });
 

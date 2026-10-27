@@ -224,7 +224,7 @@ export class SendSystemNotice {
     if (satisfaction && (run.surveyId === undefined || run.surveyLink === undefined)) throw new Error('A satisfaction survey notice runs for its survey');
     if (escalation && run.windowKey === undefined) throw new Error('An escalation notice runs for its window'); // the task handler never runs one without it
     if (automation && run.noticeKey === undefined) throw new Error('An automation notice runs for its key');
-    const windowKey = escalation ? (run.windowKey ?? null) : automation ? (run.noticeKey ?? null) : null;
+    const windowKey = escalation ? (run.windowKey ?? null) : automation ? (run.noticeKey ?? null) : satisfaction ? (run.surveyId ?? null) : null;
     // The notice of the run's rule, read before the record is opened: whether it stands for the escalation notice is written with the record (ADR-0085 §9).
     const announced = automation && run.ruleId !== undefined ? await this.automationNoticeOf(ticket.productId, run.ruleId) : undefined;
     const record = await this.deps.log.open({

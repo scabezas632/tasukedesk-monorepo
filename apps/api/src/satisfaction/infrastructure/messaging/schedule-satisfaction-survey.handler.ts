@@ -5,45 +5,34 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import type { Scheduler } from '../../../shared/application/scheduler.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
-import type { TicketRepository } from '../../../ticketing/domain/ticket.repository.js';
 import { sendSurveyDedupeKey, sendSurveyTaskOf } from '../../application/send-survey-task.js';
 
 const STATUS_CHANGED = 'ticketing.ticket-status-changed';
-const IMPORTED = 'ticketing.ticket-imported';
 const REOPENED = 'ticketing.ticket-reopened';
 
 /**
- * ADR-0086 §1: entering `SOLVED` schedules `satisfaction.send-survey` after the product delay; reopen cancels the pending task for the current cycle.
+ * ADR-0086 §1: entering `SOLVED` schedules `satisfaction.send-survey` after the product delay; reopen cancels the pending task for that cycle.
+ * Imported tickets (ADR-0078) do not schedule: historical SOLVED imports must not e-mail CSAT surveys.
  */
 export class ScheduleSatisfactionSurveyHandler implements EventHandler {
   readonly consumer = 'satisfaction-schedule-survey';
-  readonly eventTypes = [STATUS_CHANGED, IMPORTED, REOPENED] as const;
+  readonly eventTypes = [STATUS_CHANGED, REOPENED] as const;
 
   constructor(
     private readonly scheduler: Scheduler,
     private readonly products: ReplySettingsDirectory,
-    private readonly tickets: TicketRepository,
   ) {}
 
   async handle(event: EventEnvelope): Promise<void> {
     if (event.type === REOPENED) {
       const payload = ticketingEventSchemas[REOPENED].safeParse(event.payload);
       if (!payload.success) throw new PermanentHandlerError('The payload of ticketing.ticket-reopened breaks its contract', 'INVALID_PAYLOAD');
-      const ticket = await this.tickets.findById(payload.data.ticketId);
-      if (ticket.isNone()) return;
-      await this.scheduler.cancelByKey(sendSurveyDedupeKey(payload.data.ticketId, ticket.unwrap().toSnapshot().resolutionCycle));
+      await this.scheduler.cancelByKey(sendSurveyDedupeKey(payload.data.ticketId, payload.data.resolutionCycle));
       return;
     }
-    if (event.type === STATUS_CHANGED) {
-      const payload = ticketingEventSchemas[STATUS_CHANGED].safeParse(event.payload);
-      if (!payload.success) throw new PermanentHandlerError('The payload of ticketing.ticket-status-changed breaks its contract', 'INVALID_PAYLOAD');
-      if (payload.data.to !== StatusCategory.SOLVED || payload.data.resolutionCycle === undefined) return;
-      await this.schedule(payload.data.ticketId, payload.data.productId, payload.data.resolutionCycle, event.occurredAt);
-      return;
-    }
-    const payload = ticketingEventSchemas[IMPORTED].safeParse(event.payload);
-    if (!payload.success) throw new PermanentHandlerError('The payload of ticketing.ticket-imported breaks its contract', 'INVALID_PAYLOAD');
-    if (payload.data.statusCategory !== StatusCategory.SOLVED || payload.data.resolutionCycle === undefined) return;
+    const payload = ticketingEventSchemas[STATUS_CHANGED].safeParse(event.payload);
+    if (!payload.success) throw new PermanentHandlerError('The payload of ticketing.ticket-status-changed breaks its contract', 'INVALID_PAYLOAD');
+    if (payload.data.to !== StatusCategory.SOLVED || payload.data.resolutionCycle === undefined) return;
     await this.schedule(payload.data.ticketId, payload.data.productId, payload.data.resolutionCycle, event.occurredAt);
   }
 

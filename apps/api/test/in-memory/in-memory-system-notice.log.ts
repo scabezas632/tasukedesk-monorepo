@@ -21,6 +21,11 @@ export class InMemorySystemNoticeLog implements SystemNoticeLog {
     return Promise.resolve({ ...record });
   }
 
+  recordOf(ticketId: string, kind: SystemNoticeKind, windowKey: string | null): Promise<SystemNoticeRecord | undefined> {
+    const row = this.rows.values().find((r) => r.ticketId === ticketId && r.kind === kind && r.windowKey === windowKey);
+    return Promise.resolve(row === undefined ? undefined : { ...row });
+  }
+
   lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
     const sent = this.rows.values().filter((row) => row.ticketId === ticketId && standsFor(row, kind) && row.status === 'SENT').map((row) => this.settledAt.get(row.id)?.getTime() ?? 0);
     return Promise.resolve(sent.length === 0 ? undefined : new Date(Math.max(...sent)));

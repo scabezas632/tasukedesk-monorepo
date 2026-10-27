@@ -53,7 +53,7 @@ export interface OpenNotice {
   readonly kind: SystemNoticeKind;
   readonly productId: string;
   readonly at: Date;
-  /** The escalation window of an escalation notice; absent (`null`) for the others. */
+  /** The escalation window of an escalation notice, the run key of an automation notice, or the survey id of a satisfaction notice; absent (`null`) for the once-per-ticket kinds. */
   readonly windowKey?: string | null;
   /** The rule of an automation notice; absent (`null`) for the others. Written with the record only: a record that is already there keeps its own. */
   readonly ruleId?: string | null;
@@ -68,6 +68,8 @@ export interface OpenNotice {
  */
 export interface SystemNoticeLog {
   open(input: OpenNotice): Promise<SystemNoticeRecord>;
+  /** The record for a ticket, kind and window when one was opened (ADR-0086: satisfaction surveys key by `surveyId`). */
+  recordOf(ticketId: string, kind: SystemNoticeKind, windowKey: string | null): Promise<SystemNoticeRecord | undefined>;
   /**
    * When a notice of this kind last left for the ticket (the latest SENT record), or `undefined` when none did (ADR-0053 §4.4). `ESCALATION_NOTICE` counts
    * the automation notices that stand for it (`onEscalation`) as well (ADR-0085 §9).

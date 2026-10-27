@@ -872,7 +872,17 @@ export class Ticket extends AggregateRoot<string> {
       eventOf(
         TICKET_REOPENED,
         { type: 'Ticket', id: this.id, productId },
-        { ticketId: this.id, productId, fromStatusId: current.statusId, toStatusId: into.statusId, from: StatusCategory.SOLVED, to: StatusCategory.OPEN, workflowVersion: current.workflowVersion, messageId: causedBy.messageId },
+        {
+          ticketId: this.id,
+          productId,
+          fromStatusId: current.statusId,
+          toStatusId: into.statusId,
+          from: StatusCategory.SOLVED,
+          to: StatusCategory.OPEN,
+          workflowVersion: current.workflowVersion,
+          messageId: causedBy.messageId,
+          resolutionCycle: this.state.resolutionCycle,
+        },
         ctx,
       ),
     );

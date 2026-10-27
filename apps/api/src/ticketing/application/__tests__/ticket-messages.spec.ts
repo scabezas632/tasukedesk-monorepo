@@ -159,7 +159,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         await solve();
         const { messageId } = expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: SECRET_BODY, correlationId: 'corr-7' }));
         expect(tickets.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
-          ['ticketing.ticket-reopened', { type: 'SYSTEM', id: 'customer-message' }, 'corr-7', { ticketId, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN, from: 'SOLVED', to: 'OPEN', workflowVersion: 1, messageId }],
+          ['ticketing.ticket-reopened', { type: 'SYSTEM', id: 'customer-message' }, 'corr-7', { ticketId, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN, from: 'SOLVED', to: 'OPEN', workflowVersion: 1, messageId, resolutionCycle: 0 }],
         ]);
         expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.customer-message-added', { type: 'CONTACT', id: JANE }, 'corr-7']]);
       });

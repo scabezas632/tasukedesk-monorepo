@@ -125,6 +125,13 @@ export class MongoSystemNoticeLog implements SystemNoticeLog {
     return recordOf(found);
   }
 
+  async recordOf(ticketId: string, kind: SystemNoticeKind, windowKey: string | null): Promise<SystemNoticeRecord | undefined> {
+    const canonical = canonicalUuid(ticketId);
+    if (canonical === undefined) return undefined;
+    const doc = await this.notices.findOne({ ticketId: toBinary(canonical), kind, windowKey });
+    return doc === null ? undefined : recordOf(doc);
+  }
+
   async lastSentAt(ticketId: string, kind: SystemNoticeKind): Promise<Date | undefined> {
     const canonical = canonicalUuid(ticketId);
     if (canonical === undefined) return undefined;

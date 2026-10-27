@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeReplySettingsDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
-import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -41,7 +40,6 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
         template: 'Rate: {{survey.link}}',
       },
     });
-    const tickets = new InMemoryTicketRepository();
     const opened = expectOk(
       Ticket.open(
         {
@@ -60,8 +58,7 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
       ),
     );
     expectOk(opened.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));
-    await tickets.save(opened);
-    const handler = new ScheduleSatisfactionSurveyHandler(scheduler, products, tickets);
+    const handler = new ScheduleSatisfactionSurveyHandler(scheduler, products);
     const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
       id: '00000000-0000-7000-8000-0000000000a9',
       type,
@@ -102,8 +99,36 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
         to: 'OPEN',
         workflowVersion: 1,
         messageId: MESSAGE,
+        resolutionCycle: 1,
       }),
     );
     expect(scheduler.tasks.some((t) => t.dedupeKey === sendSurveyDedupeKey(opened.id, 1) && t.status === 'CANCELLED')).toBe(true);
+  });
+
+  it('cancels by the resolution cycle named on reopen, not the ticket current cycle', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 1, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x {{survey.link}}' } });
+    const handler = new ScheduleSatisfactionSurveyHandler(scheduler, products);
+    const base = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
+      id: '00000000-0000-7000-8000-0000000000a9',
+      type,
+      schemaVersion: 1,
+      occurredAt: clock.now(),
+      aggregateType: 'Ticket',
+      aggregateId: TICKET,
+      aggregateVersion: 2,
+      tenantId: TEST_TENANT_ID,
+      productId: PRODUCT,
+      actor: { type: 'SYSTEM', id: 'test' },
+      correlationId: 'corr',
+      causationId: 'corr',
+      payload,
+    });
+    await handler.handle(base('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, from: 'NEW', to: 'SOLVED', workflowVersion: 1, resolutionCycle: 1 }));
+    await handler.handle(base('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: NEXT, toStatusId: NEXT, from: 'SOLVED', to: 'SOLVED', workflowVersion: 1, resolutionCycle: 2 }));
+    await handler.handle(base('ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: NEXT, toStatusId: STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 1, messageId: MESSAGE, resolutionCycle: 1 }));
+    expect(scheduler.tasks.some((t) => t.dedupeKey === sendSurveyDedupeKey(TICKET, 1) && t.status === 'CANCELLED')).toBe(true);
+    expect(scheduler.pending().some((t) => t.dedupeKey === sendSurveyDedupeKey(TICKET, 2))).toBe(true);
   });
 });

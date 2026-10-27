@@ -637,7 +637,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expectOk(reopenTo(ticket));
       expect(ticket.toSnapshot().state).toEqual({ type: 'PRODUCT', statusId: REOPEN_STATUS, statusCategory: 'OPEN', workflowVersion: 3 });
       expect(eventsOf(ticket)).toEqual([
-        ['ticketing.ticket-reopened', { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 3, messageId: MESSAGE }],
+        ['ticketing.ticket-reopened', { ticketId: ticket.id, productId: PRODUCT, fromStatusId: STATUS, toStatusId: REOPEN_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 3, messageId: MESSAGE, resolutionCycle: 0 }],
       ]);
     });
 

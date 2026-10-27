@@ -153,7 +153,18 @@ export const ticketingEventSchemas = {
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)
    * and the customer message that caused it, by id: never a word of it. The actor of the event is `SYSTEM`; the message's own event has the customer.
    */
-  'ticketing.ticket-reopened': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: z.literal('SOLVED'), to: z.literal('OPEN'), workflowVersion, messageId: id }),
+  'ticketing.ticket-reopened': z.strictObject({
+    ticketId: id,
+    productId: id,
+    fromStatusId: id,
+    toStatusId: id,
+    from: z.literal('SOLVED'),
+    to: z.literal('OPEN'),
+    workflowVersion,
+    messageId: id,
+    /** ADR-0086 §1: the resolution cycle that reopen closes (for cancelling its scheduled survey). */
+    resolutionCycle: z.number().int().min(0),
+  }),
   /**
    * The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9, golden rules 1 and 4), by ids. `reply-scheduled`: written, inside its undo window;
    * `reply-cancelled`: undone by its author; `reply-delivered`: it reached the customer channel, the ONE event every side effect of a reply follows (SLA first

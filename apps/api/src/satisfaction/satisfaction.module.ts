@@ -31,7 +31,9 @@ import type { MessageRepository } from '../ticketing/domain/message.repository.j
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { MESSAGE_REPOSITORY, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
+import { MESSAGE_REPOSITORY, SYSTEM_NOTICE_LOG, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
+import type { SystemNoticeLog } from '../ticketing/application/ports/system-notice.log.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
 import { ConfigSatisfactionSurveyLink } from './infrastructure/config/satisfaction-survey-link.js';
 import { ScheduleSatisfactionSurveyHandler } from './infrastructure/messaging/schedule-satisfaction-survey.handler.js';
@@ -51,13 +53,12 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     @Inject(SendSatisfactionSurvey) private readonly send: SendSatisfactionSurvey,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(TICKET_REPLY_SETTINGS_DIRECTORY) private readonly products: ReplySettingsDirectory,
-    @Inject(TICKET_REPOSITORY) private readonly tickets: TicketRepository,
   ) {}
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(satisfactionEventSchemas)) this.schemas.register(type, schema);
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
-    this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products, this.tickets));
+    this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
   }
 }
 
@@ -87,12 +88,13 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
         surveys: MongoSatisfactionSurveyRepository,
         products: ReplySettingsDirectory,
         notices: SendSystemNotice,
+        noticeLog: SystemNoticeLog,
         links: ConfigSatisfactionSurveyLink,
         events: EventRecorder,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new SendSatisfactionSurvey(tickets, surveys, products, notices, links, events, unitOfWork, contexts),
-      inject: [TICKET_SURVEY_CONTEXT_READER, SATISFACTION_SURVEY_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, SendSystemNotice, SATISFACTION_SURVEY_LINK, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      ) => new SendSatisfactionSurvey(tickets, surveys, products, notices, noticeLog, links, events, unitOfWork, contexts, new NestAppLogger(SendSatisfactionSurvey.name)),
+      inject: [TICKET_SURVEY_CONTEXT_READER, SATISFACTION_SURVEY_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, SendSystemNotice, SYSTEM_NOTICE_LOG, SATISFACTION_SURVEY_LINK, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     SatisfactionHandlerRegistration,
   ],
