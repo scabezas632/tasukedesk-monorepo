@@ -16,6 +16,8 @@ export const AUTOMATION_TICKET_TALLY_MODEL = Symbol('AutomationTicketTallyModel'
 export const AUTOMATION_RULE_RUN_LOG = Symbol('AutomationRuleRunLog');
 /** `MongoAutomationTicketTally`: the automatic changes of each ticket (`AutomationTicketTally`). */
 export const AUTOMATION_TICKET_TALLY = Symbol('AutomationTicketTally');
+/** `AutomationTicketLimitReaderAdapter`: whether a ticket reached the automatic-change limit (`AutomationTicketLimitReader`). */
+export const AUTOMATION_TICKET_LIMIT_READER = Symbol('AutomationTicketLimitReader');
 /** `TicketingAutomationGateway`, bound by `TicketingModule`: the facts of a ticket and the changes of a rule (`AutomationTicketGateway`). */
 export const AUTOMATION_TICKET_GATEWAY = Symbol('AutomationTicketGateway');
 /** `NotificationsAutomationAgentNotifier`, bound by `NotificationsModule`: the notice of a rule to agents (`AutomationAgentNotifier`). */

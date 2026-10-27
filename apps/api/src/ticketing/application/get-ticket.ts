@@ -22,6 +22,7 @@ import type { ChannelTicket, CustomerChannelCheck } from './customer-channel-che
 import { customerStatusCategoryOf } from './customer-status-category.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TicketSlaDetailView, TicketSlaReadout } from './ticket-sla-readout.js';
+import type { AutomationTicketLimitReader } from './ports/automation-ticket-limit.reader.js';
 
 /**
  * A file of a message as its readers see it (ADR-0049): never where its bytes are. The name is personal data, for whoever reads the message only; it is `null`
@@ -93,6 +94,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
+  /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
+  readonly reviewAutomationRules?: true;
   /** Present (true) only for a specialist who reads the ticket through an escalation of their team (ADR-0055 §6): read-only, and never a reply. */
   readonly escalationAccess?: true;
   /**
@@ -171,6 +174,8 @@ export class GetTicket {
     private readonly sla?: TicketSlaReadout,
     /** ADR-0061 §8: the bounced-address flag of the contact, for agents; without it, no view shows one. */
     private readonly contacts?: Pick<ContactDirectory, 'addressBounceOf'>,
+    /** ADR-0085 §4: the automatic-change limit of the ticket, for agents; without it, no view shows one. */
+    private readonly automationLimit?: AutomationTicketLimitReader,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -242,6 +247,7 @@ export class GetTicket {
     }
     const files = await this.filesOf(thread, 'AGENT');
     const readOnly = await this.readOnly(snapshot);
+    const reviewAutomationRules = await this.reviewAutomationRulesOf(snapshot.id);
     const sla = await this.slaOf(snapshot.productId, snapshot.sla);
     const addressBounce = await this.addressBounceOf(snapshot);
     return {
@@ -267,6 +273,7 @@ export class GetTicket {
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
+      ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
         const { id, visibility, author, body, createdAt, reply, email } = message.toSnapshot();
@@ -322,6 +329,17 @@ export class GetTicket {
       return await this.channelCheck.isReadOnly(ticket);
     } catch {
       this.logger?.warn('ticket_mailbox_mode_unavailable', { ticketId: ticket.id });
+      return false;
+    }
+  }
+
+  /** ADR-0085 §4: the tally failing to answer never takes the ticket down; the flag is left out and logged. */
+  private async reviewAutomationRulesOf(ticketId: string): Promise<boolean> {
+    if (this.automationLimit === undefined) return false;
+    try {
+      return await this.automationLimit.limitReached(ticketId);
+    } catch {
+      this.logger?.warn('ticket_automation_limit_unavailable', { ticketId });
       return false;
     }
   }

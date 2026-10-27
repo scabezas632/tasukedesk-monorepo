@@ -152,7 +152,8 @@ import { RelateTickets } from './application/relate-tickets.js';
 import { ApplyTicketBulkAction } from './application/apply-ticket-bulk-action.js';
 import { MoveTicketToCategory } from './application/move-ticket-to-category.js';
 import { TicketingAutomationGateway } from './infrastructure/automations/ticketing-automation.gateway.js';
-import { AUTOMATION_TICKET_GATEWAY } from '../automations/automations.tokens.js';
+import { AUTOMATION_TICKET_GATEWAY, AUTOMATION_TICKET_LIMIT_READER } from '../automations/automations.tokens.js';
+import type { AutomationTicketLimitReader } from './application/ports/automation-ticket-limit.reader.js';
 import { AutomationRuleStoreModule } from '../automations/automation-rule-store.module.js';
 import type { TicketRelationDeps } from './application/relate-tickets.js';
 import { UnrelateTickets } from './application/unrelate-tickets.js';
@@ -184,7 +185,7 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -683,6 +684,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         new ApplyTicketBulkAction({ tickets, statuses, workflows, access, logger: new NestAppLogger(ApplyTicketBulkAction.name), assign, changePriority, changeTopic, transition, relate, discard, restore }),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
+    { provide: TICKET_AUTOMATION_LIMIT_READER, useExisting: AUTOMATION_TICKET_LIMIT_READER },
     {
       provide: GetTicket,
       useFactory: (
@@ -695,8 +697,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         escalatedTeams: EscalatedTeamsReader,
         sla: TicketSlaReadout,
         contacts: ContactDirectory,
-      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY],
+        automationLimit: AutomationTicketLimitReader,
+      ) => new GetTicket(tickets, messages, statuses, policy, attachments, channelCheck, new NestAppLogger(GetTicket.name), escalatedTeams, sla, contacts, automationLimit),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_STATUS_DIRECTORY, TicketAccessPolicy, ATTACHMENT_REPOSITORY, CustomerChannelCheck, ESCALATED_TEAMS_READER, TicketSlaReadout, TICKET_CONTACT_DIRECTORY, TICKET_AUTOMATION_LIMIT_READER],
     },
     {
       // ADR-0067 §4, §7: the history of a ticket, read with the rule of GetTicket and, for the facts of an escalation, the rule of the escalations of a ticket.

@@ -499,6 +499,14 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         {{ t('tickets.readOnlyMailbox') }}
       </p>
+      <p
+        v-if="ticket.reviewAutomationRules"
+        class="detail__stale"
+        role="status"
+        data-part="review-automation-rules"
+      >
+        {{ t('tickets.reviewAutomationRules') }}
+      </p>
       <AddressBounceNotice
         v-if="ticket.contact.addressBounce"
         :bounce="ticket.contact.addressBounce"

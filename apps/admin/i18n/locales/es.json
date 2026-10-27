@@ -395,6 +395,7 @@
       "archivedCurrent": "El tema actual, {path}, está archivado y ya no se ofrece."
     },
     "readOnlyMailbox": "La casilla de este ticket está en solo lectura: Tasuke no envía nada al cliente. Las notas internas siguen funcionando.",
+    "reviewAutomationRules": "Las reglas de automatización dejaron de cambiar este ticket tras demasiadas actualizaciones automáticas. Revisá las reglas de automatización del producto.",
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",

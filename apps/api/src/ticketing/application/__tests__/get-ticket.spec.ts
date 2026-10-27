@@ -299,6 +299,32 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
   });
 
+  // ADR-0085 §4: the panel reviews automation rules when automatic changes of the ticket reached the limit.
+  describe('the automation change limit flag', () => {
+    const readerWith = (limitReached: (ticketId: string) => Promise<boolean>, logger = new FakeAppLogger()) =>
+      new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, undefined, { limitReached });
+
+    it('shows agents the flag when the limit was reached, and never on the customer view', async () => {
+      const asked: string[] = [];
+      const view = expectOk(await readerWith(async (id) => { asked.push(id); return true; }).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.reviewAutomationRules).toBe(true);
+      expect(asked).toEqual([ticketId]);
+      expect(JSON.stringify(expectOk(await readerWith(async () => true).execute({ actor: customer(), ticketId })))).not.toContain('reviewAutomationRules');
+    });
+
+    it('leaves the flag out when the limit was not reached', async () => {
+      const view = expectOk(await readerWith(async () => false).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.reviewAutomationRules).toBeUndefined();
+    });
+
+    it('still shows the ticket when the tally fails to answer: the flag is left out and the failure logged', async () => {
+      const logger = new FakeAppLogger();
+      const view = expectOk(await readerWith(() => Promise.reject(new Error('tally unavailable')), logger).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view.viewer === 'AGENT' && view.reviewAutomationRules).toBeUndefined();
+      expect(logger.warnings.at(-1)).toEqual({ event: 'ticket_automation_limit_unavailable', fields: { ticketId } });
+    });
+  });
+
   describe('an agent that sees the ticket', () => {
     it.each([
       ['an AGENT of the owner team', agent(ADA, 'AGENT', [TEAM])],

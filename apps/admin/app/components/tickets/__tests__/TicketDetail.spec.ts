@@ -47,7 +47,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -478,6 +478,15 @@ describe('«Vincular a una derivación abierta» from the actions of the ticket 
     expect(wrapper.get('dialog[open]').text()).toContain(es.escalations.link.title);
     expect(wrapper.get('dialog[open] [data-part="no-candidates"]').text()).toBe(es.escalations.link.none);
     expect(calls.some((call) => call.url === '/api/me/escalations')).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('the automation change limit flag (ADR-0085 §4)', () => {
+  it('warns the agent to review the product automation rules', async () => {
+    const wrapper = mountDetail('tk8');
+    await flushPromises();
+    expect(wrapper.get('[data-part="review-automation-rules"]').text()).toBe(es.tickets.reviewAutomationRules);
     wrapper.unmount();
   });
 });

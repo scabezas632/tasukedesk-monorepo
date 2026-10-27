@@ -20,6 +20,7 @@ import {
   AUTOMATION_RULE_REPOSITORY,
   AUTOMATION_RULE_RUN_LOG,
   AUTOMATION_RULE_RUN_MODEL,
+  AUTOMATION_TICKET_LIMIT_READER,
   AUTOMATION_TICKET_TALLY,
   AUTOMATION_TICKET_TALLY_MODEL,
   AUTOMATION_TIME_RULE_APPLICATION_MODEL,
@@ -43,6 +44,8 @@ import { MongoAutomationTimeRuleApplications } from './infrastructure/persistenc
 import { AutomationRuleRunSchema, AutomationTicketTallySchema } from './infrastructure/persistence/automation-rule-run.schema.js';
 import type { AutomationRuleRunDoc, AutomationTicketTallyDoc } from './infrastructure/persistence/automation-rule-run.schema.js';
 import { MongoAutomationRuleRunLog, MongoAutomationTicketTally } from './infrastructure/persistence/mongo-automation-rule-runs.js';
+import { AutomationTicketLimitReaderAdapter } from './infrastructure/ticketing/automation-ticket-limit.reader.js';
+import type { AutomationTicketTally } from './domain/automation-rule-run.js';
 import { AutomationRuleNoticeTemplates } from './infrastructure/automation-rule-notice-templates.js';
 import type { AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
@@ -95,6 +98,11 @@ class AutomationEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AutomationTicketTallyDoc>, tenants: TenantContext) => new MongoAutomationTicketTally(new TenantScopedCollection(model, tenants)),
       inject: [AUTOMATION_TICKET_TALLY_MODEL, TENANT_CONTEXT],
     },
+    {
+      provide: AUTOMATION_TICKET_LIMIT_READER,
+      useFactory: (tally: AutomationTicketTally) => new AutomationTicketLimitReaderAdapter(tally),
+      inject: [AUTOMATION_TICKET_TALLY],
+    },
     // ADR-0085 §4, «sin repetirse»: the tickets each rule by time applied to.
     { provide: AUTOMATION_TIME_RULE_APPLICATION_MODEL, useFactory: (models: TenantModels) => models.model<AutomationTimeRuleApplicationDoc>('AutomationTimeRuleApplication', AutomationTimeRuleApplicationSchema), inject: [TENANT_MODELS] },
     {
@@ -122,6 +130,6 @@ class AutomationEventRegistration implements OnModuleInit {
     { provide: PRECREATED_NOTICE_RULE_DIRECTORY, useFactory: (seeds: AutomationNoticeRuleSeeds) => new AutomationPrecreatedNoticeRules(seeds), inject: [AUTOMATION_NOTICE_RULE_SEEDS] },
     AutomationEventRegistration,
   ],
-  exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY],
+  exports: [AUTOMATION_PENDING_RULES, AUTOMATION_RULE_REPOSITORY, AUTOMATION_RULE_ORDER_REPOSITORY, AUTOMATION_RULE_RUN_LOG, AUTOMATION_TICKET_TALLY, AUTOMATION_TICKET_LIMIT_READER, AUTOMATION_TIME_RULE_APPLICATIONS, AUTOMATION_EXAMPLE_SEEDS, AUTOMATION_NOTICE_RULE_SEEDS, AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY],
 })
 export class AutomationRuleStoreModule {}

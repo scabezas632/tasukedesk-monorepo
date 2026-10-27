@@ -77,6 +77,7 @@ describe('automation rules by event through the app', () => {
     ]);
     expect(await ticket(ticketId)).toMatchObject({ assigneeId: w.ada, priority: 'NORMAL' });
     expect(await w.count('outbox', { type: 'automations.ticket-limit-reached', 'payload.ticketId': ticketId })).toBe(1);
+    expect(await ticket(ticketId)).toMatchObject({ reviewAutomationRules: true });
   });
 
   it('runs the rules of «una derivación se creó» once per escalation window of the ticket', async () => {

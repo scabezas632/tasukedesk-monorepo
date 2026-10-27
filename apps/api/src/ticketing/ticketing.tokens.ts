@@ -93,3 +93,5 @@ export const ATLAS_TICKET_SEARCH = Symbol('AtlasTicketSearch');
 export const AUTOMATION_NOTICE_TEMPLATE_DIRECTORY = Symbol('AutomationNoticeTemplateDirectory');
 /** `AutomationPrecreatedNoticeRules`, bound by `AutomationRuleStoreModule`: the rules a product's old notices became (`PrecreatedNoticeRuleDirectory`). */
 export const PRECREATED_NOTICE_RULE_DIRECTORY = Symbol('PrecreatedNoticeRuleDirectory');
+/** `AutomationTicketLimitReaderAdapter`, bound by `AutomationRuleStoreModule`: whether a ticket reached the automation change limit (`AutomationTicketLimitReader`). */
+export const TICKET_AUTOMATION_LIMIT_READER = Symbol('TicketAutomationLimitReader');
