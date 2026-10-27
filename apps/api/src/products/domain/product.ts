@@ -11,7 +11,7 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
-import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
@@ -259,22 +259,7 @@ export class Product extends AggregateRoot<string> {
 
   configureSatisfactionSurvey(input: SatisfactionSurveySettingsInput, ctx: DomainContext): Result<void, InvalidSatisfactionSurveySettingsError> {
     const parsed = parseSatisfactionSurveySettings(input);
-    if (parsed.isErr()) {
-      const reason = parsed.unwrapErr();
-      const field =
-        reason === 'INVALID_DELAY'
-          ? 'delayHours'
-          : reason === 'INVALID_FREQUENCY_CAP'
-            ? 'frequencyCapDays'
-            : reason === 'INVALID_SCALE'
-              ? 'scale'
-              : reason === 'INVALID_REASON' || reason === 'TOO_MANY_REASONS'
-                ? 'lowRatingReasons'
-                : reason === 'TEMPLATE_REQUIRED' || reason === 'SURVEY_LINK_REQUIRED' || reason === 'UNKNOWN_FIELD' || reason === 'MALFORMED' || reason === 'TOO_LONG'
-                  ? 'template'
-                  : 'enabled';
-      return Err(new InvalidSatisfactionSurveySettingsError(field, reason));
-    }
+    if (parsed.isErr()) return Err(new InvalidSatisfactionSurveySettingsError(...fieldOfSatisfactionSettingsProblem(parsed.unwrapErr())));
     const next = parsed.unwrap();
     if (this.state.satisfactionSurvey !== null && JSON.stringify(this.satisfactionSurvey) === JSON.stringify(next)) return Ok(undefined);
     this.state = { ...this.state, satisfactionSurvey: next };

@@ -545,6 +545,22 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.toSnapshot()).toEqual({ ...before, state: { ...before.state, statusId: NEXT, statusCategory: 'WAITING_CUSTOMER' } });
     });
 
+    it('setSatisfactionSurveySuppressed refuses triage without mutating the flag (ADR-0086 §4)', () => {
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      const before = triage.toSnapshot().satisfactionSurveySuppressed;
+      expect(expectErr(triage.setSatisfactionSurveySuppressed(true, undefined, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
+      expect(triage.toSnapshot().satisfactionSurveySuppressed).toBe(before);
+    });
+
+    it('setSatisfactionSurveySuppressed records the flag for a product ticket', () => {
+      const ticket = loaded();
+      expectOk(ticket.setSatisfactionSurveySuppressed(true, StatusCategory.NEW, ctx()));
+      expect(ticket.toSnapshot().satisfactionSurveySuppressed).toBe(true);
+      expect(ticket.peekEvents()[0]?.type).toBe('ticketing.ticket-satisfaction-survey-suppressed');
+      expectOk(ticket.setSatisfactionSurveySuppressed(true, StatusCategory.NEW, ctx()));
+      expect(ticket.peekEvents()).toHaveLength(1);
+    });
+
     it('increments the resolution cycle and names it on the event when the ticket enters SOLVED (ADR-0086 §1)', () => {
       const ticket = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 } });
       expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));

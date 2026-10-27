@@ -62,6 +62,26 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     expect(survey.toSnapshot().reasons).toEqual([{ id: REASON, text: 'Slow' }]);
   });
 
+  it('markSent is idempotent across retries and later instants', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    survey.acknowledgeEvents(survey.peekEvents());
+    const later = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T13:00:00.000Z')), new FakeIdGenerator()).create({
+      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-retry' },
+    });
+    survey.markSent(later);
+    expect(survey.peekEvents()).toEqual([]);
+    expect(survey.toSnapshot().sentAt).toEqual(new Date('2026-10-27T12:00:00.000Z'));
+  });
+
+  it('rejects reasons on a positive rating and dedupes reason ids on a low rating', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    expect(survey.rate({ rating: 1, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx()).unwrapErr().code).toBe('INVALID_SURVEY_RATING');
+    survey.rate({ rating: 0, reasonIds: [REASON, REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: '   ' }, ctx());
+    expect(survey.toSnapshot()).toMatchObject({ rating: 0, reasons: [{ id: REASON, text: 'Slow' }], comment: null });
+  });
+
   it('refuses rating before send or after expiry', () => {
     const survey = open();
     expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, ctx()).unwrapErr().code).toBe('SURVEY_NOT_OPEN');

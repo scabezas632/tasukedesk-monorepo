@@ -102,3 +102,26 @@ export function parseSatisfactionSurveySettings(input: SatisfactionSurveySetting
 export function defaultSatisfactionTemplate(language: CustomerLanguage): string {
   return DEFAULT_SATISFACTION_SURVEY_TEMPLATES[language];
 }
+
+export type SatisfactionSurveySettingsField = 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'template';
+
+/** Maps a parse problem to the API field name and the reason code (products domain). */
+export function fieldOfSatisfactionSettingsProblem(reason: SatisfactionSurveySettingsProblem): readonly [SatisfactionSurveySettingsField, string] {
+  switch (reason) {
+    case 'INVALID_DELAY':
+      return ['delayHours', reason];
+    case 'INVALID_FREQUENCY_CAP':
+      return ['frequencyCapDays', reason];
+    case 'INVALID_SCALE':
+      return ['scale', reason];
+    case 'INVALID_REASON':
+    case 'TOO_MANY_REASONS':
+      return ['lowRatingReasons', reason];
+    case 'TEMPLATE_REQUIRED':
+    case 'SURVEY_LINK_REQUIRED':
+    case 'UNKNOWN_FIELD':
+    case 'MALFORMED':
+    case 'TOO_LONG':
+      return ['template', reason];
+  }
+}

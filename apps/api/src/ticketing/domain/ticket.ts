@@ -844,10 +844,10 @@ export class Ticket extends AggregateRoot<string> {
   setSatisfactionSurveySuppressed(suppressed: boolean, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
     const blocked = this.blockedBy(category);
     if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
     if (this.state.satisfactionSurveySuppressed === suppressed) return Ok(undefined);
-    this.state = { ...this.state, satisfactionSurveySuppressed: suppressed };
     const productId = this.state.productId;
-    if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    this.state = { ...this.state, satisfactionSurveySuppressed: suppressed };
     this.record(eventOf(TICKET_SATISFACTION_SURVEY_SUPPRESSED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, suppressed }, ctx));
     return Ok(undefined);
   }

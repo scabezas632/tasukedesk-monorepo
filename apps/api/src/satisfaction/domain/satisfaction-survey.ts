@@ -5,7 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { isRatingValidForScale, type SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
+import { isLowRating, isRatingValidForScale, type SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
 const SURVEY_SOURCES = new Set(['EMAIL', 'WEB', 'API']);
 export type SatisfactionSurveySource = 'EMAIL' | 'WEB' | 'API';
 
@@ -131,10 +131,10 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
     return this.state.expiresAt !== null && now >= this.state.expiresAt;
   }
 
-  /** Records that the notice left (ADR-0086 §9); idempotent when already sent at the same instant. */
+  /** Records that the notice left (ADR-0086 §9); idempotent once sent (retries must not emit again). */
   markSent(ctx: DomainContext): Result<void, never> {
+    if (this.state.sentAt !== null) return Ok(undefined);
     const sentAt = ctx.now;
-    if (this.state.sentAt !== null && this.state.sentAt.getTime() === sentAt.getTime()) return Ok(undefined);
     this.state = { ...this.state, sentAt };
     this.record(
       eventOf(
@@ -171,11 +171,14 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
   rate(input: RateSatisfactionSurveyInput, ctx: DomainContext): Result<void, SurveyNotOpenError | InvalidSurveyRatingError> {
     if (this.state.sentAt === null || this.isExpired(ctx.now)) return Err(new SurveyNotOpenError());
     if (!isRatingValidForScale(this.state.scale, input.rating)) return Err(new InvalidSurveyRatingError());
-    const comment = input.comment === null ? null : input.comment.trim();
+    let comment = input.comment === null ? null : input.comment.trim();
+    if (comment === '') comment = null;
     if (comment !== null && characterCount(comment) > MAX_COMMENT) return Err(new InvalidSurveyRatingError());
+    const reasonIds = input.reasonIds.length === 0 ? input.reasonIds : [...new Set(input.reasonIds)];
+    if (!isLowRating(this.state.scale, input.rating) && reasonIds.length > 0) return Err(new InvalidSurveyRatingError());
     const allowed = new Map(input.allowedReasons.map((r) => [r.id, r.text]));
     const reasons: CapturedLowRatingReason[] = [];
-    for (const reasonId of input.reasonIds) {
+    for (const reasonId of reasonIds) {
       if (!isCanonicalUuid(reasonId)) return Err(new InvalidSurveyRatingError());
       const text = allowed.get(reasonId);
       if (text === undefined) return Err(new InvalidSurveyRatingError());

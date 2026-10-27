@@ -153,6 +153,33 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).acknowledgement).toEqual({ enabled: false, template: null });
     });
 
+    it('persists the satisfaction survey settings of a product (ADR-0086), including reason ids, and keeps a product that never set them', async () => {
+      const reasonId = '00000000-0000-7000-8000-0000000000c5';
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      expectOk(
+        configured.configureSatisfactionSurvey({
+          enabled: true,
+          delayHours: 48,
+          frequencyCapDays: 0,
+          scale: 'ONE_TO_FIVE',
+          lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
+          lowRatingBellEnabled: false,
+          template: 'Please rate: {{survey.link}} ({{ticket.number}}, {{product.name}}, {{contact.firstName}})',
+        }, ctx),
+      );
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).satisfactionSurvey).toMatchObject({
+        enabled: true,
+        delayHours: 48,
+        frequencyCapDays: 0,
+        scale: 'ONE_TO_FIVE',
+        lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
+        lowRatingBellEnabled: false,
+      });
+      expect((await stored(plain)).toSnapshot().satisfactionSurvey).toBeNull();
+    });
+
     it('persists the escalation notice of a product (ADR-0053) apart from its acknowledgement, and keeps a product that never set it off', async () => {
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
       expectOk(configured.configureEscalationNotice({ enabled: true, template: 'Hola {{contact.firstName}}\n{{ticket.number}}' }, ctx));
