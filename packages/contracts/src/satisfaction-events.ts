@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+const id = z.uuid();
+
+const surveySkipReason = z.enum([
+  'DISABLED',
+  'TICKET_DISCARDED',
+  'NOT_CUSTOMER_REQUESTER',
+  'SURVEY_SUPPRESSED',
+  'ALREADY_EXISTS',
+  'CHANNEL_WITHOUT_SURVEY',
+  'FREQUENCY_CAP',
+  'CYCLE_STALE',
+  'TICKET_NOT_RESOLVED',
+]);
+
+/** ADR-0086 §9: satisfaction survey outbox events (ids and ratings only; never comment or reason text). */
+export const satisfactionEventSchemas = {
+  'satisfaction.survey-sent': z.strictObject({
+    ticketId: id,
+    surveyId: id,
+    productId: id,
+    resolutionCycle: z.number().int().positive(),
+    assigneeId: id.nullable(),
+    ownerTeamId: id,
+  }),
+  'satisfaction.survey-skipped': z.strictObject({
+    ticketId: id,
+    productId: id,
+    resolutionCycle: z.number().int().positive(),
+    reason: surveySkipReason,
+  }),
+  'satisfaction.rated': z.strictObject({
+    ticketId: id,
+    surveyId: id,
+    productId: id,
+    resolutionCycle: z.number().int().positive(),
+    assigneeId: id.nullable(),
+    rating: z.number().int(),
+    reasonIds: z.array(id),
+    hasComment: z.boolean(),
+  }),
+} as const;
+
+export type SatisfactionEventType = keyof typeof satisfactionEventSchemas;

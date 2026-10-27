@@ -88,6 +88,13 @@ export interface TicketSnapshot {
   excerpt: string;
   /** The customer's SLA clocks (ADR-0058), or `null` when the ticket has none (`startSlaClocks`). Kept with the ticket so that they change with it, in its unit of work. */
   sla: TicketSlaSnapshot | null;
+  /**
+   * ADR-0086 §1: how many times the ticket entered the `SOLVED` category; the active cycle is this number while it stays solved or after close until reopen.
+   * `0` before the first resolution.
+   */
+  resolutionCycle: number;
+  /** ADR-0086 §4: when true, `SendSatisfactionSurvey` skips this ticket (`SURVEY_SUPPRESSED`). */
+  satisfactionSurveySuppressed: boolean;
 }
 
 /** What the customer reads as the subject of their ticket (ADR-0043): their own words, the original subject or else the excerpt of their first message. Never the working subject. */
@@ -210,6 +217,8 @@ export const SLA_AT_RISK = 'ticketing.sla-at-risk';
 export const SLA_BREACHED = 'ticketing.sla-breached';
 /** ADR-0053 §4, ADR-0085 §1: the ticket went from no open escalation to one; `escalationId` opened that window. Ids only. */
 export const TICKET_ESCALATION_WINDOW_OPENED = 'ticketing.escalation-window-opened';
+/** ADR-0086 §4: an agent marked the ticket to skip satisfaction surveys. */
+export const TICKET_SATISFACTION_SURVEY_SUPPRESSED = 'ticketing.ticket-satisfaction-survey-suppressed';
 
 /**
  * What became of a notice the scheduler asked for (`noteSlaNotice`): `SENT` recorded its event; `SUPPRESSED` handled it without one (an at-risk notice of a
@@ -389,6 +398,8 @@ export class Ticket extends AggregateRoot<string> {
       originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
       sla: null,
+      resolutionCycle: 0,
+      satisfactionSurveySuppressed: false,
     });
     ticket.record(
       eventOf(
@@ -457,6 +468,8 @@ export class Ticket extends AggregateRoot<string> {
       originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
       sla: null,
+      resolutionCycle: 0,
+      satisfactionSurveySuppressed: false,
     });
     ticket.record(
       eventOf(
@@ -507,6 +520,7 @@ export class Ticket extends AggregateRoot<string> {
 
     const { statusId, statusCategory } = input.status;
     const state: TicketState = { type: TicketStateType.PRODUCT, statusId, statusCategory, workflowVersion: input.workflowVersion };
+    const resolutionCycle = statusCategory === StatusCategory.SOLVED ? 1 : 0;
     const { displayName, email, companyId } = input.contact;
     const ticket = new Ticket({
       id: ctx.nextId(),
@@ -534,6 +548,8 @@ export class Ticket extends AggregateRoot<string> {
       originalSubject: subject,
       excerpt: excerptOf(input.firstMessageBody),
       sla: null,
+      resolutionCycle,
+      satisfactionSurveySuppressed: false,
     });
     ticket.record(
       eventOf(
@@ -801,15 +817,38 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
-    this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx);
+    const enteredSolved = move.statusCategory === StatusCategory.SOLVED && current.statusCategory !== StatusCategory.SOLVED;
+    const resolutionCycle = enteredSolved ? this.state.resolutionCycle + 1 : this.state.resolutionCycle;
+    this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx, resolutionCycle);
     this.record(
       eventOf(
         TICKET_STATUS_CHANGED,
         { type: 'Ticket', id: this.id, productId },
-        { ticketId: this.id, productId, fromStatusId: current.statusId, toStatusId: move.statusId, from: current.statusCategory, to: move.statusCategory, workflowVersion: current.workflowVersion },
+        {
+          ticketId: this.id,
+          productId,
+          fromStatusId: current.statusId,
+          toStatusId: move.statusId,
+          from: current.statusCategory,
+          to: move.statusCategory,
+          workflowVersion: current.workflowVersion,
+          ...(enteredSolved ? { resolutionCycle } : {}),
+        },
         ctx,
       ),
     );
+    return Ok(undefined);
+  }
+
+  /** ADR-0086 §4: agents may mark a ticket so it never receives a satisfaction survey while the flag is on. */
+  setSatisfactionSurveySuppressed(suppressed: boolean, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    const blocked = this.blockedBy(category);
+    if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+    if (this.state.satisfactionSurveySuppressed === suppressed) return Ok(undefined);
+    this.state = { ...this.state, satisfactionSurveySuppressed: suppressed };
+    const productId = this.state.productId;
+    if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    this.record(eventOf(TICKET_SATISFACTION_SURVEY_SUPPRESSED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, suppressed }, ctx));
     return Ok(undefined);
   }
 
@@ -1157,9 +1196,9 @@ export class Ticket extends AggregateRoot<string> {
    * its attachments (ADR-0072 §6) move with it. The retention starts when the ticket comes into the resolved group (SOLVED, CLOSED, discarded) from outside it,
    * stays when it moves inside the group, and clears when it leaves. A ticket stored in the group without a start (before ADR-0072's migration) starts now.
    */
-  private enter(next: TicketState, ctx: DomainContext): void {
+  private enter(next: TicketState, ctx: DomainContext, resolutionCycle = this.state.resolutionCycle): void {
     const retentionStartsAt = isResolved(next) ? (isResolved(this.state.state) ? (this.state.retentionStartsAt ?? ctx.now) : ctx.now) : null;
-    this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt };
+    this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, resolutionCycle };
   }
 
   /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */
@@ -1208,5 +1247,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     // A snapshot of before ADR-0072 has no field: no start known.
     retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
     sla: copyTicketSla(snapshot.sla ?? null),
+    resolutionCycle: snapshot.resolutionCycle ?? 0,
+    satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,
   };
 }

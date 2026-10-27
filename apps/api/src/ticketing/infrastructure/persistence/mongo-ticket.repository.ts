@@ -101,6 +101,8 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     originalSubject: doc.pii?.originalSubject ?? null, // nor one of before ADR-0043 an original subject: it shows its excerpt
     excerpt: doc.pii?.excerpt ?? '',
     sla: slaOf(doc),
+    resolutionCycle: doc.resolutionCycle ?? 0,
+    satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -146,6 +148,8 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
       s.sla === null
         ? null
         : { policyId: optionalBinary(s.sla.policyId), pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
+    resolutionCycle: s.resolutionCycle,
+    satisfactionSurveySuppressed: s.satisfactionSurveySuppressed,
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

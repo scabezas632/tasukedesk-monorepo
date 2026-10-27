@@ -54,6 +54,8 @@ export interface ProductDoc extends VersionedDoc {
   acknowledgement?: AcknowledgementDoc | null;
   /** ADR-0053: the notice to the customer when a ticket is escalated; absent or `null` until a PRODUCT_ADMIN configures it (off). Same shape as the acknowledgement. */
   escalationNotice?: AcknowledgementDoc | null;
+  /** ADR-0086: CSAT survey settings; absent or `null` until configured (off). */
+  satisfactionSurvey?: SatisfactionSurveyDoc | null;
   /** ADR-0058: the SLA of the product, as the domain normalized it; absent or `null` on a product stored before ADR-0058 (off). Configuration, not personal data. */
   sla?: SlaDoc | null;
   /** ADR-0059: when the SLA was last enabled and the calendar its last change replaced; absent or `null` on a product stored before (none of either). */
@@ -135,6 +137,29 @@ const AcknowledgementSchema = new Schema<AcknowledgementDoc>(
   { _id: false },
 );
 
+export interface SatisfactionSurveyDoc {
+  enabled: boolean;
+  delayHours: number;
+  frequencyCapDays: number;
+  scale: string;
+  lowRatingReasons: { id: Binary; text: string }[];
+  lowRatingBellEnabled: boolean;
+  template: string | null;
+}
+
+const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
+  {
+    enabled: { type: Boolean, required: true },
+    delayHours: { type: Number, required: true },
+    frequencyCapDays: { type: Number, required: true },
+    scale: { type: String, required: true },
+    lowRatingReasons: { type: [{ id: { type: Schema.Types.UUID, required: true }, text: { type: String, required: true } }], required: true, default: [] },
+    lowRatingBellEnabled: { type: Boolean, required: true },
+    template: { type: String, required: false, default: null },
+  },
+  { _id: false },
+);
+
 export interface ReplySettingsDoc {
   undoWindowSeconds: number;
   senderName: string;
@@ -178,6 +203,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     replySettings: { type: ReplySettingsSchema, required: false, default: null },
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
+    satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
     sla: { type: SlaSchema, required: false, default: null },
     slaPolicies: { type: SlaPoliciesSchema, required: false, default: null },
     slaTimeline: {

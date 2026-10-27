@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
+import { SATISFACTION_RATED, SATISFACTION_SURVEY_SENT, SatisfactionSurvey } from '../satisfaction-survey.js';
+
+const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-27T12:00:00.000Z')), new FakeIdGenerator());
+const ctx = () =>
+  contexts.create({
+    actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-test' },
+  });
+
+const TICKET = '00000000-0000-4000-8000-000000000001';
+const PRODUCT = '00000000-0000-4000-8000-000000000002';
+const CONTACT = '00000000-0000-4000-8000-000000000003';
+const TEAM = '00000000-0000-4000-8000-000000000004';
+const AGENT = '00000000-0000-4000-8000-000000000005';
+const REASON = '00000000-0000-4000-8000-000000000006';
+
+describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
+  const expiresAt = new Date('2026-11-10T12:00:00.000Z');
+
+  const open = () =>
+    SatisfactionSurvey.open(
+      {
+        ticketId: TICKET,
+        productId: PRODUCT,
+        contactId: CONTACT,
+        resolutionCycle: 1,
+        source: 'EMAIL',
+        scale: SatisfactionScale.THUMBS,
+        assigneeId: AGENT,
+        ownerTeamId: TEAM,
+        expiresAt,
+      },
+      ctx(),
+    ).unwrap();
+
+  it('emits survey-sent when the notice leaves', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    expect(survey.peekEvents().map((e) => e.type)).toEqual([SATISFACTION_SURVEY_SENT]);
+    expect(survey.peekEvents()[0]?.payload).toMatchObject({ ticketId: TICKET, resolutionCycle: 1, assigneeId: AGENT });
+  });
+
+  it('rates until expiry and emits rated without comment text', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: 'secret' }, ctx());
+    expect(survey.toSnapshot().comment).toBe('secret');
+    const rated = survey.peekEvents().find((e) => e.type === SATISFACTION_RATED);
+    expect(rated?.payload).toMatchObject({ rating: 1, hasComment: true });
+    expect(rated?.payload).not.toHaveProperty('comment');
+  });
+
+  it('snapshots chosen reason text at rating time', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    survey.rate({ rating: 0, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx());
+    expect(survey.toSnapshot().reasons).toEqual([{ id: REASON, text: 'Slow' }]);
+  });
+
+  it('refuses rating before send or after expiry', () => {
+    const survey = open();
+    expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, ctx()).unwrapErr().code).toBe('SURVEY_NOT_OPEN');
+    survey.markSent(ctx());
+    const late = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-11T00:00:00.000Z')), new FakeIdGenerator()).create({
+      actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, id: 'csat-late' },
+    });
+    expect(survey.rate({ rating: 1, reasonIds: [], allowedReasons: [], comment: null }, late).unwrapErr().code).toBe('SURVEY_NOT_OPEN');
+  });
+});

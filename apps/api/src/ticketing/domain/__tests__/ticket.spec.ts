@@ -89,6 +89,8 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         originalSubject: null,
         excerpt: 'My invoice is wrong',
         sla: null, // no clock until the use case starts them (ADR-0058 §8)
+        resolutionCycle: 0,
+        satisfactionSurveySuppressed: false,
       });
     });
 
@@ -541,6 +543,17 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       const before = ticket.toSnapshot();
       expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.WAITING_CUSTOMER }, ctx()));
       expect(ticket.toSnapshot()).toEqual({ ...before, state: { ...before.state, statusId: NEXT, statusCategory: 'WAITING_CUSTOMER' } });
+    });
+
+    it('increments the resolution cycle and names it on the event when the ticket enters SOLVED (ADR-0086 §1)', () => {
+      const ticket = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: StatusCategory.OPEN, workflowVersion: 1 } });
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));
+      expect(ticket.toSnapshot().resolutionCycle).toBe(1);
+      expect(ticket.peekEvents()[0]?.payload).toMatchObject({ to: 'SOLVED', resolutionCycle: 1 });
+      expectOk(ticket.transitionTo({ statusId: STATUS, statusCategory: StatusCategory.OPEN }, ctx()));
+      expect(ticket.toSnapshot().resolutionCycle).toBe(1);
+      expectOk(ticket.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));
+      expect(ticket.toSnapshot().resolutionCycle).toBe(2);
     });
 
     it.each([

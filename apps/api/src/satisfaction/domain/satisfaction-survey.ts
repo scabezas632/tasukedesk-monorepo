@@ -1,0 +1,235 @@
+import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
+import { eventOf } from '../../shared/kernel/event-factory.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { characterCount } from '../../shared/kernel/text.js';
+import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { isRatingValidForScale, type SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
+const SURVEY_SOURCES = new Set(['EMAIL', 'WEB', 'API']);
+export type SatisfactionSurveySource = 'EMAIL' | 'WEB' | 'API';
+
+export const SATISFACTION_SURVEY_SENT = 'satisfaction.survey-sent';
+export const SATISFACTION_SURVEY_SKIPPED = 'satisfaction.survey-skipped';
+export const SATISFACTION_RATED = 'satisfaction.rated';
+
+/** ADR-0086 §4: why a survey was not sent (closed set on the skip event). */
+export const SurveySkipReason = {
+  DISABLED: 'DISABLED',
+  TICKET_DISCARDED: 'TICKET_DISCARDED',
+  NOT_CUSTOMER_REQUESTER: 'NOT_CUSTOMER_REQUESTER',
+  SURVEY_SUPPRESSED: 'SURVEY_SUPPRESSED',
+  ALREADY_EXISTS: 'ALREADY_EXISTS',
+  CHANNEL_WITHOUT_SURVEY: 'CHANNEL_WITHOUT_SURVEY',
+  FREQUENCY_CAP: 'FREQUENCY_CAP',
+  CYCLE_STALE: 'CYCLE_STALE',
+  TICKET_NOT_RESOLVED: 'TICKET_NOT_RESOLVED',
+} as const;
+export type SurveySkipReason = (typeof SurveySkipReason)[keyof typeof SurveySkipReason];
+
+const MAX_COMMENT = 1000;
+
+export interface CapturedLowRatingReason {
+  readonly id: string;
+  readonly text: string;
+}
+
+export interface SatisfactionSurveySnapshot {
+  readonly id: string;
+  readonly version: number;
+  readonly ticketId: string;
+  readonly productId: string;
+  readonly contactId: string;
+  readonly resolutionCycle: number;
+  readonly source: SatisfactionSurveySource;
+  readonly scale: SatisfactionScale;
+  readonly assigneeId: string | null;
+  readonly ownerTeamId: string;
+  readonly sentAt: Date | null;
+  readonly expiresAt: Date | null;
+  readonly rating: number | null;
+  readonly reasonIds: readonly string[];
+  readonly reasons: readonly CapturedLowRatingReason[];
+  readonly comment: string | null;
+  readonly ratedAt: Date | null;
+}
+
+export interface OpenSatisfactionSurveyInput {
+  readonly ticketId: string;
+  readonly productId: string;
+  readonly contactId: string;
+  readonly resolutionCycle: number;
+  readonly source: string;
+  readonly scale: SatisfactionScale;
+  readonly assigneeId: string | null;
+  readonly ownerTeamId: string;
+  readonly expiresAt: Date;
+}
+
+export interface RateSatisfactionSurveyInput {
+  readonly rating: number;
+  readonly reasonIds: readonly string[];
+  readonly allowedReasons: readonly { readonly id: string; readonly text: string }[];
+  readonly comment: string | null;
+}
+
+export class SurveyNotOpenError extends Error {
+  readonly code = 'SURVEY_NOT_OPEN';
+  constructor() {
+    super('The satisfaction survey is not open for a response');
+  }
+}
+
+export class InvalidSurveyRatingError extends Error {
+  readonly code = 'INVALID_SURVEY_RATING';
+  constructor() {
+    super('The rating is not valid for this survey scale');
+  }
+}
+
+export class SatisfactionSurvey extends AggregateRoot<string> {
+  private constructor(private state: SatisfactionSurveySnapshot) {
+    super(state.id, state.version);
+  }
+
+  static open(input: OpenSatisfactionSurveyInput, ctx: DomainContext): Result<SatisfactionSurvey, never> {
+    const survey = new SatisfactionSurvey({
+      id: ctx.nextId(),
+      version: 0,
+      ticketId: input.ticketId,
+      productId: input.productId,
+      contactId: input.contactId,
+      resolutionCycle: input.resolutionCycle,
+      source: input.source as SatisfactionSurveySource,
+      scale: input.scale,
+      assigneeId: input.assigneeId,
+      ownerTeamId: input.ownerTeamId,
+      sentAt: null,
+      expiresAt: input.expiresAt,
+      rating: null,
+      reasonIds: [],
+      reasons: [],
+      comment: null,
+      ratedAt: null,
+    });
+    return Ok(survey);
+  }
+
+  static fromSnapshot(snapshot: SatisfactionSurveySnapshot): SatisfactionSurvey {
+    return new SatisfactionSurvey(snapshot);
+  }
+
+  get resolutionCycle(): number {
+    return this.state.resolutionCycle;
+  }
+
+  get sentAt(): Date | null {
+    return this.state.sentAt;
+  }
+
+  isExpired(now: Date): boolean {
+    return this.state.expiresAt !== null && now >= this.state.expiresAt;
+  }
+
+  /** Records that the notice left (ADR-0086 §9); idempotent when already sent at the same instant. */
+  markSent(ctx: DomainContext): Result<void, never> {
+    const sentAt = ctx.now;
+    if (this.state.sentAt !== null && this.state.sentAt.getTime() === sentAt.getTime()) return Ok(undefined);
+    this.state = { ...this.state, sentAt };
+    this.record(
+      eventOf(
+        SATISFACTION_SURVEY_SENT,
+        { type: 'SatisfactionSurvey', id: this.id, productId: this.state.productId },
+        {
+          ticketId: this.state.ticketId,
+          surveyId: this.id,
+          productId: this.state.productId,
+          resolutionCycle: this.state.resolutionCycle,
+          assigneeId: this.state.assigneeId,
+          ownerTeamId: this.state.ownerTeamId,
+        },
+        ctx,
+      ),
+    );
+    return Ok(undefined);
+  }
+
+  static recordSkipped(
+    input: { readonly ticketId: string; readonly productId: string; readonly resolutionCycle: number; readonly reason: SurveySkipReason },
+    ctx: DomainContext,
+  ): ReturnType<typeof eventOf> {
+    const id = ctx.nextId();
+    return eventOf(
+      SATISFACTION_SURVEY_SKIPPED,
+      { type: 'SatisfactionSurvey', id, productId: input.productId },
+      { ticketId: input.ticketId, productId: input.productId, resolutionCycle: input.resolutionCycle, reason: input.reason },
+      ctx,
+    );
+  }
+
+  /** ADR-0086 §5: editable until expiry; last POST wins. Comment is plain text up to 1,000 characters. */
+  rate(input: RateSatisfactionSurveyInput, ctx: DomainContext): Result<void, SurveyNotOpenError | InvalidSurveyRatingError> {
+    if (this.state.sentAt === null || this.isExpired(ctx.now)) return Err(new SurveyNotOpenError());
+    if (!isRatingValidForScale(this.state.scale, input.rating)) return Err(new InvalidSurveyRatingError());
+    const comment = input.comment === null ? null : input.comment.trim();
+    if (comment !== null && characterCount(comment) > MAX_COMMENT) return Err(new InvalidSurveyRatingError());
+    const allowed = new Map(input.allowedReasons.map((r) => [r.id, r.text]));
+    const reasons: CapturedLowRatingReason[] = [];
+    for (const reasonId of input.reasonIds) {
+      if (!isCanonicalUuid(reasonId)) return Err(new InvalidSurveyRatingError());
+      const text = allowed.get(reasonId);
+      if (text === undefined) return Err(new InvalidSurveyRatingError());
+      reasons.push({ id: reasonId, text });
+    }
+    this.state = {
+      ...this.state,
+      rating: input.rating,
+      reasonIds: reasons.map((r) => r.id),
+      reasons,
+      comment,
+      ratedAt: ctx.now,
+    };
+    this.record(
+      eventOf(
+        SATISFACTION_RATED,
+        { type: 'SatisfactionSurvey', id: this.id, productId: this.state.productId },
+        {
+          ticketId: this.state.ticketId,
+          surveyId: this.id,
+          productId: this.state.productId,
+          resolutionCycle: this.state.resolutionCycle,
+          assigneeId: this.state.assigneeId,
+          rating: input.rating,
+          reasonIds: reasons.map((r) => r.id),
+          hasComment: comment !== null && comment !== '',
+        },
+        ctx,
+      ),
+    );
+    return Ok(undefined);
+  }
+
+  toSnapshot(): SatisfactionSurveySnapshot {
+    return {
+      ...this.state,
+      sentAt: this.state.sentAt === null ? null : new Date(this.state.sentAt),
+      expiresAt: this.state.expiresAt === null ? null : new Date(this.state.expiresAt),
+      ratedAt: this.state.ratedAt === null ? null : new Date(this.state.ratedAt),
+      reasonIds: [...this.state.reasonIds],
+      reasons: this.state.reasons.map((r) => ({ ...r })),
+    };
+  }
+}
+
+export function validateOpenSurveyInput(input: OpenSatisfactionSurveyInput): boolean {
+  return (
+    isCanonicalUuid(input.ticketId) &&
+    isCanonicalUuid(input.productId) &&
+    isCanonicalUuid(input.contactId) &&
+    isCanonicalUuid(input.ownerTeamId) &&
+    Number.isInteger(input.resolutionCycle) &&
+    input.resolutionCycle >= 1 &&
+    SURVEY_SOURCES.has(input.source) &&
+    (input.assigneeId === null || isCanonicalUuid(input.assigneeId))
+  );
+}

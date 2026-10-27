@@ -79,6 +79,10 @@ export interface TicketDoc extends VersionedDoc {
   slaDueKey?: Date;
   /** ADR-0058 §4: when the ticket is or will be breached (`slaBreachAtOf`), `null` when no clock runs or waits (the «Vencidos» filter). Derived from `sla`. */
   slaBreachAt?: Date | null;
+  /** ADR-0086 §1: resolution cycles entered; absent on older tickets → read as `0`. */
+  resolutionCycle?: number;
+  /** ADR-0086 §4: skip satisfaction surveys for this ticket; absent → `false`. */
+  satisfactionSurveySuppressed?: boolean;
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -208,6 +212,8 @@ export const TicketSchema = new Schema<TicketDoc>(
     sla: { type: SlaSchema, required: false, default: null },
     slaDueKey: { type: Date, required: false },
     slaBreachAt: { type: Date, required: false, default: null },
+    resolutionCycle: { type: Number, required: false, default: 0 },
+    satisfactionSurveySuppressed: { type: Boolean, required: false, default: false },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );

@@ -88,6 +88,17 @@ export class InvalidEscalationNoticeSettingsError extends DomainError {
   }
 }
 
+/** ADR-0086 §1-2: satisfaction survey settings break a rule; never the text an admin typed. */
+export class InvalidSatisfactionSurveySettingsError extends DomainError {
+  readonly code = 'INVALID_SATISFACTION_SURVEY_SETTINGS';
+  constructor(
+    readonly field: 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'template',
+    readonly reason: string,
+  ) {
+    super(`Invalid satisfaction survey settings: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
 /**
  * ADR-0008, ADR-0048 §8: reply settings the product cannot keep. Names the field (and, for the signature, the kind of problem: an unknown smart field,
  * a malformed template, one too long), never the value an admin typed.

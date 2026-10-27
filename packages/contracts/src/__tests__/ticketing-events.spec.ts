@@ -35,6 +35,7 @@ const valid = {
   // ADR-0018: a ticket in triage got its product, its owner help desk and the NEW status it starts in, on that workflow version.
   'ticketing.ticket-triaged': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE },
+  'ticketing.ticket-satisfaction-survey-suppressed': { ticketId: TICKET, productId: PRODUCT, suppressed: true },
   'ticketing.reply-scheduled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, visibility: 'PUBLIC' },
   'ticketing.reply-cancelled': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE },
   'ticketing.reply-delivered': { ticketId: TICKET, productId: PRODUCT, messageId: MESSAGE, authorId: AGENT },

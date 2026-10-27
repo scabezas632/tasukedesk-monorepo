@@ -21,6 +21,7 @@ const valid = {
   'products.reply-settings-configured': { productId: ID },
   'products.acknowledgement-configured': { productId: ID },
   'products.escalation-notice-configured': { productId: ID },
+  'products.satisfaction-survey-configured': { productId: ID },
   'products.sla-configured': { productId: ID },
   'products.sla-policy-created': { productId: ID, policyId: POLICY },
   'products.sla-policy-updated': { productId: ID, policyId: POLICY },

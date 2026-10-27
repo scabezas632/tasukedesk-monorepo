@@ -11,9 +11,11 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
+import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
-import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
 import { DefaultSlaPolicyNotDeletableError, SlaCompanyNotFoundError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
 import type { InvalidSlaPolicyNameError, InvalidSlaSettingsError } from './product.errors.js';
 import { copySlaSettings, copySlaTargets, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, parseSlaTargets, unconfiguredSlaSettings } from './product-sla.js';
@@ -37,6 +39,8 @@ export interface ProductSnapshot {
   acknowledgement: AcknowledgementSettings | null;
   /** The notice to the customer when the ticket is escalated (ADR-0053). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
   escalationNotice: EscalationNoticeSettings | null;
+  /** ADR-0086 §1: CSAT survey after resolution; `null` until configured (off by default). Configuration, not personal data. */
+  satisfactionSurvey: SatisfactionSurveySettings | null;
   /**
    * The SLA of the product (ADR-0058): calendar, targets and flags. Seeded ON with the defaults by `CreateProduct`; `null` for a product stored before
    * ADR-0058, whose SLA is off until a PRODUCT_ADMIN configures it. Configuration, not personal data.
@@ -83,6 +87,7 @@ export const CUSTOMER_IDENTITY_CONFIGURED = 'products.customer-identity-configur
 export const REPLY_SETTINGS_CONFIGURED = 'products.reply-settings-configured';
 export const ACKNOWLEDGEMENT_CONFIGURED = 'products.acknowledgement-configured';
 export const ESCALATION_NOTICE_CONFIGURED = 'products.escalation-notice-configured';
+export const SATISFACTION_SURVEY_CONFIGURED = 'products.satisfaction-survey-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
 export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
@@ -122,7 +127,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -132,13 +137,14 @@ export class Product extends AggregateRoot<string> {
    * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
       readonly replySettings?: ReplySettings | null;
       readonly acknowledgement?: AcknowledgementSettings | null;
       readonly escalationNotice?: EscalationNoticeSettings | null;
+      readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
     },
   ): Product {
     return new Product({
@@ -147,6 +153,7 @@ export class Product extends AggregateRoot<string> {
       replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings },
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
+      satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
       sla: snapshot.sla === null || snapshot.sla === undefined ? null : copySlaSettings(snapshot.sla),
       slaTimeline: snapshot.slaTimeline === null || snapshot.slaTimeline === undefined ? null : copySlaTimeline(snapshot.slaTimeline),
       slaPolicies: snapshot.slaPolicies === null || snapshot.slaPolicies === undefined ? null : copySlaPolicySet(snapshot.slaPolicies),
@@ -242,6 +249,36 @@ export class Product extends AggregateRoot<string> {
     if (this.state.escalationNotice !== null && JSON.stringify(this.escalationNotice) === JSON.stringify(next)) return Ok(undefined);
     this.state = { ...this.state, escalationNotice: next };
     this.record(eventOf(ESCALATION_NOTICE_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
+  /** ADR-0086 §1: CSAT survey settings; off with no template until a PRODUCT_ADMIN configures them. */
+  get satisfactionSurvey(): SatisfactionSurveySettings {
+    return { ...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS), lowRatingReasons: [...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS).lowRatingReasons] };
+  }
+
+  configureSatisfactionSurvey(input: SatisfactionSurveySettingsInput, ctx: DomainContext): Result<void, InvalidSatisfactionSurveySettingsError> {
+    const parsed = parseSatisfactionSurveySettings(input);
+    if (parsed.isErr()) {
+      const reason = parsed.unwrapErr();
+      const field =
+        reason === 'INVALID_DELAY'
+          ? 'delayHours'
+          : reason === 'INVALID_FREQUENCY_CAP'
+            ? 'frequencyCapDays'
+            : reason === 'INVALID_SCALE'
+              ? 'scale'
+              : reason === 'INVALID_REASON' || reason === 'TOO_MANY_REASONS'
+                ? 'lowRatingReasons'
+                : reason === 'TEMPLATE_REQUIRED' || reason === 'SURVEY_LINK_REQUIRED' || reason === 'UNKNOWN_FIELD' || reason === 'MALFORMED' || reason === 'TOO_LONG'
+                  ? 'template'
+                  : 'enabled';
+      return Err(new InvalidSatisfactionSurveySettingsError(field, reason));
+    }
+    const next = parsed.unwrap();
+    if (this.state.satisfactionSurvey !== null && JSON.stringify(this.satisfactionSurvey) === JSON.stringify(next)) return Ok(undefined);
+    this.state = { ...this.state, satisfactionSurvey: next };
+    this.record(eventOf(SATISFACTION_SURVEY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
   }
 

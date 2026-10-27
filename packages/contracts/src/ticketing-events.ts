@@ -92,7 +92,19 @@ export const ticketingEventSchemas = {
    * pair the audit trail keeps for any change of state): analytics and automations work on categories, never on names (golden rule 5).
    * `workflowVersion` is the version the ticket runs on, which does not change when it moves.
    */
-  'ticketing.ticket-status-changed': z.strictObject({ ticketId: id, productId: id, fromStatusId: id, toStatusId: id, from: statusCategory, to: statusCategory, workflowVersion }),
+  'ticketing.ticket-status-changed': z.strictObject({
+    ticketId: id,
+    productId: id,
+    fromStatusId: id,
+    toStatusId: id,
+    from: statusCategory,
+    to: statusCategory,
+    workflowVersion,
+    /** ADR-0086 §1: present when `to` is `SOLVED` (the cycle that opened). */
+    resolutionCycle: z.number().int().positive().optional(),
+  }),
+  /** ADR-0086 §4: an agent marked the ticket to skip satisfaction surveys. */
+  'ticketing.ticket-satisfaction-survey-suppressed': z.strictObject({ ticketId: id, productId: id, suppressed: z.boolean() }),
   /** The ticket left the workflow for the system state `DISCARDED` (ADR-0024): why, and the status it was in. The customer is not told. */
   /** A ticket discarded from triage by the triage team (ADR-0018) had no product and no status: both are null. */
   'ticketing.ticket-discarded': z.strictObject({ ticketId: id, productId: id.nullable(), reason: discardReason, previousStatusId: id.nullable() }),

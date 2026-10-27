@@ -20,6 +20,8 @@ export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
+export { satisfactionEventSchemas } from './satisfaction-events.js';
+export type { SatisfactionEventType } from './satisfaction-events.js';
 export { escalationsEventSchemas } from './escalations-events.js';
 export type { EscalationsEventType } from './escalations-events.js';
 export { cannedResponsesEventSchemas } from './canned-responses-events.js';
