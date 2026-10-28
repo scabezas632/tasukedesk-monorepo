@@ -11,7 +11,7 @@ import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
 const lookup = createLookup({
   ...EMPTY_DIRECTORY,
-  statuses: [{ id: STATUS_ID, name: 'Open custom', category: 'OPEN', archived: false }],
+  statuses: [{ id: STATUS_ID, name: 'Open custom', category: 'OPEN', archived: false, syncRole: null }],
 });
 
 const attached: VueWrapper[] = [];

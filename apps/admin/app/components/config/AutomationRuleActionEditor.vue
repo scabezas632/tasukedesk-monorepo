@@ -104,6 +104,16 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
   else ids.delete(agentId);
   action.value = { ...action.value, recipients: { kind: 'AGENTS', agentIds: [...ids] } };
 };
+
+const setNotifyTeam = (teamId: string): void => {
+  if (action.value.type !== 'NOTIFY_AGENTS') return;
+  action.value = { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId }, text: action.value.text };
+};
+
+const setNotifyText = (text: string): void => {
+  if (action.value.type !== 'NOTIFY_AGENTS') return;
+  action.value = { ...action.value, text };
+};
 </script>
 
 <template>
@@ -192,7 +202,7 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
         :model-value="action.recipients.teamId"
         :label="t('config.automations.editor.team')"
         :options="teamOptions"
-        @update:model-value="(teamId) => (action = { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId }, text: action.text })"
+        @update:model-value="setNotifyTeam"
       />
       <div
         v-else-if="action.recipients.kind === 'AGENTS'"
@@ -212,7 +222,7 @@ const toggleNotifyAgent = (agentId: string, on: boolean): void => {
         :model-value="action.text"
         :label="t('config.automations.editor.agentNoticeText')"
         multiline
-        @update:model-value="(text) => (action = { ...action, text })"
+        @update:model-value="setNotifyText"
       />
     </template>
     <UiInput

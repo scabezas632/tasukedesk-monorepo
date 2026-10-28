@@ -55,7 +55,7 @@ describe('the actions of the ticket in the top bar', () => {
     expect(wrapper.find('[data-part="more-actions"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="escalate"]').exists()).toBe(true);
     await openMore(wrapper);
-    expect(wrapper.get('[data-part="menu-panel"] [data-part="survey-suppress"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="menu-panel"] [data-part="survey-suppress"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

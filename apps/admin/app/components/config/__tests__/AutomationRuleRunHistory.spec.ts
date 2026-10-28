@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { AutomationRule, AutomationRuleRun } from '@tasuke/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import AutomationRuleRunHistory from '../AutomationRuleRunHistory.vue';
 
@@ -36,7 +37,7 @@ const runOlder: AutomationRuleRun = {
 
 const apiError = Object.assign(new Error('x'), { data: { data: { code: 'API_UNREACHABLE' } } });
 
-let api: ReturnType<typeof vi.fn>;
+let api: Mock<(url: string, options?: Record<string, unknown>) => Promise<unknown>>;
 
 beforeEach(() => {
   api = vi.fn(() => Promise.resolve({ items: [run], nextCursor: null }));

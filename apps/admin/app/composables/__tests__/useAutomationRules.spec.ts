@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { effectScope, nextTick, ref } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
@@ -25,7 +26,7 @@ const rule = (id: string, productId: string): AutomationRule => ({
 });
 
 let pending: Pending[];
-let api: ReturnType<typeof vi.fn>;
+let api: Mock<(url: string, options?: Record<string, unknown>) => Promise<unknown>>;
 let scope: ReturnType<typeof effectScope>;
 
 beforeEach(() => {

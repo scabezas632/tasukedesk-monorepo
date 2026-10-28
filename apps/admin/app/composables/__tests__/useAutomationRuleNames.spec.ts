@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { defineComponent, nextTick, ref, type Ref } from 'vue';
 import { useAutomationRuleNames } from '../useAutomationRuleNames';
 
@@ -22,7 +23,7 @@ function mountResolver(productId: Ref<string | undefined>) {
   return { wrapper, resolver: () => resolver.value! };
 }
 
-let api: ReturnType<typeof vi.fn>;
+let api: Mock<(url: string, options?: Record<string, unknown>) => Promise<unknown>>;
 beforeEach(() => {
   api = vi.fn();
   vi.stubGlobal('useApi', () => api);
