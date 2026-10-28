@@ -12,10 +12,12 @@ describe('SatisfactionSurveyTokenGuard', () => {
     const tokens: SatisfactionSurveyTokenIssuer = {
       available: true,
       issue: vi.fn(),
-      verify: async (value: string) =>
-        value === token
-          ? { status: 'active', claims: { surveyId: '00000000-0000-7000-8000-0000000000f1', tenantId: TEST_TENANT_ID, expiresAt: new Date() } }
-          : undefined,
+      verify: (value: string) =>
+        Promise.resolve(
+          value === token
+            ? { status: 'active' as const, claims: { surveyId: '00000000-0000-7000-8000-0000000000f1', tenantId: TEST_TENANT_ID, expiresAt: new Date() } }
+            : undefined,
+        ),
     };
     const guard = new SatisfactionSurveyTokenGuard(tokens, tenants);
     const request: Record<string, unknown> = { params: { token: 'bad%ZZ' } };

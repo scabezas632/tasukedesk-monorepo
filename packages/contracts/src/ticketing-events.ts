@@ -100,7 +100,7 @@ export const ticketingEventSchemas = {
     from: statusCategory,
     to: statusCategory,
     workflowVersion,
-    /** ADR-0086 §1: present when `to` is `SOLVED` (the cycle that opened). */
+    /** ADR-0086 §1: present only when the ticket ENTERS `SOLVED` (`from` is another category): the cycle that opened. */
     resolutionCycle: z.number().int().positive().optional(),
   }),
   /** ADR-0086 §4: an agent marked the ticket to skip satisfaction surveys. */

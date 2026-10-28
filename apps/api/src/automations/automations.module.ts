@@ -63,8 +63,8 @@ const useCase = <T>(type: new (deps: AutomationRuleAdministrationDeps) => T) => 
     useCase(ListAutomationRules),
     {
       provide: ListAutomationRuleLabels,
-      useFactory: (rules: AutomationRuleRepository) => new ListAutomationRuleLabels(rules, new ProductMemberReadPolicy()),
-      inject: [AUTOMATION_RULE_REPOSITORY],
+      useFactory: (rules: AutomationRuleRepository, products: AutomationProductDirectory) => new ListAutomationRuleLabels(rules, products, new ProductMemberReadPolicy()),
+      inject: [AUTOMATION_RULE_REPOSITORY, AUTOMATION_PRODUCT_DIRECTORY],
     },
     useCase(GetAutomationRule),
     useCase(CreateAutomationRule),

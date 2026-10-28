@@ -372,13 +372,16 @@ export class ListAutomationRuleRuns {
 export class ListAutomationRuleLabels {
   constructor(
     private readonly rules: AutomationRuleRepository,
+    private readonly products: AutomationProductDirectory,
     private readonly members: ProductMemberReadPolicy,
   ) {}
 
-  async execute(query: ProductCommand): Promise<Result<AutomationRuleLabelList, ProductAdministrationNotAllowedError>> {
+  /** Policy first; then, as for the administration, a role naming a product the organization does not have finds nothing (ADR-0030). */
+  async execute(query: ProductCommand): Promise<Result<AutomationRuleLabelList, ProductAdministrationNotAllowedError | ProductNotFoundError>> {
     const productId = canonical(query.productId);
     const allowed = this.members.check(query.actor, productId);
     if (allowed.isErr()) return allowed;
+    if (!(await this.products.productExists(productId))) return Err(new ProductNotFoundError(productId));
     const rows = await this.rules.listByProduct(productId);
     return Ok({ items: rows.map((rule) => ({ id: rule.id, name: rule.toSnapshot().name })) });
   }

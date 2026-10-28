@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { Ok } from '../../../../shared/kernel/result.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import type { GetSatisfactionSurveyPage } from '../../../application/get-satisfaction-survey-page.js';
@@ -31,7 +32,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
     const controller = new PublicSatisfactionSurveyController(page as GetSatisfactionSurveyPage, {} as SubmitSatisfactionSurveyRating, { now: () => new Date('2026-10-27T12:00:00.000Z') });
     const token = 'eyJhbGciOiJIUzI1NiJ9.payload.sig';
     const request: SatisfactionSurveyHttpRequest = {
-      [SATISFACTION_SURVEY_CLAIMS_KEY]: { surveyId: '00000000-0000-7000-8000-0000000000a1', tenantId: '00000000-0000-7000-a000-000000000001', expiresAt: new Date('2026-12-01') },
+      [SATISFACTION_SURVEY_CLAIMS_KEY]: { surveyId: '00000000-0000-7000-8000-0000000000a1', tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-12-01') },
       [SATISFACTION_SURVEY_TOKEN_STATUS_KEY]: 'active',
       headers: { 'accept-language': 'en' },
     };
@@ -43,9 +44,9 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
   it('redirects to the thanks page after a successful rating (303 Location)', async () => {
     const token = 'eyJhbGciOiJIUzI1NiJ9.payload.sig';
     const submit: Pick<SubmitSatisfactionSurveyRating, 'execute'> = { execute: vi.fn().mockResolvedValue(Ok('THANKS' as const)) };
-    const controller = new PublicSatisfactionSurveyController({ execute: vi.fn() } as GetSatisfactionSurveyPage, submit as SubmitSatisfactionSurveyRating, { now: () => new Date('2026-10-27T12:00:00.000Z') });
+    const controller = new PublicSatisfactionSurveyController({ execute: vi.fn() } as Pick<GetSatisfactionSurveyPage, 'execute'> as GetSatisfactionSurveyPage, submit as SubmitSatisfactionSurveyRating, { now: () => new Date('2026-10-27T12:00:00.000Z') });
     const request: SatisfactionSurveyHttpRequest = {
-      [SATISFACTION_SURVEY_CLAIMS_KEY]: { surveyId: '00000000-0000-7000-8000-0000000000a1', tenantId: '00000000-0000-7000-a000-000000000001', expiresAt: new Date('2026-12-01') },
+      [SATISFACTION_SURVEY_CLAIMS_KEY]: { surveyId: '00000000-0000-7000-8000-0000000000a1', tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-12-01') },
       [SATISFACTION_SURVEY_TOKEN_STATUS_KEY]: 'active',
       headers: {},
     };

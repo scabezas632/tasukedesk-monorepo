@@ -1,9 +1,9 @@
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { fromBinary, toBinary, type Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
-import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { SatisfactionScale as SatisfactionScaleType } from '../../../shared/kernel/satisfaction-scale.js';
 import { SatisfactionSurvey } from '../../domain/satisfaction-survey.js';

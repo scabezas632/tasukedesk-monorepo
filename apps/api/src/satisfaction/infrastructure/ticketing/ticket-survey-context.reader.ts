@@ -20,9 +20,9 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
     if (state.type === 'DISCARDED') {
       return {
         ticketId: snapshot.id,
-        productId: snapshot.productId as string,
+        productId: snapshot.productId,
         contactId: snapshot.contactId,
-        ownerTeamId: snapshot.ownerTeamId as string,
+        ownerTeamId: snapshot.ownerTeamId,
         topicId: snapshot.topicId,
         assigneeId: snapshot.assigneeId,
         source: snapshot.source,
@@ -43,9 +43,9 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
     const author = rawAuthor === 'AUTOMATION' ? 'AGENT' : rawAuthor;
     return {
       ticketId: snapshot.id,
-      productId: snapshot.productId as string,
+      productId: snapshot.productId,
       contactId: snapshot.contactId,
-      ownerTeamId: snapshot.ownerTeamId as string,
+      ownerTeamId: snapshot.ownerTeamId,
       topicId: snapshot.topicId,
       assigneeId: snapshot.assigneeId,
       source: snapshot.source,

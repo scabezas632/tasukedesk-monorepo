@@ -205,6 +205,7 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
     expectErr(await new DisableAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
     expectErr(await new DeleteAutomationRule(deps).execute({ ...command, ruleId: UNKNOWN }), ProductNotFoundError);
     expectErr(await new ReorderAutomationRules(deps).execute({ ...command, ruleIds: [], expectedVersion: 0 }), ProductNotFoundError);
+    expectErr(await new ListAutomationRuleLabels(deps.rules, deps.products, new ProductMemberReadPolicy()).execute({ actor: agent('AGENT', ghost), productId: ghost }), ProductNotFoundError);
     nothingWritten();
   });
 
@@ -310,14 +311,14 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
     it('lists id and name for every rule of the product for any member, not only admins', async () => {
       const first = await created({ name: 'Primera' });
       const second = await created({ name: 'Segunda' }, false);
-      const labels = expectOk(await new ListAutomationRuleLabels(deps.rules, new ProductMemberReadPolicy()).execute({ actor: agent('AGENT'), productId: PRODUCT }));
+      const labels = expectOk(await new ListAutomationRuleLabels(deps.rules, deps.products, new ProductMemberReadPolicy()).execute({ actor: agent('AGENT'), productId: PRODUCT }));
       expect(labels.items.map((row) => [row.id, row.name])).toEqual([[first, 'Primera'], [second, 'Segunda']]);
     });
 
     it('refuses agents with no role in the product', async () => {
       await created();
       const outsider = agent('AGENT', OTHER_PRODUCT);
-      expectErr(await new ListAutomationRuleLabels(deps.rules, new ProductMemberReadPolicy()).execute({ actor: outsider, productId: PRODUCT }), ProductAdministrationNotAllowedError);
+      expectErr(await new ListAutomationRuleLabels(deps.rules, deps.products, new ProductMemberReadPolicy()).execute({ actor: outsider, productId: PRODUCT }), ProductAdministrationNotAllowedError);
     });
   });
 

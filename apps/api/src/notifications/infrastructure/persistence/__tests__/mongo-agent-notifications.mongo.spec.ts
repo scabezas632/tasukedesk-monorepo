@@ -4,6 +4,7 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { AgentNotification } from '../../../domain/agent-notification.js';
 import { AGENT_NOTIFICATIONS_COLLECTION, AgentNotificationSchema } from '../agent-notification.schema.js';
 import type { AgentNotificationDoc } from '../agent-notification.schema.js';
@@ -45,7 +46,8 @@ describe('MongoAgentNotifications', () => {
     const at = new Date('2036-06-01T12:00:00.000Z');
     const noticeId = '00000000-0000-7000-8000-00000000f101';
     const recipientId = '00000000-0000-7000-8000-0000000000a1';
-    await model.collection.insertOne({
+    // a row stored before satisfactionRating existed, written past the schema's typing
+    await db.connection.db!.collection<{ _id: Binary; [field: string]: unknown }>(AGENT_NOTIFICATIONS_COLLECTION).insertOne({
       _id: toBinary(noticeId),
       tenantId: toBinary(TEST_TENANT_ID),
       recipientId: toBinary(recipientId),
@@ -57,7 +59,7 @@ describe('MongoAgentNotifications', () => {
       createdAt: at,
       readAt: null,
       expiresAt: new Date(at.getTime() + 90 * 24 * 60 * 60 * 1000),
-    } as AgentNotificationDoc);
+    });
     const loaded = (await store.findOf(recipientId, noticeId)).unwrap();
     expect(loaded.satisfactionRating).toBeNull();
     expect((await store.page({ recipientId, limit: 1 }))[0]?.satisfactionRating).toBeNull();

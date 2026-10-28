@@ -236,7 +236,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
   // ADR-0086 §3: the survey page is public; a bad token still answers 200 with a generic invalid page, never another tenant's survey.
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
-  'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
+  'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 201, { rating: 1 })],
   // The caller's own views.
   'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],

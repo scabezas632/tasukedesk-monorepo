@@ -19,7 +19,7 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 describe('GetSatisfactionSurveyPage', () => {
   const clock = new FakeClock(new Date('2026-10-27T16:00:00.000Z'));
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
-  const tickets = { findById: async () => None } as unknown as TicketRepository;
+  const tickets = { findById: () => Promise.resolve(None) } as unknown as TicketRepository;
 
   it('shows the expired page when the token is past exp even if the survey row still exists', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();

@@ -35,7 +35,7 @@ const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
 
 /** The fields of a fact but its type, as the document keeps them: ids, codes, numbers, `null`, and for `SATISFACTION_RATED` only the enriched strings ADR-0086 §8 allows in activity. */
 const factsOf = (fact: TicketActivityFact): Record<string, string | number | null | string[]> =>
-  Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type')) as Record<string, string | number | null | string[]>;
+  Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type'));
 
 /**
  * `ticket_activity` in MongoDB, always through the tenant chokepoint (ADR-0030). Appends join the ambient transaction (the inbox's of the projection), so a line

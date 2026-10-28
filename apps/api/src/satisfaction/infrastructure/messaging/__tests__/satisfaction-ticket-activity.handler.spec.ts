@@ -6,9 +6,7 @@ import type { EventEnvelope } from '../../../../shared/application/event-envelop
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { SatisfactionSurveySnapshotUnavailableError } from '../../../application/satisfaction-survey-snapshot-unavailable.error.js';
 import { SATISFACTION_SURVEY_PROJECTION_GRACE_MS } from '../../../application/survey-for-projection.js';
-import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
-import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
 import { SatisfactionTicketActivityHandler } from '../satisfaction-ticket-activity.handler.js';
@@ -32,7 +30,7 @@ const envelope = (type: string, payload: Record<string, unknown>, occurredAt: Da
   aggregateVersion: 1,
   tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
-  actor: { type: 'SYSTEM', id: null },
+  actor: { type: 'SYSTEM', id: 'satisfaction' },
   correlationId: 'corr',
   causationId: 'cause',
   payload,
@@ -43,7 +41,6 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
   let surveys: InMemorySatisfactionSurveyRepository;
   let handler: SatisfactionTicketActivityHandler;
   let clock: FakeClock;
-  const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeEach(() => {
     clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));

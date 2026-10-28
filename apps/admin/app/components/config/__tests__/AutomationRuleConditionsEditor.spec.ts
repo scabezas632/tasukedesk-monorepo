@@ -10,14 +10,14 @@ const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
 const lookup = createLookup({
   ...EMPTY_DIRECTORY,
   teams: [{ id: TEAM_ID, productId: 'p', name: 'Help desk', level: 1, helpDesk: true, memberIds: [] }],
-  statuses: [{ id: STATUS_ID, name: 'Open', category: 'OPEN', archived: false }],
+  statuses: [{ id: STATUS_ID, name: 'Open', category: 'OPEN', archived: false, syncRole: null }],
 });
 
 describe('AutomationRuleConditionsEditor', () => {
   it('defaults owner team and status when the field changes', async () => {
     const model: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: model } });
-    const fieldSelect = wrapper.get('[data-part="condition-all-0"]').findAll('select')[0];
+    const fieldSelect = wrapper.get('[data-part="condition-all-0"] select');
     await fieldSelect.setValue('OWNER_TEAM');
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({
       all: [{ field: 'OWNER_TEAM', operator: 'IS', value: TEAM_ID }],

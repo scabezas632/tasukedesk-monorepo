@@ -1,3 +1,4 @@
+import { ticketingEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -572,6 +573,16 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.toSnapshot().resolutionCycle).toBe(2);
       const solved = ticket.peekEvents().filter((e) => e.payload?.to === 'SOLVED').map((e) => e.payload);
       expect(solved).toEqual([expect.objectContaining({ resolutionCycle: 1 }), expect.objectContaining({ resolutionCycle: 2 })]);
+    });
+
+    it('names no resolution cycle on a move within SOLVED: no cycle opens, even for a ticket stored before ADR-0086 with cycle 0', () => {
+      const legacy = loaded({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: StatusCategory.SOLVED, workflowVersion: 1 }, resolutionCycle: 0 });
+      expectOk(legacy.transitionTo({ statusId: NEXT, statusCategory: StatusCategory.SOLVED }, ctx()));
+      expect(legacy.toSnapshot().resolutionCycle).toBe(0);
+      const payload = legacy.peekEvents()[0]?.payload;
+      expect(payload).toMatchObject({ from: 'SOLVED', to: 'SOLVED' });
+      expect(payload).not.toHaveProperty('resolutionCycle');
+      expect(ticketingEventSchemas['ticketing.ticket-status-changed'].safeParse(payload).success).toBe(true);
     });
 
     it.each([
