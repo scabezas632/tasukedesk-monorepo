@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import {
   satisfactionSurveyPageQuerySchema,
   satisfactionSurveySubmitBodySchema,
@@ -50,6 +50,8 @@ export class PublicSatisfactionSurveyController {
   }
 
   @Post(':token')
+  // The page again (an invalid or expired link, or a rating it refused) is a 200: nothing is created. A recorded rating is the 303 to the thanks page.
+  @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async post(
