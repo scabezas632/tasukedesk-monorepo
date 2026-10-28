@@ -76,6 +76,8 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
       ].map((name) => w.connection.collection(name).deleteMany({})),
     );
     await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    // Every test starts from the defaults (reportMinimumRole PRODUCT_ADMIN, no reasons): a test that changes them cannot leak into the next one.
+    await w.connection.collection('products').updateMany({}, { $unset: { satisfactionSurvey: '' } });
     google.reset();
     admin = await world.productAdminOf(w.productA);
     support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
