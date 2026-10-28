@@ -31,8 +31,9 @@ await google.start();
 
 const surveyTokenOf = (text: string): string => {
   const match = text.match(/\/v1\/public\/satisfaction-surveys\/([^?\s]+)/);
-  if (match === null) throw new Error('survey link missing from notice');
-  return decodeURIComponent(match[1]);
+  const token = match?.[1];
+  if (token === undefined) throw new Error('survey link missing from notice');
+  return decodeURIComponent(token);
 };
 
 /**
@@ -156,7 +157,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(task).toMatchObject({ payload: { ticketId, resolutionCycle: 1 } });
     expect((task?.['runAt'] as Date).getTime() - w.clock.now().getTime()).toBe(HOUR_MS);
 
-    w.clock.advance({ hours: 1 });
+    w.clock.advance({ minutes: 60 });
     await runDueSurveyTasks();
     expect(await w.connection.collection('satisfaction_surveys').countDocuments({ ticketId: toBinary(ticketId) })).toBe(1);
     expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['sentAt']).toBeInstanceOf(Date);
@@ -284,7 +285,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const ticketId = await openEmailTicket();
     await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);
     await solve(ticketId);
-    w.clock.advance({ hours: 1 });
+    w.clock.advance({ minutes: 60 });
     await runDueSurveyTasks();
 
     expect(await w.connection.collection('satisfaction_surveys').countDocuments({})).toBe(0);
@@ -310,10 +311,12 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const dedupe = sendSurveyDedupeKey(ticketId, 1);
     expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING })).toBe(1);
 
-    const pendingId = (await w.connection.collection('scheduled_tasks').findOne({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING }))?._id;
+    const pending = await w.connection.collection('scheduled_tasks').findOne({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING });
+    expect(pending).not.toBeNull();
+    const pendingId = pending?._id;
     await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Actually still need help' }).expect(201);
     await settle();
-    expect(await w.connection.collection('scheduled_tasks').findOne({ _id: pendingId })).toMatchObject({ status: ScheduledTaskStatus.CANCELLED });
+    expect(await w.connection.collection('scheduled_tasks').findOne({ _id: pendingId! })).toMatchObject({ status: ScheduledTaskStatus.CANCELLED });
     await w.connection.collection('scheduled_tasks').updateMany({ type: SEND_SATISFACTION_SURVEY_TASK, status: ScheduledTaskStatus.PENDING }, { $set: { runAt: w.clock.now() } });
     await runner.runDue();
     await settle();

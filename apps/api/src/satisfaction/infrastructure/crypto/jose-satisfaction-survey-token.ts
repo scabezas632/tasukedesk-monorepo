@@ -25,12 +25,12 @@ function claimsOf(payload: { sub?: unknown; tid?: unknown; exp?: unknown }): Sat
 class UnavailableSatisfactionSurveyTokenIssuer implements SatisfactionSurveyTokenIssuer {
   readonly available = false;
 
-  async issue(): Promise<string> {
-    throw new Error('Satisfaction survey tokens require a configured sealing key');
+  issue(): Promise<string> {
+    return Promise.reject(new Error('Satisfaction survey tokens require a configured sealing key'));
   }
 
-  async verify(): Promise<undefined> {
-    return undefined;
+  verify(): Promise<undefined> {
+    return Promise.resolve(undefined);
   }
 }
 

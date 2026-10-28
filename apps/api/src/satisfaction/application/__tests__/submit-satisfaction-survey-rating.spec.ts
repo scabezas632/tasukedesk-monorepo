@@ -5,7 +5,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { Err, Ok } from '../../../shared/kernel/result.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -66,7 +66,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' } });
     const unitOfWork = {
-      run: async () => Err(new ConcurrencyError('SatisfactionSurvey', survey.id)),
+      run: () => Promise.resolve(Err(new ConcurrencyError('SatisfactionSurvey', survey.id))),
     };
     const submit = new SubmitSatisfactionSurveyRating(surveys, products, unitOfWork as unknown as import('../../../shared/application/unit-of-work.js').UnitOfWork, contexts);
     const outcome = await submit.execute({

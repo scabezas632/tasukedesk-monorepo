@@ -18,6 +18,7 @@ import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.
 import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
 import { createSatisfactionLowRatingNotificationsHandler, SatisfactionLowRatingNotificationsHandler } from '../satisfaction-low-rating-notifications.handler.js';
 import { NestAppLogger } from '../../../../shared/infrastructure/nest-app-logger.js';
+import { DEFAULT_SATISFACTION_SURVEY_SETTINGS } from '../../../../shared/kernel/satisfaction-survey-settings.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -37,7 +38,7 @@ const envelope = (payload: Record<string, unknown>, occurredAt: Date = new Date(
   aggregateVersion: 2,
   tenantId: TEST_TENANT_ID,
   productId: PRODUCT,
-  actor: { type: 'SYSTEM', id: null },
+  actor: { type: 'SYSTEM', id: 'satisfaction' },
   correlationId: 'corr',
   causationId: 'cause',
   payload,
@@ -72,7 +73,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: TICKET, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: AGENT });
     products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: true } });
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { ...DEFAULT_SATISFACTION_SURVEY_SETTINGS, lowRatingBellEnabled: true } });
     surveys = new InMemorySatisfactionSurveyRepository();
     const survey = SatisfactionSurvey.open(
       {
@@ -107,10 +108,10 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
   });
 
   it('tells nobody when the bell is off, the rating is not low, or there is no assignee', async () => {
-    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: false } });
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { ...DEFAULT_SATISFACTION_SURVEY_SETTINGS, lowRatingBellEnabled: false } });
     await handler.handle(envelope(ratedPayload()));
     expect(store.all()).toEqual([]);
-    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: true } });
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { ...DEFAULT_SATISFACTION_SURVEY_SETTINGS, lowRatingBellEnabled: true } });
     await handler.handle(envelope({ ...ratedPayload(), rating: 1 }));
     expect(store.all()).toEqual([]);
     await handler.handle(envelope({ ...ratedPayload(), assigneeId: null }));

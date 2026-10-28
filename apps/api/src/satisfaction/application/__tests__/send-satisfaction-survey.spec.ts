@@ -15,7 +15,7 @@ import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js'
 import type { SendSystemNotice } from '../../../ticketing/application/send-system-notice.js';
 import { SystemNoticeKind } from '../../../ticketing/application/system-notice.policy.js';
 import { SatisfactionSurvey, SATISFACTION_SURVEY_SKIPPED } from '../../domain/satisfaction-survey.js';
-import type { TicketSurveyContext, TicketSurveyContextReader } from '../ports/ticket-survey-context.js';
+import type { TicketSurveyContext } from '../ports/ticket-survey-context.js';
 import type { SatisfactionSurveyLink } from '../ports/satisfaction-survey-link.js';
 import { SendSatisfactionSurvey } from '../send-satisfaction-survey.js';
 
@@ -49,12 +49,12 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: null } });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       new InMemorySatisfactionSurveyRepository(),
       products,
       { execute: vi.fn() } as unknown as SendSystemNotice,
       new InMemorySystemNoticeLog(),
-      { canIssue: true, linkFor: async () => 'https://desk.example/survey' } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: () => Promise.resolve('https://desk.example/survey') } satisfies SatisfactionSurveyLink,
       events,
       new InMemoryUnitOfWork(),
       contexts,
@@ -78,14 +78,14 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
         await noticeLog.settle(record.id, { status: 'SENT', at: clock.now() });
         return TaskOutcome.completed();
       }),
-    } as unknown as SendSystemNotice;
+    };
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => ({ ...baseContext(), topicId: TOPIC }) },
+      { contextOf: () => Promise.resolve({ ...baseContext(), topicId: TOPIC }) },
       surveys,
       products,
-      notices,
+      notices as unknown as SendSystemNotice,
       noticeLog,
-      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/v1/public/satisfaction-surveys/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/v1/public/satisfaction-surveys/${surveyId}`) } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -115,12 +115,12 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       }),
     } as unknown as SendSystemNotice;
     const wired = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       surveys,
       products,
       notices,
       noticeLog,
-      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/s/${surveyId}`) } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -145,14 +145,14 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     await surveys.save(survey);
     const record = await noticeLog.open({ id: ids.next(), ticketId: TICKET, kind: SystemNoticeKind.SATISFACTION_SURVEY, productId: PRODUCT, at: clock.now(), windowKey: survey.id });
     await noticeLog.settle(record.id, { status: 'SENT', at: clock.now() });
-    const notices = { execute: vi.fn() } as unknown as SendSystemNotice;
+    const notices = { execute: vi.fn() };
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       surveys,
       products,
-      notices,
+      notices as unknown as SendSystemNotice,
       noticeLog,
-      { canIssue: true, linkFor: async () => 'https://desk.example/s' } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: () => Promise.resolve('https://desk.example/s') } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -177,17 +177,17 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       }),
     } as unknown as SendSystemNotice;
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       surveys,
       products,
       notices,
       noticeLog,
-      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/s/${surveyId}`) } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
       new FakeAppLogger(),
-      { drain: async () => 0 } as EventDispatcher & { drain: () => Promise<number> },
+      { drain: () => Promise.resolve(0) } as EventDispatcher & { drain: () => Promise<number> },
     );
     expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 })).toEqual(TaskOutcome.retry());
     expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).toBeNull();
@@ -211,14 +211,14 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
           await noticeLog.settle(record.id, { status: 'SENT', at: clock.now() });
           return TaskOutcome.completed();
         }),
-    } as unknown as SendSystemNotice;
+    };
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       surveys,
       products,
-      notices,
+      notices as unknown as SendSystemNotice,
       noticeLog,
-      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/s/${surveyId}`) } satisfies SatisfactionSurveyLink,
       new InMemoryEventRecorder(),
       new InMemoryUnitOfWork(),
       contexts,
@@ -237,12 +237,12 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: () => Promise.resolve(baseContext()) },
       new InMemorySatisfactionSurveyRepository(),
       products,
       { execute: vi.fn() } as unknown as SendSystemNotice,
       new InMemorySystemNoticeLog(),
-      { canIssue: false, linkFor: async () => undefined } satisfies SatisfactionSurveyLink,
+      { canIssue: false, linkFor: () => Promise.resolve(undefined) } satisfies SatisfactionSurveyLink,
       events,
       new InMemoryUnitOfWork(),
       contexts,

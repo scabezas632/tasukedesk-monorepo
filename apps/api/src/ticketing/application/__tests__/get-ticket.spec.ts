@@ -306,14 +306,14 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
 
     it('shows agents the flag when the limit was reached, and never on the customer view', async () => {
       const asked: string[] = [];
-      const view = expectOk(await readerWith(async (id) => { asked.push(id); return true; }).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const view = expectOk(await readerWith((id) => { asked.push(id); return Promise.resolve(true); }).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
       expect(view.viewer === 'AGENT' && view.reviewAutomationRules).toBe(true);
       expect(asked).toEqual([ticketId]);
-      expect(JSON.stringify(expectOk(await readerWith(async () => true).execute({ actor: customer(), ticketId })))).not.toContain('reviewAutomationRules');
+      expect(JSON.stringify(expectOk(await readerWith(() => Promise.resolve(true)).execute({ actor: customer(), ticketId })))).not.toContain('reviewAutomationRules');
     });
 
     it('leaves the flag out when the limit was not reached', async () => {
-      const view = expectOk(await readerWith(async () => false).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const view = expectOk(await readerWith(() => Promise.resolve(false)).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
       expect(view.viewer === 'AGENT' && view.reviewAutomationRules).toBeUndefined();
     });
 
