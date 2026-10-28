@@ -402,6 +402,7 @@
     },
     "readOnlyMailbox": "This ticket's mailbox is read-only: Tasuke sends nothing to the customer. Internal notes still work.",
     "reviewAutomationRules": "Automation rules stopped changing this ticket after too many automatic updates.",
+    "reviewAutomationRulesLink": "Review automation rules",
     "surveySuppressed": "This ticket is marked to skip the satisfaction survey.",
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {

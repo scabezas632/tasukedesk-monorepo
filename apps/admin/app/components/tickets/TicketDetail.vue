@@ -4,6 +4,8 @@ import type { AgentMe, CommonReply } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
+import { administersProduct } from '../../utils/navigation';
+import { PRODUCT_PARAMETER } from '../../utils/product-address';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
@@ -200,6 +202,15 @@ const relationChanged = (): void => {
 const canReplyRelated = computed(() => relatedCount.value > 0 && capabilities.value !== undefined && (capabilities.value.reply || capabilities.value.replyLocked));
 const { productList } = useWorkspace();
 const productName = computed(() => productList.value.find((product) => product.id === ticket.value?.productId)?.name);
+/**
+ * ADR-0085 §4: the rules of the ticket's own product, for who may change them (its PRODUCT_ADMIN); the address names the product (ADR-0074 §2), so the screen does
+ * not open on whichever product the agent had in use. Everyone else reads the warning alone.
+ */
+const automationRulesLink = computed(() => {
+  const productId = ticket.value?.productId ?? undefined;
+  if (productId === undefined || !administersProduct(props.me, productId)) return undefined;
+  return `/product/automations?${PRODUCT_PARAMETER}=${encodeURIComponent(productId)}`;
+});
 /**
  * The fan-out prepares the replies in the background, so this ticket's held reply appears a while after the send: the ticket is read again with the conversation's
  * cadence while the common reply is being prepared, and once more when it is not (released, undone or failed). Then the reply on its way keeps it read as any other.
@@ -522,10 +533,11 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         {{ t('tickets.reviewAutomationRules') }}
         <NuxtLink
+          v-if="automationRulesLink !== undefined"
           class="detail__stale-link"
-          to="/product/automations"
+          :to="automationRulesLink"
         >
-          {{ t('config.replies.customerNotices.openAutomations') }}
+          {{ t('tickets.reviewAutomationRulesLink') }}
         </NuxtLink>
       </p>
       <AddressBounceNotice

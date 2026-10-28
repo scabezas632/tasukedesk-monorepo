@@ -488,14 +488,23 @@ describe('«Vincular a una derivación abierta» from the actions of the ticket 
 });
 
 describe('the automation change limit flag (ADR-0085 §4)', () => {
-  it('warns the agent to review the product automation rules', async () => {
-    const wrapper = mountDetail('tk8');
+  it('warns every agent, and links the product administrator to the automation rules of the ticket\'s product (ADR-0074 §2)', async () => {
+    const wrapper = mountDetail('tk8', admin);
     await flushPromises();
     const banner = wrapper.get('[data-part="review-automation-rules"]');
     expect(banner.text()).toContain(es.tickets.reviewAutomationRules);
     const link = banner.get('a');
-    expect(link.attributes('href')).toBe('/product/automations');
-    expect(link.text()).toBe(es.config.replies.customerNotices.openAutomations);
+    expect(link.attributes('href')).toBe('/product/automations?product=p');
+    expect(link.text()).toBe(es.tickets.reviewAutomationRulesLink);
+    wrapper.unmount();
+  });
+
+  it('shows the warning without the link to an agent who cannot administer the product', async () => {
+    const wrapper = mountDetail('tk8');
+    await flushPromises();
+    const banner = wrapper.get('[data-part="review-automation-rules"]');
+    expect(banner.text()).toContain(es.tickets.reviewAutomationRules);
+    expect(banner.find('a').exists()).toBe(false);
     wrapper.unmount();
   });
 });
