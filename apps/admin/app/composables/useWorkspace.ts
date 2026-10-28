@@ -23,16 +23,9 @@ export function useWorkspace() {
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
   const productList = computed<Product[]>(() => products.data.value?.items ?? []);
   const productId = computed(() => productInUse(productList.value, preferred.value, requestedProduct(route.query)));
-  // ADR-0089 §3: the least role that sees the CSAT report is the product's choice, in its survey settings. Only a member below PRODUCT_ADMIN needs it (the administrator
-  // always reaches it, who has no role sees nothing); a failed read leaves it unknown, which offers no entry.
   const reportMinimum = useAsyncData(
     () => `satisfaction-report-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
-    async (): Promise<ProductRole | null> => {
-      const who = agent.value;
-      const id = productId.value;
-      if (who === undefined || id === undefined || !memberOfProduct(who, id) || administersProduct(who, id)) return null;
-      return (await api<{ reportMinimumRole: ProductRole }>(`/api/products/${id}/satisfaction-survey`)).reportMinimumRole;
-    },
+    () => readReportMinimumRole(agent.value, productId.value, (url) => api<{ reportMinimumRole: ProductRole }>(url)),
     { watch: [productId, agent] },
   );
   const nav = computed(() =>
@@ -57,6 +50,23 @@ export function useWorkspace() {
       preferred.value = id;
     },
   };
+}
+
+/**
+ * ADR-0089 §3: the least role that sees the CSAT report is the product's choice, in its survey settings. Only a member below PRODUCT_ADMIN needs it (the administrator
+ * always reaches it, who has no role sees nothing, and neither is read); a failed read leaves it unknown (`null`), which offers no entry.
+ */
+export async function readReportMinimumRole(
+  agent: AgentMe | undefined,
+  productId: string | undefined,
+  read: (url: string) => Promise<{ readonly reportMinimumRole: ProductRole }>,
+): Promise<ProductRole | null> {
+  if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || administersProduct(agent, productId)) return null;
+  try {
+    return (await read(`/api/products/${productId}/satisfaction-survey`)).reportMinimumRole;
+  } catch {
+    return null;
+  }
 }
 
 /**

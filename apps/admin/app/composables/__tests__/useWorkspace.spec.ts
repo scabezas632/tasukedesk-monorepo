@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
-import { replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient } from '../useWorkspace';
+import type { AgentMe } from '@tasuke/sdk';
+import { readReportMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -107,5 +108,44 @@ describe('when the product of the address is applied (R3 review)', () => {
     expect(router.replace).toHaveBeenCalledExactlyOnceWith({ path: '/inbox/t-1', query: { full: '1' }, hash: '#escalations' });
     expect(address.value).toEqual({ full: '1' });
     expect(inUse()).toBe('p-pay');
+  });
+});
+
+describe('the least role that sees the CSAT report, for the menu (ADR-0089 §3, R3 review)', () => {
+  const P = 'p-ibu';
+  const agent = (memberships: AgentMe['memberships'], platformAdmin = false): AgentMe => ({
+    kind: 'AGENT',
+    id: 'a',
+    displayName: 'Ada',
+    active: true,
+    platformAdmin,
+    memberships,
+    teamIds: [],
+    tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' },
+  });
+
+  it.each(['AGENT', 'SUPERVISOR'] as const)('reads it from the survey settings of the product for a %s', async (role) => {
+    const read = vi.fn(() => Promise.resolve({ reportMinimumRole: 'SUPERVISOR' as const }));
+    expect(await readReportMinimumRole(agent([{ productId: P, role }]), P, read)).toBe('SUPERVISOR');
+    expect(read).toHaveBeenCalledExactlyOnceWith(`/api/products/${P}/satisfaction-survey`);
+  });
+
+  it('reads nothing for the PRODUCT_ADMIN, who always reaches the report', async () => {
+    const read = vi.fn();
+    expect(await readReportMinimumRole(agent([{ productId: P, role: 'PRODUCT_ADMIN' }]), P, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing for who has no role in the product, a platform admin included, nor without an agent or a product', async () => {
+    const read = vi.fn();
+    expect(await readReportMinimumRole(agent([{ productId: 'p-pay', role: 'AGENT' }], true), P, read)).toBeNull();
+    expect(await readReportMinimumRole(undefined, P, read)).toBeNull();
+    expect(await readReportMinimumRole(agent([{ productId: P, role: 'AGENT' }]), undefined, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('leaves it unknown when the settings cannot be read, which offers no entry', async () => {
+    const read = vi.fn(() => Promise.reject(new Error('unavailable')));
+    expect(await readReportMinimumRole(agent([{ productId: P, role: 'AGENT' }]), P, read)).toBeNull();
   });
 });
