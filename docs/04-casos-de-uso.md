@@ -397,7 +397,9 @@ Tiempo de primera respuesta y de resolución, cumplimiento del SLA del cliente y
 metas internas por nivel, backlog por tema y por categoría de estado, volumen por canal y agente, porcentaje de
 tickets resueltos sin derivar, tasa de redirección y devolución por equipo, tiempo entre
 resolución de la derivación y comunicación al cliente, CSAT por producto (ADR-0086 §7:
-`GET /v1/products/{productId}/satisfaction-survey/metrics`). Todo filtrable por producto.
+`GET /v1/products/{productId}/satisfaction-survey/metrics`; cohorte de encuestas enviadas en el
+periodo, respondidas cuando sea; en el panel, «Producto › Informe de satisfacción», últimos 30 días
+por defecto). Todo filtrable por producto.
 
 ## Casillas de correo (ADR-0048)
 

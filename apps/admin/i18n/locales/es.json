@@ -950,6 +950,7 @@
       "topics": "Temas",
       "sla": "SLA",
       "satisfactionSurvey": "Encuesta de satisfacción",
+      "satisfactionReport": "Informe de satisfacción",
       "identity": "Identidad de clientes",
       "replies": "Respuestas",
       "automations": "Automatizaciones",
@@ -2142,6 +2143,51 @@
         "link": "https://desk.example/encuesta/…"
       },
       "save": "Guardar encuesta"
+    },
+    "satisfactionReport": {
+      "title": "Informe de satisfacción",
+      "description": "Cómo valoran los clientes la atención: las encuestas enviadas en el periodo y lo que respondieron, cuando sea que respondieran.",
+      "range": {
+        "label": "Periodo",
+        "start": "Desde",
+        "end": "Hasta",
+        "hint": "Ambos días incluidos, en tu zona horaria.",
+        "invalid": "Elige dos fechas válidas, la de fin igual o posterior a la de inicio."
+      },
+      "csat": {
+        "label": "CSAT",
+        "hint": "Respuestas positivas sobre el total de respuestas."
+      },
+      "responseRate": {
+        "label": "Tasa de respuesta",
+        "hint": "Encuestas respondidas sobre las enviadas."
+      },
+      "sent": "Enviadas",
+      "responded": "Respondidas",
+      "percent": "{value} %",
+      "noValue": "—",
+      "noData": "Sin datos",
+      "distribution": {
+        "title": "Distribución de calificaciones",
+        "count": "{count} ({percent} %)",
+        "empty": "Nadie respondió todavía las encuestas de este periodo."
+      },
+      "rating": {
+        "THUMBS": {
+          "1": "Bien",
+          "0": "Mal"
+        }
+      },
+      "reasons": {
+        "title": "Motivos de calificación baja",
+        "empty": "Nadie eligió un motivo en este periodo.",
+        "unnamed": "Motivo sin texto"
+      },
+      "empty": {
+        "title": "Sin encuestas en este periodo",
+        "text": "No se envió ninguna encuesta entre esas fechas. Prueba con otro periodo o revisa que la encuesta esté activa."
+      },
+      "settings": "Configurar la encuesta"
     },
     "sla": {
       "title": "SLA",

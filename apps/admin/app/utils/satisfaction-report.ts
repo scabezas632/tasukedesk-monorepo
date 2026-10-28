@@ -1,0 +1,76 @@
+import type { ProductsSatisfactionSurveyMetrics200RatingDistributionItem, SatisfactionScale } from '@tasuke/sdk';
+
+/** A period of the CSAT report as the agent picks it: two calendar days (`YYYY-MM-DD`, the value of a date input), both included. */
+export interface ReportRange {
+  readonly start: string;
+  readonly end: string;
+}
+
+/** The period the API reads (ADR-0086 §7): ISO instants, `from` included and `to` excluded. */
+export interface ReportPeriod {
+  readonly from: string;
+  readonly to: string;
+}
+
+export const DEFAULT_REPORT_DAYS = 30;
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+const dayOf = (date: Date): string => `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** Local midnight of a calendar day, or undefined when the text is not a day that exists (`2026-02-30`). */
+function midnightOf(day: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (match === null) return undefined;
+  const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const midnight = new Date(year, month, date);
+  return midnight.getFullYear() === year && midnight.getMonth() === month && midnight.getDate() === date ? midnight : undefined;
+}
+
+/** The last 30 days in the agent's calendar, today included. */
+export function defaultReportRange(today: Date): ReportRange {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DEFAULT_REPORT_DAYS - 1));
+  return { start: dayOf(start), end: dayOf(today) };
+}
+
+/**
+ * The instants of a range of days in the agent's time zone: `from` is local midnight of the first day and `to` local midnight of the day AFTER the last one, so the last day is whole and
+ * `to` stays exclusive like the API's. No period when a day is missing or the range runs backwards.
+ */
+export function reportPeriod(start: string, end: string): ReportPeriod | undefined {
+  const first = midnightOf(start);
+  const last = midnightOf(end);
+  if (first === undefined || last === undefined || last < first) return undefined;
+  const after = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  return { from: first.toISOString(), to: after.toISOString() };
+}
+
+/** The ratings of each scale, best first (the order of the settings page). */
+const SCALE_RATINGS: Readonly<Record<SatisfactionScale, readonly number[]>> = {
+  THUMBS: [1, 0],
+  ONE_TO_THREE: [3, 2, 1],
+  ONE_TO_FIVE: [5, 4, 3, 2, 1],
+};
+const SCALE_ORDER: readonly SatisfactionScale[] = ['THUMBS', 'ONE_TO_THREE', 'ONE_TO_FIVE'];
+
+export interface ScaleDistribution {
+  readonly scale: SatisfactionScale;
+  readonly total: number;
+  readonly ratings: readonly { readonly rating: number; readonly count: number; readonly percent: number }[];
+}
+
+/**
+ * The answers of the period grouped by scale (a product may change its scale, so a period can hold more than one), every rating of the scale listed even when nobody gave it, each with its
+ * share of that scale's answers for the width of its bar.
+ */
+export function distributionByScale(buckets: readonly ProductsSatisfactionSurveyMetrics200RatingDistributionItem[]): ScaleDistribution[] {
+  return SCALE_ORDER.flatMap((scale) => {
+    const ofScale = buckets.filter((bucket) => bucket.scale === scale);
+    const total = ofScale.reduce((sum, bucket) => sum + bucket.count, 0);
+    if (total === 0) return [];
+    const ratings = SCALE_RATINGS[scale].map((rating) => {
+      const count = ofScale.filter((bucket) => bucket.rating === rating).reduce((sum, bucket) => sum + bucket.count, 0);
+      return { rating, count, percent: Math.round((100 * count) / total) };
+    });
+    return [{ scale, total, ratings }];
+  });
+}

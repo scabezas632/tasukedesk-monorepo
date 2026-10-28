@@ -51,8 +51,8 @@ describe('the catalogs of words', () => {
   /** The lists an administrator fills (registries): empty means nothing was created yet, said one way everywhere. A filter or a search with no match keeps its own words. */
   it('say that nothing was created yet in one way, «Aún no hay …» and «No … yet»', () => {
     const registries = ['config.automations', 'config.teams', 'config.topics', 'config.companies', 'config.quickReplies', 'config.sla.companies', 'platform.products', 'platform.agents', 'platform.keys', 'platform.providers', 'mailboxes', 'contacts'];
-    // The empty states that are not a registry: a queue, a history or a setting that is off says what it shows, not that nothing was created.
-    const others = ['companies.contacts', 'companies.history', 'config.identity', 'contacts.history', 'escalations.mine', 'escalations.queue', 'triageQueue'];
+    // The empty states that are not a registry: a queue, a history, a report period or a setting that is off says what it shows, not that nothing was created.
+    const others = ['companies.contacts', 'companies.history', 'config.identity', 'config.satisfactionReport', 'contacts.history', 'escalations.mine', 'escalations.queue', 'triageQueue'];
     // Every empty state the panel renders is one or the other, so a new registry cannot skip the rule and a renamed one cannot keep a stale key here.
     expect(renderedEmptyStates).toEqual([...registries, ...others].sort());
     const spanishByKey = new Map(spanish);

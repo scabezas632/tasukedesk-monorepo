@@ -340,6 +340,8 @@ export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
+/** `GET /api/products/:productId/satisfaction-survey/metrics`: the period of the CSAT report, two ISO instants (`to` excluded); whether `from` comes first is the API's to judge. */
+export const satisfactionSurveyMetricsQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).strict();
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
 
 /** A quick reply of a configuration page (ADR-0080): its id, and one of its own files. */

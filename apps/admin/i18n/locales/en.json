@@ -950,6 +950,7 @@
       "topics": "Topics",
       "sla": "SLA",
       "satisfactionSurvey": "Satisfaction survey",
+      "satisfactionReport": "Satisfaction report",
       "identity": "Customer identity",
       "replies": "Replies",
       "automations": "Automations",
@@ -2142,6 +2143,51 @@
         "link": "https://desk.example/survey/…"
       },
       "save": "Save survey settings"
+    },
+    "satisfactionReport": {
+      "title": "Satisfaction report",
+      "description": "How customers rate the support: the surveys sent in the period and what they answered, whenever they answered.",
+      "range": {
+        "label": "Period",
+        "start": "From",
+        "end": "To",
+        "hint": "Both days included, in your time zone.",
+        "invalid": "Pick two valid dates, the end on or after the start."
+      },
+      "csat": {
+        "label": "CSAT",
+        "hint": "Positive answers over all answers."
+      },
+      "responseRate": {
+        "label": "Response rate",
+        "hint": "Surveys answered over surveys sent."
+      },
+      "sent": "Sent",
+      "responded": "Answered",
+      "percent": "{value}%",
+      "noValue": "—",
+      "noData": "No data",
+      "distribution": {
+        "title": "Rating distribution",
+        "count": "{count} ({percent}%)",
+        "empty": "Nobody has answered the surveys of this period yet."
+      },
+      "rating": {
+        "THUMBS": {
+          "1": "Good",
+          "0": "Bad"
+        }
+      },
+      "reasons": {
+        "title": "Low-rating reasons",
+        "empty": "Nobody picked a reason in this period.",
+        "unnamed": "Reason without text"
+      },
+      "empty": {
+        "title": "No surveys in this period",
+        "text": "No survey was sent between those dates. Try another period or check that the survey is on."
+      },
+      "settings": "Configure the survey"
     },
     "sla": {
       "title": "SLA",

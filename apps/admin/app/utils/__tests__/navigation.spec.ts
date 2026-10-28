@@ -32,7 +32,7 @@ describe('the entries a role is entitled to', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
@@ -42,7 +42,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/satisfaction-survey', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies', '/product/mailbox', '/product/slack']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies', '/product/mailbox', '/product/slack']);
   });
 
   // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
@@ -111,7 +111,7 @@ describe('the navigation by role', () => {
 
   it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
     const nav = navigation(everything, P1);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
+    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
     expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
     expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search']);
     expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
@@ -167,7 +167,7 @@ describe('the groups of the product configuration', () => {
     const groups = groupProductEntries(navigation(admin, P1).product ?? []);
     expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
       ['people', ['teams', 'identity']],
-      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport']],
       ['channels', ['replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']],
     ]);
   });

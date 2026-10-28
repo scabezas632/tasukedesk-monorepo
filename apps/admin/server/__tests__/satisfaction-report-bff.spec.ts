@@ -1,0 +1,78 @@
+import { fileURLToPath } from 'node:url';
+import { setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { panelTestEnv } from './support/panel-env';
+
+/**
+ * The route of the CSAT report (ADR-0086 §7) as the panel meets it: the built Nuxt server against a stand-in for the API. It checks the SHAPE of the period, passes it to the API through the
+ * SDK as the agent and forwards the answer or the Problem Details as they are; whether the period runs forwards and who may read it are the API's to judge.
+ */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: 240_000,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
+const FROM = '2026-09-29T03:00:00.000Z';
+const TO = '2026-10-29T03:00:00.000Z';
+const period = new URLSearchParams({ from: FROM, to: TO }).toString();
+const upstream = `/v1/products/${PRODUCT}/satisfaction-survey/metrics?${period}`;
+const route = `/api/products/${PRODUCT}/satisfaction-survey/metrics?${period}`;
+const metrics = {
+  from: FROM,
+  to: TO,
+  sentCount: 4,
+  respondedCount: 2,
+  responseRatePercent: 50,
+  csatPercent: 50,
+  positiveCount: 1,
+  ratingDistribution: [
+    { scale: 'THUMBS', rating: 0, count: 1 },
+    { scale: 'THUMBS', rating: 1, count: 1 },
+  ],
+  lowRatingReasons: [{ reasonId: '00000000-0000-7000-8000-000000000201', text: 'Lento', count: 1 }],
+};
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+describe('the CSAT report of a product (ADR-0086 §7)', () => {
+  it('forwards the period to the API as the agent and answers the metrics as they come', async () => {
+    api.stub('GET', upstream, { status: 200, body: metrics });
+    const response = await send(jar, route);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(metrics);
+    expect(api.calls.find((call) => call.method === 'GET' && call.path === upstream)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('refuses a period that is not two instants, or a parameter it does not know, before the API sees it', async () => {
+    expect((await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics?from=yesterday&to=${TO}`)).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics?from=${FROM}`)).status).toBe(422);
+    expect((await send(jar, `${route}&scale=THUMBS`)).status).toBe(422);
+    expect((await send(jar, `/api/products/not-a-uuid/satisfaction-survey/metrics?${period}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('forwards the problem of the API as it comes (an agent without a role in the product)', async () => {
+    api.stub('GET', upstream, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    const refused = await send(jar, route);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
+  });
+});
