@@ -1,6 +1,5 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { activeLowRatingReasons } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -36,8 +35,9 @@ export class SubmitSatisfactionSurveyRating {
     const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.claims.tenantId, reason: 'satisfaction-survey-rating' } });
     if (survey.toSnapshot().sentAt === null || survey.isExpired(ctx.now)) return Ok('EXPIRED');
     const settings = await this.products.replySettingsFor(survey.toSnapshot().productId);
-    // ADR-0089 §2: an archived reason is refused like an unknown one (a page opened before it was archived still offers it).
-    const allowedReasons = settings.isNone() ? [] : activeLowRatingReasons(settings.unwrap().satisfactionSurvey);
+    // ADR-0089 §2: the page offers only active reasons, but one opened before a reason was archived still shows it, so an archived reason is accepted;
+    // an id the product never had is refused.
+    const allowedReasons = settings.isNone() ? [] : settings.unwrap().satisfactionSurvey.lowRatingReasons.map(({ id, text }) => ({ id, text }));
     const rated = survey.rate(
       { rating: command.rating, reasonIds: command.reasonIds, allowedReasons, comment: command.comment },
       ctx,

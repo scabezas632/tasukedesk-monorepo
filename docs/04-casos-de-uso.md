@@ -404,9 +404,10 @@ encuesta, ADR-0089 §1). Los motivos de calificación baja se cuentan solo por i
 texto vigente de los ajustes de la encuesta, marca los archivados y muestra «Motivo eliminado» para un id que
 los ajustes ya no tienen. En los ajustes (`PUT /v1/products/{productId}/satisfaction-survey`) un motivo
 guardado no se quita, se archiva (`archived`; quitarlo es 422 `SATISFACTION_REASON_REMOVAL_NOT_ALLOWED`); un
-archivado no se ofrece en la página pública ni se acepta al calificar, conserva su nombre editable y puede
-volver a ofrecerse. Los motivos que se quitaron antes de existir el archivo vuelven como archivados con el último
-texto que guardó una encuesta (migración de datos). Hay a lo sumo 20 motivos activos y 100 en total. Todo filtrable por producto.
+archivado no se ofrece en la página pública, pero se acepta al calificar desde una página abierta antes de
+archivarlo (un id que el producto nunca tuvo se rechaza); conserva su nombre editable y puede volver a ofrecerse.
+Los motivos que se quitaron antes de existir el archivo vuelven como archivados con el último texto que guardó una
+encuesta (migración de datos). Hay a lo sumo 20 motivos activos y 100 en total. Todo filtrable por producto.
 
 ## Casillas de correo (ADR-0048)
 

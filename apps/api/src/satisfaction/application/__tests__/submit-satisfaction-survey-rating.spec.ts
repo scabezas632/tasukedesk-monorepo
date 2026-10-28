@@ -34,6 +34,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
         scale: SatisfactionScale.THUMBS,
         assigneeId: null,
         ownerTeamId: TEAM,
+        topicId: null,
         expiresAt: new Date('2026-11-10T00:00:00.000Z'),
       },
       ctx(),
@@ -78,7 +79,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
     expect(outcome.unwrap()).toBe('THANKS');
   });
 
-  it('refuses an archived reason as it refuses an unknown one, recording nothing (ADR-0089 §2)', async () => {
+  it('accepts an archived reason (the page was opened before it was archived) and still refuses an unknown one (ADR-0089 §2)', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const survey = await openSent(surveys);
     const products = new FakeReplySettingsDirectory();
@@ -90,9 +91,10 @@ describe('SubmitSatisfactionSurveyRating', () => {
     const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
     const rate = (reasonIds: string[]) =>
       submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating: 0, reasonIds, comment: null });
-    expectErr(await rate([archived.id]), InvalidSurveyRatingError);
     expectErr(await rate(['00000000-0000-7000-8000-0000000000d3']), InvalidSurveyRatingError);
     expect((await surveys.findById(survey.id)).unwrap().toSnapshot().rating).toBeNull();
+    expect(expectOk(await rate([archived.id]))).toBe('THANKS');
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot().reasons).toEqual([{ id: archived.id, text: 'Rude' }]);
     expect(expectOk(await rate([active.id]))).toBe('THANKS');
     expect((await surveys.findById(survey.id)).unwrap().toSnapshot().reasons).toEqual([{ id: active.id, text: 'Slow' }]);
   });
