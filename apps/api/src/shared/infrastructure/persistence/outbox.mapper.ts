@@ -22,7 +22,7 @@ export class OutboxMapper {
   toDocument(event: DomainEvent, meta: { readonly aggregateVersion: number; readonly dedupeKey?: string | undefined }): OutboxDoc {
     // A bug, never input: every event is built from a DomainContext, which always has the actor's tenant (ADR-0030).
     if (typeof event.tenantId !== 'string' || !isCanonicalUuid(event.tenantId)) throw new Error(`Event ${event.type} has no valid tenant`);
-    const payload = this.schemas.parse(event.type, event.payload);
+    const payload = this.schemas.parse(event.type, event.payload, event.schemaVersion);
     return {
       _id: toBinary(event.id),
       type: event.type,
@@ -55,7 +55,7 @@ export class OutboxMapper {
    */
   toEnvelope(doc: OutboxDoc): EventEnvelope {
     if ((doc.tenantId as Binary | null | undefined) == null) throw new Error('An outbox row has no tenant'); // the row is untrusted: its type is not echoed
-    const payload = this.schemas.parse(doc.type, doc.payload);
+    const payload = this.schemas.parse(doc.type, doc.payload, doc.schemaVersion);
     return {
       id: fromBinary(doc._id),
       type: doc.type,

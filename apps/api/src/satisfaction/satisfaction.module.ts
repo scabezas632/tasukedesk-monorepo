@@ -2,7 +2,7 @@ import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
-import { satisfactionEventSchemas } from '@tasuke/contracts';
+import { satisfactionEventSchemas, satisfactionEventSchemasV2 } from '@tasuke/contracts';
 import { ProductsModule } from '../products/products.module.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
@@ -92,6 +92,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(satisfactionEventSchemas)) this.schemas.register(type, schema);
+    for (const [type, schema] of Object.entries(satisfactionEventSchemasV2)) this.schemas.register(type, schema, 2); // ADR-0089 §1
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
     this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
     this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys, this.clock));

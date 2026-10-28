@@ -8,13 +8,19 @@ export const satisfactionSurveySourceSchema = z.enum(['EMAIL', 'WEB', 'API']);
 export type SatisfactionSurveySource = z.infer<typeof satisfactionSurveySourceSchema>;
 
 /**
- * ADR-0089 §1: what schemaVersion 2 adds for the CSAT projection of `analytics`, ids and closed values only. Optional because the same contract parses
- * the schemaVersion 1 rows still in the outbox (retained, ADR-0021), which lack them; every event written from version 2 on carries them all.
+ * ADR-0089 §1: what schemaVersion 2 adds for the CSAT projection of `analytics`, ids and closed values only. Required in the schemaVersion 2 contract
+ * (`topicId` present, null when the ticket has no topic); optional in the contract of any version, which also parses the schemaVersion 1 rows still in
+ * the outbox (retained, ADR-0021) that lack them.
  */
+const v2ProjectionFacts = {
+  scale: satisfactionScaleSchema,
+  source: satisfactionSurveySourceSchema,
+  topicId: id.nullable(),
+};
 const projectionFacts = {
-  scale: satisfactionScaleSchema.optional(),
-  source: satisfactionSurveySourceSchema.optional(),
-  topicId: id.nullable().optional(),
+  scale: v2ProjectionFacts.scale.optional(),
+  source: v2ProjectionFacts.source.optional(),
+  topicId: v2ProjectionFacts.topicId.optional(),
 };
 
 export const surveySkipReasonSchema = z.enum([
@@ -31,35 +37,46 @@ export const surveySkipReasonSchema = z.enum([
 ]);
 export type SurveySkipReason = z.infer<typeof surveySkipReasonSchema>;
 
-/** ADR-0086 §9: satisfaction survey outbox events (ids and ratings only; never comment or reason text). Versions 1 and 2 (ADR-0089 §1). */
+const surveySentFields = {
+  ticketId: id,
+  surveyId: id,
+  productId: id,
+  resolutionCycle: z.number().int().positive(),
+  assigneeId: id.nullable(),
+  ownerTeamId: id,
+};
+const surveySkipped = z.strictObject({
+  ticketId: id,
+  productId: id,
+  resolutionCycle: z.number().int().positive(),
+  reason: surveySkipReasonSchema,
+});
+const ratedFields = {
+  ticketId: id,
+  surveyId: id,
+  productId: id,
+  resolutionCycle: z.number().int().positive(),
+  assigneeId: id.nullable(),
+  rating: z.number().int(),
+  reasonIds: z.array(id),
+  hasComment: z.boolean(),
+};
+
+/**
+ * ADR-0086 §9: satisfaction survey outbox events (ids and ratings only; never comment or reason text), as any version writes them: versions 1 and 2
+ * (ADR-0089 §1). What a consumer parses.
+ */
 export const satisfactionEventSchemas = {
-  'satisfaction.survey-sent': z.strictObject({
-    ticketId: id,
-    surveyId: id,
-    productId: id,
-    resolutionCycle: z.number().int().positive(),
-    assigneeId: id.nullable(),
-    ownerTeamId: id,
-    ...projectionFacts,
-  }),
-  'satisfaction.survey-skipped': z.strictObject({
-    ticketId: id,
-    productId: id,
-    resolutionCycle: z.number().int().positive(),
-    reason: surveySkipReasonSchema,
-  }),
-  'satisfaction.rated': z.strictObject({
-    ticketId: id,
-    surveyId: id,
-    productId: id,
-    resolutionCycle: z.number().int().positive(),
-    assigneeId: id.nullable(),
-    rating: z.number().int(),
-    reasonIds: z.array(id),
-    hasComment: z.boolean(),
-    ownerTeamId: id.optional(),
-    ...projectionFacts,
-  }),
+  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...projectionFacts }),
+  'satisfaction.survey-skipped': surveySkipped,
+  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id.optional(), ...projectionFacts }),
 } as const;
+
+/** ADR-0089 §1: the same events as schemaVersion 2 writes them, every projection fact (and the owner team of a rating) required. */
+export const satisfactionEventSchemasV2 = {
+  'satisfaction.survey-sent': z.strictObject({ ...surveySentFields, ...v2ProjectionFacts }),
+  'satisfaction.survey-skipped': surveySkipped,
+  'satisfaction.rated': z.strictObject({ ...ratedFields, ownerTeamId: id, ...v2ProjectionFacts }),
+} as const satisfies Record<keyof typeof satisfactionEventSchemas, z.ZodType>;
 
 export type SatisfactionEventType = keyof typeof satisfactionEventSchemas;

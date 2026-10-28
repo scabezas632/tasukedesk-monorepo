@@ -127,4 +127,22 @@ describe('OutboxMapper', () => {
     const doc = new OutboxMapper(lenient).toDocument({ ...event, payload: { from: 'a', to: 'b', leaked: 'x' } }, { aggregateVersion: 1 });
     expect(doc.payload).toEqual({ from: 'a', to: 'b' });
   });
+  // ADR-0089 §1: a type can register a stricter contract for one schemaVersion; rows of other versions keep the contract of the type.
+  describe('a contract registered for one schemaVersion', () => {
+    const versioned = new EventSchemaRegistry();
+    versioned.register('sample.rated', z.strictObject({ rating: z.number(), scale: z.string().optional() }));
+    versioned.register('sample.rated', z.strictObject({ rating: z.number(), scale: z.string() }), 2);
+    const versionedMapper = new OutboxMapper(versioned);
+
+    it('applies to events of that version, before the insert and when the row is read back', () => {
+      expect(() => versionedMapper.toDocument(eventOf('sample.rated', aggregate, { rating: 1 }, ctx, 2), { aggregateVersion: 1 })).toThrow(InvalidEventPayloadError);
+      const doc = versionedMapper.toDocument(eventOf('sample.rated', aggregate, { rating: 1, scale: 'THUMBS' }, ctx, 2), { aggregateVersion: 1 });
+      expect(() => versionedMapper.toEnvelope({ ...doc, payload: { rating: 1 } })).toThrow(InvalidEventPayloadError);
+    });
+
+    it('leaves events of other versions to the contract of the type', () => {
+      const doc = versionedMapper.toDocument(eventOf('sample.rated', aggregate, { rating: 1 }, ctx), { aggregateVersion: 1 });
+      expect(versionedMapper.toEnvelope(doc).payload).toEqual({ rating: 1 });
+    });
+  });
 });

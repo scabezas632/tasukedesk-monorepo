@@ -13,6 +13,7 @@ interface StoredReason {
 
 interface ProductRow {
   _id: unknown;
+  tenantId: unknown;
   satisfactionSurvey?: { lowRatingReasons?: StoredReason[] } | null;
 }
 
@@ -29,6 +30,10 @@ const keyOf = (id: StoredReason['id']): string => id.toString('hex');
  * the latest text a survey captured for it: never offered again, always named. The list keeps at most 100 reasons: the extra ones (lowest ids first, so
  * every run picks the same) are left out and only counted in the log. A rerun finds nothing missing and changes nothing; the write is also guarded, so
  * a reason added meanwhile is never duplicated.
+ *
+ * Each product reads only its own surveys, by its tenant and id: the prefix of the `{ tenantId, productId, sentAt }` index, so no product scans the whole
+ * collection. When two surveys captured different texts for the same reason at the same `ratedAt`, the one with the higher id (UUIDv7, so the later
+ * one) wins, and every run restores the same text.
  */
 export const satisfactionHistoricalReasons: Migration = {
   id: '2026-10-28-003-satisfaction-historical-reasons',
@@ -38,16 +43,16 @@ export const satisfactionHistoricalReasons: Migration = {
     const surveys = db.collection(SURVEYS);
     let skippedProducts = 0;
     let skippedReasons = 0;
-    const configured = products.find({ satisfactionSurvey: { $type: 'object' } } as never, { projection: { _id: 1, 'satisfactionSurvey.lowRatingReasons': 1 } });
+    const configured = products.find({ satisfactionSurvey: { $type: 'object' } } as never, { projection: { _id: 1, tenantId: 1, 'satisfactionSurvey.lowRatingReasons': 1 } });
     for await (const product of configured) {
       const current = product.satisfactionSurvey?.lowRatingReasons ?? [];
       const known = new Set(current.map((reason) => keyOf(reason.id)));
       const captured = await surveys
         .aggregate<CapturedReason>([
-          { $match: { productId: product._id, 'reasons.0': { $exists: true } } },
-          { $project: { _id: 0, ratedAt: 1, reasons: 1 } },
+          { $match: { tenantId: product.tenantId, productId: product._id, 'reasons.0': { $exists: true } } },
+          { $project: { _id: 1, ratedAt: 1, reasons: 1 } },
           { $unwind: '$reasons' },
-          { $sort: { ratedAt: -1 } },
+          { $sort: { ratedAt: -1, _id: -1 } },
           { $group: { _id: '$reasons.id', text: { $first: '$reasons.text' } } },
         ])
         .toArray();

@@ -8,6 +8,7 @@ import { MIGRATIONS } from '../../registry.js';
 import { satisfactionHistoricalReasons } from '../2026-10-28-003-satisfaction-historical-reasons.js';
 
 const TENANT = toBinary('00000000-0000-7000-8000-0000000000a1');
+const OTHER_TENANT = toBinary('00000000-0000-7000-8000-0000000000a4');
 const PRODUCT = toBinary('00000000-0000-7000-8000-0000000000a2');
 const OTHER_PRODUCT = toBinary('00000000-0000-7000-8000-0000000000a3');
 const reason = (n: number): Binary => toBinary(`00000000-0000-7000-8000-0000000003${n.toString(16).padStart(2, '0')}`);
@@ -25,9 +26,9 @@ const settings = (lowRatingReasons: readonly object[]) => ({
 });
 
 let surveyCount = 0;
-const ratedSurvey = (product: Binary, ratedAt: Date, reasons: readonly { id: Binary; text: string }[]) => {
+const ratedSurvey = (product: Binary, ratedAt: Date, reasons: readonly { id: Binary; text: string }[], tenantId: Binary = TENANT) => {
   surveyCount += 1;
-  return { _id: surveyId(surveyCount), tenantId: TENANT, productId: product, rating: 0, ratedAt, reasonIds: reasons.map((r) => r.id), reasons };
+  return { _id: surveyId(surveyCount), tenantId, productId: product, rating: 0, ratedAt, reasonIds: reasons.map((r) => r.id), reasons };
 };
 
 interface ProductRow {
@@ -84,6 +85,29 @@ describe('migration 2026-10-28-003-satisfaction-historical-reasons', () => {
     await satisfactionHistoricalReasons.up(db, { tenantIds: [TENANT], log });
     expect(await reasonsOf(PRODUCT)).toEqual(expected);
     expect(warnings).toEqual([]);
+  });
+
+  it('picks the text of the survey with the higher id when two surveys were rated at the same time, so every run restores the same text', async () => {
+    await db.collection('products').insertOne({ _id: PRODUCT, tenantId: TENANT, satisfactionSurvey: settings([]) } as never);
+    const older = ratedSurvey(PRODUCT, at(10), [{ id: reason(2), text: 'Rude' }]);
+    const newer = ratedSurvey(PRODUCT, at(10), [{ id: reason(2), text: 'Impolite' }]);
+    await db.collection('satisfaction_surveys').insertMany([older, newer] as never[]);
+
+    await satisfactionHistoricalReasons.up(db, { tenantIds: [TENANT], log });
+    expect(await reasonsOf(PRODUCT)).toEqual([{ id: reason(2), text: 'Impolite', archived: true }]);
+  });
+
+  // ADR-0030: the surveys are read through the tenant of the product (and its tenantId + productId index), so one of another organization that happens to
+  // hold the same product id never restores a reason.
+  it('reads only the surveys of the product in its own organization', async () => {
+    await db.collection('products').insertOne({ _id: PRODUCT, tenantId: TENANT, satisfactionSurvey: settings([]) } as never);
+    await db.collection('satisfaction_surveys').insertMany([
+      ratedSurvey(PRODUCT, at(10), [{ id: reason(2), text: 'Rude' }]),
+      ratedSurvey(PRODUCT, at(11), [{ id: reason(4), text: 'Not ours' }], OTHER_TENANT),
+    ] as never[]);
+
+    await satisfactionHistoricalReasons.up(db, { tenantIds: [TENANT, OTHER_TENANT], log });
+    expect(await reasonsOf(PRODUCT)).toEqual([{ id: reason(2), text: 'Rude', archived: true }]);
   });
 
   it('keeps the list at 100 reasons: the extra ones are left out and only counted in the log, without ids or texts', async () => {
