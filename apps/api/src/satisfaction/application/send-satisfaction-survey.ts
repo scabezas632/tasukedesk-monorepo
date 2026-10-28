@@ -1,4 +1,5 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { EventDispatcher } from '../../shared/application/event-dispatcher.js';
 import type { EventRecorder } from '../../shared/application/event-recorder.js';
 import { TaskOutcome } from '../../shared/application/scheduled-task-handler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
@@ -42,6 +43,7 @@ export class SendSatisfactionSurvey {
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly logger: AppLogger,
+    private readonly dispatcher?: EventDispatcher & { drain?: () => Promise<number> },
   ) {}
 
   async execute(command: SendSatisfactionSurveyCommand): Promise<TaskOutcome> {
@@ -61,6 +63,7 @@ export class SendSatisfactionSurvey {
     if (existing.isSome()) {
       survey = existing.unwrap();
       if (survey.toSnapshot().sentAt !== null) return TaskOutcome.completed();
+      if (await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx)) return TaskOutcome.completed();
     } else {
       const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
       const opened = SatisfactionSurvey.open(
@@ -108,15 +111,32 @@ export class SendSatisfactionSurvey {
       attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;
-    const record = await this.noticeLog.recordOf(ticket.ticketId, SystemNoticeKind.SATISFACTION_SURVEY, survey.id);
-    if (record?.status !== 'SENT') return TaskOutcome.completed();
+    await this.drainOutbox();
+    if (await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx)) return TaskOutcome.completed();
+    return TaskOutcome.completed();
+  }
 
+  /** Lets outbox-driven notice work finish before reading the system-notice log (Phase 1 in-process dispatcher). */
+  private async drainOutbox(): Promise<void> {
+    const drain = this.dispatcher?.drain;
+    if (drain === undefined) return;
+    while ((await drain.call(this.dispatcher)) > 0);
+  }
+
+  /** Marks the survey sent when the notice record is SENT (idempotent; reloads the aggregate on retries). */
+  private async markSentWhenNoticeLeft(survey: SatisfactionSurvey, ticketId: string, ctx: ReturnType<DomainContextFactory['create']>): Promise<boolean> {
+    const cycle = survey.toSnapshot().resolutionCycle;
+    const record = await this.noticeLog.recordOf(ticketId, SystemNoticeKind.SATISFACTION_SURVEY, survey.id);
+    if (record?.status !== 'SENT') return false;
     const finished = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
-      survey.markSent(ctx);
-      return await this.surveys.save(survey);
+      const fresh = await this.surveys.findByTicketAndCycle(ticketId, cycle);
+      const current = fresh.isSome() ? fresh.unwrap() : survey;
+      if (current.toSnapshot().sentAt !== null) return Ok(undefined);
+      current.markSent(ctx);
+      return await this.surveys.save(current);
     });
     if (finished.isErr()) throw finished.unwrapErr();
-    return TaskOutcome.completed();
+    return true;
   }
 
   private async settingsOf(productId: string): Promise<SatisfactionSurveySettings | undefined> {

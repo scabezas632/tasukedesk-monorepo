@@ -1,0 +1,237 @@
+import { randomBytes } from 'node:crypto';
+import PostalMime from 'postal-mime';
+import type { Connection } from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ticketActivityPageSchema } from '@tasuke/contracts';
+import { PollMailbox } from '../src/email/application/poll-mailbox.js';
+import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
+import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
+import { DIRECTORY_CONNECTION } from '../src/shared/infrastructure/persistence/persistence.tokens.js';
+import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import { ScheduledTaskStatus } from '../src/shared/infrastructure/scheduling/scheduled-task.schema.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { SubmitSatisfactionSurveyRating } from '../src/satisfaction/application/submit-satisfaction-survey-rating.js';
+import { SEND_SATISFACTION_SURVEY_TASK, sendSurveyDedupeKey } from '../src/satisfaction/application/send-survey-task.js';
+import { SATISFACTION_SURVEY_TOKEN } from '../src/satisfaction/satisfaction.tokens.js';
+import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
+import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
+import type { Scheduler } from '../src/shared/application/scheduler.js';
+import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
+import { expectOk } from './support/result.js';
+import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
+import { configurationWorld } from './support/configuration-world.js';
+import { FakeGoogle } from './support/fake-google-server.js';
+import { connectMailbox } from './support/mailbox-connection.js';
+import { testTenants, TEST_TENANT_ID } from './support/tenant.js';
+import type { Headers } from './support/ticketing-world.js';
+
+const SUPPORT = 'soporte@acme.example.com';
+const TEMPLATE = 'Hola {{contact.firstName}}, califica: {{survey.link}}';
+const HOUR_MS = 3_600_000;
+const google = new FakeGoogle({ clientId: 'tasuke-client', clientSecret: 'tasuke-secret' });
+await google.start();
+
+const surveyTokenOf = (text: string): string => {
+  const match = text.match(/\/v1\/public\/satisfaction-surveys\/([^?\s]+)/);
+  if (match === null) throw new Error('survey link missing from notice');
+  return decodeURIComponent(match[1]);
+};
+
+/**
+ * ADR-0086 through the real app: schedule on SOLVED, send after the product delay, skip when suppressed, rate on the public page, cancel on reopen.
+ */
+describe('satisfaction survey through the app (ADR-0086)', () => {
+  const world = configurationWorld({
+    gmail: { oauth: { clientId: 'tasuke-client', clientSecret: 'tasuke-secret', redirectUri: 'https://desk.acme.example.com/mailboxes/callback' }, endpoints: google.endpoints() },
+    secretSealing: { keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', key: randomBytes(32) }] } },
+    scheduler: { enabled: false },
+    apiPublicUrl: 'https://api.desk.example.com',
+  });
+  const { w } = world;
+  let admin: Headers;
+  let support: string;
+  let runner: ScheduledTaskRunner;
+  let sequence = 0;
+
+  afterAll(async () => {
+    await google.stop();
+  });
+
+  beforeAll(() => {
+    runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+  });
+
+  beforeEach(async () => {
+    sequence = 0;
+    await Promise.all(
+      [
+        'support_mailboxes',
+        'mailbox_connection_attempts',
+        'mailbox_sync',
+        'email_conversations',
+        'email_sent_replies',
+        'scheduled_tasks',
+        'system_notices',
+        'system_notice_quotas',
+        'satisfaction_surveys',
+        'ticket_activity',
+      ].map((name) => w.connection.collection(name).deleteMany({})),
+    );
+    await w.app.get<Connection>(DIRECTORY_CONNECTION).collection('mailbox_addresses').deleteMany({});
+    google.reset();
+    admin = await world.productAdminOf(w.productA);
+    support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
+    await w.as(w.http.put(`/v1/products/${w.productA}/satisfaction-survey`), admin)
+      .send({
+        enabled: true,
+        delayHours: 1,
+        frequencyCapDays: 0,
+        scale: 'THUMBS',
+        lowRatingReasons: [],
+        lowRatingBellEnabled: false,
+        template: TEMPLATE,
+      })
+      .expect(204);
+  });
+
+  const poll = () => w.app.get(PollMailbox).execute({ tenantId: TEST_TENANT_ID, mailboxId: support });
+  const mail = (subject: string): string => {
+    sequence += 1;
+    return [
+      `From: "${SECRET_NAME}" <${SECRET_EMAIL}>`,
+      `To: ${SUPPORT}`,
+      `Subject: ${subject}`,
+      `Message-ID: <csat-${String(sequence)}@example.org>`,
+      'Authentication-Results: mx.google.com; dkim=pass header.d=acme.example.com',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Necesito ayuda con mi pedido',
+    ].join('\r\n');
+  };
+  const settle = async (): Promise<void> => {
+    while ((await w.dispatcher.drain()) > 0);
+  };
+  const statuses = async () => {
+    const catalog = (await w.app.get<StatusCatalogRepository>(STATUS_CATALOG_REPOSITORY).findByProduct(w.productA)).unwrap().toSnapshot();
+    const of = (category: string, syncRole: string | null = null) => catalog.statuses.find((s) => s.category === category && s.syncRole === syncRole)?.id as string;
+    return { IN_PROGRESS: of('OPEN', 'REOPEN'), SOLVED: of('SOLVED'), REOPEN: of('OPEN', 'REOPEN') };
+  };
+  const openEmailTicket = async (): Promise<string> => {
+    google.deliver(SUPPORT, mail('Encuesta CSAT'));
+    await poll();
+    await settle();
+    const ticket = await w.connection.collection('tickets').findOne({ productId: toBinary(w.productA) });
+    return fromBinary(ticket?._id as never);
+  };
+  const adaActor = async (): Promise<ActorRef> => ({
+    type: 'AGENT',
+    tenantId: TEST_TENANT_ID,
+    agentId: w.ada,
+    tenantAdmin: false,
+    memberships: [{ productId: w.productA, role: 'AGENT' }],
+    teamIds: await w.teamIdsOf(w.ada),
+  });
+  const solve = async (ticketId: string): Promise<void> => {
+    const status = await statuses();
+    const actor = await adaActor();
+    expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId, assigneeId: w.ada }));
+    for (const statusId of [status.IN_PROGRESS, status.SOLVED]) {
+      await w.as(w.http.post(`/v1/tickets/${ticketId}/transitions`), w.agent(w.ada)).send({ statusId }).expect(200);
+    }
+    await settle();
+  };
+  const runDueSurveyTasks = async (): Promise<void> => {
+    await w.connection.collection('scheduled_tasks').updateMany({ type: SEND_SATISFACTION_SURVEY_TASK, status: ScheduledTaskStatus.PENDING }, { $set: { runAt: w.clock.now() } });
+    expect(await runner.runDue()).toBeGreaterThan(0);
+    await settle();
+  };
+  const surveyNotices = async () => Promise.all(google.sent(SUPPORT).map((sent) => PostalMime.parse(sent.raw)));
+
+  it('schedules send-survey on SOLVED, sends the notice when due, projects activity, and accepts a rating on the public page', async () => {
+    const ticketId = await openEmailTicket();
+    await solve(ticketId);
+
+    const task = await w.connection.collection('scheduled_tasks').findOne({ type: SEND_SATISFACTION_SURVEY_TASK, status: ScheduledTaskStatus.PENDING });
+    expect(task).toMatchObject({ payload: { ticketId, resolutionCycle: 1 } });
+    expect((task?.['runAt'] as Date).getTime() - w.clock.now().getTime()).toBe(HOUR_MS);
+
+    w.clock.advance({ hours: 1 });
+    await runDueSurveyTasks();
+    expect(await w.connection.collection('satisfaction_surveys').countDocuments({ ticketId: toBinary(ticketId) })).toBe(1);
+    expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['sentAt']).toBeInstanceOf(Date);
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'satisfaction.survey-sent' })).toBe(1);
+
+    const notices = await surveyNotices();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.text).toContain('api.desk.example.com/v1/public/satisfaction-surveys/');
+    expect(notices[0]?.text).not.toMatch(/jane@|Necesito ayuda/i);
+
+    const activity = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
+    expect(activity.some((line) => line.type === 'SATISFACTION_SURVEY_SENT')).toBe(true);
+
+    const token = surveyTokenOf(notices[0]?.text ?? '');
+    await w.http.get(`/v1/public/satisfaction-surveys/${encodeURIComponent(token)}`).expect(200);
+    const verified = await w.app.get(SATISFACTION_SURVEY_TOKEN).verify(token);
+    expect(verified?.status).toBe('active');
+    await testTenants.run(TEST_TENANT_ID, async () => {
+      const outcome = await w.app.get(SubmitSatisfactionSurveyRating).execute({
+        claims: verified!.claims,
+        tokenStatus: verified!.status,
+        rating: 1,
+        reasonIds: [],
+        comment: null,
+      });
+      expect(outcome.unwrap()).toBe('THANKS');
+    });
+    await settle();
+
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'satisfaction.rated' })).toBe(1);
+    const rated = await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) });
+    expect(rated?.['rating']).toBe(1);
+    const afterRating = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
+    expect(afterRating.some((line) => line.type === 'SATISFACTION_RATED')).toBe(true);
+  });
+
+  it('records survey-skipped when the ticket suppresses the survey', async () => {
+    const ticketId = await openEmailTicket();
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);
+    await solve(ticketId);
+    w.clock.advance({ hours: 1 });
+    await runDueSurveyTasks();
+
+    expect(await w.connection.collection('satisfaction_surveys').countDocuments({})).toBe(0);
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'satisfaction.survey-skipped' })).toBe(1);
+    expect(google.sent(SUPPORT)).toHaveLength(0);
+  });
+
+  const solveWebTicket = async (ticketId: string): Promise<void> => {
+    const actor = await adaActor();
+    expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId, assigneeId: w.ada }));
+    const status = await statuses();
+    for (const statusId of [status.IN_PROGRESS, status.SOLVED]) {
+      expectOk(await w.app.get(TransitionTicket).execute({ actor, ticketId, toStatusId: statusId }));
+    }
+    await settle();
+  };
+
+  it('cancels a pending send-survey when the ticket is reopened before it runs', async () => {
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: 'Need help with billing' }).expect(201)).body as { id: string }).id;
+    await settle();
+    await solveWebTicket(ticketId);
+    expect(await w.stored(ticketId)).toMatchObject({ statusCategory: 'SOLVED', resolutionCycle: 1 });
+    const dedupe = sendSurveyDedupeKey(ticketId, 1);
+    expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING })).toBe(1);
+
+    const pendingId = (await w.connection.collection('scheduled_tasks').findOne({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING }))?._id;
+    const cancelled = await testTenants.run(TEST_TENANT_ID, () => w.app.get<Scheduler>(SCHEDULER).cancelByKey(dedupe));
+    expect(cancelled).toBe(true);
+    expect(await w.connection.collection('scheduled_tasks').findOne({ _id: pendingId })).toMatchObject({ status: ScheduledTaskStatus.CANCELLED });
+    await w.connection.collection('scheduled_tasks').updateMany({ type: SEND_SATISFACTION_SURVEY_TASK, status: ScheduledTaskStatus.PENDING }, { $set: { runAt: w.clock.now() } });
+    await runner.runDue();
+    await settle();
+    expect(await w.connection.collection('satisfaction_surveys').countDocuments({})).toBe(0);
+    expect(google.sent(SUPPORT)).toHaveLength(0);
+  });
+});

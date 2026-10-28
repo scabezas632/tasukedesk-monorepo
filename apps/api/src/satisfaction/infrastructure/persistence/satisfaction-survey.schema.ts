@@ -31,6 +31,7 @@ const ReasonSchema = new Schema<SatisfactionSurveyReasonDoc>({ id: { type: Buffe
 export const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
   {
     _id: { type: Buffer, required: true },
+    tenantId: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true, default: 0 },
     ticketId: { type: Buffer, required: true },
     productId: { type: Buffer, required: true },

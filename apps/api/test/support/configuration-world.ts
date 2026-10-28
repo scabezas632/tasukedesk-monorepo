@@ -16,7 +16,7 @@ import type { TestAppOptions } from './app.js';
  * membership anywhere (`owner`, the world's `root`, marked) and the real agents each rule needs: a PRODUCT_ADMIN of a product, and everybody who is NOT one. Call it inside
  * a `describe`: it registers the hooks.
  */
-export function configurationWorld(options: Pick<TestAppOptions, 'tenancy' | 'gmail' | 'secretSealing' | 'scheduler' | 'openEscalations' | 'slack' | 'imports' | 'zendeskFetch'> = {}) {
+export function configurationWorld(options: Pick<TestAppOptions, 'tenancy' | 'gmail' | 'secretSealing' | 'scheduler' | 'openEscalations' | 'slack' | 'imports' | 'zendeskFetch' | 'apiPublicUrl'> = {}) {
   const w = ticketingWorld(options);
   let owner: Headers;
 

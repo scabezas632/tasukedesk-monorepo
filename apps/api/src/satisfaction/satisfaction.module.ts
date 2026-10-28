@@ -15,7 +15,7 @@ import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
-import { parsePublicUrlEnv } from '../config/public-url.config.js';
+import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { AGGREGATE_WRITER } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -35,6 +35,8 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { InMemoryRateLimiter } from '../shared/infrastructure/in-memory-rate-limiter.js';
 import { SecretSealingModule } from '../shared/infrastructure/secrets/secret-sealing.module.js';
 import { secretSealingConfig } from '../shared/infrastructure/secrets/secret-sealing.config.js';
+import { EVENT_DISPATCHER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { InProcessEventDispatcher } from '../shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { SendSystemNotice } from '../ticketing/application/send-system-notice.js';
 import type { ReplySettingsDirectory } from '../ticketing/application/ports/reply-settings.directory.js';
 import type { MessageRepository } from '../ticketing/domain/message.repository.js';
@@ -100,7 +102,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
 }
 
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [PublicSatisfactionSurveyController],
   providers: [
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
@@ -127,8 +129,9 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     {
       provide: SATISFACTION_SURVEY_LINK,
-      useFactory: (tokens: SatisfactionSurveyTokenIssuer) => new ConfigSatisfactionSurveyLink(parsePublicUrlEnv(process.env) ?? 'http://localhost:3000', tokens),
-      inject: [SATISFACTION_SURVEY_TOKEN],
+      useFactory: (config: ConfigType<typeof apiPublicUrlConfig>, tokens: SatisfactionSurveyTokenIssuer) =>
+        new ConfigSatisfactionSurveyLink(config.publicUrl ?? 'http://localhost:3000', tokens),
+      inject: [apiPublicUrlConfig.KEY, SATISFACTION_SURVEY_TOKEN],
     },
     {
       provide: GetSatisfactionSurveyPage,
@@ -156,8 +159,9 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
         events: EventRecorder,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new SendSatisfactionSurvey(tickets, surveys, products, notices, noticeLog, links, events, unitOfWork, contexts, new NestAppLogger(SendSatisfactionSurvey.name)),
-      inject: [TICKET_SURVEY_CONTEXT_READER, SATISFACTION_SURVEY_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, SendSystemNotice, SYSTEM_NOTICE_LOG, SATISFACTION_SURVEY_LINK, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+        dispatcher: InProcessEventDispatcher,
+      ) => new SendSatisfactionSurvey(tickets, surveys, products, notices, noticeLog, links, events, unitOfWork, contexts, new NestAppLogger(SendSatisfactionSurvey.name), dispatcher),
+      inject: [TICKET_SURVEY_CONTEXT_READER, SATISFACTION_SURVEY_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY, SendSystemNotice, SYSTEM_NOTICE_LOG, SATISFACTION_SURVEY_LINK, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, EVENT_DISPATCHER],
     },
     SatisfactionHandlerRegistration,
   ],
