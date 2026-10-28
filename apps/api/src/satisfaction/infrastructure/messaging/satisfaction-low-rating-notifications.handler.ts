@@ -5,6 +5,7 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { isLowRating } from '../../../shared/kernel/satisfaction-scale.js';
 import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
 import type { NotifyAgents } from '../../../notifications/application/notify-agents.js';
+import { SatisfactionSurveySnapshotUnavailableError } from '../../application/satisfaction-survey-snapshot-unavailable.error.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
 
 const RATED = 'satisfaction.rated';
@@ -29,7 +30,7 @@ export class SatisfactionLowRatingNotificationsHandler implements EventHandler {
     const settings = await this.products.replySettingsFor(rated.productId);
     if (settings.isNone() || !settings.unwrap().satisfactionSurvey.lowRatingBellEnabled) return;
     const found = await this.surveys.findById(rated.surveyId);
-    if (found.isNone()) return;
+    if (found.isNone()) throw new SatisfactionSurveySnapshotUnavailableError(rated.surveyId);
     const scale = found.unwrap().toSnapshot().scale;
     if (!isLowRating(scale, rated.rating)) return;
     const result = await this.notify.execute({

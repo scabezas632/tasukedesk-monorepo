@@ -9,6 +9,8 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { NotificationPolicy } from '../../../../notifications/application/notification.policy.js';
 import { NotifyAgents } from '../../../../notifications/application/notify-agents.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import { SatisfactionSurveySnapshotUnavailableError } from '../../../application/satisfaction-survey-snapshot-unavailable.error.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
@@ -104,5 +106,20 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     expect(store.all()).toEqual([]);
     await handler.handle(envelope({ ...ratedPayload(), assigneeId: null }));
     expect(store.all()).toEqual([]);
+  });
+
+  it('retries when the survey is not readable yet', async () => {
+    const empty = new InMemorySatisfactionSurveyRepository();
+    const retry = new SatisfactionLowRatingNotificationsHandler(
+      new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
+      products,
+      empty,
+    );
+    await expect(retry.handle(envelope(ratedPayload()))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
+    expect(store.all()).toEqual([]);
+  });
+
+  it('rejects a payload that breaks the contract', async () => {
+    await expect(handler.handle(envelope({ ticketId: TICKET }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });

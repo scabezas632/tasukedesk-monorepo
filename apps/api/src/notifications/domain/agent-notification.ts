@@ -75,8 +75,8 @@ export interface NewAgentNotification {
    * «Automatización: <name>»). Configuration of the product, never a customer's or an agent's words. `null` for every other kind.
    */
   readonly automation?: AutomationNoticeFacts | null;
-  /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` for every other kind. */
-  readonly satisfactionRating: number | null;
+  /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` (or absent) for every other kind. */
+  readonly satisfactionRating?: number | null;
 }
 
 export interface AutomationNoticeFacts {
@@ -99,7 +99,7 @@ export interface AgentNotification extends NewAgentNotification {
 
 export const AgentNotification = {
   create(input: NewAgentNotification, now: Date): AgentNotification {
-    return { ...input, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
+    return { ...input, satisfactionRating: input.satisfactionRating ?? null, createdAt: now, readAt: null, expiresAt: new Date(now.getTime() + RETENTION_MS) };
   },
 
   /** Read once: the first instant stays. */

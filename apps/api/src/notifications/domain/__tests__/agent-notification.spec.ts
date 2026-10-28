@@ -9,13 +9,14 @@ const input = {
   ticketId: '00000000-0000-7000-8000-0000000000f1',
   ticketNumber: 'IBU-1042',
   productId: '00000000-0000-7000-8000-0000000000e2',
-  slaClock: null, bounceCode: null, satisfactionRating: null,
+  slaClock: null, bounceCode: null,
   sourceEventId: '00000000-0000-7000-8000-0000000000e1',
 } as const;
 
 describe('AgentNotification', () => {
   it('is born unread, at the instant it is given, and expires after the retention', () => {
     const notice = AgentNotification.create(input, AT);
+    expect(notice.satisfactionRating).toBeNull();
     expect(notice.readAt).toBeNull();
     expect(notice.createdAt).toEqual(AT);
     expect(NOTIFICATION_RETENTION_DAYS).toBe(90);

@@ -1,4 +1,5 @@
 import type { Model } from 'mongoose';
+import { ticketActivityEntrySchema } from '@tasuke/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -54,6 +55,30 @@ describe('MongoTicketActivityStore', () => {
     await db.connection.collection(TICKET_ACTIVITY_COLLECTION).updateOne({ eventId: toBinary(activityEvent(1)) }, { $unset: { 'facts.targetMinutes': '' } });
     const [line] = await store.page({ ticketId: activityTicket(1), limit: 50, escalationIds: [] });
     expect(line?.fact).toEqual({ type: 'SLA_AT_RISK', clock: 'FIRST_RESPONSE', targetMinutes: null });
+  });
+
+  it('round-trips SATISFACTION_RATED with enriched strings (ADR-0086 §8)', async () => {
+    await model.deleteMany({});
+    const surveyId = activityTicket(0xa1);
+    const fact = {
+      type: 'SATISFACTION_RATED' as const,
+      surveyId,
+      resolutionCycle: 1,
+      rating: 0,
+      scale: 'THUMBS' as const,
+      reasonTexts: ['Slow reply'],
+      comment: 'Took too long',
+    };
+    await store.append([activityEntry(1, { fact, actor: { type: 'SYSTEM', id: null } })]);
+    const [line] = await store.page({ ticketId: activityTicket(1), limit: 50, escalationIds: [] });
+    expect(line?.fact).toEqual(fact);
+    const wire = {
+      id: activityEvent(1),
+      occurredAt: line!.occurredAt.toISOString(),
+      actor: line!.actor,
+      ...line!.fact,
+    };
+    expect(ticketActivityEntrySchema.parse(wire)).toEqual(wire);
   });
 
   it('reads a release stored before ADR-0071 as released by nobody (the system)', async () => {

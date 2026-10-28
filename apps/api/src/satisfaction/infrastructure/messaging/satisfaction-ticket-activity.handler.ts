@@ -6,6 +6,7 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { TicketActivityStore } from '../../../ticketing/application/ports/ticket-activity.store.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../../ticketing/application/ticket-activity.js';
+import { SatisfactionSurveySnapshotUnavailableError } from '../../application/satisfaction-survey-snapshot-unavailable.error.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
 
 const schemas = satisfactionEventSchemas;
@@ -61,10 +62,8 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
       case 'satisfaction.rated': {
         const rated = parse(type, payload);
         const found = await this.surveys.findById(rated.surveyId);
-        const snapshot = found.isSome() ? found.unwrap().toSnapshot() : null;
-        const reasonTexts = snapshot === null ? [] : snapshot.reasons.map((r) => r.text);
-        const comment = snapshot?.comment ?? null;
-        const scale = snapshot?.scale ?? 'THUMBS';
+        if (found.isNone()) throw new SatisfactionSurveySnapshotUnavailableError(rated.surveyId);
+        const snapshot = found.unwrap().toSnapshot();
         return {
           ticketId: rated.ticketId,
           fact: {
@@ -72,9 +71,9 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
             surveyId: rated.surveyId,
             resolutionCycle: rated.resolutionCycle,
             rating: rated.rating,
-            scale,
-            reasonTexts,
-            comment,
+            scale: snapshot.scale,
+            reasonTexts: snapshot.reasons.map((r) => r.text),
+            comment: snapshot.comment,
           },
         };
       }

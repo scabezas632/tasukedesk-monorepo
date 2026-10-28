@@ -3,6 +3,8 @@ import { InMemoryTicketActivity } from '../../../../../test/in-memory/in-memory-
 import { InMemorySatisfactionSurveyRepository } from '../../../../../test/in-memory/in-memory-satisfaction-survey.repository.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
+import { SatisfactionSurveySnapshotUnavailableError } from '../../../application/satisfaction-survey-snapshot-unavailable.error.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
@@ -120,5 +122,27 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
       reasonTexts: ['Slow reply'],
       comment: 'Took too long',
     });
+  });
+
+  it('retries when the survey is not readable yet instead of writing a fabricated rated line', async () => {
+    await expect(
+      handler.handle(
+        envelope('satisfaction.rated', {
+          ticketId: TICKET,
+          surveyId: SURVEY,
+          productId: PRODUCT,
+          resolutionCycle: 1,
+          assigneeId: AGENT,
+          rating: 0,
+          reasonIds: [],
+          hasComment: false,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
+    expect(store.entries).toEqual([]);
+  });
+
+  it('rejects a rated payload that breaks the contract', async () => {
+    await expect(handler.handle(envelope('satisfaction.rated', { ticketId: TICKET }))).rejects.toBeInstanceOf(PermanentHandlerError);
   });
 });

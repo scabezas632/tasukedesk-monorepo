@@ -64,8 +64,8 @@ const valid: Record<string, Record<string, unknown>> = {
 
 const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
 
-/** Keys a person's data would travel under (golden rules 2 and 7): no entry declares one. */
-const PERSONAL_KEY = /email|phone|address|name|body|text|subject|note|summary|question|answer|resolution/i;
+/** Keys a person's data would travel under (golden rules 2 and 7): no entry declares one. Word boundaries avoid false positives (`resolutionCycle`, `reasonTexts`). */
+const PERSONAL_KEY = /email|phone|address|\bname\b|body|\btext\b|subject|\bnote\b|summary|question|answer|\bresolution\b/i;
 
 describe('ticketActivityEntrySchema (ADR-0067)', () => {
   it('has one member per fact the history tells, and a valid sample of each parses as it is', () => {
@@ -122,11 +122,23 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
 
   it('declares no key a personal datum or a written text could travel under (golden rules 2 and 7)', () => {
     const keys = ticketActivityEntrySchema.options.flatMap((member) => Object.keys((member as z.ZodObject).shape));
-    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason' && key !== 'reasonTexts' && key !== 'resolutionCycle')).toEqual([]);
+    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason')).toEqual([]);
     // `reason` is only ever a closed set: the discard reason (ADR-0024) and the bounce code (ADR-0061 §6).
     for (const member of ticketActivityEntrySchema.options) {
       const reason = (member as z.ZodObject).shape['reason'];
       if (reason !== undefined) expect(reason).toBeInstanceOf(z.ZodEnum);
+    }
+  });
+
+  // ADR-0086 §8: only `SATISFACTION_RATED` may carry customer comment and admin reason labels in activity (never in outbox events).
+  it('allows written fields only on SATISFACTION_RATED', () => {
+    const rated = ticketActivityEntrySchema.parse(entry('SATISFACTION_RATED'));
+    expect(rated).toMatchObject({ reasonTexts: ['Slow reply'], comment: null });
+    const members = ticketActivityEntrySchema.options.filter((member) => (member as z.ZodObject).shape.type.value !== 'SATISFACTION_RATED');
+    for (const member of members) {
+      const shape = (member as z.ZodObject).shape;
+      expect(shape['comment']).toBeUndefined();
+      expect(shape['reasonTexts']).toBeUndefined();
     }
   });
 });

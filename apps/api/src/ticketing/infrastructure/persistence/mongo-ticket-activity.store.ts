@@ -33,7 +33,7 @@ const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
   fact: { type: doc.type, ...defaultsOf(doc.type), ...doc.facts } as TicketActivityFact, // written from a TicketActivityFact
 });
 
-/** The fields of a fact but its type, as the document keeps them: every one is an id, a code, a number or `null`. */
+/** The fields of a fact but its type, as the document keeps them: ids, codes, numbers, `null`, and for `SATISFACTION_RATED` only the enriched strings ADR-0086 §8 allows in activity. */
 const factsOf = (fact: TicketActivityFact): Record<string, string | number | null | string[]> =>
   Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type')) as Record<string, string | number | null | string[]>;
 
