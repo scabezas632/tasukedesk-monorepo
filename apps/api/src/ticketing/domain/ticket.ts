@@ -818,6 +818,8 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(move.statusCategory)) return invalid('statusCategory');
     if (current.statusId === move.statusId) return Ok(undefined);
     const productId = this.state.productId as string; // a product ticket always has one
+    // ADR-0086 §1: only ENTERING SOLVED opens a resolution cycle (`enter` increments it, so it is at least 1); a move within SOLVED names none.
+    const entersSolved = move.statusCategory === StatusCategory.SOLVED && current.statusCategory !== StatusCategory.SOLVED;
     this.enter({ type: TicketStateType.PRODUCT, statusId: move.statusId, statusCategory: move.statusCategory, workflowVersion: current.workflowVersion }, ctx);
     this.record(
       eventOf(
@@ -831,7 +833,7 @@ export class Ticket extends AggregateRoot<string> {
           from: current.statusCategory,
           to: move.statusCategory,
           workflowVersion: current.workflowVersion,
-          ...(move.statusCategory === StatusCategory.SOLVED ? { resolutionCycle: this.state.resolutionCycle } : {}),
+          ...(entersSolved ? { resolutionCycle: this.state.resolutionCycle } : {}),
         },
         ctx,
       ),

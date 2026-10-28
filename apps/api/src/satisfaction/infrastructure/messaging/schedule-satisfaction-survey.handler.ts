@@ -32,8 +32,10 @@ export class ScheduleSatisfactionSurveyHandler implements EventHandler {
     }
     const payload = ticketingEventSchemas[STATUS_CHANGED].safeParse(event.payload);
     if (!payload.success) throw new PermanentHandlerError('The payload of ticketing.ticket-status-changed breaks its contract', 'INVALID_PAYLOAD');
-    if (payload.data.to !== StatusCategory.SOLVED || payload.data.resolutionCycle === undefined) return;
-    await this.schedule(payload.data.ticketId, payload.data.productId, payload.data.resolutionCycle, event.occurredAt);
+    // Only ENTERING SOLVED opens a cycle: a move within SOLVED (an event written before the domain stopped naming a cycle on it included) schedules nothing.
+    const { from, to, resolutionCycle } = payload.data;
+    if (to !== StatusCategory.SOLVED || from === StatusCategory.SOLVED || resolutionCycle === undefined) return;
+    await this.schedule(payload.data.ticketId, payload.data.productId, resolutionCycle, event.occurredAt);
   }
 
   private async schedule(ticketId: string, productId: string, resolutionCycle: number, occurredAt: Date): Promise<void> {

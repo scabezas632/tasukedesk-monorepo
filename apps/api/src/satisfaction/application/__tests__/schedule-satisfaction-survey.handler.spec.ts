@@ -127,9 +127,37 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
       payload,
     });
     await handler.handle(base('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, from: 'NEW', to: 'SOLVED', workflowVersion: 1, resolutionCycle: 1 }));
-    await handler.handle(base('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: NEXT, toStatusId: NEXT, from: 'SOLVED', to: 'SOLVED', workflowVersion: 1, resolutionCycle: 2 }));
+    await handler.handle(base('ticketing.ticket-status-changed', { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, from: 'OPEN', to: 'SOLVED', workflowVersion: 1, resolutionCycle: 2 }));
     await handler.handle(base('ticketing.ticket-reopened', { ticketId: TICKET, productId: PRODUCT, fromStatusId: NEXT, toStatusId: STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 1, messageId: MESSAGE, resolutionCycle: 1 }));
     expect(scheduler.tasks.some((t) => t.dedupeKey === sendSurveyDedupeKey(TICKET, 1) && t.status === 'CANCELLED')).toBe(true);
     expect(scheduler.pending().some((t) => t.dedupeKey === sendSurveyDedupeKey(TICKET, 2))).toBe(true);
+  });
+
+  it('schedules only when the ticket ENTERS SOLVED: a move within SOLVED schedules nothing, even when it names a cycle', async () => {
+    const scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 1, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x {{survey.link}}' } });
+    const handler = new ScheduleSatisfactionSurveyHandler(scheduler, products);
+    const moved = (payload: Record<string, unknown>): EventEnvelope => ({
+      id: '00000000-0000-7000-8000-0000000000a9',
+      type: 'ticketing.ticket-status-changed',
+      schemaVersion: 1,
+      occurredAt: clock.now(),
+      aggregateType: 'Ticket',
+      aggregateId: TICKET,
+      aggregateVersion: 2,
+      tenantId: TEST_TENANT_ID,
+      productId: PRODUCT,
+      actor: { type: 'SYSTEM', id: 'test' },
+      correlationId: 'corr',
+      causationId: 'corr',
+      payload: { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: NEXT, workflowVersion: 1, ...payload },
+    });
+    // an event written before the fix could name the cycle on a move within SOLVED; one written after it names none
+    await handler.handle(moved({ from: 'SOLVED', to: 'SOLVED', resolutionCycle: 3 }));
+    await handler.handle(moved({ from: 'SOLVED', to: 'SOLVED' }));
+    expect(scheduler.tasks).toEqual([]);
+    await handler.handle(moved({ from: 'OPEN', to: 'SOLVED', resolutionCycle: 4 }));
+    expect(scheduler.pending()).toEqual([expect.objectContaining({ type: SEND_SATISFACTION_SURVEY_TASK, payload: { ticketId: TICKET, resolutionCycle: 4 } })]);
   });
 });
