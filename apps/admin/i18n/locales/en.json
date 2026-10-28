@@ -2121,6 +2121,13 @@
         "ONE_TO_FIVE": "1 to 5"
       },
       "lowRatingBell": "Notify the assignee when the rating is low",
+      "reportMinimumRole": {
+        "label": "Who sees the satisfaction report",
+        "hint": "The least role in the product that sees the report. Lower roles do not see it.",
+        "AGENT": "Every agent of the product",
+        "SUPERVISOR": "Supervisors and administrators",
+        "PRODUCT_ADMIN": "Product administrators only"
+      },
       "reasons": {
         "title": "Low-rating reasons (optional)",
         "hint": "Shown to the customer after a low rating; leave empty to hide the list.",
@@ -2192,7 +2199,11 @@
         "title": "No surveys in this period",
         "text": "No survey was sent between those dates. Try another period or check that the survey is on."
       },
-      "settings": "Configure the survey"
+      "settings": "Configure the survey",
+      "forbidden": {
+        "title": "The satisfaction report is not available for your role",
+        "text": "The administrator of {product} chooses which roles see this report. Ask them if you need it."
+      }
     },
     "sla": {
       "title": "SLA",

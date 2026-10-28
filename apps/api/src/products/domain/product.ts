@@ -258,7 +258,7 @@ export class Product extends AggregateRoot<string> {
   }
 
   configureSatisfactionSurvey(input: SatisfactionSurveySettingsInput, ctx: DomainContext): Result<void, InvalidSatisfactionSurveySettingsError> {
-    const parsed = parseSatisfactionSurveySettings(input);
+    const parsed = parseSatisfactionSurveySettings({ ...input, reportMinimumRole: input.reportMinimumRole ?? this.satisfactionSurvey.reportMinimumRole });
     if (parsed.isErr()) return Err(new InvalidSatisfactionSurveySettingsError(...fieldOfSatisfactionSettingsProblem(parsed.unwrapErr())));
     const next = parsed.unwrap();
     if (this.state.satisfactionSurvey !== null && JSON.stringify(this.satisfactionSurvey) === JSON.stringify(next)) return Ok(undefined);

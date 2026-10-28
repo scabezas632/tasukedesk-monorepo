@@ -87,8 +87,17 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
       scale: SatisfactionScale.THUMBS,
       lowRatingReasons: [],
       lowRatingBellEnabled: true,
+      reportMinimumRole: 'PRODUCT_ADMIN',
       template: null,
       defaultTemplate: DEFAULT_SATISFACTION_SURVEY_TEMPLATES.es,
     });
+  });
+
+  it('keeps the minimum role that sees the CSAT report when a client leaves it out (ADR-0089 §3)', async () => {
+    const admin = member(productId, 'PRODUCT_ADMIN');
+    expectOk(await configure.execute({ actor: admin, productId, ...settings, reportMinimumRole: 'AGENT' }));
+    expect(expectOk(await get.execute({ actor: admin, productId })).reportMinimumRole).toBe('AGENT');
+    expectOk(await configure.execute({ actor: admin, productId, ...settings, delayHours: 12 }));
+    expect(expectOk(await get.execute({ actor: admin, productId }))).toMatchObject({ delayHours: 12, reportMinimumRole: 'AGENT' });
   });
 });

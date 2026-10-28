@@ -2121,6 +2121,13 @@
         "ONE_TO_FIVE": "1 a 5"
       },
       "lowRatingBell": "Avisar al asignado cuando la calificación sea baja",
+      "reportMinimumRole": {
+        "label": "Quién ve el informe de satisfacción",
+        "hint": "El rol mínimo en el producto para ver el informe. Quien tiene un rol menor no lo ve.",
+        "AGENT": "Todos los agentes del producto",
+        "SUPERVISOR": "Supervisores y administradores",
+        "PRODUCT_ADMIN": "Solo administradores del producto"
+      },
       "reasons": {
         "title": "Motivos de calificación baja (opcional)",
         "hint": "El cliente los ve tras una calificación baja; déjalo vacío para no mostrar lista.",
@@ -2192,7 +2199,11 @@
         "title": "Sin encuestas en este periodo",
         "text": "No se envió ninguna encuesta entre esas fechas. Prueba con otro periodo o revisa que la encuesta esté activa."
       },
-      "settings": "Configurar la encuesta"
+      "settings": "Configurar la encuesta",
+      "forbidden": {
+        "title": "El informe de satisfacción no está disponible para tu rol",
+        "text": "El administrador de {product} elige qué roles ven este informe. Si lo necesitas, pídeselo."
+      }
     },
     "sla": {
       "title": "SLA",

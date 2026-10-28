@@ -24,7 +24,7 @@ describe('GetSatisfactionSurveyPage', () => {
   it('shows the expired page when the token is past exp even if the survey row still exists', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x' } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' } });
     const opened = SatisfactionSurvey.open(
       {
         ticketId: TICKET,

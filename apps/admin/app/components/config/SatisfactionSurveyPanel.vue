@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings } from '@tasuke/sdk';
+import type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings, SatisfactionSurveySettingsReportMinimumRole } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import {
@@ -37,6 +37,7 @@ const frequencyCapDays = ref(7);
 const scale = ref<SatisfactionScale>('THUMBS');
 const lowRatingBellEnabled = ref(true);
 const lowRatingReasons = ref<SatisfactionLowRatingReason[]>([]);
+const reportMinimumRole = ref<SatisfactionSurveySettingsReportMinimumRole>('PRODUCT_ADMIN');
 const template = ref('');
 
 const load = (settings: SatisfactionSurveySettings): void => {
@@ -46,12 +47,18 @@ const load = (settings: SatisfactionSurveySettings): void => {
   scale.value = settings.scale;
   lowRatingBellEnabled.value = settings.lowRatingBellEnabled;
   lowRatingReasons.value = settings.lowRatingReasons.map((r) => ({ ...r }));
+  reportMinimumRole.value = settings.reportMinimumRole;
   template.value = settings.template ?? '';
 };
 watch(() => props.settings, load, { immediate: true });
 
 const scaleOptions = computed(() =>
   (['THUMBS', 'ONE_TO_THREE', 'ONE_TO_FIVE'] as const).map((value) => ({ value, label: t(`config.satisfactionSurvey.scale.${value}`) })),
+);
+
+// ADR-0089 §3: who sees the CSAT report, from the least to the most privileged role.
+const reportMinimumRoleOptions = computed(() =>
+  (['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const).map((value) => ({ value, label: t(`config.satisfactionSurvey.reportMinimumRole.${value}`) })),
 );
 
 const unknown = computed(() => unknownSatisfactionSurveyFields(template.value));
@@ -147,6 +154,7 @@ const body = (): ConfigureSatisfactionSurveyRequest => {
     scale: scale.value,
     lowRatingBellEnabled: lowRatingBellEnabled.value,
     lowRatingReasons: lowRatingReasons.value.map((r) => ({ id: r.id, text: r.text.trim() })).filter((r) => r.text !== ''),
+    reportMinimumRole: reportMinimumRole.value,
     template: text === '' ? null : text,
   };
 };
@@ -222,6 +230,17 @@ async function save(): Promise<void> {
           v-model="lowRatingBellEnabled"
           :label="t('config.satisfactionSurvey.lowRatingBell')"
         />
+        <div
+          class="csat__report-role"
+          data-part="csat-report-minimum-role"
+        >
+          <UiSelect
+            v-model="reportMinimumRole"
+            :label="t('config.satisfactionSurvey.reportMinimumRole.label')"
+            :options="reportMinimumRoleOptions"
+          />
+          <p class="csat__hint">{{ t('config.satisfactionSurvey.reportMinimumRole.hint') }}</p>
+        </div>
         <section class="csat__reasons">
           <h3>{{ t('config.satisfactionSurvey.reasons.title') }}</h3>
           <p class="csat__hint">{{ t('config.satisfactionSurvey.reasons.hint') }}</p>

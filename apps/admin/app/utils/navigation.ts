@@ -1,5 +1,8 @@
 import type { AgentMe } from '@tasuke/sdk';
 
+/** The roles of a product, as the API names them in an agent's memberships. */
+export type ProductRole = AgentMe['memberships'][number]['role'];
+
 /** The views of the queue; each is a route (`/inbox`, `/assigned`, ...). */
 export const VIEWS = ['inbox', 'assigned', 'unassigned', 'discarded'] as const;
 export type View = (typeof VIEWS)[number];
@@ -19,6 +22,8 @@ export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
   readonly installation?: boolean;
+  /** ADR-0089 §3: the least role that sees the CSAT report of the product in use, from its survey settings; unknown (not read yet, or unreadable) reads as PRODUCT_ADMIN, the default. */
+  readonly satisfactionReportMinimumRole?: ProductRole | undefined;
 }
 
 /** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
@@ -44,6 +49,17 @@ export const administersAnyProduct = (me: AgentMe): boolean => me.memberships.so
 /** Whether the agent has a role in this product, whichever. */
 export const memberOfProduct = (me: AgentMe, productId: string | undefined): boolean => productId !== undefined && me.memberships.some((membership) => membership.productId === productId);
 
+const ROLE_RANK: Readonly<Record<ProductRole, number>> = { AGENT: 1, SUPERVISOR: 2, PRODUCT_ADMIN: 3 };
+
+/**
+ * ADR-0089 §3: whether the agent's role in this product reaches the least role that sees its CSAT report (PRODUCT_ADMIN while unknown). A tenant admin without a role never does.
+ * The API is the authority; this only decides whether the rail offers the entry.
+ */
+export const seesSatisfactionReport = (me: AgentMe, productId: string | undefined, minimum: ProductRole | undefined): boolean => {
+  const role = productId === undefined ? undefined : me.memberships.find((membership) => membership.productId === productId)?.role;
+  return role !== undefined && ROLE_RANK[role] >= ROLE_RANK[minimum ?? 'PRODUCT_ADMIN'];
+};
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
@@ -52,11 +68,12 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   const readsContacts = me.memberships.length > 0;
   return {
     // The product administrator configures the product; any other member reads its SLA (ADR-0038: the configuration is readable by every member of the product) and keeps
-    // the quick replies of their teams and their own (ADR-0080 §2: any active member of a team manages its replies; a personal one is its owner's).
+    // the quick replies of their teams and their own (ADR-0080 §2: any active member of a team manages its replies; a personal one is its owner's). The CSAT report is for
+    // the roles that reach the product's minimum (ADR-0089 §3).
     product: administersProduct(me, productId)
       ? items('product', ['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'])
       : memberOfProduct(me, productId)
-        ? items('product', ['sla', 'teamQuickReplies', 'myQuickReplies'])
+        ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), 'teamQuickReplies', 'myQuickReplies'])
         : [],
     platform: [
       // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so does «Búsqueda de tickets» (ADR-0082 §2).

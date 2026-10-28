@@ -1,8 +1,8 @@
 import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { AgentMe, Product } from '@tasuke/sdk';
-import { BUILT_ENTRIES, isView, navigation } from '../utils/navigation';
-import type { ProductRef } from '../utils/navigation';
+import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigation } from '../utils/navigation';
+import type { ProductRef, ProductRole } from '../utils/navigation';
 import { productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 
 /**
@@ -23,7 +23,23 @@ export function useWorkspace() {
   const agent = computed<AgentMe | undefined>(() => (me.data.value?.kind === 'AGENT' ? me.data.value : undefined));
   const productList = computed<Product[]>(() => products.data.value?.items ?? []);
   const productId = computed(() => productInUse(productList.value, preferred.value, requestedProduct(route.query)));
-  const nav = computed(() => (agent.value === undefined ? { product: null, platform: null, directory: null } : navigation(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value })));
+  // ADR-0089 §3: the least role that sees the CSAT report is the product's choice, in its survey settings. Only a member below PRODUCT_ADMIN needs it (the administrator
+  // always reaches it, who has no role sees nothing); a failed read leaves it unknown, which offers no entry.
+  const reportMinimum = useAsyncData(
+    () => `satisfaction-report-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
+    async (): Promise<ProductRole | null> => {
+      const who = agent.value;
+      const id = productId.value;
+      if (who === undefined || id === undefined || !memberOfProduct(who, id) || administersProduct(who, id)) return null;
+      return (await api<{ reportMinimumRole: ProductRole }>(`/api/products/${id}/satisfaction-survey`)).reportMinimumRole;
+    },
+    { watch: [productId, agent] },
+  );
+  const nav = computed(() =>
+    agent.value === undefined
+      ? { product: null, platform: null, directory: null }
+      : navigation(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined }),
+  );
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
   return {

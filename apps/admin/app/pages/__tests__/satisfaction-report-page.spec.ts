@@ -24,7 +24,8 @@ const METRICS = {
   lowRatingReasons: [],
 };
 let api: Mock<(url: string) => Promise<unknown>>;
-let role: 'PRODUCT_ADMIN' | 'AGENT';
+let role: 'PRODUCT_ADMIN' | 'AGENT' | 'NONE';
+let screenOptions: unknown;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -37,7 +38,17 @@ beforeEach(() => {
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('Product A'), state: ref(role === 'PRODUCT_ADMIN' ? 'ready' : 'forbidden'), code: ref(undefined), retry: vi.fn(() => Promise.resolve()) }),
+    useConfigScreen: (options: unknown) => {
+      screenOptions = options;
+      return {
+        productId: ref(PRODUCT),
+        productName: ref('Product A'),
+        administers: ref(role === 'PRODUCT_ADMIN'),
+        state: ref(role === 'NONE' ? 'forbidden' : 'ready'),
+        code: ref(undefined),
+        retry: vi.fn(() => Promise.resolve()),
+      };
+    },
     useAsyncData: (key: unknown, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       void key;
       const data = ref<unknown>(null);
@@ -131,8 +142,42 @@ describe('the «Informe de satisfacción» page of a product', () => {
     wrapper.unmount();
   });
 
-  it('reads nothing for an agent who does not administer the product', async () => {
+  it('is a screen for every member of the product: the API decides who reaches the minimum role (ADR-0089 §3)', async () => {
     role = 'AGENT';
+    const wrapper = page();
+    await flushPromises();
+    expect(screenOptions).toEqual({ entitled: 'member' });
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('says the product keeps the report for other roles when the API refuses the agent, with no retry', async () => {
+    role = 'AGENT';
+    api.mockImplementation(() => Promise.reject(Object.assign(new Error('forbidden'), { data: { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } } })));
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.config.satisfactionReport.forbidden.title);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('links an empty report to the survey settings for the administrator only', async () => {
+    api.mockImplementation(() => Promise.resolve({ ...METRICS, sentCount: 0, respondedCount: 0, responseRatePercent: null, csatPercent: null, positiveCount: 0, ratingDistribution: [] }));
+    const admin = page();
+    await flushPromises();
+    expect(admin.find('[data-part="csat-report-settings"]').exists()).toBe(true);
+    admin.unmount();
+    role = 'AGENT';
+    const member = page();
+    await flushPromises();
+    expect(member.find('[data-part="csat-report-empty"]').exists()).toBe(true);
+    expect(member.find('[data-part="csat-report-settings"]').exists()).toBe(false);
+    member.unmount();
+  });
+
+  it('reads nothing for an agent without a role in the product', async () => {
+    role = 'NONE';
     const wrapper = page();
     await flushPromises();
     expect(api).not.toHaveBeenCalled();

@@ -11,11 +11,12 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
  * The context line above the title says where the screen is (its group of the rail, or the organization, and the product); the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`.
  */
-const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; group?: ProductGroupId; breadcrumb?: { label: string; to: string } }>(), {
+const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; group?: ProductGroupId; breadcrumb?: { label: string; to: string } }>(), {
   description: undefined,
   breadcrumb: undefined,
   code: undefined,
   audience: 'product',
+  forbidden: undefined,
   group: undefined,
 });
 const emit = defineEmits<{ retry: [] }>();
@@ -74,6 +75,13 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
       v-if="state === 'loading'"
       kind="loading"
       :title="t('config.loading')"
+    />
+    <UiState
+      v-else-if="state === 'forbidden' && forbidden"
+      kind="empty"
+      :title="forbidden.title"
+      :description="forbidden.text"
+      data-part="config-forbidden"
     />
     <UiState
       v-else-if="state === 'forbidden' && audience === 'platform'"

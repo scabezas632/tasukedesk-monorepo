@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ticketActivityPageSchema, satisfactionSurveyMetricsSchema } from '@tasuke/contracts';
+import { ticketActivityPageSchema, satisfactionSurveyMetricsSchema, satisfactionSurveySettingsSchema } from '@tasuke/contracts';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -187,7 +187,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
             w.http.get(
               `/v1/products/${w.productA}/satisfaction-survey/metrics?from=${encodeURIComponent(new Date(sentAt.getTime() - HOUR_MS).toISOString())}&to=${encodeURIComponent(new Date(ratedAt.getTime() + HOUR_MS).toISOString())}`,
             ),
-            w.agent(w.ada),
+            admin,
           )
           .expect(200)
       ).body,
@@ -203,9 +203,44 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     for (const query of ['from=yesterday&to=today', `from=${encodeURIComponent('2026-10-02T00:00:00.000Z')}&to=${encodeURIComponent('2026-10-01T00:00:00.000Z')}`, 'from=2026-10-01T00:00:00.000Z']) {
       expect(w.problem(await w.as(w.http.get(metricsOf(query)), w.agent(w.ada)).expect(422)).code).toBe('VALIDATION_FAILED');
     }
-    const empty = satisfactionSurveyMetricsSchema.parse((await w.as(w.http.get(metricsOf(period)), w.agent(w.ada)).expect(200)).body);
+    const empty = satisfactionSurveyMetricsSchema.parse((await w.as(w.http.get(metricsOf(period)), admin).expect(200)).body);
     expect(empty).toMatchObject({ sentCount: 0, responseRatePercent: null, csatPercent: null });
     expect(w.problem(await w.as(w.http.get(metricsOf(period)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+  });
+
+  it('shows the metrics to the roles that reach the reportMinimumRole of the product, never to a tenant admin without a role (ADR-0089 §3)', async () => {
+    const metricsOf = `/v1/products/${w.productA}/satisfaction-survey/metrics?from=${encodeURIComponent('2026-10-01T00:00:00Z')}&to=${encodeURIComponent('2026-11-01T00:00:00Z')}`;
+    const settingsOf = `/v1/products/${w.productA}/satisfaction-survey`;
+    const configure = (reportMinimumRole?: string) =>
+      w.as(w.http.put(settingsOf), admin).send({
+        enabled: true,
+        delayHours: 1,
+        frequencyCapDays: 0,
+        scale: 'THUMBS',
+        lowRatingReasons: [],
+        lowRatingBellEnabled: false,
+        ...(reportMinimumRole === undefined ? {} : { reportMinimumRole }),
+        template: TEMPLATE,
+      });
+    const forbidden = async (headers: Headers) => w.problem(await w.as(w.http.get(metricsOf), headers).expect(403)).code;
+
+    expect(satisfactionSurveySettingsSchema.parse((await w.as(w.http.get(settingsOf), w.agent(w.ada)).expect(200)).body).reportMinimumRole).toBe('PRODUCT_ADMIN');
+    expect(await forbidden(w.agent(w.ada))).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(await forbidden(w.agent(w.sam))).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(await forbidden(world.owner)).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+
+    await configure('SUPERVISOR').expect(204);
+    await w.as(w.http.get(metricsOf), w.agent(w.sam)).expect(200);
+    expect(await forbidden(w.agent(w.ada))).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+
+    await configure('AGENT').expect(204);
+    await w.as(w.http.get(metricsOf), w.agent(w.ada)).expect(200);
+    expect(await forbidden(w.agent(w.bob))).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(await forbidden(world.owner)).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+
+    await configure().expect(204);
+    expect(satisfactionSurveySettingsSchema.parse((await w.as(w.http.get(settingsOf), admin).expect(200)).body).reportMinimumRole).toBe('AGENT');
+    expect(w.problem(await configure('TENANT_ADMIN').expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
   it('records survey-skipped when the ticket suppresses the survey', async () => {

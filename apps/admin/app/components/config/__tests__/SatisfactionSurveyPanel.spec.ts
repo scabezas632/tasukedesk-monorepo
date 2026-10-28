@@ -14,6 +14,7 @@ const settings: SatisfactionSurveySettings = {
   scale: 'THUMBS',
   lowRatingBellEnabled: true,
   lowRatingReasons: [],
+  reportMinimumRole: 'SUPERVISOR',
   template: DEFAULT_TEMPLATE,
   defaultTemplate: DEFAULT_TEMPLATE,
 };
@@ -68,9 +69,22 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
         scale: 'THUMBS',
         lowRatingBellEnabled: true,
         lowRatingReasons: [],
+        reportMinimumRole: 'SUPERVISOR',
         template: DEFAULT_TEMPLATE,
       },
     });
+    wrapper.unmount();
+  });
+
+  it('lets the administrator choose the least role that sees the CSAT report (ADR-0089 §3)', async () => {
+    const { wrapper, submit } = panel();
+    const select = wrapper.get('[data-part="csat-report-minimum-role"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('SUPERVISOR');
+    expect(wrapper.get('[data-part="csat-report-minimum-role"]').text()).toContain(es.config.satisfactionSurvey.reportMinimumRole.label);
+    await select.setValue('AGENT');
+    await wrapper.get('[data-part="csat-save"]').trigger('click');
+    await flushPromises();
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { reportMinimumRole: 'AGENT' } });
     wrapper.unmount();
   });
 });

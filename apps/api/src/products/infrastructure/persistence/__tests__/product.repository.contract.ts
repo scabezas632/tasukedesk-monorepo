@@ -164,6 +164,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
           scale: 'ONE_TO_FIVE',
           lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
           lowRatingBellEnabled: false,
+          reportMinimumRole: 'SUPERVISOR',
           template: 'Please rate: {{survey.link}} ({{ticket.number}}, {{product.name}}, {{contact.firstName}})',
         }, ctx),
       );
@@ -176,6 +177,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         scale: 'ONE_TO_FIVE',
         lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
         lowRatingBellEnabled: false,
+        reportMinimumRole: 'SUPERVISOR',
       });
       expect((await stored(plain)).toSnapshot().satisfactionSurvey).toBeNull();
     });

@@ -37,6 +37,7 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
         scale: SatisfactionScale.THUMBS,
         lowRatingReasons: [],
         lowRatingBellEnabled: true,
+        reportMinimumRole: 'PRODUCT_ADMIN',
         template: 'Rate: {{survey.link}}',
       },
     });
@@ -108,7 +109,7 @@ describe('ScheduleSatisfactionSurveyHandler (ADR-0086 §1)', () => {
   it('cancels by the resolution cycle named on reopen, not the ticket current cycle', async () => {
     const scheduler = new InMemoryScheduler(new FakeIdGenerator());
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 1, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x {{survey.link}}' } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 1, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x {{survey.link}}' } });
     const handler = new ScheduleSatisfactionSurveyHandler(scheduler, products);
     const base = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
       id: '00000000-0000-7000-8000-0000000000a9',

@@ -10,19 +10,20 @@ import { problemCode } from '../../utils/problem';
 import { defaultReportRange, reportPeriod } from '../../utils/satisfaction-report';
 
 /**
- * «Producto › Informe de satisfacción» (ADR-0086 §7): the CSAT of the surveys sent in a period of days, for the product administrator, like the survey's settings. The days are the agent's,
+ * «Producto › Informe de satisfacción» (ADR-0086 §7): the CSAT of the surveys sent in a period of days, for the roles of the product that reach the minimum its survey settings choose
+ * (ADR-0089 §3, PRODUCT_ADMIN by default). Every member of the product opens the screen and the API decides: its refusal shows the screen as reserved, never as a failure. The days are the agent's,
  * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive). While a period is read the previous one's figures are hidden, never shown under
  * the new dates.
  */
 const { t } = useI18n();
 const api = useApi();
-const { productId, productName, state, code, retry } = useConfigScreen();
+const { productId, productName, administers, state: screenState, code, retry } = useConfigScreen({ entitled: 'member' });
 
 const initial = defaultReportRange(new Date());
 const start = ref(initial.start);
 const end = ref(initial.end);
 const period = computed(() => reportPeriod(start.value, end.value));
-const ready = computed(() => state.value === 'ready' && productId.value !== undefined);
+const ready = computed(() => screenState.value === 'ready' && productId.value !== undefined);
 
 const {
   data: metrics,
@@ -39,6 +40,10 @@ const {
   },
   { watch: [productId, period, ready] },
 );
+// The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
+const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+const state = computed(() => (refused.value ? 'forbidden' : screenState.value));
+const forbidden = computed(() => ({ title: t('config.satisfactionReport.forbidden.title'), text: t('config.satisfactionReport.forbidden.text', { product: productName.value }) }));
 useHead({ title: () => t('config.satisfactionReport.title') });
 </script>
 
@@ -50,6 +55,7 @@ useHead({ title: () => t('config.satisfactionReport.title') });
     :product-name="productName"
     :state="state"
     :code="code"
+    :forbidden="forbidden"
     @retry="retry().then(() => refresh())"
   >
     <div
@@ -98,7 +104,7 @@ useHead({ title: () => t('config.satisfactionReport.title') });
         <SatisfactionReportPanel
           v-else
           :metrics="metrics"
-          settings-to="/product/satisfaction-survey"
+          :settings-to="administers ? '/product/satisfaction-survey' : undefined"
         />
       </template>
     </div>

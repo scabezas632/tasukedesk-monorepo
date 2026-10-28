@@ -144,6 +144,8 @@ export interface SatisfactionSurveyDoc {
   scale: string;
   lowRatingReasons: { id: Binary; text: string }[];
   lowRatingBellEnabled: boolean;
+  /** ADR-0089 §3; absent on settings stored before it (read as PRODUCT_ADMIN). */
+  reportMinimumRole?: string;
   template: string | null;
 }
 
@@ -155,6 +157,7 @@ const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
     scale: { type: String, required: true },
     lowRatingReasons: { type: [{ id: { type: Schema.Types.UUID, required: true }, text: { type: String, required: true } }], required: true, default: [] },
     lowRatingBellEnabled: { type: Boolean, required: true },
+    reportMinimumRole: { type: String, required: false },
     template: { type: String, required: false, default: null },
   },
   { _id: false },

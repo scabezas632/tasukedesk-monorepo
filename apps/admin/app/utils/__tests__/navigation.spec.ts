@@ -35,6 +35,24 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
   });
 
+  // ADR-0089 §3: the product chooses the least role that sees its CSAT report (PRODUCT_ADMIN by default); a member below it, or a minimum not yet read, gets no entry.
+  it.each([
+    ['AGENT', 'AGENT', true],
+    ['SUPERVISOR', 'AGENT', false],
+    ['SUPERVISOR', 'SUPERVISOR', true],
+    ['AGENT', 'SUPERVISOR', true],
+    ['PRODUCT_ADMIN', 'SUPERVISOR', false],
+    [undefined, 'SUPERVISOR', false],
+  ] as const)('give «Informe de satisfacción» with minimum %s to a %s: %s', (minimum, role, shown) => {
+    const ids = entitledEntries(me({ memberships: [{ productId: P1, role }] }), P1, { satisfactionReportMinimumRole: minimum }).product.map((item) => item.id);
+    expect(ids.includes('satisfactionReport')).toBe(shown);
+  });
+
+  it('give «Informe de satisfacción» to the PRODUCT_ADMIN whatever the minimum, and never to who has no role in the product', () => {
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1).product.map((item) => item.id)).toContain('satisfactionReport');
+    expect(entitledEntries(me({ platformAdmin: true, memberships: [] }), P1, { satisfactionReportMinimumRole: 'AGENT' }).product).toEqual([]);
+  });
+
   it('give the platform entries to the platform admin, whatever the product', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search']);
   });

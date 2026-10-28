@@ -95,6 +95,8 @@ export const satisfactionSurveyBody = z
     scale: z.enum(['THUMBS', 'ONE_TO_THREE', 'ONE_TO_FIVE']),
     lowRatingReasons: z.array(z.object({ id: uuid, text: z.string().trim().normalize('NFC').min(1).max(120) }).strict()).max(20),
     lowRatingBellEnabled: z.boolean(),
+    // ADR-0089 §3: the least role that sees the CSAT report; left out, the API keeps the product's current one.
+    reportMinimumRole: z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']).optional(),
     template: z.string().trim().normalize('NFC').max(2000).nullable(),
   })
   .strict();

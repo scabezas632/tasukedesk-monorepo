@@ -6,6 +6,7 @@ import { DEFAULT_SATISFACTION_SURVEY_TEMPLATES, parseSatisfactionSurveyTemplate 
 import type { SatisfactionSurveyTemplateProblem } from './satisfaction-survey-template.js';
 import { isSatisfactionScale, SatisfactionScale } from './satisfaction-scale.js';
 import type { CustomerLanguage } from './reply-settings.js';
+import { isProductRole, ProductRole } from './actor-ref.js';
 
 /** ADR-0086 §1: default wait before sending, in whole hours. */
 export const DEFAULT_SATISFACTION_DELAY_HOURS = 24;
@@ -33,6 +34,8 @@ export interface SatisfactionSurveySettings {
   readonly scale: SatisfactionScale;
   readonly lowRatingReasons: readonly SatisfactionLowRatingReason[];
   readonly lowRatingBellEnabled: boolean;
+  /** ADR-0089 §3: the least role in the product that sees the CSAT report; a product choice, not a security boundary (every role reads the tickets, ADR-0063). */
+  readonly reportMinimumRole: ProductRole;
   readonly template: string | null;
 }
 
@@ -43,6 +46,7 @@ export const DEFAULT_SATISFACTION_SURVEY_SETTINGS: SatisfactionSurveySettings = 
   scale: SatisfactionScale.THUMBS,
   lowRatingReasons: [],
   lowRatingBellEnabled: true,
+  reportMinimumRole: ProductRole.PRODUCT_ADMIN,
   template: null,
 });
 
@@ -53,6 +57,7 @@ export type SatisfactionSurveySettingsProblem =
   | 'INVALID_SCALE'
   | 'INVALID_REASON'
   | 'TOO_MANY_REASONS'
+  | 'INVALID_REPORT_MINIMUM_ROLE'
   | 'TEMPLATE_REQUIRED';
 
 export interface SatisfactionSurveySettingsInput {
@@ -62,6 +67,8 @@ export interface SatisfactionSurveySettingsInput {
   readonly scale: string;
   readonly lowRatingReasons: readonly { readonly id: string; readonly text: string }[];
   readonly lowRatingBellEnabled: boolean;
+  /** Left out: the default (PRODUCT_ADMIN). The product passes its current value so a client that predates ADR-0089 keeps it. */
+  readonly reportMinimumRole?: string | undefined;
   readonly template: string | null;
 }
 
@@ -85,6 +92,8 @@ export function parseSatisfactionSurveySettings(input: SatisfactionSurveySetting
     if (reasons.some((r) => r.id === reason.unwrap().id)) return Err('INVALID_REASON');
     reasons.push(reason.unwrap());
   }
+  const reportMinimumRole = input.reportMinimumRole ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS.reportMinimumRole;
+  if (!isProductRole(reportMinimumRole)) return Err('INVALID_REPORT_MINIMUM_ROLE');
   const template = parseSatisfactionSurveyTemplate(input.template ?? '');
   if (template.isErr()) return template;
   if (input.enabled && template.unwrap() === null) return Err('TEMPLATE_REQUIRED');
@@ -95,6 +104,7 @@ export function parseSatisfactionSurveySettings(input: SatisfactionSurveySetting
     scale: input.scale,
     lowRatingReasons: reasons,
     lowRatingBellEnabled: input.lowRatingBellEnabled,
+    reportMinimumRole,
     template: template.unwrap(),
   });
 }
@@ -103,7 +113,7 @@ export function defaultSatisfactionTemplate(language: CustomerLanguage): string 
   return DEFAULT_SATISFACTION_SURVEY_TEMPLATES[language];
 }
 
-export type SatisfactionSurveySettingsField = 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'template';
+export type SatisfactionSurveySettingsField = 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'reportMinimumRole' | 'template';
 
 /** Maps a parse problem to the API field name and the reason code (products domain). */
 export function fieldOfSatisfactionSettingsProblem(reason: SatisfactionSurveySettingsProblem): readonly [SatisfactionSurveySettingsField, string] {
@@ -117,6 +127,8 @@ export function fieldOfSatisfactionSettingsProblem(reason: SatisfactionSurveySet
     case 'INVALID_REASON':
     case 'TOO_MANY_REASONS':
       return ['lowRatingReasons', reason];
+    case 'INVALID_REPORT_MINIMUM_ROLE':
+      return ['reportMinimumRole', reason];
     case 'TEMPLATE_REQUIRED':
     case 'SURVEY_LINK_REQUIRED':
     case 'UNKNOWN_FIELD':

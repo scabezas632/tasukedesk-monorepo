@@ -1559,6 +1559,15 @@ export interface ConfigureReplySettingsRequest {
   undoWindowSeconds: number;
 }
 
+export type ConfigureSatisfactionSurveyRequestReportMinimumRole = typeof ConfigureSatisfactionSurveyRequestReportMinimumRole[keyof typeof ConfigureSatisfactionSurveyRequestReportMinimumRole];
+
+
+export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
 export interface SatisfactionLowRatingReason {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -1593,6 +1602,7 @@ export interface ConfigureSatisfactionSurveyRequest {
   lowRatingBellEnabled: boolean;
   /** @maxItems 20 */
   lowRatingReasons: SatisfactionLowRatingReason[];
+  reportMinimumRole?: ConfigureSatisfactionSurveyRequestReportMinimumRole;
   scale: SatisfactionScale;
   /**
      * @maxLength 2000
@@ -3955,6 +3965,15 @@ export interface RevokeSessionRequest {
   refreshToken: string;
 }
 
+export type SatisfactionSurveySettingsReportMinimumRole = typeof SatisfactionSurveySettingsReportMinimumRole[keyof typeof SatisfactionSurveySettingsReportMinimumRole];
+
+
+export const SatisfactionSurveySettingsReportMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
 export interface SatisfactionSurveySettings {
   defaultTemplate: string;
   /**
@@ -3971,6 +3990,7 @@ export interface SatisfactionSurveySettings {
   lowRatingBellEnabled: boolean;
   /** @maxItems 20 */
   lowRatingReasons: SatisfactionLowRatingReason[];
+  reportMinimumRole: SatisfactionSurveySettingsReportMinimumRole;
   scale: SatisfactionScale;
   /** @nullable */
   template: string | null;

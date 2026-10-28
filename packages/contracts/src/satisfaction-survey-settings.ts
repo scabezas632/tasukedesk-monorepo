@@ -18,6 +18,9 @@ const satisfactionLowRatingReasonSchema = z
   .meta({ id: 'SatisfactionLowRatingReason' });
 export type SatisfactionLowRatingReason = z.infer<typeof satisfactionLowRatingReasonSchema>;
 
+/** ADR-0089 §3: the least product role that sees the CSAT report, from the least to the most privileged (`ProductRole`). PRODUCT_ADMIN until a PRODUCT_ADMIN changes it. */
+const reportMinimumRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
+
 const satisfactionSurveySettingsCoreSchema = z.object({
   enabled: z.boolean(),
   delayHours: z.number().int().min(1).max(24 * 30),
@@ -25,6 +28,7 @@ const satisfactionSurveySettingsCoreSchema = z.object({
   scale: satisfactionScaleSchema,
   lowRatingReasons: z.array(satisfactionLowRatingReasonSchema).max(20),
   lowRatingBellEnabled: z.boolean(),
+  reportMinimumRole,
   template: z.string().nullable(),
 });
 
@@ -39,10 +43,11 @@ export type SatisfactionSurveySettings = z.infer<typeof satisfactionSurveySettin
 
 /**
  * `PUT /v1/products/:productId/satisfaction-survey`: the PRODUCT_ADMIN replaces it. STRICT. Turning it on needs a template that includes `{{survey.link}}` (422
- * `INVALID_SATISFACTION_SURVEY_SETTINGS`); an empty template is none.
+ * `INVALID_SATISFACTION_SURVEY_SETTINGS`); an empty template is none. `reportMinimumRole` (ADR-0089 §3) may be left out: a client that predates it keeps the
+ * product's current minimum role.
  */
 export const configureSatisfactionSurveyRequestSchema = satisfactionSurveySettingsCoreSchema
-  .extend({ template: satisfactionSurveyTemplate.nullable() })
+  .extend({ reportMinimumRole: reportMinimumRole.optional(), template: satisfactionSurveyTemplate.nullable() })
   .strict()
   .meta({ id: 'ConfigureSatisfactionSurveyRequest' });
 export type ConfigureSatisfactionSurveyRequest = z.infer<typeof configureSatisfactionSurveyRequestSchema>;

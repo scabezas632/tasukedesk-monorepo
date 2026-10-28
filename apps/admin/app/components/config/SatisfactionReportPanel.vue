@@ -8,7 +8,8 @@ import UiState from '../ui/UiState.vue';
  * The CSAT report of a period (ADR-0086 §7), presentational: what the API answered for the surveys sent in it. A percentage the API could not compute (nobody to divide by) is «no data», never
  * a 0; a period where nothing was sent shows the empty state and a way to the survey's settings instead of a row of zeros.
  */
-const props = defineProps<{ metrics: ProductsSatisfactionSurveyMetrics200; settingsTo: string }>();
+/** `settingsTo`: where the survey is configured, for who may change it (the administrator); without it the empty report offers no link. */
+const props = defineProps<{ metrics: ProductsSatisfactionSurveyMetrics200; settingsTo?: string | undefined }>();
 const { t, te } = useI18n();
 
 const empty = computed(() => props.metrics.sentCount === 0);
@@ -36,7 +37,10 @@ const tiles = computed(() => [
       :title="t('config.satisfactionReport.empty.title')"
       :description="t('config.satisfactionReport.empty.text')"
     >
-      <template #actions>
+      <template
+        v-if="settingsTo"
+        #actions
+      >
         <NuxtLink
           :to="settingsTo"
           data-part="csat-report-settings"

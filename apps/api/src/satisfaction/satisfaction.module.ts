@@ -6,7 +6,6 @@ import { satisfactionEventSchemas } from '@tasuke/contracts';
 import { ProductsModule } from '../products/products.module.js';
 import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
-import { ProductReadPolicy } from '../products/application/product-read.policy.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
@@ -50,6 +49,7 @@ import { MESSAGE_REPOSITORY, SYSTEM_NOTICE_LOG, TICKET_REPOSITORY } from '../tic
 import type { SystemNoticeLog } from '../ticketing/application/ports/system-notice.log.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
+import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
 import { MongoSatisfactionSurveyMetricsReader } from './infrastructure/persistence/mongo-satisfaction-survey-metrics.reader.js';
 import type { SatisfactionSurveyMetricsReader } from './application/ports/satisfaction-survey-metrics.reader.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
@@ -149,7 +149,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     {
       provide: GetSatisfactionSurveyMetrics,
       useFactory: (metrics: SatisfactionSurveyMetricsReader, products: ProductRepository) =>
-        new GetSatisfactionSurveyMetrics(metrics, products, new ProductReadPolicy()),
+        new GetSatisfactionSurveyMetrics(metrics, products, new SatisfactionReportPolicy()),
       inject: [SATISFACTION_SURVEY_METRICS_READER, PRODUCT_REPOSITORY],
     },
     {

@@ -46,7 +46,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const survey = await openSent(surveys);
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x' } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' } });
     const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
     const outcome = await submit.execute({
       claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2020-01-01') },
@@ -62,7 +62,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const survey = await openSent(surveys);
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'x' } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' } });
     const unitOfWork = {
       run: async () => Err(new ConcurrencyError('SatisfactionSurvey', survey.id)),
     };

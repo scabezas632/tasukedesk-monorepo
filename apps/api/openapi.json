@@ -3067,6 +3067,14 @@
             "maxItems": 20,
             "type": "array"
           },
+          "reportMinimumRole": {
+            "enum": [
+              "AGENT",
+              "SUPERVISOR",
+              "PRODUCT_ADMIN"
+            ],
+            "type": "string"
+          },
           "scale": {
             "$ref": "#/components/schemas/SatisfactionScale"
           },
@@ -7682,6 +7690,14 @@
             "maxItems": 20,
             "type": "array"
           },
+          "reportMinimumRole": {
+            "enum": [
+              "AGENT",
+              "SUPERVISOR",
+              "PRODUCT_ADMIN"
+            ],
+            "type": "string"
+          },
           "scale": {
             "$ref": "#/components/schemas/SatisfactionScale"
           },
@@ -7697,6 +7713,7 @@
           "scale",
           "lowRatingReasons",
           "lowRatingBellEnabled",
+          "reportMinimumRole",
           "template",
           "defaultTemplate"
         ],

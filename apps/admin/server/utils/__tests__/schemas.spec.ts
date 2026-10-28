@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, assigneeBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { acknowledgementBody, addTopicBody, assigneeBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -255,5 +255,15 @@ describe('the escalations (ADR-0055)', () => {
   it('redirects to a team by id, with a reason', () => {
     expect(escalationRedirectBody.parse({ teamId: ID, reason: ' Es de facturación ' })).toEqual({ teamId: ID, reason: 'Es de facturación' });
     expect(() => escalationRedirectBody.parse({ teamId: ID })).toThrow(ZodError);
+  });
+});
+
+describe('the satisfaction survey settings (ADR-0086, ADR-0089)', () => {
+  const body = { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: 'THUMBS', lowRatingReasons: [], lowRatingBellEnabled: true, template: null };
+
+  it('takes the least role that sees the CSAT report, or leaves it out for the API to keep', () => {
+    expect(satisfactionSurveyBody.parse({ ...body, reportMinimumRole: 'SUPERVISOR' }).reportMinimumRole).toBe('SUPERVISOR');
+    expect(satisfactionSurveyBody.parse(body)).not.toHaveProperty('reportMinimumRole');
+    expect(satisfactionSurveyBody.safeParse({ ...body, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);
   });
 });

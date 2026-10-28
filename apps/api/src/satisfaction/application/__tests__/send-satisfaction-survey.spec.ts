@@ -44,7 +44,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
 
   it('records survey-skipped when the product survey is disabled', async () => {
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: null } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: null } });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(
       { contextOf: async () => baseContext() },
@@ -65,7 +65,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('opens a survey and marks it sent only when the notice record is SENT', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -99,7 +99,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('does not mark sent when the notice settled as skipped', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -130,7 +130,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('marks sent on retry when the survey exists and the notice record is already SENT', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -163,7 +163,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('retries the task when the notice stays pending after send and drain', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -193,7 +193,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('retries the system notice when a survey exists but was not sent yet', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const deferredUntil = new Date('2026-10-27T16:05:00.000Z');
@@ -230,7 +230,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('records survey-skipped when a signed link cannot be built', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
     });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(

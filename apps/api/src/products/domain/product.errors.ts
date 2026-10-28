@@ -1,5 +1,6 @@
 import type { BusinessCalendarProblem } from '../../shared/kernel/business-calendar.js';
 import { DomainError } from '../../shared/kernel/domain-error.js';
+import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisfaction-survey-settings.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
@@ -92,7 +93,7 @@ export class InvalidEscalationNoticeSettingsError extends DomainError {
 export class InvalidSatisfactionSurveySettingsError extends DomainError {
   readonly code = 'INVALID_SATISFACTION_SURVEY_SETTINGS';
   constructor(
-    readonly field: 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'template',
+    readonly field: SatisfactionSurveySettingsField,
     readonly reason: string,
   ) {
     super(`Invalid satisfaction survey settings: ${field} (${reason})`, { problemField: { field, reason } });

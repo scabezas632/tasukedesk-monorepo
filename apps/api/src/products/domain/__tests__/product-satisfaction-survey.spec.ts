@@ -73,6 +73,7 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     ],
     ['reason text too long', { lowRatingReasons: [{ id: REASON_A, text: 'x'.repeat(121) }] }, 'lowRatingReasons', 'INVALID_REASON'],
     ['reason id not a uuid', { lowRatingReasons: [{ id: 'not-a-uuid', text: 'Slow' }] }, 'lowRatingReasons', 'INVALID_REASON'],
+    ['unknown minimum role for the report', { reportMinimumRole: 'TENANT_ADMIN' }, 'reportMinimumRole', 'INVALID_REPORT_MINIMUM_ROLE'],
   ])('refuses %s', (_, overrides, field, reason) => {
     const p = product();
     const refused = expectErr(p.configureSatisfactionSurvey(validInput(overrides), ctx), InvalidSatisfactionSurveySettingsError);
@@ -84,6 +85,25 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     expectOk(p.configureSatisfactionSurvey(validInput({ enabled: true, template }), ctx));
     p.acknowledgeEvents(p.peekEvents());
     expectOk(p.configureSatisfactionSurvey(validInput({ enabled: true, template }), ctx));
+    expect(p.peekEvents()).toEqual([]);
+  });
+
+  it('shows the CSAT report to PRODUCT_ADMIN only by default (ADR-0089 §3)', () => {
+    expect(product().satisfactionSurvey.reportMinimumRole).toBe('PRODUCT_ADMIN');
+  });
+
+  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const)('keeps %s as the minimum role that sees the report', (role) => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ reportMinimumRole: role }), ctx));
+    expect(p.satisfactionSurvey.reportMinimumRole).toBe(role);
+  });
+
+  it('keeps the current minimum role when the input leaves it out, recording nothing new', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ reportMinimumRole: 'SUPERVISOR' }), ctx));
+    p.acknowledgeEvents(p.peekEvents());
+    expectOk(p.configureSatisfactionSurvey(validInput(), ctx));
+    expect(p.satisfactionSurvey.reportMinimumRole).toBe('SUPERVISOR');
     expect(p.peekEvents()).toEqual([]);
   });
 });

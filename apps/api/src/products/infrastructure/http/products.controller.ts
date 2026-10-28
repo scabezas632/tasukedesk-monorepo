@@ -260,7 +260,10 @@ export class ProductsController {
     orProblem(await this.configureSatisfactionSurveyOf.execute({ actor, productId: path.productId, ...body }));
   }
 
-  /** ADR-0086 §7: aggregate CSAT metrics for the sent cohort of the product: surveys sent in `[from, to)`, responded whenever they rated. */
+  /**
+   * ADR-0086 §7: aggregate CSAT metrics for the sent cohort of the product: surveys sent in `[from, to)`, responded whenever they rated. Read by the agents whose role in
+   * the product reaches the survey's `reportMinimumRole` (ADR-0089 §3, PRODUCT_ADMIN by default); never by a tenant admin without a role in it (403).
+   */
   @Get(':productId/satisfaction-survey/metrics')
   @UseGuards(AgentAuthGuard)
   @ApiOk(satisfactionSurveyMetricsSchema)

@@ -9,6 +9,10 @@ export const ProductRole = {
 } as const;
 export type ProductRole = (typeof ProductRole)[keyof typeof ProductRole];
 
+export function isProductRole(value: string): value is ProductRole {
+  return Object.values<string>(ProductRole).includes(value);
+}
+
 /**
  * The closed catalog of API key scopes (auth-and-identity). A key can only carry these: `analytics:read` is
  * aggregates without ticket content, the ticket scopes are for a product's own backend. Frozen, so nothing

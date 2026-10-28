@@ -12,6 +12,7 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
     scale: 'THUMBS' as const,
     lowRatingReasons: [] as { id: string; text: string }[],
     lowRatingBellEnabled: true,
+    reportMinimumRole: 'PRODUCT_ADMIN' as const,
     template: null,
   };
 
@@ -23,5 +24,16 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
 
   it('rejects extra keys on PUT', () => {
     expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, defaultTemplate: 'x' }).success).toBe(false);
+  });
+
+  it('names the minimum product role that sees the CSAT report (ADR-0089 §3): always on GET, optional on PUT', () => {
+    const withoutRole: Partial<typeof base> = { ...base };
+    delete withoutRole.reportMinimumRole;
+    expect(satisfactionSurveySettingsSchema.safeParse({ ...withoutRole, defaultTemplate: 'x' }).success).toBe(false);
+    expect(configureSatisfactionSurveyRequestSchema.parse(withoutRole)).not.toHaveProperty('reportMinimumRole');
+    for (const role of ['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'] as const) {
+      expect(configureSatisfactionSurveyRequestSchema.parse({ ...base, reportMinimumRole: role }).reportMinimumRole).toBe(role);
+    }
+    expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);
   });
 });

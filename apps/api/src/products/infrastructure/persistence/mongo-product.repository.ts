@@ -19,6 +19,7 @@ import { QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage, SenderNameOption } from '../../../shared/kernel/reply-settings.js';
 import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
+import { isProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
 const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
@@ -48,6 +49,8 @@ const slaPoliciesDocOf = (set: SlaPolicySet | null): SlaPoliciesDoc | null =>
 /** ADR-0086: stored settings match what configuration validated; a bad `scale` is corruption, not a business outcome. */
 const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySettings => {
   if (!isSatisfactionScale(doc.scale)) throw new Error('The product has corrupt satisfaction survey settings');
+  const reportMinimumRole = doc.reportMinimumRole ?? ProductRole.PRODUCT_ADMIN; // stored before ADR-0089: the report stays the PRODUCT_ADMIN's
+  if (!isProductRole(reportMinimumRole)) throw new Error('The product has corrupt satisfaction survey settings');
   return {
     enabled: doc.enabled,
     delayHours: doc.delayHours,
@@ -55,6 +58,7 @@ const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySet
     scale: doc.scale,
     lowRatingReasons: doc.lowRatingReasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
     lowRatingBellEnabled: doc.lowRatingBellEnabled,
+    reportMinimumRole,
     template: doc.template ?? null,
   };
 };
