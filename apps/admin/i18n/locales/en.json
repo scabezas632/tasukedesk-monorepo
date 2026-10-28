@@ -1963,6 +1963,11 @@
         "event": "Event",
         "timeAmount": "Amount",
         "timeUnit": "Unit",
+        "timeUnitOption": {
+          "MINUTES": "Minutes",
+          "HOURS": "Hours",
+          "DAYS": "Days"
+        },
         "timeScope": "Only while in",
         "timeScopeAny": "Any status",
         "action": "Action",

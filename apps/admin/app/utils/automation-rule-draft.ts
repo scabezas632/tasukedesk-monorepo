@@ -31,12 +31,25 @@ export type TimeStatusScope =
   | (typeof TIME_RULE_STATUS_CATEGORIES)[number]
   | (typeof TIME_LEGACY_STATUS_SCOPES)[number];
 
+export type TimeUnit = 'MINUTES' | 'HOURS' | 'DAYS';
+
+const MINUTES_PER_UNIT: Readonly<Record<TimeUnit, number>> = { MINUTES: 1, HOURS: 60, DAYS: 24 * 60 };
+/** The units the editor offers, largest first. */
+const UNITS_LARGEST_FIRST: readonly TimeUnit[] = ['DAYS', 'HOURS', 'MINUTES'];
+
+/** The same duration in the largest unit that divides it exactly (96 hours is 4 days; 90 minutes stays 90 minutes). */
+export function largestExactUnit(amount: number, unit: TimeUnit): { amount: number; unit: TimeUnit } {
+  const minutes = amount * MINUTES_PER_UNIT[unit];
+  const largest = UNITS_LARGEST_FIRST.find((candidate) => minutes % MINUTES_PER_UNIT[candidate] === 0) ?? unit;
+  return { amount: minutes / MINUTES_PER_UNIT[largest], unit: largest };
+}
+
 export type TriggerDraft =
   | { kind: 'EVENT'; event: AutomationEventName }
   | {
       kind: 'TIME';
       amount: number;
-      unit: 'MINUTES' | 'HOURS' | 'DAYS';
+      unit: TimeUnit;
       statusScope: TimeStatusScope;
       /** When the rule names one status of the category; `null` means any status in the category. */
       statusId: string | null;
@@ -78,8 +91,7 @@ export function triggerToDraft(trigger: AutomationTrigger): TriggerDraft {
   const category = trigger.status?.category;
   return {
     kind: 'TIME',
-    amount: trigger.after.amount,
-    unit: trigger.after.unit,
+    ...largestExactUnit(trigger.after.amount, trigger.after.unit),
     statusScope: category === undefined || category === null ? 'any' : category,
     statusId: category === undefined || category === null ? null : (trigger.status?.statusId ?? null),
   };
