@@ -37,7 +37,9 @@ export type NotificationFact =
    */
   | { readonly kind: 'REPLY_BOUNCED'; readonly ticket: NotifiedTicket; readonly authorId: string; readonly supervisorIds: readonly string[] }
   /** ADR-0085 §3: the agents a rule of the product names, resolved when it ran (the assignee, a team's active members, some agents). */
-  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticket: NotifiedTicket; readonly recipientIds: readonly string[] };
+  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticket: NotifiedTicket; readonly recipientIds: readonly string[] }
+  /** ADR-0086 §7: a low rating on a survey attributed to the assignee at send time. */
+  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticket: NotifiedTicket; readonly assigneeId: string };
 
 /** The SLA notices (ADR-0058 §5). */
 export type SlaNoticeKind = 'SLA_AT_RISK' | 'SLA_BREACHED';
@@ -99,6 +101,8 @@ export class NotificationPolicy {
         return [...new Set([fact.authorId, ...(fact.ticket.assigneeId === null ? fact.supervisorIds : [fact.ticket.assigneeId])])];
       case 'AUTOMATION_NOTICE':
         return [...new Set(fact.recipientIds)];
+      case 'SATISFACTION_LOW_RATING':
+        return [fact.assigneeId];
     }
   }
 }

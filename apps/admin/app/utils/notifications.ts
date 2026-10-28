@@ -16,6 +16,8 @@ export interface BellItem {
   readonly bounceCode?: string;
   /** ADR-0085 §3: the rule of an `AUTOMATION_NOTICE` and the text its admin wrote, the one notice that carries one; absent for every other kind. */
   readonly automation?: { readonly ruleName: string; readonly text: string };
+  /** ADR-0086 §7: the rating of a `SATISFACTION_LOW_RATING` notice; absent for every other kind. */
+  readonly satisfactionRating?: number;
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -38,6 +40,7 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
     ...(notice.slaClock == null ? {} : { slaClock: notice.slaClock }),
     ...(notice.bounceCode == null ? {} : { bounceCode: notice.bounceCode }),
     ...(notice.automation == null ? {} : { automation: { ruleName: notice.automation.ruleName, text: notice.automation.text } }),
+    ...(notice.satisfactionRating == null ? {} : { satisfactionRating: notice.satisfactionRating }),
   }));
 }
 

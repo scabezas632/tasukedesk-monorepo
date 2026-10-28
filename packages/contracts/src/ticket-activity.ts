@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { surveySkipReasonSchema } from './satisfaction-events.js';
+import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -84,6 +86,16 @@ export const ticketActivityEntrySchema = z
     fact('TICKET_UNRELATED', { relatedTicketId: id }),
     /** ADR-0078 §2: the ticket was brought from another help desk with its history («Importado desde Zendesk #12345»): which one, and the number it had there. */
     fact('TICKET_IMPORTED', { importedFrom: importSystemSchema, externalNumber: importedExternalNumberSchema }),
+    fact('SATISFACTION_SURVEY_SENT', { surveyId: id, resolutionCycle: z.number().int().positive(), assigneeId: id.nullable() }),
+    fact('SATISFACTION_SURVEY_SKIPPED', { resolutionCycle: z.number().int().positive(), reason: surveySkipReasonSchema }),
+    fact('SATISFACTION_RATED', {
+      surveyId: id,
+      resolutionCycle: z.number().int().positive(),
+      rating: z.number().int(),
+      scale: satisfactionScaleSchema,
+      reasonTexts: z.array(z.string()),
+      comment: z.string().nullable(),
+    }),
   ])
   .meta({ id: 'TicketActivityEntry' });
 export type TicketActivityEntry = z.infer<typeof ticketActivityEntrySchema>;

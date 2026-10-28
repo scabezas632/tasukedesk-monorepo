@@ -1,3 +1,4 @@
+import type { SatisfactionScale, SurveySkipReason } from '@tasuke/contracts';
 import type { ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
 import type { BounceCode } from '../domain/message.js';
@@ -45,7 +46,10 @@ export type TicketActivityFact =
   /** ADR-0076 §1: the ticket was related with (or unrelated from) another one, named by id. */
   | { readonly type: 'TICKET_RELATED' | 'TICKET_UNRELATED'; readonly relatedTicketId: string }
   /** ADR-0078 §2: the ticket was brought from another help desk («Importado desde Zendesk #12345»): which one and the number it had there, never the stored key. */
-  | { readonly type: 'TICKET_IMPORTED'; readonly importedFrom: ImportSystem; readonly externalNumber: string };
+  | { readonly type: 'TICKET_IMPORTED'; readonly importedFrom: ImportSystem; readonly externalNumber: string }
+  | { readonly type: 'SATISFACTION_SURVEY_SENT'; readonly surveyId: string; readonly resolutionCycle: number; readonly assigneeId: string | null }
+  | { readonly type: 'SATISFACTION_SURVEY_SKIPPED'; readonly resolutionCycle: number; readonly reason: SurveySkipReason }
+  | { readonly type: 'SATISFACTION_RATED'; readonly surveyId: string; readonly resolutionCycle: number; readonly rating: number; readonly scale: SatisfactionScale; readonly reasonTexts: string[]; readonly comment: string | null };
 
 export type TicketActivityType = TicketActivityFact['type'];
 

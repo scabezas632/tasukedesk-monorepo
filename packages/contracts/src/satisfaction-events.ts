@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-const surveySkipReason = z.enum([
+export const surveySkipReasonSchema = z.enum([
   'DISABLED',
   'TICKET_DISCARDED',
   'NOT_CUSTOMER_REQUESTER',
@@ -14,6 +14,7 @@ const surveySkipReason = z.enum([
   'TICKET_NOT_RESOLVED',
   'SURVEY_LINK_UNAVAILABLE',
 ]);
+export type SurveySkipReason = z.infer<typeof surveySkipReasonSchema>;
 
 /** ADR-0086 §9: satisfaction survey outbox events (ids and ratings only; never comment or reason text). */
 export const satisfactionEventSchemas = {
@@ -29,7 +30,7 @@ export const satisfactionEventSchemas = {
     ticketId: id,
     productId: id,
     resolutionCycle: z.number().int().positive(),
-    reason: surveySkipReason,
+    reason: surveySkipReasonSchema,
   }),
   'satisfaction.rated': z.strictObject({
     ticketId: id,

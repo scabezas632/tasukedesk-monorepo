@@ -709,6 +709,34 @@
       "TICKET_IMPORTED": {
         "summary": "Importado desde {system} #{number}",
         "detail": "El ticket se trajo con su historial desde {system}, donde era el #{number}."
+      },
+      "SATISFACTION_SURVEY_SENT": {
+        "summary": "Se envió al cliente la encuesta de satisfacción",
+        "detail": "Ciclo de resolución {cycle}. Agente asignado al enviar: {assignee}."
+      },
+      "SATISFACTION_SURVEY_SKIPPED": {
+        "summary": "No se envió la encuesta de satisfacción",
+        "detail": "Ciclo de resolución {cycle}. Motivo: {reason}."
+      },
+      "SATISFACTION_RATED": {
+        "summary": "El cliente calificó la encuesta de satisfacción",
+        "detail": "Ciclo de resolución {cycle}. Calificación: {rating}. Motivos: {reasons}. Comentario: {comment}."
+      },
+      "rated": {
+        "noReasons": "—",
+        "noComment": "—"
+      },
+      "surveySkip": {
+        "DISABLED": "La encuesta está apagada en este producto",
+        "TICKET_DISCARDED": "El ticket estaba descartado",
+        "NOT_CUSTOMER_REQUESTER": "El solicitante no es un contacto cliente",
+        "SURVEY_SUPPRESSED": "Encuesta suprimida en este ticket",
+        "ALREADY_EXISTS": "Ya hay una encuesta para este ciclo de resolución",
+        "CHANNEL_WITHOUT_SURVEY": "El canal aún no admite encuestas",
+        "FREQUENCY_CAP": "Tope de frecuencia para este contacto",
+        "CYCLE_STALE": "El ciclo de resolución cambió antes del envío",
+        "TICKET_NOT_RESOLVED": "El ticket no estaba resuelto al enviar",
+        "SURVEY_LINK_UNAVAILABLE": "No se pudo generar el enlace de la encuesta"
       }
     },
     "imported": {
@@ -985,9 +1013,11 @@
         "ESCALATION_SLA_BREACHED": "La derivación del ticket {number} venció su plazo",
         "REPLY_BOUNCED": "Una respuesta de {number} no se entregó",
         "AUTOMATION_NOTICE": "Automatización en {number}",
+        "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción en {number}",
         "other": "Novedad en {number}"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
+      "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "El ticket {number} está en riesgo de vencer la primera respuesta",

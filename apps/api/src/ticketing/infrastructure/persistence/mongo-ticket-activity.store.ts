@@ -34,7 +34,8 @@ const toDomain = (doc: TicketActivityDoc): TicketActivityEntry => ({
 });
 
 /** The fields of a fact but its type, as the document keeps them: every one is an id, a code, a number or `null`. */
-const factsOf = (fact: TicketActivityFact): Record<string, string | number | null> => Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type'));
+const factsOf = (fact: TicketActivityFact): Record<string, string | number | null | string[]> =>
+  Object.fromEntries(Object.entries(fact).filter(([key]) => key !== 'type')) as Record<string, string | number | null | string[]>;
 
 /**
  * `ticket_activity` in MongoDB, always through the tenant chokepoint (ADR-0030). Appends join the ambient transaction (the inbox's of the projection), so a line

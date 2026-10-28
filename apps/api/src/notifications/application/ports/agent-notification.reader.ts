@@ -13,6 +13,8 @@ export interface AgentNotificationRow {
   readonly bounceCode: NotificationBounceCode | null;
   /** The rule and its text, for an `AUTOMATION_NOTICE` (ADR-0085 §3); `null` otherwise. */
   readonly automation: AutomationNoticeFacts | null;
+  /** Star rating for `SATISFACTION_LOW_RATING`; `null` otherwise. */
+  readonly satisfactionRating: number | null;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }

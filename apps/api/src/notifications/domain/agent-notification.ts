@@ -26,6 +26,8 @@ export const NotificationKind = {
   REPLY_BOUNCED: 'REPLY_BOUNCED',
   /** ADR-0085 §3: a rule of the product told the agent about the ticket. `automation` says which rule and what its admin wrote. */
   AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
+  /** ADR-0086 §7: a low satisfaction rating on a ticket the agent was assigned to when the survey was sent. */
+  SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -73,6 +75,8 @@ export interface NewAgentNotification {
    * «Automatización: <name>»). Configuration of the product, never a customer's or an agent's words. `null` for every other kind.
    */
   readonly automation?: AutomationNoticeFacts | null;
+  /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` for every other kind. */
+  readonly satisfactionRating: number | null;
 }
 
 export interface AutomationNoticeFacts {

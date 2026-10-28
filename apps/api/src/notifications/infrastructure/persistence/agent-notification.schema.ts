@@ -18,6 +18,7 @@ export interface AgentNotificationDoc {
   bounceCode?: string | null;
   /** The rule of an `AUTOMATION_NOTICE` (ADR-0085 §3) and the text its admin wrote: configuration, never a customer's words. Absent or null otherwise. */
   automation?: { ruleId: Binary; ruleName: string; text: string } | null;
+  satisfactionRating?: number | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -37,6 +38,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     slaClock: { type: String, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
     automation: { type: Schema.Types.Mixed, required: false, default: null },
+    satisfactionRating: { type: Number, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

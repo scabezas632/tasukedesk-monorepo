@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeReplySettingsDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
+import { InMemoryAgentNotifications } from '../../../../../test/in-memory/in-memory-agent-notifications.js';
+import { InMemorySatisfactionSurveyRepository } from '../../../../../test/in-memory/in-memory-satisfaction-survey.repository.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { NotificationPolicy } from '../../../../notifications/application/notification.policy.js';
+import { NotifyAgents } from '../../../../notifications/application/notify-agents.js';
+import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
+import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
+import { SatisfactionLowRatingNotificationsHandler } from '../satisfaction-low-rating-notifications.handler.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const TICKET = '00000000-0000-7000-8000-0000000000b1';
+const SURVEY = '00000000-0000-7000-8000-0000000000c1';
+const CONTACT = '00000000-0000-7000-8000-0000000000c9';
+const TEAM = '00000000-0000-7000-8000-0000000000d1';
+const AGENT = '00000000-0000-7000-8000-00000000a001';
+const EVENT = '00000000-0000-7000-8000-0000000000e1';
+
+const envelope = (payload: Record<string, unknown>): EventEnvelope => ({
+  id: EVENT,
+  type: 'satisfaction.rated',
+  schemaVersion: 1,
+  occurredAt: new Date('2026-10-27T12:00:00.000Z'),
+  aggregateType: 'SatisfactionSurvey',
+  aggregateId: SURVEY,
+  aggregateVersion: 2,
+  tenantId: TEST_TENANT_ID,
+  productId: PRODUCT,
+  actor: { type: 'SYSTEM', id: null },
+  correlationId: 'corr',
+  causationId: 'cause',
+  payload,
+});
+
+describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
+  let store: InMemoryAgentNotifications;
+  let tickets: FakeNotifiedTickets;
+  let products: FakeReplySettingsDirectory;
+  let surveys: InMemorySatisfactionSurveyRepository;
+  let handler: SatisfactionLowRatingNotificationsHandler;
+  let surveyId: string;
+  const clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
+  const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+  const ratedPayload = (): Record<string, unknown> => ({
+    ticketId: TICKET,
+    surveyId,
+    productId: PRODUCT,
+    resolutionCycle: 1,
+    assigneeId: AGENT,
+    rating: 0,
+    reasonIds: [],
+    hasComment: false,
+  });
+
+  beforeEach(async () => {
+    store = new InMemoryAgentNotifications();
+    tickets = new FakeNotifiedTickets();
+    tickets.add({ id: TICKET, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: AGENT });
+    products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: true } });
+    surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = SatisfactionSurvey.open(
+      {
+        ticketId: TICKET,
+        productId: PRODUCT,
+        contactId: CONTACT,
+        resolutionCycle: 1,
+        source: 'EMAIL',
+        scale: SatisfactionScale.THUMBS,
+        assigneeId: AGENT,
+        ownerTeamId: TEAM,
+        expiresAt: new Date('2026-11-10T00:00:00.000Z'),
+      },
+      ctx(),
+    ).unwrap();
+    survey.markSent(ctx());
+    await surveys.save(survey);
+    surveyId = survey.toSnapshot().id;
+    handler = new SatisfactionLowRatingNotificationsHandler(
+      new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
+      products,
+      surveys,
+    );
+  });
+
+  it('notifies the assignee at send time with the rating only', async () => {
+    await handler.handle(envelope(ratedPayload()));
+    expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, ticketNumber: 'IBU-9' })]);
+  });
+
+  it('tells nobody when the bell is off, the rating is not low, or there is no assignee', async () => {
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: false } });
+    await handler.handle(envelope(ratedPayload()));
+    expect(store.all()).toEqual([]);
+    products.set(PRODUCT, 'Portal', { satisfactionSurvey: { lowRatingBellEnabled: true } });
+    await handler.handle(envelope({ ...ratedPayload(), rating: 1 }));
+    expect(store.all()).toEqual([]);
+    await handler.handle(envelope({ ...ratedPayload(), assigneeId: null }));
+    expect(store.all()).toEqual([]);
+  });
+});

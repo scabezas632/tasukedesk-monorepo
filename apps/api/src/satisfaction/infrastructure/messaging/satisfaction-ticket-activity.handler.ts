@@ -1,0 +1,83 @@
+import { satisfactionEventSchemas } from '@tasuke/contracts';
+import type { z } from 'zod';
+import type { EventEnvelope } from '../../../shared/application/event-envelope.js';
+import type { EventHandler } from '../../../shared/application/event-handler.js';
+import { PermanentHandlerError } from '../../../shared/application/permanent-handler-error.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import type { TicketActivityStore } from '../../../ticketing/application/ports/ticket-activity.store.js';
+import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../../ticketing/application/ticket-activity.js';
+import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
+
+const schemas = satisfactionEventSchemas;
+type EventType = keyof typeof schemas;
+type Payload<T extends EventType> = z.infer<(typeof schemas)[T]>;
+
+const EVENT_TYPES = ['satisfaction.survey-sent', 'satisfaction.survey-skipped', 'satisfaction.rated'] as const satisfies readonly EventType[];
+type SatisfactionActivityEvent = (typeof EVENT_TYPES)[number];
+
+const parse = <T extends EventType>(type: T, payload: unknown): Payload<T> => {
+  const parsed = (schemas[type] as z.ZodType).safeParse(payload);
+  if (!parsed.success) throw new PermanentHandlerError(`The payload of ${type} breaks its contract`, 'INVALID_PAYLOAD');
+  return parsed.data as Payload<T>;
+};
+
+const actorOf = (event: EventEnvelope): TicketActivityActor =>
+  event.actor.type === 'SYSTEM' ? { type: 'SYSTEM', id: null } : { type: event.actor.type, id: canonicalUuid(event.actor.id) ?? null };
+
+/** ADR-0086 §8-§9: projects satisfaction outbox events into the ticket activity store (ADR-0067). */
+export class SatisfactionTicketActivityHandler implements EventHandler {
+  readonly consumer = 'ticket-activity-satisfaction';
+  readonly eventTypes: readonly string[] = EVENT_TYPES;
+
+  constructor(
+    private readonly store: TicketActivityStore,
+    private readonly surveys: SatisfactionSurveyRepository,
+  ) {}
+
+  async handle(event: EventEnvelope): Promise<void> {
+    if (!(EVENT_TYPES as readonly string[]).includes(event.type)) throw new PermanentHandlerError(`${event.type} is not a satisfaction activity event`, 'UNSUPPORTED_EVENT');
+    const type = event.type as SatisfactionActivityEvent;
+    const fact = await this.factOf(type, event.payload);
+    const entry: TicketActivityEntry = { ticketId: fact.ticketId, eventId: event.id, occurredAt: event.occurredAt, actor: actorOf(event), fact: fact.fact };
+    await this.store.append([entry]);
+  }
+
+  private async factOf(type: SatisfactionActivityEvent, payload: unknown): Promise<{ readonly ticketId: string; readonly fact: TicketActivityFact }> {
+    switch (type) {
+      case 'satisfaction.survey-sent': {
+        const sent = parse(type, payload);
+        return {
+          ticketId: sent.ticketId,
+          fact: { type: 'SATISFACTION_SURVEY_SENT', surveyId: sent.surveyId, resolutionCycle: sent.resolutionCycle, assigneeId: sent.assigneeId },
+        };
+      }
+      case 'satisfaction.survey-skipped': {
+        const skipped = parse(type, payload);
+        return {
+          ticketId: skipped.ticketId,
+          fact: { type: 'SATISFACTION_SURVEY_SKIPPED', resolutionCycle: skipped.resolutionCycle, reason: skipped.reason },
+        };
+      }
+      case 'satisfaction.rated': {
+        const rated = parse(type, payload);
+        const found = await this.surveys.findById(rated.surveyId);
+        const snapshot = found.isSome() ? found.unwrap().toSnapshot() : null;
+        const reasonTexts = snapshot === null ? [] : snapshot.reasons.map((r) => r.text);
+        const comment = snapshot?.comment ?? null;
+        const scale = snapshot?.scale ?? 'THUMBS';
+        return {
+          ticketId: rated.ticketId,
+          fact: {
+            type: 'SATISFACTION_RATED',
+            surveyId: rated.surveyId,
+            resolutionCycle: rated.resolutionCycle,
+            rating: rated.rating,
+            scale,
+            reasonTexts,
+            comment,
+          },
+        };
+      }
+    }
+  }
+}

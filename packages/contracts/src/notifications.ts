@@ -17,7 +17,7 @@ const instant = z.iso.datetime();
  * `AUTOMATION_NOTICE` (ADR-0085 §3): a rule of the product told the agent about the ticket; the one kind that carries a text, its admin's (`automation`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -46,6 +46,8 @@ export const agentNotificationSchema = z
      * of the product, never a customer's or an agent's words. `null` (or absent) for every other kind.
      */
     automation: z.object({ ruleId: id, ruleName: z.string(), text: z.string() }).nullable().optional(),
+    /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` (or absent) for every other kind. */
+    satisfactionRating: z.number().int().nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

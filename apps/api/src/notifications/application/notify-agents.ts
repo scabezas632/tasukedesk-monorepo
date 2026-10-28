@@ -37,7 +37,9 @@ export type NotificationTrigger =
   /** A reply of the ticket that was sent bounced (ADR-0061 §7): `authorId` wrote it, `bounceCode` says why. */
   | { readonly kind: 'REPLY_BOUNCED'; readonly ticketId: string; readonly authorId: string; readonly bounceCode: NotificationBounceCode }
   /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
-  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticketId: string; readonly recipientIds: readonly string[]; readonly automation: AutomationNoticeFacts };
+  | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticketId: string; readonly recipientIds: readonly string[]; readonly automation: AutomationNoticeFacts }
+  /** ADR-0086 §7: a low satisfaction rating; `assigneeId` is who was assigned when the survey was sent. */
+  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticketId: string; readonly assigneeId: string; readonly rating: number };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -86,6 +88,8 @@ function factOf(trigger: NotificationTrigger, ticket: NotifiedTicket, supervisor
       return { kind: 'REPLY_BOUNCED', ticket, authorId: trigger.authorId, supervisorIds };
     case 'AUTOMATION_NOTICE':
       return { kind: 'AUTOMATION_NOTICE', ticket, recipientIds: trigger.recipientIds };
+    case 'SATISFACTION_LOW_RATING':
+      return { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: trigger.assigneeId };
   }
 }
 
@@ -113,10 +117,23 @@ export class NotifyAgents {
     const slaClock = 'clock' in command.trigger ? command.trigger.clock : null;
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
     const automation = command.trigger.kind === 'AUTOMATION_NOTICE' ? { ...command.trigger.automation } : null;
+    const satisfactionRating = command.trigger.kind === 'SATISFACTION_LOW_RATING' ? command.trigger.rating : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
-        { id: this.deps.ids.next(), recipientId, kind: command.trigger.kind, ticketId: ticket.id, ticketNumber: ticket.number, productId, slaClock, bounceCode, automation, sourceEventId: command.sourceEventId },
+        {
+          id: this.deps.ids.next(),
+          recipientId,
+          kind: command.trigger.kind,
+          ticketId: ticket.id,
+          ticketNumber: ticket.number,
+          productId,
+          slaClock,
+          bounceCode,
+          automation,
+          satisfactionRating,
+          sourceEventId: command.sourceEventId,
+        },
         now,
       );
       await this.deps.notifications.add(notice);

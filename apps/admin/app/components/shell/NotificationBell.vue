@@ -52,6 +52,7 @@ const KNOWN = new Set([
   'ESCALATION_SLA_AT_RISK',
   'ESCALATION_SLA_BREACHED',
   'REPLY_BOUNCED',
+  'SATISFACTION_LOW_RATING',
 ]);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
 const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -67,6 +68,9 @@ const textOf = (item: BellItem): string => {
   // ADR-0061 §7: a bounce notice says why, by its code, when the bell knows the code.
   const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;
   if (reason !== undefined) return t('shell.notifications.bouncedWith', { ...params, reason: t(reason) });
+  if (item.kind === 'SATISFACTION_LOW_RATING' && item.satisfactionRating !== undefined) {
+    return t('shell.notifications.lowRatingWith', { ...params, rating: String(item.satisfactionRating) });
+  }
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
 };
 </script>

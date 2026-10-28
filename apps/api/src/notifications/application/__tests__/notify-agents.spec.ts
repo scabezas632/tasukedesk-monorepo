@@ -176,6 +176,11 @@ describe('NotifyAgents', () => {
       expect(store.all().map((n) => n.recipientId).sort()).toEqual([GRACE, SAM].sort());
     });
   });
+  it('tells the assignee at send time of a low rating with the value only (ADR-0086 §7)', async () => {
+    expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'SATISFACTION_LOW_RATING', ticketId: TICKET, assigneeId: ADA, rating: 2 } }))).toEqual({ recipients: 1 });
+    expect(store.all()).toEqual([expect.objectContaining({ recipientId: ADA, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2, bounceCode: null })]);
+  });
+
   describe('AUTOMATION_NOTICE (ADR-0085 §3: a rule of the product tells some agents)', () => {
     const RULE = '00000000-0000-7000-8000-0000000000d9';
     const automation = (productId = PRODUCT) => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: RULE }) as const;

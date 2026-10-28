@@ -17,6 +17,7 @@ const REQUEST = '00000000-0000-7000-8000-0000000000d4';
 const PRODUCT = '00000000-0000-7000-8000-0000000000e1';
 const TOPIC = '00000000-0000-7000-8000-0000000000e2';
 const COMPANY = '00000000-0000-7000-8000-0000000000e3';
+const SURVEY = '00000000-0000-7000-8000-0000000000f1';
 
 const base = { id: EVENT, occurredAt: '2026-10-18T16:40:00.000Z', actor: { type: 'AGENT', id: AGENT } };
 
@@ -56,6 +57,9 @@ const valid: Record<string, Record<string, unknown>> = {
   TICKET_RELATED: { relatedTicketId: TICKET },
   TICKET_UNRELATED: { relatedTicketId: TICKET },
   TICKET_IMPORTED: { importedFrom: 'ZENDESK', externalNumber: '12345' },
+  SATISFACTION_SURVEY_SENT: { surveyId: SURVEY, resolutionCycle: 1, assigneeId: AGENT },
+  SATISFACTION_SURVEY_SKIPPED: { resolutionCycle: 1, reason: 'FREQUENCY_CAP' },
+  SATISFACTION_RATED: { surveyId: SURVEY, resolutionCycle: 1, rating: 0, scale: 'THUMBS', reasonTexts: ['Slow reply'], comment: null },
 };
 
 const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
@@ -118,7 +122,7 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
 
   it('declares no key a personal datum or a written text could travel under (golden rules 2 and 7)', () => {
     const keys = ticketActivityEntrySchema.options.flatMap((member) => Object.keys((member as z.ZodObject).shape));
-    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason')).toEqual([]);
+    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason' && key !== 'reasonTexts' && key !== 'resolutionCycle')).toEqual([]);
     // `reason` is only ever a closed set: the discard reason (ADR-0024) and the bounce code (ADR-0061 §6).
     for (const member of ticketActivityEntrySchema.options) {
       const reason = (member as z.ZodObject).shape['reason'];

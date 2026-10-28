@@ -709,6 +709,34 @@
       "TICKET_IMPORTED": {
         "summary": "Imported from {system} #{number}",
         "detail": "The ticket was brought with its history from {system}, where it was #{number}."
+      },
+      "SATISFACTION_SURVEY_SENT": {
+        "summary": "The satisfaction survey was sent to the customer",
+        "detail": "Resolution cycle {cycle}. Assigned agent at send time: {assignee}."
+      },
+      "SATISFACTION_SURVEY_SKIPPED": {
+        "summary": "The satisfaction survey was not sent",
+        "detail": "Resolution cycle {cycle}. Reason: {reason}."
+      },
+      "SATISFACTION_RATED": {
+        "summary": "The customer rated the satisfaction survey",
+        "detail": "Resolution cycle {cycle}. Rating: {rating}. Reasons: {reasons}. Comment: {comment}."
+      },
+      "rated": {
+        "noReasons": "—",
+        "noComment": "—"
+      },
+      "surveySkip": {
+        "DISABLED": "Survey is off for this product",
+        "TICKET_DISCARDED": "Ticket was discarded",
+        "NOT_CUSTOMER_REQUESTER": "Requester is not a customer contact",
+        "SURVEY_SUPPRESSED": "Survey suppressed on this ticket",
+        "ALREADY_EXISTS": "A survey already exists for this resolution cycle",
+        "CHANNEL_WITHOUT_SURVEY": "Channel does not support surveys yet",
+        "FREQUENCY_CAP": "Frequency cap for this contact",
+        "CYCLE_STALE": "Resolution cycle changed before send",
+        "TICKET_NOT_RESOLVED": "Ticket was not resolved when send ran",
+        "SURVEY_LINK_UNAVAILABLE": "Survey link could not be built"
       }
     },
     "imported": {
@@ -985,9 +1013,11 @@
         "ESCALATION_SLA_BREACHED": "The escalation of ticket {number} breached its target",
         "REPLY_BOUNCED": "A reply on {number} was not delivered",
         "AUTOMATION_NOTICE": "Automation on {number}",
+        "SATISFACTION_LOW_RATING": "Low satisfaction rating on {number}",
         "other": "News on {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
+      "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "Ticket {number} is at risk of breaching its first response",

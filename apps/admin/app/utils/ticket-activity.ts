@@ -48,6 +48,9 @@ const TOLD: Record<FactType, true> = {
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
   TICKET_IMPORTED: true,
+  SATISFACTION_SURVEY_SENT: true,
+  SATISFACTION_SURVEY_SKIPPED: true,
+  SATISFACTION_RATED: true,
 };
 export const ACTIVITY_TYPES = Object.keys(TOLD) as FactType[];
 const isTold = (type: string): type is FactType => Object.hasOwn(TOLD, type);
@@ -215,6 +218,23 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'ESCALATION_NOTICE_SENT':
     case 'NOT_SUPPORT_NOTICE_SENT':
       return said(entry.type);
+    case 'SATISFACTION_SURVEY_SENT': {
+      const assignee = agent(entry.assigneeId);
+      const cycle = { cycle: String(entry.resolutionCycle), assignee };
+      return said(entry.type, { ...cycle }, cycle);
+    }
+    case 'SATISFACTION_SURVEY_SKIPPED': {
+      const reason = t(`${PREFIX}.surveySkip.${entry.reason}`);
+      const cycle = { cycle: String(entry.resolutionCycle), reason };
+      return said(entry.type, cycle, cycle);
+    }
+    case 'SATISFACTION_RATED': {
+      const rating = String(entry.rating);
+      const reasons = entry.reasonTexts.length === 0 ? t(`${PREFIX}.rated.noReasons`) : entry.reasonTexts.join(', ');
+      const comment = entry.comment === null || entry.comment === '' ? t(`${PREFIX}.rated.noComment`) : entry.comment;
+      const detail = { rating, reasons, comment, cycle: String(entry.resolutionCycle) };
+      return said(entry.type, detail, detail);
+    }
   }
 }
 

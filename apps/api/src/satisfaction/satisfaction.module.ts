@@ -5,6 +5,10 @@ import type { Model } from 'mongoose';
 import { satisfactionEventSchemas } from '@tasuke/contracts';
 import { ProductsModule } from '../products/products.module.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import { NotifyAgents } from '../notifications/application/notify-agents.js';
+import type { TicketActivityStore } from '../ticketing/application/ports/ticket-activity.store.js';
+import { TICKET_ACTIVITY_STORE } from '../ticketing/ticketing.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -50,6 +54,9 @@ import { PublicSatisfactionSurveyController } from './infrastructure/http/public
 import { SatisfactionSurveyAddressGuard } from './infrastructure/http/satisfaction-survey-address.guard.js';
 import { SatisfactionSurveyTokenGuard } from './infrastructure/http/satisfaction-survey-token.guard.js';
 import { ScheduleSatisfactionSurveyHandler } from './infrastructure/messaging/schedule-satisfaction-survey.handler.js';
+import { SatisfactionTicketActivityHandler } from './infrastructure/messaging/satisfaction-ticket-activity.handler.js';
+import { SatisfactionLowRatingNotificationsHandler } from './infrastructure/messaging/satisfaction-low-rating-notifications.handler.js';
+import type { SatisfactionSurveyRepository } from './domain/satisfaction-survey.repository.js';
 import { MongoSatisfactionSurveyRepository } from './infrastructure/persistence/mongo-satisfaction-survey.repository.js';
 import { SatisfactionSurveySchema } from './infrastructure/persistence/satisfaction-survey.schema.js';
 import type { SatisfactionSurveyDoc } from './infrastructure/persistence/satisfaction-survey.schema.js';
@@ -75,17 +82,22 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     @Inject(SendSatisfactionSurvey) private readonly send: SendSatisfactionSurvey,
     @Inject(SCHEDULER) private readonly scheduler: Scheduler,
     @Inject(TICKET_REPLY_SETTINGS_DIRECTORY) private readonly products: ReplySettingsDirectory,
+    @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
+    @Inject(SATISFACTION_SURVEY_REPOSITORY) private readonly surveys: SatisfactionSurveyRepository,
+    @Inject(NotifyAgents) private readonly notify: NotifyAgents,
   ) {}
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(satisfactionEventSchemas)) this.schemas.register(type, schema);
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
     this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
+    this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys));
+    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys));
   }
 }
 
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig)],
   controllers: [PublicSatisfactionSurveyController],
   providers: [
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
