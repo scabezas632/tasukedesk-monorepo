@@ -4,6 +4,9 @@
 - Fecha: 2026-10-24
 - Aceptada: 2026-10-27 (dueño del producto)
 - Modifica: la regla de oro 1 de `CLAUDE.md` (§10)
+- Modificada por: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (§7: las métricas son una proyección del contexto
+  `analytics` y un rol mínimo por producto decide quién ve el informe; §8: los motivos se archivan y las métricas
+  llevan solo sus ids)
 - Decisiones de producto (2026-10-24): una encuesta por ciclo de resolución, anclada a la entrada en `SOLVED`; se envía
   tras la espera aunque el ticket ya esté `CLOSED`; solo la cancela la reapertura del ciclo; un descartado nunca la
   recibe. Espera de 24 horas por defecto, ajustable por producto; vence a los 14 días del envío. Escala configurable
@@ -188,6 +191,11 @@ Decisión del dueño del producto (2026-10-24): el canal lo decide la **fuente d
   resolución, es decir, sobre la categoría `SOLVED` y nunca sobre nombres de estado (regla de oro 5). Vive en
   `analytics` como una proyección de los eventos (§9).
 
+> Modificado por [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md): la proyección de CSAT de `analytics` tiene una fila por
+> encuesta y se alimenta de los eventos en `schemaVersion` 2; una migración la siembra desde las encuestas existentes.
+> El informe lo ve quien tiene en el producto al menos el rol `reportMinimumRole` de los ajustes de la encuesta
+> (`PRODUCT_ADMIN` por defecto); el administrador de la organización sin rol en el producto no lo ve.
+
 ### 8. Privacidad y dónde se ven el comentario y los motivos
 - El comentario es texto del cliente y los motivos son la queja que eligió: se ven **solo en el panel**, en el área
   «Actividad» del ticket ([ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md)) y en el informe de CSAT,
@@ -199,6 +207,10 @@ Decisión del dueño del producto (2026-10-24): el canal lo decide la **fuente d
   comentario, el texto de los motivos ni la dirección. El comentario entra en la retención y anonimización de la
   Fase 4.
 - Una calificación no es un mensaje: no reabre el ticket ni cuenta para el SLA.
+
+> Modificado por [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md): un motivo de la lista no se borra, se archiva; los
+> archivados no se ofrecen en la página de la encuesta, y el informe recibe solo el id del motivo y muestra su nombre
+> vigente.
 
 ### 9. Eventos y efectos
 Las acciones siguen los patrones existentes: el agregado registra el evento, el outbox lo publica en la misma
