@@ -1,3 +1,4 @@
+import type { SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
 import type { ActorRef, ActorSummary } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
@@ -39,7 +40,7 @@ export type NotificationTrigger =
   /** ADR-0085 §3: a rule of the ticket's product tells these agents (resolved by its adapter), with what its admin wrote. Only that rule's actor sends it. */
   | { readonly kind: 'AUTOMATION_NOTICE'; readonly ticketId: string; readonly recipientIds: readonly string[]; readonly automation: AutomationNoticeFacts }
   /** ADR-0086 §7: a low satisfaction rating; `assigneeId` is who was assigned when the survey was sent. */
-  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticketId: string; readonly assigneeId: string; readonly rating: number };
+  | { readonly kind: 'SATISFACTION_LOW_RATING'; readonly ticketId: string; readonly assigneeId: string; readonly rating: number; readonly scale: SatisfactionScale };
 
 export interface NotifyAgentsCommand {
   /** The system, in the tenant of the event. */
@@ -118,6 +119,7 @@ export class NotifyAgents {
     const bounceCode = command.trigger.kind === 'REPLY_BOUNCED' ? command.trigger.bounceCode : null;
     const automation = command.trigger.kind === 'AUTOMATION_NOTICE' ? { ...command.trigger.automation } : null;
     const satisfactionRating = command.trigger.kind === 'SATISFACTION_LOW_RATING' ? command.trigger.rating : null;
+    const satisfactionScale = command.trigger.kind === 'SATISFACTION_LOW_RATING' ? command.trigger.scale : null;
     const now = this.deps.clock.now();
     for (const recipientId of recipients) {
       const notice = AgentNotification.create(
@@ -132,6 +134,7 @@ export class NotifyAgents {
           bounceCode,
           automation,
           satisfactionRating,
+          ...(satisfactionScale === null ? {} : { satisfactionScale }),
           sourceEventId: command.sourceEventId,
         },
         now,

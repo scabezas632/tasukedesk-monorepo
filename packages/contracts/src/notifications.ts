@@ -1,3 +1,4 @@
+import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { bounceCodeSchema } from './ticketing-events.js';
@@ -48,6 +49,8 @@ export const agentNotificationSchema = z
     automation: z.object({ ruleId: id, ruleName: z.string(), text: z.string() }).nullable().optional(),
     /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` (or absent) for every other kind. */
     satisfactionRating: z.number().int().nullable().optional(),
+    /** ADR-0086 §5: the scale of that rating, so a client says a thumbs-down as «bad», not «0»; absent for every other kind and on older notices. */
+    satisfactionScale: satisfactionScaleSchema.nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

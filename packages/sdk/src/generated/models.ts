@@ -216,6 +216,15 @@ export const NotificationKind = {
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
 } as const;
 
+export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];
+
+
+export const SatisfactionScale = {
+  THUMBS: 'THUMBS',
+  ONE_TO_THREE: 'ONE_TO_THREE',
+  ONE_TO_FIVE: 'ONE_TO_FIVE',
+} as const;
+
 export type NotificationSlaClock = typeof NotificationSlaClock[keyof typeof NotificationSlaClock];
 
 
@@ -248,6 +257,7 @@ export interface AgentNotification {
      * @nullable
      */
   satisfactionRating?: number | null;
+  satisfactionScale?: SatisfactionScale | null;
   slaClock?: NotificationSlaClock | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketId: string;
@@ -1577,15 +1587,6 @@ export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
   PRODUCT_ADMIN: 'PRODUCT_ADMIN',
-} as const;
-
-export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];
-
-
-export const SatisfactionScale = {
-  THUMBS: 'THUMBS',
-  ONE_TO_THREE: 'ONE_TO_THREE',
-  ONE_TO_FIVE: 'ONE_TO_FIVE',
 } as const;
 
 export interface ConfigureSatisfactionSurveyRequest {

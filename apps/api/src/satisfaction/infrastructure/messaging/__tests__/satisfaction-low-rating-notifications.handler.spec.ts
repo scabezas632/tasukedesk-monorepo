@@ -104,7 +104,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
 
   it('notifies the assignee at send time with the rating only', async () => {
     await handler.handle(envelope(ratedPayload()));
-    expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, ticketNumber: 'IBU-9' })]);
+    expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, satisfactionScale: 'THUMBS', ticketNumber: 'IBU-9' })]);
   });
 
   it('tells nobody when the bell is off, the rating is not low, or there is no assignee', async () => {
@@ -160,7 +160,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     );
     expect(built.consumer).toBe('notifications-satisfaction');
     await built.handle(envelope(ratedPayload()));
-    expect(factoryStore.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, ticketNumber: 'IBU-9' })]);
+    expect(factoryStore.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, satisfactionScale: 'THUMBS', ticketNumber: 'IBU-9' })]);
   });
 
   it('rejects a payload that breaks the contract', async () => {

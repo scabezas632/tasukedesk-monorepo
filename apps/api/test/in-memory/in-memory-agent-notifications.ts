@@ -15,6 +15,7 @@ const rowOf = (notice: AgentNotification): AgentNotificationRow => ({
   automation: notice.automation ?? null,
   bounceCode: notice.bounceCode,
   satisfactionRating: notice.satisfactionRating,
+  ...(notice.satisfactionScale == null ? {} : { satisfactionScale: notice.satisfactionScale }),
   createdAt: notice.createdAt,
   readAt: notice.readAt,
 });

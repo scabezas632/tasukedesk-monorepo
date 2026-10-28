@@ -1,3 +1,4 @@
+import type { SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
 /**
  * What an agent is told about (SP-17). The panel's bell words each kind itself (i18n): the notice carries no text. The escalations context feeds the escalation
  * kinds: `ESCALATION_OPENED` to the team it reaches, three steps to the agent the ticket is assigned to (ADR-0056 §2), the two level SLA notices
@@ -77,6 +78,8 @@ export interface NewAgentNotification {
   readonly automation?: AutomationNoticeFacts | null;
   /** ADR-0086 §7: the rating value of a `SATISFACTION_LOW_RATING` notice; `null` (or absent) for every other kind. */
   readonly satisfactionRating?: number | null;
+  /** ADR-0086 §5: the scale of that rating (the bell says a thumbs-down as «bad», not «0»); absent for every other kind and on notices stored before it. */
+  readonly satisfactionScale?: SatisfactionScale | null;
 }
 
 export interface AutomationNoticeFacts {

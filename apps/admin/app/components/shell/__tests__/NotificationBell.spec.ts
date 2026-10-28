@@ -205,4 +205,17 @@ describe('the notification bell', () => {
     expect(live.text()).toBe('Tienes 3 avisos sin leer');
     wrapper.unmount();
   });
+  it('says a low rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §7)', async () => {
+    const lowRatings: BellItem[] = [
+      { id: 'n3', kind: 'SATISFACTION_LOW_RATING', ticketNumber: 'IBU-5', productName: 'iBuilder', createdAt: '2026-10-13T10:00:00.000Z', read: false, satisfactionRating: 0, satisfactionScale: 'THUMBS' },
+      { id: 'n4', kind: 'SATISFACTION_LOW_RATING', ticketNumber: 'IBU-6', productName: 'iBuilder', createdAt: '2026-10-13T09:00:00.000Z', read: false, satisfactionRating: 2, satisfactionScale: 'ONE_TO_FIVE' },
+    ];
+    const wrapper = mountBell({ items: lowRatings, open: true });
+    await nextTick();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Calificación baja de satisfacción (Mal) en IBU-5');
+    expect(text).toContain('Calificación baja de satisfacción (2) en IBU-6');
+    expect(text).not.toContain('(0)');
+    wrapper.unmount();
+  });
 });

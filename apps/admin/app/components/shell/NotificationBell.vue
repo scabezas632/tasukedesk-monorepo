@@ -6,6 +6,7 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiTasu from '../ui/UiTasu.vue';
 import { bounceReasonKey } from '../../utils/delivery';
 import { badgeText, grewFrom } from '../../utils/notifications';
+import { satisfactionRatingLabel } from '../../utils/satisfaction-rating';
 import type { BellItem } from '../../utils/notifications';
 import { formatDateTime } from '../../utils/format';
 
@@ -69,7 +70,7 @@ const textOf = (item: BellItem): string => {
   const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;
   if (reason !== undefined) return t('shell.notifications.bouncedWith', { ...params, reason: t(reason) });
   if (item.kind === 'SATISFACTION_LOW_RATING' && item.satisfactionRating !== undefined) {
-    return t('shell.notifications.lowRatingWith', { ...params, rating: String(item.satisfactionRating) });
+    return t('shell.notifications.lowRatingWith', { ...params, rating: satisfactionRatingLabel(item.satisfactionScale, item.satisfactionRating, t) });
   }
   return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
 };

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { ProductsSatisfactionSurveyMetrics200, SatisfactionLowRatingReason } from '@tasuke/sdk';
 import { distributionByScale, namedReasons } from '../../utils/satisfaction-report';
+import { satisfactionRatingLabel } from '../../utils/satisfaction-rating';
 import UiState from '../ui/UiState.vue';
 
 /**
@@ -13,16 +14,13 @@ import UiState from '../ui/UiState.vue';
  * the survey is configured, for who may change it (the administrator); without it the empty report offers no link.
  */
 const props = defineProps<{ metrics: ProductsSatisfactionSurveyMetrics200; reasons: readonly SatisfactionLowRatingReason[]; settingsTo?: string | undefined }>();
-const { t, te } = useI18n();
+const { t } = useI18n();
 
 const empty = computed(() => props.metrics.sentCount === 0);
 const distribution = computed(() => distributionByScale(props.metrics.ratingDistribution));
 const reasonRows = computed(() => namedReasons(props.metrics.lowRatingReasons, props.reasons));
 const percent = (value: number): string => t('config.satisfactionReport.percent', { value });
-const ratingLabel = (scale: string, rating: number): string => {
-  const key = `config.satisfactionReport.rating.${scale}.${String(rating)}`;
-  return te(key) ? t(key) : String(rating);
-};
+const ratingLabel = (scale: string, rating: number): string => satisfactionRatingLabel(scale, rating, t);
 const tiles = computed(() => [
   { part: 'csat-report-csat', label: t('config.satisfactionReport.csat.label'), hint: t('config.satisfactionReport.csat.hint'), value: props.metrics.csatPercent, isPercent: true },
   { part: 'csat-report-response-rate', label: t('config.satisfactionReport.responseRate.label'), hint: t('config.satisfactionReport.responseRate.hint'), value: props.metrics.responseRatePercent, isPercent: true },

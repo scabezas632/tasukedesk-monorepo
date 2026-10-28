@@ -43,7 +43,7 @@ export class SatisfactionLowRatingNotificationsHandler implements EventHandler {
     const result = await this.notify.execute({
       actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON },
       sourceEventId: event.id,
-      trigger: { kind: 'SATISFACTION_LOW_RATING', ticketId: rated.ticketId, assigneeId: rated.assigneeId, rating: rated.rating },
+      trigger: { kind: 'SATISFACTION_LOW_RATING', ticketId: rated.ticketId, assigneeId: rated.assigneeId, rating: rated.rating, scale },
     });
     if (result.isErr()) throw result.unwrapErr();
   }

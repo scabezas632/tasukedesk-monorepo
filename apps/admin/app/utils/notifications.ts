@@ -18,6 +18,8 @@ export interface BellItem {
   readonly automation?: { readonly ruleName: string; readonly text: string };
   /** ADR-0086 §7: the rating of a `SATISFACTION_LOW_RATING` notice; absent for every other kind. */
   readonly satisfactionRating?: number;
+  /** ADR-0086 §5: the scale of that rating, so the bell says a thumbs-down as «Mal», not «0»; absent for every other kind and on older notices. */
+  readonly satisfactionScale?: string;
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -41,6 +43,7 @@ export function bellItems(notices: readonly AgentNotification[], products: Reado
     ...(notice.bounceCode == null ? {} : { bounceCode: notice.bounceCode }),
     ...(notice.automation == null ? {} : { automation: { ruleName: notice.automation.ruleName, text: notice.automation.text } }),
     ...(notice.satisfactionRating == null ? {} : { satisfactionRating: notice.satisfactionRating }),
+    ...(notice.satisfactionScale == null ? {} : { satisfactionScale: notice.satisfactionScale }),
   }));
 }
 

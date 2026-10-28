@@ -1,3 +1,4 @@
+import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -23,6 +24,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   bounceCode: NOTIFICATION_BOUNCE_CODES.includes(doc.bounceCode as NotificationBounceCode) ? (doc.bounceCode as NotificationBounceCode) : null,
   ...(doc.automation === undefined || doc.automation === null ? {} : { automation: { ruleId: fromBinary(doc.automation.ruleId), ruleName: doc.automation.ruleName, text: doc.automation.text } }),
   satisfactionRating: doc.satisfactionRating ?? null,
+  ...(doc.satisfactionScale != null && isSatisfactionScale(doc.satisfactionScale) ? { satisfactionScale: doc.satisfactionScale } : {}),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -30,8 +32,8 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
-  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, createdAt, readAt } = toDomain(doc);
-  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, createdAt, readAt };
+  const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, createdAt, readAt } = toDomain(doc);
+  return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), createdAt, readAt };
 };
 
 /** Every value of a filter is an id the use case canonicalized; one that is not (a bug or a stray value) matches nothing instead of throwing in BSON. */
@@ -63,6 +65,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           bounceCode: notice.bounceCode,
           automation: notice.automation === undefined || notice.automation === null ? null : { ruleId: toBinary(notice.automation.ruleId), ruleName: notice.automation.ruleName, text: notice.automation.text },
           satisfactionRating: notice.satisfactionRating,
+          satisfactionScale: notice.satisfactionScale ?? null,
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

@@ -177,8 +177,8 @@ describe('NotifyAgents', () => {
     });
   });
   it('tells the assignee at send time of a low rating with the value only (ADR-0086 §7)', async () => {
-    expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'SATISFACTION_LOW_RATING', ticketId: TICKET, assigneeId: ADA, rating: 2 } }))).toEqual({ recipients: 1 });
-    expect(store.all()).toEqual([expect.objectContaining({ recipientId: ADA, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2, bounceCode: null })]);
+    expect(expectOk(await notify.execute({ actor: system, sourceEventId: EVENT, trigger: { kind: 'SATISFACTION_LOW_RATING', ticketId: TICKET, assigneeId: ADA, rating: 2, scale: 'ONE_TO_FIVE' } }))).toEqual({ recipients: 1 });
+    expect(store.all()).toEqual([expect.objectContaining({ recipientId: ADA, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2, satisfactionScale: 'ONE_TO_FIVE', bounceCode: null })]);
   });
 
   describe('AUTOMATION_NOTICE (ADR-0085 §3: a rule of the product tells some agents)', () => {

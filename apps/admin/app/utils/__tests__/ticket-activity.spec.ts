@@ -60,6 +60,14 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(text(described.detail)).toBe(detail);
   });
 
+  it('tells a satisfaction rating by the label of its scale: a thumbs-down is «Mal», never «0» (ADR-0086 §5)', () => {
+    const rated = (scale: string, rating: number) =>
+      text(describeFact(entry({ type: 'SATISFACTION_RATED', surveyId: 's1', resolutionCycle: 1, rating, scale, reasonTexts: [], comment: null }), context).detail);
+    expect(rated('THUMBS', 0)).toContain('Calificación: Mal.');
+    expect(rated('THUMBS', 1)).toContain('Calificación: Bien.');
+    expect(rated('ONE_TO_FIVE', 2)).toContain('Calificación: 2.');
+  });
+
   it('names who acted: an agent by name, the customer of the ticket by name, anyone else by what they are', () => {
     const opened = { type: 'TICKET_OPENED', source: 'WEB', contactId: 'ct1', originKind: null, originTicketId: null };
     expect(text(describeFact(entry(opened, { type: 'CONTACT', id: 'ct1' }), context).summary)).toBe('Jane Customer abrió el ticket');

@@ -2,6 +2,7 @@ import type { TicketActivityEntry } from '@tasuke/sdk';
 import type { Lookup } from './directory';
 import { bounceReasonKey } from './delivery';
 import { browserStorage } from './inbox-layout';
+import { satisfactionRatingLabel } from './satisfaction-rating';
 import { ticketPath } from './ticket-links';
 import type { LayoutStorage } from './inbox-layout';
 
@@ -229,7 +230,7 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       return said(entry.type, cycle, cycle);
     }
     case 'SATISFACTION_RATED': {
-      const rating = String(entry.rating);
+      const rating = satisfactionRatingLabel(entry.scale, entry.rating, t);
       const reasons = entry.reasonTexts.length === 0 ? t(`${PREFIX}.rated.noReasons`) : entry.reasonTexts.join(', ');
       const comment = entry.comment === null || entry.comment === '' ? t(`${PREFIX}.rated.noComment`) : entry.comment;
       const detail = { rating, reasons, comment, cycle: String(entry.resolutionCycle) };

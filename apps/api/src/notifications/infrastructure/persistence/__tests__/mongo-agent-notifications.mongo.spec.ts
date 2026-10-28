@@ -80,6 +80,7 @@ describe('MongoAgentNotifications', () => {
         slaClock: null,
         bounceCode: null,
         satisfactionRating: 2,
+        satisfactionScale: 'ONE_TO_FIVE',
         sourceEventId: '00000000-0000-7000-8000-0000000003f2',
       },
       at,
@@ -87,7 +88,8 @@ describe('MongoAgentNotifications', () => {
     await store.add(notice);
     const loaded = (await store.findOf(recipientId, notice.id)).unwrap();
     expect(loaded.satisfactionRating).toBe(2);
-    expect((await store.page({ recipientId, limit: 1 }))[0]).toMatchObject({ kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2 });
+    expect(loaded.satisfactionScale).toBe('ONE_TO_FIVE');
+    expect((await store.page({ recipientId, limit: 1 }))[0]).toMatchObject({ kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2, satisfactionScale: 'ONE_TO_FIVE' });
   });
 
   // Plans are read on data, never on an empty collection (every candidate index costs the same there).
