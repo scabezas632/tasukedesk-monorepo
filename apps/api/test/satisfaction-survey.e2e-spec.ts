@@ -372,6 +372,15 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const reasons = (rated?.['reasons'] as { id: never; text: string }[]).map((reason) => ({ id: fromBinary(reason.id), text: reason.text }));
     expect(reasons).toEqual([{ id: slow, text: 'Lento' }, { id: rude, text: 'Descortés' }]);
     expect((rated?.['pii'] as { comment: string | null }).comment).toBe('Muy lento');
+    await settle();
+    // Each history line keeps to its own rating: the first one's state was replaced before its line was written, so it shows no reasons nor comment.
+    const lines = ticketActivityPageSchema
+      .parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body)
+      .items.flatMap((line) => (line.type === 'SATISFACTION_RATED' ? [{ reasonTexts: line.reasonTexts, comment: line.comment }] : []));
+    expect(lines).toEqual([
+      { reasonTexts: ['Lento', 'Descortés'], comment: 'Muy lento' },
+      { reasonTexts: [], comment: null },
+    ]);
     // Reasons already offered: a low rating without any is thanked, not asked again.
     await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=').expect(303);
   });

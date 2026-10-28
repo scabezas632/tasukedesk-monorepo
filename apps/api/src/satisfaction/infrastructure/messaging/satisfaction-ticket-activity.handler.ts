@@ -7,6 +7,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { TicketActivityStore } from '../../../ticketing/application/ports/ticket-activity.store.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../../ticketing/application/ticket-activity.js';
 import { surveyForProjection } from '../../application/survey-for-projection.js';
+import type { SatisfactionSurveySnapshot } from '../../domain/satisfaction-survey.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 
@@ -65,6 +66,7 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
         const rated = parse(type, payload);
         const survey = surveyForProjection(await this.surveys.findById(rated.surveyId), rated.surveyId, event.occurredAt, this.clock.now(), 'activity');
         const snapshot = survey.toSnapshot();
+        const own = isStateOfThisRating(snapshot, rated, event.occurredAt);
         return {
           ticketId: rated.ticketId,
           fact: {
@@ -73,11 +75,30 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
             resolutionCycle: rated.resolutionCycle,
             rating: rated.rating,
             scale: snapshot.scale,
-            reasonTexts: snapshot.reasons.map((r) => r.text),
-            comment: snapshot.comment,
+            reasonTexts: own ? snapshot.reasons.map((r) => r.text) : [],
+            comment: own ? snapshot.comment : null,
           },
         };
       }
     }
   }
+}
+
+/**
+ * Whether the survey still holds the state this rating wrote (ADR-0086 §5: the last POST wins, so a later edit replaces it). Only then are its captured reason
+ * texts and comment this rating's; events carry ids and `hasComment` only (§8), so a line written after an edit omits them rather than show the edit's.
+ */
+function isStateOfThisRating(
+  snapshot: SatisfactionSurveySnapshot,
+  rated: { readonly rating: number; readonly reasonIds: readonly string[]; readonly hasComment: boolean },
+  occurredAt: Date,
+): boolean {
+  const sameReasons = snapshot.reasonIds.length === rated.reasonIds.length && rated.reasonIds.every((id) => snapshot.reasonIds.includes(id));
+  return (
+    snapshot.ratedAt !== null &&
+    snapshot.ratedAt.getTime() === occurredAt.getTime() &&
+    snapshot.rating === rated.rating &&
+    sameReasons &&
+    (snapshot.comment !== null) === rated.hasComment
+  );
 }

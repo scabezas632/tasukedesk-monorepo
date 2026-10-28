@@ -124,6 +124,41 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
     });
   });
 
+  it('keeps each rated line to its own rating: an edit made before the line is written never lends it its reasons or comment (ADR-0086 §5)', async () => {
+    const firstAt = new Date('2026-10-27T11:00:00.000Z');
+    const editedAt = new Date('2026-10-27T11:30:00.000Z');
+    await surveys.save(
+      SatisfactionSurvey.fromSnapshot({
+        id: SURVEY,
+        version: 2,
+        ticketId: TICKET,
+        productId: PRODUCT,
+        contactId: CONTACT,
+        resolutionCycle: 1,
+        source: 'EMAIL',
+        scale: SatisfactionScale.ONE_TO_FIVE,
+        assigneeId: AGENT,
+        ownerTeamId: TEAM,
+        topicId: null,
+        sentAt: new Date('2026-10-27T10:00:00.000Z'),
+        expiresAt: new Date('2026-11-10T00:00:00.000Z'),
+        rating: 5,
+        reasonIds: [],
+        reasons: [],
+        comment: 'All good now',
+        ratedAt: editedAt,
+      }),
+    );
+    const rated = (rating: number, reasonIds: string[], hasComment: boolean, at: Date) =>
+      envelope('satisfaction.rated', { ticketId: TICKET, surveyId: SURVEY, productId: PRODUCT, resolutionCycle: 1, assigneeId: AGENT, rating, reasonIds, hasComment }, at);
+    await handler.handle(rated(1, [REASON], true, firstAt));
+    await handler.handle({ ...rated(5, [], true, editedAt), id: '00000000-0000-7000-8000-0000000000e2' });
+    expect(store.entries.map((entry) => entry.fact)).toEqual([
+      { type: 'SATISFACTION_RATED', surveyId: SURVEY, resolutionCycle: 1, rating: 1, scale: 'ONE_TO_FIVE', reasonTexts: [], comment: null },
+      { type: 'SATISFACTION_RATED', surveyId: SURVEY, resolutionCycle: 1, rating: 5, scale: 'ONE_TO_FIVE', reasonTexts: [], comment: 'All good now' },
+    ]);
+  });
+
   it('fails permanently when the survey is still missing after the grace window', async () => {
     const staleAt = new Date(clock.now().getTime() - SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
     await expect(
