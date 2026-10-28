@@ -52,6 +52,19 @@ const timeScopeValues = (wrapper: VueWrapper) => {
   return [...select.options].map((option) => option.value);
 };
 
+describe('the time unit of an automation rule', () => {
+  it('offers plain units', () => {
+    const { wrapper } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Nueva',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
+    });
+    const select = wrapper.get('[data-part="automation-time-unit"] select').element as HTMLSelectElement;
+    expect([...select.options].map((option) => option.text.trim())).toEqual(['Minutos', 'Horas', 'Días']);
+    expect(select.value).toBe('DAYS');
+  });
+});
+
 describe('the time scope of an automation rule', () => {
   it('lists CLOSED only for a legacy rule that already has it, not for a new time rule', () => {
     const legacy: RuleDraft = {

@@ -7,6 +7,7 @@ import {
   TIME_RULE_STATUS_CATEGORIES,
   type RuleDraft,
   type TimeStatusScope,
+  type TimeUnit,
   ruleDraftValidationIssue,
 } from '../../utils/automation-rule-draft';
 import type { Lookup } from '../../utils/directory';
@@ -64,7 +65,7 @@ const timeUnit = computed({
   get: () => (form.value.trigger.kind === 'TIME' ? form.value.trigger.unit : 'DAYS'),
   set: (unit: string) => {
     if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, unit: unit as 'MINUTES' | 'HOURS' | 'DAYS' };
+    form.value.trigger = { ...form.value.trigger, unit: unit as TimeUnit };
   },
 });
 
@@ -181,11 +182,12 @@ async function submit(): Promise<void> {
       />
       <UiSelect
         v-model="timeUnit"
+        data-part="automation-time-unit"
         :label="t('config.automations.editor.timeUnit')"
         :options="[
-          { value: 'MINUTES', label: t('config.automations.trigger.timeUnit.MINUTES', { count: 1 }) },
-          { value: 'HOURS', label: t('config.automations.trigger.timeUnit.HOURS', { count: 1 }) },
-          { value: 'DAYS', label: t('config.automations.trigger.timeUnit.DAYS', { count: 1 }) },
+          { value: 'MINUTES', label: t('config.automations.editor.timeUnitOption.MINUTES') },
+          { value: 'HOURS', label: t('config.automations.editor.timeUnitOption.HOURS') },
+          { value: 'DAYS', label: t('config.automations.editor.timeUnitOption.DAYS') },
         ]"
       />
       <UiSelect

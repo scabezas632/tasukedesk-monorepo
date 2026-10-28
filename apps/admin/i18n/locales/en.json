@@ -1828,7 +1828,7 @@
       "customerNotices": {
         "title": "Customer notices",
         "purpose": "Automatic e-mails to the customer when a ticket is created by e-mail or when it is escalated.",
-        "lead": "These notices are automation rules of the product (ADR-0085). Edit them on the Automations screen, not here.",
+        "lead": "These notices are automation rules of the product. Edit them on the Automations screen, not here.",
         "openAutomations": "Open automations",
         "rule": {
           "acknowledgement": "Acuse de recibo — new e-mail ticket",
@@ -1963,6 +1963,11 @@
         "event": "Event",
         "timeAmount": "Amount",
         "timeUnit": "Unit",
+        "timeUnitOption": {
+          "MINUTES": "Minutes",
+          "HOURS": "Hours",
+          "DAYS": "Days"
+        },
         "timeScope": "Only while in",
         "timeScopeAny": "Any status",
         "action": "Action",
@@ -2096,7 +2101,7 @@
     "satisfactionSurvey": {
       "title": "Satisfaction survey",
       "description": "After a ticket is solved, the customer may receive a short satisfaction survey by email. You choose when it goes out, how often, the scale and the notice text.",
-      "cardPurpose": "Measures satisfaction after each resolution (ADR-0086). Off by default until you turn it on and save a template with the survey link.",
+      "cardPurpose": "Measures satisfaction after each resolution. Off by default until you turn it on and save a template with the survey link.",
       "disabledBanner": "The satisfaction survey is off for this product. Nothing is sent until you turn it on and save the settings.",
       "firstUse": {
         "text": "The survey is off. Start from the suggested text, adjust the settings, and save when you are ready to send.",

@@ -4,6 +4,7 @@ import {
   draftToCreate,
   draftToTrigger,
   emptyRuleDraft,
+  largestExactUnit,
   ruleDraftValidationIssue,
   ruleToDraft,
   triggerToDraft,
@@ -36,6 +37,24 @@ describe('automation-rule-draft', () => {
     const draft = ruleToDraft(RULE);
     expect(draftToTrigger(draft.trigger)).toEqual(RULE.trigger);
     expect(draftToCreate(draft).stopProcessing).toBe(true);
+  });
+
+  it('loads a time trigger in the largest unit that divides it exactly', () => {
+    const load = (amount: number, unit: 'MINUTES' | 'HOURS' | 'DAYS') =>
+      triggerToDraft({ type: 'TIME', after: { amount, unit }, status: null });
+    expect(load(96, 'HOURS')).toMatchObject({ amount: 4, unit: 'DAYS' });
+    expect(load(90, 'MINUTES')).toMatchObject({ amount: 90, unit: 'MINUTES' });
+    expect(load(120, 'MINUTES')).toMatchObject({ amount: 2, unit: 'HOURS' });
+    expect(load(2880, 'MINUTES')).toMatchObject({ amount: 2, unit: 'DAYS' });
+    expect(load(36, 'HOURS')).toMatchObject({ amount: 36, unit: 'HOURS' });
+    expect(load(3, 'DAYS')).toMatchObject({ amount: 3, unit: 'DAYS' });
+  });
+
+  it('keeps the duration when a loaded time trigger is saved', () => {
+    const trigger: AutomationTrigger = { type: 'TIME', after: { amount: 96, unit: 'HOURS' }, status: null };
+    expect(draftToTrigger(triggerToDraft(trigger))).toEqual({ type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: null });
+    expect(largestExactUnit(1, 'MINUTES')).toEqual({ amount: 1, unit: 'MINUTES' });
+    expect(largestExactUnit(48, 'HOURS')).toEqual({ amount: 2, unit: 'DAYS' });
   });
 
   it('refuses an empty name or no actions', () => {

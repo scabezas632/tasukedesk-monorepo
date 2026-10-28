@@ -23,7 +23,7 @@ useHead({ title: () => t('config.satisfactionSurvey.title') });
 
 <template>
   <ConfigPage
-    group="channels"
+    group="tickets"
     :title="t('config.satisfactionSurvey.title')"
     :description="t('config.satisfactionSurvey.description')"
     :product-name="productName"

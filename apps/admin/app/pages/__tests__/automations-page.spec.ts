@@ -23,10 +23,12 @@ const RULE = {
 };
 
 let api: ReturnType<typeof vi.fn>;
-const screenState = ref<'ready' | 'forbidden'>('ready');
+const screenState = ref<'ready' | 'forbidden' | 'loading'>('ready');
+const screenProduct = ref<string | undefined>(PRODUCT);
 
 beforeEach(() => {
   screenState.value = 'ready';
+  screenProduct.value = PRODUCT;
   api = vi.fn((url: string, options?: { method?: string }) => {
     if (options?.method === 'POST' && url === `/api/products/${PRODUCT}/automation-rules/r1/disable`) return Promise.resolve(undefined);
     if (url === `/api/products/${PRODUCT}/automation-rules`) return Promise.resolve({ items: [RULE], version: 1 });
@@ -36,7 +38,7 @@ beforeEach(() => {
   Object.assign(globalThis, {
     useHead: () => undefined,
     useConfigScreen: () => ({
-      productId: ref(PRODUCT),
+      productId: screenProduct,
       productName: ref('Product A'),
       directory: ref(EMPTY_DIRECTORY),
       state: screenState,
@@ -61,6 +63,20 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     await flushPromises();
     expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules/r1/disable`, { method: 'POST' });
     expect(api.mock.calls.filter(([url]) => (url as string).endsWith('/automation-rules')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('reads the rules once the workspace finishes loading after a hard load', async () => {
+    screenState.value = 'loading';
+    screenProduct.value = undefined;
+    const wrapper = mount(AutomationsPage, { attachTo: document.body });
+    await flushPromises();
+    expect(api).not.toHaveBeenCalled();
+    screenProduct.value = PRODUCT;
+    await flushPromises();
+    screenState.value = 'ready';
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(`/api/products/${PRODUCT}/automation-rules`);
+    expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
   });
 
   it('reads nothing for an agent who does not administer the product', async () => {
