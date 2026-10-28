@@ -147,7 +147,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     expect(retryLogger.warnings).toEqual([]);
   });
 
-  it('builds through the module factory with NestAppLogger', () => {
+  it('builds through the module factory and handles a low rating', async () => {
     const built = createSatisfactionLowRatingNotificationsHandler(
       new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
       products,
@@ -155,7 +155,8 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
       clock,
       new NestAppLogger(SatisfactionLowRatingNotificationsHandler.name),
     );
-    expect(built.consumer).toBe('notifications-satisfaction');
+    await built.handle(envelope(ratedPayload()));
+    expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, ticketNumber: 'IBU-9' })]);
   });
 
   it('rejects a payload that breaks the contract', async () => {
