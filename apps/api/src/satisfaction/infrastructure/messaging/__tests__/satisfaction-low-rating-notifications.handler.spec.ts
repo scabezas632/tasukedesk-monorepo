@@ -16,7 +16,8 @@ import { SATISFACTION_SURVEY_PROJECTION_GRACE_MS } from '../../../application/su
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
-import { SatisfactionLowRatingNotificationsHandler } from '../satisfaction-low-rating-notifications.handler.js';
+import { createSatisfactionLowRatingNotificationsHandler, SatisfactionLowRatingNotificationsHandler } from '../satisfaction-low-rating-notifications.handler.js';
+import { NestAppLogger } from '../../../../shared/infrastructure/nest-app-logger.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000b1';
@@ -133,15 +134,28 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
 
   it('retries when the survey is not readable yet', async () => {
     const empty = new InMemorySatisfactionSurveyRepository();
+    const retryLogger = new FakeAppLogger();
     const retry = new SatisfactionLowRatingNotificationsHandler(
       new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
       products,
       empty,
       clock,
-      new FakeAppLogger(),
+      retryLogger,
     );
     await expect(retry.handle(envelope(ratedPayload(), clock.now()))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
     expect(store.all()).toEqual([]);
+    expect(retryLogger.warnings).toEqual([]);
+  });
+
+  it('builds through the module factory with NestAppLogger', () => {
+    const built = createSatisfactionLowRatingNotificationsHandler(
+      new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
+      products,
+      surveys,
+      clock,
+      new NestAppLogger(SatisfactionLowRatingNotificationsHandler.name),
+    );
+    expect(built.consumer).toBe('notifications-satisfaction');
   });
 
   it('rejects a payload that breaks the contract', async () => {

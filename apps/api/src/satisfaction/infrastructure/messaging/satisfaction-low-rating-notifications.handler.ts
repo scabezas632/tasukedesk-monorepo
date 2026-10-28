@@ -48,3 +48,14 @@ export class SatisfactionLowRatingNotificationsHandler implements EventHandler {
     if (result.isErr()) throw result.unwrapErr();
   }
 }
+
+/** How `SatisfactionModule` builds the handler: keeps Nest wiring and the logger port in one place. */
+export function createSatisfactionLowRatingNotificationsHandler(
+  notify: NotifyAgents,
+  products: ReplySettingsDirectory,
+  surveys: SatisfactionSurveyRepository,
+  clock: Clock,
+  logger: AppLogger,
+): SatisfactionLowRatingNotificationsHandler {
+  return new SatisfactionLowRatingNotificationsHandler(notify, products, surveys, clock, logger);
+}

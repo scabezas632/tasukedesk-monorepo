@@ -55,7 +55,7 @@ import { SatisfactionSurveyAddressGuard } from './infrastructure/http/satisfacti
 import { SatisfactionSurveyTokenGuard } from './infrastructure/http/satisfaction-survey-token.guard.js';
 import { ScheduleSatisfactionSurveyHandler } from './infrastructure/messaging/schedule-satisfaction-survey.handler.js';
 import { SatisfactionTicketActivityHandler } from './infrastructure/messaging/satisfaction-ticket-activity.handler.js';
-import { SatisfactionLowRatingNotificationsHandler } from './infrastructure/messaging/satisfaction-low-rating-notifications.handler.js';
+import { createSatisfactionLowRatingNotificationsHandler, SatisfactionLowRatingNotificationsHandler } from './infrastructure/messaging/satisfaction-low-rating-notifications.handler.js';
 import type { SatisfactionSurveyRepository } from './domain/satisfaction-survey.repository.js';
 import { MongoSatisfactionSurveyRepository } from './infrastructure/persistence/mongo-satisfaction-survey.repository.js';
 import { SatisfactionSurveySchema } from './infrastructure/persistence/satisfaction-survey.schema.js';
@@ -93,7 +93,9 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
     this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
     this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys, this.clock));
-    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys, this.clock, new NestAppLogger(SatisfactionLowRatingNotificationsHandler.name)));
+    this.events.register(
+      createSatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys, this.clock, new NestAppLogger(SatisfactionLowRatingNotificationsHandler.name)),
+    );
   }
 }
 
