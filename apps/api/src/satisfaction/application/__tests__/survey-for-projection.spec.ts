@@ -21,6 +21,7 @@ const survey = (): SatisfactionSurvey =>
     scale: SatisfactionScale.THUMBS,
     assigneeId: null,
     ownerTeamId: '00000000-0000-7000-8000-0000000000d1',
+    topicId: null,
     sentAt: AT,
     expiresAt: new Date('2026-11-10T00:00:00.000Z'),
     rating: 0,

@@ -79,6 +79,7 @@ export class SendSatisfactionSurvey {
           scale: settingsOk.scale,
           assigneeId: ticket.assigneeId,
           ownerTeamId: ticket.ownerTeamId,
+          topicId: ticket.topicId,
           expiresAt,
         },
         ctx,

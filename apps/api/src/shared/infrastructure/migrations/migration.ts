@@ -31,6 +31,8 @@ export interface Migration {
  */
 export interface MigrationContext {
   readonly tenantIds: readonly unknown[];
+  /** The runner's log, for a migration that reports what it could not do: constant event names and counts only, never ids of people or text they wrote. */
+  readonly log?: { warn(message: string): void };
 }
 
 /** The registry of this build is broken: a bug, found at boot before anything runs. */

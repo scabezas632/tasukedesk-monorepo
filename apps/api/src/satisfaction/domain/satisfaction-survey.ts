@@ -31,6 +31,9 @@ export type SurveySkipReason = (typeof SurveySkipReason)[keyof typeof SurveySkip
 
 const MAX_COMMENT = 1000;
 
+/** ADR-0089 §1: survey-sent and rated carry scale, source, owner team and topic from version 2 on (the contract still parses version 1). */
+export const SATISFACTION_EVENTS_SCHEMA_VERSION = 2;
+
 export interface CapturedLowRatingReason {
   readonly id: string;
   readonly text: string;
@@ -47,6 +50,8 @@ export interface SatisfactionSurveySnapshot {
   readonly scale: SatisfactionScale;
   readonly assigneeId: string | null;
   readonly ownerTeamId: string;
+  /** The ticket's topic when the survey was opened (ADR-0089 §1); null without one, and on surveys stored before it. */
+  readonly topicId: string | null;
   readonly sentAt: Date | null;
   readonly expiresAt: Date | null;
   readonly rating: number | null;
@@ -65,6 +70,7 @@ export interface OpenSatisfactionSurveyInput {
   readonly scale: SatisfactionScale;
   readonly assigneeId: string | null;
   readonly ownerTeamId: string;
+  readonly topicId: string | null;
   readonly expiresAt: Date;
 }
 
@@ -114,6 +120,7 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
       scale: input.scale,
       assigneeId: input.assigneeId,
       ownerTeamId: input.ownerTeamId,
+      topicId: input.topicId,
       sentAt: null,
       expiresAt: input.expiresAt,
       rating: null,
@@ -157,11 +164,18 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
           resolutionCycle: this.state.resolutionCycle,
           assigneeId: this.state.assigneeId,
           ownerTeamId: this.state.ownerTeamId,
+          ...this.projectionFacts(),
         },
         ctx,
+        SATISFACTION_EVENTS_SCHEMA_VERSION,
       ),
     );
     return Ok(undefined);
+  }
+
+  /** What the CSAT projection of `analytics` needs on every survey event, so it never reads this context's store (ADR-0089 §1). */
+  private projectionFacts(): { readonly scale: SatisfactionScale; readonly source: SatisfactionSurveySource; readonly topicId: string | null } {
+    return { scale: this.state.scale, source: this.state.source, topicId: this.state.topicId };
   }
 
   static recordSkipped(
@@ -220,8 +234,11 @@ export class SatisfactionSurvey extends AggregateRoot<string> {
           rating: input.rating,
           reasonIds: reasons.map((r) => r.id),
           hasComment: comment !== null && comment !== '',
+          ownerTeamId: this.state.ownerTeamId,
+          ...this.projectionFacts(),
         },
         ctx,
+        SATISFACTION_EVENTS_SCHEMA_VERSION,
       ),
     );
     return Ok(undefined);
@@ -245,6 +262,7 @@ export function validateOpenSurveyInput(input: OpenSatisfactionSurveyInput): boo
     isCanonicalUuid(input.productId) &&
     isCanonicalUuid(input.contactId) &&
     isCanonicalUuid(input.ownerTeamId) &&
+    (input.topicId === null || isCanonicalUuid(input.topicId)) &&
     Number.isInteger(input.resolutionCycle) &&
     input.resolutionCycle >= 1 &&
     SURVEY_SOURCES.has(input.source) &&

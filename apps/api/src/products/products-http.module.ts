@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ContactsModule } from '../contacts/contacts.module.js';
-import { SatisfactionModule } from '../satisfaction/satisfaction.module.js';
+import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -33,7 +33,7 @@ import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SLA_COMPANY_DIRECTORY } fr
  * policies that name companies of the organization (ADR-0060 §3, §6) are built here: contacts imports `ProductsModule`, so only this module sees the company registry.
  */
 @Module({
-  imports: [IdentityModule, ProductsModule, SatisfactionModule, ContactsModule, MongoModule, SharedModule], // ContactsModule: the customer guard of `MyTopicsController` and the company registry
+  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, MongoModule, SharedModule], // ContactsModule: the customer guard of `MyTopicsController` and the company registry
   controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, TopicsController, MyTopicsController, SlaPoliciesController],
   providers: [
     { provide: SLA_COMPANY_DIRECTORY, useFactory: (companies: CompanyRepository) => new ContactsSlaCompanyDirectory(companies), inject: [COMPANY_REPOSITORY] },

@@ -25,6 +25,24 @@ describe('satisfactionEventSchemas (ADR-0086 §9)', () => {
     });
   }
 
+  // ADR-0089 §1: schemaVersion 2 adds what the CSAT projection needs; v1 rows still in the outbox keep parsing.
+  const TOPIC = '00000000-0000-7000-8000-000000000007';
+  const v2 = {
+    'satisfaction.survey-sent': { ...valid['satisfaction.survey-sent'], scale: 'THUMBS', source: 'EMAIL', topicId: TOPIC },
+    'satisfaction.rated': { ...valid['satisfaction.rated'], scale: 'ONE_TO_FIVE', source: 'WEB', ownerTeamId: TEAM, topicId: null },
+  } as const;
+
+  for (const [type, payload] of Object.entries(v2)) {
+    it(`accepts ${type} in schemaVersion 2`, () => {
+      expect(satisfactionEventSchemas[type as keyof typeof v2].safeParse(payload).success).toBe(true);
+    });
+  }
+
+  it('refuses a v2 payload with a scale or a source outside the closed sets', () => {
+    expect(satisfactionEventSchemas['satisfaction.survey-sent'].safeParse({ ...v2['satisfaction.survey-sent'], scale: 'STARS' }).success).toBe(false);
+    expect(satisfactionEventSchemas['satisfaction.rated'].safeParse({ ...v2['satisfaction.rated'], source: 'SLACK' }).success).toBe(false);
+  });
+
   it('refuses survey-skipped with resolution cycle zero', () => {
     expect(satisfactionEventSchemas['satisfaction.survey-skipped'].safeParse({ ...valid['satisfaction.survey-skipped'], resolutionCycle: 0 }).success).toBe(false);
   });

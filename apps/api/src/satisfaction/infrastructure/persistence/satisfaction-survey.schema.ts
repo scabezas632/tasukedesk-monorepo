@@ -17,6 +17,8 @@ export interface SatisfactionSurveyDoc extends VersionedDoc {
   scale: string;
   assigneeId: Binary | null;
   ownerTeamId: Binary;
+  /** Absent on surveys stored before ADR-0089: read as no topic. */
+  topicId?: Binary | null;
   sentAt: Date | null;
   expiresAt: Date | null;
   rating: number | null;
@@ -41,6 +43,7 @@ export const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
     scale: { type: String, required: true },
     assigneeId: { type: Buffer, required: false, default: null },
     ownerTeamId: { type: Buffer, required: true },
+    topicId: { type: Buffer, required: false, default: null },
     sentAt: { type: Date, required: false, default: null },
     expiresAt: { type: Date, required: false, default: null },
     rating: { type: Number, required: false, default: null },

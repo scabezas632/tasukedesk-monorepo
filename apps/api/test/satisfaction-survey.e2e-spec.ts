@@ -72,6 +72,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
         'system_notices',
         'system_notice_quotas',
         'satisfaction_surveys',
+        'csat_survey_facts',
         'ticket_activity',
       ].map((name) => w.connection.collection(name).deleteMany({})),
     );
@@ -197,6 +198,8 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(metrics.sentCount).toBe(1);
     expect(metrics.respondedCount).toBe(1);
     expect(metrics.csatPercent).toBe(100);
+    // ADR-0089 §1: the report reads the projection of analytics, fed by the survey events.
+    expect(await w.connection.collection('csat_survey_facts').findOne({ ticketId: toBinary(ticketId) })).toMatchObject({ rating: 1, scale: 'THUMBS', source: 'EMAIL' });
   });
 
   it('refuses a malformed or inverted metrics period (422) and an agent without a role in the product (403)', async () => {

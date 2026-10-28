@@ -399,12 +399,14 @@ tickets resueltos sin derivar, tasa de redirección y devolución por equipo, ti
 resolución de la derivación y comunicación al cliente, CSAT por producto (ADR-0086 §7:
 `GET /v1/products/{productId}/satisfaction-survey/metrics`; cohorte de encuestas enviadas en el
 periodo, respondidas cuando sea; en el panel, «Producto › Informe de satisfacción», últimos 30 días
-por defecto). Los motivos de calificación baja se cuentan solo por id (ADR-0089 §2): el panel los nombra con el
+por defecto; las cifras salen de la proyección de CSAT del contexto `analytics`, alimentada por los eventos de la
+encuesta, ADR-0089 §1). Los motivos de calificación baja se cuentan solo por id (ADR-0089 §2): el panel los nombra con el
 texto vigente de los ajustes de la encuesta, marca los archivados y muestra «Motivo eliminado» para un id que
 los ajustes ya no tienen. En los ajustes (`PUT /v1/products/{productId}/satisfaction-survey`) un motivo
 guardado no se quita, se archiva (`archived`; quitarlo es 422 `SATISFACTION_REASON_REMOVAL_NOT_ALLOWED`); un
 archivado no se ofrece en la página pública ni se acepta al calificar, conserva su nombre editable y puede
-volver a ofrecerse. Hay a lo sumo 20 motivos activos y 100 en total. Todo filtrable por producto.
+volver a ofrecerse. Los motivos que se quitaron antes de existir el archivo vuelven como archivados con el último
+texto que guardó una encuesta (migración de datos). Hay a lo sumo 20 motivos activos y 100 en total. Todo filtrable por producto.
 
 ## Casillas de correo (ADR-0048)
 

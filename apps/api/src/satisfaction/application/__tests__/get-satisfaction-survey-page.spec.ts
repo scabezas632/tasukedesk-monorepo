@@ -35,6 +35,7 @@ describe('GetSatisfactionSurveyPage', () => {
         scale: SatisfactionScale.THUMBS,
         assigneeId: null,
         ownerTeamId: TEAM,
+        topicId: null,
         expiresAt: new Date('2026-11-10T00:00:00.000Z'),
       },
       ctx(),
@@ -63,7 +64,7 @@ describe('GetSatisfactionSurveyPage', () => {
       satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [active, archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
     });
     const opened = SatisfactionSurvey.open(
-      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, expiresAt: new Date('2026-11-10T00:00:00.000Z') },
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt: new Date('2026-11-10T00:00:00.000Z') },
       ctx(),
     ).unwrap();
     opened.markSent(ctx());

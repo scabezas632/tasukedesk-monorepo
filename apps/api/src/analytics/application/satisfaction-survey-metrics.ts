@@ -1,6 +1,9 @@
 import { isLowRating, isPositiveRating } from '../../shared/kernel/satisfaction-scale.js';
 import type { SatisfactionScale } from '../../shared/kernel/satisfaction-scale.js';
-import type { SatisfactionSurveyMetricsRow } from './ports/satisfaction-survey-metrics.reader.js';
+import type { CsatSurveyFact } from './ports/csat-survey-fact.store.js';
+
+/** What the metrics read of a survey of the CSAT projection. A null scale (an event of schemaVersion 1 with no backfilled row) cannot be classified. */
+export type SatisfactionSurveyMetricsRow = Pick<CsatSurveyFact, 'productId' | 'scale' | 'rating' | 'sentAt' | 'ratedAt' | 'reasonIds'>;
 
 export interface SatisfactionSurveyMetricsComputed {
   readonly sentCount: number;
@@ -35,7 +38,7 @@ export const computeSatisfactionSurveyMetrics = (
     if (row.productId !== productId) continue;
     if (row.sentAt === null || !inHalfOpenRange(row.sentAt, from, to)) continue;
     sentCount += 1;
-    if (row.ratedAt === null || row.rating === null) continue;
+    if (row.ratedAt === null || row.rating === null || row.scale === null) continue;
 
     respondedCount += 1;
     if (isPositiveRating(row.scale, row.rating)) positiveCount += 1;

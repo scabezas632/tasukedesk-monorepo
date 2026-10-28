@@ -10,7 +10,8 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { GetSatisfactionSurveyMetrics } from '../get-satisfaction-survey-metrics.js';
-import type { SatisfactionSurveyMetricsReader } from '../ports/satisfaction-survey-metrics.reader.js';
+import { InMemoryCsatSurveyFactStore } from '../../../../test/in-memory/in-memory-csat-survey-fact.store.js';
+import type { CsatSurveyCohortReader } from '../get-satisfaction-survey-metrics.js';
 import { SatisfactionReportPolicy } from '../satisfaction-report.policy.js';
 
 const ADA = '00000000-0000-7000-8000-00000000ad02';
@@ -28,7 +29,7 @@ const agent = (memberships: readonly { productId: string; role: ProductRole }[],
   teamIds: [],
 });
 
-const noRows: SatisfactionSurveyMetricsReader = { listRowsForProduct: () => Promise.resolve([]) };
+const noRows: CsatSurveyCohortReader = { listSentBetween: () => Promise.resolve([]) };
 
 describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)', () => {
   const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
@@ -105,5 +106,17 @@ describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)'
 
   it('accepts the product id in any letter case', async () => {
     expectOk(await read(agent([{ productId, role: 'PRODUCT_ADMIN' }]), productId.toUpperCase()));
+  });
+
+  it('computes the report from the CSAT projection of analytics (ADR-0089 §1)', async () => {
+    const facts = new InMemoryCsatSurveyFactStore();
+    const survey = { productId, resolutionCycle: 1, assigneeId: null, ownerTeamId: OTHER_PRODUCT, scale: SatisfactionScale.THUMBS, source: 'EMAIL', topicId: null } as const;
+    const sentAt = new Date('2026-10-10T00:00:00.000Z');
+    await facts.recordSent({ ...survey, surveyId: GHOST, ticketId: GHOST, sentAt });
+    await facts.recordRating({ ...survey, surveyId: GHOST, ticketId: GHOST, rating: 0, ratedAt: sentAt, reasonIds: [ADA], version: 3 });
+    await facts.recordSent({ ...survey, surveyId: OTHER_PRODUCT, ticketId: OTHER_PRODUCT, sentAt });
+    const report = new GetSatisfactionSurveyMetrics(facts, products, new SatisfactionReportPolicy());
+    const view = expectOk(await report.execute({ actor: agent([{ productId, role: 'PRODUCT_ADMIN' }]), productId, from: FROM, to: TO }));
+    expect(view).toMatchObject({ sentCount: 2, respondedCount: 1, csatPercent: 0, responseRatePercent: 50, lowRatingReasons: [{ reasonId: ADA, count: 1 }], from: FROM.toISOString(), to: TO.toISOString() });
   });
 });

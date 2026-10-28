@@ -19,6 +19,7 @@ const CONTACT = '00000000-0000-4000-8000-000000000003';
 const TEAM = '00000000-0000-4000-8000-000000000004';
 const AGENT = '00000000-0000-4000-8000-000000000005';
 const REASON = '00000000-0000-4000-8000-000000000006';
+const TOPIC = '00000000-0000-4000-8000-000000000007';
 
 describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
   const expiresAt = new Date('2026-11-10T12:00:00.000Z');
@@ -34,6 +35,7 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
         scale: SatisfactionScale.THUMBS,
         assigneeId: AGENT,
         ownerTeamId: TEAM,
+        topicId: TOPIC,
         expiresAt,
       },
       ctx(),
@@ -44,6 +46,50 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
     survey.markSent(ctx());
     expect(survey.peekEvents().map((e) => e.type)).toEqual([SATISFACTION_SURVEY_SENT]);
     expect(survey.peekEvents()[0]?.payload).toMatchObject({ ticketId: TICKET, resolutionCycle: 1, assigneeId: AGENT });
+  });
+
+  it('writes survey-sent and rated in schemaVersion 2 with what the CSAT projection needs (ADR-0089 §1)', () => {
+    const survey = open();
+    survey.markSent(ctx());
+    survey.rate({ rating: 0, reasonIds: [REASON], allowedReasons: [{ id: REASON, text: 'Slow' }], comment: null }, ctx());
+    const [sent, rated] = survey.peekEvents();
+    expect(sent?.schemaVersion).toBe(2);
+    expect(sent?.payload).toEqual({ ticketId: TICKET, surveyId: survey.id, productId: PRODUCT, resolutionCycle: 1, assigneeId: AGENT, ownerTeamId: TEAM, scale: 'THUMBS', source: 'EMAIL', topicId: TOPIC });
+    expect(rated?.schemaVersion).toBe(2);
+    expect(rated?.payload).toEqual({
+      ticketId: TICKET,
+      surveyId: survey.id,
+      productId: PRODUCT,
+      resolutionCycle: 1,
+      assigneeId: AGENT,
+      rating: 0,
+      reasonIds: [REASON],
+      hasComment: false,
+      ownerTeamId: TEAM,
+      scale: 'THUMBS',
+      source: 'EMAIL',
+      topicId: TOPIC,
+    });
+    expect(survey.toSnapshot().topicId).toBe(TOPIC);
+  });
+
+  it('opens a survey without a topic when the ticket has none', () => {
+    const survey = SatisfactionSurvey.open(
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'WEB', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt },
+      ctx(),
+    ).unwrap();
+    survey.markSent(ctx());
+    expect(survey.peekEvents()[0]?.payload).toMatchObject({ topicId: null, source: 'WEB' });
+  });
+
+  it('refuses a topic that is not an id', () => {
+    expectErr(
+      SatisfactionSurvey.open(
+        { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'WEB', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: 'nope', expiresAt },
+        ctx(),
+      ),
+      InvalidSatisfactionSurveyDataError,
+    );
   });
 
   it('rates until expiry and emits rated without comment text', () => {
@@ -85,7 +131,7 @@ describe('SatisfactionSurvey (ADR-0086 §5, §9)', () => {
 
   it('refuses invalid open input and skip events with bad ids or cycle', () => {
     expect(
-      SatisfactionSurvey.open({ ticketId: 'bad', productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: AGENT, ownerTeamId: TEAM, expiresAt }, ctx()).unwrapErr().code,
+      SatisfactionSurvey.open({ ticketId: 'bad', productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: AGENT, ownerTeamId: TEAM, topicId: null, expiresAt }, ctx()).unwrapErr().code,
     ).toBe('INVALID_SATISFACTION_SURVEY_DATA');
     expectErr(SatisfactionSurvey.recordSkipped({ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 0, reason: 'DISABLED' }, ctx()), InvalidSatisfactionSurveyDataError);
     expectErr(SatisfactionSurvey.recordSkipped({ ticketId: 'bad', productId: PRODUCT, resolutionCycle: 1, reason: 'DISABLED' }, ctx()), InvalidSatisfactionSurveyDataError);

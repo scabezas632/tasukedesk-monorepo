@@ -35,6 +35,7 @@ import { SlackModule } from './slack/slack.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
+import { AnalyticsModule } from './analytics/analytics.module.js';
 
 @Module({
   imports: [
@@ -56,6 +57,8 @@ import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
     ContactsModule,
     TicketingModule,
     SatisfactionModule,
+    // ADR-0089 §1: read models for statistics, fed by outbox events (the CSAT projection first).
+    AnalyticsModule,
     EscalationsModule,
     CannedResponsesModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.

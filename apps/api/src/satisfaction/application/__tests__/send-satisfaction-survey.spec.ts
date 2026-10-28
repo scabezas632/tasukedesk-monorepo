@@ -23,11 +23,13 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const baseContext = (): TicketSurveyContext => ({
   ticketId: TICKET,
   productId: PRODUCT,
   contactId: CONTACT,
   ownerTeamId: TEAM,
+  topicId: null,
   assigneeId: null,
   source: 'EMAIL',
   resolutionCycle: 1,
@@ -62,7 +64,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect(events.events.map((e) => e.type)).toEqual([SATISFACTION_SURVEY_SKIPPED]);
   });
 
-  it('opens a survey and marks it sent only when the notice record is SENT', async () => {
+  it('opens a survey with the topic of the ticket and marks it sent only when the notice record is SENT', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
       satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
@@ -78,7 +80,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       }),
     } as unknown as SendSystemNotice;
     const send = new SendSatisfactionSurvey(
-      { contextOf: async () => baseContext() },
+      { contextOf: async () => ({ ...baseContext(), topicId: TOPIC }) },
       surveys,
       products,
       notices,
@@ -94,6 +96,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     const saved = await surveys.findByTicketAndCycle(TICKET, 1);
     expect(saved.isSome()).toBe(true);
     expect(saved.unwrap().toSnapshot().sentAt).not.toBeNull();
+    expect(saved.unwrap().toSnapshot().topicId).toBe(TOPIC); // ADR-0089 §1: the CSAT projection breaks down by topic
   });
 
   it('does not mark sent when the notice settled as skipped', async () => {
@@ -135,7 +138,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
     const opened = SatisfactionSurvey.open(
-      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
       contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }),
     );
     const survey = opened.unwrap();

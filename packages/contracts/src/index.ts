@@ -20,7 +20,7 @@ export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
-export { satisfactionEventSchemas, surveySkipReasonSchema, type SurveySkipReason } from './satisfaction-events.js';
+export { satisfactionEventSchemas, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
 export { satisfactionSurveyPageQuerySchema, satisfactionSurveySubmitBodySchema, satisfactionSurveyTokenParamSchema, satisfactionSurveyTokenPathSchema } from './satisfaction-survey-public.js';
 export type { SatisfactionSurveyPageQuery, SatisfactionSurveySubmitBody } from './satisfaction-survey-public.js';

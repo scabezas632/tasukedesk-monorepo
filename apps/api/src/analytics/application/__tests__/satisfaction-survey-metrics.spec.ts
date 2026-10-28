@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { computeSatisfactionSurveyMetrics } from '../satisfaction-survey-metrics.js';
-import type { SatisfactionSurveyMetricsRow } from '../ports/satisfaction-survey-metrics.reader.js';
+import type { SatisfactionSurveyMetricsRow } from '../satisfaction-survey-metrics.js';
 
 const PRODUCT = '00000000-0000-7000-8000-000000000101';
 const FROM = new Date('2026-10-01T00:00:00.000Z');
@@ -116,5 +116,11 @@ describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
       { reasonId: a, count: 1 },
       { reasonId: b, count: 1 },
     ]);
+  });
+
+  it('counts a survey whose scale is unknown as sent but cannot classify its rating (an event of schemaVersion 1 with no backfilled row)', () => {
+    const at = new Date('2026-10-02T00:00:00.000Z');
+    const metrics = computeSatisfactionSurveyMetrics([row({ scale: null, sentAt: at, ratedAt: at, rating: 1 }), row({ sentAt: at, ratedAt: at, rating: 5 })], PRODUCT, FROM, TO);
+    expect(metrics).toMatchObject({ sentCount: 2, respondedCount: 1, positiveCount: 1, csatPercent: 100 });
   });
 });

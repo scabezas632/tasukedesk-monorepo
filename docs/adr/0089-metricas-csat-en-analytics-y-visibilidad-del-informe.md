@@ -86,6 +86,19 @@ existe una herramienta para volver a reproducir eventos del outbox.
 - El administrador de la organización que quiera ver el informe necesita un rol en el producto, igual que para leer
   sus tickets.
 
+## Notas de implementación
+- §1: el tema viaja en los eventos como `topicId` (nulo si el ticket no tiene tema): la encuesta lo toma del ticket al
+  abrirse. Las encuestas guardadas antes de esta versión no lo tienen, así que sus filas de la carga inicial quedan sin
+  tema.
+- §1: el manejador no lee nunca la encuesta. Un evento v1 que no trae escala, canal, tema o equipo deja ese dato como
+  está en la fila (la carga inicial lo trajo de la encuesta). Solo un evento v1 escrito por una versión anterior
+  durante el despliegue podría dejar una fila sin escala; esa fila cuenta como enviada, pero su calificación no se
+  clasifica.
+- §1: «gana la última calificación» se decide por la versión de la encuesta (`aggregateVersion` del evento); la carga
+  inicial guarda la versión de la encuesta, así que un evento ya reflejado en ella no cambia nada.
+- §2: una migración devuelve, archivados, los motivos que las encuestas nombran y los ajustes ya no tienen, con el
+  último texto guardado; respeta el tope de 100 y solo registra cuántos quedaron fuera.
+
 ## Alternativas consideradas
 - **Modificar ADR-0086 y mantener la lectura directa:** era el camino corto, pero obligaba a `analytics` a leer
   `satisfaction_surveys` para el desglose y a sumar tema y canal a la encuesta solo para el informe. Se descartó: la

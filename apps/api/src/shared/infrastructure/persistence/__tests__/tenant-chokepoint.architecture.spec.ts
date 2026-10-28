@@ -140,6 +140,16 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Backfills tenantId on satisfaction survey documents stored without it (ADR-0086), from their ticket, in every organization location.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-28-002-csat-survey-facts-backfill.ts',
+    classes: [],
+    reason: 'Seeds the CSAT projection of analytics from the sent surveys (ADR-0089 §1) once, in every organization location: each fact carries the tenant of its survey.',
+  },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-28-003-satisfaction-historical-reasons.ts',
+    classes: [],
+    reason: 'Adds back, archived, the low-rating reasons the surveys of a product name and its settings lost (ADR-0089 §2), in every organization location: in the product of each survey.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

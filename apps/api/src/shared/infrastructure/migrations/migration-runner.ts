@@ -177,7 +177,7 @@ export class MigrationRunner {
     log.log(`migration_started id=${migration.id} location=${location.label}`);
     const started = clock.now();
     try {
-      await migration.up(location.db, { tenantIds: location.tenantIds });
+      await migration.up(location.db, { tenantIds: location.tenantIds, log });
     } catch (error) {
       log.error(`migration_failed id=${migration.id} location=${location.label} ${describeError(error)}`);
       throw new MigrationFailedError(migration.id, location.label, error);

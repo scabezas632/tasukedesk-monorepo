@@ -4,8 +4,6 @@ import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
 import { satisfactionEventSchemas } from '@tasuke/contracts';
 import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_REPOSITORY } from '../products/products.tokens.js';
-import type { ProductRepository } from '../products/domain/product.repository.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { NotifyAgents } from '../notifications/application/notify-agents.js';
@@ -48,10 +46,6 @@ import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { MESSAGE_REPOSITORY, SYSTEM_NOTICE_LOG, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import type { SystemNoticeLog } from '../ticketing/application/ports/system-notice.log.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
-import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
-import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
-import { MongoSatisfactionSurveyMetricsReader } from './infrastructure/persistence/mongo-satisfaction-survey-metrics.reader.js';
-import type { SatisfactionSurveyMetricsReader } from './application/ports/satisfaction-survey-metrics.reader.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
 import { GetSatisfactionSurveyPage } from './application/get-satisfaction-survey-page.js';
 import { SubmitSatisfactionSurveyRating } from './application/submit-satisfaction-survey-rating.js';
@@ -74,7 +68,6 @@ import {
   SATISFACTION_SURVEY_LINK,
   SATISFACTION_SURVEY_MODEL,
   SATISFACTION_SURVEY_RATE_LIMITER,
-  SATISFACTION_SURVEY_METRICS_READER,
   SATISFACTION_SURVEY_REPOSITORY,
   SATISFACTION_SURVEY_TOKEN,
   TICKET_SURVEY_CONTEXT_READER,
@@ -141,18 +134,6 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
       inject: [apiPublicUrlConfig.KEY, SATISFACTION_SURVEY_TOKEN],
     },
     {
-      provide: SATISFACTION_SURVEY_METRICS_READER,
-      useFactory: (model: Model<SatisfactionSurveyDoc>, tenants: TenantContext) =>
-        new MongoSatisfactionSurveyMetricsReader(new TenantScopedCollection(model, tenants)),
-      inject: [SATISFACTION_SURVEY_MODEL, TENANT_CONTEXT],
-    },
-    {
-      provide: GetSatisfactionSurveyMetrics,
-      useFactory: (metrics: SatisfactionSurveyMetricsReader, products: ProductRepository) =>
-        new GetSatisfactionSurveyMetrics(metrics, products, new SatisfactionReportPolicy()),
-      inject: [SATISFACTION_SURVEY_METRICS_READER, PRODUCT_REPOSITORY],
-    },
-    {
       provide: GetSatisfactionSurveyPage,
       useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketRepository, settings: ReplySettingsDirectory) =>
         new GetSatisfactionSurveyPage(surveys, tickets, settings),
@@ -184,6 +165,5 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     SatisfactionHandlerRegistration,
   ],
-  exports: [GetSatisfactionSurveyMetrics],
 })
 export class SatisfactionModule {}

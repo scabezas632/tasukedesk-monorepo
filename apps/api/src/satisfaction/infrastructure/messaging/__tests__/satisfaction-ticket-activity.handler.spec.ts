@@ -94,6 +94,7 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
       scale: SatisfactionScale.THUMBS,
       assigneeId: AGENT,
       ownerTeamId: TEAM,
+      topicId: null,
       sentAt: at,
       expiresAt: new Date('2026-11-10T00:00:00.000Z'),
       rating: 0,

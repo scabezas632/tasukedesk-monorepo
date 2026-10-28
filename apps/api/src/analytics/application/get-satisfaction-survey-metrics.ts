@@ -6,8 +6,11 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductAdministrationNotAllowedError } from '../../products/domain/product.errors.js';
 import { computeSatisfactionSurveyMetrics } from './satisfaction-survey-metrics.js';
-import type { SatisfactionSurveyMetricsReader } from './ports/satisfaction-survey-metrics.reader.js';
+import type { CsatSurveyFactStore } from './ports/csat-survey-fact.store.js';
 import type { SatisfactionReportPolicy } from './satisfaction-report.policy.js';
+
+/** What the metrics read of the CSAT projection: the sent cohort of a period. */
+export type CsatSurveyCohortReader = Pick<CsatSurveyFactStore, 'listSentBetween'>;
 
 export interface GetSatisfactionSurveyMetricsQuery {
   readonly actor: ActorRef;
@@ -23,10 +26,10 @@ export type SatisfactionSurveyMetricsView = ReturnType<typeof computeSatisfactio
   readonly to: string;
 };
 
-/** ADR-0086 §7: aggregate CSAT metrics for a period, read by the agents whose role in the product reaches its `reportMinimumRole` (ADR-0089 §3). */
+/** ADR-0086 §7, ADR-0089 §1: aggregate CSAT metrics for a period from the projection of `analytics`, read by the agents whose role in the product reaches its `reportMinimumRole` (ADR-0089 §3). */
 export class GetSatisfactionSurveyMetrics {
   constructor(
-    private readonly metrics: SatisfactionSurveyMetricsReader,
+    private readonly facts: CsatSurveyCohortReader,
     private readonly products: ProductRepository,
     private readonly policy: SatisfactionReportPolicy,
   ) {}
@@ -41,7 +44,7 @@ export class GetSatisfactionSurveyMetrics {
     const allowed = this.policy.check(query.actor, productId, product.unwrap().satisfactionSurvey.reportMinimumRole);
     if (allowed.isErr()) return allowed;
 
-    const rows = await this.metrics.listRowsForProduct(productId, query.from, query.to);
+    const rows = await this.facts.listSentBetween(productId, query.from, query.to);
     const computed = computeSatisfactionSurveyMetrics(rows, productId, query.from, query.to);
     return Ok({
       ...computed,

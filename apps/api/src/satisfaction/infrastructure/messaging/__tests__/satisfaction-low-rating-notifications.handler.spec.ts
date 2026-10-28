@@ -84,6 +84,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
         scale: SatisfactionScale.THUMBS,
         assigneeId: AGENT,
         ownerTeamId: TEAM,
+        topicId: null,
         expiresAt: new Date('2026-11-10T00:00:00.000Z'),
       },
       ctx(),

@@ -6,6 +6,7 @@ export interface TicketSurveyContext {
   readonly productId: string;
   readonly contactId: string;
   readonly ownerTeamId: string;
+  readonly topicId: string | null;
   readonly assigneeId: string | null;
   readonly source: TicketSource;
   readonly resolutionCycle: number;

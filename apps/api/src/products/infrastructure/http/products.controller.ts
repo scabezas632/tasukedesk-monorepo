@@ -13,7 +13,7 @@ import { ConfigureReplySettings, GetReplySettings } from '../../application/repl
 import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { ConfigureEscalationNotice, GetEscalationNotice } from '../../application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
-import { GetSatisfactionSurveyMetrics } from '../../../satisfaction/application/get-satisfaction-survey-metrics.js';
+import { GetSatisfactionSurveyMetrics } from '../../../analytics/application/get-satisfaction-survey-metrics.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProductSla, UpdateProductSla } from '../../application/product-sla.js';
 import { WEEKDAYS } from '../../../shared/kernel/business-calendar.js';
