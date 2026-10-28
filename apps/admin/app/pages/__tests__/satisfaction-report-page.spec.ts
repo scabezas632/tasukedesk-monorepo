@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
@@ -22,14 +23,17 @@ const METRICS = {
   ratingDistribution: [{ scale: 'THUMBS', rating: 1, count: 1 }],
   lowRatingReasons: [],
 };
-let api: ReturnType<typeof vi.fn>;
+let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'AGENT';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 28, 15, 30));
   role = 'PRODUCT_ADMIN';
-  api = vi.fn(() => Promise.resolve(METRICS));
+  api = vi.fn((url: string) => {
+    void url;
+    return Promise.resolve<unknown>(METRICS);
+  });
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
@@ -62,7 +66,7 @@ afterEach(() => {
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const page = () => mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
-const urls = (): string[] => api.mock.calls.map(([url]) => url as string);
+const urls = (): string[] => api.mock.calls.map(([url]) => url);
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
 
 describe('the «Informe de satisfacción» page of a product', () => {
@@ -95,6 +99,35 @@ describe('the «Informe de satisfacción» page of a product', () => {
     expect(wrapper.text()).toContain(es.config.satisfactionReport.range.invalid);
     expect(api).not.toHaveBeenCalled();
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the error of a failed read with a retry that reads the period again', async () => {
+    api.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } })));
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    await wrapper.get('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('hides the figures of the previous period while the new one is read', async () => {
+    const wrapper = page();
+    await flushPromises();
+    let resolve: (value: unknown) => void = () => undefined;
+    api.mockImplementationOnce(() => new Promise((done) => (resolve = done)));
+    await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    resolve(METRICS);
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

@@ -11,7 +11,8 @@ import { defaultReportRange, reportPeriod } from '../../utils/satisfaction-repor
 
 /**
  * «Producto › Informe de satisfacción» (ADR-0086 §7): the CSAT of the surveys sent in a period of days, for the product administrator, like the survey's settings. The days are the agent's,
- * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive).
+ * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive). While a period is read the previous one's figures are hidden, never shown under
+ * the new dates.
  */
 const { t } = useI18n();
 const api = useApi();
@@ -26,6 +27,7 @@ const ready = computed(() => state.value === 'ready' && productId.value !== unde
 const {
   data: metrics,
   error: metricsError,
+  status: metricsStatus,
   refresh,
 } = useAsyncData(
   () => `satisfaction-report-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}`,
@@ -89,7 +91,7 @@ useHead({ title: () => t('config.satisfactionReport.title') });
           </template>
         </UiState>
         <UiState
-          v-else-if="!metrics"
+          v-else-if="!metrics || metricsStatus === 'pending'"
           kind="loading"
           :title="t('common.loading')"
         />

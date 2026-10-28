@@ -57,6 +57,25 @@ describe('the rating distribution of the CSAT report', () => {
     ]);
   });
 
+  it('leaves a rating outside its scale out of the bars and of their total, so the shares still add up', () => {
+    expect(
+      distributionByScale([
+        { scale: 'THUMBS', rating: 1, count: 1 },
+        { scale: 'THUMBS', rating: 7, count: 1 },
+        { scale: 'ONE_TO_THREE', rating: 9, count: 2 },
+      ]),
+    ).toEqual([
+      {
+        scale: 'THUMBS',
+        total: 1,
+        ratings: [
+          { rating: 1, count: 1, percent: 100 },
+          { rating: 0, count: 0, percent: 0 },
+        ],
+      },
+    ]);
+  });
+
   it('is empty when nobody answered', () => {
     expect(distributionByScale([])).toEqual([]);
   });

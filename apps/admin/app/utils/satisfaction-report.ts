@@ -60,11 +60,11 @@ export interface ScaleDistribution {
 
 /**
  * The answers of the period grouped by scale (a product may change its scale, so a period can hold more than one), every rating of the scale listed even when nobody gave it, each with its
- * share of that scale's answers for the width of its bar.
+ * share of that scale's answers for the width of its bar. A rating outside its scale has no bar, so it counts in no total either and the shares still add up.
  */
 export function distributionByScale(buckets: readonly ProductsSatisfactionSurveyMetrics200RatingDistributionItem[]): ScaleDistribution[] {
   return SCALE_ORDER.flatMap((scale) => {
-    const ofScale = buckets.filter((bucket) => bucket.scale === scale);
+    const ofScale = buckets.filter((bucket) => bucket.scale === scale && SCALE_RATINGS[scale].includes(bucket.rating));
     const total = ofScale.reduce((sum, bucket) => sum + bucket.count, 0);
     if (total === 0) return [];
     const ratings = SCALE_RATINGS[scale].map((rating) => {
