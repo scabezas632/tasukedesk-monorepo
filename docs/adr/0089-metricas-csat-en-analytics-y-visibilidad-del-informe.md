@@ -98,6 +98,11 @@ existe una herramienta para volver a reproducir eventos del outbox.
   inicial guarda la versión de la encuesta, así que un evento ya reflejado en ella no cambia nada.
 - §2: una migración devuelve, archivados, los motivos que las encuestas nombran y los ajustes ya no tienen, con el
   último texto guardado; respeta el tope de 100 y solo registra cuántos quedaron fuera.
+- §1 y §3: el desglose es `GET /v1/products/{productId}/satisfaction-survey/metrics/breakdown?from&to&dimension=`
+  (`assignee`, `ownerTeam`, `topic` o `channel`, que es la fuente del ticket). Usa la misma cohorte que el informe y
+  devuelve un grupo por id o código de canal (nulo para las encuestas sin ese dato), ordenado por enviadas; el panel
+  pone los nombres. El desglose **por agente** pide además `SUPERVISOR` o `PRODUCT_ADMIN` en el producto, aunque
+  `reportMinimumRole` sea `AGENT` (decisión del dueño del producto, 2026-10-28); los otros siguen la regla del informe.
 
 ## Alternativas consideradas
 - **Modificar ADR-0086 y mantener la lectura directa:** era el camino corto, pero obligaba a `analytics` a leer

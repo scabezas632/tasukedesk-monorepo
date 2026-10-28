@@ -5,13 +5,16 @@ const id = z.uuid();
 const instant = z.iso.datetime();
 
 /** `GET /v1/products/:productId/satisfaction-survey/metrics` (ADR-0086 §7): inclusive `from`, exclusive `to` (ISO-8601 instants). */
+// Compare instants, not strings: `...00Z` and `...00.500Z` differ in precision, so their text order is not their time order.
+const fromBeforeTo = (q: { readonly from: string; readonly to: string }): boolean => Date.parse(q.from) < Date.parse(q.to);
+const DATE_RANGE_ISSUE = { error: 'validation.date_range', path: ['from'] };
+
 export const satisfactionSurveyMetricsQuerySchema = z
   .object({
     from: instant,
     to: instant,
   })
-  // Compare instants, not strings: `...00Z` and `...00.500Z` differ in precision, so their text order is not their time order.
-  .refine((q) => Date.parse(q.from) < Date.parse(q.to), { error: 'validation.date_range', path: ['from'] });
+  .refine(fromBeforeTo, DATE_RANGE_ISSUE);
 
 export type SatisfactionSurveyMetricsQuery = z.infer<typeof satisfactionSurveyMetricsQuerySchema>;
 
@@ -41,3 +44,42 @@ export const satisfactionSurveyMetricsSchema = z.object({
 });
 
 export type SatisfactionSurveyMetrics = z.infer<typeof satisfactionSurveyMetricsSchema>;
+
+/** What the CSAT report can be broken down by: the survey's assignee, owner team, topic or channel (the ticket's source), as the projection holds them. */
+export const satisfactionSurveyBreakdownDimensionSchema = z.enum(['assignee', 'ownerTeam', 'topic', 'channel']);
+
+export type SatisfactionSurveyBreakdownDimension = z.infer<typeof satisfactionSurveyBreakdownDimensionSchema>;
+
+/** `GET /v1/products/:productId/satisfaction-survey/metrics/breakdown`: the period of the metrics query and one dimension. */
+export const satisfactionSurveyBreakdownQuerySchema = z
+  .object({
+    from: instant,
+    to: instant,
+    dimension: satisfactionSurveyBreakdownDimensionSchema,
+  })
+  .refine(fromBeforeTo, DATE_RANGE_ISSUE);
+
+export type SatisfactionSurveyBreakdownQuery = z.infer<typeof satisfactionSurveyBreakdownQuerySchema>;
+
+/**
+ * One group of the breakdown, with the metrics of the sent cohort restricted to it. `key` is an id (agent, team, topic) or a channel code (`EMAIL`, `WEB`, `API`), never a name:
+ * clients name it from what they already read. `null` groups the surveys without one (no assignee, no topic, or a fact the projection never got).
+ */
+export const satisfactionSurveyBreakdownGroupSchema = z.object({
+  key: z.string().min(1).nullable(),
+  sentCount: z.number().int().nonnegative(),
+  respondedCount: z.number().int().nonnegative(),
+  positiveCount: z.number().int().nonnegative(),
+  csatPercent: z.number().int().min(0).max(100).nullable(),
+  responseRatePercent: z.number().int().min(0).max(100).nullable(),
+});
+
+/** The CSAT report of a period broken down by one dimension (ADR-0086 §7, ADR-0089 §1): groups by sent count, most first, then by key, the null group last. */
+export const satisfactionSurveyBreakdownSchema = z.object({
+  from: instant,
+  to: instant,
+  dimension: satisfactionSurveyBreakdownDimensionSchema,
+  groups: z.array(satisfactionSurveyBreakdownGroupSchema),
+});
+
+export type SatisfactionSurveyBreakdown = z.infer<typeof satisfactionSurveyBreakdownSchema>;

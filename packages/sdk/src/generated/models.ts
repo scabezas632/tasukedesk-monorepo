@@ -6948,6 +6948,82 @@ export type ProductsSatisfactionSurveyMetrics200 = {
   to: string;
 };
 
+export type ProductsSatisfactionSurveyBreakdownParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+ */
+to: string;
+dimension: ProductsSatisfactionSurveyBreakdownDimension;
+};
+
+export type ProductsSatisfactionSurveyBreakdownDimension = typeof ProductsSatisfactionSurveyBreakdownDimension[keyof typeof ProductsSatisfactionSurveyBreakdownDimension];
+
+
+export const ProductsSatisfactionSurveyBreakdownDimension = {
+  assignee: 'assignee',
+  ownerTeam: 'ownerTeam',
+  topic: 'topic',
+  channel: 'channel',
+} as const;
+
+export type ProductsSatisfactionSurveyBreakdown200Dimension = typeof ProductsSatisfactionSurveyBreakdown200Dimension[keyof typeof ProductsSatisfactionSurveyBreakdown200Dimension];
+
+
+export const ProductsSatisfactionSurveyBreakdown200Dimension = {
+  assignee: 'assignee',
+  ownerTeam: 'ownerTeam',
+  topic: 'topic',
+  channel: 'channel',
+} as const;
+
+export type ProductsSatisfactionSurveyBreakdown200GroupsItem = {
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  csatPercent: number | null;
+  /**
+     * @minLength 1
+     * @nullable
+     */
+  key: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  positiveCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  respondedCount: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  responseRatePercent: number | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  sentCount: number;
+};
+
+export type ProductsSatisfactionSurveyBreakdown200 = {
+  dimension: ProductsSatisfactionSurveyBreakdown200Dimension;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  from: string;
+  groups: ProductsSatisfactionSurveyBreakdown200GroupsItem[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  to: string;
+};
+
 export type SlaPoliciesCompaniesParams = {
 /**
  * @minimum 1

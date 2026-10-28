@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
-import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
+import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
+import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -13,6 +13,7 @@ import { ConfigureReplySettings, GetReplySettings } from '../../application/repl
 import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { ConfigureEscalationNotice, GetEscalationNotice } from '../../application/escalation-notice-settings.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
+import { GetSatisfactionSurveyBreakdown } from '../../../analytics/application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from '../../../analytics/application/get-satisfaction-survey-metrics.js';
 import { CreateProduct } from '../../application/create-product.js';
 import { GetProductSla, UpdateProductSla } from '../../application/product-sla.js';
@@ -70,6 +71,7 @@ export class ProductsController {
     private readonly configureSatisfactionSurveyOf: ConfigureSatisfactionSurvey,
     private readonly getSatisfactionSurveySettings: GetSatisfactionSurveySettings,
     private readonly getSatisfactionSurveyMetrics: GetSatisfactionSurveyMetrics,
+    private readonly getSatisfactionSurveyBreakdown: GetSatisfactionSurveyBreakdown,
     private readonly updateProductSla: UpdateProductSla,
     private readonly getProductSla: GetProductSla,
     private readonly renameProduct: RenameProduct,
@@ -286,6 +288,31 @@ export class ProductsController {
       ratingDistribution: view.ratingDistribution.map((bucket) => ({ ...bucket })),
       lowRatingReasons: view.lowRatingReasons.map((reason) => ({ ...reason })),
     };
+  }
+
+  /**
+   * The same CSAT metrics broken down by `assignee`, `ownerTeam`, `topic` or `channel` (ADR-0086 §7, ADR-0089 §1): one group per id or channel code, `null` for the surveys
+   * without one, by sent count. Ids only, the client names them. The roles of `satisfactionSurveyMetrics` read it, except by assignee, which also needs SUPERVISOR (403).
+   */
+  @Get(':productId/satisfaction-survey/metrics/breakdown')
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(satisfactionSurveyBreakdownSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async satisfactionSurveyBreakdown(
+    @Param({ schema: productPath }) path: ProductPath,
+    @Query({ schema: satisfactionSurveyBreakdownQuerySchema }) query: SatisfactionSurveyBreakdownQuery,
+    @CurrentActor() actor: AgentActorRef,
+  ): Promise<SatisfactionSurveyBreakdown> {
+    const view = orProblem(
+      await this.getSatisfactionSurveyBreakdown.execute({
+        actor,
+        productId: path.productId,
+        from: new Date(query.from),
+        to: new Date(query.to),
+        dimension: query.dimension,
+      }),
+    );
+    return { ...view, groups: view.groups.map((group) => ({ ...group })) };
   }
 
   /** ADR-0058: the SLA of the product (on/off, ON_HOLD pause, business calendar, targets in business minutes), read by every agent with a role in it (ADR-0038). */

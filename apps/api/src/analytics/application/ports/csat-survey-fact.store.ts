@@ -50,6 +50,20 @@ export interface CsatSurveyFact {
   readonly ratingVersion: number;
 }
 
+/** What the CSAT report can be broken down by: a fact of the row (`channel` is its `source`). */
+export type CsatBreakdownDimension = 'assignee' | 'ownerTeam' | 'topic' | 'channel';
+
+/**
+ * The surveys of a sent cohort that share a key of the dimension and a rating: `key` is the id (or the channel code), null when the row has none; `rating` is null
+ * for the surveys not rated. Bounded by the keys times the ratings of the scales, never by the number of surveys.
+ */
+export interface CsatSurveyTally {
+  readonly key: string | null;
+  readonly scale: SatisfactionScale | null;
+  readonly rating: number | null;
+  readonly count: number;
+}
+
 /**
  * ADR-0089 §1: the CSAT projection of `analytics`, one row per survey, in the tenant of the context (ADR-0030). Fed by the survey events, which arrive at
  * least once and in any order: every write is idempotent, a rating that arrives before its sending is kept, and an older rating never replaces a newer
@@ -60,4 +74,6 @@ export interface CsatSurveyFactStore {
   recordRating(rating: CsatSurveyRating): Promise<void>;
   /** The surveys of the product sent in `[from, to)` (the sent cohort of ADR-0086 §7), rated or not. A product that is not an id answers nothing. */
   listSentBetween(productId: string, from: Date, to: Date): Promise<readonly CsatSurveyFact[]>;
+  /** The same cohort counted by a key of the dimension and a rating, in the store: the rows themselves never reach the caller. A product that is not an id answers nothing. */
+  tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]>;
 }

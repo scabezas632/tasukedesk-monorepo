@@ -144,6 +144,8 @@ import type {
   ProductList,
   ProductSla,
   ProductsListParams,
+  ProductsSatisfactionSurveyBreakdown200,
+  ProductsSatisfactionSurveyBreakdownParams,
   ProductsSatisfactionSurveyMetrics200,
   ProductsSatisfactionSurveyMetricsParams,
   ProvideEscalationInformationRequest,
@@ -4325,6 +4327,36 @@ export const productsSatisfactionSurveyMetrics = async (productId: string,
     params: ProductsSatisfactionSurveyMetricsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductsSatisfactionSurveyMetrics200> => {
 
   return tasukeFetch<ProductsSatisfactionSurveyMetrics200>(getProductsSatisfactionSurveyMetricsUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProductsSatisfactionSurveyBreakdownUrl = (productId: string,
+    params: ProductsSatisfactionSurveyBreakdownParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey/metrics/breakdown?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey/metrics/breakdown`
+}
+
+export const productsSatisfactionSurveyBreakdown = async (productId: string,
+    params: ProductsSatisfactionSurveyBreakdownParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductsSatisfactionSurveyBreakdown200> => {
+
+  return tasukeFetch<ProductsSatisfactionSurveyBreakdown200>(getProductsSatisfactionSurveyBreakdownUrl(productId,params),
   {
     ...options,
     method: 'GET'

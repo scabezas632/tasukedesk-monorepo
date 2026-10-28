@@ -13,6 +13,7 @@ import { TenantScopedCollection } from '../shared/infrastructure/persistence/ten
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { SharedModule } from '../shared/shared.module.js';
+import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
@@ -52,8 +53,13 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
       useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyMetrics(facts, products, new SatisfactionReportPolicy()),
       inject: [CSAT_SURVEY_FACT_STORE, PRODUCT_REPOSITORY],
     },
+    {
+      provide: GetSatisfactionSurveyBreakdown,
+      useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyBreakdown(facts, products, new SatisfactionReportPolicy()),
+      inject: [CSAT_SURVEY_FACT_STORE, PRODUCT_REPOSITORY],
+    },
     AnalyticsHandlerRegistration,
   ],
-  exports: [GetSatisfactionSurveyMetrics],
+  exports: [GetSatisfactionSurveyMetrics, GetSatisfactionSurveyBreakdown],
 })
 export class AnalyticsModule {}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema } from '../satisfaction-survey-metrics.js';
+import {
+  satisfactionSurveyBreakdownQuerySchema,
+  satisfactionSurveyBreakdownSchema,
+  satisfactionSurveyMetricsQuerySchema,
+  satisfactionSurveyMetricsSchema,
+} from '../satisfaction-survey-metrics.js';
 
 describe('satisfactionSurveyMetricsQuerySchema', () => {
   it.each([
@@ -40,5 +45,36 @@ describe('satisfactionSurveyMetricsSchema', () => {
       lowRatingReasons: [{ reasonId: '00000000-0000-7000-8000-000000000201', count: 1, text: 'Slow' }],
     });
     expect(parsed.lowRatingReasons).toEqual([{ reasonId: '00000000-0000-7000-8000-000000000201', count: 1 }]);
+  });
+});
+
+describe('satisfactionSurveyBreakdownQuerySchema', () => {
+  const range = { from: '2026-10-01T00:00:00Z', to: '2026-10-01T00:00:00.500Z' };
+
+  it.each(['assignee', 'ownerTeam', 'topic', 'channel'])('accepts the dimension %s over a forward range', (dimension) => {
+    expect(satisfactionSurveyBreakdownQuerySchema.safeParse({ ...range, dimension }).success).toBe(true);
+  });
+
+  it('rejects a missing or unknown dimension', () => {
+    expect(satisfactionSurveyBreakdownQuerySchema.safeParse(range).success).toBe(false);
+    expect(satisfactionSurveyBreakdownQuerySchema.safeParse({ ...range, dimension: 'company' }).success).toBe(false);
+  });
+
+  it('compares instants like the metrics query: the same instant in another precision is not a range', () => {
+    const result = satisfactionSurveyBreakdownQuerySchema.safeParse({ from: '2026-10-01T00:00:00Z', to: '2026-10-01T00:00:00.000Z', dimension: 'topic' });
+    expect(result.error?.issues.map((issue) => [issue.code, issue.message, issue.path])).toEqual([['custom', 'validation.date_range', ['from']]]);
+  });
+});
+
+describe('satisfactionSurveyBreakdownSchema', () => {
+  it('carries one group per key, null for the surveys without one, and ids only', () => {
+    const group = { sentCount: 2, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 50 };
+    const parsed = satisfactionSurveyBreakdownSchema.parse({
+      from: '2026-10-01T00:00:00.000Z',
+      to: '2026-10-02T00:00:00.000Z',
+      dimension: 'assignee',
+      groups: [{ key: '00000000-0000-7000-8000-000000000301', name: 'Ada', ...group }, { key: null, ...group, csatPercent: null }],
+    });
+    expect(parsed.groups).toEqual([{ key: '00000000-0000-7000-8000-000000000301', ...group }, { key: null, ...group, csatPercent: null }]);
   });
 });

@@ -1,6 +1,21 @@
-import type { CsatSurveyFact, CsatSurveyFactStore, CsatSurveyFacts, CsatSurveyRating, CsatSurveySent } from '../../src/analytics/application/ports/csat-survey-fact.store.js';
+import type {
+  CsatBreakdownDimension,
+  CsatSurveyFact,
+  CsatSurveyFactStore,
+  CsatSurveyFacts,
+  CsatSurveyRating,
+  CsatSurveySent,
+  CsatSurveyTally,
+} from '../../src/analytics/application/ports/csat-survey-fact.store.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from './tenant-rows.js';
+
+const KEY_OF: Readonly<Record<CsatBreakdownDimension, (row: CsatSurveyFact) => string | null>> = {
+  assignee: (row) => row.assigneeId,
+  ownerTeam: (row) => row.ownerTeamId,
+  topic: (row) => row.topicId,
+  channel: (row) => row.source,
+};
 
 const EMPTY = { sentAt: null, rating: null, ratedAt: null, reasonIds: [], ratingVersion: 0 } as const;
 
@@ -48,5 +63,16 @@ export class InMemoryCsatSurveyFactStore implements CsatSurveyFactStore {
     const product = canonicalUuid(productId);
     if (product === undefined) return Promise.resolve([]);
     return Promise.resolve(this.rows.values().filter((row) => row.productId === product && row.sentAt !== null && row.sentAt >= from && row.sentAt < to));
+  }
+
+  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]> {
+    const tallies = new Map<string, CsatSurveyTally>();
+    for (const row of await this.listSentBetween(productId, from, to)) {
+      const tally = { key: KEY_OF[dimension](row), scale: row.scale, rating: row.ratedAt === null ? null : row.rating, count: 1 };
+      const id = JSON.stringify([tally.key, tally.scale, tally.rating]);
+      const known = tallies.get(id);
+      tallies.set(id, known === undefined ? tally : { ...known, count: known.count + 1 });
+    }
+    return [...tallies.values()];
   }
 }

@@ -2,7 +2,16 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { CsatSurveyFact, CsatSurveyFactStore, CsatSurveyFacts, CsatSurveyRating, CsatSurveySent, CsatSurveySource } from '../../application/ports/csat-survey-fact.store.js';
+import type {
+  CsatBreakdownDimension,
+  CsatSurveyFact,
+  CsatSurveyFactStore,
+  CsatSurveyFacts,
+  CsatSurveyRating,
+  CsatSurveySent,
+  CsatSurveySource,
+  CsatSurveyTally,
+} from '../../application/ports/csat-survey-fact.store.js';
 import type { CsatSurveyFactDoc } from './csat-survey-fact.schema.js';
 
 const NO_RATING = { rating: null, ratedAt: null, reasonIds: [], ratingVersion: 0 } as const;
@@ -57,6 +66,9 @@ export const sentCohortFilter = (productId: string, from: Date, to: Date): Recor
   sentAt: { $gte: from, $lt: to },
 });
 
+/** The field of a row that holds the key of each dimension of the breakdown. */
+const DIMENSION_FIELD = { assignee: 'assigneeId', ownerTeam: 'ownerTeamId', topic: 'topicId', channel: 'source' } as const satisfies Record<CsatBreakdownDimension, keyof CsatSurveyFactDoc>;
+
 /** `csat_survey_facts` (ADR-0089 §1). Every write is an upsert keyed by the survey id, so a redelivered or reordered event converges on the same row. */
 export class MongoCsatSurveyFactStore implements CsatSurveyFactStore {
   constructor(private readonly facts: TenantScopedCollection<CsatSurveyFactDoc>) {}
@@ -82,5 +94,26 @@ export class MongoCsatSurveyFactStore implements CsatSurveyFactStore {
     const product = canonicalUuid(productId);
     if (product === undefined) return [];
     return (await this.facts.find(sentCohortFilter(product, from, to))).map(toFact);
+  }
+
+  /**
+   * The chokepoint offers no aggregation pipeline (a stage could read past the tenant's filter), so the cohort is read through its cursor (`each`, the sum over many of
+   * ADR-0072 §10) with the index of the cohort and only the four fields a tally needs; one row at a time, adding into one counter per key and rating.
+   */
+  async tallySentBetween(productId: string, from: Date, to: Date, dimension: CsatBreakdownDimension): Promise<readonly CsatSurveyTally[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return [];
+    const field = DIMENSION_FIELD[dimension];
+    const tallies = new Map<string, CsatSurveyTally>();
+    await this.facts.driver.each(sentCohortFilter(product, from, to), { projection: { _id: 0, [field]: 1, scale: 1, rating: 1, ratedAt: 1 } }, (doc) => {
+      const raw = doc[field];
+      const key = raw === null || raw === undefined ? null : typeof raw === 'string' ? raw : fromBinary(raw);
+      const rating = doc.ratedAt === null || doc.ratedAt === undefined ? null : (doc.rating ?? null);
+      const scale = (doc.scale ?? null) as SatisfactionScale | null;
+      const id = JSON.stringify([key, scale, rating]);
+      const known = tallies.get(id);
+      tallies.set(id, { key, scale, rating, count: (known?.count ?? 0) + 1 });
+    });
+    return [...tallies.values()];
   }
 }

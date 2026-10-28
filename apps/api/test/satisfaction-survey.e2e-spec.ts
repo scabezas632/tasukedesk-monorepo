@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ticketActivityPageSchema, satisfactionSurveyMetricsSchema, satisfactionSurveySettingsSchema } from '@tasuke/contracts';
+import { ticketActivityPageSchema, satisfactionSurveyBreakdownSchema, satisfactionSurveyMetricsSchema, satisfactionSurveySettingsSchema } from '@tasuke/contracts';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -279,6 +279,63 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const window = `from=${encodeURIComponent(new Date((rated?.['sentAt'] as Date).getTime() - HOUR_MS).toISOString())}&to=${encodeURIComponent(new Date((rated?.['ratedAt'] as Date).getTime() + HOUR_MS).toISOString())}`;
     const metrics = (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey/metrics?${window}`), admin).expect(200)).body as { lowRatingReasons: unknown[] };
     expect(metrics.lowRatingReasons).toEqual([{ reasonId: slow, count: 1 }]);
+  });
+
+  it('breaks the report down by dimension from the projection, by assignee only for a SUPERVISOR or above, and refuses a bad dimension or period (422)', async () => {
+    const [team, rated, unrated, late] = ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2', '00000000-0000-7000-8000-0000000000f3', '00000000-0000-7000-8000-0000000000f4'];
+    const fact = (surveyId: string, sentAt: string, overrides: Record<string, unknown>) => ({
+      _id: toBinary(surveyId),
+      tenantId: toBinary(TEST_TENANT_ID),
+      productId: toBinary(w.productA),
+      ticketId: toBinary(surveyId),
+      resolutionCycle: 1,
+      sentAt: new Date(sentAt),
+      scale: 'THUMBS',
+      source: 'EMAIL',
+      assigneeId: toBinary(w.ada),
+      ownerTeamId: toBinary(team),
+      topicId: null,
+      rating: null,
+      ratedAt: null,
+      reasonIds: [],
+      ratingVersion: 0,
+      ...overrides,
+    });
+    await w.connection.collection('csat_survey_facts').insertMany([
+      fact(rated, '2026-10-05T00:00:00.000Z', { rating: 1, ratedAt: new Date('2026-10-06T00:00:00.000Z'), ratingVersion: 3 }),
+      fact(unrated, '2026-10-07T00:00:00.000Z', { assigneeId: null, source: 'WEB' }),
+      fact(late, '2026-11-01T00:00:00.000Z', {}),
+    ] as never[]);
+    const breakdownOf = (query: string) => `/v1/products/${w.productA}/satisfaction-survey/metrics/breakdown?${query}`;
+    const period = `from=${encodeURIComponent('2026-10-01T00:00:00Z')}&to=${encodeURIComponent('2026-11-01T00:00:00Z')}`;
+
+    const byAssignee = satisfactionSurveyBreakdownSchema.parse((await w.as(w.http.get(breakdownOf(`${period}&dimension=assignee`)), admin).expect(200)).body);
+    expect(byAssignee).toEqual({
+      from: '2026-10-01T00:00:00.000Z',
+      to: '2026-11-01T00:00:00.000Z',
+      dimension: 'assignee',
+      groups: [
+        { key: w.ada, sentCount: 1, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 100 },
+        { key: null, sentCount: 1, respondedCount: 0, positiveCount: 0, csatPercent: null, responseRatePercent: 0 },
+      ],
+    });
+    const byChannel = satisfactionSurveyBreakdownSchema.parse((await w.as(w.http.get(breakdownOf(`${period}&dimension=channel`)), admin).expect(200)).body);
+    expect(byChannel.groups.map((group) => [group.key, group.sentCount])).toEqual([['EMAIL', 1], ['WEB', 1]]);
+
+    await w.as(w.http.put(`/v1/products/${w.productA}/satisfaction-survey`), admin)
+      .send({ enabled: true, delayHours: 1, frequencyCapDays: 0, scale: 'THUMBS', lowRatingReasons: [], lowRatingBellEnabled: false, reportMinimumRole: 'AGENT', template: TEMPLATE })
+      .expect(204);
+    expect(w.problem(await w.as(w.http.get(breakdownOf(`${period}&dimension=assignee`)), w.agent(w.ada)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    const byTeam = satisfactionSurveyBreakdownSchema.parse((await w.as(w.http.get(breakdownOf(`${period}&dimension=ownerTeam`)), w.agent(w.ada)).expect(200)).body);
+    expect(byTeam.groups).toEqual([{ key: team, sentCount: 2, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 50 }]);
+    await w.as(w.http.get(breakdownOf(`${period}&dimension=assignee`)), w.agent(w.sam)).expect(200);
+    expect(w.problem(await w.as(w.http.get(breakdownOf(`${period}&dimension=topic`)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+    expect(w.problem(await w.as(w.http.get(breakdownOf(`${period}&dimension=topic`)), world.owner).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+
+    const inverted = `from=${encodeURIComponent('2026-10-02T00:00:00.000Z')}&to=${encodeURIComponent('2026-10-01T00:00:00.000Z')}&dimension=topic`;
+    for (const query of [`${period}&dimension=company`, period, inverted, 'from=yesterday&to=today&dimension=topic']) {
+      expect(w.problem(await w.as(w.http.get(breakdownOf(query)), admin).expect(422)).code).toBe('VALIDATION_FAILED');
+    }
   });
 
   it('records survey-skipped when the ticket suppresses the survey', async () => {

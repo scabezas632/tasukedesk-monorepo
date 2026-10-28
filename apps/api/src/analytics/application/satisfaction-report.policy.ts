@@ -2,6 +2,7 @@ import { ProductAdministrationNotAllowedError } from '../../shared/kernel/produc
 import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef, ProductRole } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
+import type { CsatBreakdownDimension } from './ports/csat-survey-fact.store.js';
 import type { Result } from '../../shared/kernel/result.js';
 
 /**
@@ -23,5 +24,14 @@ export class SatisfactionReportPolicy {
     if (role.isErr()) return role;
     if (hasAtLeast(role.unwrap(), minimum)) return Ok(undefined);
     return Err(new ProductAdministrationNotAllowedError(minimum === 'AGENT' ? 'PRODUCT_MEMBER' : minimum));
+  }
+
+  /**
+   * The breakdown follows `check`, except by assignee: how each agent is rated is for a SUPERVISOR or a PRODUCT_ADMIN of the product, even when the product opens the
+   * report to every agent (user decision 2026-10-28). A higher minimum still wins.
+   */
+  checkBreakdown(actor: ActorRef, productId: string, minimum: ProductRole, dimension: CsatBreakdownDimension): Result<void, ProductAdministrationNotAllowedError> {
+    const required = dimension === 'assignee' && !hasAtLeast(minimum, 'SUPERVISOR') ? 'SUPERVISOR' : minimum;
+    return this.check(actor, productId, required);
   }
 }
