@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeReplySettingsDirectory } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeNotifiedTickets } from '../../../../../test/fakes/fake-notified-tickets.js';
@@ -49,6 +50,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
   let handler: SatisfactionLowRatingNotificationsHandler;
   let surveyId: string;
   let clock: FakeClock;
+  let logger: FakeAppLogger;
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   const ratedPayload = (): Record<string, unknown> => ({
@@ -64,6 +66,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
 
   beforeEach(async () => {
     clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
+    logger = new FakeAppLogger();
     store = new InMemoryAgentNotifications();
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: TICKET, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: AGENT });
@@ -92,6 +95,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
       products,
       surveys,
       clock,
+      logger,
     );
   });
 
@@ -114,14 +118,17 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
   it('skips the bell when the survey is still missing after the grace window', async () => {
     const staleAt = new Date(clock.now().getTime() - SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
     const empty = new InMemorySatisfactionSurveyRepository();
+    const skipLogger = new FakeAppLogger();
     const skip = new SatisfactionLowRatingNotificationsHandler(
       new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
       products,
       empty,
       clock,
+      skipLogger,
     );
     await skip.handle(envelope(ratedPayload(), staleAt));
     expect(store.all()).toEqual([]);
+    expect(skipLogger.warnings).toEqual([{ event: 'satisfaction_low_rating_survey_missing', fields: { surveyId } }]);
   });
 
   it('retries when the survey is not readable yet', async () => {
@@ -131,6 +138,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
       products,
       empty,
       clock,
+      new FakeAppLogger(),
     );
     await expect(retry.handle(envelope(ratedPayload(), clock.now()))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
     expect(store.all()).toEqual([]);

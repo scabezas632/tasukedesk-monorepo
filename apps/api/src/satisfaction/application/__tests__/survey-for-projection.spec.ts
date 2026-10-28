@@ -40,6 +40,16 @@ describe('surveyForProjection', () => {
     expect(() => surveyForProjection(None, SURVEY_ID, AT, AT, 'activity')).toThrow(SatisfactionSurveySnapshotUnavailableError);
   });
 
+  it('retries until one millisecond before the grace window ends', () => {
+    const now = new Date(AT.getTime() + SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
+    expect(() => surveyForProjection(None, SURVEY_ID, AT, now, 'activity')).toThrow(SatisfactionSurveySnapshotUnavailableError);
+  });
+
+  it('retries when occurredAt is after now (clock skew)', () => {
+    const futureOccurredAt = new Date(AT.getTime() + 60_000);
+    expect(() => surveyForProjection(None, SURVEY_ID, futureOccurredAt, AT, 'activity')).toThrow(SatisfactionSurveySnapshotUnavailableError);
+  });
+
   it('fails permanently for activity after the grace window', () => {
     const later = new Date(AT.getTime() + SATISFACTION_SURVEY_PROJECTION_GRACE_MS);
     expect(() => surveyForProjection(None, SURVEY_ID, AT, later, 'activity')).toThrow(PermanentHandlerError);

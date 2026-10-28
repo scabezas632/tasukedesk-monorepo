@@ -2,7 +2,8 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { scoped } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { AgentNotification } from '../../../domain/agent-notification.js';
 import { AGENT_NOTIFICATIONS_COLLECTION, AgentNotificationSchema } from '../agent-notification.schema.js';
 import type { AgentNotificationDoc } from '../agent-notification.schema.js';
@@ -37,6 +38,54 @@ describe('MongoAgentNotifications', () => {
   it(`purges a notice ${String(90)} days after it was made: a TTL index on expiresAt`, async () => {
     const indexes = await db.connection.collection(AGENT_NOTIFICATIONS_COLLECTION).indexes();
     expect(indexes.find((index) => JSON.stringify(index.key) === '{"expiresAt":1}')).toMatchObject({ expireAfterSeconds: 0 });
+  });
+
+  it('materializes a missing satisfactionRating as null on read', async () => {
+    await model.deleteMany({});
+    const at = new Date('2036-06-01T12:00:00.000Z');
+    const noticeId = '00000000-0000-7000-8000-00000000f101';
+    const recipientId = '00000000-0000-7000-8000-0000000000a1';
+    await model.collection.insertOne({
+      _id: toBinary(noticeId),
+      tenantId: toBinary(TEST_TENANT_ID),
+      recipientId: toBinary(recipientId),
+      kind: 'TICKET_ASSIGNED',
+      ticketId: toBinary('00000000-0000-7000-8000-0000000001f1'),
+      ticketNumber: 'IBU-legacy',
+      productId: toBinary('00000000-0000-7000-8000-0000000000e1'),
+      sourceEventId: toBinary('00000000-0000-7000-8000-0000000003f1'),
+      createdAt: at,
+      readAt: null,
+      expiresAt: new Date(at.getTime() + 90 * 24 * 60 * 60 * 1000),
+    } as AgentNotificationDoc);
+    const loaded = (await store.findOf(recipientId, noticeId)).unwrap();
+    expect(loaded.satisfactionRating).toBeNull();
+    expect((await store.page({ recipientId, limit: 1 }))[0]?.satisfactionRating).toBeNull();
+  });
+
+  it('round-trips satisfactionRating on SATISFACTION_LOW_RATING notices', async () => {
+    await model.deleteMany({});
+    const at = new Date('2036-06-01T12:00:00.000Z');
+    const recipientId = '00000000-0000-7000-8000-0000000000a1';
+    const notice = AgentNotification.create(
+      {
+        id: '00000000-0000-7000-8000-00000000f201',
+        recipientId,
+        kind: 'SATISFACTION_LOW_RATING',
+        ticketId: '00000000-0000-7000-8000-0000000001f2',
+        ticketNumber: 'IBU-csat',
+        productId: '00000000-0000-7000-8000-0000000000e1',
+        slaClock: null,
+        bounceCode: null,
+        satisfactionRating: 2,
+        sourceEventId: '00000000-0000-7000-8000-0000000003f2',
+      },
+      at,
+    );
+    await store.add(notice);
+    const loaded = (await store.findOf(recipientId, notice.id)).unwrap();
+    expect(loaded.satisfactionRating).toBe(2);
+    expect((await store.page({ recipientId, limit: 1 }))[0]).toMatchObject({ kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 2 });
   });
 
   // Plans are read on data, never on an empty collection (every candidate index costs the same there).

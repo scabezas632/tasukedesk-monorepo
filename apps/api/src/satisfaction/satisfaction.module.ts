@@ -93,7 +93,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
     this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
     this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys, this.clock));
-    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys, this.clock));
+    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys, this.clock, new NestAppLogger(SatisfactionLowRatingNotificationsHandler.name)));
   }
 }
 
