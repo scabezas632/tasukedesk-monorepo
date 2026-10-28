@@ -70,14 +70,28 @@ export interface ZendeskTicketSourceDeps {
 
 const stripAngles = (messageId: string): string => messageId.trim().replace(/^<+/, '').replace(/>+$/, '').trim();
 
-/** Tasuke stores message bodies as plain text (ADR-0048): Zendesk HTML or escaped entities become real characters. */
+/** The named escapes Zendesk leaves in `plain_body`; any other name stays as written. */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+/** Turns `&amp;`, `&#169;` or `&#x263A;` into its character and nothing else: no tag is read, no whitespace moves. A malformed escape stays as written. */
+function decodeEntities(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (escape, decimal?: string, hex?: string, name?: string) => {
+    if (name !== undefined) return NAMED_ENTITIES[name.toLowerCase()] ?? escape;
+    const code = decimal !== undefined ? Number.parseInt(decimal, 10) : Number.parseInt(hex ?? '', 16);
+    return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : escape;
+  });
+}
+
+/**
+ * Tasuke stores message bodies as plain text (ADR-0048). `plain_body` already is text the customer wrote: it is kept verbatim (its line breaks, and any
+ * `<script>` or `Array<string>` they typed, are content) with only the entity escapes Zendesk leaves in it decoded. The HTML `body` is the fallback and the
+ * only thing turned from HTML into text.
+ */
 export function zendeskCommentBody(comment: Pick<ZendeskComment, 'plain_body' | 'body'>): string {
-  const preferred = comment.plain_body;
-  const raw = preferred !== null && preferred !== undefined && preferred !== '' ? preferred : (comment.body ?? '');
-  if (raw === '') return '';
-  if (/<[a-z][^>]*>/i.test(raw)) return htmlToText(raw);
-  if (/&(?:#\d+|#x[\da-f]+|\w+);/i.test(raw)) return htmlToText(`<div>${raw}</div>`);
-  return raw;
+  const plain = comment.plain_body;
+  if (plain !== null && plain !== undefined && plain !== '') return decodeEntities(plain);
+  const html = comment.body ?? '';
+  return html === '' ? '' : htmlToText(html);
 }
 
 /**

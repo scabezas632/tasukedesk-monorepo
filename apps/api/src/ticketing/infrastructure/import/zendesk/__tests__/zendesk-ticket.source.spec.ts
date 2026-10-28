@@ -46,6 +46,17 @@ describe('zendeskCommentBody', () => {
     expect(zendeskCommentBody({ plain_body: null, body: '<p>Line one&nbsp;Line two</p>' })).toBe('Line one\u00a0Line two');
     expect(zendeskCommentBody({ plain_body: 'Before&nbsp;after', body: null })).toBe('Before\u00a0after');
   });
+
+  it('keeps plain_body verbatim: line breaks, blank lines and tag-like text are customer text, never HTML to strip', () => {
+    const plain = 'Hi team,\n\nThe page shows <script>alert(1)</script> in the footer.\n  Our type is Array<string> & Map<K, V>.\n\n\n<style>p { color: red }</style>\nThanks';
+    expect(zendeskCommentBody({ plain_body: plain, body: '<p>ignored</p>' })).toBe(plain);
+  });
+
+  it('decodes the entity escapes Zendesk leaves in plain_body without parsing it as HTML', () => {
+    expect(zendeskCommentBody({ plain_body: 'Tom &amp; Jerry\n\n<b>bold</b>&nbsp;x &#169; &#x263A; &bogus; &amp', body: null })).toBe(
+      'Tom & Jerry\n\n<b>bold</b>\u00a0x \u00a9 \u263a &bogus; &amp',
+    );
+  });
 });
 
 describe('ZendeskTicketSource', () => {
