@@ -11,7 +11,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import { SatisfactionSurveySuppressNotAllowedError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
+import { SatisfactionSurveySuppressNotAllowedError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../set-ticket-satisfaction-survey-suppressed.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -90,5 +90,16 @@ describe('SetTicketSatisfactionSurveySuppressed (ADR-0086 §4)', () => {
   it('refuses a supervisor outside the team and hides the ticket from strangers', async () => {
     expectErr(await setSuppressed.execute({ actor: grace, ticketId, suppressed: true }), SatisfactionSurveySuppressNotAllowedError);
     expectErr(await setSuppressed.execute({ actor: agent('ghost', 'AGENT', []), ticketId, suppressed: true }), TicketNotFoundError);
+  });
+
+  it('refuses the customer and a CLOSED or DISCARDED ticket', async () => {
+    expectErr(await setSuppressed.execute({ actor: customer, ticketId, suppressed: true }), SatisfactionSurveySuppressNotAllowedError);
+    statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+    expect(expectErr(await setSuppressed.execute({ actor: ada, ticketId, suppressed: true }), TicketNotModifiableError).reason).toBe('CLOSED');
+    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    const discarded = await store({
+      state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } },
+    });
+    expect(expectErr(await setSuppressed.execute({ actor: ada, ticketId: discarded, suppressed: true }), TicketNotModifiableError).reason).toBe('DISCARDED');
   });
 });

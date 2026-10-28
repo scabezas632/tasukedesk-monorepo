@@ -2074,8 +2074,10 @@
       "enabled": "Send a satisfaction survey after a resolution",
       "delayHours": "Wait before sending (hours)",
       "delayHoursHint": "Whole hours after the ticket enters Solved (default 24).",
+      "delayHoursInvalid": "Enter a whole number of hours between {min} and {max}.",
       "frequencyCapDays": "Frequency cap (days)",
       "frequencyCapDaysHint": "At most one survey per contact and product in this period; 0 means no cap.",
+      "frequencyCapDaysInvalid": "Enter a whole number of days between {min} and {max}.",
       "scale": {
         "label": "Scale",
         "THUMBS": "Good / bad",

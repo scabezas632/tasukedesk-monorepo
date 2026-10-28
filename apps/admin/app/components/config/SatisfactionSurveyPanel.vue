@@ -5,7 +5,13 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import {
   MAX_SATISFACTION_SURVEY_CHARACTERS,
+  MAX_SATISFACTION_SURVEY_DELAY_HOURS,
+  MAX_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS,
+  MIN_SATISFACTION_SURVEY_DELAY_HOURS,
+  MIN_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS,
   previewSatisfactionSurvey,
+  satisfactionSurveyDelayHoursValid,
+  satisfactionSurveyFrequencyCapDaysValid,
   satisfactionSurveyMissingLink,
   satisfactionSurveyTooLong,
   SATISFACTION_SURVEY_FIELDS,
@@ -56,6 +62,25 @@ const templateError = computed(() => {
   if (enabled.value && satisfactionSurveyMissingLink(template.value)) return t('config.satisfactionSurvey.templateLinkRequired');
   return undefined;
 });
+
+const delayHoursError = computed(() =>
+  satisfactionSurveyDelayHoursValid(delayHours.value)
+    ? undefined
+    : t('config.satisfactionSurvey.delayHoursInvalid', { min: MIN_SATISFACTION_SURVEY_DELAY_HOURS, max: MAX_SATISFACTION_SURVEY_DELAY_HOURS }),
+);
+const frequencyCapDaysError = computed(() =>
+  satisfactionSurveyFrequencyCapDaysValid(frequencyCapDays.value)
+    ? undefined
+    : t('config.satisfactionSurvey.frequencyCapDaysInvalid', { min: MIN_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS, max: MAX_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS }),
+);
+const saveDisabled = computed(() => templateError.value !== undefined || delayHoursError.value !== undefined || frequencyCapDaysError.value !== undefined);
+
+function onDelayHoursInput(raw: string): void {
+  delayHours.value = raw.trim() === '' ? Number.NaN : Number(raw);
+}
+function onFrequencyCapDaysInput(raw: string): void {
+  frequencyCapDays.value = raw.trim() === '' ? Number.NaN : Number(raw);
+}
 
 const firstName = computed(() => t('config.satisfactionSurvey.sample.firstName'));
 const preview = computed(() => {
@@ -127,7 +152,7 @@ const body = (): ConfigureSatisfactionSurveyRequest => {
 };
 
 async function save(): Promise<void> {
-  if (templateError.value !== undefined) return;
+  if (saveDisabled.value) return;
   await action.run({ kind: 'satisfactionSurvey.configure', productId: props.productId, body: body() });
 }
 </script>
@@ -168,20 +193,24 @@ async function save(): Promise<void> {
         />
         <div class="csat__row">
           <UiInput
-            :model-value="String(delayHours)"
+            data-part="csat-delay-hours"
+            :model-value="Number.isFinite(delayHours) ? String(delayHours) : ''"
             type="number"
             :control-attrs="{ min: '1', max: '720', inputmode: 'numeric' }"
             :label="t('config.satisfactionSurvey.delayHours')"
             :hint="t('config.satisfactionSurvey.delayHoursHint')"
-            @update:model-value="(v) => void (delayHours = Number(v))"
+            :error="delayHoursError"
+            @update:model-value="onDelayHoursInput"
           />
           <UiInput
-            :model-value="String(frequencyCapDays)"
+            data-part="csat-frequency-cap"
+            :model-value="Number.isFinite(frequencyCapDays) ? String(frequencyCapDays) : ''"
             type="number"
             :control-attrs="{ min: '0', max: '365', inputmode: 'numeric' }"
             :label="t('config.satisfactionSurvey.frequencyCapDays')"
             :hint="t('config.satisfactionSurvey.frequencyCapDaysHint')"
-            @update:model-value="(v) => void (frequencyCapDays = Number(v))"
+            :error="frequencyCapDaysError"
+            @update:model-value="onFrequencyCapDaysInput"
           />
         </div>
         <UiSelect
@@ -276,7 +305,7 @@ async function save(): Promise<void> {
         type="button"
         data-part="csat-save"
         :busy="action.busy.value"
-        :disabled="templateError !== undefined"
+        :disabled="saveDisabled"
         @click="save"
       >
         {{ t('config.satisfactionSurvey.save') }}
