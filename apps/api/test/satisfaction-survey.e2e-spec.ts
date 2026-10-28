@@ -157,7 +157,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(task).toMatchObject({ payload: { ticketId, resolutionCycle: 1 } });
     expect((task?.['runAt'] as Date).getTime() - w.clock.now().getTime()).toBe(HOUR_MS);
 
-    w.clock.advance({ minutes: 60 });
+    // runDueSurveyTasks makes the task due now: the app clock stays put, so the agent's access token minted at setup is still valid
     await runDueSurveyTasks();
     expect(await w.connection.collection('satisfaction_surveys').countDocuments({ ticketId: toBinary(ticketId) })).toBe(1);
     expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['sentAt']).toBeInstanceOf(Date);
