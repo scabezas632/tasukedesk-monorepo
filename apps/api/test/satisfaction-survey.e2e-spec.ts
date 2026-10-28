@@ -245,6 +245,38 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(w.problem(await configure('TENANT_ADMIN').expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
+  it('archives low-rating reasons instead of removing them, offers only the active ones and reports reasons by id (ADR-0089 §2)', async () => {
+    const [slow, rude] = ['00000000-0000-7000-8000-0000000000d1', '00000000-0000-7000-8000-0000000000d2'];
+    const settingsOf = `/v1/products/${w.productA}/satisfaction-survey`;
+    const configure = (lowRatingReasons: readonly object[]) =>
+      w.as(w.http.put(settingsOf), admin).send({ enabled: true, delayHours: 1, frequencyCapDays: 0, scale: 'THUMBS', lowRatingReasons, lowRatingBellEnabled: false, template: TEMPLATE });
+
+    await configure([{ id: slow, text: 'Lento' }, { id: rude, text: 'Descortés' }]).expect(204);
+    const refused = w.problem(await configure([{ id: slow, text: 'Lento' }]).expect(422));
+    expect([refused.code, refused.field]).toEqual(['SATISFACTION_REASON_REMOVAL_NOT_ALLOWED', 'lowRatingReasons']);
+    await configure([{ id: slow, text: 'Lento' }, { id: rude, text: 'Descortés', archived: true }]).expect(204);
+    expect(satisfactionSurveySettingsSchema.parse((await w.as(w.http.get(settingsOf), w.agent(w.ada)).expect(200)).body).lowRatingReasons).toEqual([
+      { id: slow, text: 'Lento', archived: false },
+      { id: rude, text: 'Descortés', archived: true },
+    ]);
+
+    const ticketId = await openEmailTicket();
+    await solve(ticketId);
+    w.clock.advance({ hours: 1 });
+    await runDueSurveyTasks();
+    const token = encodeURIComponent(surveyTokenOf((await surveyNotices())[0]?.text ?? ''));
+    const page = (await w.http.get(`/v1/public/satisfaction-surveys/${token}?rating=0`).expect(200)).text;
+    expect(page).toContain('Lento');
+    expect(page).not.toContain('Descortés');
+    await w.http.post(`/v1/public/satisfaction-surveys/${token}`).type('form').send({ rating: '0', reasonId: slow }).expect(303);
+    await settle();
+
+    const rated = await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) });
+    const window = `from=${encodeURIComponent(new Date((rated?.['sentAt'] as Date).getTime() - HOUR_MS).toISOString())}&to=${encodeURIComponent(new Date((rated?.['ratedAt'] as Date).getTime() + HOUR_MS).toISOString())}`;
+    const metrics = (await w.as(w.http.get(`/v1/products/${w.productA}/satisfaction-survey/metrics?${window}`), admin).expect(200)).body as { lowRatingReasons: unknown[] };
+    expect(metrics.lowRatingReasons).toEqual([{ reasonId: slow, count: 1 }]);
+  });
+
   it('records survey-skipped when the ticket suppresses the survey', async () => {
     const ticketId = await openEmailTicket();
     await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);

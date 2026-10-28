@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultReportRange, distributionByScale, reportPeriod } from '../satisfaction-report';
+import { defaultReportRange, distributionByScale, namedReasons, reportPeriod } from '../satisfaction-report';
 
 describe('the period of the CSAT report', () => {
   it('opens on the last 30 days, today included', () => {
@@ -78,5 +78,29 @@ describe('the rating distribution of the CSAT report', () => {
 
   it('is empty when nobody answered', () => {
     expect(distributionByScale([])).toEqual([]);
+  });
+});
+
+describe('the names of the low-rating reasons of the report (ADR-0089 §2)', () => {
+  const [slow, rude, gone] = ['00000000-0000-7000-8000-0000000000d1', '00000000-0000-7000-8000-0000000000d2', '00000000-0000-7000-8000-0000000000d3'];
+
+  it('names each counted reason from the current settings, marks the archived ones and leaves a missing one unnamed, in the order of the report', () => {
+    expect(
+      namedReasons(
+        [
+          { reasonId: rude, count: 3 },
+          { reasonId: gone, count: 2 },
+          { reasonId: slow, count: 1 },
+        ],
+        [
+          { id: slow, text: 'Lento', archived: false },
+          { id: rude, text: 'Descortés', archived: true },
+        ],
+      ),
+    ).toEqual([
+      { reasonId: rude, count: 3, name: 'Descortés', archived: true },
+      { reasonId: gone, count: 2, name: null, archived: false },
+      { reasonId: slow, count: 1, name: 'Lento', archived: false },
+    ]);
   });
 });

@@ -9,7 +9,7 @@ import { DEFAULT_SATISFACTION_SURVEY_TEMPLATES } from '../../../shared/kernel/sa
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { InvalidSatisfactionSurveySettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
+import { InvalidSatisfactionSurveySettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError, SatisfactionReasonRemovalNotAllowedError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../satisfaction-survey-settings.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
@@ -76,6 +76,15 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
       ).reason,
     ).toBe('SURVEY_LINK_REQUIRED');
     expectErr(await configure.execute({ actor: member(GHOST, 'PRODUCT_ADMIN'), productId: GHOST, ...settings, lowRatingReasons: [] }), ProductNotFoundError);
+    expect(products.outbox).toEqual([]);
+  });
+
+  it('refuses to drop a stored low-rating reason, writing nothing (ADR-0089 §2)', async () => {
+    const admin = member(productId, 'PRODUCT_ADMIN');
+    expectOk(await configure.execute({ actor: admin, productId, ...settings }));
+    products.outbox.length = 0;
+    expectErr(await configure.execute({ actor: admin, productId, ...settings, lowRatingReasons: [] }), SatisfactionReasonRemovalNotAllowedError);
+    expect((await products.findById(productId)).unwrap().satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON, text: 'Too slow', archived: false }]);
     expect(products.outbox).toEqual([]);
   });
 

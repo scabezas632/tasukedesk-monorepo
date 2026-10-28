@@ -36,4 +36,19 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
     }
     expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);
   });
+
+  it('marks each low-rating reason as archived or not (ADR-0089 §2): always on GET, optional on PUT', () => {
+    const reason = { id: REASON, text: 'Slow' };
+    expect(satisfactionSurveySettingsSchema.safeParse({ ...base, lowRatingReasons: [reason], defaultTemplate: 'x' }).success).toBe(false);
+    expect(satisfactionSurveySettingsSchema.parse({ ...base, lowRatingReasons: [{ ...reason, archived: true }], defaultTemplate: 'x' }).lowRatingReasons).toEqual([{ ...reason, archived: true }]);
+    expect(configureSatisfactionSurveyRequestSchema.parse({ ...base, lowRatingReasons: [reason] }).lowRatingReasons).toEqual([reason]);
+    expect(configureSatisfactionSurveyRequestSchema.parse({ ...base, lowRatingReasons: [{ ...reason, archived: false }] }).lowRatingReasons).toEqual([{ ...reason, archived: false }]);
+    expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, lowRatingReasons: [{ ...reason, deleted: true }] }).success).toBe(false);
+  });
+
+  it('takes up to 100 reasons in all, archived included; the domain keeps 20 active (ADR-0089 §2)', () => {
+    const reasons = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `00000000-0000-7000-8000-${(0xd000 + i).toString(16).padStart(12, '0')}`, text: `R${i}`, archived: true }));
+    expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, lowRatingReasons: reasons(100) }).success).toBe(true);
+    expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, lowRatingReasons: reasons(101) }).success).toBe(false);
+  });
 });

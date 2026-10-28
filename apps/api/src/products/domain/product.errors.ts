@@ -101,6 +101,17 @@ export class InvalidSatisfactionSurveySettingsError extends DomainError {
 }
 
 /**
+ * ADR-0089 §2: a low-rating reason the product already has cannot leave its survey settings; it is archived instead, so the CSAT report can always name the
+ * reason of every rating. Names the field, never a reason's text.
+ */
+export class SatisfactionReasonRemovalNotAllowedError extends DomainError {
+  readonly code = 'SATISFACTION_REASON_REMOVAL_NOT_ALLOWED';
+  constructor() {
+    super('A stored low-rating reason cannot be removed; archive it instead', { problemField: { field: 'lowRatingReasons' } });
+  }
+}
+
+/**
  * ADR-0008, ADR-0048 §8: reply settings the product cannot keep. Names the field (and, for the signature, the kind of problem: an unknown smart field,
  * a malformed template, one too long), never the value an admin typed.
  */

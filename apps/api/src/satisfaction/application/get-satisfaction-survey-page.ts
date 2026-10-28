@@ -4,6 +4,7 @@ import type { ReplySettingsDirectory } from '../../ticketing/application/ports/r
 import type { SatisfactionSurveyTokenClaims } from './ports/satisfaction-survey-token.js';
 import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey.repository.js';
 import { pickSurveyLocale, type SatisfactionSurveyLocale } from './satisfaction-survey-locale.js';
+import { activeLowRatingReasons } from '../../shared/kernel/satisfaction-survey-settings.js';
 
 export type SatisfactionSurveyPageState = 'form' | 'thanks' | 'expired' | 'invalid';
 
@@ -79,7 +80,8 @@ export class GetSatisfactionSurveyPage {
     const ticketNumber: string | null = ticketFound.isSome() ? String(ticketFound.unwrap().toSnapshot().number) : null;
     const settings = await this.replySettings.replySettingsFor(snapshot.productId);
     const productName = settings.isNone() ? '' : settings.unwrap().productName;
-    const lowRatingReasons = settings.isNone() ? [] : settings.unwrap().satisfactionSurvey.lowRatingReasons;
+    // ADR-0089 §2: an archived reason is no longer offered.
+    const lowRatingReasons = settings.isNone() ? [] : activeLowRatingReasons(settings.unwrap().satisfactionSurvey).map(({ id, text }) => ({ id, text }));
     return {
       state,
       locale,

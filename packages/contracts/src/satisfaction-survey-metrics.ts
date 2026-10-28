@@ -21,9 +21,9 @@ export const satisfactionSurveyRatingBucketSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
+/** ADR-0089 §2: a reason is named by its id only; clients take its current name (and whether it is archived) from the product's survey settings. */
 export const satisfactionSurveyLowRatingReasonBucketSchema = z.object({
   reasonId: id,
-  text: z.string(),
   count: z.number().int().nonnegative(),
 });
 

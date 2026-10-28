@@ -23,6 +23,9 @@ const METRICS = {
   ratingDistribution: [{ scale: 'THUMBS', rating: 1, count: 1 }],
   lowRatingReasons: [],
 };
+const REASON = '00000000-0000-7000-8000-0000000000d1';
+const SETTINGS = { reportMinimumRole: 'AGENT', lowRatingReasons: [{ id: REASON, text: 'Lento', archived: true }] };
+const SETTINGS_URL = `/api/products/${PRODUCT}/satisfaction-survey`;
 let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'AGENT' | 'NONE';
 let screenOptions: unknown;
@@ -31,10 +34,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 28, 15, 30));
   role = 'PRODUCT_ADMIN';
-  api = vi.fn((url: string) => {
-    void url;
-    return Promise.resolve<unknown>(METRICS);
-  });
+  api = vi.fn((url: string) => Promise.resolve<unknown>(url === SETTINGS_URL ? SETTINGS : METRICS));
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
@@ -77,7 +77,8 @@ afterEach(() => {
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const page = () => mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
-const urls = (): string[] => api.mock.calls.map(([url]) => url);
+const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL);
+const metricsOnce = (answer: () => Promise<unknown>) => api.mockImplementationOnce((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : answer()));
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
 
 describe('the «Informe de satisfacción» page of a product', () => {
@@ -114,14 +115,15 @@ describe('the «Informe de satisfacción» page of a product', () => {
   });
 
   it('shows the error of a failed read with a retry that reads the period again', async () => {
-    api.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } })));
+    api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } }))));
     const wrapper = page();
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    api.mockImplementation((url: string) => Promise.resolve(url === SETTINGS_URL ? SETTINGS : METRICS));
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
-    expect(api).toHaveBeenCalledTimes(2);
+    expect(urls()).toHaveLength(2);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
@@ -131,7 +133,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     let resolve: (value: unknown) => void = () => undefined;
-    api.mockImplementationOnce(() => new Promise((done) => (resolve = done)));
+    metricsOnce(() => new Promise((done) => (resolve = done)));
     await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
     await flushPromises();
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
@@ -153,7 +155,9 @@ describe('the «Informe de satisfacción» page of a product', () => {
 
   it('says the product keeps the report for other roles when the API refuses the agent, with no retry', async () => {
     role = 'AGENT';
-    api.mockImplementation(() => Promise.reject(Object.assign(new Error('forbidden'), { data: { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } } })));
+    api.mockImplementation((url: string) =>
+      url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('forbidden'), { data: { data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } } })),
+    );
     const wrapper = page();
     await flushPromises();
     expect(wrapper.text()).toContain(es.config.satisfactionReport.forbidden.title);
@@ -163,7 +167,9 @@ describe('the «Informe de satisfacción» page of a product', () => {
   });
 
   it('links an empty report to the survey settings for the administrator only', async () => {
-    api.mockImplementation(() => Promise.resolve({ ...METRICS, sentCount: 0, respondedCount: 0, responseRatePercent: null, csatPercent: null, positiveCount: 0, ratingDistribution: [] }));
+    api.mockImplementation((url: string) =>
+      Promise.resolve(url === SETTINGS_URL ? SETTINGS : { ...METRICS, sentCount: 0, respondedCount: 0, responseRatePercent: null, csatPercent: null, positiveCount: 0, ratingDistribution: [] }),
+    );
     const admin = page();
     await flushPromises();
     expect(admin.find('[data-part="csat-report-settings"]').exists()).toBe(true);
@@ -182,6 +188,29 @@ describe('the «Informe de satisfacción» page of a product', () => {
     await flushPromises();
     expect(api).not.toHaveBeenCalled();
     expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('names the reasons of the report from the current survey settings, marking the archived ones (ADR-0089 §2)', async () => {
+    api.mockImplementation((url: string) => Promise.resolve(url === SETTINGS_URL ? SETTINGS : { ...METRICS, lowRatingReasons: [{ reasonId: REASON, count: 1 }] }));
+    const wrapper = page();
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(SETTINGS_URL);
+    expect(wrapper.get('[data-part="csat-report-reason-name"]').text()).toContain('Lento');
+    expect(wrapper.get('[data-part="csat-report-reason-name"]').text()).toContain(es.config.satisfactionReport.reasons.archived);
+    wrapper.unmount();
+  });
+
+  it('shows the error of a failed read of the reasons, with a retry that reads them again', async () => {
+    api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } })) : Promise.resolve(METRICS)));
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    api.mockImplementation((url: string) => Promise.resolve(url === SETTINGS_URL ? SETTINGS : METRICS));
+    await wrapper.get('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

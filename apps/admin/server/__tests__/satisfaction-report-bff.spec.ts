@@ -42,7 +42,7 @@ const metrics = {
     { scale: 'THUMBS', rating: 0, count: 1 },
     { scale: 'THUMBS', rating: 1, count: 1 },
   ],
-  lowRatingReasons: [{ reasonId: '00000000-0000-7000-8000-000000000201', text: 'Lento', count: 1 }],
+  lowRatingReasons: [{ reasonId: '00000000-0000-7000-8000-000000000201', count: 1 }],
 };
 
 let jar: Jar;

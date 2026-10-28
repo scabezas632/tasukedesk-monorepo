@@ -14,7 +14,6 @@ const row = (overrides: Partial<SatisfactionSurveyMetricsRow>): SatisfactionSurv
   sentAt: null,
   ratedAt: null,
   reasonIds: [],
-  reasons: [],
   ...overrides,
 });
 
@@ -70,7 +69,6 @@ describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
           ratedAt: new Date('2026-10-03T00:00:00.000Z'),
           rating: 2,
           reasonIds: [reason],
-          reasons: [{ id: reason, text: 'Slow' }],
         }),
         row({
           scale: SatisfactionScale.THUMBS,
@@ -91,7 +89,7 @@ describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
         { scale: SatisfactionScale.THUMBS, rating: 0, count: 1 },
       ]),
     );
-    expect(metrics.lowRatingReasons).toEqual([{ reasonId: reason, text: 'Slow', count: 1 }]);
+    expect(metrics.lowRatingReasons).toEqual([{ reasonId: reason, count: 1 }]);
   });
 
   it('answers null percentages, not zero, for a period where nothing was sent or rated', () => {
@@ -109,16 +107,14 @@ describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
     expect(metrics).toMatchObject({ sentCount: 1, respondedCount: 1, positiveCount: 1 });
   });
 
-  it('orders low-rating reasons by count, then text, then reasonId', () => {
+  it('orders low-rating reasons by count, then reasonId, naming them by id only (ADR-0089 §2)', () => {
     const [a, b, c] = ['00000000-0000-7000-8000-000000000301', '00000000-0000-7000-8000-000000000302', '00000000-0000-7000-8000-000000000303'];
-    const reasons = [
-      { id: a, text: 'Slow' },
-      { id: b, text: 'Slow' },
-      { id: c, text: 'Rude' },
-    ];
-    const rated = (reasonIds: string[]) =>
-      row({ sentAt: new Date('2026-10-02T00:00:00.000Z'), ratedAt: new Date('2026-10-03T00:00:00.000Z'), rating: 1, reasonIds, reasons });
+    const rated = (reasonIds: string[]) => row({ sentAt: new Date('2026-10-02T00:00:00.000Z'), ratedAt: new Date('2026-10-03T00:00:00.000Z'), rating: 1, reasonIds });
     const metrics = computeSatisfactionSurveyMetrics([rated([b, a, c]), rated([c])], PRODUCT, FROM, TO);
-    expect(metrics.lowRatingReasons.map((reason) => reason.reasonId)).toEqual([c, a, b]);
+    expect(metrics.lowRatingReasons).toEqual([
+      { reasonId: c, count: 2 },
+      { reasonId: a, count: 1 },
+      { reasonId: b, count: 1 },
+    ]);
   });
 });

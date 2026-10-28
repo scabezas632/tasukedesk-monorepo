@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { ProductsSatisfactionSurveyMetrics200 } from '@tasuke/sdk';
-import { distributionByScale } from '../../utils/satisfaction-report';
+import type { ProductsSatisfactionSurveyMetrics200, SatisfactionLowRatingReason } from '@tasuke/sdk';
+import { distributionByScale, namedReasons } from '../../utils/satisfaction-report';
 import UiState from '../ui/UiState.vue';
 
 /**
  * The CSAT report of a period (ADR-0086 §7), presentational: what the API answered for the surveys sent in it. A percentage the API could not compute (nobody to divide by) is «no data», never
  * a 0; a period where nothing was sent shows the empty state and a way to the survey's settings instead of a row of zeros.
  */
-/** `settingsTo`: where the survey is configured, for who may change it (the administrator); without it the empty report offers no link. */
-const props = defineProps<{ metrics: ProductsSatisfactionSurveyMetrics200; settingsTo?: string | undefined }>();
+/**
+ * `reasons`: the product's low-rating reasons as its survey settings have them now, which name the reasons the report counts by id (ADR-0089 §2). `settingsTo`: where
+ * the survey is configured, for who may change it (the administrator); without it the empty report offers no link.
+ */
+const props = defineProps<{ metrics: ProductsSatisfactionSurveyMetrics200; reasons: readonly SatisfactionLowRatingReason[]; settingsTo?: string | undefined }>();
 const { t, te } = useI18n();
 
 const empty = computed(() => props.metrics.sentCount === 0);
 const distribution = computed(() => distributionByScale(props.metrics.ratingDistribution));
+const reasonRows = computed(() => namedReasons(props.metrics.lowRatingReasons, props.reasons));
 const percent = (value: number): string => t('config.satisfactionReport.percent', { value });
 const ratingLabel = (scale: string, rating: number): string => {
   const key = `config.satisfactionReport.rating.${scale}.${String(rating)}`;
@@ -141,7 +145,7 @@ const tiles = computed(() => [
         {{ t('config.satisfactionReport.reasons.title') }}
       </h2>
       <p
-        v-if="metrics.lowRatingReasons.length === 0"
+        v-if="reasonRows.length === 0"
         class="report__hint"
       >
         {{ t('config.satisfactionReport.reasons.empty') }}
@@ -151,13 +155,25 @@ const tiles = computed(() => [
         class="report__reasons"
       >
         <li
-          v-for="reason in metrics.lowRatingReasons"
+          v-for="reason in reasonRows"
           :key="reason.reasonId"
           class="report__reason"
           data-part="csat-report-reason"
         >
-          <span>{{ reason.text.trim() === '' ? t('config.satisfactionReport.reasons.unnamed') : reason.text }}</span>
-          <span class="report__bar-count">{{ reason.count }}</span>
+          <span
+            :class="{ 'report__reason-name--muted': reason.name === null || reason.archived }"
+            data-part="csat-report-reason-name"
+          >
+            {{ reason.name ?? t('config.satisfactionReport.reasons.removed') }}
+            <span
+              v-if="reason.name !== null && reason.archived"
+              class="report__reason-mark"
+            >{{ t('config.satisfactionReport.reasons.archived') }}</span>
+          </span>
+          <span
+            class="report__bar-count"
+            data-part="csat-report-reason-count"
+          >{{ reason.count }}</span>
         </li>
       </ul>
     </section>
@@ -232,6 +248,12 @@ const tiles = computed(() => [
 .report__bar-count {
   font-variant-numeric: tabular-nums;
   color: var(--color-ink-muted);
+}
+.report__reason-name--muted {
+  color: var(--color-ink-muted);
+}
+.report__reason-mark {
+  font-size: var(--text-sm);
 }
 .report__reason {
   display: flex;

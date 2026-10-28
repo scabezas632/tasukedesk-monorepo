@@ -56,7 +56,7 @@ const satisfactionSurveyOf = (doc: SatisfactionSurveyDoc): SatisfactionSurveySet
     delayHours: doc.delayHours,
     frequencyCapDays: doc.frequencyCapDays,
     scale: doc.scale,
-    lowRatingReasons: doc.lowRatingReasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
+    lowRatingReasons: doc.lowRatingReasons.map((r) => ({ id: fromBinary(r.id), text: r.text, archived: r.archived ?? false })), // stored before ADR-0089: active
     lowRatingBellEnabled: doc.lowRatingBellEnabled,
     reportMinimumRole,
     template: doc.template ?? null,
@@ -121,7 +121,7 @@ export class MongoProductRepository implements ProductRepository {
                 ? null
                 : {
                     ...s.satisfactionSurvey,
-                    lowRatingReasons: s.satisfactionSurvey.lowRatingReasons.map((r) => ({ id: toBinary(r.id), text: r.text })),
+                    lowRatingReasons: s.satisfactionSurvey.lowRatingReasons.map((r) => ({ id: toBinary(r.id), text: r.text, archived: r.archived })),
                   },
             sla: slaDocOf(s.sla),
             slaTimeline: s.slaTimeline === null ? null : copySlaTimeline(s.slaTimeline),

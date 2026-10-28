@@ -11,7 +11,6 @@ const toRow = (doc: SatisfactionSurveyDoc): SatisfactionSurveyMetricsRow => ({
   sentAt: doc.sentAt === null ? null : new Date(doc.sentAt),
   ratedAt: doc.ratedAt === null ? null : new Date(doc.ratedAt),
   reasonIds: doc.reasonIds.map(fromBinary),
-  reasons: doc.reasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
 });
 
 /** The sent cohort in the store's filter (the tenant is added by the chokepoint), served by the `tenantId + productId + sentAt` index. */
@@ -27,7 +26,7 @@ export class MongoSatisfactionSurveyMetricsReader implements SatisfactionSurveyM
     const docs = await this.surveys.find(
       metricsWindowFilter(productId, from, to),
       {
-        projection: { productId: 1, scale: 1, rating: 1, sentAt: 1, ratedAt: 1, reasonIds: 1, reasons: 1 },
+        projection: { productId: 1, scale: 1, rating: 1, sentAt: 1, ratedAt: 1, reasonIds: 1 },
       },
     );
     return docs.map(toRow);

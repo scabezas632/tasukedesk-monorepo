@@ -1,4 +1,9 @@
-import type { ProductsSatisfactionSurveyMetrics200RatingDistributionItem, SatisfactionScale } from '@tasuke/sdk';
+import type {
+  ProductsSatisfactionSurveyMetrics200LowRatingReasonsItem,
+  ProductsSatisfactionSurveyMetrics200RatingDistributionItem,
+  SatisfactionLowRatingReason,
+  SatisfactionScale,
+} from '@tasuke/sdk';
 
 /** A period of the CSAT report as the agent picks it: two calendar days (`YYYY-MM-DD`, the value of a date input), both included. */
 export interface ReportRange {
@@ -72,5 +77,25 @@ export function distributionByScale(buckets: readonly ProductsSatisfactionSurvey
       return { rating, count, percent: Math.round((100 * count) / total) };
     });
     return [{ scale, total, ratings }];
+  });
+}
+
+/** A low-rating reason of the report with the name it has now: `null` when the product's settings no longer have it. */
+export interface NamedReason {
+  readonly reasonId: string;
+  readonly count: number;
+  readonly name: string | null;
+  readonly archived: boolean;
+}
+
+/**
+ * ADR-0089 §2: the report counts reasons by id; their current name (and whether they are archived) comes from the product's survey settings, so a renamed reason
+ * shows its new name for every rating. Keeps the report's order.
+ */
+export function namedReasons(counted: readonly ProductsSatisfactionSurveyMetrics200LowRatingReasonsItem[], settings: readonly SatisfactionLowRatingReason[]): NamedReason[] {
+  const byId = new Map(settings.map((reason) => [reason.id, reason]));
+  return counted.map(({ reasonId, count }) => {
+    const reason = byId.get(reasonId);
+    return { reasonId, count, name: reason?.text ?? null, archived: reason?.archived ?? false };
   });
 }

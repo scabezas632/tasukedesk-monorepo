@@ -20,8 +20,8 @@ const settings: SatisfactionSurveySettings = {
 };
 const ok: ConfigOutcome = { ok: true };
 
-function panel(submit = vi.fn<(action: ConfigAction) => Promise<ConfigOutcome>>(() => Promise.resolve(ok))) {
-  const wrapper = mount(SatisfactionSurveyPanel, { props: { productId: 'p', productName: 'Acme', settings, submit }, attachTo: document.body });
+function panel(submit = vi.fn<(action: ConfigAction) => Promise<ConfigOutcome>>(() => Promise.resolve(ok)), current: SatisfactionSurveySettings = settings) {
+  const wrapper = mount(SatisfactionSurveyPanel, { props: { productId: 'p', productName: 'Acme', settings: current, submit }, attachTo: document.body });
   return { wrapper, submit };
 }
 
@@ -86,5 +86,85 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
     await flushPromises();
     expect(submit.mock.calls[0]?.[0]).toMatchObject({ body: { reportMinimumRole: 'AGENT' } });
     wrapper.unmount();
+  });
+
+  describe('low-rating reasons, archived instead of removed (ADR-0089 §2)', () => {
+    const SLOW = '00000000-0000-7000-8000-0000000000d1';
+    const RUDE = '00000000-0000-7000-8000-0000000000d2';
+    const withReasons: SatisfactionSurveySettings = {
+      ...settings,
+      lowRatingReasons: [
+        { id: SLOW, text: 'Lento', archived: false },
+        { id: RUDE, text: 'Descortés', archived: true },
+      ],
+    };
+    const sentReasons = async (wrapper: ReturnType<typeof panel>['wrapper'], submit: ReturnType<typeof panel>['submit']) => {
+      await wrapper.get('[data-part="csat-save"]').trigger('click');
+      await flushPromises();
+      return (submit.mock.calls.at(-1)?.[0] as { body: { lowRatingReasons: unknown } }).body.lowRatingReasons;
+    };
+
+    it('lists the archived reasons apart, and offers to archive a stored reason, never to remove it', () => {
+      const { wrapper } = panel(undefined, withReasons);
+      const active = wrapper.findAll('[data-part="csat-reason"]');
+      expect(active.map((row) => (row.get('input').element as HTMLInputElement).value)).toEqual(['Lento']);
+      expect(active[0]!.find('[data-part="csat-reason-remove"]').exists()).toBe(false);
+      expect(active[0]!.get('[data-part="csat-reason-archive"]').text()).toBe(es.config.satisfactionSurvey.reasons.archive);
+      const archived = wrapper.get('[data-part="csat-archived-reasons"]');
+      expect(archived.text()).toContain(es.config.satisfactionSurvey.reasons.archivedTitle);
+      expect(archived.findAll('[data-part="csat-archived-reason"]').map((row) => (row.get('input').element as HTMLInputElement).value)).toEqual(['Descortés']);
+      wrapper.unmount();
+    });
+
+    it('archives and restores reasons, sending every stored reason with its mark', async () => {
+      const { wrapper, submit } = panel(undefined, withReasons);
+      await wrapper.get('[data-part="csat-archived-reason"] [data-part="csat-reason-unarchive"]').trigger('click');
+      await wrapper.get('[data-part="csat-reason"] [data-part="csat-reason-archive"]').trigger('click');
+      expect(await sentReasons(wrapper, submit)).toEqual([
+        { id: SLOW, text: 'Lento', archived: true },
+        { id: RUDE, text: 'Descortés', archived: false },
+      ]);
+      wrapper.unmount();
+    });
+
+    it('renames an archived reason, the name the report shows', async () => {
+      const { wrapper, submit } = panel(undefined, withReasons);
+      await wrapper.get('[data-part="csat-archived-reason"] input').setValue('Poco amable');
+      expect(await sentReasons(wrapper, submit)).toContainEqual({ id: RUDE, text: 'Poco amable', archived: true });
+      wrapper.unmount();
+    });
+
+    it('removes a reason that was never saved, and does not send a new one left blank', async () => {
+      const { wrapper, submit } = panel(undefined, withReasons);
+      await wrapper.get('[data-part="csat-reason-add"]').trigger('click');
+      await wrapper.get('[data-part="csat-reason-add"]').trigger('click');
+      const added = wrapper.findAll('[data-part="csat-reason"]').slice(1);
+      expect(added).toHaveLength(2);
+      await added[0]!.get('input').setValue('Caro');
+      await added[1]!.get('[data-part="csat-reason-remove"]').trigger('click');
+      await wrapper.get('[data-part="csat-reason-add"]').trigger('click');
+      const sent = (await sentReasons(wrapper, submit)) as { text: string; archived: boolean }[];
+      expect(sent.map((reason) => [reason.text, reason.archived])).toEqual([
+        ['Lento', false],
+        ['Descortés', true],
+        ['Caro', false],
+      ]);
+      wrapper.unmount();
+    });
+
+    it('allows 20 active reasons, archived ones apart', async () => {
+      const many: SatisfactionSurveySettings = {
+        ...settings,
+        lowRatingReasons: Array.from({ length: 25 }, (_, i) => ({ id: `00000000-0000-7000-8000-${(0xd000 + i).toString(16).padStart(12, '0')}`, text: `R${String(i)}`, archived: i >= 19 })),
+      };
+      const { wrapper } = panel(undefined, many);
+      const add = wrapper.get('[data-part="csat-reason-add"]');
+      expect(add.attributes('disabled')).toBeUndefined();
+      await add.trigger('click');
+      expect(wrapper.get('[data-part="csat-reason-add"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('[data-part="csat-archived-reason"] [data-part="csat-reason-unarchive"]').trigger('click');
+      expect(wrapper.findAll('[data-part="csat-reason"]')).toHaveLength(20);
+      wrapper.unmount();
+    });
   });
 });

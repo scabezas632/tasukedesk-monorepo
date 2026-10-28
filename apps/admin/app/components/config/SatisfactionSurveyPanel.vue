@@ -4,6 +4,7 @@ import type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, S
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import {
+  MAX_ACTIVE_SATISFACTION_REASONS,
   MAX_SATISFACTION_SURVEY_CHARACTERS,
   MAX_SATISFACTION_SURVEY_DELAY_HOURS,
   MAX_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS,
@@ -122,13 +123,26 @@ async function start(): Promise<void> {
   root.value?.querySelector<HTMLTextAreaElement>('[data-part="csat-template"] textarea')?.focus();
 }
 
+// ADR-0089 §2: a saved reason is archived, never removed (the CSAT report keeps naming it); only one added in this edit can be removed. The survey offers at most
+// MAX_ACTIVE_SATISFACTION_REASONS at once, archived ones apart.
+const storedReasonIds = computed(() => new Set(props.settings.lowRatingReasons.map((r) => r.id)));
+const activeReasons = computed(() => lowRatingReasons.value.filter((r) => !r.archived));
+const archivedReasons = computed(() => lowRatingReasons.value.filter((r) => r.archived));
+const activeReasonsFull = computed(() => activeReasons.value.length >= MAX_ACTIVE_SATISFACTION_REASONS);
+
 function addReason(): void {
-  if (lowRatingReasons.value.length >= 20) return;
-  lowRatingReasons.value = [...lowRatingReasons.value, { id: crypto.randomUUID(), text: '' }];
+  if (activeReasonsFull.value) return;
+  lowRatingReasons.value = [...lowRatingReasons.value, { id: crypto.randomUUID(), text: '', archived: false }];
 }
 
 function removeReason(id: string): void {
+  if (storedReasonIds.value.has(id)) return;
   lowRatingReasons.value = lowRatingReasons.value.filter((r) => r.id !== id);
+}
+
+function setArchived(id: string, archived: boolean): void {
+  if (!archived && activeReasonsFull.value) return;
+  lowRatingReasons.value = lowRatingReasons.value.map((r) => (r.id === id ? { ...r, archived } : r));
 }
 
 async function insert(field: SatisfactionSurveyField): Promise<void> {
@@ -153,7 +167,10 @@ const body = (): ConfigureSatisfactionSurveyRequest => {
     frequencyCapDays: frequencyCapDays.value,
     scale: scale.value,
     lowRatingBellEnabled: lowRatingBellEnabled.value,
-    lowRatingReasons: lowRatingReasons.value.map((r) => ({ id: r.id, text: r.text.trim() })).filter((r) => r.text !== ''),
+    // A new reason left blank is dropped; a saved one is always sent (blank, the API refuses it rather than it being removed).
+    lowRatingReasons: lowRatingReasons.value
+      .map((r) => ({ id: r.id, text: r.text.trim(), archived: r.archived }))
+      .filter((r) => r.text !== '' || storedReasonIds.value.has(r.id)),
     reportMinimumRole: reportMinimumRole.value,
     template: text === '' ? null : text,
   };
@@ -245,17 +262,29 @@ async function save(): Promise<void> {
           <h3>{{ t('config.satisfactionSurvey.reasons.title') }}</h3>
           <p class="csat__hint">{{ t('config.satisfactionSurvey.reasons.hint') }}</p>
           <div
-            v-for="reason in lowRatingReasons"
+            v-for="reason in activeReasons"
             :key="reason.id"
             class="csat__reason"
+            data-part="csat-reason"
           >
             <UiInput
               v-model="reason.text"
               :label="t('config.satisfactionSurvey.reasons.label')"
             />
             <UiButton
+              v-if="storedReasonIds.has(reason.id)"
               type="button"
               variant="quiet"
+              data-part="csat-reason-archive"
+              @click="setArchived(reason.id, true)"
+            >
+              {{ t('config.satisfactionSurvey.reasons.archive') }}
+            </UiButton>
+            <UiButton
+              v-else
+              type="button"
+              variant="quiet"
+              data-part="csat-reason-remove"
               @click="removeReason(reason.id)"
             >
               {{ t('config.satisfactionSurvey.reasons.remove') }}
@@ -264,11 +293,40 @@ async function save(): Promise<void> {
           <UiButton
             type="button"
             variant="secondary"
-            :disabled="lowRatingReasons.length >= 20"
+            data-part="csat-reason-add"
+            :disabled="activeReasonsFull"
             @click="addReason"
           >
             {{ t('config.satisfactionSurvey.reasons.add') }}
           </UiButton>
+          <div
+            v-if="archivedReasons.length > 0"
+            class="csat__archived"
+            data-part="csat-archived-reasons"
+          >
+            <h4>{{ t('config.satisfactionSurvey.reasons.archivedTitle') }}</h4>
+            <p class="csat__hint">{{ t('config.satisfactionSurvey.reasons.archivedHint') }}</p>
+            <div
+              v-for="reason in archivedReasons"
+              :key="reason.id"
+              class="csat__reason csat__reason--archived"
+              data-part="csat-archived-reason"
+            >
+              <UiInput
+                v-model="reason.text"
+                :label="t('config.satisfactionSurvey.reasons.archivedLabel')"
+              />
+              <UiButton
+                type="button"
+                variant="quiet"
+                data-part="csat-reason-unarchive"
+                :disabled="activeReasonsFull"
+                @click="setArchived(reason.id, false)"
+              >
+                {{ t('config.satisfactionSurvey.reasons.unarchive') }}
+              </UiButton>
+            </div>
+          </div>
         </section>
         <UiButton
           type="button"
@@ -353,6 +411,17 @@ async function save(): Promise<void> {
   display: flex;
   gap: var(--space-2);
   align-items: flex-end;
+}
+.csat__archived {
+  display: grid;
+  gap: var(--space-2);
+}
+.csat__archived h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.csat__reason--archived {
+  color: var(--color-ink-muted);
 }
 .csat__fields {
   display: flex;

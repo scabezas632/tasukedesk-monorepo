@@ -9,7 +9,8 @@ export interface SatisfactionSurveyMetricsComputed {
   readonly csatPercent: number | null;
   readonly positiveCount: number;
   readonly ratingDistribution: readonly { scale: SatisfactionScale; rating: number; count: number }[];
-  readonly lowRatingReasons: readonly { reasonId: string; text: string; count: number }[];
+  /** ADR-0089 §2: by id only; the panel names them from the product's settings. */
+  readonly lowRatingReasons: readonly { reasonId: string; count: number }[];
 }
 
 const inHalfOpenRange = (instant: Date, from: Date, to: Date): boolean => instant >= from && instant < to;
@@ -28,7 +29,7 @@ export const computeSatisfactionSurveyMetrics = (
   let respondedCount = 0;
   let positiveCount = 0;
   const distribution = new Map<string, number>();
-  const reasonCounts = new Map<string, { text: string; count: number }>();
+  const reasonCounts = new Map<string, number>();
 
   for (const row of rows) {
     if (row.productId !== productId) continue;
@@ -43,12 +44,7 @@ export const computeSatisfactionSurveyMetrics = (
     distribution.set(bucketKey, (distribution.get(bucketKey) ?? 0) + 1);
 
     if (!isLowRating(row.scale, row.rating)) continue;
-    const reasonText = new Map(row.reasons.map((r) => [r.id, r.text]));
-    for (const reasonId of row.reasonIds) {
-      const text = reasonText.get(reasonId) ?? '';
-      const existing = reasonCounts.get(reasonId);
-      reasonCounts.set(reasonId, { text: existing?.text || text, count: (existing?.count ?? 0) + 1 });
-    }
+    for (const reasonId of row.reasonIds) reasonCounts.set(reasonId, (reasonCounts.get(reasonId) ?? 0) + 1);
   }
 
   const ratingDistribution = [...distribution.entries()]
@@ -59,9 +55,9 @@ export const computeSatisfactionSurveyMetrics = (
     .sort((a, b) => a.scale.localeCompare(b.scale) || a.rating - b.rating);
 
   const lowRatingReasons = [...reasonCounts.entries()]
-    .map(([reasonId, { text, count }]) => ({ reasonId, text, count }))
-    // The reasonId tiebreak keeps the order stable when two reasons share a count and a text (a renamed duplicate).
-    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text) || (a.reasonId < b.reasonId ? -1 : a.reasonId > b.reasonId ? 1 : 0));
+    .map(([reasonId, count]) => ({ reasonId, count }))
+    // The reasonId tiebreak keeps the order stable when two reasons share a count.
+    .sort((a, b) => b.count - a.count || (a.reasonId < b.reasonId ? -1 : a.reasonId > b.reasonId ? 1 : 0));
 
   return {
     sentCount,

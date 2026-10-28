@@ -153,8 +153,9 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).acknowledgement).toEqual({ enabled: false, template: null });
     });
 
-    it('persists the satisfaction survey settings of a product (ADR-0086), including reason ids, and keeps a product that never set them', async () => {
+    it('persists the satisfaction survey settings of a product (ADR-0086), including reason ids and archived marks (ADR-0089), and keeps a product that never set them', async () => {
       const reasonId = '00000000-0000-7000-8000-0000000000c5';
+      const archivedReasonId = '00000000-0000-7000-8000-0000000000c6';
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
       expectOk(
         configured.configureSatisfactionSurvey({
@@ -162,7 +163,7 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
           delayHours: 48,
           frequencyCapDays: 0,
           scale: 'ONE_TO_FIVE',
-          lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
+          lowRatingReasons: [{ id: reasonId, text: 'Too slow' }, { id: archivedReasonId, text: 'Rude', archived: true }],
           lowRatingBellEnabled: false,
           reportMinimumRole: 'SUPERVISOR',
           template: 'Please rate: {{survey.link}} ({{ticket.number}}, {{product.name}}, {{contact.firstName}})',
@@ -175,7 +176,10 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         delayHours: 48,
         frequencyCapDays: 0,
         scale: 'ONE_TO_FIVE',
-        lowRatingReasons: [{ id: reasonId, text: 'Too slow' }],
+        lowRatingReasons: [
+          { id: reasonId, text: 'Too slow', archived: false },
+          { id: archivedReasonId, text: 'Rude', archived: true },
+        ],
         lowRatingBellEnabled: false,
         reportMinimumRole: 'SUPERVISOR',
       });

@@ -19,13 +19,23 @@ export const SATISFACTION_SURVEY_EXPIRY_DAYS = 14;
 
 const MAX_DELAY_HOURS = 24 * 30;
 const MAX_FREQUENCY_CAP_DAYS = 365;
-const MAX_REASONS = 20;
+/** ADR-0089 §2: the reasons the survey offers at once; archived ones do not count. */
+const MAX_ACTIVE_REASONS = 20;
+/** ADR-0089 §2: reasons are archived, never deleted; this bounds the stored list, archived included. */
+const MAX_REASONS = 100;
 const MAX_REASON_TEXT = 120;
 
 export interface SatisfactionLowRatingReason {
   readonly id: string;
+  /** The current name; the report shows it for every rating that chose the reason, so an archived reason keeps an editable name. */
   readonly text: string;
+  /** ADR-0089 §2: no longer offered on the survey page, still named in the report. */
+  readonly archived: boolean;
 }
+
+/** The reasons the public survey page offers and a rating may choose (ADR-0089 §2): the ones not archived. */
+export const activeLowRatingReasons = (settings: Pick<SatisfactionSurveySettings, 'lowRatingReasons'>): SatisfactionLowRatingReason[] =>
+  settings.lowRatingReasons.filter((reason) => !reason.archived);
 
 export interface SatisfactionSurveySettings {
   readonly enabled: boolean;
@@ -65,26 +75,34 @@ export interface SatisfactionSurveySettingsInput {
   readonly delayHours: number;
   readonly frequencyCapDays: number;
   readonly scale: string;
-  readonly lowRatingReasons: readonly { readonly id: string; readonly text: string }[];
+  /** `archived` left out reads as `false`; the product passes the stored mark of a reason it already has. */
+  readonly lowRatingReasons: readonly SatisfactionLowRatingReasonInput[];
   readonly lowRatingBellEnabled: boolean;
   /** Left out: the default (PRODUCT_ADMIN). The product passes its current value so a client that predates ADR-0089 keeps it. */
   readonly reportMinimumRole?: string | undefined;
   readonly template: string | null;
 }
 
-function parseReason(raw: { readonly id: string; readonly text: string }): Result<SatisfactionLowRatingReason, 'INVALID_REASON'> {
+export interface SatisfactionLowRatingReasonInput {
+  readonly id: string;
+  readonly text: string;
+  readonly archived?: boolean | undefined;
+}
+
+function parseReason(raw: SatisfactionLowRatingReasonInput): Result<SatisfactionLowRatingReason, 'INVALID_REASON'> {
   if (!isCanonicalUuid(raw.id)) return Err('INVALID_REASON');
   const text = raw.text.trim().normalize('NFC');
   if (text === '' || characterCount(text) > MAX_REASON_TEXT) return Err('INVALID_REASON');
-  return Ok({ id: raw.id, text });
+  return Ok({ id: raw.id, text, archived: raw.archived ?? false });
 }
 
-/** Normalizes and validates product satisfaction settings (ADR-0086 §1, §5, §7). */
+/** Normalizes and validates product satisfaction settings (ADR-0086 §1, §5, §7): at most 20 active reasons and 100 in all (ADR-0089 §2). */
 export function parseSatisfactionSurveySettings(input: SatisfactionSurveySettingsInput): Result<SatisfactionSurveySettings, SatisfactionSurveySettingsProblem> {
   if (!Number.isInteger(input.delayHours) || input.delayHours < 1 || input.delayHours > MAX_DELAY_HOURS) return Err('INVALID_DELAY');
   if (!Number.isInteger(input.frequencyCapDays) || input.frequencyCapDays < 0 || input.frequencyCapDays > MAX_FREQUENCY_CAP_DAYS) return Err('INVALID_FREQUENCY_CAP');
   if (!isSatisfactionScale(input.scale)) return Err('INVALID_SCALE');
   if (input.lowRatingReasons.length > MAX_REASONS) return Err('TOO_MANY_REASONS');
+  if (input.lowRatingReasons.filter((r) => r.archived !== true).length > MAX_ACTIVE_REASONS) return Err('TOO_MANY_REASONS');
   const reasons: SatisfactionLowRatingReason[] = [];
   for (const raw of input.lowRatingReasons) {
     const reason = parseReason(raw);

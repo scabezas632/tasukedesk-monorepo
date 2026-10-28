@@ -9,7 +9,8 @@ import { Err, Ok } from '../../../shared/kernel/result.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { SatisfactionSurvey } from '../../domain/satisfaction-survey.js';
+import { InvalidSurveyRatingError, SatisfactionSurvey } from '../../domain/satisfaction-survey.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { SubmitSatisfactionSurveyRating } from '../submit-satisfaction-survey-rating.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -75,5 +76,24 @@ describe('SubmitSatisfactionSurveyRating', () => {
       comment: null,
     });
     expect(outcome.unwrap()).toBe('THANKS');
+  });
+
+  it('refuses an archived reason as it refuses an unknown one, recording nothing (ADR-0089 §2)', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    const active = { id: '00000000-0000-7000-8000-0000000000d1', text: 'Slow', archived: false };
+    const archived = { id: '00000000-0000-7000-8000-0000000000d2', text: 'Rude', archived: true };
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [active, archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
+    });
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
+    const rate = (reasonIds: string[]) =>
+      submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating: 0, reasonIds, comment: null });
+    expectErr(await rate([archived.id]), InvalidSurveyRatingError);
+    expectErr(await rate(['00000000-0000-7000-8000-0000000000d3']), InvalidSurveyRatingError);
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot().rating).toBeNull();
+    expect(expectOk(await rate([active.id]))).toBe('THANKS');
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot().reasons).toEqual([{ id: active.id, text: 'Slow' }]);
   });
 });

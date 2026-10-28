@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ProductsSatisfactionSurveyMetrics200 } from '@tasuke/sdk';
+import type { ProductsSatisfactionSurveyMetrics200, SatisfactionSurveySettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import SatisfactionReportPanel from '../../components/config/SatisfactionReportPanel.vue';
 import UiButton from '../../components/ui/UiButton.vue';
@@ -13,7 +13,7 @@ import { defaultReportRange, reportPeriod } from '../../utils/satisfaction-repor
  * «Producto › Informe de satisfacción» (ADR-0086 §7): the CSAT of the surveys sent in a period of days, for the roles of the product that reach the minimum its survey settings choose
  * (ADR-0089 §3, PRODUCT_ADMIN by default). Every member of the product opens the screen and the API decides: its refusal shows the screen as reserved, never as a failure. The days are the agent's,
  * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive). While a period is read the previous one's figures are hidden, never shown under
- * the new dates.
+ * the new dates. The report counts reasons by id (ADR-0089 §2): their current names come from the product's survey settings, which every member reads (ADR-0038).
  */
 const { t } = useI18n();
 const api = useApi();
@@ -40,6 +40,17 @@ const {
   },
   { watch: [productId, period, ready] },
 );
+const {
+  data: settings,
+  error: settingsError,
+  refresh: refreshSettings,
+} = useAsyncData(
+  () => `satisfaction-report-reasons-${productId.value ?? 'none'}`,
+  () => (ready.value ? api<SatisfactionSurveySettings>(`/api/products/${productId.value}/satisfaction-survey`) : Promise.resolve(null)),
+  { watch: [productId, ready] },
+);
+const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
+const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings()]);
 // The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
 const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
 const state = computed(() => (refused.value ? 'forbidden' : screenState.value));
@@ -56,7 +67,7 @@ useHead({ title: () => t('config.satisfactionReport.title') });
     :state="state"
     :code="code"
     :forbidden="forbidden"
-    @retry="retry().then(() => refresh())"
+    @retry="retry().then(readAgain)"
   >
     <div
       v-if="ready"
@@ -83,27 +94,28 @@ useHead({ title: () => t('config.satisfactionReport.title') });
       </fieldset>
       <template v-if="period">
         <UiState
-          v-if="metricsError"
+          v-if="failure"
           kind="error"
-          :code="problemCode(metricsError)"
+          :code="problemCode(failure)"
         >
           <template #actions>
             <UiButton
               variant="secondary"
-              @click="refresh()"
+              @click="readAgain()"
             >
               {{ t('common.retry') }}
             </UiButton>
           </template>
         </UiState>
         <UiState
-          v-else-if="!metrics || metricsStatus === 'pending'"
+          v-else-if="!metrics || !settings || metricsStatus === 'pending'"
           kind="loading"
           :title="t('common.loading')"
         />
         <SatisfactionReportPanel
           v-else
           :metrics="metrics"
+          :reasons="settings.lowRatingReasons"
           :settings-to="administers ? '/product/satisfaction-survey' : undefined"
         />
       </template>

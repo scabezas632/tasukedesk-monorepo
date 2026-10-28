@@ -7,7 +7,6 @@ export interface SatisfactionSurveyMetricsRow {
   readonly sentAt: Date | null;
   readonly ratedAt: Date | null;
   readonly reasonIds: readonly string[];
-  readonly reasons: readonly { readonly id: string; readonly text: string }[];
 }
 
 export interface SatisfactionSurveyMetricsReader {

@@ -1559,16 +1559,8 @@ export interface ConfigureReplySettingsRequest {
   undoWindowSeconds: number;
 }
 
-export type ConfigureSatisfactionSurveyRequestReportMinimumRole = typeof ConfigureSatisfactionSurveyRequestReportMinimumRole[keyof typeof ConfigureSatisfactionSurveyRequestReportMinimumRole];
-
-
-export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
-  AGENT: 'AGENT',
-  SUPERVISOR: 'SUPERVISOR',
-  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
-} as const;
-
-export interface SatisfactionLowRatingReason {
+export interface ConfigureSatisfactionLowRatingReason {
+  archived?: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /**
@@ -1577,6 +1569,15 @@ export interface SatisfactionLowRatingReason {
      */
   text: string;
 }
+
+export type ConfigureSatisfactionSurveyRequestReportMinimumRole = typeof ConfigureSatisfactionSurveyRequestReportMinimumRole[keyof typeof ConfigureSatisfactionSurveyRequestReportMinimumRole];
+
+
+export const ConfigureSatisfactionSurveyRequestReportMinimumRole = {
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
 
 export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];
 
@@ -1600,8 +1601,8 @@ export interface ConfigureSatisfactionSurveyRequest {
      */
   frequencyCapDays: number;
   lowRatingBellEnabled: boolean;
-  /** @maxItems 20 */
-  lowRatingReasons: SatisfactionLowRatingReason[];
+  /** @maxItems 100 */
+  lowRatingReasons: ConfigureSatisfactionLowRatingReason[];
   reportMinimumRole?: ConfigureSatisfactionSurveyRequestReportMinimumRole;
   scale: SatisfactionScale;
   /**
@@ -3965,6 +3966,17 @@ export interface RevokeSessionRequest {
   refreshToken: string;
 }
 
+export interface SatisfactionLowRatingReason {
+  archived: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  text: string;
+}
+
 export type SatisfactionSurveySettingsReportMinimumRole = typeof SatisfactionSurveySettingsReportMinimumRole[keyof typeof SatisfactionSurveySettingsReportMinimumRole];
 
 
@@ -3988,7 +4000,7 @@ export interface SatisfactionSurveySettings {
      */
   frequencyCapDays: number;
   lowRatingBellEnabled: boolean;
-  /** @maxItems 20 */
+  /** @maxItems 100 */
   lowRatingReasons: SatisfactionLowRatingReason[];
   reportMinimumRole: SatisfactionSurveySettingsReportMinimumRole;
   scale: SatisfactionScale;
@@ -6884,7 +6896,6 @@ export type ProductsSatisfactionSurveyMetrics200LowRatingReasonsItem = {
   count: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   reasonId: string;
-  text: string;
 };
 
 export type ProductsSatisfactionSurveyMetrics200RatingDistributionItem = {

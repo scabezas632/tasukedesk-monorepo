@@ -9,6 +9,11 @@ import SatisfactionReportPanel from '../SatisfactionReportPanel.vue';
 
 const REASON_A = '00000000-0000-7000-8000-000000000201';
 const REASON_B = '00000000-0000-7000-8000-000000000202';
+const REASON_GONE = '00000000-0000-7000-8000-000000000203';
+const REASONS = [
+  { id: REASON_A, text: 'Lento', archived: false },
+  { id: REASON_B, text: 'Descortés', archived: true },
+];
 const metrics = (overrides: Partial<ProductsSatisfactionSurveyMetrics200> = {}): ProductsSatisfactionSurveyMetrics200 => ({
   from: '2026-09-29T03:00:00.000Z',
   to: '2026-10-29T03:00:00.000Z',
@@ -22,13 +27,14 @@ const metrics = (overrides: Partial<ProductsSatisfactionSurveyMetrics200> = {}):
     { scale: 'THUMBS', rating: 0, count: 1 },
   ],
   lowRatingReasons: [
-    { reasonId: REASON_A, text: 'Lento', count: 1 },
-    { reasonId: REASON_B, text: '', count: 1 },
+    { reasonId: REASON_A, count: 2 },
+    { reasonId: REASON_B, count: 1 },
+    { reasonId: REASON_GONE, count: 1 },
   ],
   ...overrides,
 });
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
-const panel = (value: ProductsSatisfactionSurveyMetrics200) => mount(SatisfactionReportPanel, { props: { metrics: value, settingsTo: '/product/satisfaction-survey' }, global: { stubs: { NuxtLink } } });
+const panel = (value: ProductsSatisfactionSurveyMetrics200) => mount(SatisfactionReportPanel, { props: { metrics: value, reasons: REASONS, settingsTo: '/product/satisfaction-survey' }, global: { stubs: { NuxtLink } } });
 const text = (wrapper: ReturnType<typeof panel>, part: string) => wrapper.get(`[data-part="${part}"]`).text();
 
 afterEach(() => setLocale('es'));
@@ -51,9 +57,14 @@ describe('the CSAT report (ADR-0086 §7)', () => {
     expect(rows[1]!.get('[data-part="csat-report-bar"]').attributes('style')).toContain('25%');
   });
 
-  it('lists the low-rating reasons with their counts, naming the ones without text', () => {
+  it('lists the low-rating reasons with their counts by their current name, marking the archived ones and the ones no longer in the settings (ADR-0089 §2)', () => {
     const wrapper = panel(metrics());
-    expect(wrapper.findAll('[data-part="csat-report-reason"]').map((row) => row.text())).toEqual([`Lento1`, `${es.config.satisfactionReport.reasons.unnamed}1`]);
+    const rows = wrapper.findAll('[data-part="csat-report-reason"]');
+    expect(rows.map((row) => [row.get('[data-part="csat-report-reason-name"]').text().replace(/\s+/g, ' '), row.get('[data-part="csat-report-reason-count"]').text()])).toEqual([
+      ['Lento', '2'],
+      [`Descortés ${es.config.satisfactionReport.reasons.archived}`, '1'],
+      [es.config.satisfactionReport.reasons.removed, '1'],
+    ]);
   });
 
   it('says there is no data instead of showing 0 when nobody answered', () => {

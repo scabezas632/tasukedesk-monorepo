@@ -6,6 +6,9 @@ export type SatisfactionSurveyField = (typeof SATISFACTION_SURVEY_FIELDS)[number
 
 export const MAX_SATISFACTION_SURVEY_CHARACTERS = 2000;
 
+/** ADR-0089 §2: the reasons the survey offers at once; archived ones do not count (the API keeps up to 100 in all). */
+export const MAX_ACTIVE_SATISFACTION_REASONS = 20;
+
 export const MIN_SATISFACTION_SURVEY_DELAY_HOURS = 1;
 export const MAX_SATISFACTION_SURVEY_DELAY_HOURS = 24 * 30;
 export const MIN_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS = 0;

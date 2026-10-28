@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { satisfactionSurveyMetricsQuerySchema } from '../satisfaction-survey-metrics.js';
+import { satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema } from '../satisfaction-survey-metrics.js';
 
 describe('satisfactionSurveyMetricsQuerySchema', () => {
   it.each([
@@ -23,5 +23,22 @@ describe('satisfactionSurveyMetricsQuerySchema', () => {
 
   it('rejects an instant that is not ISO-8601', () => {
     expect(satisfactionSurveyMetricsQuerySchema.safeParse({ from: 'yesterday', to: '2026-10-01T00:00:00.000Z' }).success).toBe(false);
+  });
+});
+
+describe('satisfactionSurveyMetricsSchema', () => {
+  it('names low-rating reasons by id only, never by text (ADR-0089 §2)', () => {
+    const parsed = satisfactionSurveyMetricsSchema.parse({
+      from: '2026-10-01T00:00:00.000Z',
+      to: '2026-10-02T00:00:00.000Z',
+      sentCount: 1,
+      respondedCount: 1,
+      responseRatePercent: 100,
+      csatPercent: 0,
+      positiveCount: 0,
+      ratingDistribution: [],
+      lowRatingReasons: [{ reasonId: '00000000-0000-7000-8000-000000000201', count: 1, text: 'Slow' }],
+    });
+    expect(parsed.lowRatingReasons).toEqual([{ reasonId: '00000000-0000-7000-8000-000000000201', count: 1 }]);
   });
 });

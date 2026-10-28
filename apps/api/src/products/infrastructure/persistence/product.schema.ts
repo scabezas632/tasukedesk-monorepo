@@ -142,7 +142,8 @@ export interface SatisfactionSurveyDoc {
   delayHours: number;
   frequencyCapDays: number;
   scale: string;
-  lowRatingReasons: { id: Binary; text: string }[];
+  /** `archived` (ADR-0089 §2) is absent on reasons stored before it: read as active. */
+  lowRatingReasons: { id: Binary; text: string; archived?: boolean }[];
   lowRatingBellEnabled: boolean;
   /** ADR-0089 §3; absent on settings stored before it (read as PRODUCT_ADMIN). */
   reportMinimumRole?: string;
@@ -155,7 +156,11 @@ const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
     delayHours: { type: Number, required: true },
     frequencyCapDays: { type: Number, required: true },
     scale: { type: String, required: true },
-    lowRatingReasons: { type: [{ id: { type: Schema.Types.UUID, required: true }, text: { type: String, required: true } }], required: true, default: [] },
+    lowRatingReasons: {
+      type: [{ id: { type: Schema.Types.UUID, required: true }, text: { type: String, required: true }, archived: { type: Boolean, required: false } }],
+      required: true,
+      default: [],
+    },
     lowRatingBellEnabled: { type: Boolean, required: true },
     reportMinimumRole: { type: String, required: false },
     template: { type: String, required: false, default: null },

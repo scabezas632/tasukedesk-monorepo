@@ -175,6 +175,7 @@
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google did not answer. Try again in a few minutes.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Check the acknowledgement: it only takes the listed fields and, to turn it on, a text.",
     "INVALID_ESCALATION_NOTICE_SETTINGS": "Check the escalation notice: it only takes the listed fields and, to turn it on, a text.",
+    "SATISFACTION_REASON_REMOVAL_NOT_ALLOWED": "A saved reason cannot be removed: archive it to stop offering it.",
     "INVALID_SATISFACTION_SURVEY_SETTINGS": "Check the satisfaction survey settings: the template needs {'{'}{'{'}survey.link{'}'}{'}'} when it is on, and the numbers and reasons must be valid.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Your account has no verified email, so your company's domain is unknown. Turn on automatic sign-up from Identity providers, with the right domain.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "The Gmail client comes from the GMAIL_OAUTH_* environment variables: change it there.",
@@ -2133,7 +2134,12 @@
         "hint": "Shown to the customer after a low rating; leave empty to hide the list.",
         "label": "Reason text",
         "add": "Add a reason",
-        "remove": "Remove"
+        "remove": "Remove",
+        "archive": "Archive",
+        "unarchive": "Offer again",
+        "archivedTitle": "Archived reasons",
+        "archivedHint": "No longer offered on the survey, but the report still names them. You can rename them or offer them again.",
+        "archivedLabel": "Archived reason text"
       },
       "useDefault": "Use the suggested text",
       "fields": "Insert a field",
@@ -2193,7 +2199,8 @@
       "reasons": {
         "title": "Low-rating reasons",
         "empty": "Nobody picked a reason in this period.",
-        "unnamed": "Reason without text"
+        "archived": "(archived)",
+        "removed": "Removed reason"
       },
       "empty": {
         "title": "No surveys in this period",

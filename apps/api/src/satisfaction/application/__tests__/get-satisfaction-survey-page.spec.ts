@@ -53,4 +53,29 @@ describe('GetSatisfactionSurveyPage', () => {
     expect(view.state).toBe('expired');
     expect(view.productName).toBe('Acme');
   });
+
+  it('offers only the reasons that are not archived (ADR-0089 §2)', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const products = new FakeReplySettingsDirectory();
+    const active = { id: '00000000-0000-7000-8000-0000000000d1', text: 'Slow', archived: false };
+    const archived = { id: '00000000-0000-7000-8000-0000000000d2', text: 'Rude', archived: true };
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [active, archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
+    });
+    const opened = SatisfactionSurvey.open(
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, expiresAt: new Date('2026-11-10T00:00:00.000Z') },
+      ctx(),
+    ).unwrap();
+    opened.markSent(ctx());
+    await surveys.save(opened);
+    const view = await new GetSatisfactionSurveyPage(surveys, tickets, products).execute({
+      claims: { surveyId: opened.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') },
+      tokenStatus: 'active',
+      acceptLanguage: 'en',
+      selectedRating: 0,
+      thanks: false,
+      now: clock.now(),
+    });
+    expect(view.lowRatingReasons).toEqual([{ id: active.id, text: 'Slow' }]);
+  });
 });

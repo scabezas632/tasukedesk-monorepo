@@ -8,7 +8,14 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { CustomerIssuerTakenError, InvalidSatisfactionSurveySettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError, ProductPrefixTakenError } from '../domain/product.errors.js';
+import type {
+  CustomerIssuerTakenError,
+  InvalidSatisfactionSurveySettingsError,
+  ProductAdministrationNotAllowedError,
+  ProductNotFoundError,
+  ProductPrefixTakenError,
+  SatisfactionReasonRemovalNotAllowedError,
+} from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
@@ -24,6 +31,7 @@ export type ConfigureSatisfactionSurveyError =
   | ProductAdministrationNotAllowedError
   | ProductNotFoundError
   | InvalidSatisfactionSurveySettingsError
+  | SatisfactionReasonRemovalNotAllowedError
   | ConcurrencyError
   | ProductPrefixTakenError
   | CustomerIssuerTakenError;

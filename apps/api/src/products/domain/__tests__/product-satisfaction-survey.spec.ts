@@ -6,7 +6,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { Product } from '../product.js';
-import { InvalidSatisfactionSurveySettingsError } from '../product.errors.js';
+import { InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError } from '../product.errors.js';
 
 const REASON_A = '00000000-0000-7000-8000-0000000000c5';
 const REASON_B = '00000000-0000-7000-8000-0000000000c6';
@@ -105,5 +105,69 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     expectOk(p.configureSatisfactionSurvey(validInput(), ctx));
     expect(p.satisfactionSurvey.reportMinimumRole).toBe('SUPERVISOR');
     expect(p.peekEvents()).toEqual([]);
+  });
+});
+
+const reasonId = (i: number): string => `00000000-0000-7000-8000-${(0xd000 + i).toString(16).padStart(12, '0')}`;
+const reasons = (count: number, archived: boolean, offset = 0) => Array.from({ length: count }, (_, i) => ({ id: reasonId(offset + i), text: `R${offset + i}`, archived }));
+
+describe('archivable low-rating reasons (ADR-0089 §2)', () => {
+  it('stores a new reason as active', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow' }] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON_A, text: 'Slow', archived: false }]);
+  });
+
+  it('refuses to drop a stored reason, changing and recording nothing', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow' }, { id: REASON_B, text: 'Rude' }] }), ctx));
+    p.acknowledgeEvents(p.peekEvents());
+    const refused = expectErr(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_B, text: 'Rude' }] }), ctx), SatisfactionReasonRemovalNotAllowedError);
+    expect(refused.code).toBe('SATISFACTION_REASON_REMOVAL_NOT_ALLOWED');
+    expect(p.satisfactionSurvey.lowRatingReasons.map((r) => r.id)).toEqual([REASON_A, REASON_B]);
+    expect(p.peekEvents()).toEqual([]);
+  });
+
+  it('archives a reason and brings it back, recording each change', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow' }] }), ctx));
+    p.acknowledgeEvents(p.peekEvents());
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow', archived: true }] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON_A, text: 'Slow', archived: true }]);
+    expect(p.peekEvents().map((e) => e.type)).toEqual(['products.satisfaction-survey-configured']);
+    p.acknowledgeEvents(p.peekEvents());
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow', archived: false }] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON_A, text: 'Slow', archived: false }]);
+  });
+
+  it('keeps the archived mark of a stored reason when the input leaves it out', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow', archived: true }] }), ctx));
+    p.acknowledgeEvents(p.peekEvents());
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow' }] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON_A, text: 'Slow', archived: true }]);
+    expect(p.peekEvents()).toEqual([]);
+  });
+
+  it('renames an archived reason, the name the report shows', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Slow', archived: true }] }), ctx));
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [{ id: REASON_A, text: 'Too slow', archived: true }] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toEqual([{ id: REASON_A, text: 'Too slow', archived: true }]);
+  });
+
+  it('counts only the active reasons against the limit of 20', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [...reasons(20, false), ...reasons(30, true, 20)] }), ctx));
+    expect(p.satisfactionSurvey.lowRatingReasons).toHaveLength(50);
+    const refused = expectErr(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: [...reasons(21, false), ...reasons(29, true, 21)] }), ctx), InvalidSatisfactionSurveySettingsError);
+    expect([refused.field, refused.reason]).toEqual(['lowRatingReasons', 'TOO_MANY_REASONS']);
+  });
+
+  it('bounds the whole list, archived included, to 100 reasons', () => {
+    const p = product();
+    expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: reasons(100, true) }), ctx));
+    const refused = expectErr(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: reasons(101, true) }), ctx), InvalidSatisfactionSurveySettingsError);
+    expect([refused.field, refused.reason]).toEqual(['lowRatingReasons', 'TOO_MANY_REASONS']);
   });
 });

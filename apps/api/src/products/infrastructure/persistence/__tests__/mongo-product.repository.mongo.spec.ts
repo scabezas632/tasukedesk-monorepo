@@ -120,6 +120,21 @@ describe('MongoProductRepository', () => {
     expect((await repository.findById(product.id)).unwrap().satisfactionSurvey.reportMinimumRole).toBe('PRODUCT_ADMIN');
   });
 
+  it('reads the low-rating reasons stored before ADR-0089 as active, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    const reasonId = '00000000-0000-7000-8000-0000000000c5';
+    expectOk(
+      product.configureSatisfactionSurvey(
+        { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: 'THUMBS', lowRatingReasons: [{ id: reasonId, text: 'Slow', archived: true }], lowRatingBellEnabled: true, template: null },
+        system(),
+      ),
+    );
+    expectOk(await repository.save(product));
+    await products.collection.updateOne({}, { $unset: { 'satisfactionSurvey.lowRatingReasons.0.archived': '' } });
+    expect((await repository.findById(product.id)).unwrap().satisfactionSurvey.lowRatingReasons).toEqual([{ id: reasonId, text: 'Slow', archived: false }]);
+  });
+
   it('refuses to load a product whose stored minimum role for the CSAT report is corrupt (ADR-0089)', async () => {
     await reset();
     const product = aProduct('IBU');

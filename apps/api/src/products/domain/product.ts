@@ -15,7 +15,7 @@ import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProble
 import type { SatisfactionSurveySettings, SatisfactionSurveySettingsInput } from '../../shared/kernel/satisfaction-survey-settings.js';
 import { parseCustomerIdentity } from './customer-identity.js';
 import type { CustomerIdentity, CustomerIdentityInput, CustomerPublicKey } from './customer-identity.js';
-import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
+import { InvalidAcknowledgementSettingsError, InvalidEscalationNoticeSettingsError, InvalidSatisfactionSurveySettingsError, SatisfactionReasonRemovalNotAllowedError, InvalidCustomerIdentityError, InvalidProductDataError, InvalidReplySettingsError } from './product.errors.js';
 import { DefaultSlaPolicyNotDeletableError, SlaCompanyNotFoundError, SlaPolicyLimitReachedError, SlaPolicyNameTakenError, SlaPolicyNotFoundError } from './product.errors.js';
 import type { InvalidSlaPolicyNameError, InvalidSlaSettingsError } from './product.errors.js';
 import { copySlaSettings, copySlaTargets, copySlaTimeline, defaultSlaSettings, nextSlaTimeline, NO_SLA_TIMELINE, parseSlaSettings, parseSlaTargets, unconfiguredSlaSettings } from './product-sla.js';
@@ -257,10 +257,22 @@ export class Product extends AggregateRoot<string> {
     return { ...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS), lowRatingReasons: [...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS).lowRatingReasons] };
   }
 
-  configureSatisfactionSurvey(input: SatisfactionSurveySettingsInput, ctx: DomainContext): Result<void, InvalidSatisfactionSurveySettingsError> {
-    const parsed = parseSatisfactionSurveySettings({ ...input, reportMinimumRole: input.reportMinimumRole ?? this.satisfactionSurvey.reportMinimumRole });
+  /**
+   * ADR-0086 §1, ADR-0089 §2: replaces the survey settings. A stored low-rating reason is never dropped (archived instead), and a reason the input sends without
+   * `archived` keeps its stored mark (a new one is active).
+   */
+  configureSatisfactionSurvey(input: SatisfactionSurveySettingsInput, ctx: DomainContext): Result<void, InvalidSatisfactionSurveySettingsError | SatisfactionReasonRemovalNotAllowedError> {
+    const current = this.satisfactionSurvey;
+    const stored = new Map(current.lowRatingReasons.map((reason) => [reason.id, reason.archived]));
+    const parsed = parseSatisfactionSurveySettings({
+      ...input,
+      lowRatingReasons: input.lowRatingReasons.map((reason) => ({ ...reason, archived: reason.archived ?? stored.get(reason.id) ?? false })),
+      reportMinimumRole: input.reportMinimumRole ?? current.reportMinimumRole,
+    });
     if (parsed.isErr()) return Err(new InvalidSatisfactionSurveySettingsError(...fieldOfSatisfactionSettingsProblem(parsed.unwrapErr())));
     const next = parsed.unwrap();
+    const kept = new Set(next.lowRatingReasons.map((reason) => reason.id));
+    if ([...stored.keys()].some((id) => !kept.has(id))) return Err(new SatisfactionReasonRemovalNotAllowedError());
     if (this.state.satisfactionSurvey !== null && JSON.stringify(this.satisfactionSurvey) === JSON.stringify(next)) return Ok(undefined);
     this.state = { ...this.state, satisfactionSurvey: next };
     this.record(eventOf(SATISFACTION_SURVEY_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));

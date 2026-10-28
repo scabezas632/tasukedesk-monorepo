@@ -135,6 +135,7 @@ import {
   ProductNotFoundError,
   ProductOwnerUnavailableError,
   ProductPrefixTakenError,
+  SatisfactionReasonRemovalNotAllowedError,
 } from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
@@ -319,6 +320,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SlaCompanyNotFoundError, 404, 'Company for the SLA policy not found'],
   [InvalidEscalationNoticeSettingsError, 422, 'Invalid escalation notice settings'],
   [InvalidSatisfactionSurveySettingsError, 422, 'Invalid satisfaction survey settings'],
+  [SatisfactionReasonRemovalNotAllowedError, 422, 'Satisfaction reason removal not allowed'],
   [CustomerIssuerTakenError, 409, 'Customer issuer taken'],
   [ProductPrefixTakenError, 409, 'Product prefix taken'],
   [ProductOwnerUnavailableError, 409, 'Product owner unavailable'],

@@ -266,4 +266,13 @@ describe('the satisfaction survey settings (ADR-0086, ADR-0089)', () => {
     expect(satisfactionSurveyBody.parse(body)).not.toHaveProperty('reportMinimumRole');
     expect(satisfactionSurveyBody.safeParse({ ...body, reportMinimumRole: 'TENANT_ADMIN' }).success).toBe(false);
   });
+
+  it('takes the archived mark of each reason, optional, and up to 100 reasons archived included (ADR-0089 §2)', () => {
+    const reason = { id: ID, text: 'Lento' };
+    expect(satisfactionSurveyBody.parse({ ...body, lowRatingReasons: [{ ...reason, archived: true }] }).lowRatingReasons).toEqual([{ ...reason, archived: true }]);
+    expect(satisfactionSurveyBody.parse({ ...body, lowRatingReasons: [reason] }).lowRatingReasons).toEqual([reason]);
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `00000000-0000-7000-8000-${(0xd000 + i).toString(16).padStart(12, '0')}`, text: `R${String(i)}`, archived: true }));
+    expect(satisfactionSurveyBody.safeParse({ ...body, lowRatingReasons: many(100) }).success).toBe(true);
+    expect(satisfactionSurveyBody.safeParse({ ...body, lowRatingReasons: many(101) }).success).toBe(false);
+  });
 });

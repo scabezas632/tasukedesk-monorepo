@@ -175,6 +175,7 @@
     "MAILBOX_PROVIDER_UNAVAILABLE": "Google no respondió. Inténtalo de nuevo en unos minutos.",
     "INVALID_ACKNOWLEDGEMENT_SETTINGS": "Revisa el acuse de recibo: solo admite los campos de la lista y, para encenderlo, un texto.",
     "INVALID_ESCALATION_NOTICE_SETTINGS": "Revisa el aviso de derivación: solo admite los campos de la lista y, para encenderlo, un texto.",
+    "SATISFACTION_REASON_REMOVAL_NOT_ALLOWED": "Un motivo guardado no se puede quitar: archívalo para dejar de ofrecerlo.",
     "INVALID_SATISFACTION_SURVEY_SETTINGS": "Revisa la encuesta de satisfacción: la plantilla necesita {'{'}{'{'}survey.link{'}'}{'}'} si está activa, y los números y motivos deben ser válidos.",
     "OWN_EMAIL_DOMAIN_UNKNOWN": "Tu cuenta no tiene un correo verificado, así que no sabemos el dominio de tu empresa. Activa el alta automática desde Proveedores de identidad, con el dominio que corresponda.",
     "GMAIL_CLIENT_MANAGED_BY_ENVIRONMENT": "El cliente de Gmail viene de las variables de entorno GMAIL_OAUTH_*: se cambia allí.",
@@ -2133,7 +2134,12 @@
         "hint": "El cliente los ve tras una calificación baja; déjalo vacío para no mostrar lista.",
         "label": "Texto del motivo",
         "add": "Añadir motivo",
-        "remove": "Quitar"
+        "remove": "Quitar",
+        "archive": "Archivar",
+        "unarchive": "Volver a ofrecer",
+        "archivedTitle": "Motivos archivados",
+        "archivedHint": "Ya no se ofrecen en la encuesta, pero el informe los sigue nombrando. Puedes cambiar su nombre o volver a ofrecerlos.",
+        "archivedLabel": "Texto del motivo archivado"
       },
       "useDefault": "Usar el texto sugerido",
       "fields": "Insertar un campo",
@@ -2193,7 +2199,8 @@
       "reasons": {
         "title": "Motivos de calificación baja",
         "empty": "Nadie eligió un motivo en este periodo.",
-        "unnamed": "Motivo sin texto"
+        "archived": "(archivado)",
+        "removed": "Motivo eliminado"
       },
       "empty": {
         "title": "Sin encuestas en este periodo",
