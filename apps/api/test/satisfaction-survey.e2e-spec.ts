@@ -11,9 +11,7 @@ import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/u
 import { ScheduledTaskStatus } from '../src/shared/infrastructure/scheduling/scheduled-task.schema.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
-import { SubmitSatisfactionSurveyRating } from '../src/satisfaction/application/submit-satisfaction-survey-rating.js';
 import { SEND_SATISFACTION_SURVEY_TASK, sendSurveyDedupeKey } from '../src/satisfaction/application/send-survey-task.js';
-import { SATISFACTION_SURVEY_TOKEN } from '../src/satisfaction/satisfaction.tokens.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
 import { SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
@@ -22,7 +20,7 @@ import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
-import { testTenants, TEST_TENANT_ID } from './support/tenant.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const SUPPORT = 'soporte@acme.example.com';
@@ -171,18 +169,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
 
     const token = surveyTokenOf(notices[0]?.text ?? '');
     await w.http.get(`/v1/public/satisfaction-surveys/${encodeURIComponent(token)}`).expect(200);
-    const verified = await w.app.get(SATISFACTION_SURVEY_TOKEN).verify(token);
-    expect(verified?.status).toBe('active');
-    await testTenants.run(TEST_TENANT_ID, async () => {
-      const outcome = await w.app.get(SubmitSatisfactionSurveyRating).execute({
-        claims: verified!.claims,
-        tokenStatus: verified!.status,
-        rating: 1,
-        reasonIds: [],
-        comment: null,
-      });
-      expect(outcome.unwrap()).toBe('THANKS');
-    });
+    await w.http.post(`/v1/public/satisfaction-surveys/${encodeURIComponent(token)}`).send({ rating: 1 }).expect(303);
     await settle();
 
     expect(await w.connection.collection('outbox').countDocuments({ type: 'satisfaction.rated' })).toBe(1);

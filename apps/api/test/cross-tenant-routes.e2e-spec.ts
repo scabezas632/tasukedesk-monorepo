@@ -71,6 +71,16 @@ const SLA_POLICY_BODY = { name: 'Hijack', customerTargets: SLA_TARGETS, defaultL
 /** A well-formed automation rule (ADR-0085), so a write reaches the use case and its tenant check. */
 const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }], stopProcessing: false };
 
+const SATISFACTION_SURVEY_PUT = {
+  enabled: false,
+  delayHours: 24,
+  frequencyCapDays: 0,
+  scale: 'THUMBS' as const,
+  lowRatingReasons: [],
+  lowRatingBellEnabled: true,
+  template: null,
+};
+
 const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Agents (platform admin; a PRODUCT_ADMIN reads its product's agents).
   'GET /v1/agents': (_, b) => [ownRows(probe('attacker', 'GET', '/v1/agents', 200)), ownRows(probe('attacker', 'GET', `/v1/agents?productId=${b.productId}`, 200))],
@@ -224,6 +234,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // Health: no tenant data at all.
   'GET /v1/health': () => [probe('anonymous', 'GET', '/v1/health', 200)],
   'GET /v1/health/ready': () => [probe('anonymous', 'GET', '/v1/health/ready', 200)],
+  // ADR-0086 §3: the survey page is public; a bad token still answers 200 with a generic invalid page, never another tenant's survey.
+  'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
+  'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
   'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
@@ -284,6 +297,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/products/{productId}/reply-settings': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),
   ],
+  'GET /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
   'PUT /v1/products/{productId}/default-new-status': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'PUT', `/v1/products/${a.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),
@@ -292,6 +307,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/automation-rules': (a, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND),
     answering(probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules`, 200), { items: [expect.objectContaining({ id: a.automationRuleId })], version: 1 }),
+  ],
+  'GET /v1/products/{productId}/automation-rules/labels': (a, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/automation-rules/labels`, NOT_FOUND),
+    answering(probe('attacker', 'GET', `/v1/products/${a.productId}/automation-rules/labels`, 200), { items: [expect.objectContaining({ id: a.automationRuleId, name: expect.any(String) as unknown })] }),
   ],
   'POST /v1/products/{productId}/automation-rules': (a, b) => [
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND, AUTOMATION_RULE_BODY),
@@ -446,6 +465,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/common-replies/{id}': (_, b) => [probe('attacker', 'GET', `/v1/common-replies/${b.commonReplyId}`, NOT_FOUND)],
   'POST /v1/common-replies/{id}/cancel': (_, b) => [probe('attacker', 'POST', `/v1/common-replies/${b.commonReplyId}/cancel`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/priority': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/priority`, NOT_FOUND, { priority: 'URGENT' })],
+  'PUT /v1/tickets/{id}/satisfaction-survey-suppressed': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/satisfaction-survey-suppressed`, NOT_FOUND, { suppressed: true })],
   'POST /v1/tickets/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/restore`, NOT_FOUND)],
   'PUT /v1/tickets/{id}/subject': (_, b) => [probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/subject`, NOT_FOUND, { subject: 'Hijack' })],
   'PUT /v1/tickets/{id}/topic': (a, b) => [

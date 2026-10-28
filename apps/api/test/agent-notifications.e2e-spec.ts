@@ -55,7 +55,7 @@ describe('personal notifications through the app', () => {
       expect(res.body).toEqual(page); // nothing undeclared leaves
       expect(page.unreadCount).toBe(1);
       expect(page.nextCursor).toBeNull();
-      expect(page.items).toEqual([{ id: expect.any(String) as unknown, kind: 'TICKET_ASSIGNED', ticketId, ticketNumber: expect.stringMatching(/^AAA-\d+$/) as unknown, productId: w.productA, slaClock: null, bounceCode: null, createdAt: w.clock.now().toISOString(), readAt: null }]);
+      expect(page.items).toEqual([{ id: expect.any(String) as unknown, kind: 'TICKET_ASSIGNED', ticketId, ticketNumber: expect.stringMatching(/^AAA-\d+$/) as unknown, productId: w.productA, slaClock: null, bounceCode: null, satisfactionRating: null, createdAt: w.clock.now().toISOString(), readAt: null }]);
       expect(agentNotificationListSchema.parse((await list(w.sam).expect(200)).body).items).toEqual([]);
       expect(await unread(w.ada)).toBe(1);
     });

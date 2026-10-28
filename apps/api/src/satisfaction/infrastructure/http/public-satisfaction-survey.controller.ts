@@ -18,7 +18,7 @@ import {
 import { SatisfactionSurveyAddressGuard } from './satisfaction-survey-address.guard.js';
 import { SatisfactionSurveyTokenGuard } from './satisfaction-survey-token.guard.js';
 
-type RedirectSink = { redirect(url: string, statusCode: number): void };
+type ResponseSink = { status(code: number): void; setHeader(name: string, value: string): void };
 
 @Controller({ path: 'public/satisfaction-surveys', version: '1' })
 @UseGuards(SatisfactionSurveyAddressGuard, SatisfactionSurveyTokenGuard)
@@ -56,7 +56,7 @@ export class PublicSatisfactionSurveyController {
     @Param({ schema: satisfactionSurveyTokenPathSchema }) path: { token: string },
     @Body({ schema: satisfactionSurveySubmitBodySchema }) body: SatisfactionSurveySubmitBody,
     @Req() request: SatisfactionSurveyHttpRequest,
-    @Res({ passthrough: true }) response: RedirectSink & { setHeader(name: string, value: string): void },
+    @Res({ passthrough: true }) response: ResponseSink,
   ): Promise<string | void> {
     const claims = request[SATISFACTION_SURVEY_CLAIMS_KEY];
     const reasonIds = body.reasonId === undefined ? [] : Array.isArray(body.reasonId) ? body.reasonId : [body.reasonId];
@@ -81,7 +81,8 @@ export class PublicSatisfactionSurveyController {
     }
     const outcome = result.unwrap();
     if (outcome === 'THANKS') {
-      response.redirect(`${formActionOf(path.token)}?thanks=1`, 303);
+      response.status(303);
+      response.setHeader('Location', `${formActionOf(path.token)}?thanks=1`);
       return;
     }
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
