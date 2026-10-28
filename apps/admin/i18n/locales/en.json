@@ -2210,6 +2210,10 @@
       "forbidden": {
         "title": "The satisfaction report is not available for your role",
         "text": "The administrator of {product} chooses which roles see this report. Ask them if you need it."
+      },
+      "notMember": {
+        "title": "You need a role in this product",
+        "text": "The satisfaction report of {product} is for the people who work in it. If you need it, ask its administrator for a role."
       }
     },
     "sla": {

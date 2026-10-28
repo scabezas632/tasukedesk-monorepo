@@ -161,6 +161,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(wrapper.text()).toContain(es.config.satisfactionReport.forbidden.title);
+    expect(wrapper.text()).not.toContain(es.config.satisfactionReport.notMember.title);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
     wrapper.unmount();
@@ -182,12 +183,14 @@ describe('the «Informe de satisfacción» page of a product', () => {
     member.unmount();
   });
 
-  it('reads nothing for an agent without a role in the product', async () => {
+  it('reads nothing for an agent without a role in the product, and says the report needs a role in it, not a higher one', async () => {
     role = 'NONE';
     const wrapper = page();
     await flushPromises();
     expect(api).not.toHaveBeenCalled();
     expect(wrapper.find('[data-part="csat-report-start"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(es.config.satisfactionReport.notMember.title);
+    expect(wrapper.text()).not.toContain(es.config.satisfactionReport.forbidden.title);
     wrapper.unmount();
   });
 

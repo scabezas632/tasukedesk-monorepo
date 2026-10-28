@@ -54,7 +54,12 @@ const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSetting
 // The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
 const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
 const state = computed(() => (refused.value ? 'forbidden' : screenState.value));
-const forbidden = computed(() => ({ title: t('config.satisfactionReport.forbidden.title'), text: t('config.satisfactionReport.forbidden.text', { product: productName.value }) }));
+// A member below the product's minimum role is told the report is kept for other roles; who has no role in the product, that it needs one.
+const forbidden = computed(() =>
+  refused.value
+    ? { title: t('config.satisfactionReport.forbidden.title'), text: t('config.satisfactionReport.forbidden.text', { product: productName.value }) }
+    : { title: t('config.satisfactionReport.notMember.title'), text: t('config.satisfactionReport.notMember.text', { product: productName.value }) },
+);
 useHead({ title: () => t('config.satisfactionReport.title') });
 </script>
 
