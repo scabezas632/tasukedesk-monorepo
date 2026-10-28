@@ -14,12 +14,18 @@ const toRow = (doc: SatisfactionSurveyDoc): SatisfactionSurveyMetricsRow => ({
   reasons: doc.reasons.map((r) => ({ id: fromBinary(r.id), text: r.text })),
 });
 
+/** The sent cohort in the store's filter (the tenant is added by the chokepoint), served by the `tenantId + productId + sentAt` index. */
+export const metricsWindowFilter = (productId: string, from: Date, to: Date): Record<string, unknown> => ({
+  productId: toBinary(productId),
+  sentAt: { $gte: from, $lt: to },
+});
+
 export class MongoSatisfactionSurveyMetricsReader implements SatisfactionSurveyMetricsReader {
   constructor(private readonly surveys: TenantScopedCollection<SatisfactionSurveyDoc>) {}
 
-  async listRowsForProduct(productId: string): Promise<readonly SatisfactionSurveyMetricsRow[]> {
+  async listRowsForProduct(productId: string, from: Date, to: Date): Promise<readonly SatisfactionSurveyMetricsRow[]> {
     const docs = await this.surveys.find(
-      { productId: toBinary(productId) },
+      metricsWindowFilter(productId, from, to),
       {
         projection: { productId: 1, scale: 1, rating: 1, sentAt: 1, ratedAt: 1, reasonIds: 1, reasons: 1 },
       },

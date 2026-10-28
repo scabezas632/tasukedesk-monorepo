@@ -53,5 +53,5 @@ export const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
 );
 
 SatisfactionSurveySchema.index({ tenantId: 1, ticketId: 1, resolutionCycle: 1 }, { unique: true });
+// The sent cohort of a product in a period (CSAT metrics, ADR-0086 §7).
 SatisfactionSurveySchema.index({ tenantId: 1, productId: 1, sentAt: 1 });
-SatisfactionSurveySchema.index({ tenantId: 1, productId: 1, ratedAt: 1 });

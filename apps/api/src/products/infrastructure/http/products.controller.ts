@@ -260,7 +260,7 @@ export class ProductsController {
     orProblem(await this.configureSatisfactionSurveyOf.execute({ actor, productId: path.productId, ...body }));
   }
 
-  /** ADR-0086 §7: aggregate CSAT metrics for the product in `[from, to)` (sent by `sentAt`, responded by `ratedAt`). */
+  /** ADR-0086 §7: aggregate CSAT metrics for the sent cohort of the product: surveys sent in `[from, to)`, responded whenever they rated. */
   @Get(':productId/satisfaction-survey/metrics')
   @UseGuards(AgentAuthGuard)
   @ApiOk(satisfactionSurveyMetricsSchema)

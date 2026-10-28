@@ -11,5 +11,6 @@ export interface SatisfactionSurveyMetricsRow {
 }
 
 export interface SatisfactionSurveyMetricsReader {
-  listRowsForProduct(productId: string): Promise<readonly SatisfactionSurveyMetricsRow[]>;
+  /** The surveys of the product sent in `[from, to)` (the sent cohort of ADR-0086 §7), rated or not. */
+  listRowsForProduct(productId: string, from: Date, to: Date): Promise<readonly SatisfactionSurveyMetricsRow[]>;
 }

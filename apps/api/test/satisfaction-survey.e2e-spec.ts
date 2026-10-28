@@ -197,6 +197,17 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(metrics.csatPercent).toBe(100);
   });
 
+  it('refuses a malformed or inverted metrics period (422) and an agent without a role in the product (403)', async () => {
+    const metricsOf = (query: string) => `/v1/products/${w.productA}/satisfaction-survey/metrics?${query}`;
+    const period = `from=${encodeURIComponent('2026-10-01T00:00:00Z')}&to=${encodeURIComponent('2026-10-01T00:00:00.500Z')}`;
+    for (const query of ['from=yesterday&to=today', `from=${encodeURIComponent('2026-10-02T00:00:00.000Z')}&to=${encodeURIComponent('2026-10-01T00:00:00.000Z')}`, 'from=2026-10-01T00:00:00.000Z']) {
+      expect(w.problem(await w.as(w.http.get(metricsOf(query)), w.agent(w.ada)).expect(422)).code).toBe('VALIDATION_FAILED');
+    }
+    const empty = satisfactionSurveyMetricsSchema.parse((await w.as(w.http.get(metricsOf(period)), w.agent(w.ada)).expect(200)).body);
+    expect(empty).toMatchObject({ sentCount: 0, responseRatePercent: null, csatPercent: null });
+    expect(w.problem(await w.as(w.http.get(metricsOf(period)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+  });
+
   it('records survey-skipped when the ticket suppresses the survey', async () => {
     const ticketId = await openEmailTicket();
     await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);

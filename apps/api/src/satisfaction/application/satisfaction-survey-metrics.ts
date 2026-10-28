@@ -14,7 +14,10 @@ export interface SatisfactionSurveyMetricsComputed {
 
 const inHalfOpenRange = (instant: Date, from: Date, to: Date): boolean => instant >= from && instant < to;
 
-/** ADR-0086 §7: sent by `sentAt`, responded by `ratedAt`; CSAT % = positive / responded with fixed positive bands. */
+/**
+ * ADR-0086 §7, sent cohort: the population is the surveys sent in `[from, to)`; responded, positive, distribution and reasons are the members of that
+ * cohort with a rating, whenever they rated, so the response rate never exceeds 100. CSAT % = positive / responded with fixed positive bands.
+ */
 export const computeSatisfactionSurveyMetrics = (
   rows: readonly SatisfactionSurveyMetricsRow[],
   productId: string,
@@ -29,8 +32,9 @@ export const computeSatisfactionSurveyMetrics = (
 
   for (const row of rows) {
     if (row.productId !== productId) continue;
-    if (row.sentAt !== null && inHalfOpenRange(row.sentAt, from, to)) sentCount += 1;
-    if (row.ratedAt === null || row.rating === null || !inHalfOpenRange(row.ratedAt, from, to)) continue;
+    if (row.sentAt === null || !inHalfOpenRange(row.sentAt, from, to)) continue;
+    sentCount += 1;
+    if (row.ratedAt === null || row.rating === null) continue;
 
     respondedCount += 1;
     if (isPositiveRating(row.scale, row.rating)) positiveCount += 1;
@@ -56,7 +60,8 @@ export const computeSatisfactionSurveyMetrics = (
 
   const lowRatingReasons = [...reasonCounts.entries()]
     .map(([reasonId, { text, count }]) => ({ reasonId, text, count }))
-    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+    // The reasonId tiebreak keeps the order stable when two reasons share a count and a text (a renamed duplicate).
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text) || (a.reasonId < b.reasonId ? -1 : a.reasonId > b.reasonId ? 1 : 0));
 
   return {
     sentCount,

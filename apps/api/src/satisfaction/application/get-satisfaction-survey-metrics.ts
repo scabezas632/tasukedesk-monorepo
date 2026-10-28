@@ -39,7 +39,7 @@ export class GetSatisfactionSurveyMetrics {
     const product = await this.products.findById(productId);
     if (product.isNone()) return Err(new ProductNotFoundError(productId));
 
-    const rows = await this.metrics.listRowsForProduct(productId);
+    const rows = await this.metrics.listRowsForProduct(productId, query.from, query.to);
     const computed = computeSatisfactionSurveyMetrics(rows, productId, query.from, query.to);
     return Ok({
       ...computed,

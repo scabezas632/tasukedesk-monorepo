@@ -10,7 +10,8 @@ export const satisfactionSurveyMetricsQuerySchema = z
     from: instant,
     to: instant,
   })
-  .refine((q) => q.from < q.to, { message: '`from` must be before `to`', path: ['from'] });
+  // Compare instants, not strings: `...00Z` and `...00.500Z` differ in precision, so their text order is not their time order.
+  .refine((q) => Date.parse(q.from) < Date.parse(q.to), { error: 'validation.date_range', path: ['from'] });
 
 export type SatisfactionSurveyMetricsQuery = z.infer<typeof satisfactionSurveyMetricsQuerySchema>;
 
@@ -26,7 +27,7 @@ export const satisfactionSurveyLowRatingReasonBucketSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
-/** Product-level CSAT summary for a period: sent and responded counts use `sentAt` and `ratedAt` respectively (ADR-0086 §7). */
+/** Product-level CSAT summary for a period (ADR-0086 §7), sent cohort: the surveys sent in `[from, to)`; responded counts the members of that cohort with a rating, whenever they rated. */
 export const satisfactionSurveyMetricsSchema = z.object({
   from: instant,
   to: instant,

@@ -51,6 +51,7 @@ import type { SystemNoticeLog } from '../ticketing/application/ports/system-noti
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import { MongoSatisfactionSurveyMetricsReader } from './infrastructure/persistence/mongo-satisfaction-survey-metrics.reader.js';
+import type { SatisfactionSurveyMetricsReader } from './application/ports/satisfaction-survey-metrics.reader.js';
 import { SendSatisfactionSurvey } from './application/send-satisfaction-survey.js';
 import { GetSatisfactionSurveyPage } from './application/get-satisfaction-survey-page.js';
 import { SubmitSatisfactionSurveyRating } from './application/submit-satisfaction-survey-rating.js';
@@ -147,7 +148,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetSatisfactionSurveyMetrics,
-      useFactory: (metrics: MongoSatisfactionSurveyMetricsReader, products: ProductRepository) =>
+      useFactory: (metrics: SatisfactionSurveyMetricsReader, products: ProductRepository) =>
         new GetSatisfactionSurveyMetrics(metrics, products, new ProductReadPolicy()),
       inject: [SATISFACTION_SURVEY_METRICS_READER, PRODUCT_REPOSITORY],
     },

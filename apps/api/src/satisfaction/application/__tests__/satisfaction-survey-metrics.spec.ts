@@ -19,22 +19,45 @@ const row = (overrides: Partial<SatisfactionSurveyMetricsRow>): SatisfactionSurv
 });
 
 describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
-  it('counts sent by sentAt and responded by ratedAt in [from, to)', () => {
+  it('counts the cohort sent in [from, to) and the members of it that answered', () => {
     const metrics = computeSatisfactionSurveyMetrics(
       [
         row({ sentAt: new Date('2026-10-10T12:00:00.000Z'), ratedAt: new Date('2026-10-11T12:00:00.000Z'), rating: 5 }),
         row({ sentAt: new Date('2026-10-12T12:00:00.000Z') }),
-        row({ sentAt: new Date('2026-09-30T12:00:00.000Z'), ratedAt: new Date('2026-10-05T12:00:00.000Z'), rating: 4 }),
       ],
       PRODUCT,
       FROM,
       TO,
     );
-    expect(metrics.sentCount).toBe(2);
-    expect(metrics.respondedCount).toBe(2);
-    expect(metrics.responseRatePercent).toBe(100);
-    expect(metrics.positiveCount).toBe(2);
-    expect(metrics.csatPercent).toBe(100);
+    expect(metrics).toMatchObject({ sentCount: 2, respondedCount: 1, responseRatePercent: 50, positiveCount: 1, csatPercent: 100 });
+  });
+
+  it('ignores a survey sent before `from` even when it was rated inside the window', () => {
+    const metrics = computeSatisfactionSurveyMetrics(
+      [row({ sentAt: new Date('2026-09-30T12:00:00.000Z'), ratedAt: new Date('2026-10-05T12:00:00.000Z'), rating: 4 }), row({ sentAt: new Date('2026-10-02T00:00:00.000Z') })],
+      PRODUCT,
+      FROM,
+      TO,
+    );
+    expect(metrics).toMatchObject({ sentCount: 1, respondedCount: 0, responseRatePercent: 0, csatPercent: null, ratingDistribution: [] });
+  });
+
+  it('counts as responded a survey sent inside the window and rated after `to`', () => {
+    const metrics = computeSatisfactionSurveyMetrics(
+      [row({ sentAt: new Date('2026-10-30T12:00:00.000Z'), ratedAt: new Date('2026-11-02T12:00:00.000Z'), rating: 5 })],
+      PRODUCT,
+      FROM,
+      TO,
+    );
+    expect(metrics).toMatchObject({ sentCount: 1, respondedCount: 1, responseRatePercent: 100, csatPercent: 100 });
+  });
+
+  it('never answers a response rate above 100', () => {
+    const rows = Array.from({ length: 5 }, (_, i) =>
+      row({ sentAt: new Date(Date.UTC(2026, 8, 25 + i)), ratedAt: new Date('2026-10-03T00:00:00.000Z'), rating: 5 }),
+    );
+    const metrics = computeSatisfactionSurveyMetrics([...rows, row({ sentAt: new Date('2026-10-02T00:00:00.000Z') })], PRODUCT, FROM, TO);
+    expect(metrics.responseRatePercent).toBeLessThanOrEqual(100);
   });
 
   it('binarizes CSAT with the fixed positive band and aggregates low-rating reasons', () => {
@@ -69,5 +92,33 @@ describe('computeSatisfactionSurveyMetrics (ADR-0086 §7)', () => {
       ]),
     );
     expect(metrics.lowRatingReasons).toEqual([{ reasonId: reason, text: 'Slow', count: 1 }]);
+  });
+
+  it('answers null percentages, not zero, for a period where nothing was sent or rated', () => {
+    const metrics = computeSatisfactionSurveyMetrics([row({ sentAt: new Date('2026-09-15T00:00:00.000Z') })], PRODUCT, FROM, TO);
+    expect(metrics).toMatchObject({ sentCount: 0, respondedCount: 0, responseRatePercent: null, csatPercent: null, ratingDistribution: [], lowRatingReasons: [] });
+  });
+
+  it('includes `from` and excludes `to`', () => {
+    const metrics = computeSatisfactionSurveyMetrics(
+      [row({ sentAt: FROM, ratedAt: FROM, rating: 5 }), row({ sentAt: TO, ratedAt: TO, rating: 1 })],
+      PRODUCT,
+      FROM,
+      TO,
+    );
+    expect(metrics).toMatchObject({ sentCount: 1, respondedCount: 1, positiveCount: 1 });
+  });
+
+  it('orders low-rating reasons by count, then text, then reasonId', () => {
+    const [a, b, c] = ['00000000-0000-7000-8000-000000000301', '00000000-0000-7000-8000-000000000302', '00000000-0000-7000-8000-000000000303'];
+    const reasons = [
+      { id: a, text: 'Slow' },
+      { id: b, text: 'Slow' },
+      { id: c, text: 'Rude' },
+    ];
+    const rated = (reasonIds: string[]) =>
+      row({ sentAt: new Date('2026-10-02T00:00:00.000Z'), ratedAt: new Date('2026-10-03T00:00:00.000Z'), rating: 1, reasonIds, reasons });
+    const metrics = computeSatisfactionSurveyMetrics([rated([b, a, c]), rated([c])], PRODUCT, FROM, TO);
+    expect(metrics.lowRatingReasons.map((reason) => reason.reasonId)).toEqual([c, a, b]);
   });
 });
