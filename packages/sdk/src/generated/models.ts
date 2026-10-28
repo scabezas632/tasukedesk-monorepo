@@ -7092,6 +7092,13 @@ export const PublicSatisfactionSurveyShowThanks = {
   NUMBER_1: '1',
 } as const;
 
+export type PublicSatisfactionSurveyPostBodyReasonsOffered = typeof PublicSatisfactionSurveyPostBodyReasonsOffered[keyof typeof PublicSatisfactionSurveyPostBodyReasonsOffered];
+
+
+export const PublicSatisfactionSurveyPostBodyReasonsOffered = {
+  NUMBER_1: '1',
+} as const;
+
 export type PublicSatisfactionSurveyPostBody = {
   /** @maxLength 1000 */
   comment?: string;
@@ -7101,6 +7108,7 @@ export type PublicSatisfactionSurveyPostBody = {
      */
   rating: number;
   reasonId?: string | string[];
+  reasonsOffered?: PublicSatisfactionSurveyPostBodyReasonsOffered;
 };
 
 export type TicketsListParams = {

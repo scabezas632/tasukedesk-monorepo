@@ -44,6 +44,7 @@ export function renderSatisfactionSurveyPage(view: SatisfactionSurveyPageView, f
   if (view.state === 'invalid') return layout(`<div class="message"><p>${escapeHtml(copy.invalid)}</p></div>`, view);
   if (view.state === 'expired') return layout(`<h1>${escapeHtml(copy.title)}</h1>${ticketLine(view)}<div class="message"><p>${escapeHtml(copy.expired)}</p></div>`, view);
   if (view.state === 'thanks') return layout(`<h1>${escapeHtml(copy.title)}</h1>${ticketLine(view)}<div class="message"><p>${escapeHtml(copy.thanks)}</p></div>`, view);
+  if (view.state === 'reasons') return layout(reasonsForm(view, formAction), view);
 
   const ratings = ratingValuesFor(view.scale)
     .map((value) => {
@@ -51,22 +52,41 @@ export function renderSatisfactionSurveyPage(view: SatisfactionSurveyPageView, f
       return `<label><input type="radio" name="rating" value="${value}" required${checked}><span>${escapeHtml(ratingLabelOf(view.scale, value, view.locale))}</span></label>`;
     })
     .join('');
-  const reasons =
-    view.showReasons && view.lowRatingReasons.length > 0
-      ? `<div class="reasons"><p>${escapeHtml(view.locale === 'es' ? '¿Qué podríamos mejorar? (opcional)' : 'What could we improve? (optional)')}</p>${view.lowRatingReasons
-          .map((reason) => `<label><input type="checkbox" name="reasonId" value="${escapeHtml(reason.id)}"> ${escapeHtml(reason.text)}</label>`)
-          .join('')}</div>`
-      : '';
   const error = view.invalidRating ? `<p class="error">${escapeHtml(copy.invalidRating)}</p>` : '';
   const form = `<h1>${escapeHtml(copy.title)}</h1>${ticketLine(view)}${error}
 <form method="post" action="${escapeHtml(formAction)}">
   <fieldset class="ratings">${ratings}</fieldset>
-  ${reasons}
-  <label for="comment">${escapeHtml(copy.comment)}</label>
-  <textarea id="comment" name="comment" maxlength="1000"></textarea>
+  ${view.showReasons ? reasonsFieldset(view) : ''}
+  ${commentField(view)}
   <p><button type="submit">${escapeHtml(copy.submit)}</button></p>
 </form>`;
   return layout(form, view);
+}
+
+/** ADR-0086 §5: after a low rating, the confirmation offers the optional reasons and comment; the rating travels as a hidden field. */
+function reasonsForm(view: SatisfactionSurveyPageView, formAction: string): string {
+  const copy = surveyCopyOf(view.locale);
+  return `<h1>${escapeHtml(copy.title)}</h1>${ticketLine(view)}<div class="message"><p>${escapeHtml(copy.recorded)}</p></div>
+<form method="post" action="${escapeHtml(formAction)}">
+  <input type="hidden" name="rating" value="${String(view.selectedRating ?? '')}">
+  ${reasonsFieldset(view)}
+  ${commentField(view)}
+  <p><button type="submit">${escapeHtml(copy.sendDetails)}</button></p>
+</form>`;
+}
+
+/** The reasons, plus the marker that tells the POST they were offered (a low rating without any is then not asked again). */
+function reasonsFieldset(view: SatisfactionSurveyPageView): string {
+  if (view.lowRatingReasons.length === 0) return '';
+  const options = view.lowRatingReasons
+    .map((reason) => `<label><input type="checkbox" name="reasonId" value="${escapeHtml(reason.id)}"> ${escapeHtml(reason.text)}</label>`)
+    .join('');
+  return `<input type="hidden" name="reasonsOffered" value="1"><div class="reasons"><p>${escapeHtml(surveyCopyOf(view.locale).reasons)}</p>${options}</div>`;
+}
+
+function commentField(view: SatisfactionSurveyPageView): string {
+  return `<label for="comment">${escapeHtml(surveyCopyOf(view.locale).comment)}</label>
+  <textarea id="comment" name="comment" maxlength="1000">${escapeHtml(view.comment ?? '')}</textarea>`;
 }
 
 function ticketLine(view: SatisfactionSurveyPageView): string {

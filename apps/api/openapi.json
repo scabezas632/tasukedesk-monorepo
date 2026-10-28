@@ -28473,6 +28473,12 @@
                         "type": "array"
                       }
                     ]
+                  },
+                  "reasonsOffered": {
+                    "enum": [
+                      "1"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [

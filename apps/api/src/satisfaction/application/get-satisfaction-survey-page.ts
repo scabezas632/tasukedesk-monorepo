@@ -6,7 +6,8 @@ import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey
 import { pickSurveyLocale, type SatisfactionSurveyLocale } from './satisfaction-survey-locale.js';
 import { activeLowRatingReasons } from '../../shared/kernel/satisfaction-survey-settings.js';
 
-export type SatisfactionSurveyPageState = 'form' | 'thanks' | 'expired' | 'invalid';
+/** `reasons`: a low rating was recorded and the page offers the optional reasons and comment (ADR-0086 §5). */
+export type SatisfactionSurveyPageState = 'form' | 'reasons' | 'thanks' | 'expired' | 'invalid';
 
 export interface SatisfactionSurveyPageView {
   readonly state: SatisfactionSurveyPageState;
@@ -19,6 +20,8 @@ export interface SatisfactionSurveyPageView {
   readonly lowRatingReasons: readonly { readonly id: string; readonly text: string }[];
   readonly showReasons: boolean;
   readonly invalidRating: boolean;
+  /** The customer's own comment, written back into the reasons form so the next POST (the last one wins) keeps it. */
+  readonly comment: string | null;
 }
 
 /** Default accent until products carry a brand color (ADR-0086 §3). */
@@ -61,7 +64,7 @@ export class GetSatisfactionSurveyPage {
   }
 
   private emptyView(locale: SatisfactionSurveyLocale, scale: SatisfactionScaleType): SatisfactionSurveyPageView {
-    return { state: 'invalid', locale, productName: '', ticketNumber: null, accentColor: DEFAULT_SURVEY_ACCENT_COLOR, scale, selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false };
+    return { state: 'invalid', locale, productName: '', ticketNumber: null, accentColor: DEFAULT_SURVEY_ACCENT_COLOR, scale, selectedRating: null, lowRatingReasons: [], showReasons: false, invalidRating: false, comment: null };
   }
 
   private async loadedView(
@@ -93,6 +96,7 @@ export class GetSatisfactionSurveyPage {
       lowRatingReasons,
       showReasons,
       invalidRating,
+      comment: null,
     };
   }
 }

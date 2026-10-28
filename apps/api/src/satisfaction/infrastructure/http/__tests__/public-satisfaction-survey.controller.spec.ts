@@ -23,6 +23,7 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
     lowRatingReasons: [],
     showReasons: false,
     invalidRating: false,
+    comment: null,
   };
 
   it('builds the form action from the path token object (Zod param schema)', async () => {
@@ -51,9 +52,36 @@ describe('PublicSatisfactionSurveyController (ADR-0086 §3)', () => {
       headers: {},
     };
     const response = { status: vi.fn(), setHeader: vi.fn() };
-    await controller.post({ token }, { rating: 5, comment: null }, request, response);
+    await controller.post({ token }, { rating: 5, comment: null, reasonsOffered: undefined }, request, response);
     expect(submit.execute).toHaveBeenCalledOnce();
     expect(response.status).toHaveBeenCalledWith(303);
     expect(response.setHeader).toHaveBeenCalledWith('Location', `/v1/public/satisfaction-surveys/${encodeURIComponent(token)}?thanks=1`);
+  });
+  it('answers the low-rating confirmation page with the reasons instead of redirecting, keeping the comment (ADR-0086 §5)', async () => {
+    const token = 'eyJhbGciOiJIUzI1NiJ9.payload.sig';
+    const reasons = [{ id: '00000000-0000-7000-8000-0000000000d1', text: 'Slow' }];
+    const page: Pick<GetSatisfactionSurveyPage, 'execute'> = {
+      execute: vi.fn().mockResolvedValue({ ...formView, selectedRating: 2, lowRatingReasons: reasons, showReasons: true }),
+    };
+    const submit: Pick<SubmitSatisfactionSurveyRating, 'execute'> = { execute: vi.fn().mockResolvedValue(Ok('ASK_REASONS' as const)) };
+    const controller = new PublicSatisfactionSurveyController(page as GetSatisfactionSurveyPage, submit as SubmitSatisfactionSurveyRating, { now: () => new Date('2026-10-27T12:00:00.000Z') });
+    const request: SatisfactionSurveyHttpRequest = {
+      [SATISFACTION_SURVEY_CLAIMS_KEY]: { surveyId: '00000000-0000-7000-8000-0000000000a1', tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-12-01') },
+      [SATISFACTION_SURVEY_TOKEN_STATUS_KEY]: 'active',
+      headers: { 'accept-language': 'en' },
+    };
+    const response = { status: vi.fn(), setHeader: vi.fn() };
+    const html = await controller.post({ token }, { rating: 2, comment: 'Too slow', reasonsOffered: undefined }, request, response);
+    expect(submit.execute).toHaveBeenCalledWith(expect.objectContaining({ rating: 2, reasonIds: [], comment: 'Too slow', reasonsOffered: false }));
+    expect(page.execute).toHaveBeenCalledWith(expect.objectContaining({ selectedRating: 2, thanks: false }));
+    expect(response.status).not.toHaveBeenCalled();
+    expect(response.setHeader).toHaveBeenCalledWith('Content-Type', 'text/html; charset=utf-8');
+    expect(html).toContain('name="reasonId" value="00000000-0000-7000-8000-0000000000d1"');
+    expect(html).toContain('>Too slow</textarea>');
+  });
+
+  it('answers 200 to a POST that renders a page (only a recorded rating redirects with 303)', () => {
+    const httpCode: unknown = Reflect.getMetadata('__httpCode__', Object.getOwnPropertyDescriptor(PublicSatisfactionSurveyController.prototype, 'post')?.value as object);
+    expect(httpCode).toBe(200);
   });
 });

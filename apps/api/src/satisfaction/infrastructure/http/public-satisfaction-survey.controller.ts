@@ -50,7 +50,7 @@ export class PublicSatisfactionSurveyController {
   }
 
   @Post(':token')
-  // The page again (an invalid or expired link, or a rating it refused) is a 200: nothing is created. A recorded rating is the 303 to the thanks page.
+  // A POST that renders a page (the optional reasons after a low rating, or the page again for an invalid or expired link or a refused rating) is a 200: nothing is created. A recorded rating is the 303 to the thanks page.
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -68,6 +68,7 @@ export class PublicSatisfactionSurveyController {
       rating: body.rating,
       reasonIds,
       comment: body.comment ?? null,
+      reasonsOffered: body.reasonsOffered === '1',
     });
     if (result.isErr()) {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -82,6 +83,19 @@ export class PublicSatisfactionSurveyController {
       return renderSatisfactionSurveyPage({ ...view, invalidRating: true }, formActionOf(path.token));
     }
     const outcome = result.unwrap();
+    if (outcome === 'ASK_REASONS') {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      const view = await this.page.execute({
+        claims,
+        tokenStatus: request[SATISFACTION_SURVEY_TOKEN_STATUS_KEY],
+        acceptLanguage: request.headers?.['accept-language'],
+        selectedRating: body.rating,
+        thanks: false,
+        now: this.clock.now(),
+      });
+      const asked = view.state === 'form' ? { ...view, state: 'reasons' as const, comment: body.comment ?? null } : view;
+      return renderSatisfactionSurveyPage(asked, formActionOf(path.token));
+    }
     if (outcome === 'THANKS') {
       response.status(303);
       response.setHeader('Location', `${formActionOf(path.token)}?thanks=1`);

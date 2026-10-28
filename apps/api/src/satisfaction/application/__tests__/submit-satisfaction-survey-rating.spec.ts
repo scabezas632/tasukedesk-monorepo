@@ -56,6 +56,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
       rating: 1,
       reasonIds: [],
       comment: null,
+      reasonsOffered: false,
     });
     expect(outcome.unwrap()).toBe('EXPIRED');
   });
@@ -75,6 +76,7 @@ describe('SubmitSatisfactionSurveyRating', () => {
       rating: 1,
       reasonIds: [],
       comment: null,
+      reasonsOffered: false,
     });
     expect(outcome.unwrap()).toBe('THANKS');
   });
@@ -90,12 +92,42 @@ describe('SubmitSatisfactionSurveyRating', () => {
     });
     const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
     const rate = (reasonIds: string[]) =>
-      submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating: 0, reasonIds, comment: null });
+      submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating: 0, reasonIds, comment: null, reasonsOffered: false });
     expectErr(await rate(['00000000-0000-7000-8000-0000000000d3']), InvalidSurveyRatingError);
     expect((await surveys.findById(survey.id)).unwrap().toSnapshot().rating).toBeNull();
     expect(expectOk(await rate([archived.id]))).toBe('THANKS');
     expect((await surveys.findById(survey.id)).unwrap().toSnapshot().reasons).toEqual([{ id: archived.id, text: 'Rude' }]);
     expect(expectOk(await rate([active.id]))).toBe('THANKS');
     expect((await surveys.findById(survey.id)).unwrap().toSnapshot().reasons).toEqual([{ id: active.id, text: 'Slow' }]);
+  });
+  it('asks for the optional reasons after a low rating sent without them, unless they were already offered (ADR-0086 §5)', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    const slow = { id: '00000000-0000-7000-8000-0000000000d1', text: 'Slow', archived: false };
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [slow], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
+    });
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
+    const rate = (rating: number, reasonIds: string[], reasonsOffered: boolean) =>
+      submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating, reasonIds, comment: null, reasonsOffered });
+    expect(expectOk(await rate(0, [], false))).toBe('ASK_REASONS');
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot().rating).toBe(0);
+    expect(expectOk(await rate(0, [], true))).toBe('THANKS');
+    expect(expectOk(await rate(0, [slow.id], false))).toBe('THANKS');
+    expect(expectOk(await rate(1, [], false))).toBe('THANKS');
+  });
+
+  it('thanks right away after a low rating when the product offers no active reason', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    const archived = { id: '00000000-0000-7000-8000-0000000000d2', text: 'Rude', archived: true };
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
+    });
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, new InMemoryUnitOfWork(), contexts);
+    const outcome = await submit.execute({ claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') }, tokenStatus: 'active', rating: 0, reasonIds: [], comment: null, reasonsOffered: false });
+    expect(expectOk(outcome)).toBe('THANKS');
   });
 });

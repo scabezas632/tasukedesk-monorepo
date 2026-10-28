@@ -12,6 +12,8 @@ export const satisfactionSurveyPageQuerySchema = z.object({
 export const satisfactionSurveySubmitBodySchema = z.object({
   rating: z.coerce.number().int(),
   reasonId: z.union([z.string().uuid(), z.array(z.string().uuid())]).optional(),
+  // Set by a page that already listed the low-rating reasons, so a rating sent without any is not asked for them again (ADR-0086 §5).
+  reasonsOffered: z.literal('1').optional(),
   // HTML forms always send `comment`; blank input is `null` for the domain, not ''.
   comment: z
     .string()

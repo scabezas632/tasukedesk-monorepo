@@ -338,6 +338,44 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     }
   });
 
+  it('offers the optional reasons on the confirmation of a low rating, then saves the reasons and comment of the last POST (ADR-0086 §5)', async () => {
+    const [slow, rude, gone] = ['00000000-0000-7000-8000-0000000000d1', '00000000-0000-7000-8000-0000000000d2', '00000000-0000-7000-8000-0000000000d3'];
+    await w
+      .as(w.http.put(`/v1/products/${w.productA}/satisfaction-survey`), admin)
+      .send({
+        enabled: true,
+        delayHours: 1,
+        frequencyCapDays: 0,
+        scale: 'THUMBS',
+        lowRatingReasons: [{ id: slow, text: 'Lento' }, { id: rude, text: 'Descortés' }, { id: gone, text: 'Archivado', archived: true }],
+        lowRatingBellEnabled: false,
+        template: TEMPLATE,
+      })
+      .expect(204);
+    const ticketId = await openEmailTicket();
+    await solve(ticketId);
+    await runDueSurveyTasks();
+    const page = `/v1/public/satisfaction-surveys/${encodeURIComponent(surveyTokenOf((await surveyNotices())[0]?.text ?? ''))}`;
+
+    const confirmation = await w.http.post(page).type('form').send('rating=0&comment=Tardaron%20d%C3%ADas').expect(200);
+    expect(confirmation.headers['content-type']).toContain('text/html');
+    expect(confirmation.headers['cache-control']).toBe('no-store');
+    expect(confirmation.text).toContain('Lento');
+    expect(confirmation.text).toContain('Descortés');
+    expect(confirmation.text).not.toContain('Archivado');
+    expect(confirmation.text).toContain('Tardaron días</textarea>');
+    expect(confirmation.text).not.toMatch(/jane@|Necesito ayuda/i);
+    expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['rating']).toBe(0);
+
+    await w.http.post(page).type('form').send(`rating=0&reasonsOffered=1&reasonId=${slow}&reasonId=${rude}&comment=Muy%20lento`).expect(303);
+    const rated = await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) });
+    const reasons = (rated?.['reasons'] as { id: never; text: string }[]).map((reason) => ({ id: fromBinary(reason.id), text: reason.text }));
+    expect(reasons).toEqual([{ id: slow, text: 'Lento' }, { id: rude, text: 'Descortés' }]);
+    expect((rated?.['pii'] as { comment: string | null }).comment).toBe('Muy lento');
+    // Reasons already offered: a low rating without any is thanked, not asked again.
+    await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=').expect(303);
+  });
+
   it('records survey-skipped when the ticket suppresses the survey', async () => {
     const ticketId = await openEmailTicket();
     await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);

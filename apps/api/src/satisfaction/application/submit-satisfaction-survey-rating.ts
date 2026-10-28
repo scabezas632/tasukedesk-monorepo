@@ -7,7 +7,11 @@ import type { ReplySettingsDirectory } from '../../ticketing/application/ports/r
 import { InvalidSurveyRatingError, SurveyNotOpenError } from '../domain/satisfaction-survey.js';
 import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey.repository.js';
 import type { SatisfactionSurveyTokenClaims } from './ports/satisfaction-survey-token.js';
-export type SubmitSatisfactionSurveyOutcome = 'THANKS' | 'EXPIRED' | 'INVALID';
+import { activeLowRatingReasons } from '../../shared/kernel/satisfaction-survey-settings.js';
+import { isLowRating } from '../../shared/kernel/satisfaction-scale.js';
+
+/** `ASK_REASONS`: a low rating was recorded and the confirmation page offers the optional reasons (ADR-0086 §5). */
+export type SubmitSatisfactionSurveyOutcome = 'THANKS' | 'ASK_REASONS' | 'EXPIRED' | 'INVALID';
 
 export interface SubmitSatisfactionSurveyRatingCommand {
   readonly claims: SatisfactionSurveyTokenClaims | undefined;
@@ -15,6 +19,8 @@ export interface SubmitSatisfactionSurveyRatingCommand {
   readonly rating: number;
   readonly reasonIds: readonly string[];
   readonly comment: string | null;
+  /** The page that sent the rating already listed the reasons: a low rating without any is not asked for them again. */
+  readonly reasonsOffered: boolean;
 }
 
 /** ADR-0086 §3, §5: records a rating on POST (GET never votes). */
@@ -38,6 +44,7 @@ export class SubmitSatisfactionSurveyRating {
     // ADR-0089 §2: the page offers only active reasons, but one opened before a reason was archived still shows it, so an archived reason is accepted;
     // an id the product never had is refused.
     const allowedReasons = settings.isNone() ? [] : settings.unwrap().satisfactionSurvey.lowRatingReasons.map(({ id, text }) => ({ id, text }));
+    const offersReasons = settings.isSome() && activeLowRatingReasons(settings.unwrap().satisfactionSurvey).length > 0;
     const rated = survey.rate(
       { rating: command.rating, reasonIds: command.reasonIds, allowedReasons, comment: command.comment },
       ctx,
@@ -52,6 +59,7 @@ export class SubmitSatisfactionSurveyRating {
       if (saved.unwrapErr() instanceof ConcurrencyError) return Ok('THANKS');
       throw saved.unwrapErr();
     }
-    return Ok('THANKS');
+    const askReasons = offersReasons && !command.reasonsOffered && command.reasonIds.length === 0 && isLowRating(survey.toSnapshot().scale, command.rating);
+    return Ok(askReasons ? 'ASK_REASONS' : 'THANKS');
   }
 }
