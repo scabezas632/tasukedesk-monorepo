@@ -2202,6 +2202,28 @@
         "archived": "(archived)",
         "removed": "Removed reason"
       },
+      "breakdown": {
+        "title": "Breakdown",
+        "dimension": "Break down by",
+        "dimensions": {
+          "ownerTeam": "Team",
+          "assignee": "Agent",
+          "topic": "Topic",
+          "channel": "Channel"
+        },
+        "absent": {
+          "ownerTeam": "No data",
+          "assignee": "Unassigned",
+          "topic": "No topic",
+          "channel": "No data"
+        },
+        "channel": {
+          "EMAIL": "Email",
+          "WEB": "Web",
+          "API": "API"
+        },
+        "empty": "There are no surveys to break down in this period."
+      },
       "empty": {
         "title": "No surveys in this period",
         "text": "No survey was sent between those dates. Try another period or check that the survey is on."

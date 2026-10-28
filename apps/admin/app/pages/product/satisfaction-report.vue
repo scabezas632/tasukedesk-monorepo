@@ -1,23 +1,30 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ProductsSatisfactionSurveyMetrics200, SatisfactionSurveySettings } from '@tasuke/sdk';
+import type { ProductsSatisfactionSurveyBreakdown200, ProductsSatisfactionSurveyMetrics200, SatisfactionSurveySettings } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
+import SatisfactionBreakdownTable from '../../components/config/SatisfactionBreakdownTable.vue';
 import SatisfactionReportPanel from '../../components/config/SatisfactionReportPanel.vue';
+import UiSelect from '../../components/ui/UiSelect.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiInput from '../../components/ui/UiInput.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { problemCode } from '../../utils/problem';
-import { defaultReportRange, reportPeriod } from '../../utils/satisfaction-report';
+import { createLookup } from '../../utils/directory';
+import { seesSatisfactionReport } from '../../utils/navigation';
+import { breakdownDimensions, breakdownRows, defaultReportRange, reportPeriod } from '../../utils/satisfaction-report';
+import type { BreakdownDimension } from '../../utils/satisfaction-report';
 
 /**
  * «Producto › Informe de satisfacción» (ADR-0086 §7): the CSAT of the surveys sent in a period of days, for the roles of the product that reach the minimum its survey settings choose
  * (ADR-0089 §3, PRODUCT_ADMIN by default). Every member of the product opens the screen and the API decides: its refusal shows the screen as reserved, never as a failure. The days are the agent's,
  * sent as the instants of local midnight: the first day's and the one after the last day (the API's `to` is exclusive). While a period is read the previous one's figures are hidden, never shown under
  * the new dates. The report counts reasons by id (ADR-0089 §2): their current names come from the product's survey settings, which every member reads (ADR-0038).
+ * Under it, the same figures by one dimension (team, agent, topic, channel), named from the product's directory; by agent only for who reaches SUPERVISOR (the API's rule).
  */
 const { t } = useI18n();
 const api = useApi();
-const { productId, productName, administers, state: screenState, code, retry } = useConfigScreen({ entitled: 'member' });
+const { productId, productName, administers, directory, state: screenState, code, retry } = useConfigScreen({ entitled: 'member' });
+const { agent } = useWorkspace();
 
 const initial = defaultReportRange(new Date());
 const start = ref(initial.start);
@@ -49,8 +56,31 @@ const {
   () => (ready.value ? api<SatisfactionSurveySettings>(`/api/products/${productId.value}/satisfaction-survey`) : Promise.resolve(null)),
   { watch: [productId, ready] },
 );
+const dimensions = computed(() => breakdownDimensions(agent.value !== undefined && seesSatisfactionReport(agent.value, productId.value, 'SUPERVISOR')));
+const chosenDimension = ref<BreakdownDimension>('ownerTeam');
+// A choice the agent may no longer make (the role changed) falls back to the first one offered.
+const dimension = computed<BreakdownDimension>(() => (dimensions.value.includes(chosenDimension.value) ? chosenDimension.value : 'ownerTeam'));
+const dimensionOptions = computed(() => dimensions.value.map((value) => ({ value, label: t(`config.satisfactionReport.breakdown.dimensions.${value}`) })));
+const {
+  data: breakdown,
+  error: breakdownError,
+  status: breakdownStatus,
+  refresh: refreshBreakdown,
+} = useAsyncData(
+  () => `satisfaction-report-breakdown-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${dimension.value}`,
+  () => {
+    const range = period.value;
+    if (!ready.value || range === undefined) return Promise.resolve(null);
+    const query = new URLSearchParams({ from: range.from, to: range.to, dimension: dimension.value }).toString();
+    return api<ProductsSatisfactionSurveyBreakdown200>(`/api/products/${productId.value}/satisfaction-survey/metrics/breakdown?${query}`);
+  },
+  { watch: [productId, period, ready, dimension] },
+);
+const lookup = computed(() => createLookup(directory.value));
+// The rows of the dimension asked for only: while another one is read, none of the previous one's.
+const rows = computed(() => (breakdown.value && breakdown.value.dimension === dimension.value ? breakdownRows(breakdown.value.groups, dimension.value, lookup.value) : undefined));
 const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
-const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings()]);
+const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings(), refreshBreakdown()]);
 // The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
 const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
 const state = computed(() => (refused.value ? 'forbidden' : screenState.value));
@@ -117,12 +147,56 @@ useHead({ title: () => t('config.satisfactionReport.title') });
           kind="loading"
           :title="t('common.loading')"
         />
-        <SatisfactionReportPanel
-          v-else
-          :metrics="metrics"
-          :reasons="settings.lowRatingReasons"
-          :settings-to="administers ? '/product/satisfaction-survey' : undefined"
-        />
+        <template v-else>
+          <SatisfactionReportPanel
+            :metrics="metrics"
+            :reasons="settings.lowRatingReasons"
+            :settings-to="administers ? '/product/satisfaction-survey' : undefined"
+          />
+          <section
+            v-if="metrics.sentCount > 0"
+            class="cfg-card csat-report__breakdown"
+            aria-labelledby="csat-report-breakdown"
+            data-part="csat-report-breakdown"
+          >
+            <div class="csat-report__breakdown-head">
+              <h2 id="csat-report-breakdown">
+                {{ t('config.satisfactionReport.breakdown.title') }}
+              </h2>
+              <UiSelect
+                v-model="chosenDimension"
+                compact
+                :label="t('config.satisfactionReport.breakdown.dimension')"
+                :options="dimensionOptions"
+                data-part="csat-report-breakdown-dimension"
+              />
+            </div>
+            <UiState
+              v-if="breakdownError"
+              kind="error"
+              :code="problemCode(breakdownError)"
+            >
+              <template #actions>
+                <UiButton
+                  variant="secondary"
+                  @click="refreshBreakdown()"
+                >
+                  {{ t('common.retry') }}
+                </UiButton>
+              </template>
+            </UiState>
+            <UiState
+              v-else-if="!rows || breakdownStatus === 'pending'"
+              kind="loading"
+              :title="t('common.loading')"
+            />
+            <SatisfactionBreakdownTable
+              v-else
+              :rows="rows"
+              :dimension="dimension"
+            />
+          </section>
+        </template>
       </template>
     </div>
   </ConfigPage>
@@ -142,6 +216,21 @@ useHead({ title: () => t('config.satisfactionReport.title') });
   margin-bottom: var(--space-2);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+.csat-report__breakdown {
+  display: grid;
+  gap: var(--space-3);
+}
+.csat-report__breakdown-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.csat-report__breakdown-head h2 {
+  margin: 0;
+  font-size: var(--text-md);
 }
 .csat-report__dates {
   display: grid;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultReportRange, distributionByScale, namedReasons, reportPeriod } from '../satisfaction-report';
+import { createLookup, EMPTY_DIRECTORY } from '../directory';
+import { breakdownDimensions, breakdownRows, defaultReportRange, distributionByScale, namedReasons, reportPeriod } from '../satisfaction-report';
 
 describe('the period of the CSAT report', () => {
   it('opens on the last 30 days, today included', () => {
@@ -101,6 +102,50 @@ describe('the names of the low-rating reasons of the report (ADR-0089 §2)', () 
       { reasonId: rude, count: 3, name: 'Descortés', archived: true },
       { reasonId: gone, count: 2, name: null, archived: false },
       { reasonId: slow, count: 1, name: 'Lento', archived: false },
+    ]);
+  });
+});
+
+describe('the breakdown of the CSAT report', () => {
+  const ADA = '00000000-0000-7000-8000-00000000ad02';
+  const GONE = '00000000-0000-7000-8000-00000000dead';
+  const ROOT = '00000000-0000-7000-8000-0000000000a1';
+  const CHILD = '00000000-0000-7000-8000-0000000000a2';
+  const TEAM = '00000000-0000-7000-8000-0000000000b1';
+  const lookup = createLookup({
+    ...EMPTY_DIRECTORY,
+    agents: [{ id: ADA, displayName: 'Ada', active: false }],
+    teams: [{ id: TEAM, name: 'Mesa de ayuda' } as never],
+    topics: [
+      { id: ROOT, name: 'Aplicación', parentTopicId: null, depth: 1, archived: false } as never,
+      { id: CHILD, name: 'Login', parentTopicId: ROOT, depth: 2, archived: true } as never,
+    ],
+  });
+  const group = (key: string | null) => ({ key, sentCount: 1, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 100 });
+
+  it('offers the breakdown by agent only to who reaches SUPERVISOR in the product', () => {
+    expect(breakdownDimensions(false)).toEqual(['ownerTeam', 'topic', 'channel']);
+    expect(breakdownDimensions(true)).toEqual(['ownerTeam', 'assignee', 'topic', 'channel']);
+  });
+
+  it('names each group from the directory, keeps the report order, and tells a group without a key from an id nobody can name', () => {
+    expect(breakdownRows([group(ADA), group(GONE), group(null)], 'assignee', lookup).map((row) => row.label)).toEqual([
+      { kind: 'named', name: 'Ada' },
+      { kind: 'unknown' },
+      { kind: 'absent' },
+    ]);
+    expect(breakdownRows([group(TEAM)], 'ownerTeam', lookup)[0]).toEqual({ ...group(TEAM), label: { kind: 'named', name: 'Mesa de ayuda' } });
+  });
+
+  it('names a topic by its whole path, archived ones included', () => {
+    expect(breakdownRows([group(CHILD)], 'topic', lookup)[0]?.label).toEqual({ kind: 'named', name: 'Aplicación › Login' });
+  });
+
+  it('names a channel by its code, and a code it does not know as unknown', () => {
+    expect(breakdownRows([group('EMAIL'), group('FAX'), group(null)], 'channel', lookup).map((row) => row.label)).toEqual([
+      { kind: 'channel', code: 'EMAIL' },
+      { kind: 'unknown' },
+      { kind: 'absent' },
     ]);
   });
 });

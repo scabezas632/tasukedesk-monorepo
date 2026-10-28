@@ -26,24 +26,37 @@ const METRICS = {
 const REASON = '00000000-0000-7000-8000-0000000000d1';
 const SETTINGS = { reportMinimumRole: 'AGENT', lowRatingReasons: [{ id: REASON, text: 'Lento', archived: true }] };
 const SETTINGS_URL = `/api/products/${PRODUCT}/satisfaction-survey`;
+const BREAKDOWN_PATH = `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown`;
+const TEAM = '00000000-0000-7000-8000-0000000000b1';
+const ADA = '00000000-0000-7000-8000-00000000ad02';
+const DIRECTORY = { defaultNewStatusId: '', statuses: [], topics: [], teams: [{ id: TEAM, name: 'Mesa de ayuda' }], agents: [{ id: ADA, displayName: 'Ada', active: true }], companies: [] };
+const breakdownOf = (url: string) => {
+  const dimension = new URL(url, 'http://panel').searchParams.get('dimension');
+  const key = dimension === 'assignee' ? ADA : TEAM;
+  const group = { sentCount: 1, respondedCount: 1, positiveCount: 1, csatPercent: 100, responseRatePercent: 100 };
+  return { from: '', to: '', dimension, groups: [{ key, ...group }, { key: null, ...group, respondedCount: 0, positiveCount: 0, csatPercent: null, responseRatePercent: 0 }] };
+};
+const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : METRICS);
 let api: Mock<(url: string) => Promise<unknown>>;
-let role: 'PRODUCT_ADMIN' | 'AGENT' | 'NONE';
+let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' | 'NONE';
 let screenOptions: unknown;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 28, 15, 30));
   role = 'PRODUCT_ADMIN';
-  api = vi.fn((url: string) => Promise.resolve<unknown>(url === SETTINGS_URL ? SETTINGS : METRICS));
+  api = vi.fn((url: string) => Promise.resolve<unknown>(answer(url)));
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
+    useWorkspace: () => ({ agent: ref({ kind: 'AGENT', memberships: role === 'NONE' ? [] : [{ productId: PRODUCT, role }] }) }),
     useConfigScreen: (options: unknown) => {
       screenOptions = options;
       return {
         productId: ref(PRODUCT),
         productName: ref('Product A'),
         administers: ref(role === 'PRODUCT_ADMIN'),
+        directory: ref(DIRECTORY),
         state: ref(role === 'NONE' ? 'forbidden' : 'ready'),
         code: ref(undefined),
         retry: vi.fn(() => Promise.resolve()),
@@ -77,7 +90,8 @@ afterEach(() => {
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const page = () => mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
-const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL);
+const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && !url.startsWith(BREAKDOWN_PATH));
+const breakdownUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(BREAKDOWN_PATH));
 const metricsOnce = (answer: () => Promise<unknown>) => api.mockImplementationOnce((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : answer()));
 const query = (from: Date, to: Date) => `?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() }).toString()}`;
 
@@ -120,7 +134,7 @@ describe('the «Informe de satisfacción» page of a product', () => {
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
-    api.mockImplementation((url: string) => Promise.resolve(url === SETTINGS_URL ? SETTINGS : METRICS));
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
     expect(urls()).toHaveLength(2);
@@ -204,13 +218,68 @@ describe('the «Informe de satisfacción» page of a product', () => {
     wrapper.unmount();
   });
 
+  it('breaks the report down by team by default, under the report, naming each group from the directory', async () => {
+    const wrapper = page();
+    await flushPromises();
+    expect(breakdownUrls()).toEqual([`${BREAKDOWN_PATH}${query(new Date(2026, 8, 29), new Date(2026, 9, 29))}&dimension=ownerTeam`]);
+    expect(wrapper.findAll('[data-part="csat-report-breakdown-name"]').map((cell) => cell.text())).toEqual(['Mesa de ayuda', es.config.satisfactionReport.breakdown.absent.ownerTeam]);
+    expect(wrapper.findAll('[data-part="csat-report-breakdown-row"]')[1]?.text()).toContain(es.config.satisfactionReport.noData);
+    wrapper.unmount();
+  });
+
+  it('offers the breakdown by agent to a supervisor and reads it when chosen, with the unassigned surveys on their own', async () => {
+    role = 'SUPERVISOR';
+    const wrapper = page();
+    await flushPromises();
+    const select = wrapper.get('[data-part="csat-report-breakdown-dimension"] select');
+    expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual(['ownerTeam', 'assignee', 'topic', 'channel']);
+    await select.setValue('assignee');
+    await flushPromises();
+    expect(breakdownUrls().at(-1)).toContain('dimension=assignee');
+    expect(wrapper.findAll('[data-part="csat-report-breakdown-name"]').map((cell) => cell.text())).toEqual(['Ada', es.config.satisfactionReport.breakdown.absent.assignee]);
+    wrapper.unmount();
+  });
+
+  it('never offers the breakdown by agent to an agent, even when the report is open to agents', async () => {
+    role = 'AGENT';
+    const wrapper = page();
+    await flushPromises();
+    const options = wrapper.get('[data-part="csat-report-breakdown-dimension"] select').findAll('option').map((option) => option.attributes('value'));
+    expect(options).toEqual(['ownerTeam', 'topic', 'channel']);
+    expect(breakdownUrls().every((url) => !url.includes('dimension=assignee'))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows no breakdown for a period where nothing was sent', async () => {
+    api.mockImplementation((url: string) =>
+      Promise.resolve(url === SETTINGS_URL ? SETTINGS : url.startsWith(BREAKDOWN_PATH) ? breakdownOf(url) : { ...METRICS, sentCount: 0, respondedCount: 0, responseRatePercent: null, csatPercent: null, positiveCount: 0, ratingDistribution: [] }),
+    );
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-breakdown"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the error of a failed read of the breakdown inside it, with a retry, and keeps the report', async () => {
+    api.mockImplementation((url: string) => (url.startsWith(BREAKDOWN_PATH) ? Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } })) : Promise.resolve(answer(url))));
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="csat-report-breakdown"] [role="alert"]').exists()).toBe(true);
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
+    await wrapper.get('[data-part="csat-report-breakdown"] [role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="csat-report-breakdown-row"]')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
   it('shows the error of a failed read of the reasons, with a retry that reads them again', async () => {
     api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } })) : Promise.resolve(METRICS)));
     const wrapper = page();
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
-    api.mockImplementation((url: string) => Promise.resolve(url === SETTINGS_URL ? SETTINGS : METRICS));
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);

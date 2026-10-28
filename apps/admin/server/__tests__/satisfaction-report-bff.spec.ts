@@ -75,4 +75,18 @@ describe('the CSAT report of a product (ADR-0086 §7)', () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });
   });
+
+  it('forwards the breakdown of the period by a dimension to the API as the agent, and refuses a dimension it does not know before the API sees it', async () => {
+    const breakdown = { from: FROM, to: TO, dimension: 'topic', groups: [{ key: null, sentCount: 4, respondedCount: 2, positiveCount: 1, csatPercent: 50, responseRatePercent: 50 }] };
+    const upstreamBreakdown = `/v1/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=topic`;
+    api.stub('GET', upstreamBreakdown, { status: 200, body: breakdown });
+    const response = await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=topic`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(breakdown);
+    expect(api.calls.find((call) => call.method === 'GET' && call.path === upstreamBreakdown)?.headers.authorization).toMatch(/^Bearer /);
+    api.clearCalls();
+    expect((await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}&dimension=company`)).status).toBe(422);
+    expect((await send(jar, `/api/products/${PRODUCT}/satisfaction-survey/metrics/breakdown?${period}`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
 });

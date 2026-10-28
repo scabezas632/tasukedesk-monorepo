@@ -2202,6 +2202,28 @@
         "archived": "(archivado)",
         "removed": "Motivo eliminado"
       },
+      "breakdown": {
+        "title": "Desglose",
+        "dimension": "Desglosar por",
+        "dimensions": {
+          "ownerTeam": "Equipo",
+          "assignee": "Agente",
+          "topic": "Tema",
+          "channel": "Canal"
+        },
+        "absent": {
+          "ownerTeam": "Sin dato",
+          "assignee": "Sin asignar",
+          "topic": "Sin tema",
+          "channel": "Sin dato"
+        },
+        "channel": {
+          "EMAIL": "Correo",
+          "WEB": "Web",
+          "API": "API"
+        },
+        "empty": "No hay encuestas para desglosar en este periodo."
+      },
       "empty": {
         "title": "Sin encuestas en este periodo",
         "text": "No se envió ninguna encuesta entre esas fechas. Prueba con otro periodo o revisa que la encuesta esté activa."

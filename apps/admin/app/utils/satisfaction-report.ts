@@ -1,9 +1,12 @@
 import type {
+  ProductsSatisfactionSurveyBreakdown200GroupsItem,
+  ProductsSatisfactionSurveyBreakdownDimension,
   ProductsSatisfactionSurveyMetrics200LowRatingReasonsItem,
   ProductsSatisfactionSurveyMetrics200RatingDistributionItem,
   SatisfactionLowRatingReason,
   SatisfactionScale,
 } from '@tasuke/sdk';
+import type { Lookup } from './directory';
 
 /** A period of the CSAT report as the agent picks it: two calendar days (`YYYY-MM-DD`, the value of a date input), both included. */
 export interface ReportRange {
@@ -97,5 +100,50 @@ export function namedReasons(counted: readonly ProductsSatisfactionSurveyMetrics
   return counted.map(({ reasonId, count }) => {
     const reason = byId.get(reasonId);
     return { reasonId, count, name: reason?.text ?? null, archived: reason?.archived ?? false };
+  });
+}
+
+export type BreakdownDimension = ProductsSatisfactionSurveyBreakdownDimension;
+
+/**
+ * The dimensions the breakdown is offered by. By agent only for who reaches SUPERVISOR in the product (the API refuses the others, user decision 2026-10-28), so the
+ * selector never offers what would answer a refusal; the rest follow the report.
+ */
+export function breakdownDimensions(seesAssignee: boolean): BreakdownDimension[] {
+  return seesAssignee ? ['ownerTeam', 'assignee', 'topic', 'channel'] : ['ownerTeam', 'topic', 'channel'];
+}
+
+const CHANNELS = ['EMAIL', 'WEB', 'API'] as const;
+export type BreakdownChannel = (typeof CHANNELS)[number];
+const isChannel = (key: string): key is BreakdownChannel => (CHANNELS as readonly string[]).includes(key);
+
+/** What a group is called: a name, a channel (its copy is the page's), no key at all («Sin asignar», «Sin tema»...), or an id the directory cannot name (a dash). */
+export type BreakdownLabel = { readonly kind: 'named'; readonly name: string } | { readonly kind: 'channel'; readonly code: BreakdownChannel } | { readonly kind: 'absent' } | { readonly kind: 'unknown' };
+
+export type BreakdownRow = ProductsSatisfactionSurveyBreakdown200GroupsItem & { readonly label: BreakdownLabel };
+
+const nameOf = (dimension: Exclude<BreakdownDimension, 'channel'>, lookup: Pick<Lookup, 'agentName' | 'teamName' | 'topicPath'>, key: string): string | undefined => {
+  switch (dimension) {
+    case 'assignee':
+      return lookup.agentName(key);
+    case 'ownerTeam':
+      return lookup.teamName(key);
+    case 'topic':
+      return lookup.topicPath(key)?.join(' › ');
+  }
+};
+
+/** The groups of the breakdown with their labels, in the API's order. The API answers ids only (ADR-0086 §8); names come from the product's directory, which every member reads. */
+export function breakdownRows(groups: readonly ProductsSatisfactionSurveyBreakdown200GroupsItem[], dimension: BreakdownDimension, lookup: Pick<Lookup, 'agentName' | 'teamName' | 'topicPath'>): BreakdownRow[] {
+  return groups.map((group) => {
+    const { key } = group;
+    let label: BreakdownLabel;
+    if (key === null) label = { kind: 'absent' };
+    else if (dimension === 'channel') label = isChannel(key) ? { kind: 'channel', code: key } : { kind: 'unknown' };
+    else {
+      const name = nameOf(dimension, lookup, key);
+      label = name === undefined ? { kind: 'unknown' } : { kind: 'named', name };
+    }
+    return { ...group, label };
   });
 }
