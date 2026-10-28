@@ -737,7 +737,8 @@
         "FREQUENCY_CAP": "Tope de frecuencia para este contacto",
         "CYCLE_STALE": "El ciclo de resolución cambió antes del envío",
         "TICKET_NOT_RESOLVED": "El ticket no estaba resuelto al enviar",
-        "SURVEY_LINK_UNAVAILABLE": "No se pudo generar el enlace de la encuesta"
+        "SURVEY_LINK_UNAVAILABLE": "No se pudo generar el enlace de la encuesta",
+        "NOTICE_NOT_SENT": "No se envió el correo de la encuesta"
       }
     },
     "imported": {

@@ -737,7 +737,8 @@
         "FREQUENCY_CAP": "Frequency cap for this contact",
         "CYCLE_STALE": "Resolution cycle changed before send",
         "TICKET_NOT_RESOLVED": "Ticket was not resolved when send ran",
-        "SURVEY_LINK_UNAVAILABLE": "Survey link could not be built"
+        "SURVEY_LINK_UNAVAILABLE": "Survey link could not be built",
+        "NOTICE_NOT_SENT": "Survey e-mail was not sent"
       }
     },
     "imported": {

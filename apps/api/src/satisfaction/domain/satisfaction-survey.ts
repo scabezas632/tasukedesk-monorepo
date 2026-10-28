@@ -26,6 +26,8 @@ export const SurveySkipReason = {
   TICKET_NOT_RESOLVED: 'TICKET_NOT_RESOLVED',
   /** Sealing key missing: a signed survey link cannot be built (ADR-0086 §3). */
   SURVEY_LINK_UNAVAILABLE: 'SURVEY_LINK_UNAVAILABLE',
+  /** The survey notice settled without leaving (skipped by a recipient condition, or failed for good); its own reason stays on the notice record. */
+  NOTICE_NOT_SENT: 'NOTICE_NOT_SENT',
 } as const;
 export type SurveySkipReason = (typeof SurveySkipReason)[keyof typeof SurveySkipReason];
 

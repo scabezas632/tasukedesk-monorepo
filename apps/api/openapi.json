@@ -10366,7 +10366,8 @@
                   "FREQUENCY_CAP",
                   "CYCLE_STALE",
                   "TICKET_NOT_RESOLVED",
-                  "SURVEY_LINK_UNAVAILABLE"
+                  "SURVEY_LINK_UNAVAILABLE",
+                  "NOTICE_NOT_SENT"
                 ],
                 "type": "string"
               },

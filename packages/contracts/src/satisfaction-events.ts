@@ -34,6 +34,7 @@ export const surveySkipReasonSchema = z.enum([
   'CYCLE_STALE',
   'TICKET_NOT_RESOLVED',
   'SURVEY_LINK_UNAVAILABLE',
+  'NOTICE_NOT_SENT',
 ]);
 export type SurveySkipReason = z.infer<typeof surveySkipReasonSchema>;
 

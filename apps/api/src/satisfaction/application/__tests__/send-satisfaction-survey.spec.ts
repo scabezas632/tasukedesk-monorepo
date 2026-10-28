@@ -99,7 +99,10 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect(saved.unwrap().toSnapshot().topicId).toBe(TOPIC); // ADR-0089 §1: the CSAT projection breaks down by topic
   });
 
-  it('does not mark sent when the notice settled as skipped', async () => {
+  it.each([
+    ['skipped', { status: 'SKIPPED' as const, reason: 'DISABLED' as const }],
+    ['failed', { status: 'FAILED' as const, reason: 'RECIPIENT_REJECTED' as const }],
+  ])('does not mark sent when the notice settled as %s, and ends the task recording survey-skipped (ADR-0086 §4)', async (_, settled) => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
       satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
@@ -110,10 +113,11 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       execute: vi.fn(async (run: { surveyId?: string }) => {
         const surveyId = run.surveyId as string;
         const record = await noticeLog.open({ id: ids.next(), ticketId: TICKET, kind: SystemNoticeKind.SATISFACTION_SURVEY, productId: PRODUCT, at: clock.now(), windowKey: surveyId });
-        await noticeLog.settle(record.id, { status: 'SKIPPED', reason: 'DISABLED', at: clock.now() });
+        await noticeLog.settle(record.id, { ...settled, at: clock.now() });
         return TaskOutcome.completed();
       }),
     } as unknown as SendSystemNotice;
+    const events = new InMemoryEventRecorder();
     const wired = new SendSatisfactionSurvey(
       { contextOf: () => Promise.resolve(baseContext()) },
       surveys,
@@ -121,13 +125,15 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       notices,
       noticeLog,
       { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/s/${surveyId}`) } satisfies SatisfactionSurveyLink,
-      new InMemoryEventRecorder(),
+      events,
       new InMemoryUnitOfWork(),
       contexts,
       new FakeAppLogger(),
     );
-    await wired.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
+    const outcome = await wired.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
+    expect(outcome).toEqual(TaskOutcome.completed());
     expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).toBeNull();
+    expect(events.events.map((e) => [e.type, (e.payload as { reason: string }).reason])).toEqual([[SATISFACTION_SURVEY_SKIPPED, 'NOTICE_NOT_SENT']]);
   });
 
   it('marks sent on retry when the survey exists and the notice record is already SENT', async () => {

@@ -66,7 +66,9 @@ export class SendSatisfactionSurvey {
     if (existing.isSome()) {
       survey = existing.unwrap();
       if (survey.toSnapshot().sentAt !== null) return TaskOutcome.completed();
-      if (await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx)) return TaskOutcome.completed();
+      const settled = await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx);
+      if (settled === 'SENT') return TaskOutcome.completed();
+      if (settled === 'NOT_SENT') return this.recordSkip(ticket, command.resolutionCycle, 'NOTICE_NOT_SENT', ctx);
     } else {
       const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
       const opened = SatisfactionSurvey.open(
@@ -120,7 +122,10 @@ export class SendSatisfactionSurvey {
       this.logger.warn('satisfaction_survey_outbox_drain_capped', { ticketId: ticket.ticketId, resolutionCycle: command.resolutionCycle, passes: drained.passes });
       return TaskOutcome.retry();
     }
-    if (await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx)) return TaskOutcome.completed();
+    const settled = await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx);
+    if (settled === 'SENT') return TaskOutcome.completed();
+    // The notice settled without leaving (a recipient condition skipped it, or it failed for good): retrying cannot send it.
+    if (settled === 'NOT_SENT') return this.recordSkip(ticket, command.resolutionCycle, 'NOTICE_NOT_SENT', ctx);
     this.logger.warn('satisfaction_survey_notice_not_sent', { ticketId: ticket.ticketId, resolutionCycle: command.resolutionCycle, surveyId: survey.id });
     return TaskOutcome.retry();
   }
@@ -138,11 +143,19 @@ export class SendSatisfactionSurvey {
     }
   }
 
-  /** Marks the survey sent when the notice record is SENT (idempotent; reloads the aggregate on retries). */
-  private async markSentWhenNoticeLeft(survey: SatisfactionSurvey, ticketId: string, ctx: ReturnType<DomainContextFactory['create']>): Promise<boolean> {
+  /**
+   * Marks the survey sent when the notice record is SENT (idempotent; reloads the aggregate on retries). `NOT_SENT`: the record settled SKIPPED or FAILED and
+   * will never move again; `PENDING`: no record yet, or it is still in progress.
+   */
+  private async markSentWhenNoticeLeft(
+    survey: SatisfactionSurvey,
+    ticketId: string,
+    ctx: ReturnType<DomainContextFactory['create']>,
+  ): Promise<'SENT' | 'NOT_SENT' | 'PENDING'> {
     const cycle = survey.toSnapshot().resolutionCycle;
     const record = await this.noticeLog.recordOf(ticketId, SystemNoticeKind.SATISFACTION_SURVEY, survey.id);
-    if (record?.status !== 'SENT') return false;
+    if (record?.status === 'SKIPPED' || record?.status === 'FAILED') return 'NOT_SENT';
+    if (record?.status !== 'SENT') return 'PENDING';
     const finished = await this.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       const fresh = await this.surveys.findByTicketAndCycle(ticketId, cycle);
       const current = fresh.isSome() ? fresh.unwrap() : survey;
@@ -151,7 +164,7 @@ export class SendSatisfactionSurvey {
       return await this.surveys.save(current);
     });
     if (finished.isErr()) throw finished.unwrapErr();
-    return true;
+    return 'SENT';
   }
 
   private async settingsOf(productId: string): Promise<SatisfactionSurveySettings | undefined> {
