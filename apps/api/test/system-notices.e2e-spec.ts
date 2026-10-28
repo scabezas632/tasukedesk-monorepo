@@ -16,6 +16,7 @@ import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import type { Headers } from './support/ticketing-world.js';
+import { configureLegacyNotice } from './support/legacy-notice-settings.js';
 
 const SUPPORT = 'soporte@acme.example.com';
 const TEMPLATE = 'Hola, registramos tu mensaje «{{ticket.subject}}» con el número {{ticket.number}}.\n\nEquipo de {{product.name}}';
@@ -56,7 +57,7 @@ describe('email through the app: automatic notices', () => {
     admin = await world.productAdminOf(w.productA);
     support = await connectMailbox(w, admin, google, SUPPORT, w.productA);
     // The product configured its acknowledgement before it got its pre-created rules: the rule takes it over, on and with its text (ADR-0085 §9).
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: true, template: TEMPLATE }).expect(204);
+    await configureLegacyNotice(w.app, 'acknowledgement', w.productA, { enabled: true, template: TEMPLATE });
     await w.app.get(SeedExampleRules).execute({ tenantId: TEST_TENANT_ID, productId: w.productA });
     acknowledgementRule = fromBinary((await w.connection.collection('automation_notice_rule_seeds').findOne({}))?.['acknowledgementRuleId'] as never);
   });
@@ -224,7 +225,7 @@ describe('email through the app: automatic notices', () => {
 
   it('still sends an old escalation notice scheduled before the deploy, once per window, in the thread and with nothing of the escalation (ADR-0053)', async () => {
     await switchRule(acknowledgementRule, 'disable');
-    await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
+    await configureLegacyNotice(w.app, 'escalationNotice', w.productA, { enabled: true, template: ESCALATION_TEMPLATE });
     google.deliver(SUPPORT, mail(['From: "Jane Doe" <jane@example.org>', `To: ${SUPPORT}`, 'Subject: Mi pedido']));
     await poll();
     const ticket = await w.connection.collection('tickets').findOne({});
@@ -253,7 +254,7 @@ describe('email through the app: automatic notices', () => {
   });
 
   it('sends nothing for an old escalation notice whose window was closed during the grace wait', async () => {
-    await w.as(w.http.put(`/v1/products/${w.productA}/escalation-notice`), admin).send({ enabled: true, template: ESCALATION_TEMPLATE }).expect(204);
+    await configureLegacyNotice(w.app, 'escalationNotice', w.productA, { enabled: true, template: ESCALATION_TEMPLATE });
     await switchRule(acknowledgementRule, 'disable');
     google.deliver(SUPPORT, mail(['From: jane@example.org', `To: ${SUPPORT}`, 'Subject: Otra consulta']));
     await poll();

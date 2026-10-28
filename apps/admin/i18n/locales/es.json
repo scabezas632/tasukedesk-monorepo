@@ -1574,8 +1574,6 @@
       "topicMoved": "Tema movido.",
       "topicRestored": "Tema restaurado.",
       "repliesConfigured": "Configuración de respuestas guardada",
-      "acknowledgementConfigured": "Acuse de recibo guardado",
-      "escalationNoticeConfigured": "Aviso de derivación guardado",
       "satisfactionSurveyConfigured": "Encuesta de satisfacción guardada",
       "slaConfigured": "SLA guardado",
       "slaPolicyCreated": "Política creada.",
@@ -2021,85 +2019,6 @@
           "condition": "Completa cada condición (equipo y estado necesitan un valor)."
         }
       }
-    },
-    "acknowledgement": {
-      "firstUse": {
-        "action": "Empezar con el texto predeterminado"
-      },
-      "title": "Acuse de recibo",
-      "description": "Una respuesta automática a cada ticket nuevo que llega por correo, con su número, para que el cliente sepa que llegó. Sale desde la casilla del producto, en el mismo hilo, a nombre del equipo.",
-      "enabled": "Enviar un acuse de recibo a los tickets nuevos por correo",
-      "template": "Texto del acuse",
-      "templateHint": "Texto plano, hasta {max} caracteres. Nunca incluye el mensaje del cliente.",
-      "templateRequired": "Escribe el texto del acuse para poder encenderlo.",
-      "templateUnknown": "Estos campos no existen: {fields}",
-      "templateTooLong": "El acuse admite hasta {max} caracteres.",
-      "useDefault": "Usar el texto sugerido",
-      "fields": "Insertar un campo",
-      "field": {
-        "ticketNumber": "Número del ticket",
-        "ticketSubject": "Asunto del correo",
-        "productName": "Nombre del producto"
-      },
-      "preview": "Así lo verá el cliente",
-      "previewFrom": "De: {name}",
-      "previewSubject": "Asunto: {subject}",
-      "noText": "Sin texto todavía",
-      "sample": {
-        "subject": "No puedo entrar a mi cuenta"
-      },
-      "notSentTitle": "Cuándo no se envía",
-      "notSent": {
-        "unauthenticated": "Si el remitente no pasa SPF ni DKIM alineados con su dirección: así nadie usa el acuse para enviar correo a una dirección falsificada.",
-        "automatic": "A correos automáticos o masivos, ni a direcciones como noreply, mailer-daemon o postmaster, ni a otra casilla de soporte.",
-        "triage": "A los tickets que quedan en triage, ni al clasificarlos.",
-        "readOnly": "Si la casilla está en solo lectura.",
-        "limits": "Más de una vez por ticket, ni más de 3 veces en 24 horas a la misma dirección."
-      },
-      "save": "Guardar acuse"
-    },
-    "escalationNotice": {
-      "firstUse": {
-        "action": "Empezar con el texto predeterminado"
-      },
-      "title": "Aviso de derivación",
-      "description": "Un correo automático al cliente cuando su ticket se deriva a otro equipo, para que sepa que sigue en curso. Sale desde la casilla del producto, en el mismo hilo, a nombre del equipo, y nunca dice a qué equipo se derivó ni por qué.",
-      "enabled": "Avisar al cliente cuando su ticket se deriva",
-      "template": "Texto del aviso",
-      "templateHint": "Texto plano, hasta {max} caracteres. Nunca incluye el asunto ni los mensajes del ticket.",
-      "templateRequired": "Escribe el texto del aviso para poder encenderlo.",
-      "templateUnknown": "Estos campos no existen: {fields}",
-      "templateTooLong": "El aviso admite hasta {max} caracteres.",
-      "useDefault": "Usar el texto sugerido",
-      "fields": "Insertar un campo",
-      "field": {
-        "ticketNumber": "Número del ticket",
-        "productName": "Nombre del producto",
-        "contactFirstName": "Nombre del cliente"
-      },
-      "preview": "Así lo verá el cliente",
-      "previewFrom": "De: {name}",
-      "previewSubject": "Asunto: {subject}",
-      "previewWithName": "Si el cliente se llama {name}",
-      "previewWithoutName": "Si no sabemos su nombre",
-      "noText": "Sin texto todavía",
-      "sample": {
-        "subject": "No puedo entrar a mi cuenta",
-        "firstName": "Laura"
-      },
-      "notSentTitle": "Cuándo no se envía",
-      "notSent": {
-        "off": "Si el aviso está apagado en el producto.",
-        "channel": "Si el ticket no llegó por correo.",
-        "onePerWindow": "Más de una vez mientras siga abierta alguna derivación: otra derivación, una redirección, tomarla, pedir información o resolver una de varias no envían otro aviso.",
-        "daily": "Dos veces en menos de 24 horas para el mismo ticket.",
-        "grace": "Antes de 5 minutos: espera ese tiempo y no sale si para entonces se cerraron todas las derivaciones.",
-        "ticketState": "Si el ticket está resuelto, cerrado o descartado.",
-        "recipient": "Si el remitente no pasa SPF ni DKIM alineados con su dirección, ni a direcciones de sistema o a una casilla de la instalación.",
-        "limits": "Más de 3 veces en 24 horas a la misma dirección en el producto.",
-        "readOnly": "Si la casilla del ticket está en solo lectura."
-      },
-      "save": "Guardar aviso"
     },
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",

@@ -7,6 +7,7 @@ import type { ScheduledTaskRunner } from '../src/shared/infrastructure/schedulin
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
+import { configureLegacyNotice } from './support/legacy-notice-settings.js';
 
 /**
  * ADR-0085 §9, the rolling update from v0.5.0: the migration stores a notice rule that was on pending activation (this release runs it, v0.5.0 never does),
@@ -33,7 +34,7 @@ describe('the rollout of the pre-created notice rules through the app: automatio
   const acknowledgementOf = async (productId: string) => w.connection.collection('automation_rules').findOne({ productId: toBinary(productId), name: 'Acuse de recibo' });
 
   it('runs a migrated rule that was on from the start, then makes it plain enabled and seeds a product nobody seeded, once', async () => {
-    await w.as(w.http.put(`/v1/products/${w.productA}/acknowledgement`), admin).send({ enabled: true, template: 'Recibimos {{ticket.number}}' }).expect(204);
+    await configureLegacyNotice(w.app, 'acknowledgement', w.productA, { enabled: true, template: 'Recibimos {{ticket.number}}' });
     await automationNoticeRules.up(w.connection.db as MigrationDb);
 
     expect(await acknowledgementOf(w.productA)).toMatchObject({ enabled: false, activation: 'PENDING' }); // what v0.5.0 reads: off

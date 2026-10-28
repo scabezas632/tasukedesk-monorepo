@@ -17,7 +17,6 @@ test.describe('the acknowledgement of new e-mail tickets', () => {
       await page.goto('/product/replies');
       await expect(page.getByRole('region', { name: message('config.replies.customerNotices.title') })).toBeVisible();
       await expect(page.getByRole('link', { name: message('config.replies.customerNotices.openAutomations') })).toHaveAttribute('href', '/product/automations');
-      await expect(page.getByRole('region', { name: message('config.acknowledgement.title') })).toHaveCount(0);
     });
 
     await test.step('the pre-created rule is turned on and its notice template is saved', async () => {

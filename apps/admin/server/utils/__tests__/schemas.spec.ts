@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { acknowledgementBody, addTopicBody, assigneeBody, escalateBody, escalationNoticeBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -210,24 +210,6 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     for (const quoteMode of ['ALL', null, '']) expect(() => replySettingsBody.parse({ ...settings, quoteMode })).toThrow(ZodError);
   });
 
-  it('takes the acknowledgement the API takes, and nothing else (ADR-0050)', () => {
-    expect(acknowledgementBody.parse({ enabled: true, template: '  Ticket {{ticket.number}} ' })).toEqual({ enabled: true, template: 'Ticket {{ticket.number}}' });
-    expect(acknowledgementBody.parse({ enabled: false, template: null })).toEqual({ enabled: false, template: null });
-    expect(acknowledgementBody.parse({ enabled: false, template: '\u{1F600}'.repeat(2000) }).template).toHaveLength(4000);
-    expect(acknowledgementBody.parse({ enabled: false, template: `  ${'e\u0301'.repeat(2000)}  ` }).template).toBe('\u00e9'.repeat(2000));
-    for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: '\u{1F600}'.repeat(2001) }, { enabled: false, template: 'e\u0301'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
-      expect(() => acknowledgementBody.parse(body)).toThrow(ZodError);
-    }
-  });
-  it('takes the escalation notice the API takes, and nothing else (ADR-0053)', () => {
-    expect(escalationNoticeBody.parse({ enabled: true, template: '  Hola {{contact.firstName}} ' })).toEqual({ enabled: true, template: 'Hola {{contact.firstName}}' });
-    expect(escalationNoticeBody.parse({ enabled: false, template: null })).toEqual({ enabled: false, template: null });
-    expect(escalationNoticeBody.parse({ enabled: false, template: '\u{1F600}'.repeat(2000) }).template).toHaveLength(4000);
-    expect(escalationNoticeBody.parse({ enabled: false, template: `  ${'e\u0301'.repeat(2000)}  ` }).template).toBe('\u00e9'.repeat(2000));
-    for (const body of [{ enabled: 'yes', template: null }, { enabled: true }, { enabled: false, template: 'x'.repeat(2001) }, { enabled: false, template: '\u{1F600}'.repeat(2001) }, { enabled: false, template: 'e\u0301'.repeat(2001) }, { enabled: false, template: null, subject: 'x' }]) {
-      expect(() => escalationNoticeBody.parse(body)).toThrow(ZodError);
-    }
-  });
 });
 
 describe('the escalations (ADR-0055)', () => {

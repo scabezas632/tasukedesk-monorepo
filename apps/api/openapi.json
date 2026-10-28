@@ -23947,6 +23947,7 @@
     },
     "/v1/products/{productId}/acknowledgement": {
       "get": {
+        "deprecated": true,
         "operationId": "productsAcknowledgement",
         "parameters": [
           {
@@ -24012,11 +24013,13 @@
             "description": "Internal Server Error"
           }
         },
+        "summary": "Legacy acknowledgement setting (read only; see the automation rules)",
         "tags": [
           "Products"
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "productsConfigureAcknowledgement",
         "parameters": [
           {
@@ -24041,9 +24044,6 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "New e-mail tickets of the product are acknowledged as configured"
-          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -24054,7 +24054,7 @@
             },
             "description": "Unauthorized"
           },
-          "403": {
+          "410": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24062,27 +24062,7 @@
                 }
               }
             },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Conflict"
+            "description": "Gone"
           },
           "422": {
             "content": {
@@ -24105,6 +24085,7 @@
             "description": "Internal Server Error"
           }
         },
+        "summary": "Gone: configure the acknowledgement in the automation rules",
         "tags": [
           "Products"
         ]
@@ -25362,6 +25343,7 @@
     },
     "/v1/products/{productId}/escalation-notice": {
       "get": {
+        "deprecated": true,
         "operationId": "productsEscalationNotice",
         "parameters": [
           {
@@ -25427,11 +25409,13 @@
             "description": "Internal Server Error"
           }
         },
+        "summary": "Legacy escalation notice setting (read only; see the automation rules)",
         "tags": [
           "Products"
         ]
       },
       "put": {
+        "deprecated": true,
         "operationId": "productsConfigureEscalationNotice",
         "parameters": [
           {
@@ -25456,9 +25440,6 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "The customers of escalated e-mail tickets of the product are told as configured"
-          },
           "401": {
             "content": {
               "application/problem+json": {
@@ -25469,7 +25450,7 @@
             },
             "description": "Unauthorized"
           },
-          "403": {
+          "410": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25477,27 +25458,7 @@
                 }
               }
             },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Conflict"
+            "description": "Gone"
           },
           "422": {
             "content": {
@@ -25520,6 +25481,7 @@
             "description": "Internal Server Error"
           }
         },
+        "summary": "Gone: configure the escalation notice in the automation rules",
         "tags": [
           "Products"
         ]

@@ -71,21 +71,6 @@ export const replyBody = z
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */
-/** ADR-0050: the acknowledgement of new e-mail tickets. Characters of the trimmed NFC text, as the API counts them; which fields it may hold is the API's to say. */
-export const acknowledgementBody = z
-  .object({
-    enabled: z.boolean(),
-    template: z.string().trim().normalize('NFC').max(2000).nullable(),
-  })
-  .strict();
-/** ADR-0053: the escalation notice to the customer, measured as the acknowledgement; which fields it may hold is the API's to say. */
-export const escalationNoticeBody = z
-  .object({
-    enabled: z.boolean(),
-    template: z.string().trim().normalize('NFC').max(2000).nullable(),
-  })
-  .strict();
-
 /** ADR-0086: satisfaction survey product settings, as the API takes them. */
 export const satisfactionSurveyBody = z
   .object({

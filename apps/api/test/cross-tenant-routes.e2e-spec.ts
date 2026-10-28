@@ -266,9 +266,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/products/${b.productId}/customer-identity`, NOT_FOUND, { issuer: 'https://auth.hijack.example.com', jwksUri: 'https://keys.hijack.example.com/jwks.json' }),
   ],
   'GET /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/acknowledgement`, NOT_FOUND)],
-  'PUT /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/acknowledgement`, NOT_FOUND, { enabled: false, template: null })],
+  // ADR-0085 §9: the legacy notice PUTs are gone for everyone (410), so they name nothing of B either.
+  'PUT /v1/products/{productId}/acknowledgement': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/acknowledgement`, 410, { enabled: false, template: null })],
   'GET /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/escalation-notice`, NOT_FOUND)],
-  'PUT /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/escalation-notice`, NOT_FOUND, { enabled: false, template: null })],
+  'PUT /v1/products/{productId}/escalation-notice': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/escalation-notice`, 410, { enabled: false, template: null })],
   'GET /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/sla`, NOT_FOUND)],
   'PUT /v1/products/{productId}/sla': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/sla`, NOT_FOUND, SLA_BODY)],
   // ADR-0060: B's default SLA policy has B's product id, so it is also the id of a policy of B to point at from A.

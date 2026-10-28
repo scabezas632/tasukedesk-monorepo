@@ -1574,8 +1574,6 @@
       "topicMoved": "Topic moved.",
       "topicRestored": "Topic restored.",
       "repliesConfigured": "Reply settings saved",
-      "acknowledgementConfigured": "Acknowledgement saved",
-      "escalationNoticeConfigured": "Escalation notice saved",
       "satisfactionSurveyConfigured": "Satisfaction survey saved",
       "slaConfigured": "SLA saved",
       "slaPolicyCreated": "Policy created",
@@ -2021,85 +2019,6 @@
           "condition": "Complete every condition (team and status need a value)."
         }
       }
-    },
-    "acknowledgement": {
-      "firstUse": {
-        "action": "Start from the default text"
-      },
-      "title": "Acknowledgement",
-      "description": "An automatic reply to every new ticket that arrives by email, with its number, so the customer knows it arrived. It leaves from the product mailbox, in the same thread, in the name of the team.",
-      "enabled": "Send an acknowledgement to new email tickets",
-      "template": "Acknowledgement text",
-      "templateHint": "Plain text, up to {max} characters. It never includes the customer message.",
-      "templateRequired": "Write the acknowledgement text to turn it on.",
-      "templateUnknown": "These fields do not exist: {fields}",
-      "templateTooLong": "The acknowledgement takes up to {max} characters.",
-      "useDefault": "Use the suggested text",
-      "fields": "Insert a field",
-      "field": {
-        "ticketNumber": "Ticket number",
-        "ticketSubject": "Email subject",
-        "productName": "Product name"
-      },
-      "preview": "What the customer will see",
-      "previewFrom": "From: {name}",
-      "previewSubject": "Subject: {subject}",
-      "noText": "No text yet",
-      "sample": {
-        "subject": "I cannot sign in to my account"
-      },
-      "notSentTitle": "When it is not sent",
-      "notSent": {
-        "unauthenticated": "When the sender passes neither SPF nor DKIM aligned with their address: so nobody uses it to send mail to a forged address.",
-        "automatic": "To automatic or bulk mail, to addresses such as noreply, mailer-daemon or postmaster, or to another support mailbox.",
-        "triage": "To tickets that stay in triage, nor when they are classified.",
-        "readOnly": "When the mailbox is read-only.",
-        "limits": "More than once per ticket, or more than 3 times in 24 hours to the same address."
-      },
-      "save": "Save acknowledgement"
-    },
-    "escalationNotice": {
-      "firstUse": {
-        "action": "Start from the default text"
-      },
-      "title": "Escalation notice",
-      "description": "An automatic email to the customer when their ticket is escalated to another team, so they know it is still in progress. It leaves from the product mailbox, in the same thread, in the name of the team, and never says which team it went to or why.",
-      "enabled": "Notify the customer when their ticket is escalated",
-      "template": "Notice text",
-      "templateHint": "Plain text, up to {max} characters. It never includes the ticket subject or messages.",
-      "templateRequired": "Write the notice text to turn it on.",
-      "templateUnknown": "These fields do not exist: {fields}",
-      "templateTooLong": "The notice takes up to {max} characters.",
-      "useDefault": "Use the suggested text",
-      "fields": "Insert a field",
-      "field": {
-        "ticketNumber": "Ticket number",
-        "productName": "Product name",
-        "contactFirstName": "Customer first name"
-      },
-      "preview": "What the customer will see",
-      "previewFrom": "From: {name}",
-      "previewSubject": "Subject: {subject}",
-      "previewWithName": "If the customer is called {name}",
-      "previewWithoutName": "If we do not know their name",
-      "noText": "No text yet",
-      "sample": {
-        "subject": "I cannot sign in to my account",
-        "firstName": "Laura"
-      },
-      "notSentTitle": "When it is not sent",
-      "notSent": {
-        "off": "When the notice is off for the product.",
-        "channel": "When the ticket did not arrive by email.",
-        "onePerWindow": "More than once while any escalation stays open: another escalation, a redirect, taking it, asking for information or resolving one of several does not send another.",
-        "daily": "Twice within 24 hours for the same ticket.",
-        "grace": "Before 5 minutes: it waits that long and is not sent if every escalation was closed by then.",
-        "ticketState": "When the ticket is solved, closed or discarded.",
-        "recipient": "When the sender passes neither SPF nor DKIM aligned with their address, nor to system addresses or a mailbox of the installation.",
-        "limits": "More than 3 times in 24 hours to the same address in the product.",
-        "readOnly": "When the ticket's mailbox is read-only."
-      },
-      "save": "Save notice"
     },
     "satisfactionSurvey": {
       "title": "Satisfaction survey",

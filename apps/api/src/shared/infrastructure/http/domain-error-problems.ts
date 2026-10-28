@@ -136,6 +136,7 @@ import {
   ProductOwnerUnavailableError,
   ProductPrefixTakenError,
   SatisfactionReasonRemovalNotAllowedError,
+  NoticeSettingsMovedToAutomationRulesError,
 } from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
@@ -393,6 +394,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AttachmentNotFoundError, 404, 'Attachment not found'],
   [AttachmentNotAvailableError, 409, 'Attachment not available'],
   [AttachmentExpiredError, 410, 'Attachment expired'],
+  [NoticeSettingsMovedToAutomationRulesError, 410, 'Notice settings moved to automation rules'],
   [AttachmentUploadNotAllowedError, 403, 'Attachment upload not allowed'],
   [AssignmentNotAllowedError, 403, 'Assignment not allowed'],
   [AssigneeNotInProductError, 422, 'Assignee not in product'],

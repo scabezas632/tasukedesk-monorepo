@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { productSlaSchema, updateProductSlaRequestSchema, acknowledgementSettingsSchema, configureAcknowledgementRequestSchema, configureEscalationNoticeRequestSchema, escalationNoticeSettingsSchema, configureSatisfactionSurveyRequestSchema, satisfactionSurveySettingsSchema, satisfactionSurveyMetricsQuerySchema, satisfactionSurveyMetricsSchema, satisfactionSurveyBreakdownQuerySchema, satisfactionSurveyBreakdownSchema, configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, replySettingsSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema } from '@tasuke/contracts';
-import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, ConfigureAcknowledgementRequest, ConfigureEscalationNoticeRequest, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
+import type { ProductSla, UpdateProductSlaRequest, AcknowledgementSettings, EscalationNoticeSettings, ConfigureSatisfactionSurveyRequest, SatisfactionSurveySettings, SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery, SatisfactionSurveyBreakdown, SatisfactionSurveyBreakdownQuery, ConfigureCustomerIdentityRequest, ConfigureReplySettingsRequest, CreateProductRequest, ReplySettings, ListProductsQuery, Product, ProductCreated, ProductList, RenameProductRequest } from '@tasuke/contracts';
+import { ApiOperation } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -10,8 +11,10 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ConfigureCustomerIdentity } from '../../application/configure-customer-identity.js';
 import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
-import { ConfigureAcknowledgement, GetAcknowledgement } from '../../application/acknowledgement-settings.js';
-import { ConfigureEscalationNotice, GetEscalationNotice } from '../../application/escalation-notice-settings.js';
+import { GetAcknowledgement } from '../../application/acknowledgement-settings.js';
+import { GetEscalationNotice } from '../../application/escalation-notice-settings.js';
+import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../../application/satisfaction-survey-settings.js';
 import { GetSatisfactionSurveyBreakdown } from '../../../analytics/application/get-satisfaction-survey-breakdown.js';
 import { GetSatisfactionSurveyMetrics } from '../../../analytics/application/get-satisfaction-survey-metrics.js';
@@ -64,9 +67,7 @@ export class ProductsController {
     private readonly configureCustomerIdentity: ConfigureCustomerIdentity,
     private readonly configureReplySettings: ConfigureReplySettings,
     private readonly getReplySettings: GetReplySettings,
-    private readonly configureAcknowledgementOf: ConfigureAcknowledgement,
     private readonly getAcknowledgement: GetAcknowledgement,
-    private readonly configureEscalationNoticeOf: ConfigureEscalationNotice,
     private readonly getEscalationNotice: GetEscalationNotice,
     private readonly configureSatisfactionSurveyOf: ConfigureSatisfactionSurvey,
     private readonly getSatisfactionSurveySettings: GetSatisfactionSurveySettings,
@@ -186,8 +187,12 @@ export class ProductsController {
     orProblem(await this.configureReplySettings.execute({ actor, productId: path.productId, ...body }));
   }
 
-  /** ADR-0050 §1-3: the acknowledgement of new e-mail tickets, read by every agent with a role in the product (off until configured), with the default text to start from. */
+  /**
+   * ADR-0050 §1-3: the acknowledgement of new e-mail tickets, read by every agent with a role in the product (off until configured), with the default text to start from.
+   * Deprecated (ADR-0085 §9): the pre-created rule «Acuse de recibo» sends it now; this reads what the product stored before.
+   */
   @Get(':productId/acknowledgement')
+  @ApiOperation({ deprecated: true, summary: 'Legacy acknowledgement setting (read only; see the automation rules)' })
   @UseGuards(AgentAuthGuard)
   @ApiOk(acknowledgementSettingsSchema)
   @ApiProblems(401, 403, 404, 500)
@@ -196,23 +201,24 @@ export class ProductsController {
   }
 
   /**
-   * The PRODUCT_ADMIN of the product turns the acknowledgement on or off and writes its template (ADR-0050 §2): only `{{ticket.number}}`, `{{ticket.subject}}` and
-   * `{{product.name}}`; any other field, or turning it on without a template, is 422 `INVALID_ACKNOWLEDGEMENT_SETTINGS`. Audited without the text.
+   * Gone (ADR-0085 §9): the acknowledgement is the product's pre-created rule «Acuse de recibo», configured among its automation rules. Answers 410
+   * `NOTICE_SETTINGS_MOVED_TO_AUTOMATION_RULES` to every agent; a well-formed body is still parsed (422 otherwise) so existing SDK clients keep compiling.
    */
   @Put(':productId/acknowledgement')
+  @ApiOperation({ deprecated: true, summary: 'Gone: configure the acknowledgement in the automation rules' })
   @UseGuards(AgentAuthGuard)
-  @ApiNoContent({ description: 'New e-mail tickets of the product are acknowledged as configured' })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
-  async configureAcknowledgement(
-    @Param({ schema: productPath }) path: ProductPath,
-    @Body({ schema: configureAcknowledgementRequestSchema }) body: ConfigureAcknowledgementRequest,
-    @CurrentActor() actor: AgentActorRef,
-  ): Promise<void> {
-    orProblem(await this.configureAcknowledgementOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
+  @ApiProblems(401, 410, 422, 500)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parsed and documented only, so existing SDK clients keep compiling
+  configureAcknowledgement(@Param({ schema: productPath }) _path: ProductPath, @Body({ schema: configureAcknowledgementRequestSchema }) _body: unknown): never {
+    return orProblem(Err(new NoticeSettingsMovedToAutomationRulesError()));
   }
 
-  /** ADR-0053 §1-3: the notice to the customer of an escalated ticket, read by every agent with a role in the product (off until configured), with the suggested text. */
+  /**
+   * ADR-0053 §1-3: the notice to the customer of an escalated ticket, read by every agent with a role in the product (off until configured), with the suggested text.
+   * Deprecated (ADR-0085 §9): the pre-created rule «Aviso al derivar» sends it now; this reads what the product stored before.
+   */
   @Get(':productId/escalation-notice')
+  @ApiOperation({ deprecated: true, summary: 'Legacy escalation notice setting (read only; see the automation rules)' })
   @UseGuards(AgentAuthGuard)
   @ApiOk(escalationNoticeSettingsSchema)
   @ApiProblems(401, 403, 404, 500)
@@ -221,19 +227,16 @@ export class ProductsController {
   }
 
   /**
-   * The PRODUCT_ADMIN of the product turns the escalation notice on or off and writes its template (ADR-0053 §2): only `{{ticket.number}}`, `{{product.name}}` and
-   * `{{contact.firstName}}`; any other field, or turning it on without a template, is 422 `INVALID_ESCALATION_NOTICE_SETTINGS`. Audited without the text.
+   * Gone (ADR-0085 §9): the escalation notice is the product's pre-created rule «Aviso al derivar», configured among its automation rules. Answers 410
+   * `NOTICE_SETTINGS_MOVED_TO_AUTOMATION_RULES` to every agent; a well-formed body is still parsed (422 otherwise) so existing SDK clients keep compiling.
    */
   @Put(':productId/escalation-notice')
+  @ApiOperation({ deprecated: true, summary: 'Gone: configure the escalation notice in the automation rules' })
   @UseGuards(AgentAuthGuard)
-  @ApiNoContent({ description: 'The customers of escalated e-mail tickets of the product are told as configured' })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
-  async configureEscalationNotice(
-    @Param({ schema: productPath }) path: ProductPath,
-    @Body({ schema: configureEscalationNoticeRequestSchema }) body: ConfigureEscalationNoticeRequest,
-    @CurrentActor() actor: AgentActorRef,
-  ): Promise<void> {
-    orProblem(await this.configureEscalationNoticeOf.execute({ actor, productId: path.productId, enabled: body.enabled, template: body.template }));
+  @ApiProblems(401, 410, 422, 500)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parsed and documented only, so existing SDK clients keep compiling
+  configureEscalationNotice(@Param({ schema: productPath }) _path: ProductPath, @Body({ schema: configureEscalationNoticeRequestSchema }) _body: unknown): never {
+    return orProblem(Err(new NoticeSettingsMovedToAutomationRulesError()));
   }
 
   /** ADR-0086 §1: the satisfaction survey after a resolution, read by every agent with a role in the product (off until configured), with the suggested text. */

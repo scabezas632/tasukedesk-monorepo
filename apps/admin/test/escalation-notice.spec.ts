@@ -15,7 +15,6 @@ test.describe('the escalation notice to the customer', () => {
     await test.step('the replies screen points to automations instead of the legacy panel', async () => {
       await page.goto('/product/replies');
       await expect(page.getByRole('region', { name: message('config.replies.customerNotices.title') })).toBeVisible();
-      await expect(page.getByRole('region', { name: message('config.escalationNotice.title') })).toHaveCount(0);
     });
 
     await test.step('the pre-created rule is turned on and its notice template is saved', async () => {

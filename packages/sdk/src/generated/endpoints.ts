@@ -3635,6 +3635,10 @@ export const getProductsAcknowledgementUrl = (productId: string,) => {
   return `/v1/products/${encodeURIComponent(String(productId))}/acknowledgement`
 }
 
+/**
+ * @deprecated
+ * @summary Legacy acknowledgement setting (read only; see the automation rules)
+ */
 export const productsAcknowledgement = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcknowledgementSettings> => {
 
   return tasukeFetch<AcknowledgementSettings>(getProductsAcknowledgementUrl(productId),
@@ -3656,8 +3660,12 @@ export const getProductsConfigureAcknowledgementUrl = (productId: string,) => {
   return `/v1/products/${encodeURIComponent(String(productId))}/acknowledgement`
 }
 
+/**
+ * @deprecated
+ * @summary Gone: configure the acknowledgement in the automation rules
+ */
 export const productsConfigureAcknowledgement = async (productId: string,
-    configureAcknowledgementRequest: ConfigureAcknowledgementRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    configureAcknowledgementRequest: ConfigureAcknowledgementRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -3673,7 +3681,7 @@ export const productsConfigureAcknowledgement = async (productId: string,
     }
     return headers;
   };
-return tasukeFetch<void>(getProductsConfigureAcknowledgementUrl(productId),
+return tasukeFetch<unknown>(getProductsConfigureAcknowledgementUrl(productId),
   {
     ...options,
     method: 'PUT',
@@ -4108,6 +4116,10 @@ export const getProductsEscalationNoticeUrl = (productId: string,) => {
   return `/v1/products/${encodeURIComponent(String(productId))}/escalation-notice`
 }
 
+/**
+ * @deprecated
+ * @summary Legacy escalation notice setting (read only; see the automation rules)
+ */
 export const productsEscalationNotice = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<EscalationNoticeSettings> => {
 
   return tasukeFetch<EscalationNoticeSettings>(getProductsEscalationNoticeUrl(productId),
@@ -4129,8 +4141,12 @@ export const getProductsConfigureEscalationNoticeUrl = (productId: string,) => {
   return `/v1/products/${encodeURIComponent(String(productId))}/escalation-notice`
 }
 
+/**
+ * @deprecated
+ * @summary Gone: configure the escalation notice in the automation rules
+ */
 export const productsConfigureEscalationNotice = async (productId: string,
-    configureEscalationNoticeRequest: ConfigureEscalationNoticeRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    configureEscalationNoticeRequest: ConfigureEscalationNoticeRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -4146,7 +4162,7 @@ export const productsConfigureEscalationNotice = async (productId: string,
     }
     return headers;
   };
-return tasukeFetch<void>(getProductsConfigureEscalationNoticeUrl(productId),
+return tasukeFetch<unknown>(getProductsConfigureEscalationNoticeUrl(productId),
   {
     ...options,
     method: 'PUT',

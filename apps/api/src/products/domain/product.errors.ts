@@ -186,3 +186,14 @@ export class SlaCompanyNotFoundError extends DomainError {
     super('The company does not exist');
   }
 }
+
+/**
+ * ADR-0085 §9: the acknowledgement (ADR-0050) and escalation notice (ADR-0053) settings became the product's pre-created automation rules, so their old PUT
+ * endpoints are gone (410). The detail points at where the notice is configured now.
+ */
+export class NoticeSettingsMovedToAutomationRulesError extends DomainError {
+  readonly code = 'NOTICE_SETTINGS_MOVED_TO_AUTOMATION_RULES';
+  constructor() {
+    super("This notice is configured in the product's automation rules now (GET /v1/products/{productId}/automation-rules, ADR-0085); this setting is gone");
+  }
+}

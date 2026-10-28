@@ -72,16 +72,6 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
     { method: 'PUT', url: `/api/products/${P}/reply-settings`, body: { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }, successKey: 'config.toast.repliesConfigured' },
   ],
   [
-    'configures the acknowledgement of new e-mail tickets (ADR-0050)',
-    { kind: 'acknowledgement.configure', productId: P, enabled: true, template: 'Ticket {{ticket.number}}' },
-    { method: 'PUT', url: `/api/products/${P}/acknowledgement`, body: { enabled: true, template: 'Ticket {{ticket.number}}' }, successKey: 'config.toast.acknowledgementConfigured' },
-  ],
-  [
-    'configures the escalation notice to the customer (ADR-0053)',
-    { kind: 'escalationNotice.configure', productId: P, enabled: false, template: null },
-    { method: 'PUT', url: `/api/products/${P}/escalation-notice`, body: { enabled: false, template: null }, successKey: 'config.toast.escalationNoticeConfigured' },
-  ],
-  [
     'registers a support mailbox (ADR-0048 §3)',
     { kind: 'mailbox.register', address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true, mode: 'READ_ONLY' },
     { method: 'POST', url: '/api/mailboxes', body: { address: 'soporte@acme.test', aliases: ['ayuda@acme.test'], productId: null, plusAddressing: true, mode: 'READ_ONLY' }, successKey: 'mailboxes.toast.registered' },
