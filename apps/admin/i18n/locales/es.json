@@ -1828,7 +1828,7 @@
       "customerNotices": {
         "title": "Avisos al cliente",
         "purpose": "Correos automáticos al cliente cuando se crea un ticket por correo o cuando se deriva.",
-        "lead": "Estos avisos son reglas de automatización del producto (ADR-0085). Editálos en Automatizaciones, no acá.",
+        "lead": "Estos avisos son reglas de automatización del producto. Edítalos en Automatizaciones, no aquí.",
         "openAutomations": "Ir a automatizaciones",
         "rule": {
           "acknowledgement": "Acuse de recibo — ticket nuevo por correo",
@@ -1914,7 +1914,7 @@
         "all": "Cumplir todas estas",
         "allHint": "Cada condición de abajo debe cumplirse.",
         "any": "Cumplir alguna de estas",
-        "anyHint": "Al menos una condición de abajo debe cumplirse (dejá vacío para omitir).",
+        "anyHint": "Al menos una condición de abajo debe cumplirse (deja este grupo vacío para omitirlo).",
         "add": "Agregar condición",
         "remove": "Quitar",
         "fieldLabel": "Campo",
@@ -1989,7 +1989,7 @@
         "noteSourceQuickReply": "Respuesta rápida del producto",
         "quickReply": "Respuesta rápida",
         "quickReplyMissing": "Respuesta rápida referenciada (no está en la lista)",
-        "quickReplyLoadFailed": "No se pudieron cargar las respuestas rápidas; volvé a elegir después de guardar otros cambios.",
+        "quickReplyLoadFailed": "No se pudieron cargar las respuestas rápidas; vuelve a elegir después de guardar otros cambios.",
         "notifyRecipients": "Destinatarios",
         "notifyAssignee": "Responsable actual",
         "notifyOwnerTeam": "Equipo dueño",
@@ -1997,20 +1997,20 @@
         "notifyAgents": "Agentes indicados",
         "notifyAgentsPick": "Agentes a avisar",
         "agentNoticeText": "Texto del aviso",
-        "invalid": "Completá el nombre y al menos una acción válida.",
+        "invalid": "Completa el nombre y al menos una acción válida.",
         "validation": {
-          "name": "Escribí un nombre para la regla.",
-          "actions": "Elegí al menos una acción.",
-          "timeAmount": "Ingresá un número entero de al menos 1.",
-          "timeScopeClosed": "Las reglas por tiempo no pueden usar la categoría Cerrado. Elegí otro alcance.",
-          "noteText": "Escribí el texto de la nota interna.",
-          "noticeText": "Escribí la plantilla del aviso al cliente.",
-          "agentNoticeText": "Escribí el texto que verán los agentes.",
-          "topic": "Elegí un tema.",
-          "quickReply": "Elegí una respuesta rápida.",
-          "notifyTeam": "Elegí un equipo.",
-          "notifyAgents": "Elegí al menos un agente.",
-          "condition": "Completá cada condición (equipo y estado necesitan un valor)."
+          "name": "Escribe un nombre para la regla.",
+          "actions": "Elige al menos una acción.",
+          "timeAmount": "Ingresa un número entero de al menos 1.",
+          "timeScopeClosed": "Las reglas por tiempo no pueden usar la categoría Cerrado. Elige otro alcance.",
+          "noteText": "Escribe el texto de la nota interna.",
+          "noticeText": "Escribe la plantilla del aviso al cliente.",
+          "agentNoticeText": "Escribe el texto que verán los agentes.",
+          "topic": "Elige un tema.",
+          "quickReply": "Elige una respuesta rápida.",
+          "notifyTeam": "Elige un equipo.",
+          "notifyAgents": "Elige al menos un agente.",
+          "condition": "Completa cada condición (equipo y estado necesitan un valor)."
         }
       }
     },
@@ -2096,7 +2096,7 @@
     "satisfactionSurvey": {
       "title": "Encuesta de satisfacción",
       "description": "Cuando un ticket queda resuelto, el cliente puede recibir una encuesta breve por correo. Defines la espera, la frecuencia, la escala y el texto del aviso.",
-      "cardPurpose": "Mide la satisfacción tras cada resolución (ADR-0086). Viene apagada hasta que la actives y guardes una plantilla con el enlace de la encuesta.",
+      "cardPurpose": "Mide la satisfacción tras cada resolución. Viene apagada hasta que la actives y guardes una plantilla con el enlace de la encuesta.",
       "disabledBanner": "La encuesta está apagada en este producto. No se envía nada hasta que la actives y guardes la configuración.",
       "firstUse": {
         "text": "La encuesta está apagada. Parte del texto sugerido, ajusta los valores y guarda cuando quieras enviar.",
