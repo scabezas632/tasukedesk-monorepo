@@ -105,6 +105,13 @@ export {
   satisfactionSurveySettingsSchema,
 } from './satisfaction-survey-settings.js';
 export type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings } from './satisfaction-survey-settings.js';
+export {
+  satisfactionSurveyMetricsQuerySchema,
+  satisfactionSurveyMetricsSchema,
+  satisfactionSurveyRatingBucketSchema,
+  satisfactionSurveyLowRatingReasonBucketSchema,
+} from './satisfaction-survey-metrics.js';
+export type { SatisfactionSurveyMetrics, SatisfactionSurveyMetricsQuery } from './satisfaction-survey-metrics.js';
 export { productSlaSchema, updateProductSlaRequestSchema, MAX_SLA_TARGET_MINUTES, MAX_SLA_LEVEL_ROWS, MAX_SLA_INTERVALS_PER_DAY, MAX_SLA_HOLIDAYS } from './product-sla.js';
 export type { ProductSla, UpdateProductSlaRequest } from './product-sla.js';
 export {

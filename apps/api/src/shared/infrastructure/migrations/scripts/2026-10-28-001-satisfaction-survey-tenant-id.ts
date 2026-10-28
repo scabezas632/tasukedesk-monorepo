@@ -30,7 +30,9 @@ export const satisfactionSurveyTenantId: Migration = {
       const rows = await surveys.find({ tenantId: { $exists: false } }, { projection: { _id: 1, ticketId: 1 }, sort: { _id: 1 }, limit: page }).toArray();
       if (rows.length === 0) return;
       const ticketIds = rows.map((row) => row.ticketId);
-      const owners = await tickets.find({ _id: { $in: ticketIds } }, { projection: { _id: 1, tenantId: 1 } }).toArray();
+      const owners = await tickets
+        .find({ _id: { $in: ticketIds } } as unknown as Parameters<typeof tickets.find>[0], { projection: { _id: 1, tenantId: 1 } })
+        .toArray();
       const tenantOf = new Map(owners.map((ticket) => [String(ticket._id), ticket.tenantId]));
       const writes = rows.flatMap((row) => {
         const tenantId = tenantOf.get(String(row.ticketId)) ?? fallbackTenantId;

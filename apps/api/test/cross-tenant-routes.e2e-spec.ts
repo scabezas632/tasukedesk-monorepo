@@ -298,6 +298,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),
   ],
   'GET /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND)],
+  'GET /v1/products/{productId}/satisfaction-survey/metrics': (_, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey/metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
+  ],
   'PUT /v1/products/{productId}/satisfaction-survey': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/satisfaction-survey`, NOT_FOUND, SATISFACTION_SURVEY_PUT)],
   'PUT /v1/products/{productId}/default-new-status': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/default-new-status`, NOT_FOUND, { statusId: b.statusId }),

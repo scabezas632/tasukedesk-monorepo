@@ -144,6 +144,8 @@ import type {
   ProductList,
   ProductSla,
   ProductsListParams,
+  ProductsSatisfactionSurveyMetrics200,
+  ProductsSatisfactionSurveyMetricsParams,
   ProvideEscalationInformationRequest,
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
@@ -4298,6 +4300,36 @@ return tasukeFetch<void>(getProductsConfigureSatisfactionSurveyUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureSatisfactionSurveyRequest)
+  }
+);}
+
+
+
+export const getProductsSatisfactionSurveyMetricsUrl = (productId: string,
+    params: ProductsSatisfactionSurveyMetricsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey/metrics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/satisfaction-survey/metrics`
+}
+
+export const productsSatisfactionSurveyMetrics = async (productId: string,
+    params: ProductsSatisfactionSurveyMetricsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ProductsSatisfactionSurveyMetrics200> => {
+
+  return tasukeFetch<ProductsSatisfactionSurveyMetrics200>(getProductsSatisfactionSurveyMetricsUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

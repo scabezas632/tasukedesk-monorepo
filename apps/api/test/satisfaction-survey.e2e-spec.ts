@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ticketActivityPageSchema } from '@tasuke/contracts';
+import { ticketActivityPageSchema, satisfactionSurveyMetricsSchema } from '@tasuke/contracts';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -177,6 +177,24 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(rated?.['rating']).toBe(1);
     const afterRating = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
     expect(afterRating.some((line) => line.type === 'SATISFACTION_RATED')).toBe(true);
+
+    const sentAt = rated?.['sentAt'] as Date;
+    const ratedAt = rated?.['ratedAt'] as Date;
+    const metrics = satisfactionSurveyMetricsSchema.parse(
+      (
+        await w
+          .as(
+            w.http.get(
+              `/v1/products/${w.productA}/satisfaction-survey/metrics?from=${encodeURIComponent(new Date(sentAt.getTime() - HOUR_MS).toISOString())}&to=${encodeURIComponent(new Date(ratedAt.getTime() + HOUR_MS).toISOString())}`,
+            ),
+            w.agent(w.ada),
+          )
+          .expect(200)
+      ).body,
+    );
+    expect(metrics.sentCount).toBe(1);
+    expect(metrics.respondedCount).toBe(1);
+    expect(metrics.csatPercent).toBe(100);
   });
 
   it('records survey-skipped when the ticket suppresses the survey', async () => {

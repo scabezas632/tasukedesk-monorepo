@@ -53,3 +53,5 @@ export const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
 );
 
 SatisfactionSurveySchema.index({ tenantId: 1, ticketId: 1, resolutionCycle: 1 }, { unique: true });
+SatisfactionSurveySchema.index({ tenantId: 1, productId: 1, sentAt: 1 });
+SatisfactionSurveySchema.index({ tenantId: 1, productId: 1, ratedAt: 1 });

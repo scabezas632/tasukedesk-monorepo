@@ -396,7 +396,8 @@ rutas del cliente (ADR-0044).
 Tiempo de primera respuesta y de resolución, cumplimiento del SLA del cliente y de las
 metas internas por nivel, backlog por tema y por categoría de estado, volumen por canal y agente, porcentaje de
 tickets resueltos sin derivar, tasa de redirección y devolución por equipo, tiempo entre
-resolución de la derivación y comunicación al cliente. Todo filtrable por producto.
+resolución de la derivación y comunicación al cliente, CSAT por producto (ADR-0086 §7:
+`GET /v1/products/{productId}/satisfaction-survey/metrics`). Todo filtrable por producto.
 
 ## Casillas de correo (ADR-0048)
 
