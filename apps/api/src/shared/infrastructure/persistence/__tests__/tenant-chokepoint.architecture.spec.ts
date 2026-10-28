@@ -135,6 +135,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Gives every product its acknowledgement and escalation notice as pre-created rules (ADR-0085 §9) once, first in its order, with its mark, in every organization location: in the tenant of each product.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-28-001-satisfaction-survey-tenant-id.ts',
+    classes: [],
+    reason: 'Backfills tenantId on satisfaction survey documents stored without it (ADR-0086), from their ticket, in every organization location.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

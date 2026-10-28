@@ -16,8 +16,6 @@ import { SEND_SATISFACTION_SURVEY_TASK, sendSurveyDedupeKey } from '../src/satis
 import { SATISFACTION_SURVEY_TOKEN } from '../src/satisfaction/satisfaction.tokens.js';
 import { AssignTicket } from '../src/ticketing/application/assign-ticket.js';
 import { TransitionTicket } from '../src/ticketing/application/transition-ticket.js';
-import type { Scheduler } from '../src/shared/application/scheduler.js';
-import { SCHEDULER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
 import { expectOk } from './support/result.js';
 import type { ActorRef } from '../src/shared/kernel/actor-ref.js';
@@ -225,8 +223,8 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(await w.connection.collection('scheduled_tasks').countDocuments({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING })).toBe(1);
 
     const pendingId = (await w.connection.collection('scheduled_tasks').findOne({ dedupeKey: dedupe, status: ScheduledTaskStatus.PENDING }))?._id;
-    const cancelled = await testTenants.run(TEST_TENANT_ID, () => w.app.get<Scheduler>(SCHEDULER).cancelByKey(dedupe));
-    expect(cancelled).toBe(true);
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/messages`), await w.customer()).send({ body: 'Actually still need help' }).expect(201);
+    await settle();
     expect(await w.connection.collection('scheduled_tasks').findOne({ _id: pendingId })).toMatchObject({ status: ScheduledTaskStatus.CANCELLED });
     await w.connection.collection('scheduled_tasks').updateMany({ type: SEND_SATISFACTION_SURVEY_TASK, status: ScheduledTaskStatus.PENDING }, { $set: { runAt: w.clock.now() } });
     await runner.runDue();

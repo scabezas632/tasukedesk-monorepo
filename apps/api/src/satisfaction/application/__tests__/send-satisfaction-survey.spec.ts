@@ -8,12 +8,13 @@ import { InMemorySatisfactionSurveyRepository } from '../../../../test/in-memory
 import { InMemorySystemNoticeLog } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { EventDispatcher } from '../../../shared/application/event-dispatcher.js';
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { SendSystemNotice } from '../../../ticketing/application/send-system-notice.js';
 import { SystemNoticeKind } from '../../../ticketing/application/system-notice.policy.js';
-import { SATISFACTION_SURVEY_SKIPPED } from '../../domain/satisfaction-survey.js';
+import { SatisfactionSurvey, SATISFACTION_SURVEY_SKIPPED } from '../../domain/satisfaction-survey.js';
 import type { TicketSurveyContext, TicketSurveyContextReader } from '../ports/ticket-survey-context.js';
 import type { SatisfactionSurveyLink } from '../ports/satisfaction-survey-link.js';
 import { SendSatisfactionSurvey } from '../send-satisfaction-survey.js';
@@ -123,6 +124,69 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       new FakeAppLogger(),
     );
     await wired.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
+    expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).toBeNull();
+  });
+
+  it('marks sent on retry when the survey exists and the notice record is already SENT', async () => {
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+    });
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const noticeLog = new InMemorySystemNoticeLog();
+    const opened = SatisfactionSurvey.open(
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
+      contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }),
+    );
+    const survey = opened.unwrap();
+    await surveys.save(survey);
+    const record = await noticeLog.open({ id: ids.next(), ticketId: TICKET, kind: SystemNoticeKind.SATISFACTION_SURVEY, productId: PRODUCT, at: clock.now(), windowKey: survey.id });
+    await noticeLog.settle(record.id, { status: 'SENT', at: clock.now() });
+    const notices = { execute: vi.fn() } as unknown as SendSystemNotice;
+    const send = new SendSatisfactionSurvey(
+      { contextOf: async () => baseContext() },
+      surveys,
+      products,
+      notices,
+      noticeLog,
+      { canIssue: true, linkFor: async () => 'https://desk.example/s' } satisfies SatisfactionSurveyLink,
+      new InMemoryEventRecorder(),
+      new InMemoryUnitOfWork(),
+      contexts,
+      new FakeAppLogger(),
+    );
+    expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1, attempt: 2 })).toEqual(TaskOutcome.completed());
+    expect(notices.execute).not.toHaveBeenCalled();
+    expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).not.toBeNull();
+  });
+
+  it('retries the task when the notice stays pending after send and drain', async () => {
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, template: 'Hi {{survey.link}}' },
+    });
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const noticeLog = new InMemorySystemNoticeLog();
+    const notices = {
+      execute: vi.fn(async (run: { surveyId?: string }) => {
+        await noticeLog.open({ id: ids.next(), ticketId: TICKET, kind: SystemNoticeKind.SATISFACTION_SURVEY, productId: PRODUCT, at: clock.now(), windowKey: run.surveyId as string });
+        return TaskOutcome.completed();
+      }),
+    } as unknown as SendSystemNotice;
+    const send = new SendSatisfactionSurvey(
+      { contextOf: async () => baseContext() },
+      surveys,
+      products,
+      notices,
+      noticeLog,
+      { canIssue: true, linkFor: async ({ surveyId }) => `https://desk.example/s/${surveyId}` } satisfies SatisfactionSurveyLink,
+      new InMemoryEventRecorder(),
+      new InMemoryUnitOfWork(),
+      contexts,
+      new FakeAppLogger(),
+      { drain: async () => 0 } as EventDispatcher & { drain: () => Promise<number> },
+    );
+    expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 })).toEqual(TaskOutcome.retry());
     expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).toBeNull();
   });
 

@@ -19,6 +19,9 @@ import type { TicketSurveyContext, TicketSurveyContextReader } from './ports/tic
 import { SatisfactionSurvey, type SurveySkipReason } from '../domain/satisfaction-survey.js';
 import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey.repository.js';
 
+/** ponytail: caps in-process outbox drains after a notice; raise if legitimate survey delivery needs more passes. */
+const MAX_OUTBOX_DRAIN_PASSES = 32;
+
 export interface SendSatisfactionSurveyCommand {
   readonly tenantId: TenantId;
   readonly ticketId: string;
@@ -111,16 +114,27 @@ export class SendSatisfactionSurvey {
       attempt,
     });
     if (notice.kind !== 'COMPLETED') return notice;
-    await this.drainOutbox();
+    const drained = await this.drainOutbox();
+    if (drained.hitLimit) {
+      this.logger.warn('satisfaction_survey_outbox_drain_capped', { ticketId: ticket.ticketId, resolutionCycle: command.resolutionCycle, passes: drained.passes });
+      return TaskOutcome.retry();
+    }
     if (await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx)) return TaskOutcome.completed();
-    return TaskOutcome.completed();
+    this.logger.warn('satisfaction_survey_notice_not_sent', { ticketId: ticket.ticketId, resolutionCycle: command.resolutionCycle, surveyId: survey.id });
+    return TaskOutcome.retry();
   }
 
   /** Lets outbox-driven notice work finish before reading the system-notice log (Phase 1 in-process dispatcher). */
-  private async drainOutbox(): Promise<void> {
+  private async drainOutbox(): Promise<{ readonly passes: number; readonly hitLimit: boolean }> {
     const drain = this.dispatcher?.drain;
-    if (drain === undefined) return;
-    while ((await drain.call(this.dispatcher)) > 0);
+    if (drain === undefined) return { passes: 0, hitLimit: false };
+    let passes = 0;
+    for (;;) {
+      if (passes >= MAX_OUTBOX_DRAIN_PASSES) return { passes, hitLimit: true };
+      const handled = await drain.call(this.dispatcher);
+      passes += 1;
+      if (handled === 0) return { passes, hitLimit: false };
+    }
   }
 
   /** Marks the survey sent when the notice record is SENT (idempotent; reloads the aggregate on retries). */
