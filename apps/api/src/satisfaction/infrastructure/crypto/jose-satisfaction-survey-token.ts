@@ -1,5 +1,5 @@
 import { createSecretKey, hkdfSync } from 'node:crypto';
-import { errors, jwtVerify, SignJWT } from 'jose';
+import { decodeProtectedHeader, errors, jwtVerify, SignJWT } from 'jose';
 import type {
   SatisfactionSurveyTokenClaims,
   SatisfactionSurveyTokenIssuer,
@@ -34,27 +34,62 @@ class UnavailableSatisfactionSurveyTokenIssuer implements SatisfactionSurveyToke
   }
 }
 
+type SurveyTokenKey = ReturnType<typeof createSecretKey>;
+
+function surveyTokenKeyOf(master: Buffer): SurveyTokenKey {
+  return createSecretKey(Buffer.from(hkdfSync('sha256', master, HKDF_SALT, HKDF_PURPOSE, 32)));
+}
+
+/**
+ * Signs with the key derived from the keyring's active key and names it in the `kid` header; verifies with the key the `kid` names, so the links already sent
+ * (valid 14 days) keep working after the sealing key rotates. A token without a `kid` (issued before it was added) is tried against every key of the keyring.
+ */
 class JoseSatisfactionSurveyTokenIssuer implements SatisfactionSurveyTokenIssuer {
   readonly available = true;
-  private readonly key: ReturnType<typeof createSecretKey>;
+  private readonly keys: ReadonlyMap<string, SurveyTokenKey>;
 
-  constructor(master: Buffer) {
-    const derived = Buffer.from(hkdfSync('sha256', master, HKDF_SALT, HKDF_PURPOSE, 32));
-    this.key = createSecretKey(derived);
+  constructor(
+    private readonly activeKeyId: string,
+    masters: readonly { readonly id: string; readonly key: Buffer }[],
+  ) {
+    this.keys = new Map(masters.map(({ id, key }) => [id, surveyTokenKeyOf(key)]));
   }
 
   async issue(input: { readonly surveyId: string; readonly tenantId: TenantId; readonly expiresAt: Date }): Promise<string> {
     return new SignJWT({ tid: input.tenantId })
-      .setProtectedHeader({ alg: 'HS256' })
+      .setProtectedHeader({ alg: 'HS256', kid: this.activeKeyId })
       .setSubject(input.surveyId)
       .setAudience(SATISFACTION_SURVEY_TOKEN_AUDIENCE)
       .setExpirationTime(input.expiresAt)
-      .sign(this.key);
+      .sign(this.keys.get(this.activeKeyId) as SurveyTokenKey);
   }
 
   async verify(token: string): Promise<SatisfactionSurveyTokenVerification | undefined> {
+    for (const key of this.candidateKeysOf(token)) {
+      const verified = await this.verifyWith(token, key);
+      if (verified !== undefined) return verified;
+    }
+    return undefined;
+  }
+
+  private candidateKeysOf(token: string): readonly SurveyTokenKey[] {
+    let kid: unknown;
     try {
-      const { payload } = await jwtVerify(token, this.key, { audience: SATISFACTION_SURVEY_TOKEN_AUDIENCE, algorithms: ['HS256'] });
+      kid = decodeProtectedHeader(token).kid;
+    } catch {
+      return [];
+    }
+    if (kid === undefined) {
+      const active = this.keys.get(this.activeKeyId) as SurveyTokenKey;
+      return [active, ...[...this.keys.values()].filter((key) => key !== active)];
+    }
+    const named = typeof kid === 'string' ? this.keys.get(kid) : undefined;
+    return named === undefined ? [] : [named];
+  }
+
+  private async verifyWith(token: string, key: SurveyTokenKey): Promise<SatisfactionSurveyTokenVerification | undefined> {
+    try {
+      const { payload } = await jwtVerify(token, key, { audience: SATISFACTION_SURVEY_TOKEN_AUDIENCE, algorithms: ['HS256'] });
       const claims = claimsOf(payload);
       return claims === undefined ? undefined : { claims, status: 'active' };
     } catch (error) {
@@ -68,6 +103,7 @@ class JoseSatisfactionSurveyTokenIssuer implements SatisfactionSurveyTokenIssuer
 }
 
 export function createSatisfactionSurveyTokenIssuer(config: SecretSealingConfig): SatisfactionSurveyTokenIssuer {
-  const active = config.keyring?.keys.find((key) => key.id === config.keyring?.activeKeyId);
-  return active === undefined ? new UnavailableSatisfactionSurveyTokenIssuer() : new JoseSatisfactionSurveyTokenIssuer(active.key);
+  const keyring = config.keyring;
+  const active = keyring?.keys.find((key) => key.id === keyring.activeKeyId);
+  return keyring === undefined || active === undefined ? new UnavailableSatisfactionSurveyTokenIssuer() : new JoseSatisfactionSurveyTokenIssuer(active.id, keyring.keys);
 }
