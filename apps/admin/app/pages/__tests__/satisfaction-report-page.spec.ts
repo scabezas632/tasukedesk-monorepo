@@ -40,16 +40,19 @@ const answer = (url: string): unknown => (url === SETTINGS_URL ? SETTINGS : url.
 let api: Mock<(url: string) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT' | 'NONE';
 let screenOptions: unknown;
+const workspaceAgent = ref<unknown>();
+const signedInAs = (current: typeof role) => ({ kind: 'AGENT', memberships: current === 'NONE' ? [] : [{ productId: PRODUCT, role: current }] });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 28, 15, 30));
   role = 'PRODUCT_ADMIN';
+  workspaceAgent.value = undefined;
   api = vi.fn((url: string) => Promise.resolve<unknown>(answer(url)));
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useWorkspace: () => ({ agent: ref({ kind: 'AGENT', memberships: role === 'NONE' ? [] : [{ productId: PRODUCT, role }] }) }),
+    useWorkspace: () => ({ agent: workspaceAgent }),
     useConfigScreen: (options: unknown) => {
       screenOptions = options;
       return {
@@ -89,7 +92,10 @@ afterEach(() => {
 });
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
-const page = () => mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
+const page = () => {
+  workspaceAgent.value = signedInAs(role);
+  return mount(SatisfactionReportPage, { attachTo: document.body, global: { stubs: { NuxtLink } } });
+};
 const urls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url !== SETTINGS_URL && !url.startsWith(BREAKDOWN_PATH));
 const breakdownUrls = (): string[] => api.mock.calls.map(([url]) => url).filter((url) => url.startsWith(BREAKDOWN_PATH));
 const metricsOnce = (answer: () => Promise<unknown>) => api.mockImplementationOnce((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : answer()));
@@ -237,6 +243,20 @@ describe('the «Informe de satisfacción» page of a product', () => {
     await flushPromises();
     expect(breakdownUrls().at(-1)).toContain('dimension=assignee');
     expect(wrapper.findAll('[data-part="csat-report-breakdown-name"]').map((cell) => cell.text())).toEqual(['Ada', es.config.satisfactionReport.breakdown.absent.assignee]);
+    wrapper.unmount();
+  });
+
+  it('shows the team again in the selector when a supervisor who chose the agents loses the role', async () => {
+    role = 'SUPERVISOR';
+    const wrapper = page();
+    await flushPromises();
+    await wrapper.get('[data-part="csat-report-breakdown-dimension"] select').setValue('assignee');
+    await flushPromises();
+    workspaceAgent.value = signedInAs('AGENT');
+    await flushPromises();
+    const select = wrapper.get('[data-part="csat-report-breakdown-dimension"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('ownerTeam');
+    expect(breakdownUrls().at(-1)).toContain('dimension=ownerTeam');
     wrapper.unmount();
   });
 

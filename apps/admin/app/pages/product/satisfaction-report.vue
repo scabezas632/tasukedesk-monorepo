@@ -58,8 +58,13 @@ const {
 );
 const dimensions = computed(() => breakdownDimensions(agent.value !== undefined && seesSatisfactionReport(agent.value, productId.value, 'SUPERVISOR')));
 const chosenDimension = ref<BreakdownDimension>('ownerTeam');
-// A choice the agent may no longer make (the role changed) falls back to the first one offered.
-const dimension = computed<BreakdownDimension>(() => (dimensions.value.includes(chosenDimension.value) ? chosenDimension.value : 'ownerTeam'));
+// A choice the agent may no longer make (the role changed) falls back to the first one offered, in the selector too.
+const dimension = computed<BreakdownDimension>({
+  get: () => (dimensions.value.includes(chosenDimension.value) ? chosenDimension.value : 'ownerTeam'),
+  set: (value) => {
+    chosenDimension.value = value;
+  },
+});
 const dimensionOptions = computed(() => dimensions.value.map((value) => ({ value, label: t(`config.satisfactionReport.breakdown.dimensions.${value}`) })));
 const {
   data: breakdown,
@@ -164,7 +169,7 @@ useHead({ title: () => t('config.satisfactionReport.title') });
                 {{ t('config.satisfactionReport.breakdown.title') }}
               </h2>
               <UiSelect
-                v-model="chosenDimension"
+                v-model="dimension"
                 compact
                 :label="t('config.satisfactionReport.breakdown.dimension')"
                 :options="dimensionOptions"
