@@ -5,8 +5,9 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { isLowRating } from '../../../shared/kernel/satisfaction-scale.js';
 import type { ReplySettingsDirectory } from '../../../ticketing/application/ports/reply-settings.directory.js';
 import type { NotifyAgents } from '../../../notifications/application/notify-agents.js';
-import { SatisfactionSurveySnapshotUnavailableError } from '../../application/satisfaction-survey-snapshot-unavailable.error.js';
+import { surveyForProjection } from '../../application/survey-for-projection.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
 
 const RATED = 'satisfaction.rated';
 const REASON = 'satisfaction-low-rating';
@@ -20,6 +21,7 @@ export class SatisfactionLowRatingNotificationsHandler implements EventHandler {
     private readonly notify: NotifyAgents,
     private readonly products: ReplySettingsDirectory,
     private readonly surveys: SatisfactionSurveyRepository,
+    private readonly clock: Clock,
   ) {}
 
   async handle(event: EventEnvelope): Promise<void> {
@@ -29,9 +31,9 @@ export class SatisfactionLowRatingNotificationsHandler implements EventHandler {
     if (rated.assigneeId === null) return;
     const settings = await this.products.replySettingsFor(rated.productId);
     if (settings.isNone() || !settings.unwrap().satisfactionSurvey.lowRatingBellEnabled) return;
-    const found = await this.surveys.findById(rated.surveyId);
-    if (found.isNone()) throw new SatisfactionSurveySnapshotUnavailableError(rated.surveyId);
-    const scale = found.unwrap().toSnapshot().scale;
+    const survey = surveyForProjection(await this.surveys.findById(rated.surveyId), rated.surveyId, event.occurredAt, this.clock.now(), 'bell');
+    if (survey === null) return;
+    const scale = survey.toSnapshot().scale;
     if (!isLowRating(scale, rated.rating)) return;
     const result = await this.notify.execute({
       actor: { type: 'SYSTEM', tenantId: event.tenantId, reason: REASON },

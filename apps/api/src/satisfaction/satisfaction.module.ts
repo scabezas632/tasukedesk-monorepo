@@ -85,14 +85,15 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
     @Inject(SATISFACTION_SURVEY_REPOSITORY) private readonly surveys: SatisfactionSurveyRepository,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(satisfactionEventSchemas)) this.schemas.register(type, schema);
     this.tasks.register(new SendSatisfactionSurveyTaskHandler(this.send));
     this.events.register(new ScheduleSatisfactionSurveyHandler(this.scheduler, this.products));
-    this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys));
-    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys));
+    this.events.register(new SatisfactionTicketActivityHandler(this.activity, this.surveys, this.clock));
+    this.events.register(new SatisfactionLowRatingNotificationsHandler(this.notify, this.products, this.surveys, this.clock));
   }
 }
 

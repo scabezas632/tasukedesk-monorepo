@@ -64,8 +64,11 @@ const valid: Record<string, Record<string, unknown>> = {
 
 const entry = (type: string, change: Record<string, unknown> = {}) => ({ ...base, type, ...valid[type], ...change });
 
-/** Keys a person's data would travel under (golden rules 2 and 7): no entry declares one. Word boundaries avoid false positives (`resolutionCycle`, `reasonTexts`). */
-const PERSONAL_KEY = /email|phone|address|\bname\b|body|\btext\b|subject|\bnote\b|summary|question|answer|\bresolution\b/i;
+/** Substrings that must not appear in fact field names (golden rules 2 and 7), except the closed-set keys in `ALLOWED_FACT_KEYS`. */
+const PERSONAL_FRAGMENT = /email|phone|address|name|body|text|subject|note|summary|question|answer|resolution/i;
+const ALLOWED_FACT_KEYS = new Set(['reason', 'reasonTexts', 'resolutionCycle', 'comment']);
+
+const forbiddenPersonalKeys = (keys: readonly string[]): string[] => keys.filter((key) => PERSONAL_FRAGMENT.test(key) && !ALLOWED_FACT_KEYS.has(key));
 
 describe('ticketActivityEntrySchema (ADR-0067)', () => {
   it('has one member per fact the history tells, and a valid sample of each parses as it is', () => {
@@ -122,7 +125,8 @@ describe('ticketActivityEntrySchema (ADR-0067)', () => {
 
   it('declares no key a personal datum or a written text could travel under (golden rules 2 and 7)', () => {
     const keys = ticketActivityEntrySchema.options.flatMap((member) => Object.keys((member as z.ZodObject).shape));
-    expect(keys.filter((key) => PERSONAL_KEY.test(key) && key !== 'reason')).toEqual([]);
+    expect(forbiddenPersonalKeys(keys)).toEqual([]);
+    expect(forbiddenPersonalKeys(['customerName', 'internalNote'])).toEqual(['customerName', 'internalNote']);
     // `reason` is only ever a closed set: the discard reason (ADR-0024) and the bounce code (ADR-0061 §6).
     for (const member of ticketActivityEntrySchema.options) {
       const reason = (member as z.ZodObject).shape['reason'];

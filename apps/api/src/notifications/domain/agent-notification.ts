@@ -91,7 +91,8 @@ export interface AutomationNoticeFacts {
  * the product (ADR-0085 §3). Whether the agent may still see the ticket is asked when it is read,
  * never stored: a notice of a ticket they lost access to is hidden, not deleted.
  */
-export interface AgentNotification extends NewAgentNotification {
+export interface AgentNotification extends Omit<NewAgentNotification, 'satisfactionRating'> {
+  readonly satisfactionRating: number | null;
   readonly createdAt: Date;
   readonly readAt: Date | null;
   readonly expiresAt: Date;

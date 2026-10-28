@@ -11,6 +11,7 @@ import { NotifyAgents } from '../../../../notifications/application/notify-agent
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { SatisfactionSurveySnapshotUnavailableError } from '../../../application/satisfaction-survey-snapshot-unavailable.error.js';
+import { SATISFACTION_SURVEY_PROJECTION_GRACE_MS } from '../../../application/survey-for-projection.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { SatisfactionScale } from '../../../../shared/kernel/satisfaction-scale.js';
 import { SatisfactionSurvey } from '../../../domain/satisfaction-survey.js';
@@ -24,11 +25,11 @@ const TEAM = '00000000-0000-7000-8000-0000000000d1';
 const AGENT = '00000000-0000-7000-8000-00000000a001';
 const EVENT = '00000000-0000-7000-8000-0000000000e1';
 
-const envelope = (payload: Record<string, unknown>): EventEnvelope => ({
+const envelope = (payload: Record<string, unknown>, occurredAt: Date = new Date('2026-10-27T12:00:00.000Z')): EventEnvelope => ({
   id: EVENT,
   type: 'satisfaction.rated',
   schemaVersion: 1,
-  occurredAt: new Date('2026-10-27T12:00:00.000Z'),
+  occurredAt,
   aggregateType: 'SatisfactionSurvey',
   aggregateId: SURVEY,
   aggregateVersion: 2,
@@ -47,7 +48,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
   let surveys: InMemorySatisfactionSurveyRepository;
   let handler: SatisfactionLowRatingNotificationsHandler;
   let surveyId: string;
-  const clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
+  let clock: FakeClock;
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   const ratedPayload = (): Record<string, unknown> => ({
@@ -62,6 +63,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
   });
 
   beforeEach(async () => {
+    clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
     store = new InMemoryAgentNotifications();
     tickets = new FakeNotifiedTickets();
     tickets.add({ id: TICKET, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: AGENT });
@@ -89,6 +91,7 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
       new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
       products,
       surveys,
+      clock,
     );
   });
 
@@ -108,14 +111,28 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     expect(store.all()).toEqual([]);
   });
 
+  it('skips the bell when the survey is still missing after the grace window', async () => {
+    const staleAt = new Date(clock.now().getTime() - SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
+    const empty = new InMemorySatisfactionSurveyRepository();
+    const skip = new SatisfactionLowRatingNotificationsHandler(
+      new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
+      products,
+      empty,
+      clock,
+    );
+    await skip.handle(envelope(ratedPayload(), staleAt));
+    expect(store.all()).toEqual([]);
+  });
+
   it('retries when the survey is not readable yet', async () => {
     const empty = new InMemorySatisfactionSurveyRepository();
     const retry = new SatisfactionLowRatingNotificationsHandler(
       new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator() }),
       products,
       empty,
+      clock,
     );
-    await expect(retry.handle(envelope(ratedPayload()))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
+    await expect(retry.handle(envelope(ratedPayload(), clock.now()))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
     expect(store.all()).toEqual([]);
   });
 

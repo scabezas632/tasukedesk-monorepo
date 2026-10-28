@@ -6,8 +6,9 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { TicketActivityStore } from '../../../ticketing/application/ports/ticket-activity.store.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../../ticketing/application/ticket-activity.js';
-import { SatisfactionSurveySnapshotUnavailableError } from '../../application/satisfaction-survey-snapshot-unavailable.error.js';
+import { surveyForProjection } from '../../application/survey-for-projection.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
+import type { Clock } from '../../../shared/kernel/clock.js';
 
 const schemas = satisfactionEventSchemas;
 type EventType = keyof typeof schemas;
@@ -33,17 +34,18 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
   constructor(
     private readonly store: TicketActivityStore,
     private readonly surveys: SatisfactionSurveyRepository,
+    private readonly clock: Clock,
   ) {}
 
   async handle(event: EventEnvelope): Promise<void> {
     if (!(EVENT_TYPES as readonly string[]).includes(event.type)) throw new PermanentHandlerError(`${event.type} is not a satisfaction activity event`, 'UNSUPPORTED_EVENT');
     const type = event.type as SatisfactionActivityEvent;
-    const fact = await this.factOf(type, event.payload);
+    const fact = await this.factOf(type, event.payload, event);
     const entry: TicketActivityEntry = { ticketId: fact.ticketId, eventId: event.id, occurredAt: event.occurredAt, actor: actorOf(event), fact: fact.fact };
     await this.store.append([entry]);
   }
 
-  private async factOf(type: SatisfactionActivityEvent, payload: unknown): Promise<{ readonly ticketId: string; readonly fact: TicketActivityFact }> {
+  private async factOf(type: SatisfactionActivityEvent, payload: unknown, event: EventEnvelope): Promise<{ readonly ticketId: string; readonly fact: TicketActivityFact }> {
     switch (type) {
       case 'satisfaction.survey-sent': {
         const sent = parse(type, payload);
@@ -61,9 +63,8 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
       }
       case 'satisfaction.rated': {
         const rated = parse(type, payload);
-        const found = await this.surveys.findById(rated.surveyId);
-        if (found.isNone()) throw new SatisfactionSurveySnapshotUnavailableError(rated.surveyId);
-        const snapshot = found.unwrap().toSnapshot();
+        const survey = surveyForProjection(await this.surveys.findById(rated.surveyId), rated.surveyId, event.occurredAt, this.clock.now(), 'activity');
+        const snapshot = survey.toSnapshot();
         return {
           ticketId: rated.ticketId,
           fact: {

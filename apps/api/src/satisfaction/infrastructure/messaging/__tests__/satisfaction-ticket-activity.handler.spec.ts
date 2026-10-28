@@ -5,6 +5,7 @@ import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { EventEnvelope } from '../../../../shared/application/event-envelope.js';
 import { PermanentHandlerError } from '../../../../shared/application/permanent-handler-error.js';
 import { SatisfactionSurveySnapshotUnavailableError } from '../../../application/satisfaction-survey-snapshot-unavailable.error.js';
+import { SATISFACTION_SURVEY_PROJECTION_GRACE_MS } from '../../../application/survey-for-projection.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
@@ -21,11 +22,11 @@ const AGENT = '00000000-0000-7000-8000-00000000a001';
 const EVENT = '00000000-0000-7000-8000-0000000000e1';
 const REASON = '00000000-0000-7000-8000-0000000000f2';
 
-const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
+const envelope = (type: string, payload: Record<string, unknown>, occurredAt: Date = new Date('2026-10-27T12:00:00.000Z')): EventEnvelope => ({
   id: EVENT,
   type,
   schemaVersion: 1,
-  occurredAt: new Date('2026-10-27T12:00:00.000Z'),
+  occurredAt,
   aggregateType: 'SatisfactionSurvey',
   aggregateId: SURVEY,
   aggregateVersion: 1,
@@ -41,13 +42,14 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
   let store: InMemoryTicketActivity;
   let surveys: InMemorySatisfactionSurveyRepository;
   let handler: SatisfactionTicketActivityHandler;
-  const clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
+  let clock: FakeClock;
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 
   beforeEach(() => {
+    clock = new FakeClock(new Date('2026-10-27T12:00:00.000Z'));
     store = new InMemoryTicketActivity();
     surveys = new InMemorySatisfactionSurveyRepository();
-    handler = new SatisfactionTicketActivityHandler(store, surveys);
+    handler = new SatisfactionTicketActivityHandler(store, surveys, clock);
   });
 
   it('listens on its own consumer for sent, skipped and rated', () => {
@@ -124,19 +126,46 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
     });
   });
 
+  it('fails permanently when the survey is still missing after the grace window', async () => {
+    const staleAt = new Date(clock.now().getTime() - SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
+    await expect(
+      handler.handle(
+        envelope(
+          'satisfaction.rated',
+          {
+            ticketId: TICKET,
+            surveyId: SURVEY,
+            productId: PRODUCT,
+            resolutionCycle: 1,
+            assigneeId: AGENT,
+            rating: 0,
+            reasonIds: [],
+            hasComment: false,
+          },
+          staleAt,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(PermanentHandlerError);
+    expect(store.entries).toEqual([]);
+  });
+
   it('retries when the survey is not readable yet instead of writing a fabricated rated line', async () => {
     await expect(
       handler.handle(
-        envelope('satisfaction.rated', {
-          ticketId: TICKET,
-          surveyId: SURVEY,
-          productId: PRODUCT,
-          resolutionCycle: 1,
-          assigneeId: AGENT,
-          rating: 0,
-          reasonIds: [],
-          hasComment: false,
-        }),
+        envelope(
+          'satisfaction.rated',
+          {
+            ticketId: TICKET,
+            surveyId: SURVEY,
+            productId: PRODUCT,
+            resolutionCycle: 1,
+            assigneeId: AGENT,
+            rating: 0,
+            reasonIds: [],
+            hasComment: false,
+          },
+          clock.now(),
+        ),
       ),
     ).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
     expect(store.entries).toEqual([]);
