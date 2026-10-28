@@ -266,7 +266,7 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
 
     const ticketId = await openEmailTicket();
     await solve(ticketId);
-    w.clock.advance({ hours: 1 });
+    // runDueSurveyTasks makes the task due now: the app clock stays put, so the access tokens minted at setup stay valid
     await runDueSurveyTasks();
     const token = encodeURIComponent(surveyTokenOf((await surveyNotices())[0]?.text ?? ''));
     const page = (await w.http.get(`/v1/public/satisfaction-surveys/${token}?rating=0`).expect(200)).text;
