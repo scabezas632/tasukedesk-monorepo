@@ -37,6 +37,31 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
     wrapper.unmount();
   });
 
+  it('clears a numeric field to empty, shows the error and never the literal NaN, and blocks save', async () => {
+    const { wrapper, submit } = panel();
+    const delay = wrapper.get('[data-part="csat-delay-hours"] input');
+    await delay.setValue('');
+    expect((delay.element as HTMLInputElement).value).toBe('');
+    expect(wrapper.text()).toContain(es.config.satisfactionSurvey.delayHoursInvalid.replace('{min}', '1').replace('{max}', '720'));
+    expect(wrapper.get('[data-part="csat-save"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-part="csat-save"]').trigger('click');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('refuses an out-of-range frequency cap and does not save', async () => {
+    const { wrapper, submit } = panel();
+    const cap = wrapper.get('[data-part="csat-frequency-cap"] input');
+    await cap.setValue('366');
+    expect(wrapper.text()).toContain(es.config.satisfactionSurvey.frequencyCapDaysInvalid.replace('{min}', '0').replace('{max}', '365'));
+    expect(wrapper.get('[data-part="csat-save"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-part="csat-save"]').trigger('click');
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('sends the configured body when the numbers are valid', async () => {
     const { wrapper, submit } = panel();
     await wrapper.get('[data-part="csat-save"]').trigger('click');

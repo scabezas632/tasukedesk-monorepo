@@ -94,9 +94,12 @@ describe('SetTicketSatisfactionSurveySuppressed (ADR-0086 §4)', () => {
 
   it('refuses the customer and a CLOSED or DISCARDED ticket', async () => {
     expectErr(await setSuppressed.execute({ actor: customer, ticketId, suppressed: true }), SatisfactionSurveySuppressNotAllowedError);
-    statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
-    expect(expectErr(await setSuppressed.execute({ actor: ada, ticketId, suppressed: true }), TicketNotModifiableError).reason).toBe('CLOSED');
-    statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    try {
+      statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
+      expect(expectErr(await setSuppressed.execute({ actor: ada, ticketId, suppressed: true }), TicketNotModifiableError).reason).toBe('CLOSED');
+    } finally {
+      statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+    }
     const discarded = await store({
       state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } },
     });
