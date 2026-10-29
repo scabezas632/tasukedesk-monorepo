@@ -277,6 +277,20 @@ describe('the «Informe de satisfacción» page of a product', () => {
     const wrapper = page();
     await flushPromises();
     expect(wrapper.find('[data-part="csat-report-breakdown"]').exists()).toBe(false);
+    expect(breakdownUrls()).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('reads no breakdown while the report failed, and reads it once a retry shows the report', async () => {
+    api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } }))));
+    const wrapper = page();
+    await flushPromises();
+    expect(breakdownUrls()).toEqual([]);
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
+    await wrapper.get('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(breakdownUrls()).toHaveLength(1);
+    expect(wrapper.findAll('[data-part="csat-report-breakdown-row"]')).toHaveLength(2);
     wrapper.unmount();
   });
 

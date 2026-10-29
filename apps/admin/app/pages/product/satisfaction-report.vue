@@ -66,6 +66,9 @@ const dimension = computed<BreakdownDimension>({
   },
 });
 const dimensionOptions = computed(() => dimensions.value.map((value) => ({ value, label: t(`config.satisfactionReport.breakdown.dimensions.${value}`) })));
+const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
+// The breakdown is read only while its card can show: a period with surveys sent and no failed read of the report.
+const breakdownShown = computed(() => ready.value && period.value !== undefined && failure.value === undefined && (metrics.value?.sentCount ?? 0) > 0);
 const {
   data: breakdown,
   error: breakdownError,
@@ -75,16 +78,15 @@ const {
   () => `satisfaction-report-breakdown-${productId.value ?? 'none'}-${period.value?.from ?? ''}-${period.value?.to ?? ''}-${dimension.value}`,
   () => {
     const range = period.value;
-    if (!ready.value || range === undefined) return Promise.resolve(null);
+    if (!breakdownShown.value || range === undefined) return Promise.resolve(null);
     const query = new URLSearchParams({ from: range.from, to: range.to, dimension: dimension.value }).toString();
     return api<ProductsSatisfactionSurveyBreakdown200>(`/api/products/${productId.value}/satisfaction-survey/metrics/breakdown?${query}`);
   },
-  { watch: [productId, period, ready, dimension] },
+  { watch: [productId, period, breakdownShown, dimension] },
 );
 const lookup = computed(() => createLookup(directory.value));
 // The rows of the dimension asked for only: while another one is read, none of the previous one's.
 const rows = computed(() => (breakdown.value && breakdown.value.dimension === dimension.value ? breakdownRows(breakdown.value.groups, dimension.value, lookup.value) : undefined));
-const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
 const readAgain = (): Promise<unknown> => Promise.all([refresh(), refreshSettings(), refreshBreakdown()]);
 // The product keeps the report for higher roles (ADR-0089 §3): the screen is reserved, with no retry, whatever was read before.
 const refused = computed(() => metricsError.value !== null && metricsError.value !== undefined && problemCode(metricsError.value) === 'PRODUCT_ADMINISTRATION_NOT_ALLOWED');
