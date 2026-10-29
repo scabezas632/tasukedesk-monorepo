@@ -4555,6 +4555,38 @@ export interface StatusCreated {
   id: string;
 }
 
+export type WorkflowCanvasAnchor = typeof WorkflowCanvasAnchor[keyof typeof WorkflowCanvasAnchor];
+
+
+export const WorkflowCanvasAnchor = {
+  'top-start': 'top-start',
+  'top-center': 'top-center',
+  'top-end': 'top-end',
+  'right-start': 'right-start',
+  'right-center': 'right-center',
+  'right-end': 'right-end',
+  'bottom-start': 'bottom-start',
+  'bottom-center': 'bottom-center',
+  'bottom-end': 'bottom-end',
+  'left-start': 'left-start',
+  'left-center': 'left-center',
+  'left-end': 'left-end',
+} as const;
+
+export type WorkflowCanvasEdgeShape = typeof WorkflowCanvasEdgeShape[keyof typeof WorkflowCanvasEdgeShape];
+
+
+export const WorkflowCanvasEdgeShape = {
+  curved: 'curved',
+  straight: 'straight',
+} as const;
+
+export interface StyleWorkflowCanvasEdgeRequest {
+  fromAnchor?: WorkflowCanvasAnchor | null;
+  shape: WorkflowCanvasEdgeShape;
+  toAnchor?: WorkflowCanvasAnchor | null;
+}
+
 export interface Team {
   helpDesk: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6293,6 +6325,16 @@ export interface ValidationProblemDetails {
   type: string;
 }
 
+export type WorkflowCanvasEdgesItem = {
+  fromAnchor: WorkflowCanvasAnchor | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fromStatusId: string;
+  shape: WorkflowCanvasEdgeShape;
+  toAnchor: WorkflowCanvasAnchor | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  toStatusId: string;
+};
+
 export type WorkflowCanvasNodesItem = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
@@ -6301,6 +6343,7 @@ export type WorkflowCanvasNodesItem = {
 };
 
 export interface WorkflowCanvas {
+  edges: WorkflowCanvasEdgesItem[];
   nodes: WorkflowCanvasNodesItem[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;

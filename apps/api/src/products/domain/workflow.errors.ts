@@ -4,8 +4,11 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 export class InvalidWorkflowDataError extends DomainError {
   readonly code = 'INVALID_WORKFLOW_DATA';
-  /** `position`: a node of the canvas placed outside the bounded range or at a coordinate that is not a finite number (ADR-0093). */
-  constructor(readonly field: 'productId' | 'basedOn' | 'transitions' | 'conditions' | 'validators' | 'position') {
+  /**
+   * `position`: a node of the canvas placed outside the bounded range or at a coordinate that is not a finite number (ADR-0093). `edgeStyle`: an arrow of the canvas given a
+   * shape or an anchor outside the closed lists (ADR-0094).
+   */
+  constructor(readonly field: 'productId' | 'basedOn' | 'transitions' | 'conditions' | 'validators' | 'position' | 'edgeStyle') {
     super(`Invalid workflow data: ${field}`, { problemField: { field } });
   }
 }

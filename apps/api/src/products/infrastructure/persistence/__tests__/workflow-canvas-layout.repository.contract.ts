@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { CanvasEdgeStyle } from '../../../domain/workflow-canvas-layout.js';
 import type { WorkflowCanvasLayoutRepository } from '../../../domain/workflow-canvas-layout.repository.js';
 
 export const PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -11,7 +12,10 @@ export interface WorkflowCanvasLayoutWorld {
   reset(): Promise<void>;
 }
 
-/** The suite both the in-memory and the Mongo store must pass (ADR-0093 §6). */
+const STRAIGHT: CanvasEdgeStyle = { shape: 'straight', fromAnchor: 'right-end', toAnchor: 'left-start' };
+const CURVED: CanvasEdgeStyle = { shape: 'curved', fromAnchor: null, toAnchor: 'top-center' };
+
+/** The suite both the in-memory and the Mongo store must pass (ADR-0093 §6, ADR-0094 §3). */
 export function workflowCanvasLayoutRepositoryContract(make: () => Promise<WorkflowCanvasLayoutWorld>): void {
   let store: WorkflowCanvasLayoutRepository;
   beforeEach(async () => {
@@ -53,6 +57,33 @@ export function workflowCanvasLayoutRepositoryContract(make: () => Promise<Workf
       await store.placeNode(PRODUCT, NEW, { x: 1, y: 2 });
       await inTenant(OTHER_TENANT_ID, async () => {
         expect((await store.findByProduct(PRODUCT)).positionsOf([NEW])).toEqual(new Map());
+      });
+    });
+
+    it('styles one arrow by its pair of statuses and reads it back by any spelling of the ids', async () => {
+      await store.styleEdge(PRODUCT.toUpperCase(), NEW.toUpperCase(), OPEN.toUpperCase(), STRAIGHT);
+      expect((await store.findByProduct(PRODUCT)).edgesAmong([NEW, OPEN])).toEqual([{ fromStatusId: NEW, toStatusId: OPEN, style: STRAIGHT }]);
+    });
+
+    it('writes one arrow without touching the others nor the nodes, and the last write of an arrow wins', async () => {
+      await store.placeNode(PRODUCT, NEW, { x: 5, y: 5 });
+      await store.styleEdge(PRODUCT, NEW, OPEN, STRAIGHT);
+      await store.styleEdge(PRODUCT, OPEN, NEW, STRAIGHT);
+      await store.styleEdge(PRODUCT, NEW, OPEN, CURVED);
+      const layout = await store.findByProduct(PRODUCT);
+      expect(layout.edgesAmong([NEW, OPEN])).toEqual([{ fromStatusId: NEW, toStatusId: OPEN, style: CURVED }, { fromStatusId: OPEN, toStatusId: NEW, style: STRAIGHT }]);
+      expect(layout.positionsOf([NEW])).toEqual(new Map([[NEW, { x: 5, y: 5 }]]));
+    });
+
+    it('keeps the arrow styles of two products and two organizations apart, and never throws on a value that is not an id', async () => {
+      await store.styleEdge(PRODUCT, NEW, OPEN, STRAIGHT);
+      await store.styleEdge('nope', NEW, OPEN, STRAIGHT);
+      await store.styleEdge(PRODUCT, 'nope', OPEN, STRAIGHT);
+      await store.styleEdge(PRODUCT, NEW, 'nope', STRAIGHT);
+      expect((await store.findByProduct(OTHER_PRODUCT)).edgesAmong([NEW, OPEN])).toEqual([]);
+      expect((await store.findByProduct(PRODUCT)).edgesAmong([NEW, OPEN, SOLVED])).toHaveLength(1);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect((await store.findByProduct(PRODUCT)).edgesAmong([NEW, OPEN])).toEqual([]);
       });
     });
   });

@@ -15,6 +15,7 @@ import { GetWorkflowCanvas } from '../get-workflow-canvas.js';
 import { MoveWorkflowCanvasNode } from '../move-workflow-canvas-node.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
+import { StyleWorkflowCanvasEdge } from '../style-workflow-canvas-edge.js';
 
 const PRODUCT = '00000000-0000-7000-8000-00000000ab0a'; // an id WITH letters: its upper case is another text
 const OTHER = '00000000-0000-7000-8000-0000000000bb';
@@ -30,12 +31,16 @@ const agentWith = (...memberships: Array<[string, ProductRole]>): ActorRef => ({
 const platformAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-00000000ad03', scopes: ['tickets:read'] };
 
-/** ADR-0093: the canvas layout of the workflow, read by every member of the product (ADR-0038) and arranged node by node by its PRODUCT_ADMIN (ADR-0017). */
-describe('the workflow canvas layout: GetWorkflowCanvas and MoveWorkflowCanvasNode', () => {
+/**
+ * ADR-0093, ADR-0094: the canvas layout of the workflow, read by every member of the product (ADR-0038) and arranged node by node and arrow by arrow by its PRODUCT_ADMIN
+ * (ADR-0017).
+ */
+describe('the workflow canvas layout: GetWorkflowCanvas, MoveWorkflowCanvasNode and StyleWorkflowCanvasEdge', () => {
   let catalogs: InMemoryStatusCatalogRepository;
   let layouts: InMemoryWorkflowCanvasLayoutRepository;
   let read: GetWorkflowCanvas;
   let move: MoveWorkflowCanvasNode;
+  let style: StyleWorkflowCanvasEdge;
   let statusIds: string[];
   let contexts: DefaultDomainContextFactory;
 
@@ -44,6 +49,7 @@ describe('the workflow canvas layout: GetWorkflowCanvas and MoveWorkflowCanvasNo
     layouts = new InMemoryWorkflowCanvasLayoutRepository();
     read = new GetWorkflowCanvas(catalogs, layouts, new ProductMemberReadPolicy());
     move = new MoveWorkflowCanvasNode(catalogs, layouts, new ProductConfigurationPolicy());
+    style = new StyleWorkflowCanvasEdge(catalogs, layouts, new ProductConfigurationPolicy());
     contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
     const catalog = StatusCatalog.seed(PRODUCT, ctx).catalog;
@@ -102,13 +108,81 @@ describe('the workflow canvas layout: GetWorkflowCanvas and MoveWorkflowCanvasNo
     });
   });
 
+  describe('styling an arrow (ADR-0094)', () => {
+    const admin = (): ActorRef => agentWith([PRODUCT, 'PRODUCT_ADMIN']);
+
+    it('stores the shape and anchors of the arrow between two statuses of the catalog, by any spelling of the ids', async () => {
+      const [first, second] = statusIds as [string, string];
+      expectOk(await style.execute({ actor: admin(), productId: PRODUCT.toUpperCase(), fromStatusId: first.toUpperCase(), toStatusId: second.toUpperCase(), shape: 'straight', fromAnchor: 'right-end', toAnchor: null }));
+      expect((await layouts.findByProduct(PRODUCT)).edgesAmong([first, second])).toEqual([{ fromStatusId: first, toStatusId: second, style: { shape: 'straight', fromAnchor: 'right-end', toAnchor: null } }]);
+    });
+
+    it('treats a missing anchor as automatic, and the last write of an arrow wins', async () => {
+      const [first, second] = statusIds as [string, string];
+      expectOk(await style.execute({ actor: admin(), productId: PRODUCT, fromStatusId: first, toStatusId: second, shape: 'straight', fromAnchor: 'top-start', toAnchor: 'left-end' }));
+      expectOk(await style.execute({ actor: admin(), productId: PRODUCT, fromStatusId: first, toStatusId: second, shape: 'curved' }));
+      expect((await layouts.findByProduct(PRODUCT)).edgesAmong([first, second])).toEqual([{ fromStatusId: first, toStatusId: second, style: { shape: 'curved', fromAnchor: null, toAnchor: null } }]);
+    });
+
+    it.each<[string, ActorRef]>([
+      ['an AGENT of the product', agentWith([PRODUCT, 'AGENT'])],
+      ['a SUPERVISOR of the product', agentWith([PRODUCT, 'SUPERVISOR'])],
+      ['a PRODUCT_ADMIN of another product', agentWith([OTHER, 'PRODUCT_ADMIN'])],
+      ['a platform admin without a membership', platformAdmin],
+      ['a service', service],
+    ])('refuses %s before any store is asked', async (_, actor) => {
+      const asked = vi.spyOn(catalogs, 'findByProduct');
+      const styled = vi.spyOn(layouts, 'styleEdge');
+      expectErr(await style.execute({ actor, productId: PRODUCT, fromStatusId: statusIds[0] ?? '', toStatusId: statusIds[1] ?? '', shape: 'curved' }), ProductAdministrationNotAllowedError);
+      expect(asked).not.toHaveBeenCalled();
+      expect(styled).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an origin outside the catalog', GHOST_STATUS, 'second'],
+      ['a target outside the catalog', 'first', GHOST_STATUS],
+      ['an origin that is not an id', 'not-an-id', 'second'],
+    ])('refuses %s, and writes nothing', async (_, from, to) => {
+      const [first, second] = statusIds as [string, string];
+      const pick = (value: string): string => (value === 'first' ? first : value === 'second' ? second : value);
+      const styled = vi.spyOn(layouts, 'styleEdge');
+      expectErr(await style.execute({ actor: admin(), productId: PRODUCT, fromStatusId: pick(from), toStatusId: pick(to), shape: 'curved' }), StatusNotFoundError);
+      expect(styled).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a shape outside the list', { shape: 'wavy' }],
+      ['an anchor outside the list', { shape: 'curved', fromAnchor: 'center' }],
+    ])('refuses %s, and writes nothing', async (_, values) => {
+      const styled = vi.spyOn(layouts, 'styleEdge');
+      const error = expectErr(await style.execute({ actor: admin(), productId: PRODUCT, fromStatusId: statusIds[0] ?? '', toStatusId: statusIds[1] ?? '', ...values }), InvalidWorkflowDataError);
+      expect(error.field).toBe('edgeStyle');
+      expect(styled).not.toHaveBeenCalled();
+    });
+
+    it('answers "not found" for a product without a catalog', async () => {
+      expectErr(await style.execute({ actor: agentWith([OTHER, 'PRODUCT_ADMIN']), productId: OTHER, fromStatusId: statusIds[0] ?? '', toStatusId: statusIds[1] ?? '', shape: 'curved' }), ProductNotFoundError);
+    });
+  });
+
   describe('reading the layout', () => {
     it.each<[string, ProductRole]>([['an AGENT', 'AGENT'], ['a SUPERVISOR', 'SUPERVISOR'], ['a PRODUCT_ADMIN', 'PRODUCT_ADMIN']])('answers the stored nodes to %s of the product (ADR-0038)', async (_, role) => {
       const [first, second] = statusIds as [string, string];
       await layouts.placeNode(PRODUCT, first, { x: 10, y: 20 });
       await layouts.placeNode(PRODUCT, second, { x: 30, y: 40 });
       const view = expectOk(await read.execute({ actor: agentWith([PRODUCT, role]), productId: PRODUCT.toUpperCase() }));
-      expect(view).toEqual({ productId: PRODUCT, nodes: [{ statusId: first, x: 10, y: 20 }, { statusId: second, x: 30, y: 40 }] });
+      expect(view).toEqual({ productId: PRODUCT, nodes: [{ statusId: first, x: 10, y: 20 }, { statusId: second, x: 30, y: 40 }], edges: [] });
+    });
+
+    it('answers the stored arrow styles between statuses of the catalog, in catalog order, and ignores those of a pair with a status it does not hold', async () => {
+      const [first, second] = statusIds as [string, string];
+      await layouts.styleEdge(PRODUCT, second, first, { shape: 'curved', fromAnchor: 'left-center', toAnchor: null });
+      await layouts.styleEdge(PRODUCT, first, second, { shape: 'straight', fromAnchor: null, toAnchor: 'top-end' });
+      await layouts.styleEdge(PRODUCT, first, GHOST_STATUS, { shape: 'straight', fromAnchor: null, toAnchor: null });
+      expect(expectOk(await read.execute({ actor: agentWith([PRODUCT, 'AGENT']), productId: PRODUCT })).edges).toEqual([
+        { fromStatusId: first, toStatusId: second, shape: 'straight', fromAnchor: null, toAnchor: 'top-end' },
+        { fromStatusId: second, toStatusId: first, shape: 'curved', fromAnchor: 'left-center', toAnchor: null },
+      ]);
     });
 
     it('ignores the stored position of a status the catalog does not hold', async () => {

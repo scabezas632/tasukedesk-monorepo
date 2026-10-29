@@ -32,6 +32,7 @@ import { RestoreTopic } from './application/restore-topic.js';
 import { SetDefaultNewStatus } from './application/set-default-new-status.js';
 import { GetWorkflowCanvas } from './application/get-workflow-canvas.js';
 import { MoveWorkflowCanvasNode } from './application/move-workflow-canvas-node.js';
+import { StyleWorkflowCanvasEdge } from './application/style-workflow-canvas-edge.js';
 import type { WorkflowCanvasLayoutRepository } from './domain/workflow-canvas-layout.repository.js';
 import { MongoWorkflowCanvasLayoutRepository } from './infrastructure/persistence/mongo-workflow-canvas-layout.repository.js';
 import { WorkflowCanvasLayoutSchema } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
@@ -102,6 +103,11 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   {
     provide: MoveWorkflowCanvasNode,
     useFactory: (catalogs: StatusCatalogRepository, layouts: WorkflowCanvasLayoutRepository, policy: ProductConfigurationPolicy) => new MoveWorkflowCanvasNode(catalogs, layouts, policy),
+    inject: [STATUS_CATALOG_REPOSITORY, WORKFLOW_CANVAS_LAYOUT_REPOSITORY, ProductConfigurationPolicy],
+  },
+  {
+    provide: StyleWorkflowCanvasEdge,
+    useFactory: (catalogs: StatusCatalogRepository, layouts: WorkflowCanvasLayoutRepository, policy: ProductConfigurationPolicy) => new StyleWorkflowCanvasEdge(catalogs, layouts, policy),
     inject: [STATUS_CATALOG_REPOSITORY, WORKFLOW_CANVAS_LAYOUT_REPOSITORY, ProductConfigurationPolicy],
   },
   ...[AddStatus, RenameStatus, SetDefaultNewStatus].map((useCase) => ({
@@ -177,6 +183,6 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, UpdateProductSla, GetProductSla,
-  GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode,
+  GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
 ];
