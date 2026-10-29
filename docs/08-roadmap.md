@@ -190,8 +190,7 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Exportación completa de tickets, mensajes y eventos.
 - Definición pública y documentada de cada métrica.
 - Pendientes de decisión, no incorporados: paso "pendiente de cierre" y regla de agradecimientos
-  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md)); formato del cuerpo en la conversación
-  ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md), Propuesta — revisión de producto pendiente);
+  (ver conflicto C13 en [11 §5](11-oportunidades-y-paridad.md));
   editor visual del flujo en pizarra ([ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), Propuesta — revisión pendiente).
   Las etiquetas de estado visibles para
   el cliente (conflicto C14) quedaron resueltas por

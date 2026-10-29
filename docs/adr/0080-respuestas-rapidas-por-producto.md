@@ -305,6 +305,8 @@ Al construir el selector de los compositores y el enlace del modal de Slack (pun
 - **Macros** (respuesta rápida más acciones: estado, campos, prioridad, etiquetas): necesitan su propio ADR, porque una
   acción pasa por el flujo y sus validadores (regla de oro 6) y por la autorización de cada caso de uso.
 - Versiones por idioma, formato enriquecido, estadísticas de uso y ordenar por frecuencia.
+  > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §6: el formato enriquecido deja de
+  > estar fuera de alcance; las respuestas rápidas se guardan en markdown, con imágenes y archivos intercalados.
 - Respuestas rápidas en el widget o para el cliente.
 
 ## Consecuencias

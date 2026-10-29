@@ -200,6 +200,9 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   ticket. Un campo desconocido se rechaza al guardar. La firma se resuelve cuando `ReplyToCustomer` crea el mensaje y se
   guarda junto a él, aparte del cuerpo, para que lo que se ve en el panel sea lo que sale. Solo se aplica a respuestas
   al cliente, nunca a notas internas.
+  > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5 y §7: la firma es markdown del
+  > subconjunto permitido, con imágenes propias, y los campos se insertan como texto literal escapado; la respuesta sale
+  > como `multipart/alternative` (`text/plain` y `text/html`).
 - **Asunto:** el asunto original del cliente con solo `Re:` delante (sin repetirlo si ya lo tiene), nunca el número
   del ticket: Gmail y Outlook separan la conversación si el asunto cambia. Resuelve C10 como Help Scout y modifica
   ADR-0018, que usaba el número en el asunto del correo.
