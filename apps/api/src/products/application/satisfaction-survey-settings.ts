@@ -77,7 +77,7 @@ export class ConfigureSatisfactionSurvey {
   /** Every listed topic that is an id must be a topic of the product; a value that is not an id is left to the settings parser (`INVALID_EXCLUDED_TOPIC`). */
   private async checkTopics(productId: string, listed: readonly string[] | undefined): Promise<Result<void, InvalidSatisfactionSurveySettingsError>> {
     const ids = (listed ?? []).map((value) => canonicalUuid(value)).filter((id): id is string => id !== undefined);
-    if (ids.length === 0 || ids.length > (listed ?? []).length) return Ok(undefined);
+    if (ids.length === 0 || ids.length < (listed ?? []).length) return Ok(undefined);
     const tree = await this.topics.findByProduct(productId);
     const known = tree.isSome() && ids.every((id) => tree.unwrap().topic(id) !== undefined);
     return known ? Ok(undefined) : Err(new InvalidSatisfactionSurveySettingsError('excludedTopicIds', 'UNKNOWN_TOPIC'));

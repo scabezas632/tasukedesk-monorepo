@@ -146,5 +146,13 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
       }
       expect(products.outbox).toEqual([]);
     });
+
+    it('leaves a list with a value that is not an id to the settings parser, even beside an unknown topic', async () => {
+      const admin = member(productId, 'PRODUCT_ADMIN');
+      const refused = expectErr(await configure.execute({ actor: admin, productId, ...settings, excludedTopicIds: [GHOST, 'not-an-id'] }), InvalidSatisfactionSurveySettingsError);
+      expect(refused.field).toBe('excludedTopicIds');
+      expect(refused.reason).not.toBe('UNKNOWN_TOPIC');
+      expect(products.outbox).toEqual([]);
+    });
   });
 });
