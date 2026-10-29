@@ -1,7 +1,7 @@
 ---
 version: 1
 slug: "apps-admin"
-primary_target: "apps/admin"
+primary_target: "."
 related_targets: []
 ---
 
