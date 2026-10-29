@@ -667,6 +667,17 @@ describe('the anchors and shape of an arrow (ADR-0094)', () => {
     opened.wrapper.unmount();
   });
 
+  it('shows no anchors nor draggable ends for a step that leaves an archived status, which can only be removed', async () => {
+    const opened = await open([version(1, [transition('old', 'prog'), transition('prog', 'wait')])]);
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="old>prog"]').trigger('click');
+    expect(panelOf(opened.wrapper).text()).toContain(es.config.workflow.canvas.archivedSource);
+    expect(anchors(opened.wrapper)).toHaveLength(0);
+    expect(opened.wrapper.findAll('[data-part="endpoint"]')).toHaveLength(0);
+    expect(puts(opened)).toEqual([]);
+    opened.wrapper.unmount();
+  });
+
   it('pins an end by dragging it onto another anchor of the same status, saving that arrow alone', async () => {
     const opened = await open();
     await showCanvas(opened.wrapper);

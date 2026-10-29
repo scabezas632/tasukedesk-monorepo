@@ -200,7 +200,8 @@ function removeSelected(): void {
 }
 
 // The style of the chosen arrow (ADR-0094): its anchors on screen while it is chosen, and the panel's shape and anchor fields, each change saved at once for that arrow alone.
-const selectedEdge = computed(() => (selectedKey.value === undefined ? undefined : layout.value.edges.find((edge) => edge.key === selectedKey.value)));
+/** The chosen arrow whose ends can be moved: never one that leaves an archived status, which can only be removed. */
+const selectedEdge = computed(() => (selectedKey.value === undefined || readOnlyStep.value ? undefined : layout.value.edges.find((edge) => edge.key === selectedKey.value)));
 const selectedStyle = computed(() => (editing.value === undefined ? DEFAULT_EDGE_STYLE : styleOf(editing.value.fromStatusId, editing.value.toStatusId)));
 const anchorDots = computed(() => {
   const edge = selectedEdge.value;
@@ -218,7 +219,7 @@ const AUTOMATIC = 'auto';
 const anchorOptions = computed(() => [{ value: AUTOMATIC, label: t('config.workflow.canvas.anchorAuto') }, ...CANVAS_ANCHORS.map((value) => ({ value, label: t(`config.workflow.canvas.anchors.${value}`) }))]);
 function restyle(change: (style: CanvasEdgeStyle) => CanvasEdgeStyle): void {
   const edge = editing.value;
-  if (edge === undefined) return;
+  if (edge === undefined || readOnlyStep.value) return;
   emit('style', edge.fromStatusId, edge.toStatusId, change(styleOf(edge.fromStatusId, edge.toStatusId)));
 }
 function chooseShape(value: string): void {
@@ -299,7 +300,7 @@ function startNode(event: PointerEvent, node: CanvasNode): void {
 }
 function startEndpoint(event: PointerEvent, end: 'from' | 'to'): void {
   const edge = editing.value;
-  if (event.button !== 0 || edge === undefined) return;
+  if (event.button !== 0 || edge === undefined || readOnlyStep.value) return;
   drag.value = { kind: 'endpoint', edge: { fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId }, end, anchor: undefined };
   capture(event);
 }
