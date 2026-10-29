@@ -272,3 +272,100 @@ test.describe('the workflow canvas (ADR-0093)', () => {
     await expect(drawing).toHaveAttribute('transform', /scale\(1\.25\)$/);
   });
 });
+
+// ADR-0094 in a real browser: an end of an arrow pinned by dragging it onto another anchor, the shape chosen in the panel, both kept by the API across a reload, and the provisional arrow.
+test.describe('the arrows of the workflow canvas (ADR-0094)', () => {
+  const edge = (page: Page, from: string, to: string): Locator => modal(page).locator(`g[data-edge="${from}>${to}"]`);
+  const styled = (page: Page, from: string, to: string) =>
+    page.waitForResponse((response) => response.url().endsWith(`/workflow-canvas/edges/${from}/${to}`) && response.request().method() === 'PUT');
+  async function choose(page: Page, from: string, to: string): Promise<void> {
+    await edge(page, from, to).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page)).toHaveAttribute('data-mode', 'step');
+  }
+  async function reopen(page: Page): Promise<void> {
+    await page.reload();
+    await tab(page).click();
+    await openCanvas(page);
+  }
+
+  test('an end dragged onto another anchor of its status stays pinned there after a reload', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    const [from, to] = [id('Esperando cliente'), id('En progreso')];
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    await choose(page, from, to);
+    await expect(modal(page).locator('[data-part="anchor"]')).toHaveCount(24);
+
+    const anchor = modal(page).locator(`[data-part="anchor"][data-status="${to}"][data-anchor="bottom-start"]`);
+    const start = await centre(modal(page).locator('[data-part="endpoint"][data-end="to"]'));
+    const end = await centre(anchor);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    const put = styled(page, from, to);
+    await page.mouse.up();
+    expect((await put).status()).toBe(204);
+    await expect(panel(page).locator('[data-part="edge-to-anchor"] select')).toHaveValue('bottom-start');
+
+    await reopen(page);
+    await choose(page, from, to);
+    await expect(panel(page).locator('[data-part="edge-to-anchor"] select')).toHaveValue('bottom-start');
+    await expect(panel(page).locator('[data-part="edge-from-anchor"] select')).toHaveValue('auto');
+    const [dot, pinned] = await Promise.all([centre(anchor), centre(modal(page).locator('[data-part="endpoint"][data-end="to"]'))]);
+    expect(Math.abs(dot.x - pinned.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(dot.y - pinned.y)).toBeLessThanOrEqual(1);
+    const stored = await world.asAgent.workflowCanvasRead(world.productId);
+    expect(stored.edges).toEqual([{ fromStatusId: from, toStatusId: to, shape: 'curved', fromAnchor: null, toAnchor: 'bottom-start' }]);
+  });
+
+  test('an arrow switched to straight in the panel stays straight after a reload', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    const [from, to] = [id('Nuevo'), id('En progreso')];
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    await expect(edge(page, from, to).locator('.edge__line')).toHaveAttribute('d', / C /);
+    await choose(page, from, to);
+    const put = styled(page, from, to);
+    await panel(page).locator('[data-part="edge-shape"] select').selectOption('straight');
+    expect((await put).status()).toBe(204);
+    await expect(edge(page, from, to).locator('.edge__line')).toHaveAttribute('d', /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+
+    await reopen(page);
+    await expect(edge(page, from, to).locator('.edge__line')).toHaveAttribute('d', /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    await choose(page, from, to);
+    await expect(panel(page).locator('[data-part="edge-shape"] select')).toHaveValue('straight');
+  });
+
+  test('the arrow of a step being created shows while its panel is open and goes on cancel, storing nothing', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && request.url().includes('/workflow-canvas/')) writes.push(request.url());
+    });
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    const provisional = modal(page).locator('[data-part="provisional-edge"]');
+
+    await modal(page).locator('[data-part="new-step"]').click();
+    await panel(page).locator('[data-part="origin"] select').selectOption(id('Nuevo'));
+    await expect(provisional).toHaveCount(0);
+    await panel(page).locator('[data-part="target"] select').selectOption(id('Cerrado'));
+    await expect(provisional).toBeVisible();
+    await expect(provisional).toHaveAttribute('data-edge', `${id('Nuevo')}>${id('Cerrado')}`);
+    await panel(page).locator('[data-part="target"] select').selectOption(id('Esperando cliente'));
+    await expect(provisional).toHaveAttribute('data-edge', `${id('Nuevo')}>${id('Esperando cliente')}`);
+
+    await panel(page).locator('[data-part="close-panel"]').click();
+    await expect(panel(page)).toBeHidden();
+    await expect(provisional).toHaveCount(0);
+    await expect(edge(page, id('Nuevo'), id('Esperando cliente'))).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+});
