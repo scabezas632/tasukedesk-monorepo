@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import type { AutomationRuleActions } from '../../../composables/useAutomationRules';
 import type { RuleDraft } from '../../../utils/automation-rule-draft';
 import { emptyRuleDraft } from '../../../utils/automation-rule-draft';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
+import AutomationRuleActionEditor from '../AutomationRuleActionEditor.vue';
 import AutomationRuleEditor from '../AutomationRuleEditor.vue';
 
 const STATUS_ID = '00000000-0000-7000-8000-0000000000dd';
@@ -221,6 +223,40 @@ describe('the time scope of an automation rule', () => {
     expect((fieldsets[0]!.get('select').element as HTMLSelectElement).value).toBe('ADD_INTERNAL_NOTE');
     expect((fieldsets[1]!.get('select').element as HTMLSelectElement).value).toBe('NOTIFY_AGENTS');
     expect((fieldsets[1]!.get('textarea').element as HTMLTextAreaElement).value).toBe('third');
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        actions: [
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'first' } },
+          { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'third' },
+        ],
+      }),
+      1,
+    );
+  });
+
+  it('keys every action uniquely after its list is replaced wholesale, and still removes a middle one in place', async () => {
+    const { wrapper, update } = mountEditor({ ...emptyRuleDraft(), name: 'Multi' }, 'rule-1');
+    // No path of the component replaces the list today (a reset or a reload would): the test does it on the form state directly.
+    const state = wrapper.vm as unknown as { form: RuleDraft };
+    state.form.actions = [
+      { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'first' } },
+      { type: 'SET_PRIORITY', priority: 'HIGH' },
+      { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'third' },
+    ];
+    await nextTick();
+
+    const keys = wrapper.findAllComponents(AutomationRuleActionEditor).map((editor) => (editor.vm as { $: { vnode: { key: unknown } } }).$.vnode.key);
+    expect(keys).toHaveLength(3);
+    expect(keys.every((key) => key !== undefined && key !== null)).toBe(true);
+    expect(new Set(keys).size).toBe(3);
+
+    const before = wrapper.findAll('fieldset.action').map((fieldset) => fieldset.element);
+    await wrapper.findAll('[data-part="remove-action"]')[1]!.trigger('click');
+    expect(wrapper.findAll('fieldset.action').map((fieldset) => fieldset.element)).toEqual([before[0], before[2]]);
 
     await wrapper.get('form').trigger('submit');
     await flushPromises();

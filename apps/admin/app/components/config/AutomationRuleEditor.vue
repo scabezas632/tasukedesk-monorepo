@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import {
@@ -124,13 +124,23 @@ const timeScopeOptions = computed(() => {
 });
 
 /**
- * A client-side key per action, kept in step with `form.actions` (same order, same length). Removing an action from the middle must not hand
- * its editor, with whatever it holds of its own, to the action that slides into its place, so the list is keyed by these, never by position.
- * They never reach the draft that is saved.
+ * A client-side key per action, in the order of `form.actions`. Removing an action from the middle must not hand its editor, with whatever it holds of its
+ * own, to the action that slides into its place, so the list is keyed by these, never by position. They live beside the draft and never reach what is saved.
+ * The invariant (one unique key per action) holds whoever changes the list: add and remove move the key of the very action first, and any other change of
+ * the length (a reset or a reload of the draft) is reconciled from the end, with fresh keys only, so a key is never missing or repeated.
  */
 let nextActionKey = 0;
 const newActionKey = (): number => nextActionKey++;
-const actionKeys = ref<number[]>(form.value.actions.map(() => newActionKey()));
+const actionKeys = ref<number[]>([]);
+watch(
+  () => form.value.actions.length,
+  (length) => {
+    const keys = actionKeys.value;
+    if (keys.length > length) actionKeys.value = keys.slice(0, length);
+    else if (keys.length < length) actionKeys.value = [...keys, ...Array.from({ length: length - keys.length }, newActionKey)];
+  },
+  { immediate: true, flush: 'sync' },
+);
 
 const setAction = (index: number, action: AutomationAction): void => {
   const next = [...form.value.actions];
@@ -138,15 +148,16 @@ const setAction = (index: number, action: AutomationAction): void => {
   form.value.actions = next;
 };
 
+// The keys move before the actions, so the reconciliation above finds them already in step.
 const addAction = (): void => {
-  form.value.actions = [...form.value.actions, defaultAutomationAction('SET_PRIORITY')];
   actionKeys.value = [...actionKeys.value, newActionKey()];
+  form.value.actions = [...form.value.actions, defaultAutomationAction('SET_PRIORITY')];
 };
 
 const removeAction = (index: number): void => {
   if (form.value.actions.length <= 1) return;
-  form.value.actions = form.value.actions.filter((_, i) => i !== index);
   actionKeys.value = actionKeys.value.filter((_, i) => i !== index);
+  form.value.actions = form.value.actions.filter((_, i) => i !== index);
 };
 
 async function submit(): Promise<void> {
