@@ -6,7 +6,8 @@ import { PermanentHandlerError } from '../../../shared/application/permanent-han
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { TicketActivityStore } from '../../../ticketing/application/ports/ticket-activity.store.js';
 import type { TicketActivityActor, TicketActivityEntry, TicketActivityFact } from '../../../ticketing/application/ticket-activity.js';
-import { surveyForProjection } from '../../application/survey-for-projection.js';
+import { SatisfactionSurveySnapshotUnavailableError } from '../../application/satisfaction-survey-snapshot-unavailable.error.js';
+import { SATISFACTION_SURVEY_PROJECTION_GRACE_MS, surveyForProjection } from '../../application/survey-for-projection.js';
 import type { SatisfactionSurveySnapshot } from '../../domain/satisfaction-survey.js';
 import type { SatisfactionSurveyRepository } from '../../domain/satisfaction-survey.repository.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
@@ -66,6 +67,7 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
         const rated = parse(type, payload);
         const survey = surveyForProjection(await this.surveys.findById(rated.surveyId), rated.surveyId, event.occurredAt, this.clock.now(), 'activity');
         const snapshot = survey.toSnapshot();
+        if (isOlderThan(snapshot, event.occurredAt) && !graceOver(event.occurredAt, this.clock.now())) throw new SatisfactionSurveySnapshotUnavailableError(rated.surveyId);
         const own = isStateOfThisRating(snapshot, rated, event.occurredAt);
         return {
           ticketId: rated.ticketId,
@@ -82,6 +84,18 @@ export class SatisfactionTicketActivityHandler implements EventHandler {
       }
     }
   }
+}
+
+/**
+ * Whether the survey read predates this rating (a lagging read). The activity store writes once per event id, so a line written from it would miss its reasons
+ * and comment for good: the consumer retries within the grace window instead, and only a later edit (a newer read) or an exhausted window leaves them out.
+ */
+function isOlderThan(snapshot: SatisfactionSurveySnapshot, occurredAt: Date): boolean {
+  return snapshot.ratedAt === null || snapshot.ratedAt.getTime() < occurredAt.getTime();
+}
+
+function graceOver(occurredAt: Date, now: Date): boolean {
+  return now.getTime() - occurredAt.getTime() >= SATISFACTION_SURVEY_PROJECTION_GRACE_MS;
 }
 
 /**

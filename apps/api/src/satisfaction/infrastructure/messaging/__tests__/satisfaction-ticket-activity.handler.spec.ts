@@ -159,6 +159,61 @@ describe('SatisfactionTicketActivityHandler (ADR-0086 §8-§9, ADR-0067)', () =>
     ]);
   });
 
+  describe('when the survey read is older than the rating (a lagging read)', () => {
+    const ratedAt = new Date('2026-10-27T12:00:00.000Z');
+    const olderSurvey = (rated: { ratedAt: Date | null }) =>
+      SatisfactionSurvey.fromSnapshot({
+        id: SURVEY,
+        version: 1,
+        ticketId: TICKET,
+        productId: PRODUCT,
+        contactId: CONTACT,
+        resolutionCycle: 1,
+        source: 'EMAIL',
+        scale: SatisfactionScale.THUMBS,
+        assigneeId: AGENT,
+        ownerTeamId: TEAM,
+        topicId: null,
+        sentAt: new Date('2026-10-27T10:00:00.000Z'),
+        expiresAt: new Date('2026-11-10T00:00:00.000Z'),
+        rating: rated.ratedAt === null ? null : 1,
+        reasonIds: [],
+        reasons: [],
+        comment: null,
+        ratedAt: rated.ratedAt,
+      });
+    const ratedEvent = (occurredAt: Date) =>
+      envelope(
+        'satisfaction.rated',
+        { ticketId: TICKET, surveyId: SURVEY, productId: PRODUCT, resolutionCycle: 1, assigneeId: AGENT, rating: 0, reasonIds: [REASON], hasComment: true },
+        occurredAt,
+      );
+
+    it.each([
+      ['not rated yet', null],
+      ['rated earlier', new Date('2026-10-27T11:59:00.000Z')],
+    ])('retries instead of writing the line without its details when the survey is %s', async (_, olderRatedAt) => {
+      await surveys.save(olderSurvey({ ratedAt: olderRatedAt }));
+      await expect(handler.handle(ratedEvent(ratedAt))).rejects.toBeInstanceOf(SatisfactionSurveySnapshotUnavailableError);
+      expect(store.entries).toEqual([]);
+    });
+
+    it('writes the line without details once the grace window is over rather than retrying forever', async () => {
+      await surveys.save(olderSurvey({ ratedAt: null }));
+      clock.advance({ milliseconds: SATISFACTION_SURVEY_PROJECTION_GRACE_MS });
+      await handler.handle(ratedEvent(ratedAt));
+      expect(store.entries[0]?.fact).toEqual({
+        type: 'SATISFACTION_RATED',
+        surveyId: SURVEY,
+        resolutionCycle: 1,
+        rating: 0,
+        scale: 'THUMBS',
+        reasonTexts: [],
+        comment: null,
+      });
+    });
+  });
+
   it('fails permanently when the survey is still missing after the grace window', async () => {
     const staleAt = new Date(clock.now().getTime() - SATISFACTION_SURVEY_PROJECTION_GRACE_MS - 1);
     await expect(

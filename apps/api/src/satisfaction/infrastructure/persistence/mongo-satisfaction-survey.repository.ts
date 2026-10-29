@@ -61,7 +61,8 @@ export class MongoSatisfactionSurveyRepository implements SatisfactionSurveyRepo
   ) {}
 
   async findById(id: string): Promise<Option<SatisfactionSurvey>> {
-    const doc = await this.surveys.findOne({ _id: toBinary(id) });
+    // Outbox consumers project a rating from this read (ADR-0086 §8): it must see every write the primary acknowledged.
+    const doc = await this.surveys.findOne({ _id: toBinary(id) }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
