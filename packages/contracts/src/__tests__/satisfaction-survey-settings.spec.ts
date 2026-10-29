@@ -12,6 +12,8 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
     lowRatingReasons: [] as { id: string; text: string }[],
     lowRatingBellEnabled: true,
     reportMinimumRole: 'PRODUCT_ADMIN' as const,
+    excludedCompanyIds: [] as string[],
+    excludedTopicIds: [] as string[],
     template: null,
   };
 
@@ -49,5 +51,18 @@ describe('satisfaction survey product settings (ADR-0086)', () => {
     const reasons = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `00000000-0000-7000-8000-${(0xd000 + i).toString(16).padStart(12, '0')}`, text: `R${i}`, archived: true }));
     expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, lowRatingReasons: reasons(100) }).success).toBe(true);
     expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, lowRatingReasons: reasons(101) }).success).toBe(false);
+  });
+
+  it('lists the companies and topics that never receive the survey (ADR-0086 §11): always on GET, optional on PUT, up to 100 ids each', () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, i) => `00000000-0000-7000-8000-${(0xe000 + i).toString(16).padStart(12, '0')}`);
+    for (const field of ['excludedCompanyIds', 'excludedTopicIds'] as const) {
+      const without: Partial<typeof base> = { ...base };
+      delete without[field];
+      expect(satisfactionSurveySettingsSchema.safeParse({ ...without, defaultTemplate: 'x' }).success).toBe(false);
+      expect(configureSatisfactionSurveyRequestSchema.parse(without)).not.toHaveProperty(field);
+      expect(configureSatisfactionSurveyRequestSchema.parse({ ...base, [field]: ids(100) })[field]).toHaveLength(100);
+      expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, [field]: ids(101) }).success).toBe(false);
+      expect(configureSatisfactionSurveyRequestSchema.safeParse({ ...base, [field]: ['not-an-id'] }).success).toBe(false);
+    }
   });
 });

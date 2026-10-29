@@ -172,6 +172,11 @@ export class SendSatisfactionSurvey {
     return found.isNone() ? undefined : found.unwrap().satisfactionSurvey;
   }
 
+  /**
+   * ADR-0086 §4, §11, in this order: the product switch, the fixed exclusions (discarded, the ticket's own mark, a stale cycle, the channel, an internal requester,
+   * not resolved), a survey already sent for the cycle, then the product's exclusion list (the company of the contact before the topic of the ticket, so a ticket
+   * on both is skipped as `EXCLUDED_COMPANY`) and last the frequency cap, so `FREQUENCY_CAP` only counts contacts the product would survey.
+   */
   private async skipReason(ticket: TicketSurveyContext, cycle: number, settings: SatisfactionSurveySettings | undefined, now: Date): Promise<SurveySkipReason | undefined> {
     if (settings === undefined || !settings.enabled || settings.template === null) return 'DISABLED';
     if (ticket.discarded) return 'TICKET_DISCARDED';
@@ -182,6 +187,8 @@ export class SendSatisfactionSurvey {
     if (ticket.statusCategory !== 'SOLVED' && ticket.statusCategory !== 'CLOSED') return 'TICKET_NOT_RESOLVED';
     const existing = await this.surveys.findByTicketAndCycle(ticket.ticketId, cycle);
     if (existing.isSome() && existing.unwrap().toSnapshot().sentAt !== null) return 'ALREADY_EXISTS';
+    if (ticket.companyId !== null && settings.excludedCompanyIds.includes(ticket.companyId)) return 'EXCLUDED_COMPANY';
+    if (ticket.topicId !== null && settings.excludedTopicIds.includes(ticket.topicId)) return 'EXCLUDED_TOPIC';
     if (settings.frequencyCapDays > 0) {
       const since = new Date(now.getTime() - settings.frequencyCapDays * 24 * 3_600_000);
       if ((await this.surveys.countSentToContactSince(ticket.productId, ticket.contactId, since)) > 0) return 'FREQUENCY_CAP';

@@ -246,7 +246,7 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 500)
   async satisfactionSurvey(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<SatisfactionSurveySettings> {
     const view = orProblem(await this.getSatisfactionSurveySettings.execute({ actor, productId: path.productId }));
-    return { ...view, lowRatingReasons: view.lowRatingReasons.map((reason) => ({ ...reason })) };
+    return { ...view, lowRatingReasons: view.lowRatingReasons.map((reason) => ({ ...reason })), excludedCompanyIds: [...view.excludedCompanyIds], excludedTopicIds: [...view.excludedTopicIds] };
   }
 
   /**

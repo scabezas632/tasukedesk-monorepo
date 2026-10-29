@@ -166,6 +166,8 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
           lowRatingReasons: [{ id: reasonId, text: 'Too slow' }, { id: archivedReasonId, text: 'Rude', archived: true }],
           lowRatingBellEnabled: false,
           reportMinimumRole: 'SUPERVISOR',
+          excludedCompanyIds: ['00000000-0000-7000-8000-0000000000a1'],
+          excludedTopicIds: ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2'],
           template: 'Please rate: {{survey.link}} ({{ticket.number}}, {{product.name}}, {{contact.firstName}})',
         }, ctx),
       );
@@ -182,6 +184,8 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
         ],
         lowRatingBellEnabled: false,
         reportMinimumRole: 'SUPERVISOR',
+        excludedCompanyIds: ['00000000-0000-7000-8000-0000000000a1'],
+        excludedTopicIds: ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2'],
       });
       expect((await stored(plain)).toSnapshot().satisfactionSurvey).toBeNull();
     });

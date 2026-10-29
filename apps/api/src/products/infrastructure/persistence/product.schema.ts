@@ -147,6 +147,9 @@ export interface SatisfactionSurveyDoc {
   lowRatingBellEnabled: boolean;
   /** ADR-0089 §3; absent on settings stored before it (read as PRODUCT_ADMIN). */
   reportMinimumRole?: string;
+  /** ADR-0086 §11; absent on settings stored before the exclusion list (read as none). */
+  excludedCompanyIds?: Binary[];
+  excludedTopicIds?: Binary[];
   template: string | null;
 }
 
@@ -163,6 +166,8 @@ const SatisfactionSurveySchema = new Schema<SatisfactionSurveyDoc>(
     },
     lowRatingBellEnabled: { type: Boolean, required: true },
     reportMinimumRole: { type: String, required: false },
+    excludedCompanyIds: { type: [Schema.Types.UUID], required: false, default: undefined },
+    excludedTopicIds: { type: [Schema.Types.UUID], required: false, default: undefined },
     template: { type: String, required: false, default: null },
   },
   { _id: false },

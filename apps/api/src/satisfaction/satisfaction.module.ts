@@ -3,6 +3,9 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
 import { satisfactionEventSchemas, satisfactionEventSchemasV2 } from '@tasuke/contracts';
+import { ContactsModule } from '../contacts/contacts.module.js';
+import { CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
+import type { ContactRepository } from '../contacts/domain/contact.repository.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TICKET_REPLY_SETTINGS_DIRECTORY } from '../products/products.tokens.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
@@ -103,7 +106,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
 }
 
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [PublicSatisfactionSurveyController],
   providers: [
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
@@ -115,8 +118,8 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     {
       provide: TICKET_SURVEY_CONTEXT_READER,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository) => new RepositoryTicketSurveyContextReader(tickets, messages),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, contacts: ContactRepository) => new RepositoryTicketSurveyContextReader(tickets, messages, contacts),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CONTACT_REPOSITORY],
     },
     {
       provide: SATISFACTION_SURVEY_TOKEN,

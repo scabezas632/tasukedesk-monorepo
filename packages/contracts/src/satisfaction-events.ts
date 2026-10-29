@@ -35,6 +35,10 @@ export const surveySkipReasonSchema = z.enum([
   'TICKET_NOT_RESOLVED',
   'SURVEY_LINK_UNAVAILABLE',
   'NOTICE_NOT_SENT',
+  /** ADR-0086 §11: the company of the ticket's contact is on the product's exclusion list. */
+  'EXCLUDED_COMPANY',
+  /** ADR-0086 §11: the ticket's topic is on the product's exclusion list. */
+  'EXCLUDED_TOPIC',
 ]);
 export type SurveySkipReason = z.infer<typeof surveySkipReasonSchema>;
 

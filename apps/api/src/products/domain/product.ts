@@ -254,7 +254,8 @@ export class Product extends AggregateRoot<string> {
 
   /** ADR-0086 §1: CSAT survey settings; off with no template until a PRODUCT_ADMIN configures them. */
   get satisfactionSurvey(): SatisfactionSurveySettings {
-    return { ...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS), lowRatingReasons: [...(this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS).lowRatingReasons] };
+    const stored = this.state.satisfactionSurvey ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS;
+    return { ...stored, lowRatingReasons: [...stored.lowRatingReasons], excludedCompanyIds: [...stored.excludedCompanyIds], excludedTopicIds: [...stored.excludedTopicIds] };
   }
 
   /**
@@ -268,6 +269,8 @@ export class Product extends AggregateRoot<string> {
       ...input,
       lowRatingReasons: input.lowRatingReasons.map((reason) => ({ ...reason, archived: reason.archived ?? stored.get(reason.id) ?? false })),
       reportMinimumRole: input.reportMinimumRole ?? current.reportMinimumRole,
+      excludedCompanyIds: input.excludedCompanyIds ?? current.excludedCompanyIds,
+      excludedTopicIds: input.excludedTopicIds ?? current.excludedTopicIds,
     });
     if (parsed.isErr()) return Err(new InvalidSatisfactionSurveySettingsError(...fieldOfSatisfactionSettingsProblem(parsed.unwrapErr())));
     const next = parsed.unwrap();

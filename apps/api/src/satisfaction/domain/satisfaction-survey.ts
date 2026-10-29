@@ -28,6 +28,10 @@ export const SurveySkipReason = {
   SURVEY_LINK_UNAVAILABLE: 'SURVEY_LINK_UNAVAILABLE',
   /** The survey notice settled without leaving (skipped by a recipient condition, or failed for good); its own reason stays on the notice record. */
   NOTICE_NOT_SENT: 'NOTICE_NOT_SENT',
+  /** ADR-0086 §11: the company of the ticket's contact is on the product's exclusion list. */
+  EXCLUDED_COMPANY: 'EXCLUDED_COMPANY',
+  /** ADR-0086 §11: the ticket's topic is on the product's exclusion list. */
+  EXCLUDED_TOPIC: 'EXCLUDED_TOPIC',
 } as const;
 export type SurveySkipReason = (typeof SurveySkipReason)[keyof typeof SurveySkipReason];
 

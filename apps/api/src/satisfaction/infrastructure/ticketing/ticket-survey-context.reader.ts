@@ -1,14 +1,25 @@
 import { MessageVisibility } from '../../../ticketing/domain/ticket-vocabulary.js';
 import type { MessageRepository } from '../../../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../../../ticketing/domain/ticket.repository.js';
+import type { ContactRepository } from '../../../contacts/domain/contact.repository.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { TicketSurveyContext, TicketSurveyContextReader } from '../../application/ports/ticket-survey-context.js';
 
 export class RepositoryTicketSurveyContextReader implements TicketSurveyContextReader {
   constructor(
     private readonly tickets: TicketRepository,
     private readonly messages: MessageRepository,
+    private readonly contacts: ContactRepository,
   ) {}
+
+  /** ADR-0086 §11: only the company id of the contact leaves the contacts store here, never its address or name (golden rule 7). */
+  private async companyOf(contactId: string): Promise<string | null> {
+    const id = canonicalUuid(contactId);
+    if (id === undefined) return null;
+    const found = await this.contacts.findById(id);
+    return found.isNone() ? null : found.unwrap().companyId;
+  }
 
   async contextOf(ticketId: string): Promise<TicketSurveyContext | undefined> {
     const found = await this.tickets.findById(ticketId);
@@ -22,6 +33,7 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
         ticketId: snapshot.id,
         productId: snapshot.productId,
         contactId: snapshot.contactId,
+        companyId: null, // a discarded ticket is skipped before the exclusion list is read
         ownerTeamId: snapshot.ownerTeamId,
         topicId: snapshot.topicId,
         assigneeId: snapshot.assigneeId,
@@ -45,6 +57,7 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
       ticketId: snapshot.id,
       productId: snapshot.productId,
       contactId: snapshot.contactId,
+      companyId: await this.companyOf(snapshot.contactId),
       ownerTeamId: snapshot.ownerTeamId,
       topicId: snapshot.topicId,
       assigneeId: snapshot.assigneeId,

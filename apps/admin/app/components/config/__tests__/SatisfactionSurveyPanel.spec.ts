@@ -15,6 +15,8 @@ const settings: SatisfactionSurveySettings = {
   lowRatingBellEnabled: true,
   lowRatingReasons: [],
   reportMinimumRole: 'SUPERVISOR',
+  excludedCompanyIds: [],
+  excludedTopicIds: [],
   template: DEFAULT_TEMPLATE,
   defaultTemplate: DEFAULT_TEMPLATE,
 };

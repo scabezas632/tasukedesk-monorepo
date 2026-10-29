@@ -24,7 +24,7 @@ describe('GetSatisfactionSurveyPage', () => {
   it('shows the expired page when the token is past exp even if the survey row still exists', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'x' } });
     const opened = SatisfactionSurvey.open(
       {
         ticketId: TICKET,
@@ -61,7 +61,7 @@ describe('GetSatisfactionSurveyPage', () => {
     const active = { id: '00000000-0000-7000-8000-0000000000d1', text: 'Slow', archived: false };
     const archived = { id: '00000000-0000-7000-8000-0000000000d2', text: 'Rude', archived: true };
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [active, archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'x' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [active, archived], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'x' },
     });
     const opened = SatisfactionSurvey.open(
       { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt: new Date('2026-11-10T00:00:00.000Z') },

@@ -131,8 +131,9 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
   { provide: GetEscalationNotice, useFactory: (products: ProductRepository) => new GetEscalationNotice(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
   {
     provide: ConfigureSatisfactionSurvey,
-    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureSatisfactionSurvey(products, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, ...COMMON],
+    useFactory: (products: ProductRepository, topics: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) =>
+      new ConfigureSatisfactionSurvey(products, topics, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, ...COMMON],
   },
   { provide: GetSatisfactionSurveySettings, useFactory: (products: ProductRepository) => new GetSatisfactionSurveySettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
   {

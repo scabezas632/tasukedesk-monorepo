@@ -73,6 +73,12 @@ describe('satisfactionEventSchemas (ADR-0086 §9)', () => {
     expect(satisfactionEventSchemas[type].safeParse(payload).success).toBe(true);
   });
 
+  it.each(['EXCLUDED_COMPANY', 'EXCLUDED_TOPIC'])('accepts survey-skipped for the exclusion list reason %s under both contracts (ADR-0086 §11)', (reason) => {
+    const payload = { ...valid['satisfaction.survey-skipped'], reason };
+    expect(satisfactionEventSchemas['satisfaction.survey-skipped'].safeParse(payload).success).toBe(true);
+    expect(satisfactionEventSchemasV2['satisfaction.survey-skipped'].safeParse(payload).success).toBe(true);
+  });
+
   it('refuses survey-skipped with resolution cycle zero', () => {
     expect(satisfactionEventSchemas['satisfaction.survey-skipped'].safeParse({ ...valid['satisfaction.survey-skipped'], resolutionCycle: 0 }).success).toBe(false);
   });

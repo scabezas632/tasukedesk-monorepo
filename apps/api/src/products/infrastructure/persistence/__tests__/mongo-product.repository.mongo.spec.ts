@@ -105,6 +105,24 @@ describe('MongoProductRepository', () => {
     await expect(repository.findById(product.id)).rejects.toThrow(/corrupt satisfaction survey/);
   });
 
+  it('reads the satisfaction survey settings stored before the exclusion list (ADR-0086 §11) as excluding nothing, without a migration', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    const [company, topic] = ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000f1'];
+    expectOk(
+      product.configureSatisfactionSurvey(
+        { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: 'THUMBS', lowRatingReasons: [], lowRatingBellEnabled: true, excludedCompanyIds: [company], excludedTopicIds: [topic], template: null },
+        system(),
+      ),
+    );
+    expectOk(await repository.save(product));
+    const raw = await products.collection.findOne({});
+    expect(raw?.['satisfactionSurvey']?.['excludedCompanyIds']?.[0]?.sub_type).toBe(4); // BSON UUID, never text
+    expect((await repository.findById(product.id)).unwrap().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [company], excludedTopicIds: [topic] });
+    await products.collection.updateOne({}, { $unset: { 'satisfactionSurvey.excludedCompanyIds': '', 'satisfactionSurvey.excludedTopicIds': '' } });
+    expect((await repository.findById(product.id)).unwrap().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
+  });
+
   it('reads the satisfaction survey settings stored before ADR-0089 as showing the report to PRODUCT_ADMIN only, without a migration', async () => {
     await reset();
     const product = aProduct('IBU');

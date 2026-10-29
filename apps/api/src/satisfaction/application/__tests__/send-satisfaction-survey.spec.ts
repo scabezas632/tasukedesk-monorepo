@@ -24,10 +24,15 @@ const TICKET = '00000000-0000-7000-8000-0000000000e1';
 const CONTACT = '00000000-0000-7000-8000-0000000000c9';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+const COMPANY = '00000000-0000-7000-8000-0000000000a1';
+const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000a2';
+const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000f2';
+const OTHER_TICKET = '00000000-0000-7000-8000-0000000000e2';
 const baseContext = (): TicketSurveyContext => ({
   ticketId: TICKET,
   productId: PRODUCT,
   contactId: CONTACT,
+  companyId: null,
   ownerTeamId: TEAM,
   topicId: null,
   assigneeId: null,
@@ -46,7 +51,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
 
   it('records survey-skipped when the product survey is disabled', async () => {
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: null } });
+    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: false, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: null } });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(
       { contextOf: () => Promise.resolve(baseContext()) },
@@ -67,7 +72,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('opens a survey with the topic of the ticket and marks it sent only when the notice record is SENT', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -105,7 +110,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   ])('does not mark sent when the notice settled as %s, and ends the task recording survey-skipped (ADR-0086 §4)', async (_, settled) => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -139,7 +144,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('marks sent on retry when the survey exists and the notice record is already SENT', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -172,7 +177,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('retries the task when the notice stays pending after send and drain', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const noticeLog = new InMemorySystemNoticeLog();
@@ -202,7 +207,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('retries the system notice when a survey exists but was not sent yet', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const surveys = new InMemorySatisfactionSurveyRepository();
     const deferredUntil = new Date('2026-10-27T16:05:00.000Z');
@@ -239,7 +244,7 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
   it('records survey-skipped when a signed link cannot be built', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {
-      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{survey.link}}' },
+      satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
     });
     const events = new InMemoryEventRecorder();
     const send = new SendSatisfactionSurvey(
@@ -257,5 +262,66 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
     expect(events.events.map((e) => e.type)).toEqual([SATISFACTION_SURVEY_SKIPPED]);
     expect((events.events[0]?.payload as { reason: string }).reason).toBe('SURVEY_LINK_UNAVAILABLE');
+  });
+
+  describe('the exclusion list of the product (ADR-0086 §11)', () => {
+    const enabled = { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' } as const;
+    const run = async (context: Partial<TicketSurveyContext>, lists: { excludedCompanyIds?: string[]; excludedTopicIds?: string[]; frequencyCapDays?: number }, surveys = new InMemorySatisfactionSurveyRepository()) => {
+      const products = new FakeReplySettingsDirectory();
+      products.set(PRODUCT, 'Acme', { satisfactionSurvey: { ...enabled, excludedCompanyIds: [], excludedTopicIds: [], ...lists } });
+      const events = new InMemoryEventRecorder();
+      const notices = { execute: vi.fn(() => Promise.resolve(TaskOutcome.completed())) };
+      const send = new SendSatisfactionSurvey(
+        { contextOf: () => Promise.resolve({ ...baseContext(), ...context }) },
+        surveys,
+        products,
+        notices as unknown as SendSystemNotice,
+        new InMemorySystemNoticeLog(),
+        { canIssue: true, linkFor: ({ surveyId }) => Promise.resolve(`https://desk.example/s/${surveyId}`) } satisfies SatisfactionSurveyLink,
+        events,
+        new InMemoryUnitOfWork(),
+        contexts,
+        new FakeAppLogger(),
+      );
+      await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1 });
+      const skipped = events.events.filter((e) => e.type === SATISFACTION_SURVEY_SKIPPED).map((e) => (e.payload as { reason: string }).reason);
+      return { skipped, noticeSent: notices.execute.mock.calls.length > 0, payloads: events.events.map((e) => e.payload) };
+    };
+
+    it('skips the survey with EXCLUDED_COMPANY when the company of the contact is on the list, opening no survey', async () => {
+      const surveys = new InMemorySatisfactionSurveyRepository();
+      const outcome = await run({ companyId: COMPANY }, { excludedCompanyIds: [OTHER_COMPANY, COMPANY] }, surveys);
+      expect(outcome).toMatchObject({ skipped: ['EXCLUDED_COMPANY'], noticeSent: false });
+      expect(outcome.payloads).toEqual([{ ticketId: TICKET, productId: PRODUCT, resolutionCycle: 1, reason: 'EXCLUDED_COMPANY' }]); // ids only, never the contact
+      expect((await surveys.findByTicketAndCycle(TICKET, 1)).isNone()).toBe(true);
+    });
+
+    it('skips the survey with EXCLUDED_TOPIC when the topic of the ticket is on the list', async () => {
+      expect(await run({ topicId: TOPIC }, { excludedTopicIds: [TOPIC] })).toMatchObject({ skipped: ['EXCLUDED_TOPIC'], noticeSent: false });
+    });
+
+    it('names the company when both the company and the topic are on the list', async () => {
+      expect((await run({ companyId: COMPANY, topicId: TOPIC }, { excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] })).skipped).toEqual(['EXCLUDED_COMPANY']);
+    });
+
+    it('checks the exclusion list before the frequency cap', async () => {
+      const surveys = new InMemorySatisfactionSurveyRepository();
+      const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const earlier = SatisfactionSurvey.open(
+        { ticketId: OTHER_TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
+        system,
+      ).unwrap();
+      earlier.markSent(system);
+      await surveys.save(earlier);
+      expect((await run({ topicId: OTHER_TOPIC }, { excludedTopicIds: [TOPIC], frequencyCapDays: 7 }, surveys)).skipped).toEqual(['FREQUENCY_CAP']); // the cap is live
+      expect((await run({ topicId: TOPIC }, { excludedTopicIds: [TOPIC], frequencyCapDays: 7 }, surveys)).skipped).toEqual(['EXCLUDED_TOPIC']);
+    });
+
+    it.each<[string, Partial<TicketSurveyContext>]>([
+      ['a ticket whose contact has no company and that has no topic', { companyId: null, topicId: null }],
+      ['a ticket whose company and topic are not on the list', { companyId: OTHER_COMPANY, topicId: OTHER_TOPIC }],
+    ])('sends the survey for %s', async (_, context) => {
+      expect(await run(context, { excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] })).toMatchObject({ skipped: [], noticeSent: true });
+    });
   });
 });

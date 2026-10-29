@@ -1,7 +1,7 @@
 import type { Result } from './result.js';
 import { Err, Ok } from './result.js';
 import { characterCount } from './text.js';
-import { isCanonicalUuid } from './uuid.js';
+import { canonicalUuid, isCanonicalUuid } from './uuid.js';
 import { DEFAULT_SATISFACTION_SURVEY_TEMPLATES, parseSatisfactionSurveyTemplate } from './satisfaction-survey-template.js';
 import type { SatisfactionSurveyTemplateProblem } from './satisfaction-survey-template.js';
 import { isSatisfactionScale, SatisfactionScale } from './satisfaction-scale.js';
@@ -24,6 +24,8 @@ const MAX_ACTIVE_REASONS = 20;
 /** ADR-0089 §2: reasons are archived, never deleted; this bounds the stored list, archived included. */
 const MAX_REASONS = 100;
 const MAX_REASON_TEXT = 120;
+/** ADR-0086 §11: each exclusion list (companies, topics) holds at most this many ids. */
+const MAX_EXCLUDED_IDS = 100;
 
 export interface SatisfactionLowRatingReason {
   readonly id: string;
@@ -46,6 +48,10 @@ export interface SatisfactionSurveySettings {
   readonly lowRatingBellEnabled: boolean;
   /** ADR-0089 §3: the least role in the product that sees the CSAT report; a product choice, not a security boundary (every role reads the tickets, ADR-0063). */
   readonly reportMinimumRole: ProductRole;
+  /** ADR-0086 §11: a ticket whose contact belongs to one of these companies never receives the survey (organization ids, canonical, distinct). */
+  readonly excludedCompanyIds: readonly string[];
+  /** ADR-0086 §11: a ticket with one of these topics of the product never receives the survey (canonical, distinct). */
+  readonly excludedTopicIds: readonly string[];
   readonly template: string | null;
 }
 
@@ -57,6 +63,8 @@ export const DEFAULT_SATISFACTION_SURVEY_SETTINGS: SatisfactionSurveySettings = 
   lowRatingReasons: [],
   lowRatingBellEnabled: true,
   reportMinimumRole: ProductRole.PRODUCT_ADMIN,
+  excludedCompanyIds: [],
+  excludedTopicIds: [],
   template: null,
 });
 
@@ -68,6 +76,10 @@ export type SatisfactionSurveySettingsProblem =
   | 'INVALID_REASON'
   | 'TOO_MANY_REASONS'
   | 'INVALID_REPORT_MINIMUM_ROLE'
+  | 'INVALID_EXCLUDED_COMPANY'
+  | 'TOO_MANY_EXCLUDED_COMPANIES'
+  | 'INVALID_EXCLUDED_TOPIC'
+  | 'TOO_MANY_EXCLUDED_TOPICS'
   | 'TEMPLATE_REQUIRED';
 
 export interface SatisfactionSurveySettingsInput {
@@ -80,6 +92,9 @@ export interface SatisfactionSurveySettingsInput {
   readonly lowRatingBellEnabled: boolean;
   /** Left out: the default (PRODUCT_ADMIN). The product passes its current value so a client that predates ADR-0089 keeps it. */
   readonly reportMinimumRole?: string | undefined;
+  /** Left out: none (ADR-0086 §11). The product passes its current lists so a client that predates them keeps them. */
+  readonly excludedCompanyIds?: readonly string[] | undefined;
+  readonly excludedTopicIds?: readonly string[] | undefined;
   readonly template: string | null;
 }
 
@@ -94,6 +109,18 @@ function parseReason(raw: SatisfactionLowRatingReasonInput): Result<Satisfaction
   const text = raw.text.trim().normalize('NFC');
   if (text === '' || characterCount(text) > MAX_REASON_TEXT) return Err('INVALID_REASON');
   return Ok({ id: raw.id, text, archived: raw.archived ?? false });
+}
+
+/** ADR-0086 §11: canonical, distinct ids in the order given. The length is bounded before anything is read, duplicates included. */
+function parseExcludedIds<P>(raw: readonly string[], invalid: P, tooMany: P): Result<string[], P> {
+  if (raw.length > MAX_EXCLUDED_IDS) return Err(tooMany);
+  const ids: string[] = [];
+  for (const value of raw) {
+    const id = canonicalUuid(value);
+    if (id === undefined) return Err(invalid);
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return Ok(ids);
 }
 
 /** Normalizes and validates product satisfaction settings (ADR-0086 §1, §5, §7): at most 20 active reasons and 100 in all (ADR-0089 §2). */
@@ -112,6 +139,10 @@ export function parseSatisfactionSurveySettings(input: SatisfactionSurveySetting
   }
   const reportMinimumRole = input.reportMinimumRole ?? DEFAULT_SATISFACTION_SURVEY_SETTINGS.reportMinimumRole;
   if (!isProductRole(reportMinimumRole)) return Err('INVALID_REPORT_MINIMUM_ROLE');
+  const excludedCompanyIds = parseExcludedIds(input.excludedCompanyIds ?? [], 'INVALID_EXCLUDED_COMPANY' as const, 'TOO_MANY_EXCLUDED_COMPANIES' as const);
+  if (excludedCompanyIds.isErr()) return excludedCompanyIds;
+  const excludedTopicIds = parseExcludedIds(input.excludedTopicIds ?? [], 'INVALID_EXCLUDED_TOPIC' as const, 'TOO_MANY_EXCLUDED_TOPICS' as const);
+  if (excludedTopicIds.isErr()) return excludedTopicIds;
   const template = parseSatisfactionSurveyTemplate(input.template ?? '');
   if (template.isErr()) return template;
   if (input.enabled && template.unwrap() === null) return Err('TEMPLATE_REQUIRED');
@@ -123,6 +154,8 @@ export function parseSatisfactionSurveySettings(input: SatisfactionSurveySetting
     lowRatingReasons: reasons,
     lowRatingBellEnabled: input.lowRatingBellEnabled,
     reportMinimumRole,
+    excludedCompanyIds: excludedCompanyIds.unwrap(),
+    excludedTopicIds: excludedTopicIds.unwrap(),
     template: template.unwrap(),
   });
 }
@@ -131,7 +164,7 @@ export function defaultSatisfactionTemplate(language: CustomerLanguage): string 
   return DEFAULT_SATISFACTION_SURVEY_TEMPLATES[language];
 }
 
-export type SatisfactionSurveySettingsField = 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'reportMinimumRole' | 'template';
+export type SatisfactionSurveySettingsField = 'enabled' | 'delayHours' | 'frequencyCapDays' | 'scale' | 'lowRatingReasons' | 'reportMinimumRole' | 'excludedCompanyIds' | 'excludedTopicIds' | 'template';
 
 /** Maps a parse problem to the API field name and the reason code (products domain). */
 export function fieldOfSatisfactionSettingsProblem(reason: SatisfactionSurveySettingsProblem): readonly [SatisfactionSurveySettingsField, string] {
@@ -147,6 +180,12 @@ export function fieldOfSatisfactionSettingsProblem(reason: SatisfactionSurveySet
       return ['lowRatingReasons', reason];
     case 'INVALID_REPORT_MINIMUM_ROLE':
       return ['reportMinimumRole', reason];
+    case 'INVALID_EXCLUDED_COMPANY':
+    case 'TOO_MANY_EXCLUDED_COMPANIES':
+      return ['excludedCompanyIds', reason];
+    case 'INVALID_EXCLUDED_TOPIC':
+    case 'TOO_MANY_EXCLUDED_TOPICS':
+      return ['excludedTopicIds', reason];
     case 'TEMPLATE_REQUIRED':
     case 'SURVEY_LINK_REQUIRED':
     case 'UNKNOWN_FIELD':

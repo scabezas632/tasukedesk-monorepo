@@ -5,18 +5,19 @@ import type { SatisfactionSurveySettingsInput } from '../../shared/kernel/satisf
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { InvalidSatisfactionSurveySettingsError } from '../domain/product.errors.js';
 import type {
   CustomerIssuerTakenError,
-  InvalidSatisfactionSurveySettingsError,
   ProductAdministrationNotAllowedError,
   ProductNotFoundError,
   ProductPrefixTakenError,
   SatisfactionReasonRemovalNotAllowedError,
 } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
+import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import { loadProduct } from './acknowledgement-settings.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 import type { ProductReadPolicy } from './product-read.policy.js';
@@ -41,10 +42,15 @@ export interface SatisfactionSurveySettingsView extends SatisfactionSurveySettin
   readonly defaultTemplate: string;
 }
 
-/** ADR-0086 §1: the PRODUCT_ADMIN turns the satisfaction survey on or off and writes its settings; policy first; audited without the template text. */
+/**
+ * ADR-0086 §1: the PRODUCT_ADMIN turns the satisfaction survey on or off and writes its settings; policy first; audited without the template text. The exclusion
+ * list (§11) names topics of THIS product, archived ones included (a ticket can still carry one), as automation conditions do (ADR-0085); a company is the
+ * organization's, so it is only checked to be an id: one the organization no longer has matches no ticket.
+ */
 export class ConfigureSatisfactionSurvey {
   constructor(
     private readonly products: ProductRepository,
+    private readonly topics: TopicTreeRepository,
     private readonly policy: ProductConfigurationPolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
@@ -59,11 +65,22 @@ export class ConfigureSatisfactionSurvey {
       const loaded = await loadProduct(this.products, productId);
       if (loaded.isErr()) return loaded;
       const product = loaded.unwrap();
+      const topics = await this.checkTopics(productId, command.excludedTopicIds);
+      if (topics.isErr()) return topics;
       const configured = product.configureSatisfactionSurvey(command, ctx);
       if (configured.isErr()) return configured;
       if (product.peekEvents().length === 0) return Ok(undefined);
       return this.products.save(product);
     });
+  }
+
+  /** Every listed topic that is an id must be a topic of the product; a value that is not an id is left to the settings parser (`INVALID_EXCLUDED_TOPIC`). */
+  private async checkTopics(productId: string, listed: readonly string[] | undefined): Promise<Result<void, InvalidSatisfactionSurveySettingsError>> {
+    const ids = (listed ?? []).map((value) => canonicalUuid(value)).filter((id): id is string => id !== undefined);
+    if (ids.length === 0 || ids.length > (listed ?? []).length) return Ok(undefined);
+    const tree = await this.topics.findByProduct(productId);
+    const known = tree.isSome() && ids.every((id) => tree.unwrap().topic(id) !== undefined);
+    return known ? Ok(undefined) : Err(new InvalidSatisfactionSurveySettingsError('excludedTopicIds', 'UNKNOWN_TOPIC'));
   }
 }
 

@@ -339,7 +339,7 @@ describe('SendSystemNotice', () => {
   describe('the satisfaction survey notice (ADR-0086)', () => {
     it('renders the template and keys the notice log by survey id', async () => {
       settings.set(PRODUCT, 'Acme', {
-        satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', template: 'Hi {{contact.firstName}}, rate us: {{survey.link}}' },
+        satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 7, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{contact.firstName}}, rate us: {{survey.link}}' },
       });
       const opened = await openTicket();
       const found = await tickets.findById(opened.ticketId);

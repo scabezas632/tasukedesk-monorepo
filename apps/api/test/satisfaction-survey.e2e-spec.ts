@@ -417,6 +417,39 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(google.sent(SUPPORT)).toHaveLength(0);
   });
 
+  it('keeps the exclusion list of the product and skips the survey for an excluded company at send time, naming the reason in the activity (ADR-0086 §11)', async () => {
+    const settingsOf = `/v1/products/${w.productA}/satisfaction-survey`;
+    const configure = (lists: object) =>
+      w.as(w.http.put(settingsOf), admin).send({ enabled: true, delayHours: 1, frequencyCapDays: 0, scale: 'THUMBS', lowRatingReasons: [], lowRatingBellEnabled: false, template: TEMPLATE, ...lists });
+    const read = async () => satisfactionSurveySettingsSchema.parse((await w.as(w.http.get(settingsOf), w.agent(w.ada)).expect(200)).body);
+    const company = ((await w.as(w.http.post('/v1/companies'), world.owner).send({ name: 'Constructora Excluida' }).expect(201)).body as { id: string }).id;
+    const topic = ((await w.as(w.http.post(`/v1/products/${w.productA}/topics`), admin).send({ name: 'Sin encuesta' }).expect(201)).body as { id: string }).id;
+
+    expect(await read()).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
+    await configure({ excludedCompanyIds: [company, company.toUpperCase()], excludedTopicIds: [topic] }).expect(204);
+    expect(await read()).toMatchObject({ excludedCompanyIds: [company], excludedTopicIds: [topic] });
+    await configure({}).expect(204); // a client that predates the list keeps it
+    expect(await read()).toMatchObject({ excludedCompanyIds: [company], excludedTopicIds: [topic] });
+    const unknownTopic = w.problem(await configure({ excludedTopicIds: ['00000000-0000-7000-8000-0000000000f9'] }).expect(422));
+    expect([unknownTopic.code, unknownTopic.field]).toEqual(['INVALID_SATISFACTION_SURVEY_SETTINGS', 'excludedTopicIds']);
+    expect(w.problem(await configure({ excludedCompanyIds: ['acme'] }).expect(422)).code).toBe('VALIDATION_FAILED');
+
+    const ticketId = await openEmailTicket();
+    await w.as(w.http.put(`/v1/tickets/${ticketId}/topic`), w.agent(w.ada)).send({ topicId: topic }).expect(204);
+    await solve(ticketId);
+    // Evaluated when the survey is due: the contact joins the company after the resolution.
+    const contactId = fromBinary((await w.connection.collection('tickets').findOne({ _id: toBinary(ticketId) }))?.['contactId'] as never);
+    await w.as(w.http.put(`/v1/products/${w.productA}/contacts/${contactId}/company`), admin).send({ companyId: company }).expect(204);
+    await runDueSurveyTasks();
+
+    expect(await w.connection.collection('satisfaction_surveys').countDocuments({})).toBe(0);
+    expect(google.sent(SUPPORT)).toHaveLength(0);
+    const skipped = await w.connection.collection('outbox').find({ type: 'satisfaction.survey-skipped' }).toArray();
+    expect(skipped.map((row) => row['payload'] as unknown)).toEqual([{ ticketId, productId: w.productA, resolutionCycle: expect.any(Number), reason: 'EXCLUDED_COMPANY' }]);
+    const activity = ticketActivityPageSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body).items;
+    expect(activity.find((line) => line.type === 'SATISFACTION_SURVEY_SKIPPED')).toMatchObject({ reason: 'EXCLUDED_COMPANY' });
+  });
+
   const solveWebTicket = async (ticketId: string): Promise<void> => {
     const actor = await adaActor();
     expectOk(await w.app.get(AssignTicket).execute({ actor, ticketId, assigneeId: w.ada }));

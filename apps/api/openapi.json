@@ -3083,6 +3083,24 @@
           "enabled": {
             "type": "boolean"
           },
+          "excludedCompanyIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "excludedTopicIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "frequencyCapDays": {
             "maximum": 365,
             "minimum": 0,
@@ -7711,6 +7729,24 @@
           "enabled": {
             "type": "boolean"
           },
+          "excludedCompanyIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "excludedTopicIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "frequencyCapDays": {
             "maximum": 365,
             "minimum": 0,
@@ -7750,6 +7786,8 @@
           "lowRatingReasons",
           "lowRatingBellEnabled",
           "reportMinimumRole",
+          "excludedCompanyIds",
+          "excludedTopicIds",
           "template",
           "defaultTemplate"
         ],
@@ -10375,7 +10413,9 @@
                   "CYCLE_STALE",
                   "TICKET_NOT_RESOLVED",
                   "SURVEY_LINK_UNAVAILABLE",
-                  "NOTICE_NOT_SENT"
+                  "NOTICE_NOT_SENT",
+                  "EXCLUDED_COMPANY",
+                  "EXCLUDED_TOPIC"
                 ],
                 "type": "string"
               },

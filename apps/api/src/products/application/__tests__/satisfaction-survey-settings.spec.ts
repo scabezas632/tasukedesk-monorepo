@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
+import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -11,6 +12,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { InvalidSatisfactionSurveySettingsError, ProductAdministrationNotAllowedError, ProductNotFoundError, SatisfactionReasonRemovalNotAllowedError } from '../../domain/product.errors.js';
 import { Product } from '../../domain/product.js';
+import { TopicTree } from '../../domain/topic-tree.js';
 import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../satisfaction-survey-settings.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductReadPolicy } from '../product-read.policy.js';
@@ -19,6 +21,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const GHOST = '00000000-0000-7000-8000-0000000000ee';
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const REASON = '00000000-0000-7000-8000-0000000000c5';
+const COMPANY = '00000000-0000-7000-8000-0000000000a1';
 const settings = {
   enabled: true,
   delayHours: 48,
@@ -40,6 +43,7 @@ const member = (productId: string, role: ProductRole | null, tenantAdmin = false
 
 describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfactionSurvey and GetSatisfactionSurveySettings', () => {
   let products: InMemoryProductRepository;
+  let topics: InMemoryTopicTreeRepository;
   let configure: ConfigureSatisfactionSurvey;
   let get: GetSatisfactionSurveySettings;
   let productId: string;
@@ -47,7 +51,8 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
-    configure = new ConfigureSatisfactionSurvey(products, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
+    topics = new InMemoryTopicTreeRepository();
+    configure = new ConfigureSatisfactionSurvey(products, topics, new ProductConfigurationPolicy(), new InMemoryUnitOfWork(), contexts);
     get = new GetSatisfactionSurveySettings(products, new ProductReadPolicy());
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
@@ -97,6 +102,8 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
       lowRatingReasons: [],
       lowRatingBellEnabled: true,
       reportMinimumRole: 'PRODUCT_ADMIN',
+      excludedCompanyIds: [],
+      excludedTopicIds: [],
       template: null,
       defaultTemplate: DEFAULT_SATISFACTION_SURVEY_TEMPLATES.es,
     });
@@ -108,5 +115,36 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
     expect(expectOk(await get.execute({ actor: admin, productId })).reportMinimumRole).toBe('AGENT');
     expectOk(await configure.execute({ actor: admin, productId, ...settings, delayHours: 12 }));
     expect(expectOk(await get.execute({ actor: admin, productId }))).toMatchObject({ delayHours: 12, reportMinimumRole: 'AGENT' });
+  });
+
+  describe('the exclusion list (ADR-0086 §11)', () => {
+    const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
+    const topicOf = async (ofProduct: string, archived = false): Promise<string> => {
+      const found = await topics.findByProduct(ofProduct);
+      const tree = found.isSome() ? found.unwrap() : expectOk(TopicTree.plant(ofProduct));
+      const id = expectOk(tree.addTopic({ name: `Topic ${String(Math.random())}`, parentTopicId: null }, system()));
+      if (archived) expectOk(tree.archiveTopic(id, system()));
+      expectOk(await topics.save(tree));
+      return id;
+    };
+
+    it('keeps topics of the product, archived ones included, and any company id', async () => {
+      const admin = member(productId, 'PRODUCT_ADMIN');
+      const [active, archived] = [await topicOf(productId), await topicOf(productId, true)];
+      expectOk(await configure.execute({ actor: admin, productId, ...settings, excludedCompanyIds: [COMPANY], excludedTopicIds: [active.toUpperCase(), archived] }));
+      expect(expectOk(await get.execute({ actor: admin, productId }))).toMatchObject({ excludedCompanyIds: [COMPANY], excludedTopicIds: [active, archived] });
+      expectOk(await configure.execute({ actor: admin, productId, ...settings }));
+      expect(expectOk(await get.execute({ actor: admin, productId }))).toMatchObject({ excludedCompanyIds: [COMPANY], excludedTopicIds: [active, archived] });
+    });
+
+    it('refuses a topic that is not of the product, writing nothing', async () => {
+      const admin = member(productId, 'PRODUCT_ADMIN');
+      const elsewhere = await topicOf(OTHER_PRODUCT);
+      for (const excludedTopicIds of [[elsewhere], [GHOST]]) {
+        const refused = expectErr(await configure.execute({ actor: admin, productId, ...settings, excludedTopicIds }), InvalidSatisfactionSurveySettingsError);
+        expect([refused.field, refused.reason]).toEqual(['excludedTopicIds', 'UNKNOWN_TOPIC']);
+      }
+      expect(products.outbox).toEqual([]);
+    });
   });
 });

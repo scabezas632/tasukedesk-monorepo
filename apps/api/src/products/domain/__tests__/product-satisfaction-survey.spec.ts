@@ -19,6 +19,10 @@ const product = (): Product => {
   return created;
 };
 
+const ids = (count: number): string[] => Array.from({ length: count }, (_, i) => `00000000-0000-7000-8000-${(0xe000 + i).toString(16).padStart(12, '0')}`);
+const COMPANY = '00000000-0000-7000-8000-0000000000a1';
+const TOPIC = '00000000-0000-7000-8000-0000000000f1';
+
 const template = 'Rate us: {{survey.link}} for {{ticket.number}} ({{product.name}}, {{contact.firstName}})';
 
 const validInput = (overrides: Partial<Parameters<Product['configureSatisfactionSurvey']>[0]> = {}) => ({
@@ -74,6 +78,10 @@ describe('the satisfaction survey settings of a product (ADR-0086 §1)', () => {
     ['reason text too long', { lowRatingReasons: [{ id: REASON_A, text: 'x'.repeat(121) }] }, 'lowRatingReasons', 'INVALID_REASON'],
     ['reason id not a uuid', { lowRatingReasons: [{ id: 'not-a-uuid', text: 'Slow' }] }, 'lowRatingReasons', 'INVALID_REASON'],
     ['unknown minimum role for the report', { reportMinimumRole: 'TENANT_ADMIN' }, 'reportMinimumRole', 'INVALID_REPORT_MINIMUM_ROLE'],
+    ['excluded company not a uuid', { excludedCompanyIds: ['acme'] }, 'excludedCompanyIds', 'INVALID_EXCLUDED_COMPANY'],
+    ['too many excluded companies', { excludedCompanyIds: ids(101) }, 'excludedCompanyIds', 'TOO_MANY_EXCLUDED_COMPANIES'],
+    ['excluded topic not a uuid', { excludedTopicIds: ['billing'] }, 'excludedTopicIds', 'INVALID_EXCLUDED_TOPIC'],
+    ['too many excluded topics', { excludedTopicIds: ids(101) }, 'excludedTopicIds', 'TOO_MANY_EXCLUDED_TOPICS'],
   ])('refuses %s', (_, overrides, field, reason) => {
     const p = product();
     const refused = expectErr(p.configureSatisfactionSurvey(validInput(overrides), ctx), InvalidSatisfactionSurveySettingsError);
@@ -169,5 +177,39 @@ describe('archivable low-rating reasons (ADR-0089 §2)', () => {
     expectOk(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: reasons(100, true) }), ctx));
     const refused = expectErr(p.configureSatisfactionSurvey(validInput({ lowRatingReasons: reasons(101, true) }), ctx), InvalidSatisfactionSurveySettingsError);
     expect([refused.field, refused.reason]).toEqual(['lowRatingReasons', 'TOO_MANY_REASONS']);
+  });
+
+  describe('the exclusion list (ADR-0086 §11)', () => {
+    it('excludes no company and no topic by default', () => {
+      expect(product().satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
+    });
+
+    it('keeps the listed companies and topics as canonical ids, without duplicates', () => {
+      const p = product();
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: [COMPANY.toUpperCase(), COMPANY], excludedTopicIds: [TOPIC, TOPIC] }), ctx));
+      expect(p.satisfactionSurvey).toMatchObject({ excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] });
+    });
+
+    it('takes up to 100 ids in each list', () => {
+      const p = product();
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: ids(100), excludedTopicIds: ids(100) }), ctx));
+      expect(p.satisfactionSurvey.excludedCompanyIds).toHaveLength(100);
+    });
+
+    it('keeps the current lists when the input leaves them out, recording nothing new', () => {
+      const p = product();
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] }), ctx));
+      p.acknowledgeEvents(p.peekEvents());
+      expectOk(p.configureSatisfactionSurvey(validInput(), ctx));
+      expect(p.satisfactionSurvey).toMatchObject({ excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] });
+      expect(p.peekEvents()).toEqual([]);
+    });
+
+    it('empties a list the input sends empty', () => {
+      const p = product();
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] }), ctx));
+      expectOk(p.configureSatisfactionSurvey(validInput({ excludedCompanyIds: [], excludedTopicIds: [] }), ctx));
+      expect(p.satisfactionSurvey).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
+    });
   });
 });

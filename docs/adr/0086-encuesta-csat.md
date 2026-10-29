@@ -234,6 +234,16 @@ empresa. Alcanzan el interruptor del producto, la marca «sin encuesta» de cada
 exclusiones fijas de §4. Si hiciera falta, una lista simple de exclusión (empresas o temas que nunca reciben encuesta)
 se suma sin rehacer nada: las encuestas omitidas ya se registran con su motivo.
 
+**Implementado (2026-10-28):** la lista de exclusión existe, por producto, en los ajustes de la encuesta
+(`excludedCompanyIds` y `excludedTopicIds`, hasta 100 ids distintos en cada una, vacías por defecto; los ajustes
+guardados antes se leen sin exclusiones, sin migración). Un tema de la lista debe ser un tema del producto, archivados
+incluidos, porque un ticket todavía puede tenerlo; una empresa solo se valida como id, como en las condiciones de las
+automatizaciones (ADR-0085): una que la organización ya no tiene no coincide con ningún ticket. `SendSatisfactionSurvey`
+la evalúa al enviar, después de las exclusiones fijas de §4 y de «ya existe una encuesta para ese ciclo», y antes del
+tope de frecuencia: si la empresa del contacto del ticket está en la lista, la encuesta se omite con el motivo
+`EXCLUDED_COMPANY`; si no, y el tema del ticket está en la lista, con `EXCLUDED_TOPIC` (la empresa va primero cuando
+coinciden las dos). El evento y el historial del ticket llevan solo los ids y el motivo, nunca datos del contacto.
+
 ## Consecuencias
 - La mesa de ayuda mide la satisfacción por agente, equipo y tema sin herramientas externas, con la métrica que usan
   Zendesk e Intercom.

@@ -5,6 +5,8 @@ export interface TicketSurveyContext {
   readonly ticketId: string;
   readonly productId: string;
   readonly contactId: string;
+  /** The company of the contact when the survey is due (ADR-0086 §11 exclusion list); `null` without one. An id only, never the contact's data. */
+  readonly companyId: string | null;
   readonly ownerTeamId: string;
   readonly topicId: string | null;
   readonly assigneeId: string | null;

@@ -1597,6 +1597,16 @@ export interface ConfigureSatisfactionSurveyRequest {
   delayHours: number;
   enabled: boolean;
   /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  excludedCompanyIds?: string[];
+  /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  excludedTopicIds?: string[];
+  /**
      * @minimum 0
      * @maximum 365
      */
@@ -3996,6 +4006,16 @@ export interface SatisfactionSurveySettings {
   delayHours: number;
   enabled: boolean;
   /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  excludedCompanyIds: string[];
+  /**
+     * @maxItems 100
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  excludedTopicIds: string[];
+  /**
      * @minimum 0
      * @maximum 365
      */
@@ -4999,7 +5019,7 @@ export type TicketActivityEntry = {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   occurredAt: string;
-  reason: 'DISABLED' | 'TICKET_DISCARDED' | 'NOT_CUSTOMER_REQUESTER' | 'SURVEY_SUPPRESSED' | 'ALREADY_EXISTS' | 'CHANNEL_WITHOUT_SURVEY' | 'FREQUENCY_CAP' | 'CYCLE_STALE' | 'TICKET_NOT_RESOLVED' | 'SURVEY_LINK_UNAVAILABLE' | 'NOTICE_NOT_SENT';
+  reason: 'DISABLED' | 'TICKET_DISCARDED' | 'NOT_CUSTOMER_REQUESTER' | 'SURVEY_SUPPRESSED' | 'ALREADY_EXISTS' | 'CHANNEL_WITHOUT_SURVEY' | 'FREQUENCY_CAP' | 'CYCLE_STALE' | 'TICKET_NOT_RESOLVED' | 'SURVEY_LINK_UNAVAILABLE' | 'NOTICE_NOT_SENT' | 'EXCLUDED_COMPANY' | 'EXCLUDED_TOPIC';
   /**
      * @maximum 9007199254740991
      * @exclusiveMinimum 0
