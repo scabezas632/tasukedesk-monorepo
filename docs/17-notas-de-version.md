@@ -48,6 +48,13 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 - En «Flujo» del producto, la pestaña «Editar» suma la vista **Pizarra** junto a la «Lista» (con la que sigue abriendo):
   estados en columnas por categoría, pasos como flechas, crear un paso arrastrando de un estado a otro y editarlo o
   quitarlo en un panel lateral con el mismo formulario. Sin cambios en la API ni en el SDK. Cuándo usar cada vista: [05](05-flujos.md).
+- **Pizarra en un modal, con estados que se mueven** ([ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md)):
+  la lista vuelve a ser la página del flujo y el botón «Abrir pizarra» la abre a pantalla completa (desaparece el selector
+  «Lista / Pizarra»). Sin columnas por categoría: cada estado se arrastra y su posición se guarda al soltarlo, compartida
+  por los administradores y sin crear versión. El panel lateral renombra, archiva y crea estados al momento (la categoría
+  solo se elige al crear) y elige el origen y el destino de un paso. API (altas, no rupturas):
+  `GET /v1/products/{productId}/workflow-canvas` y `PUT /v1/products/{productId}/workflow-canvas/nodes/{statusId}`;
+  colección nueva `workflow_canvas_layouts`, sin migración. El SDK se regeneró.
 
 ### Cambios que rompen
 

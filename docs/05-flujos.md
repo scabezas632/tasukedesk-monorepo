@@ -360,23 +360,34 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
 
-## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md))
+## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md))
 
-En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo y
-se ve de dos formas, con el selector «Lista / Pizarra»; cambiar de vista no pierde lo que aún no se publicó. Los
-problemas que impiden publicar y los cambios pendientes se muestran igual en las dos, y publicar exige lo mismo.
+En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo:
+la lista y la pizarra lo editan por igual, y cerrar la pizarra no pierde lo que aún no se publicó. Los problemas que
+impiden publicar y los cambios pendientes se muestran en la lista, y publicar exige lo mismo venga de donde venga el cambio.
 
-- **Lista** (la vista con la que abre): cada estado por categoría, con los pasos que salen de él; cada paso se añade o
-  edita en un diálogo. Es la vía completa con teclado y lector de pantalla, y la más cómoda para revisar condiciones paso
-  a paso o trabajar en una pantalla pequeña.
-- **Pizarra** (opcional): un recuadro por estado activo, en una columna por categoría y con su color, y una flecha por
-  paso, rotulada con un resumen de sus condiciones o con el estado de destino. Sirve para ver el mapa completo del flujo
-  y detectar ramas o estados sin salida. Se añade un paso arrastrando desde el «+» de un estado hasta otro (o pulsando el
-  «+» para elegir el destino); al elegir una flecha, un panel lateral muestra el mismo formulario que el diálogo de la
-  lista y permite quitar el paso. La posición de los estados es automática (no se arrastran ni se guardan); la pizarra se
-  desplaza arrastrando el fondo y tiene zoom. Los estados se siguen administrando en su pantalla.
+- **Lista** (la página del flujo): cada estado por categoría, con los pasos que salen de él; cada paso se añade o edita
+  en un diálogo. Es la vía completa con teclado y lector de pantalla, y la más cómoda para revisar condiciones paso a
+  paso o trabajar en una pantalla pequeña.
+- **Pizarra** (botón «Abrir pizarra»): se abre en un modal a pantalla completa y se cierra con su botón o con Escape,
+  volviendo a la lista con el mismo borrador. Muestra un recuadro por estado activo, con el color de su categoría y **sin
+  columnas**, y una flecha por paso, rotulada con un resumen de sus condiciones o con el estado de destino. Sirve para ver
+  el mapa completo del flujo y detectar ramas o estados sin salida. La pizarra se desplaza arrastrando el fondo y tiene zoom.
+  - **Mover estados:** cada estado se arrastra con el puntero (o con Alt y las flechas cuando tiene el foco). Su posición
+    se guarda al soltarlo, sin publicar ni crear versión, y la ven todos los administradores del producto; si dos mueven el
+    mismo estado, queda el último. Un estado que nadie ubicó (nuevo, o de antes de esta función) se coloca solo, de
+    izquierda a derecha según los pasos desde los estados nuevos. Si no se puede guardar, el estado vuelve a su lugar y se
+    avisa. Las posiciones no afectan a tickets, SLA, estadísticas ni automatizaciones.
+  - **Panel de un estado** (al elegirlo): muestra su categoría, que **no se puede cambiar**; permite renombrarlo o
+    archivarlo con las mismas reglas y avisos que la pantalla de estados (por ejemplo, no se archiva el último estado activo
+    de una categoría). «Nuevo estado» crea uno, y **solo al crearlo se elige su categoría**. Estas son acciones del
+    catálogo: **se aplican al momento**, no esperan a publicar el flujo.
+  - **Panel de un paso** (al elegir una flecha, al arrastrar desde el «+» de un estado hasta otro, o con «Nuevo paso»):
+    permite elegir el estado de origen y el de destino, además de las condiciones con el mismo formulario que el diálogo de
+    la lista. Cambiar el origen o el destino mueve el paso en el borrador; no se ofrecen destinos a los que el origen ya
+    tiene un paso. También permite quitar el paso.
 
-Un paso hacia un estado `SOLVED` exige siempre «sin derivaciones abiertas» en las dos vistas (regla de oro 6).
+Un paso hacia un estado `SOLVED` exige siempre «sin derivaciones abiertas», en la lista y en la pizarra (regla de oro 6).
 
 ## Automatizaciones
 
