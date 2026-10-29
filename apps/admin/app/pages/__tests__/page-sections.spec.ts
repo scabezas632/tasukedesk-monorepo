@@ -13,6 +13,8 @@ const kebab = (entry: string): string => entry.replace(/[A-Z]/g, (letter) => `-$
 const FILES: Readonly<Record<string, readonly string[]>> = {
   zendeskImport: ['platform/import/zendesk.vue'],
   installation: ['platform/installation/index.vue', 'platform/installation/slack.vue', 'platform/installation/gmail.vue'],
+  // One page, a panel per scope, each with its frame.
+  quickReplies: ['../components/quick-replies/ProductQuickRepliesPanel.vue', '../components/quick-replies/TeamQuickRepliesPanel.vue', '../components/quick-replies/PersonalQuickRepliesPanel.vue'],
 };
 const filesOf = (area: 'product' | 'platform', entry: string): readonly string[] => FILES[entry] ?? [`${area}/${kebab(entry)}.vue`];
 const sectionOf = (file: string): string | undefined => /<ConfigPage[^>]*\ssection="([a-z]+)"/s.exec(readFileSync(join(PAGES, file), 'utf8'))?.[1];

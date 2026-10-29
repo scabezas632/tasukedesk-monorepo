@@ -10,7 +10,8 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for), the way up when the screen is inside another (`breadcrumb`, above the title in every state) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
  * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none); the description stays in every state, so a screen that failed or is
- * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`.
+ * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
+ * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails.
  */
 const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string } }>(), {
   description: undefined,
@@ -73,6 +74,13 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
         data-part="actions"
       />
     </header>
+    <div
+      v-if="$slots.controls"
+      class="cfg__controls"
+      data-part="controls"
+    >
+      <slot name="controls" />
+    </div>
     <UiState
       v-if="state === 'loading'"
       kind="loading"

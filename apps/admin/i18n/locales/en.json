@@ -962,9 +962,7 @@
       "automations": "Automations",
       "mailbox": "Mailbox",
       "slack": "Slack",
-      "quickReplies": "Quick replies",
-      "teamQuickReplies": "Team replies",
-      "myQuickReplies": "My quick replies"
+      "quickReplies": "Quick replies"
     },
     "platform": {
       "title": "Organization",
@@ -2560,6 +2558,15 @@
         "deleted": "Quick reply deleted.",
         "fileAdded": "File added.",
         "fileRemoved": "File removed."
+      },
+      "page": {
+        "title": "Quick replies",
+        "scope": "Scope",
+        "scopes": {
+          "product": "Product",
+          "team": "Team",
+          "mine": "Mine"
+        }
       },
       "product": {
         "title": "Product quick replies",

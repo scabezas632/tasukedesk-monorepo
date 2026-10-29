@@ -18,8 +18,7 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me(), P1)).toEqual({
       product: [
         { id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' },
-        { id: 'teamQuickReplies', labelKey: 'shell.product.teamQuickReplies', to: '/product/team-quick-replies' },
-        { id: 'myQuickReplies', labelKey: 'shell.product.myQuickReplies', to: '/product/my-quick-replies' },
+        { id: 'quickReplies', labelKey: 'shell.product.quickReplies', to: '/product/quick-replies' },
       ],
       platform: [],
       directory: [
@@ -31,9 +30,9 @@ describe('the entries a role is entitled to', () => {
 
   it('give the product entries to the admin of THIS product only, and its SLA, its team and personal quick replies to any member of it', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
-    expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']);
+    expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack']);
   });
 
   // ADR-0089 §3: the product chooses the least role that sees its CSAT report (PRODUCT_ADMIN by default); a member below it, or a minimum not yet read, gets no entry.
@@ -61,7 +60,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies', '/product/mailbox', '/product/slack']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack']);
   });
 
   // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
@@ -118,7 +117,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('do not mistake a supervisor for an admin', () => {
-    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']); // the SLA to read, not to configure
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']); // the SLA to read, not to configure
   });
 });
 
@@ -168,7 +167,7 @@ describe('the sections of the navigation', () => {
       ['teams', ['teams']],
       ['identity', ['identity']],
       ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'automations']],
-      ['replies', ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies']],
+      ['replies', ['replies', 'quickReplies']],
       ['channels', ['mailbox', 'slack']],
       ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
     ]);
@@ -185,11 +184,11 @@ describe('the sections of the navigation', () => {
     const sections = navigationSections(supervisor, P1, undefined, { satisfactionReportMinimumRole: 'SUPERVISOR' }).product;
     expect(outline(sections)).toEqual([
       ['tickets', ['sla']],
-      ['replies', ['teamQuickReplies', 'myQuickReplies']],
+      ['replies', ['quickReplies']],
       ['satisfaction', ['satisfactionReport']],
     ]);
-    expect(sections?.map((section) => section.to)).toEqual(['/product/sla', '/product/team-quick-replies', '/product/satisfaction-report']);
-    expect(outline(navigationSections(me(), P1).product)).toEqual([['tickets', ['sla']], ['replies', ['teamQuickReplies', 'myQuickReplies']]]);
+    expect(sections?.map((section) => section.to)).toEqual(['/product/sla', '/product/quick-replies', '/product/satisfaction-report']);
+    expect(outline(navigationSections(me(), P1).product)).toEqual([['tickets', ['sla']], ['replies', ['quickReplies']]]);
   });
 
   it('show no product section to who has no role in the product', () => {

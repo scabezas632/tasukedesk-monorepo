@@ -962,9 +962,7 @@
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
-      "quickReplies": "Respuestas rápidas",
-      "teamQuickReplies": "Respuestas del equipo",
-      "myQuickReplies": "Mis respuestas rápidas"
+      "quickReplies": "Respuestas rápidas"
     },
     "platform": {
       "title": "Organización",
@@ -2560,6 +2558,15 @@
         "deleted": "Respuesta rápida eliminada.",
         "fileAdded": "Archivo añadido.",
         "fileRemoved": "Archivo quitado."
+      },
+      "page": {
+        "title": "Respuestas rápidas",
+        "scope": "Alcance",
+        "scopes": {
+          "product": "Producto",
+          "team": "Equipo",
+          "mine": "Mías"
+        }
       },
       "product": {
         "title": "Respuestas rápidas del producto",

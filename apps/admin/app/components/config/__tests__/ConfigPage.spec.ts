@@ -103,6 +103,14 @@ describe('the frame of a configuration screen', () => {
     expect(make({ productName: '', audience: 'platform', section: 'access' }).get('[data-part="context"]').text().replace(/\s+/g, ' ')).toBe(`${es.shell.platform.title} · ${es.shell.platform.sections.access}`);
   });
 
+  it('keeps what chooses the content under the header in every state', () => {
+    for (const state of ['ready', 'loading', 'error', 'forbidden'] as const) {
+      const wrapper = mount(ConfigPage, { props: { title: 'Respuestas rápidas', productName: 'iBuilder', state }, slots: { controls: '<div data-part="filter">filtro</div>' } });
+      expect(wrapper.find('[data-part="controls"] [data-part="filter"]').exists()).toBe(true);
+    }
+    expect(make().find('[data-part="controls"]').exists()).toBe(false);
+  });
+
   // DESIGN.md, Target layout: the screen's main action lives in the header, as its one action button; the panel that owns it puts it there.
   it('puts the main action of the panel in its header', async () => {
     const Panel = defineComponent({ setup: () => () => h('div', { 'data-part': 'panel' }, [h(ConfigPageAction, null, { default: () => h('button', { 'data-part': 'main' }, 'Añadir') })]) });
