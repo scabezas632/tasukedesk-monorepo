@@ -360,6 +360,24 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
 
+## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md))
+
+En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo y
+se ve de dos formas, con el selector «Lista / Pizarra»; cambiar de vista no pierde lo que aún no se publicó. Los
+problemas que impiden publicar y los cambios pendientes se muestran igual en las dos, y publicar exige lo mismo.
+
+- **Lista** (la vista con la que abre): cada estado por categoría, con los pasos que salen de él; cada paso se añade o
+  edita en un diálogo. Es la vía completa con teclado y lector de pantalla, y la más cómoda para revisar condiciones paso
+  a paso o trabajar en una pantalla pequeña.
+- **Pizarra** (opcional): un recuadro por estado activo, en una columna por categoría y con su color, y una flecha por
+  paso, rotulada con un resumen de sus condiciones o con el estado de destino. Sirve para ver el mapa completo del flujo
+  y detectar ramas o estados sin salida. Se añade un paso arrastrando desde el «+» de un estado hasta otro (o pulsando el
+  «+» para elegir el destino); al elegir una flecha, un panel lateral muestra el mismo formulario que el diálogo de la
+  lista y permite quitar el paso. La posición de los estados es automática (no se arrastran ni se guardan); la pizarra se
+  desplaza arrastrando el fondo y tiene zoom. Los estados se siguen administrando en su pantalla.
+
+Un paso hacia un estado `SOLVED` exige siempre «sin derivaciones abiertas» en las dos vistas (regla de oro 6).
+
 ## Automatizaciones
 
 Las reglas configurables por producto están en [ADR-0085](adr/0085-automatizaciones-de-tickets.md). El administrador

@@ -43,6 +43,12 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   Automatizaciones; los avisos al cliente de reglas no cuentan para el tope.
 - Guía nueva: [Reglas de automatización de tickets](14-operacion/10-reglas-de-automatizacion.md).
 
+**Pizarra del flujo** ([ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md))
+
+- En «Flujo» del producto, la pestaña «Editar» suma la vista **Pizarra** junto a la «Lista» (con la que sigue abriendo):
+  estados en columnas por categoría, pasos como flechas, crear un paso arrastrando de un estado a otro y editarlo o
+  quitarlo en un panel lateral con el mismo formulario. Sin cambios en la API ni en el SDK. Cuándo usar cada vista: [05](05-flujos.md).
+
 ### Cambios que rompen
 
 - **`INVALID_ZENDESK_IMPORT_RUN` responde 422 en vez de 400.** El error de `POST /v1/imports/zendesk/runs` usa ahora el
