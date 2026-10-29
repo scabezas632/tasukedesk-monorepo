@@ -9,12 +9,22 @@ const instant = z.iso.datetime();
 const fromBeforeTo = (q: { readonly from: string; readonly to: string }): boolean => Date.parse(q.from) < Date.parse(q.to);
 const DATE_RANGE_ISSUE = { error: 'validation.date_range', path: ['from'] };
 
+/**
+ * The longest period the report reads: 366 days, a leap year, so any calendar year fits. Measured between the instants, to the millisecond: 366 days pass,
+ * 366 days and 1 ms do not. A longer period is a 422 like an inverted one, named on `to`.
+ */
+export const MAX_SATISFACTION_REPORT_PERIOD_DAYS = 366;
+const MAX_PERIOD_MS = MAX_SATISFACTION_REPORT_PERIOD_DAYS * 24 * 60 * 60 * 1000;
+const withinMaxPeriod = (q: { readonly from: string; readonly to: string }): boolean => Date.parse(q.to) - Date.parse(q.from) <= MAX_PERIOD_MS;
+const PERIOD_TOO_LONG_ISSUE = { error: 'validation.period_too_long', path: ['to'] };
+
 export const satisfactionSurveyMetricsQuerySchema = z
   .object({
     from: instant,
     to: instant,
   })
-  .refine(fromBeforeTo, DATE_RANGE_ISSUE);
+  .refine(fromBeforeTo, DATE_RANGE_ISSUE)
+  .refine(withinMaxPeriod, PERIOD_TOO_LONG_ISSUE);
 
 export type SatisfactionSurveyMetricsQuery = z.infer<typeof satisfactionSurveyMetricsQuerySchema>;
 
@@ -50,14 +60,15 @@ export const satisfactionSurveyBreakdownDimensionSchema = z.enum(['assignee', 'o
 
 export type SatisfactionSurveyBreakdownDimension = z.infer<typeof satisfactionSurveyBreakdownDimensionSchema>;
 
-/** `GET /v1/products/:productId/satisfaction-survey/metrics/breakdown`: the period of the metrics query and one dimension. */
+/** `GET /v1/products/:productId/satisfaction-survey/metrics/breakdown`: the period of the metrics query, with its bounds, and one dimension. */
 export const satisfactionSurveyBreakdownQuerySchema = z
   .object({
     from: instant,
     to: instant,
     dimension: satisfactionSurveyBreakdownDimensionSchema,
   })
-  .refine(fromBeforeTo, DATE_RANGE_ISSUE);
+  .refine(fromBeforeTo, DATE_RANGE_ISSUE)
+  .refine(withinMaxPeriod, PERIOD_TOO_LONG_ISSUE);
 
 export type SatisfactionSurveyBreakdownQuery = z.infer<typeof satisfactionSurveyBreakdownQuerySchema>;
 

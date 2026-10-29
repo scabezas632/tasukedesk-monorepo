@@ -2125,7 +2125,8 @@
         "start": "From",
         "end": "To",
         "hint": "Both days included, in your time zone.",
-        "invalid": "Pick two valid dates, the end on or after the start."
+        "invalid": "Pick two valid dates, the end on or after the start.",
+        "tooLong": "The period can cover up to 366 days."
       },
       "csat": {
         "label": "CSAT",

@@ -11,7 +11,7 @@ import UiState from '../../components/ui/UiState.vue';
 import { problemCode } from '../../utils/problem';
 import { createLookup } from '../../utils/directory';
 import { seesSatisfactionReport } from '../../utils/navigation';
-import { breakdownDimensions, breakdownRows, defaultReportRange, reportPeriod } from '../../utils/satisfaction-report';
+import { breakdownDimensions, breakdownRows, defaultReportRange, isPeriodTooLong, reportPeriod } from '../../utils/satisfaction-report';
 import type { BreakdownDimension } from '../../utils/satisfaction-report';
 
 /**
@@ -66,6 +66,8 @@ const dimension = computed<BreakdownDimension>({
   },
 });
 const dimensionOptions = computed(() => dimensions.value.map((value) => ({ value, label: t(`config.satisfactionReport.breakdown.dimensions.${value}`) })));
+// A period longer than the API reads is said on the end date, like a backwards one, not as a failed read with a retry that would fail again.
+const tooLong = computed(() => metricsError.value !== null && metricsError.value !== undefined && isPeriodTooLong(metricsError.value));
 const failure = computed(() => metricsError.value ?? settingsError.value ?? undefined);
 // The breakdown is read only while its card can show: a period with surveys sent and no failed read of the report.
 const breakdownShown = computed(() => ready.value && period.value !== undefined && failure.value === undefined && (metrics.value?.sentCount ?? 0) > 0);
@@ -128,13 +130,13 @@ useHead({ title: () => t('config.satisfactionReport.title') });
             v-model="end"
             type="date"
             :label="t('config.satisfactionReport.range.end')"
-            :error="period === undefined ? t('config.satisfactionReport.range.invalid') : undefined"
+            :error="period === undefined ? t('config.satisfactionReport.range.invalid') : tooLong ? t('config.satisfactionReport.range.tooLong') : undefined"
             :hint="t('config.satisfactionReport.range.hint')"
             data-part="csat-report-end"
           />
         </div>
       </fieldset>
-      <template v-if="period">
+      <template v-if="period && !tooLong">
         <UiState
           v-if="failure"
           kind="error"

@@ -134,6 +134,37 @@ describe('the «Informe de satisfacción» page of a product', () => {
     wrapper.unmount();
   });
 
+  it('says on the end date that the period is too long when the API refuses more than 366 days, instead of a generic error', async () => {
+    const tooLong = { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }] };
+    api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('422'), { data: { data: tooLong } }))));
+    const wrapper = page();
+    await flushPromises();
+    await wrapper.get('[data-part="csat-report-start"] input').setValue('2025-01-01');
+    await flushPromises();
+    expect(wrapper.get('[data-part="csat-report-end"] [data-part="error"]').text()).toBe(es.config.satisfactionReport.range.tooLong);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(es.errors.VALIDATION_FAILED);
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(false);
+    expect(breakdownUrls()).toEqual([]);
+
+    api.mockImplementation((url: string) => Promise.resolve(answer(url)));
+    await wrapper.get('[data-part="csat-report-start"] input').setValue('2026-10-01');
+    await flushPromises();
+    expect(wrapper.find('[data-part="csat-report-end"] [data-part="error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="csat-report-csat"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the generic error for another refusal of the period', async () => {
+    const malformed = { code: 'VALIDATION_FAILED', errors: [{ pointer: '#/to', detail: 'Invalid ISO datetime', code: 'invalid_format' }] };
+    api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('422'), { data: { data: malformed } }))));
+    const wrapper = page();
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="csat-report-end"] [data-part="error"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('shows the error of a failed read with a retry that reads the period again', async () => {
     api.mockImplementation((url: string) => (url === SETTINGS_URL ? Promise.resolve(SETTINGS) : Promise.reject(Object.assign(new Error('boom'), { data: { code: 'INTERNAL' } }))));
     const wrapper = page();

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import PostalMime from 'postal-mime';
 import type { Connection } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ticketActivityPageSchema, satisfactionSurveyBreakdownSchema, satisfactionSurveyMetricsSchema, satisfactionSurveySettingsSchema } from '@tasuke/contracts';
+import { ticketActivityPageSchema, satisfactionSurveyBreakdownSchema, satisfactionSurveyMetricsSchema, satisfactionSurveySettingsSchema, validationProblemDetailsSchema } from '@tasuke/contracts';
 import { PollMailbox } from '../src/email/application/poll-mailbox.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
@@ -212,6 +212,21 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     const empty = satisfactionSurveyMetricsSchema.parse((await w.as(w.http.get(metricsOf(period)), admin).expect(200)).body);
     expect(empty).toMatchObject({ sentCount: 0, responseRatePercent: null, csatPercent: null });
     expect(w.problem(await w.as(w.http.get(metricsOf(period)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
+  });
+
+  it('reads a metrics period of up to 366 days and refuses a longer one (422, on `to`)', async () => {
+    const metricsOf = (to: string) => `/v1/products/${w.productA}/satisfaction-survey/metrics?from=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&to=${encodeURIComponent(to)}`;
+    await w.as(w.http.get(metricsOf('2027-01-02T00:00:00.000Z')), admin).expect(200);
+    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(metricsOf('2027-01-02T00:00:00.001Z')), admin).expect(422)).body);
+    expect(refused.errors).toEqual([{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }]);
+  });
+
+  it('reads a breakdown period of up to 366 days and refuses a longer one (422, on `to`)', async () => {
+    const breakdownOf = (to: string) =>
+      `/v1/products/${w.productA}/satisfaction-survey/metrics/breakdown?from=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&to=${encodeURIComponent(to)}&dimension=topic`;
+    await w.as(w.http.get(breakdownOf('2027-01-02T00:00:00.000Z')), admin).expect(200);
+    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(breakdownOf('2027-01-02T00:00:00.001Z')), admin).expect(422)).body);
+    expect(refused.errors).toEqual([{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }]);
   });
 
   it('shows the metrics to the roles that reach the reportMinimumRole of the product, never to a tenant admin without a role (ADR-0089 §3)', async () => {

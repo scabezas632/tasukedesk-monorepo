@@ -27,6 +27,22 @@ export function problemReason(error: unknown): string | undefined {
   return typeof reason === 'string' && CODE.test(reason) ? reason : undefined;
 }
 
+/** One entry of the `errors[]` of a VALIDATION_FAILED refusal: its JSON Pointer and issue code. Never its `detail`, which no copy is chosen by. */
+export interface ProblemFieldError {
+  readonly pointer: string;
+  readonly code?: string;
+}
+
+/** The `errors[]` a failed BFF call forwarded, read where `problemCode` reads the code; entries without a pointer are left out. Empty when it has none. */
+export function problemFieldErrors(error: unknown): ProblemFieldError[] {
+  const errors = problemMember(error, 'errors');
+  return (Array.isArray(errors) ? errors : []).flatMap((item) => {
+    const entry = record(item);
+    if (typeof entry?.pointer !== 'string') return [];
+    return [typeof entry.code === 'string' ? { pointer: entry.pointer, code: entry.code } : { pointer: entry.pointer }];
+  });
+}
+
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]*$/;
 
 /**

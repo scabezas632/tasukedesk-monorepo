@@ -7,6 +7,7 @@ import type {
   SatisfactionScale,
 } from '@tasuke/sdk';
 import type { Lookup } from './directory';
+import { problemCode, problemFieldErrors } from './problem';
 
 /** A period of the CSAT report as the agent picks it: two calendar days (`YYYY-MM-DD`, the value of a date input), both included. */
 export interface ReportRange {
@@ -50,6 +51,14 @@ export function reportPeriod(start: string, end: string): ReportPeriod | undefin
   if (first === undefined || last === undefined || last < first) return undefined;
   const after = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
   return { from: first.toISOString(), to: after.toISOString() };
+}
+
+/**
+ * Whether a failed read of the report is the API refusing a period longer than it reads (366 days, measured between the instants): a VALIDATION_FAILED whose
+ * own check names `to`. A malformed instant names `to` too, with a format code, so it stays a plain failure.
+ */
+export function isPeriodTooLong(error: unknown): boolean {
+  return problemCode(error) === 'VALIDATION_FAILED' && problemFieldErrors(error).some((entry) => entry.pointer === '#/to' && entry.code === 'custom');
 }
 
 /** The ratings of each scale, best first (the order of the settings page). */

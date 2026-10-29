@@ -2125,7 +2125,8 @@
         "start": "Desde",
         "end": "Hasta",
         "hint": "Ambos días incluidos, en tu zona horaria.",
-        "invalid": "Elige dos fechas válidas, la de fin igual o posterior a la de inicio."
+        "invalid": "Elige dos fechas válidas, la de fin igual o posterior a la de inicio.",
+        "tooLong": "El periodo puede abarcar hasta 366 días."
       },
       "csat": {
         "label": "CSAT",

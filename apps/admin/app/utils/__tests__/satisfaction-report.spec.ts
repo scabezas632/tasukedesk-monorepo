@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { createLookup, EMPTY_DIRECTORY } from '../directory';
-import { breakdownDimensions, breakdownRows, defaultReportRange, distributionByScale, namedReasons, reportPeriod } from '../satisfaction-report';
+import { breakdownDimensions, breakdownRows, defaultReportRange, distributionByScale, isPeriodTooLong, namedReasons, reportPeriod } from '../satisfaction-report';
+
+describe('a refusal of a period longer than the report reads', () => {
+  const refusal = (errors: unknown, code = 'VALIDATION_FAILED') => Object.assign(new Error('422'), { data: { data: { code, errors } } });
+
+  it('is the API check on `to`, read from the pointer and the issue code', () => {
+    expect(isPeriodTooLong(refusal([{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }]))).toBe(true);
+  });
+
+  it.each([
+    ['a malformed end instant', refusal([{ pointer: '#/to', detail: 'Invalid ISO datetime', code: 'invalid_format' }])],
+    ['a backwards period', refusal([{ pointer: '#/from', detail: 'validation.date_range', code: 'custom' }])],
+    ['a refusal without errors', refusal(undefined)],
+    ['another code', refusal([{ pointer: '#/to', code: 'custom' }], 'INTERNAL')],
+    ['a network failure', new Error('offline')],
+  ])('is not %s', (_, error) => {
+    expect(isPeriodTooLong(error)).toBe(false);
+  });
+});
 
 describe('the period of the CSAT report', () => {
   it('opens on the last 30 days, today included', () => {

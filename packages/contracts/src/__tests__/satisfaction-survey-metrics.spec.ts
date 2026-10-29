@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_SATISFACTION_REPORT_PERIOD_DAYS,
   satisfactionSurveyBreakdownQuerySchema,
   satisfactionSurveyBreakdownSchema,
   satisfactionSurveyMetricsQuerySchema,
@@ -28,6 +29,37 @@ describe('satisfactionSurveyMetricsQuerySchema', () => {
 
   it('rejects an instant that is not ISO-8601', () => {
     expect(satisfactionSurveyMetricsQuerySchema.safeParse({ from: 'yesterday', to: '2026-10-01T00:00:00.000Z' }).success).toBe(false);
+  });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FROM = '2026-01-01T00:00:00.000Z';
+const after = (ms: number): string => new Date(Date.parse(FROM) + ms).toISOString();
+
+describe('the longest period of the CSAT report', () => {
+  it('is 366 days', () => {
+    expect(MAX_SATISFACTION_REPORT_PERIOD_DAYS).toBe(366);
+  });
+
+  it.each([
+    ['metrics', satisfactionSurveyMetricsQuerySchema, {}],
+    ['breakdown', satisfactionSurveyBreakdownQuerySchema, { dimension: 'topic' }],
+  ] as const)('lets the %s query read exactly 366 days', (_, schema, extra) => {
+    expect(schema.safeParse({ from: FROM, to: after(366 * DAY_MS), ...extra }).success).toBe(true);
+  });
+
+  it.each([
+    ['metrics', satisfactionSurveyMetricsQuerySchema, {}],
+    ['breakdown', satisfactionSurveyBreakdownQuerySchema, { dimension: 'topic' }],
+  ] as const)('refuses a %s period one millisecond longer than 366 days, on `to`', (_, schema, extra) => {
+    const result = schema.safeParse({ from: FROM, to: after(366 * DAY_MS + 1), ...extra });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => [issue.code, issue.message, issue.path])).toEqual([['custom', 'validation.period_too_long', ['to']]]);
+  });
+
+  it('measures instants, not their text: whole seconds and milliseconds of the same 366 days pass', () => {
+    expect(satisfactionSurveyMetricsQuerySchema.safeParse({ from: '2026-01-01T00:00:00Z', to: '2027-01-02T00:00:00.000Z' }).success).toBe(true);
+    expect(satisfactionSurveyMetricsQuerySchema.safeParse({ from: '2026-01-01T00:00:00Z', to: '2027-01-02T00:00:00.001Z' }).success).toBe(false);
   });
 });
 

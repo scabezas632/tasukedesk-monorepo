@@ -106,6 +106,7 @@ export {
 } from './satisfaction-survey-settings.js';
 export type { ConfigureSatisfactionSurveyRequest, SatisfactionLowRatingReason, SatisfactionScale, SatisfactionSurveySettings } from './satisfaction-survey-settings.js';
 export {
+  MAX_SATISFACTION_REPORT_PERIOD_DAYS,
   satisfactionSurveyMetricsQuerySchema,
   satisfactionSurveyMetricsSchema,
   satisfactionSurveyRatingBucketSchema,
