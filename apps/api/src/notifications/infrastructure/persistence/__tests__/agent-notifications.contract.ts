@@ -71,6 +71,26 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     ]);
   });
 
+  it.each([
+    ['THUMBS', 0],
+    ['ONE_TO_THREE', 1],
+    ['ONE_TO_FIVE', 2],
+  ] as const)('keeps the rating and scale of a low-rating notice on the %s scale and lists them with the row (ADR-0086 §7)', async (scale, rating) => {
+    const low = AgentNotification.create(
+      { id: id(9), recipientId: ADA, kind: 'SATISFACTION_LOW_RATING', ticketId: ticket(9), ticketNumber: 'IBU-9', productId: PRODUCT, slaClock: null, bounceCode: null, satisfactionRating: rating, satisfactionScale: scale, sourceEventId: event(9) },
+      AT,
+    );
+    await store.add(low);
+    await store.add(noticeOf(10));
+    const found = await store.findOf(ADA, id(9));
+    expect(found.isSome() && found.unwrap()).toEqual(low);
+    const rows = await store.page({ recipientId: ADA, limit: 10 });
+    expect(rows.map((row) => [row.kind, row.satisfactionRating, row.satisfactionScale])).toEqual([
+      ['CUSTOMER_MESSAGE', null, undefined],
+      ['SATISFACTION_LOW_RATING', rating, scale],
+    ]);
+  });
+
   it('keeps one notice per recipient and event: the same event again changes nothing, another recipient gets their own', async () => {
     await store.add(noticeOf(1));
     await store.add(noticeOf(2, ADA, 1, 1)); // same recipient, same event, another id
