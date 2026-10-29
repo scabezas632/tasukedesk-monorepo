@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
-import { openProductGroups } from './support/rail';
+import { openFromRail, productSection } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 import { specialistOf } from './support/specialist';
@@ -27,9 +27,8 @@ test.describe('the SLA of a product', () => {
     await turnedOff(world);
     await signIn(page, world.agent);
 
-    await test.step('the entry is in the Product section of the rail, and the screen says how changes apply', async () => {
-      await openProductGroups(page);
-      await page.locator('[data-part="product-section"]').getByRole('link', { name: message('shell.product.sla'), exact: true }).click();
+    await test.step('the page is in the Tickets section of the rail, and the screen says how changes apply', async () => {
+      await openFromRail(page, 'product', 'sla');
       await expect(page.getByRole('heading', { level: 1, name: message('config.sla.title') })).toBeVisible();
       await expect(page.getByRole('tab', { name: message('config.sla.tabs.general') })).toHaveAttribute('aria-selected', 'true');
       await expect(panel(page).locator('[data-part="sla-targets-moved"]')).toHaveText(message('config.sla.general.targetsMoved'));
@@ -84,11 +83,10 @@ test.describe('the SLA of a product', () => {
     const world = await seedWorkspace();
     const tomas = await specialistOf(world);
     await signIn(page, tomas);
-    const section = page.locator('[data-part="product-section"]');
-    // The quick replies of their teams and their own sit next to the SLA, in another group (ADR-0080 §2).
-    await openProductGroups(page);
-    await expect(section.getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
-    await section.getByRole('link', { name: message('shell.product.sla'), exact: true }).click();
+    // Their quick replies sit in another section, Respuestas (ADR-0080 §2); the SLA is the one page of Tickets they see, so its link leads there.
+    await expect(productSection(page).getByRole('link')).toHaveText(['tickets', 'replies'].map((id) => message(`shell.product.sections.${id}`)));
+    await openFromRail(page, 'product', 'sla', { single: true });
+    await expect(page).toHaveURL(/\/product\/sla$/);
     const summary = page.locator('[data-part="sla-summary"]');
     await expect(summary.locator('[data-part="sla-read-only"]')).toHaveText(message('config.sla.summary.readOnly'));
     await expect(summary.locator('[data-part="sla-summary-enabled"]')).toContainText(message('config.sla.summary.on'));

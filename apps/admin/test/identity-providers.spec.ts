@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
 import { pressRowAction } from './support/row-actions';
 import { agent, oidcProvider, urls } from './support/ports';
+import { openFromRail } from './support/rail';
 import { signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
@@ -17,7 +18,7 @@ test.describe('the identity providers of the organization (ADR-0046)', () => {
     await signIn(page, agent);
 
     await test.step('the screen lists the providers of the installation’s configuration, read-only', async () => {
-      await page.locator('[data-part="platform-section"]').getByRole('link', { name: message('shell.platform.identityProviders') }).click();
+      await openFromRail(page, 'platform', 'identityProviders');
       await expect(page.getByRole('heading', { name: message('platform.providers.title'), level: 1 })).toBeVisible();
       for (const environment of [agent.provider, oidcProvider.name]) {
         await expect(providerRow(page, environment).locator('[data-part="environment"]')).toHaveText(message('platform.providers.environment'));

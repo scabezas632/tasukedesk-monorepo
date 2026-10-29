@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type { PublishWorkflowVersionRequest, TasukeClient } from '@tasuke/sdk';
 import { message } from './support/messages';
-import { openProductGroups } from './support/rail';
+import { openFromRail } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
@@ -12,8 +12,7 @@ const toast = (page: Page, key: string, values: Record<string, string> = {}): Lo
 const publishButton = (page: Page): Locator => page.locator('[data-part="publish"]');
 
 async function openEditor(page: Page): Promise<void> {
-  await openProductGroups(page);
-  await page.locator('[data-part="product-section"]').getByRole('link', { name: message('shell.product.workflow') }).click();
+  await openFromRail(page, 'product', 'workflow');
   await expect(page.getByRole('heading', { level: 1, name: message('config.workflow.title') })).toBeVisible();
   await tab(page, 'edit').click();
   await expect(publishButton(page)).toBeVisible();

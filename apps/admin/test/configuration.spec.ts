@@ -2,18 +2,16 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
-import { openProductGroups } from './support/rail';
+import { openFromRail, productSection } from './support/rail';
 import { agent } from './support/ports';
 import { pressRowAction } from './support/row-actions';
 import { seedWorkspace, signIn } from './support/seed';
 
 const dialog = (page: Page): Locator => page.getByRole('dialog');
-const productLink = (page: Page, entry: string): Locator => page.locator('[data-part="product-section"]').getByRole('link', { name: message(`shell.product.${entry}`) });
-/** Goes to a configuration screen from the rail, opening its group first. */
-async function openEntry(page: Page, entry: string): Promise<void> {
-  await openProductGroups(page);
-  await productLink(page, entry).click();
-}
+/** Goes to a configuration screen from the rail: its section, then the page in the section's sub-navigation. */
+const openEntry = (page: Page, entry: string): Promise<void> => openFromRail(page, 'product', entry);
+/** The words of the product's sections in the rail, in order. */
+const sectionNames = (ids: readonly string[]): string[] => ids.map((id) => message(['teams', 'identity'].includes(id) ? `shell.product.${id}` : `shell.product.sections.${id}`));
 const toast = (page: Page, key: string): Locator => page.getByRole('status').filter({ hasText: message(key) });
 
 /** A second agent with a role in the product, made through the API. */
@@ -33,11 +31,9 @@ test.describe('the configuration of a product', () => {
     await addAgent(world.productId, 'AGENT', 'Barbara Liskov');
     await signIn(page, world.agent);
 
-    await test.step('the Product section is in the rail, with the screens that exist in its three groups', async () => {
-      const section = page.locator('[data-part="product-section"]');
-      await expect(section.getByRole('button')).toHaveText(['people', 'tickets', 'channels'].map((group) => new RegExp(message(`shell.product.groups.${group}`))));
-      await openProductGroups(page);
-      await expect(section.getByRole('link')).toHaveText(['teams', 'identity', 'statuses', 'workflow', 'topics', 'sla', 'automations', 'satisfactionSurvey', 'satisfactionReport', 'replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'].map((entry) => message(`shell.product.${entry}`)));
+    await test.step('the Product area is in the rail, one link per section that has screens', async () => {
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['teams', 'identity', 'tickets', 'replies', 'channels', 'satisfaction']));
+      await expect(productSection(page).getByRole('button')).toHaveCount(0);
     });
 
     await test.step('creates a team of level 2', async () => {
@@ -267,13 +263,12 @@ test.describe('the configuration of a product', () => {
   });
 
   test.describe('who sees it', () => {
-    test('a plain agent only reads the SLA and keeps quick replies in the Product section, and is told the other screens are for administrators', async ({ page }) => {
+    test('a plain agent only reads the SLA and keeps quick replies in the Product area, and is told the other screens are for administrators', async ({ page }) => {
       const world = await seedWorkspace();
       const plain = await addAgent(world.productId, 'AGENT', 'Linus Agente');
       await signIn(page, plain);
       await expect(page.getByTestId('agent-name')).toHaveText('Linus Agente');
-      await openProductGroups(page);
-      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['tickets', 'replies']));
       await page.goto('/product/teams');
       await expect(page.getByText(message('config.forbidden.title'))).toBeVisible();
       await expect(page.getByRole('button', { name: message('config.teams.add') })).toHaveCount(0);
@@ -283,8 +278,7 @@ test.describe('the configuration of a product', () => {
       const world = await seedWorkspace();
       const supervisor = await addAgent(world.productId, 'SUPERVISOR', 'Sara Supervisora');
       await signIn(page, supervisor);
-      await openProductGroups(page);
-      await expect(page.locator('[data-part="product-section"]').getByRole('link')).toHaveText(['sla', 'teamQuickReplies', 'myQuickReplies'].map((entry) => message(`shell.product.${entry}`)));
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['tickets', 'replies']));
     });
   });
 
@@ -292,7 +286,7 @@ test.describe('the configuration of a product', () => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await page.setViewportSize({ width: 360, height: 800 });
-    for (const path of ['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity', '/product/replies', '/product/quick-replies', '/product/team-quick-replies', '/product/my-quick-replies']) {
+    for (const path of ['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/identity', '/product/replies', '/product/quick-replies', '/product/quick-replies?scope=team', '/product/quick-replies?scope=mine']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

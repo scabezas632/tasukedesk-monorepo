@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { message } from './support/messages';
 import { agent } from './support/ports';
+import { openFromRail } from './support/rail';
 import { signIn } from './support/seed';
 
 /**
@@ -11,7 +12,7 @@ import { signIn } from './support/seed';
 test.describe('the «Importar desde Zendesk» page', () => {
   test('opens on the connection step for an organization that never connected Zendesk', async ({ page }) => {
     await signIn(page, agent);
-    await page.getByRole('link', { name: message('shell.platform.zendeskImport') }).click();
+    await openFromRail(page, 'platform', 'zendeskImport', { single: true });
 
     await expect(page.getByRole('heading', { level: 1, name: message('zendeskImport.title') })).toBeVisible();
     await expect(page.locator('[data-part="step-connect"]')).toHaveAttribute('aria-current', 'step');

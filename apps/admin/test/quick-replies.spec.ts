@@ -18,7 +18,8 @@ test.describe('the quick replies of a product', () => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);
     await page.goto('/product/quick-replies');
-    await expect(page.getByRole('heading', { name: message('config.quickReplies.product.title'), level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: message('config.quickReplies.page.title'), level: 1 })).toBeVisible();
+    await expect(page.locator('[data-part="quick-replies-scope"]').getByRole('tab', { name: message('config.quickReplies.page.scopes.product') })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText(message('config.quickReplies.empty.title'))).toBeVisible();
 
     await test.step('creates «Reembolso» with a field, a shortcut and a topic, and sees it previewed', async () => {

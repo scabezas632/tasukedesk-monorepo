@@ -1,12 +1,31 @@
-import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { message } from './messages';
 
-/** The product's configuration in the rail: its groups open on press (DESIGN.md, Target layout). */
+/** The areas of the rail that list sections (DESIGN.md, Target layout): one link per section, leading to its first page. */
 export const productSection = (page: Page): Locator => page.locator('[data-part="product-section"]');
+export const platformSection = (page: Page): Locator => page.locator('[data-part="platform-section"]');
+/** The sub-navigation of the section page on screen (the list beside the content; a phone has a select instead). */
+export const sectionNav = (page: Page): Locator => page.locator('[data-part="section-nav"]');
 
-/** Opens every closed group of the product's configuration, so each of its entries is a visible link. */
-export async function openProductGroups(page: Page): Promise<void> {
-  await expect(productSection(page).getByRole('button').first()).toBeVisible(); // the rail fills in once the agent is known
-  const closed = productSection(page).locator('button[aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
+/** The section that lists each page of several, by the page's entry; a page missing here is a section of its own (Equipos, Agentes...). */
+const SECTION_OF: Readonly<Record<string, string>> = {
+  statuses: 'tickets', workflow: 'tickets', topics: 'tickets', sla: 'tickets', automations: 'tickets',
+  replies: 'replies', quickReplies: 'replies',
+  mailbox: 'channels', slack: 'channels',
+  satisfactionSurvey: 'satisfaction', satisfactionReport: 'satisfaction',
+  identityProviders: 'access', apiKeys: 'access',
+  mailboxes: 'integrations',
+  zendeskImport: 'migration',
+};
+
+/**
+ * Goes to a configuration page from the rail: its section's link, then the page in the section's sub-navigation. For an agent who sees one page of the section there is no
+ * sub-navigation, and the section's link already leads there: pass `single`.
+ */
+export async function openFromRail(page: Page, area: 'product' | 'platform', entry: string, { single = false }: { single?: boolean } = {}): Promise<void> {
+  const section = SECTION_OF[entry];
+  const rail = area === 'product' ? productSection(page) : platformSection(page);
+  await rail.getByRole('link', { name: message(section === undefined ? `shell.${area}.${entry}` : `shell.${area}.sections.${section}`), exact: true }).click();
+  if (section === undefined || single) return;
+  await sectionNav(page).getByRole('link', { name: message(`shell.${area}.${entry}`), exact: true }).click();
 }

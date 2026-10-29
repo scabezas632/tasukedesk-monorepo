@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
 import { agent, oidcProvider } from './support/ports';
+import { openFromRail } from './support/rail';
 import { pressRowAction } from './support/row-actions';
 import { signIn } from './support/seed';
 
@@ -46,10 +47,11 @@ test.describe('the administration of the platform', () => {
     await (await platformAdminClient()).agentsRegister({ displayName: other.name });
     await signIn(page, agent);
 
-    await test.step('the Platform section has agents, API keys, identity providers and the installation', async () => {
-      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.apiKeys'), message('shell.platform.identityProviders'), message('shell.platform.mailboxes'), message('shell.platform.zendeskImport'), message('shell.platform.search'), message('shell.platform.retention')]); // single mode: «Retención de datos» (ADR-0072 §5); «Importar desde Zendesk» (ADR-0079 §1) and «Búsqueda de tickets» (ADR-0082 §2) in every mode
-      // and «Instalación» (ADR-0052 §5), a disclosure of its pages, closed until pressed
-      await expect(page.locator('[data-part="platform-section"]').getByRole('button', { name: message('shell.platform.installation') })).toHaveAttribute('aria-expanded', 'false');
+    await test.step('the Organization area has one link per section, and ticket search sits with the work views', async () => {
+      // Single mode: Integraciones holds «Instalación» (ADR-0052 §5) and «Retención de datos» is there (ADR-0072 §5); «Migración» (ADR-0079 §1) in every mode.
+      await expect(page.locator('[data-part="platform-section"]').getByRole('link')).toHaveText([message('shell.platform.products'), message('shell.platform.agents'), message('shell.platform.sections.access'), message('shell.platform.sections.integrations'), message('shell.platform.sections.migration'), message('shell.platform.retention')]);
+      await expect(page.locator('[data-part="platform-section"]').getByRole('button')).toHaveCount(0);
+      await expect(page.locator('[data-part="work-search"]')).toHaveText(message('shell.work.search')); // ADR-0082 §2, in every mode
       await platformLink(page, 'agents').click();
       await expect(page.getByRole('heading', { name: message('platform.agents.title'), level: 1 })).toBeVisible();
     });
@@ -294,7 +296,7 @@ test.describe('the administration of the platform', () => {
     const product = await newProduct();
     const label = `Backoffice ${tag()}`;
     await signIn(page, agent);
-    await platformLink(page, 'apiKeys').click();
+    await openFromRail(page, 'platform', 'apiKeys');
     await expect(page.getByRole('heading', { name: message('platform.keys.title'), level: 1 })).toBeVisible();
     const keyRow = page.getByRole('row').filter({ hasText: label });
 
