@@ -5,12 +5,14 @@ import type { Lookup } from '../../utils/directory';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
+import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number }>();
-const emit = defineEmits<{ 'update:modelValue': [AutomationAction] }>();
+/** `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). */
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean }>();
+const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
 
@@ -135,6 +137,20 @@ const setNotifyText = (text: string): void => {
     :data-part="`automation-action-${index}`"
   >
     <legend class="action__legend">{{ t('config.automations.editor.actionNumber', { n: index + 1 }) }}</legend>
+    <div
+      v-if="removable"
+      class="action__remove"
+    >
+      <UiButton
+        type="button"
+        variant="quiet"
+        data-part="remove-action"
+        :aria-label="t('config.automations.editor.removeActionLabel', { n: index + 1 })"
+        @click="emit('remove')"
+      >
+        {{ t('config.automations.editor.removeAction') }}
+      </UiButton>
+    </div>
     <UiSelect
       v-model="type"
       :label="t('config.automations.editor.action')"
@@ -262,6 +278,10 @@ const setNotifyText = (text: string): void => {
   padding: 0 var(--space-1);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+.action__remove {
+  display: flex;
+  justify-content: flex-end;
 }
 .action__agents {
   display: flex;

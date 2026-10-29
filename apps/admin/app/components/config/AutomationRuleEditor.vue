@@ -123,6 +123,15 @@ const timeScopeOptions = computed(() => {
   ];
 });
 
+/**
+ * A client-side key per action, kept in step with `form.actions` (same order, same length). Removing an action from the middle must not hand
+ * its editor, with whatever it holds of its own, to the action that slides into its place, so the list is keyed by these, never by position.
+ * They never reach the draft that is saved.
+ */
+let nextActionKey = 0;
+const newActionKey = (): number => nextActionKey++;
+const actionKeys = ref<number[]>(form.value.actions.map(() => newActionKey()));
+
 const setAction = (index: number, action: AutomationAction): void => {
   const next = [...form.value.actions];
   next[index] = action;
@@ -131,11 +140,13 @@ const setAction = (index: number, action: AutomationAction): void => {
 
 const addAction = (): void => {
   form.value.actions = [...form.value.actions, defaultAutomationAction('SET_PRIORITY')];
+  actionKeys.value = [...actionKeys.value, newActionKey()];
 };
 
 const removeAction = (index: number): void => {
   if (form.value.actions.length <= 1) return;
   form.value.actions = form.value.actions.filter((_, i) => i !== index);
+  actionKeys.value = actionKeys.value.filter((_, i) => i !== index);
 };
 
 async function submit(): Promise<void> {
@@ -225,12 +236,14 @@ async function submit(): Promise<void> {
       <h3 class="rule-editor__subheading">{{ t('config.automations.editor.actionsHeading') }}</h3>
       <AutomationRuleActionEditor
         v-for="(action, index) in form.actions"
-        :key="index"
+        :key="actionKeys[index]"
         :model-value="action"
         :index="index"
         :lookup="lookup"
         :product-id="productId"
+        :removable="form.actions.length > 1"
         @update:model-value="(value) => setAction(index, value)"
+        @remove="removeAction(index)"
       />
       <div class="rule-editor__action-buttons">
         <UiButton
@@ -240,15 +253,6 @@ async function submit(): Promise<void> {
           @click="addAction"
         >
           {{ t('config.automations.editor.addAction') }}
-        </UiButton>
-        <UiButton
-          v-if="form.actions.length > 1"
-          type="button"
-          variant="secondary"
-          data-part="remove-action"
-          @click="removeAction(form.actions.length - 1)"
-        >
-          {{ t('config.automations.editor.removeLastAction') }}
         </UiButton>
       </div>
     </div>

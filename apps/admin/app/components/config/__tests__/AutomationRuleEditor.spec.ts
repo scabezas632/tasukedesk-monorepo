@@ -171,11 +171,69 @@ describe('the time scope of an automation rule', () => {
   it('adds and removes actions, keeping at least one', async () => {
     const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Multi' });
     expect(wrapper.findAll('fieldset.action')).toHaveLength(1);
+    expect(wrapper.find('[data-part="remove-action"]').exists()).toBe(false);
     await wrapper.get('[data-part="add-action"]').trigger('click');
     expect(wrapper.findAll('fieldset.action')).toHaveLength(2);
+    expect(wrapper.findAll('[data-part="remove-action"]')).toHaveLength(2);
     await wrapper.get('[data-part="remove-action"]').trigger('click');
     expect(wrapper.findAll('fieldset.action')).toHaveLength(1);
     expect(wrapper.find('[data-part="remove-action"]').exists()).toBe(false);
+  });
+
+  it('names the position of the action each remove button takes away', () => {
+    const { wrapper } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Multi',
+      actions: [
+        { type: 'SET_PRIORITY', priority: 'HIGH' },
+        { type: 'SET_PRIORITY', priority: 'LOW' },
+      ],
+    });
+    const labels = wrapper.findAll('[data-part="remove-action"]').map((button) => button.attributes('aria-label'));
+    expect(labels).toEqual([
+      es.config.automations.editor.removeActionLabel.replace('{n}', '1'),
+      es.config.automations.editor.removeActionLabel.replace('{n}', '2'),
+    ]);
+  });
+
+  it('removes the middle of three actions and keeps the values of the other two', async () => {
+    const { wrapper, update } = mountEditor(
+      {
+        ...emptyRuleDraft(),
+        name: 'Multi',
+        actions: [
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'first' } },
+          { type: 'SET_PRIORITY', priority: 'HIGH' },
+          { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'third' },
+        ],
+      },
+      'rule-1',
+    );
+    const before = wrapper.findAll('fieldset.action').map((fieldset) => fieldset.element);
+    await wrapper.findAll('[data-part="remove-action"]')[1]!.trigger('click');
+
+    const fieldsets = wrapper.findAll('fieldset.action');
+    expect(fieldsets).toHaveLength(2);
+    // keyed by action, not by position: the third action keeps its own editor instead of taking over the removed one's
+    expect(fieldsets.map((fieldset) => fieldset.element)).toEqual([before[0], before[2]]);
+    expect(fieldsets[1]!.element).toBe(before[2]);
+    expect((fieldsets[0]!.get('textarea').element as HTMLTextAreaElement).value).toBe('first');
+    expect((fieldsets[0]!.get('select').element as HTMLSelectElement).value).toBe('ADD_INTERNAL_NOTE');
+    expect((fieldsets[1]!.get('select').element as HTMLSelectElement).value).toBe('NOTIFY_AGENTS');
+    expect((fieldsets[1]!.get('textarea').element as HTMLTextAreaElement).value).toBe('third');
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(update).toHaveBeenCalledWith(
+      'rule-1',
+      expect.objectContaining({
+        actions: [
+          { type: 'ADD_INTERNAL_NOTE', note: { source: 'TEXT', text: 'first' } },
+          { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: 'third' },
+        ],
+      }),
+      1,
+    );
   });
 
   it('clears statusId when the time status is any in the category', async () => {
