@@ -114,6 +114,19 @@ describe('moving the statuses (ADR-0093)', () => {
     opened.wrapper.unmount();
   });
 
+  it('keeps the other statuses still while a node is being dragged over their place', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    const others = () => opened.wrapper.findAll('g[data-status]').filter((g) => g.attributes('data-status') !== 'closed').map((g) => [g.attributes('data-status'), g.attributes('data-x'), g.attributes('data-y')]);
+    const before = others();
+    const [closed, fresh] = [nodeOf(opened, 'closed'), nodeOf(opened, 'new')];
+    await opened.wrapper.get('g[data-status="closed"]').trigger('pointerdown', { button: 0, clientX: closed.x + 20, clientY: closed.y + 20 });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointermove', { clientX: fresh.x + 20, clientY: fresh.y + 20 }); // over the first status
+    expect(opened.wrapper.get('g[data-status="closed"]').attributes()).toMatchObject({ 'data-x': String(fresh.x), 'data-y': String(fresh.y) });
+    expect(others()).toEqual(before);
+    opened.wrapper.unmount();
+  });
+
   it('puts the node back and says why when the save is refused', async () => {
     const opened = await open();
     opened.behavior.place = () => Promise.reject(refusal(403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'));

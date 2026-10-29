@@ -48,13 +48,12 @@ type Drag =
 /** How far (in screen pixels) the pointer must travel before a press counts as drawing an arrow or moving a node. */
 const DRAG_THRESHOLD = 4;
 const drag = ref<Drag>();
-/** The positions on screen: the kept ones, with the node being dragged where the pointer has it. */
-const shownPositions = computed<ReadonlyMap<string, CanvasPoint>>(() => {
+/** The node being dragged, where the pointer has it: drawn there without moving any other node. */
+const moving = computed<ReadonlyMap<string, CanvasPoint>>(() => {
   const current = drag.value;
-  if (current?.kind !== 'node' || !current.moved) return props.positions;
-  return new Map([...props.positions, [current.statusId, current.point]]);
+  return current?.kind === 'node' && current.moved ? new Map([[current.statusId, current.point]]) : new Map();
 });
-const layout = computed(() => canvasLayout(props.statuses, props.edges, shownPositions.value));
+const layout = computed(() => canvasLayout(props.statuses, props.edges, props.positions, moving.value));
 const statusOf = (statusId: string): Status | undefined => props.statuses.find((status) => status.id === statusId);
 const edgeAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), edge])));
 const name = (statusId: string): string => cellText(statusId, props.lookup.statusName(statusId));

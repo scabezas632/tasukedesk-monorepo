@@ -106,6 +106,13 @@ describe('the nodes of the canvas', () => {
     expect(auto.x).toBe(CANVAS.padding);
   });
 
+  it('draws a node being dragged where the pointer has it, and leaves every other node where it was', () => {
+    const still = canvasLayout(statuses, flow, new Map());
+    const dragging = canvasLayout(statuses, flow, new Map(), new Map([['wait', { x: CANVAS.padding, y: CANVAS.padding }]]));
+    expect(nodeAt(dragging, 'wait')).toMatchObject({ x: CANVAS.padding, y: CANVAS.padding });
+    for (const node of still.nodes.filter((n) => n.statusId !== 'wait')) expect(nodeAt(dragging, node.statusId), node.statusId).toEqual(node);
+  });
+
   it('tells the box that holds every node, with some room around it', () => {
     const layout = canvasLayout(statuses, flow, new Map([['prog', { x: -200, y: 600 }]]));
     expect(layout.bounds.x).toBe(-200 - CANVAS.padding);

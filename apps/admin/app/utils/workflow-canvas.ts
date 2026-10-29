@@ -141,8 +141,11 @@ function portOn(node: CanvasNode, side: Side, index: number, count: number): Can
   }
 }
 
-/** The canvas of the draft: the nodes where they are kept (`stored`) or laid out, and the arrows between them. A stored position of a status not on the canvas is ignored. */
-export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[], stored: ReadonlyMap<string, CanvasPoint>): CanvasLayout {
+/**
+ * The canvas of the draft: the nodes where they are kept (`stored`) or laid out, and the arrows between them. A stored position of a status not on the canvas is ignored. `moving` puts
+ * nodes somewhere for the moment (a node being dragged) after the others are placed, so the nodes laid out automatically stay where they were while it moves.
+ */
+export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[], stored: ReadonlyMap<string, CanvasPoint>, moving: ReadonlyMap<string, CanvasPoint> = new Map()): CanvasLayout {
   const shown = canvasStatuses(statuses, edges);
   const auto = autoLayout(shown, edges);
   const kept = shown.filter((status) => stored.has(status.id)).map((status) => stored.get(status.id) as CanvasPoint);
@@ -157,6 +160,10 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
       taken.push(at);
     }
     nodes.set(status.id, { statusId: status.id, category: status.category, archived: status.archived, x: at.x, y: at.y, width: CANVAS.nodeWidth, height: CANVAS.nodeHeight });
+  }
+  for (const [statusId, at] of moving) {
+    const node = nodes.get(statusId);
+    if (node !== undefined) nodes.set(statusId, { ...node, x: at.x, y: at.y });
   }
 
   const unplaced: Edge[] = [];
