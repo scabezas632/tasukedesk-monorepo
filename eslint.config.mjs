@@ -37,6 +37,10 @@ const domainPatterns = [
   { group: frameworkPackages, message: 'The domain imports nothing from frameworks (golden rule 8).' },
   { group: ['**/application/**', '**/infrastructure/**'], message: 'Dependency rule: domain depends on nothing outward.' },
 ];
+// The main @tasuke/contracts entry loads zod; production domain and kernel code may only use its zod-free subpaths.
+const contractsEntryPatterns = [
+  { regex: '^@tasuke/contracts$', message: 'The main contracts entry loads zod; import a zod-free subpath such as @tasuke/contracts/automation-notice-placeholders.' },
+];
 const applicationPatterns = [
   { group: adapterPackages, message: 'Use a port; adapters live in infrastructure.' },
   { group: ['**/infrastructure/**'], message: 'application must not import infrastructure.' },
@@ -68,7 +72,9 @@ export default tseslint.config(
 
   // oxide.ts is a dependency of apps/api only and is imported from the kernel file only.
   restrict({ files: ['**/*.ts'] }),
-  restrict({ files: ['apps/api/src/*/domain/**/*.ts', 'apps/api/src/shared/kernel/**/*.ts'], patterns: domainPatterns }),
+  restrict({ files: ['apps/api/src/*/domain/**/*.ts', 'apps/api/src/shared/kernel/**/*.ts'], patterns: [...domainPatterns, ...contractsEntryPatterns] }),
+  // Domain and kernel tests may validate events against the contract schemas.
+  restrict({ files: ['apps/api/src/*/domain/**/__tests__/**/*.ts', 'apps/api/src/shared/kernel/**/__tests__/**/*.ts'], patterns: domainPatterns }),
   restrict({ files: ['apps/api/src/*/application/**/*.ts'], patterns: applicationPatterns }),
   // Declared LAST so it wins for this single file: the kernel rules without the oxide ban.
   restrict({ files: ['apps/api/src/shared/kernel/result.ts'], patterns: domainPatterns, allowOxide: true }),
