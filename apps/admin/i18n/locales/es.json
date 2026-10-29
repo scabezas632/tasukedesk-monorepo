@@ -1649,7 +1649,7 @@
       },
       "canvas": {
         "name": "Pizarra del flujo: un recuadro por estado y una flecha por paso",
-        "hint": "Arrastra un estado para moverlo; su lugar se guarda al soltarlo y lo ven todos los administradores. Elige un estado para ver su categoría, renombrarlo o archivarlo. Arrastra desde el + de un estado hasta otro para añadir un paso, o elige una flecha para editarlo.",
+        "hint": "Arrastra un estado para moverlo; su lugar se guarda al soltarlo y lo ven todos los administradores. Elige un estado para ver su categoría, renombrarlo o archivarlo. Arrastra desde el + de un estado hasta otro para añadir un paso, o elige una flecha para editarlo y arrastrar sus extremos a otro punto de su estado.",
         "controls": "Zoom de la pizarra",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
@@ -1678,7 +1678,32 @@
         "origin": "Estado de origen",
         "originChoose": "Elige el estado de origen",
         "originRequired": "Elige desde qué estado sale el paso.",
-        "stepExists": "Ya hay un paso entre esos dos estados."
+        "stepExists": "Ya hay un paso entre esos dos estados.",
+        "edgeStyle": "Aspecto de la flecha",
+        "edgeStyleHint": "Se guarda al instante para todos los administradores, sin publicar el flujo.",
+        "shape": "Forma",
+        "shapes": {
+          "curved": "Curva",
+          "straight": "Recta"
+        },
+        "fromAnchor": "Sale por",
+        "toAnchor": "Llega por",
+        "anchorAuto": "Automático (el lado que mira hacia el otro estado)",
+        "anchors": {
+          "top-start": "Arriba, izquierda",
+          "top-center": "Arriba, centro",
+          "top-end": "Arriba, derecha",
+          "right-start": "Derecha, arriba",
+          "right-center": "Derecha, centro",
+          "right-end": "Derecha, abajo",
+          "bottom-start": "Abajo, izquierda",
+          "bottom-center": "Abajo, centro",
+          "bottom-end": "Abajo, derecha",
+          "left-start": "Izquierda, arriba",
+          "left-center": "Izquierda, centro",
+          "left-end": "Izquierda, abajo"
+        },
+        "styleFailed": "No se pudo guardar el aspecto de la flecha: {reason}"
       },
       "issue": {
         "EMPTY": "El flujo necesita al menos un paso.",

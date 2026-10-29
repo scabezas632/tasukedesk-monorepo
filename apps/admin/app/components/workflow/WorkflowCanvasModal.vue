@@ -6,7 +6,7 @@ import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCan
 import type { Lookup } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
-import type { CanvasPoint } from '../../utils/workflow-canvas';
+import type { CanvasEdgeStyle, CanvasPoint } from '../../utils/workflow-canvas';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -16,7 +16,8 @@ import WorkflowCanvas from './WorkflowCanvas.vue';
 /**
  * The workflow canvas in a full-screen modal (ADR-0093 §1), opened from the list, which stays the accessible editor. It is a native modal dialog: focus stays inside, Escape closes it and the
  * focus goes back to what opened it. It edits the same draft as the list, so closing it keeps every unpublished edit. The positions of the nodes are read each time it opens (another
- * administrator may have moved them) and a moved node is saved on its own at once; when the API refuses, the node goes back and a toast says why. When the positions cannot be read the
+ * administrator may have moved them) and a moved node is saved on its own at once; when the API refuses, the node goes back and a toast says why. The style of an arrow (ADR-0094) is
+ * read and saved the same way, one arrow at a time. When the positions cannot be read the
  * canvas still opens, laid out automatically, and says so.
  */
 const props = defineProps<{
@@ -56,6 +57,12 @@ watch(() => props.open, sync);
 async function place(statusId: string, point: CanvasPoint): Promise<void> {
   const outcome = await props.layout.place(statusId, point);
   if (!outcome.ok) pushToast({ kind: 'error', message: t('config.workflow.canvas.placeFailed', { reason: t(problemMessageKey(outcome.code, (key) => te(key))) }) });
+}
+
+/** ADR-0094: one arrow restyled is saved on its own; a refusal puts it back and says why. */
+async function style(fromStatusId: string, toStatusId: string, value: CanvasEdgeStyle): Promise<void> {
+  const outcome = await props.layout.styleEdge(fromStatusId, toStatusId, value);
+  if (!outcome.ok) pushToast({ kind: 'error', message: t('config.workflow.canvas.styleFailed', { reason: t(problemMessageKey(outcome.code, (key) => te(key))) }) });
 }
 </script>
 
@@ -117,12 +124,14 @@ async function place(statusId: string, point: CanvasPoint): Promise<void> {
           :lookup="lookup"
           :flagged="flagged"
           :positions="layout.state.positions"
+          :styles="layout.state.styles"
           :product-id="productId"
           :default-new-status-id="defaultNewStatusId"
           :submit="submit"
           @save="(edge) => emit('save', edge)"
           @remove="(from, to) => emit('remove', from, to)"
           @place="place"
+          @style="style"
         />
       </template>
     </div>

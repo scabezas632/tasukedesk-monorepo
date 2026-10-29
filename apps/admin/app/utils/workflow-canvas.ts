@@ -1,4 +1,4 @@
-import type { Status, StatusCategory } from '@tasuke/sdk';
+import type { Status, StatusCategory, WorkflowCanvasAnchor, WorkflowCanvasEdgeShape } from '@tasuke/sdk';
 import { edgeKey } from './workflow-editor';
 import type { Edge } from './workflow-editor';
 
@@ -8,7 +8,8 @@ import type { Edge } from './workflow-editor';
  * order, the same for the same catalogue and steps. There are no columns by category. A step leaves its origin by the side that faces the target and arrives by the side that faces the
  * origin (left/right when the nodes stand side by side, top/bottom when they are stacked), as a curve that bends away from both nodes, so it never cuts through the two statuses it joins;
  * the ends that meet on one side of a node are spread along it, so the two directions between two statuses never share a line. What cannot be drawn (a step to or from a status that is
- * not on the canvas, or from a status to itself) is listed.
+ * not on the canvas, or from a status to itself) is listed. ADR-0094: an end of an arrow can be pinned to one of the twelve anchors of its status (three per side), and an arrow can be drawn
+ * straight instead of curved; an end left automatic behaves as above.
  */
 export const CANVAS = {
   padding: 24,
@@ -33,14 +34,28 @@ export interface CanvasNode {
   readonly height: number;
 }
 
+/** One of the twelve anchors of a status (ADR-0094 §1): a side and where along it. */
+export type CanvasAnchor = WorkflowCanvasAnchor;
+export type CanvasEdgeShape = WorkflowCanvasEdgeShape;
+/** How one arrow is drawn (ADR-0094): its shape and, per end, a pinned anchor or `null` for automatic. */
+export interface CanvasEdgeStyle {
+  readonly shape: CanvasEdgeShape;
+  readonly fromAnchor: CanvasAnchor | null;
+  readonly toAnchor: CanvasAnchor | null;
+}
+/** An arrow nobody styled: curved, both ends automatic. */
+export const DEFAULT_EDGE_STYLE: CanvasEdgeStyle = { shape: 'curved', fromAnchor: null, toAnchor: null };
+export const CANVAS_EDGE_SHAPES: readonly CanvasEdgeShape[] = ['curved', 'straight'];
+
 export interface CanvasEdge {
   readonly key: string;
   readonly fromStatusId: string;
   readonly toStatusId: string;
   readonly start: CanvasPoint;
   readonly end: CanvasPoint;
-  /** An SVG path from `start` to `end`: one cubic curve. */
+  /** An SVG path from `start` to `end`: one cubic curve, or one segment when the arrow is straight. */
   readonly path: string;
+  readonly shape: CanvasEdgeShape;
   /** Where the label of the step goes, on its line. */
   readonly label: CanvasPoint;
 }
@@ -65,9 +80,20 @@ export interface CanvasLayout {
 /** What the canvas draws besides the draft: the two ends of a step being created (ADR-0094 §4). */
 export interface CanvasLayoutOptions {
   readonly provisional?: Pick<Edge, 'fromStatusId' | 'toStatusId'>;
+  /** The style of each arrow by `from>to` (ADR-0094); a pair the draft does not hold is ignored, an arrow without one is drawn with `DEFAULT_EDGE_STYLE`. */
+  readonly styles?: ReadonlyMap<string, CanvasEdgeStyle>;
 }
 
 type Side = 'left' | 'right' | 'top' | 'bottom';
+type Slot = 'start' | 'center' | 'end';
+const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
+const SLOTS: readonly Slot[] = ['start', 'center', 'end'];
+/** The twelve anchors, side by side clockwise from the top. */
+export const CANVAS_ANCHORS: readonly CanvasAnchor[] = SIDES.flatMap((side) => SLOTS.map((slot) => `${side}-${slot}` as CanvasAnchor));
+const SLOT_AT: Record<Slot, number> = { start: 0.25, center: 0.5, end: 0.75 };
+const sideOf = (anchor: CanvasAnchor): Side => anchor.split('-')[0] as Side;
+/** How far (in canvas units) from an anchor a dropped end still lands on it. */
+export const ANCHOR_REACH = 28;
 
 const fmt = (n: number): string => String(Math.round(n * 100) / 100);
 const bezierAt = (p0: CanvasPoint, p1: CanvasPoint, p2: CanvasPoint, p3: CanvasPoint): CanvasPoint => ({ x: (p0.x + 3 * p1.x + 3 * p2.x + p3.x) / 8, y: (p0.y + 3 * p1.y + 3 * p2.y + p3.y) / 8 });
@@ -148,6 +174,33 @@ function portOn(node: CanvasNode, side: Side, index: number, count: number): Can
   }
 }
 
+/** Where `anchor` sits on `node`: a quarter, half or three quarters along its side, counted from the left end of a top or bottom side and from the top end of a left or right one. */
+export function anchorPoint(node: CanvasNode, anchor: CanvasAnchor): CanvasPoint {
+  const [side, slot] = anchor.split('-') as [Side, Slot];
+  const along = SLOT_AT[slot];
+  switch (side) {
+    case 'top':
+      return { x: node.x + node.width * along, y: node.y };
+    case 'bottom':
+      return { x: node.x + node.width * along, y: node.y + node.height };
+    case 'left':
+      return { x: node.x, y: node.y + node.height * along };
+    case 'right':
+      return { x: node.x + node.width, y: node.y + node.height * along };
+  }
+}
+
+/** The anchor of `node` nearest `point`, when one is within `reach`. */
+export function nearestAnchor(node: CanvasNode, point: CanvasPoint, reach = ANCHOR_REACH): CanvasAnchor | undefined {
+  let best: { anchor: CanvasAnchor; distance: number } | undefined;
+  for (const anchor of CANVAS_ANCHORS) {
+    const at = anchorPoint(node, anchor);
+    const distance = Math.hypot(at.x - point.x, at.y - point.y);
+    if (distance <= reach && (best === undefined || distance < best.distance)) best = { anchor, distance };
+  }
+  return best?.anchor;
+}
+
 /**
  * The canvas of the draft: the nodes where they are kept (`stored`) or laid out, and the arrows between them. A stored position of a status not on the canvas is ignored. `moving` puts
  * nodes somewhere for the moment (a node being dragged) after the others are placed, so the nodes laid out automatically stay where they were while it moves. `options.provisional`
@@ -181,13 +234,26 @@ export function canvasLayout(
   }
 
   const unplaced: Edge[] = [];
-  const routes: Array<{ edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>; from: CanvasNode; to: CanvasNode; startSide: Side; endSide: Side; provisional: boolean }> = [];
+  interface Route {
+    readonly edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>;
+    readonly from: CanvasNode;
+    readonly to: CanvasNode;
+    readonly startSide: Side;
+    readonly endSide: Side;
+    readonly style: CanvasEdgeStyle;
+    readonly provisional: boolean;
+  }
+  const routes: Route[] = [];
   const route = (edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>, provisional: boolean): boolean => {
     const from = nodes.get(edge.fromStatusId);
     const to = nodes.get(edge.toStatusId);
     if (from === undefined || to === undefined || from === to) return false;
-    const startSide = sideTowards(from, to);
-    routes.push({ edge, from, to, startSide, endSide: OPPOSITE[startSide], provisional });
+    const style = (provisional ? undefined : options.styles?.get(keyOf(edge))) ?? DEFAULT_EDGE_STYLE;
+    // A pinned end leaves (or arrives) by the side of its anchor; an automatic one by the side facing the other status.
+    const facing = sideTowards(from, to);
+    const startSide = style.fromAnchor === null ? facing : sideOf(style.fromAnchor);
+    const endSide = style.toAnchor === null ? OPPOSITE[facing] : sideOf(style.toAnchor);
+    routes.push({ edge, from, to, startSide, endSide, style, provisional });
     return true;
   };
   for (const edge of [...edges].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))) {
@@ -196,19 +262,24 @@ export function canvasLayout(
   const provisional = options.provisional;
   if (provisional !== undefined && !edges.some((edge) => keyOf(edge) === keyOf(provisional))) route(provisional, true);
 
-  // Ports: the ends on one side of a node are spread along it, ordered by where the other end is, so lines leave and arrive side by side instead of on top of each other.
+  // Ports: the automatic ends on one side of a node are spread along it, ordered by where the other end is, so lines leave and arrive side by side instead of on top of each other. A pinned
+  // end sits on its anchor and takes no share of the side.
+  const ports = new Map<string, CanvasPoint>();
   const slots = new Map<string, Array<{ key: string; end: 'start' | 'end'; towards: number }>>();
   for (const route of routes) {
-    for (const [end, node, side, other] of [
-      ['start', route.from, route.startSide, route.to],
-      ['end', route.to, route.endSide, route.from],
+    for (const [end, node, side, other, anchor] of [
+      ['start', route.from, route.startSide, route.to, route.style.fromAnchor],
+      ['end', route.to, route.endSide, route.from, route.style.toAnchor],
     ] as const) {
+      if (anchor !== null) {
+        ports.set(`${keyOf(route.edge)}|${end}`, anchorPoint(node, anchor));
+        continue;
+      }
       const slot = `${node.statusId}|${side}`;
       const towards = vertical(side) ? other.x + other.width / 2 : other.y + other.height / 2;
       slots.set(slot, [...(slots.get(slot) ?? []), { key: keyOf(route.edge), end, towards }]);
     }
   }
-  const ports = new Map<string, CanvasPoint>();
   for (const [slot, list] of slots) {
     const [statusId, side] = slot.split('|') as [string, Side];
     const node = nodes.get(statusId) as CanvasNode;
@@ -216,10 +287,16 @@ export function canvasLayout(
     list.forEach((item, index) => ports.set(`${item.key}|${item.end}`, portOn(node, side, index, list.length)));
   }
 
-  const drawn = routes.map(({ edge, startSide, endSide, provisional }): { readonly edge: CanvasEdge; readonly provisional: boolean } => {
+  const drawn = routes.map(({ edge, startSide, endSide, style, provisional }): { readonly edge: CanvasEdge; readonly provisional: boolean } => {
     const key = keyOf(edge);
     const start = ports.get(`${key}|start`) as CanvasPoint;
     const end = ports.get(`${key}|end`) as CanvasPoint;
+    if (style.shape === 'straight') {
+      // One segment: the arrowhead follows its direction, the label sits half way.
+      const path = `M ${fmt(start.x)} ${fmt(start.y)} L ${fmt(end.x)} ${fmt(end.y)}`;
+      const label = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      return { edge: { key, fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId, start, end, path, shape: 'straight', label }, provisional };
+    }
     // The curve leaves and enters along the normal of its sides, far enough to bend round the corner of the node, never so far that it loops.
     const bend = Math.min(120, Math.max(36, Math.hypot(end.x - start.x, end.y - start.y) / 2));
     const c1 = { x: start.x + NORMAL[startSide].x * bend, y: start.y + NORMAL[startSide].y * bend };
@@ -231,6 +308,7 @@ export function canvasLayout(
       start,
       end,
       path: `M ${fmt(start.x)} ${fmt(start.y)} C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(end.x)} ${fmt(end.y)}`,
+      shape: 'curved',
       label: bezierAt(start, c1, c2, end),
     };
     return { edge: drawnEdge, provisional };

@@ -1649,7 +1649,7 @@
       },
       "canvas": {
         "name": "Workflow canvas: one box per status and one arrow per step",
-        "hint": "Drag a status to move it; its place is saved when you drop it and every administrator sees it. Choose a status to see its category, rename it or archive it. Drag from the + of a status to another status to add a step, or choose an arrow to edit it.",
+        "hint": "Drag a status to move it; its place is saved when you drop it and every administrator sees it. Choose a status to see its category, rename it or archive it. Drag from the + of a status to another status to add a step, or choose an arrow to edit it and drag its ends to another point of its status.",
         "controls": "Canvas zoom",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
@@ -1678,7 +1678,32 @@
         "origin": "Origin status",
         "originChoose": "Choose the origin status",
         "originRequired": "Choose the status the step leaves from.",
-        "stepExists": "There is already a step between those two statuses."
+        "stepExists": "There is already a step between those two statuses.",
+        "edgeStyle": "Arrow appearance",
+        "edgeStyleHint": "Saved at once for every administrator, without publishing the workflow.",
+        "shape": "Shape",
+        "shapes": {
+          "curved": "Curved",
+          "straight": "Straight"
+        },
+        "fromAnchor": "Leaves from",
+        "toAnchor": "Arrives at",
+        "anchorAuto": "Automatic (the side facing the other status)",
+        "anchors": {
+          "top-start": "Top, left",
+          "top-center": "Top, centre",
+          "top-end": "Top, right",
+          "right-start": "Right, top",
+          "right-center": "Right, middle",
+          "right-end": "Right, bottom",
+          "bottom-start": "Bottom, left",
+          "bottom-center": "Bottom, centre",
+          "bottom-end": "Bottom, right",
+          "left-start": "Left, top",
+          "left-center": "Left, middle",
+          "left-end": "Left, bottom"
+        },
+        "styleFailed": "The appearance of the arrow could not be saved: {reason}"
       },
       "issue": {
         "EMPTY": "The workflow needs at least one step.",

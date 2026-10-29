@@ -4,14 +4,14 @@ import { nextTick } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { toasts } from '../../../utils/toasts';
-import { canvasLayout } from '../../../utils/workflow-canvas';
+import { anchorPoint, canvasLayout } from '../../../utils/workflow-canvas';
 import { edgeOf } from '../../../utils/workflow-editor';
 import WorkflowEditor from '../WorkflowEditor.vue';
 import { catalogueProps, lookup, makeLayout, makeStore, refusal, statuses, teams, transition, v1, version } from './fixtures';
 
-async function open(published = [structuredClone(v1)], nodes: Array<{ statusId: string; x: number; y: number }> = []) {
+async function open(published = [structuredClone(v1)], nodes: Array<{ statusId: string; x: number; y: number }> = [], edges: Parameters<typeof makeLayout>[1] = []) {
   const made = makeStore(published);
-  const placed = makeLayout(nodes);
+  const placed = makeLayout(nodes, edges);
   const catalogue = catalogueProps();
   await made.store.load();
   const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: placed.layout, ...catalogue.props }, attachTo: document.body });
@@ -637,6 +637,89 @@ describe('the provisional arrow of a new step (ADR-0094 §4)', () => {
     await opened.wrapper.get('g[data-edge="wait>prog"]').trigger('click');
     await panelOf(opened.wrapper).get('[data-part="target"] select').setValue('closed');
     expect(provisional(opened.wrapper).exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+});
+
+describe('the anchors and shape of an arrow (ADR-0094)', () => {
+  const anchors = (wrapper: Wrapper) => wrapper.findAll('[data-part="anchor"]');
+  const endpoint = (wrapper: Wrapper, end: 'from' | 'to') => wrapper.get(`[data-part="endpoint"][data-end="${end}"]`);
+  const puts = (opened: Opened) => opened.calls.filter((call) => call.method === 'PUT');
+  /** Drags the end of the chosen arrow from where it is drawn to `to`, in canvas units (the canvas opens at zoom 1 with its corner at the origin). */
+  async function dragEnd(opened: Opened, end: 'from' | 'to', to: { x: number; y: number }): Promise<void> {
+    const handle = endpoint(opened.wrapper, end);
+    const at = { clientX: Number(handle.attributes('cx')), clientY: Number(handle.attributes('cy')) };
+    await handle.trigger('pointerdown', { button: 0, ...at });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointermove', { clientX: to.x, clientY: to.y });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointerup', { button: 0, clientX: to.x, clientY: to.y });
+    await flushPromises();
+  }
+
+  it('shows the twelve anchors of both statuses and the two ends only while an arrow is chosen', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    expect(anchors(opened.wrapper)).toHaveLength(0);
+    await opened.wrapper.get('g[data-edge="prog>wait"]').trigger('click');
+    expect(anchors(opened.wrapper)).toHaveLength(24);
+    expect(opened.wrapper.findAll('[data-part="endpoint"]')).toHaveLength(2);
+    await panelOf(opened.wrapper).get('[data-part="close-panel"]').trigger('click');
+    expect(anchors(opened.wrapper)).toHaveLength(0);
+    opened.wrapper.unmount();
+  });
+
+  it('pins an end by dragging it onto another anchor of the same status, saving that arrow alone', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="prog>wait"]').trigger('click');
+    const target = anchorPoint(nodeOf(opened, 'wait'), 'bottom-center');
+    await dragEnd(opened, 'to', target);
+    expect(puts(opened)).toEqual([{ url: '/api/products/p/workflow-canvas/edges/prog/wait', method: 'PUT', body: { shape: 'curved', fromAnchor: null, toAnchor: 'bottom-center' } }]);
+    expect(opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d')).toMatch(new RegExp(`${String(target.x)} ${String(target.y)}$`));
+    expect((panelOf(opened.wrapper).get('[data-part="edge-to-anchor"] select').element as HTMLSelectElement).value).toBe('bottom-center');
+    opened.wrapper.unmount();
+  });
+
+  it('leaves the arrow as it was when the end is dropped away from the anchors of its status', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="prog>wait"]').trigger('click');
+    const before = opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d');
+    const done = nodeOf(opened, 'closed');
+    await dragEnd(opened, 'from', { x: done.x + done.width / 2, y: done.y }); // an anchor of another status
+    expect(puts(opened)).toEqual([]);
+    expect(opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d')).toBe(before);
+    opened.wrapper.unmount();
+  });
+
+  it('switches an arrow to straight and puts a pinned end back to automatic from the panel', async () => {
+    const opened = await open(undefined, [], [{ fromStatusId: 'prog', toStatusId: 'wait', shape: 'curved', fromAnchor: 'top-start', toAnchor: null }]);
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="prog>wait"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    expect((panel.get('[data-part="edge-from-anchor"] select').element as HTMLSelectElement).value).toBe('top-start');
+    await panel.get('[data-part="edge-shape"] select').setValue('straight');
+    await flushPromises();
+    expect(opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d')).toMatch(/^M [\d.-]+ [\d.-]+ L /);
+    await panel.get('[data-part="edge-from-anchor"] select').setValue('auto');
+    await flushPromises();
+    expect(puts(opened).map((call) => call.body)).toEqual([
+      { shape: 'straight', fromAnchor: 'top-start', toAnchor: null },
+      { shape: 'straight', fromAnchor: null, toAnchor: null },
+    ]);
+    opened.wrapper.unmount();
+  });
+
+  it('puts the arrow back and says why when the save is refused', async () => {
+    const opened = await open();
+    opened.behavior.place = () => Promise.reject(refusal(403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'));
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="prog>wait"]').trigger('click');
+    const before = opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d');
+    await panelOf(opened.wrapper).get('[data-part="edge-shape"] select').setValue('straight');
+    await flushPromises();
+    expect(opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d')).toBe(before);
+    expect((panelOf(opened.wrapper).get('[data-part="edge-shape"] select').element as HTMLSelectElement).value).toBe('curved');
+    expect(toasts.value.map((toast) => toast.kind)).toEqual(['error']);
     opened.wrapper.unmount();
   });
 });

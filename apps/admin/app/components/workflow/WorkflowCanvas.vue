@@ -5,8 +5,8 @@ import type { SubmitAction } from '../../composables/useDialogAction';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { sealOf } from '../../utils/seal';
-import { canvasLayout } from '../../utils/workflow-canvas';
-import type { CanvasEdge, CanvasNode, CanvasPoint } from '../../utils/workflow-canvas';
+import { anchorPoint, CANVAS_ANCHORS, CANVAS_EDGE_SHAPES, canvasLayout, DEFAULT_EDGE_STYLE, nearestAnchor } from '../../utils/workflow-canvas';
+import type { CanvasAnchor, CanvasEdge, CanvasEdgeStyle, CanvasNode, CanvasPoint } from '../../utils/workflow-canvas';
 import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-editor';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
@@ -22,7 +22,9 @@ import WorkflowStepForm from './WorkflowStepForm.vue';
  * the + of a status to another status, or by pressing the + to choose the target in the form; choosing an arrow opens it. Both open the side panel with the same form as the list's dialog
  * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; there the origin and the target are chosen too, and changing them moves the step. Choosing a status opens the
  * status panel (`WorkflowStatusPanel`): its category, read only, and the catalogue's rename and archive; «New status» creates one, the only place a category is chosen. The steps change only
- * the draft, through `save` and `remove`; the catalogue actions apply at once. While the panel creates a step, its arrow is drawn dashed between the chosen ends (ADR-0094 §4). A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
+ * the draft, through `save` and `remove`; the catalogue actions apply at once. While the panel creates a step, its arrow is drawn dashed between the chosen ends (ADR-0094 §4). A chosen
+ * arrow shows the twelve anchors of its two statuses and its two ends: an end dragged onto another anchor of its status is pinned there, and the panel chooses the shape and puts an end back
+ * to automatic; each change is emitted (`style`) so the parent saves that one arrow (ADR-0094 §1–§3). A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
  */
 const props = defineProps<{
   edges: readonly Edge[];
@@ -32,19 +34,28 @@ const props = defineProps<{
   flagged: ReadonlySet<string>;
   /** Where the placed statuses sit; the others are laid out automatically. */
   positions: ReadonlyMap<string, CanvasPoint>;
+  /** How the styled arrows are drawn, by `from>to`; the others are curved with automatic ends (ADR-0094). */
+  styles: ReadonlyMap<string, CanvasEdgeStyle>;
   /** For the catalogue actions of the status panel, which apply at once (ADR-0093 §4). */
   productId: string;
   defaultNewStatusId: string;
   submit: SubmitAction;
 }>();
-const emit = defineEmits<{ save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string]; place: [statusId: string, point: CanvasPoint] }>();
+const emit = defineEmits<{
+  save: [edge: Edge];
+  remove: [fromStatusId: string, toStatusId: string];
+  place: [statusId: string, point: CanvasPoint];
+  style: [fromStatusId: string, toStatusId: string, style: CanvasEdgeStyle];
+}>();
 const { t } = useI18n();
 const id = useId();
 
 type Drag =
   | { readonly kind: 'pan'; readonly start: CanvasPoint; readonly from: CanvasPoint }
   | { readonly kind: 'connect'; readonly fromStatusId: string; readonly start: CanvasPoint; readonly origin: CanvasPoint; readonly point: CanvasPoint }
-  | { readonly kind: 'node'; readonly statusId: string; readonly start: CanvasPoint; readonly from: CanvasPoint; readonly point: CanvasPoint; readonly moved: boolean };
+  | { readonly kind: 'node'; readonly statusId: string; readonly start: CanvasPoint; readonly from: CanvasPoint; readonly point: CanvasPoint; readonly moved: boolean }
+  /** An end of the chosen arrow being dragged: `anchor` is the anchor of its status it would be pinned to if dropped now. */
+  | { readonly kind: 'endpoint'; readonly edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>; readonly end: 'from' | 'to'; readonly anchor: CanvasAnchor | undefined };
 /** How far (in screen pixels) the pointer must travel before a press counts as drawing an arrow or moving a node. */
 const DRAG_THRESHOLD = 4;
 const drag = ref<Drag>();
@@ -59,7 +70,16 @@ const provisionalEnds = computed(() =>
     ? { fromStatusId: origin.value, toStatusId: target.value }
     : undefined,
 );
-const layout = computed(() => canvasLayout(props.statuses, props.edges, props.positions, moving.value, { provisional: provisionalEnds.value }));
+const styleOf = (fromStatusId: string, toStatusId: string): CanvasEdgeStyle => props.styles.get(edgeKey(fromStatusId, toStatusId)) ?? DEFAULT_EDGE_STYLE;
+const withEnd = (style: CanvasEdgeStyle, end: 'from' | 'to', anchor: CanvasAnchor | null): CanvasEdgeStyle => (end === 'from' ? { ...style, fromAnchor: anchor } : { ...style, toAnchor: anchor });
+/** The stored styles, with the end being dragged drawn on the anchor it would land on. */
+const liveStyles = computed<ReadonlyMap<string, CanvasEdgeStyle>>(() => {
+  const current = drag.value;
+  if (current?.kind !== 'endpoint' || current.anchor === undefined) return props.styles;
+  const { fromStatusId, toStatusId } = current.edge;
+  return new Map(props.styles).set(edgeKey(fromStatusId, toStatusId), withEnd(styleOf(fromStatusId, toStatusId), current.end, current.anchor));
+});
+const layout = computed(() => canvasLayout(props.statuses, props.edges, props.positions, moving.value, { provisional: provisionalEnds.value, styles: liveStyles.value }));
 const statusOf = (statusId: string): Status | undefined => props.statuses.find((status) => status.id === statusId);
 const edgeAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), edge])));
 const name = (statusId: string): string => cellText(statusId, props.lookup.statusName(statusId));
@@ -179,6 +199,38 @@ function removeSelected(): void {
   close();
 }
 
+// The style of the chosen arrow (ADR-0094): its anchors on screen while it is chosen, and the panel's shape and anchor fields, each change saved at once for that arrow alone.
+const selectedEdge = computed(() => (selectedKey.value === undefined ? undefined : layout.value.edges.find((edge) => edge.key === selectedKey.value)));
+const selectedStyle = computed(() => (editing.value === undefined ? DEFAULT_EDGE_STYLE : styleOf(editing.value.fromStatusId, editing.value.toStatusId)));
+const anchorDots = computed(() => {
+  const edge = selectedEdge.value;
+  if (edge === undefined) return [];
+  const current = drag.value?.kind === 'endpoint' ? drag.value : undefined;
+  const live = current === undefined ? undefined : current.end === 'from' ? current.edge.fromStatusId : current.edge.toStatusId;
+  return [edge.fromStatusId, edge.toStatusId].flatMap((statusId) => {
+    const node = layout.value.nodes.find((candidate) => candidate.statusId === statusId);
+    if (node === undefined) return [];
+    return CANVAS_ANCHORS.map((anchor) => ({ key: `${statusId}|${anchor}`, statusId, anchor, point: anchorPoint(node, anchor), live: live === statusId }));
+  });
+});
+const shapeOptions = computed(() => CANVAS_EDGE_SHAPES.map((value) => ({ value, label: t(`config.workflow.canvas.shapes.${value}`) })));
+const AUTOMATIC = 'auto';
+const anchorOptions = computed(() => [{ value: AUTOMATIC, label: t('config.workflow.canvas.anchorAuto') }, ...CANVAS_ANCHORS.map((value) => ({ value, label: t(`config.workflow.canvas.anchors.${value}`) }))]);
+function restyle(change: (style: CanvasEdgeStyle) => CanvasEdgeStyle): void {
+  const edge = editing.value;
+  if (edge === undefined) return;
+  emit('style', edge.fromStatusId, edge.toStatusId, change(styleOf(edge.fromStatusId, edge.toStatusId)));
+}
+function chooseShape(value: string): void {
+  const shape = CANVAS_EDGE_SHAPES.find((candidate) => candidate === value);
+  if (shape !== undefined && shape !== selectedStyle.value.shape) restyle((style) => ({ ...style, shape }));
+}
+function chooseAnchor(end: 'from' | 'to', value: string): void {
+  const anchor = value === AUTOMATIC ? null : CANVAS_ANCHORS.find((candidate) => candidate === value);
+  if (anchor === undefined || anchor === (end === 'from' ? selectedStyle.value.fromAnchor : selectedStyle.value.toAnchor)) return;
+  restyle((style) => withEnd(style, end, anchor));
+}
+
 watch(
   () => selection.value?.opening,
   async (opening) => {
@@ -245,6 +297,12 @@ function startNode(event: PointerEvent, node: CanvasNode): void {
   drag.value = { kind: 'node', statusId: node.statusId, start: { x: event.clientX, y: event.clientY }, from, point: from, moved: false };
   capture(event);
 }
+function startEndpoint(event: PointerEvent, end: 'from' | 'to'): void {
+  const edge = editing.value;
+  if (event.button !== 0 || edge === undefined) return;
+  drag.value = { kind: 'endpoint', edge: { fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId }, end, anchor: undefined };
+  capture(event);
+}
 function startPan(event: PointerEvent): void {
   if (event.button !== 0) return;
   drag.value = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, from: pan.value };
@@ -255,7 +313,12 @@ function move(event: PointerEvent): void {
   if (current === undefined) return;
   if (current.kind === 'pan') pan.value = { x: current.from.x + event.clientX - current.start.x, y: current.from.y + event.clientY - current.start.y };
   else if (current.kind === 'connect') drag.value = { ...current, point: toCanvas(event) };
-  else {
+  else if (current.kind === 'endpoint') {
+    // The end lands only on an anchor of its own status: anywhere else it would stay where it was.
+    const statusId = current.end === 'from' ? current.edge.fromStatusId : current.edge.toStatusId;
+    const node = layout.value.nodes.find((candidate) => candidate.statusId === statusId);
+    drag.value = { ...current, anchor: node === undefined ? undefined : nearestAnchor(node, toCanvas(event)) };
+  } else {
     const [dx, dy] = [event.clientX - current.start.x, event.clientY - current.start.y];
     const moved = current.moved || Math.hypot(dx, dy) >= DRAG_THRESHOLD;
     drag.value = { ...current, moved, point: { x: current.from.x + dx / zoom.value, y: current.from.y + dy / zoom.value } };
@@ -268,6 +331,13 @@ function move(event: PointerEvent): void {
 function end(event: PointerEvent): void {
   const current = drag.value;
   drag.value = undefined;
+  if (current?.kind === 'endpoint') {
+    const { fromStatusId, toStatusId } = current.edge;
+    const style = styleOf(fromStatusId, toStatusId);
+    const now = current.end === 'from' ? style.fromAnchor : style.toAnchor;
+    if (current.anchor !== undefined && current.anchor !== now) emit('style', fromStatusId, toStatusId, withEnd(style, current.end, current.anchor));
+    return;
+  }
   if (current?.kind === 'node') {
     if (current.moved) emit('place', current.statusId, current.point);
     else openStatus(current.statusId);
@@ -499,6 +569,36 @@ function key(event: KeyboardEvent): void {
                 <path :d="`M ${node.x + node.width - 18} ${node.y + node.height / 2} h 8 M ${node.x + node.width - 14} ${node.y + node.height / 2 - 4} v 8`" />
               </g>
             </g>
+            <g
+              v-if="selectedEdge"
+              class="anchors"
+              data-part="anchors"
+              aria-hidden="true"
+            >
+              <circle
+                v-for="dot in anchorDots"
+                :key="dot.key"
+                class="anchor"
+                :class="{ 'anchor--live': dot.live }"
+                data-part="anchor"
+                :data-status="dot.statusId"
+                :data-anchor="dot.anchor"
+                :cx="dot.point.x"
+                :cy="dot.point.y"
+                r="4"
+              />
+              <circle
+                v-for="end in (['from', 'to'] as const)"
+                :key="end"
+                class="endpoint"
+                data-part="endpoint"
+                :data-end="end"
+                :cx="end === 'from' ? selectedEdge.start.x : selectedEdge.end.x"
+                :cy="end === 'from' ? selectedEdge.start.y : selectedEdge.end.y"
+                r="7"
+                @pointerdown.stop="startEndpoint($event, end)"
+              />
+            </g>
             <line
               v-if="drag?.kind === 'connect'"
               class="canvas__draft-line"
@@ -654,6 +754,43 @@ function key(event: KeyboardEvent): void {
             </UiButton>
           </div>
         </form>
+        <section
+          v-if="editing && !readOnlyStep"
+          class="panel__style"
+          data-part="edge-style"
+          :aria-labelledby="`${id}-style`"
+        >
+          <h3 :id="`${id}-style`">
+            {{ t('config.workflow.canvas.edgeStyle') }}
+          </h3>
+          <p class="cfg-muted">
+            {{ t('config.workflow.canvas.edgeStyleHint') }}
+          </p>
+          <UiSelect
+            data-part="edge-shape"
+            controlled
+            :model-value="selectedStyle.shape"
+            :label="t('config.workflow.canvas.shape')"
+            :options="shapeOptions"
+            @update:model-value="chooseShape"
+          />
+          <UiSelect
+            data-part="edge-from-anchor"
+            controlled
+            :model-value="selectedStyle.fromAnchor ?? AUTOMATIC"
+            :label="t('config.workflow.canvas.fromAnchor')"
+            :options="anchorOptions"
+            @update:model-value="(value: string) => chooseAnchor('from', value)"
+          />
+          <UiSelect
+            data-part="edge-to-anchor"
+            controlled
+            :model-value="selectedStyle.toAnchor ?? AUTOMATIC"
+            :label="t('config.workflow.canvas.toAnchor')"
+            :options="anchorOptions"
+            @update:model-value="(value: string) => chooseAnchor('to', value)"
+          />
+        </section>
       </template>
     </aside>
   </div>
@@ -830,6 +967,24 @@ function key(event: KeyboardEvent): void {
   stroke-width: 3;
 }
 
+.anchor {
+  fill: var(--color-surface);
+  stroke: var(--color-action);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.anchor--live {
+  fill: color-mix(in srgb, var(--color-action) 25%, var(--color-surface));
+}
+
+.endpoint {
+  fill: var(--color-action);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+  cursor: grab;
+}
+
 .canvas__draft-line {
   stroke: var(--color-action);
   stroke-width: 2;
@@ -890,6 +1045,22 @@ function key(event: KeyboardEvent): void {
 .panel__form {
   display: grid;
   gap: var(--space-4);
+}
+
+.panel__style {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.panel__style h3,
+.panel__style p {
+  margin: 0;
+}
+
+.panel__style h3 {
+  font-size: var(--text-sm);
 }
 
 .panel__error {

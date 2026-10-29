@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Status } from '@tasuke/sdk';
-import { autoLayout, CANVAS, canvasLayout, canvasStatuses } from '../workflow-canvas';
+import { anchorPoint, autoLayout, CANVAS, CANVAS_ANCHORS, canvasLayout, canvasStatuses, nearestAnchor } from '../workflow-canvas';
 import type { CanvasEdge, CanvasLayout, CanvasNode, CanvasPoint } from '../workflow-canvas';
 import { edgeOf } from '../workflow-editor';
 import type { Edge } from '../workflow-editor';
@@ -175,5 +175,73 @@ describe('the provisional arrow of a step being created (ADR-0094 §4)', () => {
     expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: '' } }).provisional).toBeUndefined();
     expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: 'prog' } }).provisional).toBeUndefined();
     expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: 'new' } }).provisional).toBeUndefined();
+  });
+});
+
+describe('the anchors of a status and the style of an arrow (ADR-0094)', () => {
+  const box: CanvasNode = { statusId: 'n', category: 'OPEN', archived: false, x: 100, y: 200, width: 160, height: 40 };
+  const pair = new Map([['new', { x: 0, y: 0 }], ['prog', { x: 400, y: 0 }]]);
+  const styled = (style: { shape?: 'curved' | 'straight'; fromAnchor?: (typeof CANVAS_ANCHORS)[number] | null; toAnchor?: (typeof CANVAS_ANCHORS)[number] | null }) =>
+    new Map([['new>prog', { shape: 'curved' as const, fromAnchor: null, toAnchor: null, ...style }]]);
+
+  it('has twelve anchors, three per side at a quarter, the middle and three quarters of it (start is the left or top end)', () => {
+    expect(CANVAS_ANCHORS).toHaveLength(12);
+    expect(anchorPoint(box, 'top-start')).toEqual({ x: 140, y: 200 });
+    expect(anchorPoint(box, 'top-center')).toEqual({ x: 180, y: 200 });
+    expect(anchorPoint(box, 'bottom-end')).toEqual({ x: 220, y: 240 });
+    expect(anchorPoint(box, 'left-start')).toEqual({ x: 100, y: 210 });
+    expect(anchorPoint(box, 'right-center')).toEqual({ x: 260, y: 220 });
+    expect(anchorPoint(box, 'right-end')).toEqual({ x: 260, y: 230 });
+  });
+
+  it('finds the anchor nearest a point, only within reach', () => {
+    expect(nearestAnchor(box, { x: 138, y: 196 })).toBe('top-start');
+    expect(nearestAnchor(box, { x: 262, y: 229 })).toBe('right-end');
+    expect(nearestAnchor(box, { x: 600, y: 600 })).toBeUndefined();
+  });
+
+  it('draws an unstyled arrow curved with both ends automatic, as before', () => {
+    const plain = edgeAt(canvasLayout(statuses, [e('new', 'prog')], pair), 'new', 'prog');
+    expect(edgeAt(canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: new Map() }), 'new', 'prog')).toEqual(plain);
+    expect(plain.shape).toBe('curved');
+    expect(plain.path).toContain(' C ');
+  });
+
+  it('starts and ends a pinned end on its anchor, whatever side faces the other status', () => {
+    const layout = canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: styled({ fromAnchor: 'bottom-start', toAnchor: 'top-end' }) });
+    const edge = edgeAt(layout, 'new', 'prog');
+    expect(edge.start).toEqual(anchorPoint(nodeAt(layout, 'new'), 'bottom-start'));
+    expect(edge.end).toEqual(anchorPoint(nodeAt(layout, 'prog'), 'top-end'));
+    // The curve leaves along the normal of the pinned side: downwards from the bottom, from above into the top.
+    const numbers = edge.path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    expect(numbers[3]).toBeGreaterThan(edge.start.y);
+    expect(numbers[5]).toBeLessThan(edge.end.y);
+  });
+
+  it('keeps an automatic end on the side facing the other status when only the other end is pinned', () => {
+    const layout = canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: styled({ fromAnchor: 'top-center' }) });
+    const edge = edgeAt(layout, 'new', 'prog');
+    expect(edge.start).toEqual(anchorPoint(nodeAt(layout, 'new'), 'top-center'));
+    expect(edge.end.x).toBe(nodeAt(layout, 'prog').x);
+  });
+
+  it('spreads only the automatic ends along a side: a pinned end takes no share of it', () => {
+    const both = [e('new', 'prog'), e('prog', 'new')];
+    const free = canvasLayout(statuses, both, pair);
+    const pinned = canvasLayout(statuses, both, pair, new Map(), { styles: new Map([['prog>new', { shape: 'curved' as const, fromAnchor: 'bottom-center' as const, toAnchor: 'bottom-center' as const }]]) });
+    expect(edgeAt(free, 'new', 'prog').start.y).not.toBe(CANVAS.nodeHeight / 2);
+    expect(edgeAt(pinned, 'new', 'prog').start.y).toBe(CANVAS.nodeHeight / 2);
+  });
+
+  it('draws a straight arrow as one segment between its ends, its label half way', () => {
+    const edge = edgeAt(canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: styled({ shape: 'straight' }) }), 'new', 'prog');
+    expect(edge.shape).toBe('straight');
+    expect(edge.path).toMatch(/^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    expect(edge.label).toEqual({ x: (edge.start.x + edge.end.x) / 2, y: (edge.start.y + edge.end.y) / 2 });
+  });
+
+  it('ignores the style of a pair the draft does not hold', () => {
+    const layout = canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: new Map([['prog>new', { shape: 'straight' as const, fromAnchor: null, toAnchor: null }]]) });
+    expect(layout.edges.map((edge) => [edge.key, edge.shape])).toEqual([['new>prog', 'curved']]);
   });
 });

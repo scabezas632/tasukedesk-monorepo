@@ -68,10 +68,11 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
   return { store, calls, published, behavior };
 }
 
-/** The canvas positions of the product over a fake BFF: what it holds (`nodes`) and how it answers a save (`behavior.place`). */
-export function makeLayout(nodes: Array<{ statusId: string; x: number; y: number }> = []) {
+type StoredEdge = { fromStatusId: string; toStatusId: string; shape: 'curved' | 'straight'; fromAnchor: string | null; toAnchor: string | null };
+/** The canvas layout of the product over a fake BFF: what it holds (`nodes`, `edges`) and how it answers a save of a node or an arrow (`behavior.place`). */
+export function makeLayout(nodes: Array<{ statusId: string; x: number; y: number }> = [], edges: StoredEdge[] = []) {
   const calls: Array<{ url: string; method: string; body?: unknown }> = [];
-  const behavior = { place: (): Promise<unknown> => Promise.resolve(null), read: (): Promise<unknown> => Promise.resolve({ productId: 'p', nodes }) };
+  const behavior = { place: (): Promise<unknown> => Promise.resolve(null), read: (): Promise<unknown> => Promise.resolve({ productId: 'p', nodes, edges }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     const method = options?.method ?? 'GET';
     calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
