@@ -9,19 +9,20 @@ import { pushToast } from '../../utils/toasts';
 import { edgeKey, statusRank, stepTargets, validateDraft } from '../../utils/workflow-editor';
 import type { Change, Edge, Issue } from '../../utils/workflow-editor';
 import type { WorkflowStore } from '../../utils/workflow-store';
+import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import UiButton from '../ui/UiButton.vue';
-import WorkflowCanvas from './WorkflowCanvas.vue';
+import WorkflowCanvasModal from './WorkflowCanvasModal.vue';
 import WorkflowConflict from './WorkflowConflict.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 import WorkflowStepDialog from './WorkflowStepDialog.vue';
 
 /**
- * The editor of the workflow, in two views of one draft (ADR-0088). The list, where it opens, is the complete and accessible path: every status by category with the steps that leave it,
- * each with who can take it and what must hold, edited in a dialog. The canvas (`WorkflowCanvas`) is optional: the same draft as a graph, edited in a side panel with the same form. Switching
- * views keeps what is not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing in both views (and
- * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of either view.
+ * The editor of the workflow (ADR-0088, ADR-0093). The list is the complete and accessible path: every status by category with the steps that leave it, each with who can take it and what
+ * must hold, edited in a dialog. «Open canvas» shows the same draft as a graph in a full-screen modal (`WorkflowCanvasModal`), edited in a side panel with the same form; closing it comes back
+ * to the list with everything not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing (and
+ * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of the list.
  */
-const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup }>();
+const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup; layout: WorkflowCanvasLayoutStore }>();
 const { t, te } = useI18n();
 
 // Read through the prop on every use, never once: the store can be replaced under the editor (another product).
@@ -74,9 +75,8 @@ function changeText(change: Change): string {
 const step = ref<{ readonly from: Status; readonly edge: Edge | undefined }>();
 const targetsFor = (from: Status): Status[] => stepTargets(state.value.draft, props.statuses, from.id);
 
-// The view of the draft: the list unless the administrator chooses the canvas; not kept anywhere, so the editor always opens on the list.
-const VIEWS = ['list', 'canvas'] as const;
-const view = ref<(typeof VIEWS)[number]>('list');
+// The canvas modal: closed unless the administrator opens it; not kept anywhere, so the editor always opens on the list.
+const canvasOpen = ref(false);
 function save(edge: Edge): void {
   props.store.setEdge(edge);
   step.value = undefined;
@@ -205,40 +205,19 @@ async function publish(): Promise<void> {
       </section>
 
       <div class="editor__view">
-        <div
-          class="view-toggle"
-          role="group"
-          data-part="view"
-          :aria-label="t('config.workflow.view.label')"
-        >
-          <button
-            v-for="option in VIEWS"
-            :key="option"
-            type="button"
-            class="view-toggle__option"
-            :data-view="option"
-            :aria-pressed="option === view ? 'true' : 'false'"
-            @click="view = option"
-          >
-            {{ t(`config.workflow.view.${option}`) }}
-          </button>
-        </div>
         <p class="cfg-muted">
-          {{ view === 'list' ? t('config.workflow.editor.groupHint') : t('config.workflow.canvas.hint') }}
+          {{ t('config.workflow.editor.groupHint') }}
         </p>
+        <UiButton
+          variant="secondary"
+          data-part="open-canvas"
+          @click="canvasOpen = true"
+        >
+          {{ t('config.workflow.canvas.open') }}
+        </UiButton>
       </div>
-      <WorkflowCanvas
-        v-if="view === 'canvas'"
-        :edges="state.draft"
-        :statuses="statuses"
-        :teams="teams"
-        :lookup="lookup"
-        :flagged="flagged"
-        @save="(edge) => store.setEdge(edge)"
-        @remove="(from, to) => store.dropEdge(from, to)"
-      />
       <section
-        v-for="group in view === 'list' ? groups : []"
+        v-for="group in groups"
         :key="group.category"
         class="group"
         :data-category="group.category"
@@ -363,6 +342,18 @@ async function publish(): Promise<void> {
       @save="save"
       @close="step = undefined"
     />
+    <WorkflowCanvasModal
+      :open="canvasOpen && !state.conflict"
+      :edges="state.draft"
+      :statuses="statuses"
+      :teams="teams"
+      :lookup="lookup"
+      :flagged="flagged"
+      :layout="layout"
+      @close="canvasOpen = false"
+      @save="(edge) => store.setEdge(edge)"
+      @remove="(from, to) => store.dropEdge(from, to)"
+    />
   </div>
 </template>
 
@@ -431,44 +422,12 @@ async function publish(): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
 }
 
 .editor__view p {
   margin: 0;
-}
-
-.view-toggle {
-  display: inline-flex;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.view-toggle__option {
-  min-block-size: var(--tap);
-  padding-inline: var(--space-3);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-  background: var(--color-surface);
-  border: none;
-  cursor: pointer;
-}
-
-.view-toggle__option + .view-toggle__option {
-  border-inline-start: 1px solid var(--color-line-strong);
-}
-
-.view-toggle__option[aria-pressed='true'] {
-  color: var(--color-ink);
-  background: var(--color-selected);
-}
-
-.view-toggle__option:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -3px;
 }
 
 .group {

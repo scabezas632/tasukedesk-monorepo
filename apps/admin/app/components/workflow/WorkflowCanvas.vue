@@ -4,8 +4,8 @@ import type { Status, Team } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { sealOf } from '../../utils/seal';
-import { CANVAS, canvasLayout } from '../../utils/workflow-canvas';
-import type { CanvasEdge, CanvasNode, Point } from '../../utils/workflow-canvas';
+import { canvasLayout } from '../../utils/workflow-canvas';
+import type { CanvasEdge, CanvasNode, CanvasPoint } from '../../utils/workflow-canvas';
 import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-editor';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
@@ -13,20 +13,40 @@ import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 import WorkflowStepForm from './WorkflowStepForm.vue';
 
 /**
- * The workflow draft as a canvas (ADR-0088): every status as a node in the column of its category, coloured by it, and every step as an arrow, laid out by `canvasLayout` (nothing is
- * dragged or kept). Pan by dragging the empty canvas (or the arrow keys when it has focus) and zoom with its buttons (or Ctrl + wheel, + and −). A step is added by dragging from the + of a
- * status to another status, or by pressing the + to choose the target in the form; choosing an arrow opens it. Both open the side panel with the same form as the list's dialog
- * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; the panel also removes the step. The canvas changes only the draft, through `save` and `remove`; the catalogue of
- * statuses is never edited here. A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
+ * The workflow draft as a canvas (ADR-0088, ADR-0093): every status as a node, coloured by its category, where the product keeps it (`positions`, shared by the administrators) or laid out
+ * automatically, and every step as an arrow (`canvasLayout`). A node is dragged with the pointer, or moved with Alt and the arrow keys when it has focus; where it ends is emitted (`place`) so
+ * the parent saves that one node. Pan by dragging the empty canvas (or the arrow keys when it has focus) and zoom with its buttons (or Ctrl + wheel, + and −). A step is added by dragging from
+ * the + of a status to another status, or by pressing the + to choose the target in the form; choosing an arrow opens it. Both open the side panel with the same form as the list's dialog
+ * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; the panel also removes the step. The canvas changes only the draft, through `save` and `remove`. A step the canvas
+ * cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
  */
-const props = defineProps<{ edges: readonly Edge[]; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup; flagged: ReadonlySet<string> }>();
-const emit = defineEmits<{ save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string] }>();
+const props = defineProps<{
+  edges: readonly Edge[];
+  statuses: readonly Status[];
+  teams: readonly Team[];
+  lookup: Lookup;
+  flagged: ReadonlySet<string>;
+  /** Where the placed statuses sit; the others are laid out automatically. */
+  positions: ReadonlyMap<string, CanvasPoint>;
+}>();
+const emit = defineEmits<{ save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string]; place: [statusId: string, point: CanvasPoint] }>();
 const { t } = useI18n();
 const id = useId();
 
-/** The width of the band behind a column: the column less a little air on each side. */
-const BAND = CANVAS.columnWidth - 20;
-const layout = computed(() => canvasLayout(props.statuses, props.edges));
+type Drag =
+  | { readonly kind: 'pan'; readonly start: CanvasPoint; readonly from: CanvasPoint }
+  | { readonly kind: 'connect'; readonly fromStatusId: string; readonly start: CanvasPoint; readonly origin: CanvasPoint; readonly point: CanvasPoint }
+  | { readonly kind: 'node'; readonly statusId: string; readonly start: CanvasPoint; readonly from: CanvasPoint; readonly point: CanvasPoint; readonly moved: boolean };
+/** How far (in screen pixels) the pointer must travel before a press counts as drawing an arrow or moving a node. */
+const DRAG_THRESHOLD = 4;
+const drag = ref<Drag>();
+/** The positions on screen: the kept ones, with the node being dragged where the pointer has it. */
+const shownPositions = computed<ReadonlyMap<string, CanvasPoint>>(() => {
+  const current = drag.value;
+  if (current?.kind !== 'node' || !current.moved) return props.positions;
+  return new Map([...props.positions, [current.statusId, current.point]]);
+});
+const layout = computed(() => canvasLayout(props.statuses, props.edges, shownPositions.value));
 const statusOf = (statusId: string): Status | undefined => props.statuses.find((status) => status.id === statusId);
 const edgeAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), edge])));
 const name = (statusId: string): string => cellText(statusId, props.lookup.statusName(statusId));
@@ -121,25 +141,24 @@ watch(
 // Pan and zoom: a translation and a scale of the drawing, never kept.
 const ZOOM = { min: 0.5, max: 2, step: 0.25 } as const;
 const zoom = ref(1);
-const pan = ref<Point>({ x: 0, y: 0 });
+const pan = ref<CanvasPoint>({ x: 0, y: 0 });
 const zoomBy = (delta: number): void => void (zoom.value = Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round((zoom.value + delta) * 100) / 100)));
 function resetView(): void {
   zoom.value = 1;
-  pan.value = { x: 0, y: 0 };
+  pan.value = home();
 }
 const transform = computed(() => `translate(${String(pan.value.x)} ${String(pan.value.y)}) scale(${String(zoom.value)})`);
+// The drawing opens with every node in view: the top left corner of what it holds at the top left of the viewport.
+const home = (): CanvasPoint => ({ x: -layout.value.bounds.x, y: -layout.value.bounds.y });
+pan.value = home();
 
 const svg = useTemplateRef<SVGSVGElement>('svg');
-function toCanvas(event: PointerEvent): Point {
+function toCanvas(event: PointerEvent): CanvasPoint {
   const rect = svg.value?.getBoundingClientRect();
   return { x: (event.clientX - (rect?.left ?? 0) - pan.value.x) / zoom.value, y: (event.clientY - (rect?.top ?? 0) - pan.value.y) / zoom.value };
 }
-const nodeAt = (point: Point): CanvasNode | undefined => layout.value.nodes.find((node) => point.x >= node.x && point.x <= node.x + node.width && point.y >= node.y && point.y <= node.y + node.height);
+const nodeAt = (point: CanvasPoint): CanvasNode | undefined => layout.value.nodes.find((node) => point.x >= node.x && point.x <= node.x + node.width && point.y >= node.y && point.y <= node.y + node.height);
 
-type Drag = { readonly kind: 'pan'; readonly start: Point; readonly from: Point } | { readonly kind: 'connect'; readonly fromStatusId: string; readonly start: Point; readonly origin: Point; readonly point: Point };
-/** How far (in screen pixels) the pointer must travel from the + before a press counts as drawing an arrow. */
-const DRAG_THRESHOLD = 4;
-const drag = ref<Drag>();
 function capture(event: PointerEvent): void {
   const element = svg.value;
   if (element !== null && typeof element.setPointerCapture === 'function') {
@@ -156,6 +175,12 @@ function startConnect(event: PointerEvent, node: CanvasNode): void {
   drag.value = { kind: 'connect', fromStatusId: node.statusId, start: { x: event.clientX, y: event.clientY }, origin, point: origin };
   capture(event);
 }
+function startNode(event: PointerEvent, node: CanvasNode): void {
+  if (event.button !== 0) return;
+  const from = { x: node.x, y: node.y };
+  drag.value = { kind: 'node', statusId: node.statusId, start: { x: event.clientX, y: event.clientY }, from, point: from, moved: false };
+  capture(event);
+}
 function startPan(event: PointerEvent): void {
   if (event.button !== 0) return;
   drag.value = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, from: pan.value };
@@ -165,7 +190,12 @@ function move(event: PointerEvent): void {
   const current = drag.value;
   if (current === undefined) return;
   if (current.kind === 'pan') pan.value = { x: current.from.x + event.clientX - current.start.x, y: current.from.y + event.clientY - current.start.y };
-  else drag.value = { ...current, point: toCanvas(event) };
+  else if (current.kind === 'connect') drag.value = { ...current, point: toCanvas(event) };
+  else {
+    const [dx, dy] = [event.clientX - current.start.x, event.clientY - current.start.y];
+    const moved = current.moved || Math.hypot(dx, dy) >= DRAG_THRESHOLD;
+    drag.value = { ...current, moved, point: { x: current.from.x + dx / zoom.value, y: current.from.y + dy / zoom.value } };
+  }
 }
 /**
  * The release decides what a press on the + was, never the click event: the pointer is captured by the canvas, so the browser sends that click to the canvas, not to the +. A release that
@@ -174,6 +204,10 @@ function move(event: PointerEvent): void {
 function end(event: PointerEvent): void {
   const current = drag.value;
   drag.value = undefined;
+  if (current?.kind === 'node') {
+    if (current.moved) emit('place', current.statusId, current.point);
+    return;
+  }
   if (current?.kind !== 'connect') return;
   const target = nodeAt(toCanvas(event))?.statusId;
   const still = Math.hypot(event.clientX - current.start.x, event.clientY - current.start.y) < DRAG_THRESHOLD;
@@ -190,9 +224,18 @@ function wheel(event: WheelEvent): void {
   zoomBy(event.deltaY < 0 ? ZOOM.step : -ZOOM.step);
 }
 const PAN_STEP = 40;
+/** How far Alt and an arrow key move a node that has focus. */
+const NODE_STEP = 20;
+const ARROWS: Record<string, CanvasPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
+function nodeKey(event: KeyboardEvent, node: CanvasNode): void {
+  const by = ARROWS[event.key];
+  if (by === undefined || !event.altKey) return;
+  event.preventDefault();
+  emit('place', node.statusId, { x: node.x + by.x * NODE_STEP, y: node.y + by.y * NODE_STEP });
+}
 function key(event: KeyboardEvent): void {
   if (event.target !== svg.value) return;
-  const moves: Record<string, Point> = { ArrowLeft: { x: PAN_STEP, y: 0 }, ArrowRight: { x: -PAN_STEP, y: 0 }, ArrowUp: { x: 0, y: PAN_STEP }, ArrowDown: { x: 0, y: -PAN_STEP } };
+  const moves: Record<string, CanvasPoint> = { ArrowLeft: { x: PAN_STEP, y: 0 }, ArrowRight: { x: -PAN_STEP, y: 0 }, ArrowUp: { x: 0, y: PAN_STEP }, ArrowDown: { x: 0, y: -PAN_STEP } };
   const by = moves[event.key];
   if (by !== undefined) pan.value = { x: pan.value.x + by.x, y: pan.value.y + by.y };
   else if (event.key === '+' || event.key === '=') zoomBy(ZOOM.step);
@@ -268,6 +311,7 @@ function key(event: KeyboardEvent): void {
               />
             </marker>
           </defs>
+          <desc :id="`${id}-move-hint`">{{ t('config.workflow.canvas.moveHint') }}</desc>
           <rect
             class="canvas__background"
             data-part="background"
@@ -277,28 +321,6 @@ function key(event: KeyboardEvent): void {
           />
           <g :transform="transform">
             <g
-              v-for="column in layout.columns"
-              :key="column.category"
-              class="column"
-              :data-column="column.category"
-            >
-              <rect
-                class="column__band"
-                :x="column.x - BAND / 2"
-                :y="column.y - 16"
-                :width="BAND"
-                :height="layout.height - column.y"
-                rx="12"
-                @pointerdown="startPan"
-              />
-              <text
-                class="column__title"
-                :x="column.x"
-                :y="column.y + 4"
-                text-anchor="middle"
-              >{{ t(`tickets.category.${column.category}`) }}</text>
-            </g>
-            <g
               v-for="edge in layout.edges"
               :key="edge.key"
               class="edge"
@@ -306,7 +328,6 @@ function key(event: KeyboardEvent): void {
               role="button"
               tabindex="0"
               :data-edge="edge.key"
-              :data-kind="edge.kind"
               :aria-label="edgeName(edge)"
               :aria-pressed="edge.key === selectedKey ? 'true' : 'false'"
               @click="openEdge(edge.key)"
@@ -334,10 +355,15 @@ function key(event: KeyboardEvent): void {
               v-for="node in layout.nodes"
               :key="node.statusId"
               class="node"
-              :class="[`node--${toneOf(node)}`, { 'node--archived': node.archived }]"
+              :class="[`node--${toneOf(node)}`, { 'node--archived': node.archived, 'node--dragging': drag?.kind === 'node' && drag.statusId === node.statusId }]"
               :data-status="node.statusId"
-              :data-column-index="node.column"
-              :data-row="node.row"
+              :data-x="node.x"
+              :data-y="node.y"
+              tabindex="0"
+              :aria-label="t('config.workflow.canvas.node', { status: name(node.statusId), category: t(`tickets.category.${node.category}`) })"
+              :aria-describedby="`${id}-move-hint`"
+              @pointerdown="startNode($event, node)"
+              @keydown="nodeKey($event, node)"
             >
               <title>{{ name(node.statusId) }}</title>
               <rect
@@ -508,7 +534,7 @@ function key(event: KeyboardEvent): void {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 @media (min-width: 64rem) {
@@ -519,12 +545,14 @@ function key(event: KeyboardEvent): void {
 
 .canvas__main {
   display: grid;
+  grid-template-rows: auto minmax(22rem, 1fr) auto;
   gap: var(--space-2);
   min-width: 0;
 }
 
 .canvas__viewport {
-  height: clamp(22rem, 62vh, 44rem);
+  height: 100%;
+  min-height: 22rem;
   overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-line-tint);
@@ -550,20 +578,8 @@ function key(event: KeyboardEvent): void {
   cursor: grab;
 }
 
-.canvas__svg--panning .canvas__background,
-.canvas__svg--panning .column__band {
+.canvas__svg--panning .canvas__background {
   cursor: grabbing;
-}
-
-.column__band {
-  fill: var(--color-surface-sunken);
-  cursor: grab;
-}
-
-.column__title {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  fill: var(--color-ink-muted);
 }
 
 .canvas__arrow {
@@ -614,6 +630,17 @@ function key(event: KeyboardEvent): void {
 
 .node {
   --node-color: var(--seal-open);
+  cursor: move;
+  outline: none;
+}
+
+.node:focus-visible .node__box {
+  stroke: var(--color-focus);
+  stroke-width: 3;
+}
+
+.node--dragging {
+  opacity: 0.85;
 }
 
 .node--new { --node-color: var(--seal-new); }
@@ -703,7 +730,9 @@ function key(event: KeyboardEvent): void {
 
 .panel {
   display: grid;
+  align-content: start;
   gap: var(--space-3);
+  overflow: auto;
   padding: var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-line-tint);

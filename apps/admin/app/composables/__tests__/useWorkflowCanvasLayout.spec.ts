@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createWorkflowCanvasLayout } from '../useWorkflowCanvasLayout';
+
+const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
+
+function fakeApi(nodes: Array<{ statusId: string; x: number; y: number }> = []) {
+  const calls: Array<{ url: string; method: string; body?: unknown }> = [];
+  const behavior = { put: (): Promise<unknown> => Promise.resolve(null) };
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    const method = options?.method ?? 'GET';
+    calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+    if (method === 'PUT') return behavior.put();
+    return Promise.resolve({ productId: 'p', nodes });
+  });
+  return { api, calls, behavior };
+}
+
+describe('the canvas layout of a product (ADR-0093)', () => {
+  it('reads the stored positions through the BFF', async () => {
+    const { api, calls } = fakeApi([{ statusId: 'new', x: 10, y: 20 }]);
+    const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
+    await layout.load();
+    expect(calls).toEqual([{ url: '/api/products/p/workflow-canvas', method: 'GET' }]);
+    expect(layout.state.status).toBe('ready');
+    expect([...layout.state.positions]).toEqual([['new', { x: 10, y: 20 }]]);
+  });
+
+  it('keeps the error of a failed read', async () => {
+    const api = vi.fn(() => Promise.reject(refusal(403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED')));
+    const layout = createWorkflowCanvasLayout({ api, productId: 'p' });
+    await layout.load();
+    expect(layout.state.status).toBe('error');
+  });
+
+  it('places a node at once and saves only that node, rounded to whole units', async () => {
+    const { api, calls } = fakeApi([{ statusId: 'new', x: 10, y: 20 }]);
+    const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
+    await layout.load();
+    const saving = layout.place('prog', { x: 120.4, y: 39.6 });
+    expect(layout.state.positions.get('prog')).toEqual({ x: 120, y: 40 });
+    expect(await saving).toEqual({ ok: true });
+    expect(calls.at(-1)).toEqual({ url: '/api/products/p/workflow-canvas/nodes/prog', method: 'PUT', body: { x: 120, y: 40 } });
+    expect(layout.state.positions.get('new')).toEqual({ x: 10, y: 20 });
+  });
+
+  it('puts the node back where it was when the save is refused, and answers the code', async () => {
+    const { api, behavior } = fakeApi([{ statusId: 'new', x: 10, y: 20 }]);
+    behavior.put = () => Promise.reject(refusal(403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'));
+    const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
+    await layout.load();
+    expect(await layout.place('new', { x: 300, y: 300 })).toEqual({ ok: false, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
+    expect(layout.state.positions.get('new')).toEqual({ x: 10, y: 20 });
+    expect(await layout.place('prog', { x: 1, y: 1 })).toMatchObject({ ok: false });
+    expect(layout.state.positions.has('prog')).toBe(false);
+  });
+
+  it('keeps a later move of the same node when an earlier save fails after it', async () => {
+    const { api, behavior } = fakeApi();
+    let fail: (reason: unknown) => void = () => undefined;
+    behavior.put = () => new Promise((_, reject) => (fail = reject));
+    const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
+    await layout.load();
+    const first = layout.place('new', { x: 1, y: 1 });
+    const failFirst = fail;
+    behavior.put = () => Promise.resolve(null);
+    await layout.place('new', { x: 2, y: 2 });
+    failFirst(refusal(500, 'UNKNOWN'));
+    await first;
+    expect(layout.state.positions.get('new')).toEqual({ x: 2, y: 2 });
+  });
+});

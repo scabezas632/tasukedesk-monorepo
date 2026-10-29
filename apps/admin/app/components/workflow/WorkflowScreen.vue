@@ -4,6 +4,7 @@ import type { Status, Team } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { problemCode } from '../../utils/problem';
 import type { WorkflowStore } from '../../utils/workflow-store';
+import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import UiTabs from '../ui/UiTabs.vue';
@@ -12,7 +13,7 @@ import WorkflowEditor from './WorkflowEditor.vue';
 import WorkflowVersions from './WorkflowVersions.vue';
 
 /** The workflow of the product in three views: the versions it has had, the editor of the next one, and the comparison of any two. When the API says someone else published first, the editor opens on the conflict. */
-const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup }>();
+const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup; layout: WorkflowCanvasLayoutStore }>();
 const { t } = useI18n();
 
 const tab = ref('versions');
@@ -116,6 +117,7 @@ watch(
         :statuses="statuses"
         :teams="teams"
         :lookup="lookup"
+        :layout="layout"
       />
     </section>
     <section

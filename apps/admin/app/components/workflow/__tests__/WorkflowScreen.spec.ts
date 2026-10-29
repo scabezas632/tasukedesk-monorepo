@@ -6,14 +6,14 @@ import es from '../../../../i18n/locales/es.json';
 import { createWorkflowStore } from '../../../utils/workflow-store';
 import { edgeOf } from '../../../utils/workflow-editor';
 import WorkflowScreen from '../WorkflowScreen.vue';
-import { lookup, makeStore, refusal, statuses, teams, transition, v1, version } from './fixtures';
+import { lookup, makeStore, refusal, statuses, teams, transition, v1, version, makeLayout } from './fixtures';
 
 const v2 = version(2, [...v1.transitions, transition('closed', 'prog')]);
 
 async function open(loaded = true) {
   const made = makeStore([structuredClone(v2), structuredClone(v1)]);
   if (loaded) await made.store.load();
-  const wrapper = mount(WorkflowScreen, { props: { store: made.store, statuses, teams, lookup }, attachTo: document.body });
+  const wrapper = mount(WorkflowScreen, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout }, attachTo: document.body });
   await flushPromises();
   return { ...made, wrapper };
 }
@@ -25,7 +25,7 @@ describe('when the product changes under the screen', () => {
     const first = makeStore([structuredClone(v2), structuredClone(v1)]);
     await first.store.load();
     const current = shallowRef(first.store);
-    const Host = defineComponent({ setup: () => () => h(WorkflowScreen, { store: current.value, statuses, teams, lookup }) });
+    const Host = defineComponent({ setup: () => () => h(WorkflowScreen, { store: current.value, statuses, teams, lookup, layout: makeLayout().layout }) });
     const wrapper = mount(Host, { attachTo: document.body });
     await flushPromises();
     const switchTo = async (versions: ReturnType<typeof version>[]) => {
@@ -134,7 +134,7 @@ describe('the workflow screen', () => {
   it('shows the loading state, and then the error of the API with a retry', async () => {
     const failing = vi.fn(() => Promise.reject(refusal(403, 'PRODUCT_ADMINISTRATION_NOT_ALLOWED')));
     const store = createWorkflowStore({ api: failing, productId: 'p' });
-    const wrapper = mount(WorkflowScreen, { props: { store, statuses, teams, lookup }, attachTo: document.body });
+    const wrapper = mount(WorkflowScreen, { props: { store, statuses, teams, lookup, layout: makeLayout().layout }, attachTo: document.body });
     expect(wrapper.text()).toContain(es.config.loading);
     await store.load();
     await flushPromises();

@@ -1647,14 +1647,9 @@
         "unknownStatus": "Estado desconocido",
         "flagged": "Revisar"
       },
-      "view": {
-        "label": "Vista del editor",
-        "list": "Lista",
-        "canvas": "Pizarra"
-      },
       "canvas": {
-        "name": "Pizarra del flujo: un recuadro por estado, en una columna por categoría, y una flecha por paso",
-        "hint": "Arrastra desde el + de un estado hasta otro estado para añadir un paso, o pulsa el + para elegir el destino. Elige una flecha para editar su paso.",
+        "name": "Pizarra del flujo: un recuadro por estado y una flecha por paso",
+        "hint": "Arrastra un estado para moverlo; su lugar se guarda al soltarlo y lo ven todos los administradores. Arrastra desde el + de un estado hasta otro para añadir un paso. Elige una flecha para editar su paso.",
         "controls": "Zoom de la pizarra",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
@@ -1665,7 +1660,14 @@
         "teams": "1 equipo | {count} equipos",
         "validator": "sin derivaciones abiertas",
         "archivedSource": "Este paso sale de un estado archivado: solo puede quitarse.",
-        "unplaced": "Pasos que la pizarra no puede dibujar, porque usan un estado archivado o que ya no existe:"
+        "unplaced": "Pasos que la pizarra no puede dibujar, porque usan un estado archivado o que ya no existe:",
+        "title": "Pizarra del flujo",
+        "open": "Abrir pizarra",
+        "close": "Cerrar la pizarra y volver a la lista",
+        "node": "{status} ({category})",
+        "moveHint": "Alt y las flechas mueven el estado seleccionado.",
+        "placeFailed": "No se pudo guardar la posición del estado: {reason}",
+        "layoutUnavailable": "No se pudieron leer las posiciones guardadas: los estados se muestran en su lugar automático."
       },
       "issue": {
         "EMPTY": "El flujo necesita al menos un paso.",

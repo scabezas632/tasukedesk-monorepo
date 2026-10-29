@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Status, Team, WorkflowVersion } from '@tasuke/sdk';
 import { createLookup } from '../../../utils/directory';
+import { createWorkflowCanvasLayout } from '../../../composables/useWorkflowCanvasLayout';
 import { createWorkflowStore } from '../../../utils/workflow-store';
 
 const status = (id: string, name: string, category: Status['category'], extra: Partial<Status> = {}): Status => ({ id, name, category, archived: false, syncRole: null, ...extra });
@@ -64,4 +65,17 @@ export function makeStore(published: WorkflowVersion[] = [v1]) {
   });
   const store = createWorkflowStore({ api: api as never, productId: 'p' });
   return { store, calls, published, behavior };
+}
+
+/** The canvas positions of the product over a fake BFF: what it holds (`nodes`) and how it answers a save (`behavior.place`). */
+export function makeLayout(nodes: Array<{ statusId: string; x: number; y: number }> = []) {
+  const calls: Array<{ url: string; method: string; body?: unknown }> = [];
+  const behavior = { place: (): Promise<unknown> => Promise.resolve(null), read: (): Promise<unknown> => Promise.resolve({ productId: 'p', nodes }) };
+  const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    const method = options?.method ?? 'GET';
+    calls.push({ url, method, ...(options?.body === undefined ? {} : { body: options.body }) });
+    return method === 'PUT' ? behavior.place() : behavior.read();
+  });
+  const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
+  return { layout, calls, behavior };
 }

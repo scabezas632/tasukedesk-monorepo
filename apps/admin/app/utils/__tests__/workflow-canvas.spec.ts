@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Status } from '@tasuke/sdk';
-import { CANVAS, canvasLayout } from '../workflow-canvas';
-import type { CanvasEdge, CanvasLayout } from '../workflow-canvas';
+import { autoLayout, CANVAS, canvasLayout, canvasStatuses } from '../workflow-canvas';
+import type { CanvasEdge, CanvasLayout, CanvasNode, CanvasPoint } from '../workflow-canvas';
 import { edgeOf } from '../workflow-editor';
 import type { Edge } from '../workflow-editor';
 
@@ -16,117 +16,139 @@ const statuses: Status[] = [
   status('old', 'Antiguo', 'OPEN', { archived: true }),
 ];
 const e = (from: string, to: string): Edge => edgeOf({ fromStatusId: from, toStatusId: to });
+const flow = [e('new', 'prog'), e('prog', 'review'), e('review', 'prog'), e('prog', 'wait'), e('wait', 'prog'), e('prog', 'done'), e('done', 'closed'), e('done', 'prog')];
 const edgeAt = (layout: CanvasLayout, from: string, to: string): CanvasEdge => {
   const found = layout.edges.find((edge) => edge.fromStatusId === from && edge.toStatusId === to);
   if (found === undefined) throw new Error(`no edge ${from}>${to}`);
   return found;
 };
-const nodeAt = (layout: CanvasLayout, id: string) => layout.nodes.find((node) => node.statusId === id);
+const nodeAt = (layout: CanvasLayout, id: string): CanvasNode => {
+  const found = layout.nodes.find((node) => node.statusId === id);
+  if (found === undefined) throw new Error(`no node ${id}`);
+  return found;
+};
+const overlaps = (a: CanvasNode, b: CanvasNode): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+/** Does the segment from `p` to `q` pass through the box of `node`? Sampled: enough for a curve drawn as short segments. */
+function crosses(path: string, node: CanvasNode): boolean {
+  const numbers = path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+  const [p0, c1, c2, p3] = [0, 2, 4, 6].map((i) => ({ x: numbers[i] ?? 0, y: numbers[i + 1] ?? 0 })) as [CanvasPoint, CanvasPoint, CanvasPoint, CanvasPoint];
+  for (let step = 1; step < 20; step += 1) {
+    const t = step / 20;
+    const u = 1 - t;
+    const x = u ** 3 * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * p3.x;
+    const y = u ** 3 * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * p3.y;
+    if (x > node.x + 1 && x < node.x + node.width - 1 && y > node.y + 1 && y < node.y + node.height - 1) return true;
+  }
+  return false;
+}
 
-describe('the nodes of the canvas', () => {
-  it('puts every active status in the column of its category, in the fixed category order, one row per status in catalogue order', () => {
-    const layout = canvasLayout(statuses, []);
-    expect(layout.columns.map((column) => column.category)).toEqual(['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']);
-    expect(layout.nodes.map((node) => [node.statusId, node.column, node.row])).toEqual([
-      ['new', 0, 0],
-      ['prog', 1, 0],
-      ['review', 1, 1],
-      ['wait', 2, 0],
-      ['done', 4, 0],
-      ['closed', 5, 0],
-    ]);
-  });
-
-  it('places the nodes on a grid: x by column, y by row, all of the same size', () => {
-    const layout = canvasLayout(statuses, []);
-    const [prog, review, wait] = [nodeAt(layout, 'prog')!, nodeAt(layout, 'review')!, nodeAt(layout, 'wait')!];
-    expect(review.x).toBe(prog.x);
-    expect(review.y - prog.y).toBe(CANVAS.rowPitch);
-    expect(wait.x - prog.x).toBe(CANVAS.columnWidth);
-    expect(wait.y).toBe(prog.y);
-    expect(new Set(layout.nodes.map((node) => `${String(node.width)}x${String(node.height)}`)).size).toBe(1);
-  });
-
-  it('shows an archived status only while a step still leaves it, after the active ones of its column', () => {
-    expect(nodeAt(canvasLayout(statuses, [e('prog', 'old')]), 'old')).toBeUndefined();
-    const layout = canvasLayout(statuses, [e('old', 'prog')]);
-    expect(nodeAt(layout, 'old')).toMatchObject({ column: 1, row: 2, archived: true });
-  });
-
-  it('is the same whatever order the catalogue and the steps come in', () => {
-    const steps = [e('new', 'prog'), e('prog', 'done'), e('done', 'prog'), e('prog', 'review'), e('review', 'prog'), e('wait', 'prog')];
-    expect(canvasLayout([...statuses].reverse(), [...steps].reverse())).toEqual(canvasLayout(statuses, steps));
-  });
-
-  it('is large enough for every node and every column', () => {
-    const layout = canvasLayout(statuses, [e('new', 'done'), e('done', 'new')]);
-    for (const node of layout.nodes) {
-      expect(node.x + node.width).toBeLessThanOrEqual(layout.width);
-      expect(node.y + node.height).toBeLessThanOrEqual(layout.height);
-    }
-    expect(layout.width).toBe(CANVAS.padding * 2 + CANVAS.columnWidth * 6);
+describe('the statuses on the canvas', () => {
+  it('is every active status, and an archived one only while a step of the draft still leaves it, in catalogue order', () => {
+    expect(canvasStatuses(statuses, []).map((s) => s.id)).toEqual(['new', 'prog', 'review', 'wait', 'done', 'closed']);
+    expect(canvasStatuses(statuses, [e('prog', 'old')]).map((s) => s.id)).not.toContain('old');
+    expect(canvasStatuses(statuses, [e('old', 'prog')]).map((s) => s.id)).toContain('old');
   });
 });
 
-describe('the edges of the canvas', () => {
-  it('draws a step to the next column as a curve from the right side of its origin to the left side of its target', () => {
-    const layout = canvasLayout(statuses, [e('new', 'prog')]);
+describe('the automatic layout (statuses nobody placed)', () => {
+  it('lays the statuses out left to right by how many steps they are from the initial (NEW) statuses, ties by catalogue order', () => {
+    const positions = autoLayout(canvasStatuses(statuses, flow), flow);
+    const column = (id: string): number => ((positions.get(id)?.x ?? 0) - CANVAS.padding) / CANVAS.columnWidth;
+    const row = (id: string): number => ((positions.get(id)?.y ?? 0) - CANVAS.padding) / CANVAS.rowPitch;
+    expect(['new', 'prog', 'review', 'wait', 'done', 'closed'].map((id) => [id, column(id), row(id)])).toEqual([
+      ['new', 0, 0],
+      ['prog', 1, 0],
+      ['review', 2, 0],
+      ['wait', 2, 1],
+      ['done', 2, 2],
+      ['closed', 3, 0],
+    ]);
+  });
+
+  it('puts the statuses no step reaches in a column after the rest', () => {
+    const positions = autoLayout(canvasStatuses(statuses, [e('new', 'prog')]), [e('new', 'prog')]);
+    expect(positions.get('review')?.x).toBe(CANVAS.padding + 2 * CANVAS.columnWidth);
+    expect(positions.get('wait')?.x).toBe(CANVAS.padding + 2 * CANVAS.columnWidth);
+    expect(positions.get('wait')?.y).toBe(CANVAS.padding + CANVAS.rowPitch);
+  });
+
+  it('starts from the statuses nothing leads to when the product has no NEW status on the canvas', () => {
+    const noNew = statuses.filter((s) => s.category !== 'NEW');
+    const steps = [e('prog', 'done'), e('done', 'closed')];
+    const positions = autoLayout(canvasStatuses(noNew, steps), steps);
+    expect(positions.get('prog')?.x).toBe(CANVAS.padding);
+    expect(positions.get('closed')?.x).toBe(CANVAS.padding + 2 * CANVAS.columnWidth);
+  });
+
+  it('is the same for the same catalogue and steps (deterministic)', () => {
+    expect(autoLayout(canvasStatuses(statuses, flow), [...flow].reverse())).toEqual(autoLayout(canvasStatuses(statuses, flow), flow));
+  });
+});
+
+describe('the nodes of the canvas', () => {
+  it('uses the stored position of a status and the automatic one for the rest, all nodes of the same size', () => {
+    const layout = canvasLayout(statuses, flow, new Map([['prog', { x: 900, y: -40 }]]));
+    expect(nodeAt(layout, 'prog')).toMatchObject({ x: 900, y: -40, width: CANVAS.nodeWidth, height: CANVAS.nodeHeight, category: 'OPEN', archived: false });
+    expect(nodeAt(layout, 'new')).toMatchObject({ x: CANVAS.padding, y: CANVAS.padding });
+    expect(layout.nodes.map((node) => node.statusId)).toEqual(['new', 'prog', 'review', 'wait', 'done', 'closed']);
+  });
+
+  it('ignores a stored position of a status that is not on the canvas', () => {
+    const layout = canvasLayout(statuses, flow, new Map([['gone', { x: 1, y: 1 }], ['old', { x: 5, y: 5 }]]));
+    expect(layout.nodes.map((node) => node.statusId)).not.toContain('gone');
+    expect(layout.nodes.map((node) => node.statusId)).not.toContain('old');
+  });
+
+  it('moves an automatically placed node down until it overlaps no stored node', () => {
+    const layout = canvasLayout(statuses, flow, new Map([['closed', { x: CANVAS.padding, y: CANVAS.padding }]]));
+    const [placed, auto] = [nodeAt(layout, 'closed'), nodeAt(layout, 'new')];
+    expect(overlaps(placed, auto)).toBe(false);
+    expect(auto.x).toBe(CANVAS.padding);
+  });
+
+  it('tells the box that holds every node, with some room around it', () => {
+    const layout = canvasLayout(statuses, flow, new Map([['prog', { x: -200, y: 600 }]]));
+    expect(layout.bounds.x).toBe(-200 - CANVAS.padding);
+    expect(layout.bounds.y + layout.bounds.height).toBe(600 + CANVAS.nodeHeight + CANVAS.padding);
+  });
+});
+
+describe('the arrows of the canvas', () => {
+  it('draws one arrow per step between two nodes, from the side of the origin that faces the target', () => {
+    const layout = canvasLayout(statuses, flow, new Map());
+    const forward = edgeAt(layout, 'new', 'prog');
+    const [from, to] = [nodeAt(layout, 'new'), nodeAt(layout, 'prog')];
+    expect(forward.start.x).toBe(from.x + from.width);
+    expect(forward.end.x).toBe(to.x);
+    expect(forward.path.startsWith('M ')).toBe(true);
+    expect(layout.edges).toHaveLength(flow.length);
+  });
+
+  it('leaves from the bottom and arrives at the top when the nodes are stacked', () => {
+    const layout = canvasLayout(statuses, [e('new', 'prog')], new Map([['new', { x: 0, y: 0 }], ['prog', { x: 10, y: 300 }]]));
     const edge = edgeAt(layout, 'new', 'prog');
-    const [from, to] = [nodeAt(layout, 'new')!, nodeAt(layout, 'prog')!];
-    expect(edge.kind).toBe('adjacent');
-    expect(edge.start).toEqual({ x: from.x + from.width, y: from.y + from.height / 2 });
-    expect(edge.end).toEqual({ x: to.x, y: to.y + to.height / 2 });
-    expect(edge.path.startsWith(`M ${String(edge.start.x)} ${String(edge.start.y)} C`)).toBe(true);
+    expect(edge.start.y).toBe(CANVAS.nodeHeight);
+    expect(edge.end.y).toBe(300);
   });
 
-  it('takes a step back (to an earlier column) along a lane above the nodes, so it never crosses one', () => {
-    const layout = canvasLayout(statuses, [e('done', 'prog')]);
-    const edge = edgeAt(layout, 'done', 'prog');
-    expect(edge.kind).toBe('back');
-    const top = Math.min(...layout.nodes.map((node) => node.y));
-    expect(edge.label.y).toBeLessThan(top);
-    expect(edge.start.x).toBe(nodeAt(layout, 'done')!.x); // leaves by the left side
-    expect(edge.end.x).toBe(nodeAt(layout, 'prog')!.x + CANVAS.nodeWidth); // arrives by the right side
+  it('keeps the two directions between two statuses on separate lines', () => {
+    const layout = canvasLayout(statuses, flow, new Map());
+    const [there, back] = [edgeAt(layout, 'prog', 'review'), edgeAt(layout, 'review', 'prog')];
+    expect(there.start).not.toEqual(back.end);
+    expect(there.end).not.toEqual(back.start);
   });
 
-  it('takes a step that skips columns along a lane below the nodes', () => {
-    const layout = canvasLayout(statuses, [e('new', 'done')]);
-    const edge = edgeAt(layout, 'new', 'done');
-    expect(edge.kind).toBe('skip');
-    const bottom = Math.max(...layout.nodes.map((node) => node.y + node.height));
-    expect(edge.label.y).toBeGreaterThan(bottom);
+  it('does not cut through the nodes it joins', () => {
+    const layout = canvasLayout(statuses, flow, new Map([['done', { x: 100, y: 400 }]]));
+    for (const edge of layout.edges) {
+      expect(crosses(edge.path, nodeAt(layout, edge.fromStatusId)), edge.key).toBe(false);
+      expect(crosses(edge.path, nodeAt(layout, edge.toStatusId)), edge.key).toBe(false);
+    }
   });
 
-  it('draws the two directions between two statuses apart, never on the same line', () => {
-    const across = canvasLayout(statuses, [e('prog', 'wait'), e('wait', 'prog')]);
-    expect(edgeAt(across, 'prog', 'wait').kind).toBe('adjacent');
-    expect(edgeAt(across, 'wait', 'prog').kind).toBe('back');
-    expect(edgeAt(across, 'prog', 'wait').label).not.toEqual(edgeAt(across, 'wait', 'prog').label);
-
-    const column = canvasLayout(statuses, [e('prog', 'review'), e('review', 'prog')]);
-    const [down, up] = [edgeAt(column, 'prog', 'review'), edgeAt(column, 'review', 'prog')];
-    expect([down.kind, up.kind]).toEqual(['same-column', 'same-column']);
-    const node = nodeAt(column, 'prog')!;
-    expect(down.label.x).toBeGreaterThan(node.x + node.width); // bulges on the right
-    expect(up.label.x).toBeLessThan(node.x); // bulges on the left
-  });
-
-  it('spreads the steps that meet on one side of a node, so their ends do not overlap', () => {
-    const layout = canvasLayout(statuses, [e('prog', 'wait'), e('review', 'wait')]);
-    expect(edgeAt(layout, 'prog', 'wait').end.y).not.toBe(edgeAt(layout, 'review', 'wait').end.y);
-  });
-
-  it('gives overlapping lanes different heights, and lets steps that do not overlap share one', () => {
-    const layout = canvasLayout(statuses, [e('done', 'new'), e('closed', 'prog'), e('closed', 'wait')]);
-    const ys = ['done>new', 'closed>prog', 'closed>wait'].map((key) => layout.edges.find((edge) => edge.key === key)!.label.y);
-    expect(new Set(ys).size).toBe(3);
-    const apart = canvasLayout(statuses, [e('wait', 'new'), e('closed', 'done')]);
-    expect(edgeAt(apart, 'wait', 'new').label.y).toBe(edgeAt(apart, 'closed', 'done').label.y);
-  });
-
-  it('leaves out, and lists, a step it cannot draw: to or from a status not on the canvas, or from a status to itself', () => {
-    const layout = canvasLayout(statuses, [e('prog', 'old'), e('prog', 'ghost'), e('prog', 'prog'), e('new', 'prog')]);
+  it('lists the steps it cannot draw: to or from a status not on the canvas, or from a status to itself', () => {
+    const layout = canvasLayout(statuses, [e('new', 'prog'), e('prog', 'old'), e('prog', 'prog'), e('ghost', 'new')], new Map());
     expect(layout.edges.map((edge) => edge.key)).toEqual(['new>prog']);
-    expect(layout.unplaced.map((edge) => `${edge.fromStatusId}>${edge.toStatusId}`)).toEqual(['prog>ghost', 'prog>old', 'prog>prog']);
+    expect(layout.unplaced.map((edge) => `${edge.fromStatusId}>${edge.toStatusId}`)).toEqual(['ghost>new', 'prog>old', 'prog>prog']);
   });
 });
