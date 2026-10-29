@@ -1,0 +1,159 @@
+---
+# Published on the documentation site by apps/site (Starlight).
+title: "Roles y permisos"
+description: "Qué puede hacer cada rol de Tasuke Desk: agente, supervisor, administrador del producto y administrador de la organización."
+slug: guias/roles-y-permisos
+sidebar:
+  order: 3.5
+---
+
+# 18 — Roles y permisos
+
+Quién puede realizar cada acción en Tasuke Desk. Los permisos se comprueban siempre en el servidor, en
+cada caso de uso: el panel, Slack, el correo y la API aplican exactamente las mismas reglas.
+
+## Cómo se decide un permiso
+
+Tres cosas deciden lo que una persona puede hacer:
+
+1. **Su rol en el producto.** Cada agente tiene, por producto, uno de estos roles, de menor a mayor:
+   **Agente**, **Supervisor** y **Administrador del producto**. Un rol mayor incluye lo que permite el
+   menor. Un rol en un producto no da nada en otro.
+2. **Sus equipos.** Pertenecer al **equipo dueño del ticket** (la mesa de ayuda que lo atiende) o al
+   **equipo de la derivación** pesa tanto como el rol: hablar con el cliente es solo del equipo dueño,
+   sea cual sea el rol.
+3. **Si es administrador de la organización.** No es un rol de producto, sino una marca de la cuenta.
+   Administra la instalación (personas, productos, integraciones), pero **por sí sola no da acceso a los
+   tickets**: para trabajar en un producto necesita además un rol en él.
+
+Los roles y los equipos siempre se administran en Tasuke Desk; nunca se leen del proveedor de identidad
+(Google Workspace u otro).
+
+## Leyenda
+
+| Marca | Significado |
+|---|---|
+| ✅ | Permitido. |
+| ❌ | No permitido. |
+| **Equipo** | Solo si es miembro del equipo dueño del ticket. |
+| **Trabaja** | Si es del equipo dueño, es la persona asignada al ticket o tiene rol Supervisor o superior. |
+| **Derivación** | Solo si es miembro del equipo que tiene la derivación en ese momento. |
+
+La columna **Admin. organización** describe a un administrador de la organización **sin rol** en el
+producto. Si además tiene un rol, suma los permisos de ese rol.
+
+## Tickets y respuestas
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Ver todos los tickets del producto | ✅ | ✅ | ✅ | ❌ |
+| Cambiar prioridad, tema y persona asignada | ✅ | ✅ | ✅ | ❌ |
+| Responder al cliente, reenviar una respuesta fallida, respuesta común | Equipo | Equipo | Equipo | ❌ |
+| Relacionar tickets | Equipo | Equipo | Equipo | ❌ |
+| Descartar o restaurar, cambiar el asunto, omitir la encuesta de satisfacción | Equipo | Equipo | Equipo | ❌ |
+| Notas internas, adjuntos, dividir un ticket | Trabaja | ✅ | ✅ | ❌ |
+| Cambiar el estado | Trabaja ¹ | ✅ ¹ | ✅ ¹ | ❌ |
+| Vincular al cliente con una empresa desde el ticket | ❌ | ❌ | ✅ | ❌ |
+| Bandeja de triaje (tickets sin producto): ver, clasificar, descartar, notas | ✅ ² | ✅ ² | ✅ ² | ❌ |
+
+¹ Además deben cumplirse las condiciones de la transición en el flujo de trabajo (rol mínimo, solo la
+persona asignada, equipos permitidos). Ningún rol se salta esas condiciones.
+² Cualquier agente que pertenezca al menos a un equipo, en cualquier producto.
+
+## Derivaciones
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Derivar un ticket, contestar una solicitud de información | Equipo | Equipo | Equipo | ❌ |
+| Tomar, pedir información, devolver, redirigir | Derivación | Derivación | Derivación | ❌ |
+| Resolver | Derivación, si la tomó | Derivación | Derivación | ❌ |
+| Asignar o liberar | Derivación | ✅ | ✅ | ❌ |
+| Notas de la derivación | Equipo o Derivación | Equipo o Derivación | Equipo o Derivación | ❌ |
+| Ver una derivación o la cola de un equipo | Equipo o Derivación | ✅ | ✅ | ❌ |
+
+Quien solo pertenece al equipo de la derivación ve el ticket y sus adjuntos, pero no escribe notas
+internas del ticket ni habla con el cliente.
+
+## Configuración del producto
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Ver la configuración (equipos, estados, flujos, temas, SLA, ajustes) | ✅ | ✅ | ✅ | Parcial ³ |
+| Equipos y sus miembros | ❌ | ❌ | ✅ | ❌ |
+| Estados, flujos de trabajo y temas | ❌ | ❌ | ✅ | ❌ |
+| Políticas de SLA | ❌ | ❌ | ✅ | ❌ |
+| Reglas de automatización | ❌ | ❌ | ✅ | ❌ |
+| Ajustes de respuesta, acuse de recibo y aviso de derivación | ❌ | ❌ | ✅ | ❌ |
+| Encuesta de satisfacción | ❌ | ❌ | ✅ | ❌ |
+| Identidad de clientes (claves, JWKS, orígenes del widget) | ❌ | ❌ | ✅ | Solo ver |
+| Crear un producto | ❌ | ❌ | ❌ | ✅ |
+| Renombrar un producto | ❌ | ❌ | ✅ | ✅ |
+| Casillas de correo del producto | ❌ | ❌ | ✅ | ✅ |
+| Casilla de correo por defecto (sin producto) | ❌ | ❌ | ❌ | ✅ |
+
+³ Algunas pantallas de configuración se pueden leer sin rol en el producto; las de trabajo diario no.
+
+### Respuestas rápidas
+
+| Alcance | Quién las usa | Quién las administra |
+|---|---|---|
+| Del producto | Todos los agentes del producto | Admin. producto |
+| De un equipo | Los miembros del equipo | Los miembros del equipo y el Admin. producto |
+| Personales | Solo su dueño | Solo su dueño |
+
+## Contactos y empresas
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Ver contactos del producto | ✅ ⁴ | ✅ ⁴ | ✅ ⁴ | ❌ |
+| Editar un contacto | ❌ | ❌ | ✅ | ❌ |
+| Ver empresas | ✅ | ✅ | ✅ | ✅ |
+| Administrar el registro de empresas | ❌ | ❌ | ❌ | ✅ |
+
+⁴ El correo del contacto solo lo ven los miembros del equipo dueño del producto.
+
+## Reportes
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
+| Desglose del reporte por persona asignada | ❌ | ✅ | ✅ | ❌ |
+
+⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto.
+
+## Personas e instalación
+
+| Acción | Agente | Supervisor | Admin. producto | Admin. organización |
+|---|---|---|---|---|
+| Ver las personas | ❌ | ❌ | De sus productos | ✅ |
+| Registrar, invitar o vincular una identidad | ❌ | ❌ | ❌ | ✅ |
+| Dar o quitar roles de producto | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Proveedores de identidad | ❌ | ❌ | ❌ | ✅ |
+| Claves de API | ❌ | ❌ | ❌ | ✅ |
+| Conectar Slack y elegir el canal de triaje | ❌ | ❌ | ❌ | ✅ |
+| Elegir el canal de Slack del producto o de un equipo | ❌ | ❌ | ✅ | ❌ |
+| Cliente de Gmail | ❌ | ❌ | ❌ | ✅ |
+| Importar desde Zendesk | ❌ | ❌ | ❌ | ✅ |
+| Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ✅ |
+| Retención de adjuntos y contenido en integraciones | ❌ | ❌ | Solo ver | ✅ |
+| Estado de la instalación y primeros pasos | ❌ | ❌ | ❌ | ✅ |
+
+⁶ Nadie puede cambiar su propia cuenta (roles, administración, desactivación): lo hace otro
+administrador de la organización. El último administrador de la organización no se puede quitar ni
+desactivar.
+
+## Otros actores
+
+No todo lo hace una persona del equipo:
+
+- **Cliente** (con el token firmado por el producto, o por correo): abre tickets en su producto, ve sus
+  propios tickets y escribe en ellos. Nunca cambia prioridad, tema, asunto ni estado, y nunca ve notas
+  internas.
+- **Producto con clave de API**: crea tickets en nombre de sus clientes. No administra nada.
+- **Regla de automatización**: actúa solo sobre los tickets de su producto. Asigna, cambia prioridad y
+  tema, agrega notas internas de texto y solo usa transiciones de estado sin condiciones de rol,
+  asignación o equipo.
+- **Sistema**: envía los avisos automáticos (acuse de recibo, aviso de derivación, avisos de reglas,
+  encuesta de satisfacción) y hace limpiezas, como quitar la asignación de una cuenta desactivada.

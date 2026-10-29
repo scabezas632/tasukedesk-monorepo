@@ -72,6 +72,7 @@ export const guideTree: readonly (GuideGroup | PublishedGuide)[] = [
     ['07-operacion.md', 'operacion'],
     ['08-solucion-de-problemas.md', 'solucion-de-problemas'],
   ]),
+  { file: '18-roles-y-permisos.md', id: `${GUIDES_SECTION}/roles-y-permisos` },
   { file: '16-versiones-y-publicacion.md', id: `${GUIDES_SECTION}/versiones-y-publicacion` },
   { file: '17-notas-de-version.md', id: `${GUIDES_SECTION}/notas-de-version` },
 ];
