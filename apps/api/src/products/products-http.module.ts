@@ -21,6 +21,7 @@ import { ProductsController } from './infrastructure/http/products.controller.js
 import { SlaPoliciesController } from './infrastructure/http/sla-policies.controller.js';
 import { StatusesController } from './infrastructure/http/statuses.controller.js';
 import { WorkflowsController } from './infrastructure/http/workflows.controller.js';
+import { WorkflowCanvasController } from './infrastructure/http/workflow-canvas.controller.js';
 import { MyTopicsController } from './infrastructure/http/my-topics.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
@@ -34,7 +35,7 @@ import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SLA_COMPANY_DIRECTORY } fr
  */
 @Module({
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, MongoModule, SharedModule], // ContactsModule: the customer guard of `MyTopicsController` and the company registry
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, TopicsController, MyTopicsController, SlaPoliciesController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController],
   providers: [
     { provide: SLA_COMPANY_DIRECTORY, useFactory: (companies: CompanyRepository) => new ContactsSlaCompanyDirectory(companies), inject: [COMPANY_REPOSITORY] },
     {

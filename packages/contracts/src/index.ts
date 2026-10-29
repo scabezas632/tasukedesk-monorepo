@@ -152,6 +152,8 @@ export type {
 } from './product-sla.js';
 export { listWorkflowVersionsQuerySchema, publishWorkflowVersionRequestSchema, workflowVersionListSchema, workflowVersionPublishedSchema, workflowVersionSchema, workflowVersionSummarySchema } from './workflows.js';
 export type { ListWorkflowVersionsQuery, PublishWorkflowVersionRequest, WorkflowVersion, WorkflowVersionList, WorkflowVersionPublished, WorkflowVersionSummary } from './workflows.js';
+export { moveWorkflowCanvasNodeRequestSchema, workflowCanvasSchema } from './workflow-canvas.js';
+export type { MoveWorkflowCanvasNodeRequest, WorkflowCanvas } from './workflow-canvas.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
 export { contactListSchema, contactSchema, listContactsQuerySchema, searchContactsRequestSchema } from './contacts.js';

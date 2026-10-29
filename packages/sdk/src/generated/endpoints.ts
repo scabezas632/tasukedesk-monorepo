@@ -129,6 +129,7 @@ import type {
   Me,
   MessageCreated,
   MoveTopicRequest,
+  MoveWorkflowCanvasNodeRequest,
   MyEscalationsListParams,
   MyNotificationsListParams,
   MyTicketsListParams,
@@ -237,6 +238,7 @@ import type {
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
   UpdateSlaPolicyRequest,
+  WorkflowCanvas,
   WorkflowVersion,
   WorkflowVersionList,
   WorkflowVersionPublished,
@@ -4964,6 +4966,65 @@ return tasukeFetch<TopicCreated>(getTopicsAddUrl(productId),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(addTopicRequest)
+  }
+);}
+
+
+
+export const getWorkflowCanvasReadUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/workflow-canvas`
+}
+
+export const workflowCanvasRead = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<WorkflowCanvas> => {
+
+  return tasukeFetch<WorkflowCanvas>(getWorkflowCanvasReadUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getWorkflowCanvasMoveUrl = (productId: string,
+    statusId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/workflow-canvas/nodes/${encodeURIComponent(String(statusId))}`
+}
+
+export const workflowCanvasMove = async (productId: string,
+    statusId: string,
+    moveWorkflowCanvasNodeRequest: MoveWorkflowCanvasNodeRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getWorkflowCanvasMoveUrl(productId,statusId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(moveWorkflowCanvasNodeRequest)
   }
 );}
 

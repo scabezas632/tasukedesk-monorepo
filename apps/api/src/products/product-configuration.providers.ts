@@ -30,6 +30,12 @@ import { RenameStatus } from './application/rename-status.js';
 import { RenameTopic } from './application/rename-topic.js';
 import { RestoreTopic } from './application/restore-topic.js';
 import { SetDefaultNewStatus } from './application/set-default-new-status.js';
+import { GetWorkflowCanvas } from './application/get-workflow-canvas.js';
+import { MoveWorkflowCanvasNode } from './application/move-workflow-canvas-node.js';
+import type { WorkflowCanvasLayoutRepository } from './domain/workflow-canvas-layout.repository.js';
+import { MongoWorkflowCanvasLayoutRepository } from './infrastructure/persistence/mongo-workflow-canvas-layout.repository.js';
+import { WorkflowCanvasLayoutSchema } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
+import type { WorkflowCanvasLayoutDoc } from './infrastructure/persistence/workflow-canvas-layout.schema.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
@@ -51,6 +57,8 @@ import {
   TEAM_REPOSITORY,
   TOPIC_TREE_MODEL,
   TOPIC_TREE_REPOSITORY,
+  WORKFLOW_CANVAS_LAYOUT_MODEL,
+  WORKFLOW_CANVAS_LAYOUT_REPOSITORY,
   WORKFLOW_MODEL,
   WORKFLOW_REPOSITORY,
 } from './products.tokens.js';
@@ -79,6 +87,23 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [TOPIC_TREE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
   },
   { provide: ProductConfigurationPolicy, useFactory: () => new ProductConfigurationPolicy() },
+  // ADR-0093: the canvas layout of the workflow, a presentation datum kept apart from the versions (no writer, no events).
+  { provide: WORKFLOW_CANVAS_LAYOUT_MODEL, useFactory: (models: TenantModels) => models.model<WorkflowCanvasLayoutDoc>('WorkflowCanvasLayout', WorkflowCanvasLayoutSchema), inject: [TENANT_MODELS] },
+  {
+    provide: WORKFLOW_CANVAS_LAYOUT_REPOSITORY,
+    useFactory: (model: Model<WorkflowCanvasLayoutDoc>, tenants: TenantContext) => new MongoWorkflowCanvasLayoutRepository(new TenantScopedCollection(model, tenants)),
+    inject: [WORKFLOW_CANVAS_LAYOUT_MODEL, TENANT_CONTEXT],
+  },
+  {
+    provide: GetWorkflowCanvas,
+    useFactory: (catalogs: StatusCatalogRepository, layouts: WorkflowCanvasLayoutRepository, policy: ProductMemberReadPolicy) => new GetWorkflowCanvas(catalogs, layouts, policy),
+    inject: [STATUS_CATALOG_REPOSITORY, WORKFLOW_CANVAS_LAYOUT_REPOSITORY, ProductMemberReadPolicy],
+  },
+  {
+    provide: MoveWorkflowCanvasNode,
+    useFactory: (catalogs: StatusCatalogRepository, layouts: WorkflowCanvasLayoutRepository, policy: ProductConfigurationPolicy) => new MoveWorkflowCanvasNode(catalogs, layouts, policy),
+    inject: [STATUS_CATALOG_REPOSITORY, WORKFLOW_CANVAS_LAYOUT_REPOSITORY, ProductConfigurationPolicy],
+  },
   ...[AddStatus, RenameStatus, SetDefaultNewStatus].map((useCase) => ({
     provide: useCase,
     useFactory: (catalogs: StatusCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(catalogs, policy, uow, contexts),
@@ -152,6 +177,6 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, UpdateProductSla, GetProductSla,
-  GetStatusCatalog,
+  GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode,
   STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
 ];

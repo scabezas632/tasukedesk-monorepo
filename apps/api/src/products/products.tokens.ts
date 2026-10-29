@@ -12,6 +12,9 @@ export const STATUS_CATALOG_MODEL = Symbol('StatusCatalogModel');
 export const STATUS_CATALOG_REPOSITORY = Symbol('StatusCatalogRepository');
 export const WORKFLOW_MODEL = Symbol('WorkflowModel');
 export const WORKFLOW_REPOSITORY = Symbol('WorkflowRepository');
+export const WORKFLOW_CANVAS_LAYOUT_MODEL = Symbol('WorkflowCanvasLayoutModel');
+/** `WorkflowCanvasLayoutRepository` (ADR-0093): where the nodes of each product's workflow canvas sit. */
+export const WORKFLOW_CANVAS_LAYOUT_REPOSITORY = Symbol('WorkflowCanvasLayoutRepository');
 export const TOPIC_TREE_MODEL = Symbol('TopicTreeModel');
 export const TOPIC_TREE_REPOSITORY = Symbol('TopicTreeRepository');
 /** `AgentProductAccessQuery`: implemented by the identity context (its `AgentStoreModule` provides it). */

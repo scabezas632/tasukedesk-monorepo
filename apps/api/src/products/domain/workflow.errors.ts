@@ -4,7 +4,8 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 export class InvalidWorkflowDataError extends DomainError {
   readonly code = 'INVALID_WORKFLOW_DATA';
-  constructor(readonly field: 'productId' | 'basedOn' | 'transitions' | 'conditions' | 'validators') {
+  /** `position`: a node of the canvas placed outside the bounded range or at a coordinate that is not a finite number (ADR-0093). */
+  constructor(readonly field: 'productId' | 'basedOn' | 'transitions' | 'conditions' | 'validators' | 'position') {
     super(`Invalid workflow data: ${field}`, { problemField: { field } });
   }
 }
