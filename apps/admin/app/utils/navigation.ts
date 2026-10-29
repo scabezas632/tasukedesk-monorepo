@@ -110,8 +110,8 @@ export function navigation(me: AgentMe, productId: string | undefined, built: Re
  */
 export const PRODUCT_GROUPS = [
   { id: 'people', entries: ['teams', 'identity'] },
-  { id: 'tickets', entries: ['statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport'] },
-  { id: 'channels', entries: ['replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'] },
+  { id: 'tickets', entries: ['statuses', 'workflow', 'topics', 'sla', 'automations', 'satisfactionSurvey', 'satisfactionReport'] },
+  { id: 'channels', entries: ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'] },
 ] as const;
 export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id'];
 

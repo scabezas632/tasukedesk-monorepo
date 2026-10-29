@@ -68,6 +68,13 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     expect(api.mock.calls.filter(([url]) => (url as string).endsWith('/automation-rules')).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('says the screen belongs to the Tickets group of the rail', async () => {
+    const wrapper = mount(AutomationsPage, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.get('[data-part="context"]').text()).toContain(es.shell.product.groups.tickets);
+    expect(wrapper.get('[data-part="context"]').text()).not.toContain(es.shell.product.groups.channels);
+  });
+
   it('reads the rules once the workspace finishes loading after a hard load', async () => {
     screenState.value = 'loading';
     screenProduct.value = undefined;

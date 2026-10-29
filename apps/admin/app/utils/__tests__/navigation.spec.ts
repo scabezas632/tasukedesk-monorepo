@@ -185,8 +185,8 @@ describe('the groups of the product configuration', () => {
     const groups = groupProductEntries(navigation(admin, P1).product ?? []);
     expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
       ['people', ['teams', 'identity']],
-      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport']],
-      ['channels', ['replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'automations', 'satisfactionSurvey', 'satisfactionReport']],
+      ['channels', ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']],
     ]);
   });
 
