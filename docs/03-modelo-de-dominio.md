@@ -285,7 +285,10 @@ de la derivación existen desde antes.
   empresa tiene en ese momento; un cambio de empresa del ticket hecho desde el ticket (ADR-0041, también desvincular)
   recalcula sus relojes desde su inicio con la política de la nueva empresa, incluida la resolución detenida de un
   ticket `SOLVED` (§8.9), y los del tramo actual de sus derivaciones abiertas por el evento
-  `ticketing.ticket-company-changed`. Un cambio de empresa por la ruta del contacto no toca los tickets. El agente ve el
+  `ticketing.ticket-company-changed`. Un cambio de empresa por la ruta del contacto no toca los tickets, salvo el vínculo
+  por dominio de [ADR-0092](adr/0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md): al agregar un
+  dominio a una empresa, los tickets no cerrados ni descartados **sin empresa** de los contactos que se vinculan la toman
+  y recalculan sus relojes como un cambio desde el ticket (un actor de sistema). El agente ve el
   nombre de la política en el detalle del ticket y de la derivación («Política eliminada» si se borró: el reloj conserva
   su id y sus metas); el cliente nunca.
 - Redirigir a un equipo del mismo nivel reinicia el reloj de ese nivel; a un equipo de otro nivel

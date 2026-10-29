@@ -6,6 +6,9 @@
   configuración por producto y pasan a ser de una política del producto),
   [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§2: el cambio de empresa del ticket
   se suma al cambio de prioridad como excepción que recalcula los relojes)
+- Modificada por: [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (§4 y §5: al agregar un
+  dominio a una empresa, los tickets no cerrados ni descartados sin empresa de los contactos que se vinculan toman la
+  empresa y recalculan sus relojes; es una tercera vía que recalcula)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (el `PRODUCT_ADMIN` configura el SLA),
   [ADR-0019](0019-sla-por-nivel.md) (metas del cliente y metas por nivel),
   [ADR-0030](0030-workspace-multi-tenant.md) (empresas por organización),
@@ -65,6 +68,10 @@ defecto y las reglas de detalle del punto 8 al aceptar este ADR (2026-10-16).
 - Cambiar la empresa de un **contacto** por la ruta del contacto (ADR-0032) no reescribe ningún ticket
   (ADR-0041 §1), así que no cambia la política de sus relojes en curso; la toman los relojes que empiecen después en
   tickets nuevos.
+> Modificado por [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md): la excepción es el
+> vínculo por dominio. Cuando un dominio se agrega a una empresa, los contactos sin empresa de ese dominio se vinculan a
+> ella y sus tickets no cerrados ni descartados **sin empresa** toman la empresa (un actor de sistema); los tickets con
+> empresa no cambian. La regla de arriba sigue para la ruta del contacto y para la resolución de contacto.
 
 ### 5. Excepción: cambia la empresa de un ticket abierto
 - Si cambia la **empresa de un ticket abierto** (el vínculo hecho desde el ticket de ADR-0041 o cualquier otro cambio de
@@ -78,6 +85,10 @@ defecto y las reglas de detalle del punto 8 al aceptar este ADR (2026-10-16).
   un cambio de prioridad (ADR-0058 §5).
 - Es la segunda excepción a «las metas quedan fijas en cada reloj» (ADR-0059 §2), al lado del cambio de prioridad: las
   dos son un cambio explícito de un dato del ticket que define su meta.
+> Modificado por [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md): una tercera vía
+> recalcula por este mismo camino: el ticket sin empresa que la toma porque su dominio se agregó a una empresa (ADR-0092
+> §2). Sus relojes en curso se recalculan desde su inicio con la política de esa empresa, la resolución detenida de un
+> `SOLVED` como dice §8.9, y emite `ticketing.ticket-company-changed`; los `CLOSED` y los descartados no cambian.
 
 ### 6. Quién y dónde
 - El `PRODUCT_ADMIN` del producto ([ADR-0017](0017-roles-y-permisos.md)) crea, nombra, edita y borra las políticas,

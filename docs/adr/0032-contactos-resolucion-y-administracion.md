@@ -2,7 +2,9 @@
 
 - Estado: Aceptada
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización),
-  [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (lectura, búsqueda y listado de contactos en el panel)
+  [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (lectura, búsqueda y listado de contactos en el panel),
+  [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (paso 4: el contacto sin empresa también
+  se vincula cuando su dominio se agrega a una empresa)
 - Fecha: 2026-10-04
 
 ## Contexto
@@ -33,6 +35,9 @@ slice 6; no cambia ADR-0017 ni ADR-0023.
    dominio completo, no sufijo). Una empresa nunca puede registrar un proveedor gratuito.
 4. Contacto sin empresa, vinculable después. Mientras no tenga empresa, cada resolución reintenta el
    paso 3; el dominio nunca reemplaza una empresa ya vinculada.
+   > Modificado por [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md): el contacto sin
+   > empresa también se vincula cuando su dominio (completo) se agrega a una empresa, sin esperar a que vuelva a
+   > resolverse; el que ya tiene una empresa no cambia, y quitar el dominio no desvincula a nadie.
 
 Reglas de seguridad: solo los claims de un token actualizan un contacto (el nombre de una cabecera de
 correo no es confiable); un token no toma un correo que tiene otro contacto (no se fusionan dos
