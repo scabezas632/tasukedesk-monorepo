@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompanySuggestion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { i18n } from '../../../test-support/setup';
-import type { CreatedFromSuggestion, SuggestedCompany } from '../../../utils/company-suggestions';
+import type { CreatedFromSuggestion, PendingCompany, SuggestedCompany } from '../../../utils/company-suggestions';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import CompanySuggestions from '../CompanySuggestions.vue';
 
@@ -24,7 +24,8 @@ interface Options {
   hasMore?: boolean;
   loadMoreError?: string;
   submit?: (action: ConfigAction) => Promise<ConfigOutcome>;
-  createCompany?: (input: SuggestedCompany) => Promise<CreatedFromSuggestion>;
+  createCompany?: (suggestion: string, input: SuggestedCompany) => Promise<CreatedFromSuggestion>;
+  pendingCompanies?: Readonly<Record<string, PendingCompany>>;
 }
 
 function make(options: Options = {}) {
@@ -41,6 +42,7 @@ function make(options: Options = {}) {
       loadMoreError: options.loadMoreError,
       submit,
       createCompany,
+      pendingCompanies: options.pendingCompanies ?? {},
     },
     attachTo: document.body,
   });
@@ -95,7 +97,7 @@ describe('the company suggestions', () => {
     await dialog.get('[data-part="suggested-name"] input').setValue('  Acme Chile  ');
     await dialog.get('form').trigger('submit');
     await flushPromises();
-    expect(createCompany).toHaveBeenCalledWith({ name: 'Acme Chile', domain: 'acme.cl' });
+    expect(createCompany).toHaveBeenCalledWith('acme.cl', { name: 'Acme Chile', domain: 'acme.cl' });
     expect(createDialog(wrapper).attributes('open')).toBeUndefined();
     wrapper.unmount();
   });
@@ -126,19 +128,49 @@ describe('the company suggestions', () => {
   });
 
   it('when the company was created and the domain refused, retries the domain only, on that company, and the name can no longer change', async () => {
+    const mounted: { wrapper?: W } = {};
     const createCompany = vi
-      .fn<(input: SuggestedCompany) => Promise<CreatedFromSuggestion>>()
-      .mockResolvedValueOnce({ ok: false, code: 'COMPANY_DOMAIN_TAKEN', companyId: 'c9' })
+      .fn<(suggestion: string, input: SuggestedCompany) => Promise<CreatedFromSuggestion>>()
+      .mockImplementationOnce(async () => {
+        // The page keeps the created company per suggestion and hands it back.
+        await mounted.wrapper!.setProps({ pendingCompanies: { 'acme.cl': { companyId: 'c9', name: 'Acme' } } });
+        return { ok: false, code: 'COMPANY_DOMAIN_TAKEN', companyId: 'c9' };
+      })
       .mockResolvedValueOnce({ ok: true, companyId: 'c9' });
     const { wrapper } = make({ createCompany });
+    mounted.wrapper = wrapper;
     await rowOf(wrapper, 'acme.cl').get('[data-part="create-from-suggestion"]').trigger('click');
     await createDialog(wrapper).get('form').trigger('submit');
     await flushPromises();
     expect(createDialog(wrapper).get('[data-part="suggested-name"] input').attributes('disabled')).toBeDefined();
     await createDialog(wrapper).get('form').trigger('submit');
     await flushPromises();
-    expect(createCompany).toHaveBeenLastCalledWith({ name: 'Acme', domain: 'acme.cl', companyId: 'c9' });
+    expect(createCompany).toHaveBeenLastCalledWith('acme.cl', { name: 'Acme', domain: 'acme.cl' });
     expect(createDialog(wrapper).attributes('open')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  // R3-partial-create-lost-on-reopen: closing the dialog after the domain was refused must not lose the created company, or a new try creates it again (COMPANY_NAME_TAKEN).
+  it('reopened for a suggestion whose company was created without its domain, resumes adding the domain to it, with its name locked', async () => {
+    const { wrapper, createCompany } = make({ pendingCompanies: { 'acme.cl': { companyId: 'c9', name: 'Acme Chile' } } });
+    await rowOf(wrapper, 'acme.cl').get('[data-part="create-from-suggestion"]').trigger('click');
+    const dialog = createDialog(wrapper);
+    const name = dialog.get('[data-part="suggested-name"] input');
+    expect((name.element as HTMLInputElement).value).toBe('Acme Chile');
+    expect(name.attributes('disabled')).toBeDefined();
+    expect(dialog.text()).toContain(es.config.companies.suggestions.nameKept);
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(createCompany).toHaveBeenCalledWith('acme.cl', { name: 'Acme Chile', domain: 'acme.cl' });
+    wrapper.unmount();
+  });
+
+  it('opens another suggestion as a new company, whatever was created for the first one', async () => {
+    const { wrapper } = make({ pendingCompanies: { 'acme.cl': { companyId: 'c9', name: 'Acme Chile' } } });
+    await rowOf(wrapper, 'soporte.globex.com').get('[data-part="create-from-suggestion"]').trigger('click');
+    const name = createDialog(wrapper).get('[data-part="suggested-name"] input');
+    expect((name.element as HTMLInputElement).value).toBe('Soporte');
+    expect(name.attributes('disabled')).toBeUndefined();
     wrapper.unmount();
   });
 

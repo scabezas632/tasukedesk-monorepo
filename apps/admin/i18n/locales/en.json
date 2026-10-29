@@ -1846,6 +1846,7 @@
         "restoreOf": "Restore the suggestion for {domain}",
         "nameHint": "Proposed from the domain. You can change it.",
         "nameKept": "The company was already created with this name; its domain is still to be added.",
+        "domainNotAdded": "The company {name} was created, but its domain was not added. {reason} Open the suggestion again to add it.",
         "loading": "Loading suggestions…",
         "empty": {
           "title": "No suggestions",

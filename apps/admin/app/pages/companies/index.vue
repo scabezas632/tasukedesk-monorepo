@@ -61,6 +61,7 @@ const suggestions = useCompanySuggestions(organizationAdmin, () => Promise.all([
       :load-more-error="suggestions.loadMoreError.value"
       :submit="suggestions.submit"
       :create-company="suggestions.createCompany"
+      :pending-companies="suggestions.pendingCompanies.value"
       @update:view="suggestions.view.value = $event"
       @load-more="suggestions.loadMore()"
       @retry="suggestions.retry()"

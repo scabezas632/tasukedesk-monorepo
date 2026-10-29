@@ -1846,6 +1846,7 @@
         "restoreOf": "Restaurar la sugerencia de {domain}",
         "nameHint": "Propuesto a partir del dominio. Puedes cambiarlo.",
         "nameKept": "La empresa ya se creó con este nombre; falta añadirle el dominio.",
+        "domainNotAdded": "Se creó la empresa {name}, pero no se le añadió el dominio. {reason} Abre de nuevo la sugerencia para añadirlo.",
         "loading": "Cargando sugerencias…",
         "empty": {
           "title": "No hay sugerencias",

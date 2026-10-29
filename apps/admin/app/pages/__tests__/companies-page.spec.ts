@@ -17,6 +17,7 @@ let productsError: Ref<unknown>;
 let registryCalls: number;
 let registryOutcome: Array<() => unknown>;
 let suggestionCalls: string[];
+let writes: Array<[string, string]>;
 const suggestions = { items: [{ domain: 'initech.cl', contactCount: 3, dismissed: false }], nextCursor: null };
 
 beforeEach(() => {
@@ -26,7 +27,13 @@ beforeEach(() => {
   registryCalls = 0;
   registryOutcome = [];
   suggestionCalls = [];
-  const api = vi.fn((url: string) => {
+  writes = [];
+  const api = vi.fn((url: string, options?: { method: string }) => {
+    if (options !== undefined) {
+      writes.push([options.method, url]);
+      if (url === '/api/companies') return Promise.resolve({ id: 'c9' });
+      return Promise.reject(Object.assign(new Error('taken'), { statusCode: 409, data: { data: { code: 'COMPANY_DOMAIN_TAKEN' } } }));
+    }
     if (url.startsWith('/api/company-suggestions')) {
       suggestionCalls.push(url);
       return Promise.resolve(suggestions);
@@ -162,6 +169,27 @@ describe('the companies page', () => {
     await wrapper.get('[data-part="company-suggestions"]').findAll('[role="tab"]')[1]!.trigger('click');
     await flushPromises();
     expect(suggestionCalls).toEqual(['/api/company-suggestions?limit=50', '/api/company-suggestions?limit=50&includeDismissed=true']);
+    wrapper.unmount();
+  });
+
+  // R3-partial-create-*: the company is created and its domain refused; the registry shows it at once, and closing the dialog does not lose it.
+  it('shows a company created from a suggestion whose domain was refused, and opening the suggestion again only adds the domain to it', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    const panel = () => wrapper.get('[data-part="company-suggestions"]');
+    const dialog = () => panel().findAll('dialog').find((d) => d.text().includes(es.config.companies.createTitle))!;
+    await panel().get('[data-part="create-from-suggestion"]').trigger('click');
+    await dialog().get('form').trigger('submit');
+    await flushPromises();
+    expect(writes).toEqual([['POST', '/api/companies'], ['POST', '/api/companies/c9/domains']]);
+    expect(registryCalls).toBe(2);
+    await dialog().get('[data-part="cancel"]').trigger('click');
+    await panel().get('[data-part="create-from-suggestion"]').trigger('click');
+    expect(dialog().get('[data-part="suggested-name"] input').attributes('disabled')).toBeDefined();
+    await dialog().get('form').trigger('submit');
+    await flushPromises();
+    expect(writes.slice(2)).toEqual([['POST', '/api/companies/c9/domains']]);
     wrapper.unmount();
   });
 });

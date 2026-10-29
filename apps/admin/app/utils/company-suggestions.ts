@@ -17,6 +17,12 @@ export interface SuggestedCompany {
   readonly companyId?: string;
 }
 
+/** A company created from a suggestion whose domain was then refused: its id, and the name it was created with (which no longer changes from the suggestion). */
+export interface PendingCompany {
+  readonly companyId: string;
+  readonly name: string;
+}
+
 /** On a refusal of the domain after the company was created, `companyId` names that company, so that trying again adds the domain to it instead of creating another one. */
 export type CreatedFromSuggestion = { readonly ok: true; readonly companyId: string } | { readonly ok: false; readonly code: string; readonly companyId?: string };
 

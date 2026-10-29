@@ -5,7 +5,7 @@ import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import { cleanCompanyName, cleanDomain } from '../../utils/companies';
 import { suggestedCompanyName } from '../../utils/company-suggestions';
-import type { CreatedFromSuggestion, SuggestedCompany } from '../../utils/company-suggestions';
+import type { CreatedFromSuggestion, PendingCompany, SuggestedCompany } from '../../utils/company-suggestions';
 import { problemMessageKey } from '../../utils/problem';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
@@ -27,7 +27,10 @@ const props = defineProps<{
   loadingMore: boolean;
   loadMoreError?: string;
   submit: SubmitAction;
-  createCompany: (input: SuggestedCompany) => Promise<CreatedFromSuggestion>;
+  /** Creates the company of a suggestion (by its domain) with what the administrator confirmed; the page knows whether an earlier attempt already created it. */
+  createCompany: (suggestion: string, input: SuggestedCompany) => Promise<CreatedFromSuggestion>;
+  /** The companies created on this page whose domain was then refused, by suggestion: opening one again only adds the domain. */
+  pendingCompanies: Readonly<Record<string, PendingCompany>>;
 }>();
 const emit = defineEmits<{ 'update:view': [view: 'suggested' | 'dismissed']; 'load-more': []; retry: [] }>();
 const { t, te } = useI18n();
@@ -54,19 +57,22 @@ const nameDraft = ref('');
 const domainDraft = ref('');
 const nameError = ref<string>();
 const domainError = ref<string>();
-/** The company an earlier attempt of this dialog created when the domain was then refused: trying again only adds the domain to it, so its name no longer changes here. */
-const createdId = ref<string>();
+/** The suggestion the dialog is for, and the company an earlier attempt created for it when its domain was then refused (kept by the page, so closing the dialog does not lose
+ * it): trying again only adds the domain to that company, so its name no longer changes here. */
+const suggestionDomain = ref<string>();
+const pending = computed(() => (suggestionDomain.value === undefined ? undefined : props.pendingCompanies[suggestionDomain.value]));
 function openCreate(domain: string): void {
-  nameDraft.value = suggestedCompanyName(domain);
+  suggestionDomain.value = domain;
+  nameDraft.value = pending.value?.name ?? suggestedCompanyName(domain);
   domainDraft.value = domain;
   nameError.value = undefined;
   domainError.value = undefined;
   failure.value = undefined;
-  createdId.value = undefined;
   creating.value = true;
 }
 async function create(): Promise<void> {
-  if (busy.value) return;
+  const suggestion = suggestionDomain.value;
+  if (busy.value || suggestion === undefined) return;
   const name = cleanCompanyName(nameDraft.value);
   const domain = cleanDomain(domainDraft.value);
   nameError.value = name.ok ? undefined : t(name.reason === 'EMPTY' ? 'config.name.empty' : 'config.companies.nameTooLong');
@@ -75,13 +81,12 @@ async function create(): Promise<void> {
   busy.value = true;
   failure.value = undefined;
   try {
-    const outcome = await props.createCompany({ name: name.value, domain: domain.value, ...(createdId.value === undefined ? {} : { companyId: createdId.value }) });
+    const outcome = await props.createCompany(suggestion, { name: name.value, domain: domain.value });
     if (outcome.ok) {
       creating.value = false;
       return;
     }
     failure.value = outcome.code;
-    if (outcome.companyId !== undefined) createdId.value = outcome.companyId;
   } finally {
     busy.value = false;
   }
@@ -232,10 +237,10 @@ async function create(): Promise<void> {
         v-model="nameDraft"
         data-part="suggested-name"
         :label="t('config.name.label')"
-        :hint="createdId === undefined ? t('config.companies.suggestions.nameHint') : t('config.companies.suggestions.nameKept')"
+        :hint="pending === undefined ? t('config.companies.suggestions.nameHint') : t('config.companies.suggestions.nameKept')"
         required
         :error="nameError"
-        :control-attrs="{ disabled: createdId === undefined ? undefined : '' }"
+        :control-attrs="{ disabled: pending === undefined ? undefined : '' }"
       />
       <UiInput
         v-model="domainDraft"
