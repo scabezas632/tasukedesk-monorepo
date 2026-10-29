@@ -374,7 +374,14 @@ test.describe('the arrows of the workflow canvas (ADR-0094)', () => {
     expect((await world.asAgent.workflowCanvasRead(world.productId)).edges).toEqual([]);
   });
 
-  test('an arrow switched to straight in the panel stays straight after a reload', async ({ page }) => {
+  /** A straight arrow is an orthogonal connector (ADR-0094 §2, 2026-10-29): `M … L …` corners where each one shares an x or a y with the one before. */
+  async function expectOrthogonal(line: Locator): Promise<void> {
+    await expect(line).toHaveAttribute('d', /^M [\d.-]+ [\d.-]+( L [\d.-]+ [\d.-]+)+$/);
+    const numbers = ((await line.getAttribute('d')) ?? '').match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    for (let i = 2; i < numbers.length; i += 2) expect(numbers[i] === numbers[i - 2] || numbers[i + 1] === numbers[i - 1]).toBe(true);
+  }
+
+  test('an arrow switched to straight in the panel is drawn with right angles and stays so after a reload', async ({ page }) => {
     const world = await seedWorkspace();
     const id = await statusIds(world);
     const [from, to] = [id('Nuevo'), id('En progreso')];
@@ -386,13 +393,18 @@ test.describe('the arrows of the workflow canvas (ADR-0094)', () => {
     const put = styled(page, from, to);
     await panel(page).locator('[data-part="edge-shape"] select').selectOption('straight');
     expect((await put).status()).toBe(204);
-    await expect(edge(page, from, to).locator('.edge__line')).toHaveAttribute('d', /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    await expectOrthogonal(edge(page, from, to).locator('.edge__line'));
+    // Arriving on the top of the target makes the arrow bend: still only horizontal and vertical runs, never a diagonal.
+    const pinned = styled(page, from, to);
+    await panel(page).locator('[data-part="edge-to-anchor"] select').selectOption('top-center');
+    expect((await pinned).status()).toBe(204);
+    await expectOrthogonal(edge(page, from, to).locator('.edge__line'));
 
     await reopen(page);
-    await expect(edge(page, from, to).locator('.edge__line')).toHaveAttribute('d', /^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
+    await expectOrthogonal(edge(page, from, to).locator('.edge__line'));
     await choose(page, from, to);
     await expect(panel(page).locator('[data-part="edge-shape"] select')).toHaveValue('straight');
-    expect((await world.asAgent.workflowCanvasRead(world.productId)).edges).toEqual([{ fromStatusId: from, toStatusId: to, shape: 'straight', fromAnchor: null, toAnchor: null }]);
+    expect((await world.asAgent.workflowCanvasRead(world.productId)).edges).toEqual([{ fromStatusId: from, toStatusId: to, shape: 'straight', fromAnchor: null, toAnchor: 'top-center' }]);
   });
 
   test('the arrow of a step being created shows while its panel is open and goes on cancel, storing nothing', async ({ page }) => {

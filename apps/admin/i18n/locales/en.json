@@ -1684,7 +1684,7 @@
         "shape": "Shape",
         "shapes": {
           "curved": "Curved",
-          "straight": "Straight"
+          "straight": "Straight (right angles)"
         },
         "fromAnchor": "Leaves from",
         "toAnchor": "Arrives at",

@@ -9,7 +9,7 @@ import type { Edge } from './workflow-editor';
  * origin (left/right when the nodes stand side by side, top/bottom when they are stacked), as a curve that bends away from both nodes, so it never cuts through the two statuses it joins;
  * the ends that meet on one side of a node are spread along it, so the two directions between two statuses never share a line. What cannot be drawn (a step to or from a status that is
  * not on the canvas, or from a status to itself) is listed. ADR-0094: an end of an arrow can be pinned to one of the twelve anchors of its status (three per side), and an arrow can be drawn
- * straight instead of curved; an end left automatic behaves as above.
+ * straight instead of curved, which is an orthogonal connector of horizontal and vertical runs (`orthogonalRoute`); an end left automatic behaves as above.
  */
 export const CANVAS = {
   padding: 24,
@@ -53,7 +53,7 @@ export interface CanvasEdge {
   readonly toStatusId: string;
   readonly start: CanvasPoint;
   readonly end: CanvasPoint;
-  /** An SVG path from `start` to `end`: one cubic curve, or one segment when the arrow is straight. */
+  /** An SVG path from `start` to `end`: one cubic curve, or horizontal and vertical runs (`M … L …`) when the arrow is straight. */
   readonly path: string;
   readonly shape: CanvasEdgeShape;
   /** Where the label of the step goes, on its line. */
@@ -174,6 +174,105 @@ function portOn(node: CanvasNode, side: Side, index: number, count: number): Can
   }
 }
 
+/** How far a straight arrow runs out of its side, and into the target's, before it may bend. */
+const STUB = 20;
+
+interface RouteEnd {
+  readonly point: CanvasPoint;
+  readonly side: Side;
+  readonly node: CanvasNode;
+}
+
+/** Does the axis-aligned segment from `p` to `q` cross the inside of `node` (its border excluded)? */
+function crosses(p: CanvasPoint, q: CanvasPoint, node: CanvasNode): boolean {
+  const [x0, x1, y0, y1] = [Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y)];
+  return x1 > node.x + 0.5 && x0 < node.x + node.width - 0.5 && y1 > node.y + 0.5 && y0 < node.y + node.height - 0.5;
+}
+
+/** `points` without repeated corners nor corners in the middle of a straight run. */
+function simplify(points: readonly CanvasPoint[]): CanvasPoint[] {
+  const out: CanvasPoint[] = [];
+  for (const point of points) {
+    const last = out.at(-1);
+    if (last !== undefined && last.x === point.x && last.y === point.y) continue;
+    const before = out.at(-2);
+    if (before !== undefined && last !== undefined && ((before.x === last.x && last.x === point.x) || (before.y === last.y && last.y === point.y))) out.pop();
+    out.push(point);
+  }
+  return out;
+}
+
+/** Does the path turn straight back on itself somewhere (a run followed by one in the opposite direction)? */
+function doublesBack(points: readonly CanvasPoint[]): boolean {
+  for (let i = 2; i < points.length; i += 1) {
+    const [a, b, c] = [points[i - 2] as CanvasPoint, points[i - 1] as CanvasPoint, points[i] as CanvasPoint];
+    if (Math.sign(b.x - a.x) * Math.sign(c.x - b.x) < 0 || Math.sign(b.y - a.y) * Math.sign(c.y - b.y) < 0) return true;
+  }
+  return false;
+}
+
+/**
+ * ADR-0094 §2 (2026-10-29): the corners of a straight arrow, an orthogonal connector. It leaves its origin perpendicular to the side of its end by a short stub, enters the target
+ * perpendicular to its side, and joins the two with horizontal and vertical runs only: one run when the ends face each other on one line, else an L (one bend), a Z through the middle or a U
+ * round an outer lane. Of those, it keeps one that never crosses its own two boxes, preferring the fewest other statuses crossed, then the fewest bends, then the shortest. Not a router: a
+ * status in the way is avoided only when one of these few shapes goes round it.
+ */
+export function orthogonalRoute(from: RouteEnd, to: RouteEnd, others: readonly CanvasNode[] = []): CanvasPoint[] {
+  const out = (end: RouteEnd): CanvasPoint => ({ x: end.point.x + NORMAL[end.side].x * STUB, y: end.point.y + NORMAL[end.side].y * STUB });
+  const [a, b] = [out(from), out(to)];
+  const boxes = [from.node, to.node];
+  const lanes = {
+    left: Math.min(...boxes.map((node) => node.x)) - STUB,
+    right: Math.max(...boxes.map((node) => node.x + node.width)) + STUB,
+    top: Math.min(...boxes.map((node) => node.y)) - STUB,
+    bottom: Math.max(...boxes.map((node) => node.y + node.height)) + STUB,
+  };
+  const [midX, midY] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+  const middles: CanvasPoint[][] = [
+    [],
+    [{ x: b.x, y: a.y }],
+    [{ x: a.x, y: b.y }],
+    [{ x: midX, y: a.y }, { x: midX, y: b.y }],
+    [{ x: a.x, y: midY }, { x: b.x, y: midY }],
+    ...[lanes.left, lanes.right].map((x) => [{ x, y: a.y }, { x, y: b.y }]),
+    ...[lanes.top, lanes.bottom].map((y) => [{ x: a.x, y }, { x: b.x, y }]),
+  ];
+  const candidates = [
+    simplify([from.point, to.point]),
+    ...middles.map((middle) => simplify([from.point, a, ...middle, b, to.point])),
+  ];
+  let best: { points: CanvasPoint[]; score: [number, number, number] } | undefined;
+  for (const points of candidates) {
+    const segments = points.slice(1).map((point, index) => [points[index] as CanvasPoint, point] as const);
+    if (segments.some(([p, q]) => p.x !== q.x && p.y !== q.y)) continue; // a diagonal: only the direct run can be one
+    if (doublesBack(points) || segments.some(([p, q]) => boxes.some((node) => crosses(p, q, node)))) continue;
+    // The first run leaves outwards and the last one enters inwards.
+    const [first, last] = [segments[0], segments.at(-1)];
+    if (first === undefined || last === undefined) continue;
+    if (Math.sign(first[1].x - first[0].x) !== NORMAL[from.side].x || Math.sign(first[1].y - first[0].y) !== NORMAL[from.side].y) continue;
+    if (Math.sign(last[1].x - last[0].x) !== -NORMAL[to.side].x || Math.sign(last[1].y - last[0].y) !== -NORMAL[to.side].y) continue;
+    const crossed = others.filter((node) => segments.some(([p, q]) => crosses(p, q, node))).length;
+    const length = segments.reduce((sum, [p, q]) => sum + Math.abs(q.x - p.x) + Math.abs(q.y - p.y), 0);
+    const score: [number, number, number] = [crossed, points.length - 2, length];
+    if (best === undefined || score[0] < best.score[0] || (score[0] === best.score[0] && (score[1] < best.score[1] || (score[1] === best.score[1] && score[2] < best.score[2])))) {
+      best = { points, score };
+    }
+  }
+  // Two boxes that overlap may leave no clean shape: the stubs joined by an L still show where the arrow goes.
+  return best?.points ?? simplify([from.point, a, { x: b.x, y: a.y }, b, to.point]);
+}
+
+/** The middle of the longest run of `points`. */
+function longestSegmentMiddle(points: readonly CanvasPoint[]): CanvasPoint {
+  let best = { length: -1, middle: points[0] ?? { x: 0, y: 0 } };
+  for (let i = 1; i < points.length; i += 1) {
+    const [p, q] = [points[i - 1] as CanvasPoint, points[i] as CanvasPoint];
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    if (length > best.length) best = { length, middle: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } };
+  }
+  return best.middle;
+}
+
 /** Where `anchor` sits on `node`: a quarter, half or three quarters along its side, counted from the left end of a top or bottom side and from the top end of a left or right one. */
 export function anchorPoint(node: CanvasNode, anchor: CanvasAnchor): CanvasPoint {
   const [side, slot] = anchor.split('-') as [Side, Slot];
@@ -292,14 +391,15 @@ export function canvasLayout(
     list.forEach((item, index) => ports.set(`${item.key}|${item.end}`, portOn(node, side, index, list.length)));
   }
 
-  const drawn = routes.map(({ edge, startSide, endSide, style, provisional }): { readonly edge: CanvasEdge; readonly provisional: boolean } => {
+  const drawn = routes.map(({ edge, from, to, startSide, endSide, style, provisional }): { readonly edge: CanvasEdge; readonly provisional: boolean } => {
     const key = keyOf(edge);
     const start = ports.get(`${key}|start`) as CanvasPoint;
     const end = ports.get(`${key}|end`) as CanvasPoint;
     if (style.shape === 'straight') {
-      // One segment: the arrowhead follows its direction, the label sits half way.
-      const path = `M ${fmt(start.x)} ${fmt(start.y)} L ${fmt(end.x)} ${fmt(end.y)}`;
-      const label = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      // An orthogonal connector: the arrowhead follows its last segment, into the target; the label sits in the middle of its longest segment.
+      const points = orthogonalRoute({ point: start, side: startSide, node: from }, { point: end, side: endSide, node: to }, [...nodes.values()].filter((node) => node !== from && node !== to));
+      const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${fmt(point.x)} ${fmt(point.y)}`).join(' ');
+      const label = longestSegmentMiddle(points);
       return { edge: { key, fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId, start, end, path, shape: 'straight', label }, provisional };
     }
     // The curve leaves and enters along the normal of its sides, far enough to bend round the corner of the node, never so far that it loops.

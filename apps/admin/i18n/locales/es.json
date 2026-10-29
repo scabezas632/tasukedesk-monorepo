@@ -1684,7 +1684,7 @@
         "shape": "Forma",
         "shapes": {
           "curved": "Curva",
-          "straight": "Recta"
+          "straight": "Recta (ángulos de 90°)"
         },
         "fromAnchor": "Sale por",
         "toAnchor": "Llega por",

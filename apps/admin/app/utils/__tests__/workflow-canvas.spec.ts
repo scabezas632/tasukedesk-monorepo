@@ -243,15 +243,101 @@ describe('the anchors of a status and the style of an arrow (ADR-0094)', () => {
     expect(edgeAt(pinned, 'new', 'prog').start.y).toBe(CANVAS.nodeHeight / 2);
   });
 
-  it('draws a straight arrow as one segment between its ends, its label half way', () => {
-    const edge = edgeAt(canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: styled({ shape: 'straight' }) }), 'new', 'prog');
-    expect(edge.shape).toBe('straight');
-    expect(edge.path).toMatch(/^M [\d.-]+ [\d.-]+ L [\d.-]+ [\d.-]+$/);
-    expect(edge.label).toEqual({ x: (edge.start.x + edge.end.x) / 2, y: (edge.start.y + edge.end.y) / 2 });
-  });
 
   it('ignores the style of a pair the draft does not hold', () => {
     const layout = canvasLayout(statuses, [e('new', 'prog')], pair, new Map(), { styles: new Map([['prog>new', { shape: 'straight' as const, fromAnchor: null, toAnchor: null }]]) });
     expect(layout.edges.map((edge) => [edge.key, edge.shape])).toEqual([['new>prog', 'curved']]);
+  });
+});
+
+describe('a straight arrow: an orthogonal connector with right-angle bends (ADR-0094 §2, 2026-10-29)', () => {
+  type Anchor = (typeof CANVAS_ANCHORS)[number];
+  const STUB_MIN = 8;
+  /** Every status placed: `at` where given, the rest far below, out of the way. */
+  const placed = (at: Record<string, CanvasPoint>): Map<string, CanvasPoint> =>
+    new Map(statuses.map((s, index) => [s.id, at[s.id] ?? { x: index * 400, y: 4000 }]));
+  const straight = (fromAnchor: Anchor | null, toAnchor: Anchor | null) => new Map([['new>prog', { shape: 'straight' as const, fromAnchor, toAnchor }]]);
+  const draw = (at: Record<string, CanvasPoint>, fromAnchor: Anchor | null = null, toAnchor: Anchor | null = null) => {
+    const layout = canvasLayout(statuses, [e('new', 'prog')], placed(at), new Map(), { styles: straight(fromAnchor, toAnchor) });
+    return { layout, edge: edgeAt(layout, 'new', 'prog'), from: nodeAt(layout, 'new'), to: nodeAt(layout, 'prog') };
+  };
+  /** The corners of an `M x y L x y …` path. */
+  const pointsOf = (path: string): CanvasPoint[] => {
+    expect(path).toMatch(/^M [\d.-]+ [\d.-]+( L [\d.-]+ [\d.-]+)+$/);
+    const numbers = path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    return Array.from({ length: numbers.length / 2 }, (_, i) => ({ x: numbers[2 * i] ?? 0, y: numbers[2 * i + 1] ?? 0 }));
+  };
+  const inside = (p: CanvasPoint, q: CanvasPoint, node: CanvasNode): boolean => {
+    // Does the axis-aligned segment pq cross the inside of the box (its border excluded)?
+    const [x0, x1, y0, y1] = [Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y)];
+    return x1 > node.x + 0.5 && x0 < node.x + node.width - 0.5 && y1 > node.y + 0.5 && y0 < node.y + node.height - 0.5;
+  };
+  const DIRECTION: Record<string, CanvasPoint> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } };
+  const directionOf = (p: CanvasPoint, q: CanvasPoint): CanvasPoint => ({ x: Math.sign(q.x - p.x), y: Math.sign(q.y - p.y) });
+  /** What every orthogonal arrow keeps: axis-aligned segments, out of its own two boxes, leaving and entering perpendicular to the sides. */
+  function expectOrthogonal(drawn: ReturnType<typeof draw>, startSide: string, endSide: string): CanvasPoint[] {
+    const points = pointsOf(drawn.edge.path);
+    expect(points[0]).toEqual(drawn.edge.start);
+    expect(points.at(-1)).toEqual(drawn.edge.end);
+    for (let i = 1; i < points.length; i += 1) {
+      const [p, q] = [points[i - 1] as CanvasPoint, points[i] as CanvasPoint];
+      expect(p.x === q.x || p.y === q.y, `segment ${String(i)} is axis-aligned`).toBe(true);
+      expect(inside(p, q, drawn.from), `segment ${String(i)} stays out of the origin`).toBe(false);
+      expect(inside(p, q, drawn.to), `segment ${String(i)} stays out of the target`).toBe(false);
+    }
+    expect(directionOf(points[0] as CanvasPoint, points[1] as CanvasPoint)).toEqual(DIRECTION[startSide]);
+    // The last segment goes into the target: opposite to the outward normal of its side, so the arrowhead points at the box.
+    const into = DIRECTION[endSide] as CanvasPoint;
+    expect(directionOf(points.at(-2) as CanvasPoint, points.at(-1) as CanvasPoint)).toEqual({ x: 0 - into.x || 0, y: 0 - into.y || 0 });
+    return points;
+  }
+  const bends = (points: readonly CanvasPoint[]): number => points.length - 2;
+
+  it('is one horizontal segment when the two ends face each other on one line', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 0 } });
+    expect(drawn.edge.shape).toBe('straight');
+    expect(bends(expectOrthogonal(drawn, 'right', 'left'))).toBe(0);
+  });
+
+  it('is one vertical segment for stacked statuses whose ends face each other', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 0, y: 300 } }, 'bottom-center', 'top-center');
+    expect(bends(expectOrthogonal(drawn, 'bottom', 'top'))).toBe(0);
+  });
+
+  it('bends once (an L) between perpendicular sides', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 300 } }, 'right-center', 'top-center');
+    expect(bends(expectOrthogonal(drawn, 'right', 'top'))).toBe(1);
+  });
+
+  it('bends twice (a Z) between facing sides that are not on one line', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 200 } });
+    expect(bends(expectOrthogonal(drawn, 'right', 'left'))).toBe(2);
+  });
+
+  it('goes round in a U, leaving and entering by a stub, when both ends are on the same side', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 0 } }, 'top-center', 'top-center');
+    const points = expectOrthogonal(drawn, 'top', 'top');
+    expect(bends(points)).toBe(2);
+    expect((points[0] as CanvasPoint).y - (points[1] as CanvasPoint).y).toBeGreaterThanOrEqual(STUB_MIN);
+    expect((points.at(-1) as CanvasPoint).y - (points.at(-2) as CanvasPoint).y).toBeGreaterThanOrEqual(STUB_MIN);
+  });
+
+  it('finds its way out of the back of a node and round the other one when the ends face away', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 0 } }, 'left-center', 'right-center');
+    expectOrthogonal(drawn, 'left', 'right');
+  });
+
+  it('goes round a third status that stands in its way when a simple detour exists', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 600, y: 0 }, review: { x: 260, y: 10 } });
+    const points = expectOrthogonal(drawn, 'right', 'left');
+    const review = nodeAt(drawn.layout, 'review');
+    for (let i = 1; i < points.length; i += 1) expect(inside(points[i - 1] as CanvasPoint, points[i] as CanvasPoint, review)).toBe(false);
+  });
+
+  it('puts its label in the middle of its longest segment', () => {
+    const drawn = draw({ new: { x: 0, y: 0 }, prog: { x: 400, y: 300 } }, 'right-center', 'top-center');
+    const [a, corner, b] = pointsOf(drawn.edge.path) as [CanvasPoint, CanvasPoint, CanvasPoint];
+    const [p, q] = Math.hypot(corner.x - a.x, corner.y - a.y) >= Math.hypot(b.x - corner.x, b.y - corner.y) ? [a, corner] : [corner, b];
+    expect(drawn.edge.label).toEqual({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
   });
 });

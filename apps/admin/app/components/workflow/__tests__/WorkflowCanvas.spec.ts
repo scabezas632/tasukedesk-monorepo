@@ -710,7 +710,10 @@ describe('the anchors and shape of an arrow (ADR-0094)', () => {
     expect((panel.get('[data-part="edge-from-anchor"] select').element as HTMLSelectElement).value).toBe('top-start');
     await panel.get('[data-part="edge-shape"] select').setValue('straight');
     await flushPromises();
-    expect(opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d')).toMatch(/^M [\d.-]+ [\d.-]+ L /);
+    // Straight is an orthogonal connector (ADR-0094 §2, 2026-10-29): every segment is horizontal or vertical.
+    const corners = (opened.wrapper.get('g[data-edge="prog>wait"] .edge__line').attributes('d') ?? '').match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    expect(corners.length).toBeGreaterThanOrEqual(4);
+    for (let i = 2; i < corners.length; i += 2) expect(corners[i] === corners[i - 2] || corners[i + 1] === corners[i - 1]).toBe(true);
     await panel.get('[data-part="edge-from-anchor"] select').setValue('auto');
     await flushPromises();
     expect(puts(opened).map((call) => call.body)).toEqual([
