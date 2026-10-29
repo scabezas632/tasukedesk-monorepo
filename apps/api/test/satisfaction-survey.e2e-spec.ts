@@ -385,6 +385,31 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=').expect(303);
   });
 
+  it('answers 200 to a POST that shows the page again (a refused rating, an expired survey) and 303 only to a recorded rating', async () => {
+    const ticketId = await openEmailTicket();
+    await solve(ticketId);
+    await runDueSurveyTasks();
+    const page = `/v1/public/satisfaction-surveys/${encodeURIComponent(surveyTokenOf((await surveyNotices())[0]?.text ?? ''))}`;
+
+    // A THUMBS survey takes 0 or 1: 7 is refused and the form comes back with its error, nothing created.
+    const refused = await w.http.post(page).set('Accept-Language', 'en').type('form').send('rating=7').expect(200);
+    expect(refused.headers['content-type']).toContain('text/html');
+    expect(refused.headers['cache-control']).toBe('no-store');
+    expect(refused.headers['location']).toBeUndefined();
+    expect(refused.text).toContain('Choose a valid rating.');
+    expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['rating']).toBeNull();
+
+    const recorded = await w.http.post(page).type('form').send('rating=1').expect(303);
+    expect(recorded.headers['location']).toBe(`${page}?thanks=1`);
+
+    // The link is still signed, but the survey closed: the page says so with a 200, never a redirect.
+    await w.connection.collection('satisfaction_surveys').updateOne({ ticketId: toBinary(ticketId) }, { $set: { expiresAt: new Date(w.clock.now().getTime() - HOUR_MS) } });
+    const expired = await w.http.post(page).set('Accept-Language', 'en').type('form').send('rating=0').expect(200);
+    expect(expired.headers['location']).toBeUndefined();
+    expect(expired.text).toContain('This survey no longer accepts responses.');
+    expect((await w.connection.collection('satisfaction_surveys').findOne({ ticketId: toBinary(ticketId) }))?.['rating']).toBe(1);
+  });
+
   it('tells the assignee of a low rating once, though sending the reasons and refreshing re-rate the survey (ADR-0086 §7)', async () => {
     const slow = '00000000-0000-7000-8000-0000000000d1';
     await w

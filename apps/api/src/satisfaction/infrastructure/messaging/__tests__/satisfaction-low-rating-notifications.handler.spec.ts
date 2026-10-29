@@ -107,6 +107,28 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, satisfactionScale: 'THUMBS', ticketNumber: 'IBU-9' })]);
   });
 
+  it('tells only the agent attributed at send time: not the ticket\'s current assignee nor its owner team (ADR-0086 §7)', async () => {
+    const reassignedTo = '00000000-0000-7000-8000-00000000a002';
+    tickets.add({ id: TICKET, number: 'IBU-9', productId: PRODUCT, ownerTeamId: TEAM, assigneeId: reassignedTo });
+    const asked: string[] = [];
+    const supervisors = {
+      supervisorsOf: (teamId: string) => {
+        asked.push(teamId);
+        return Promise.resolve(['00000000-0000-7000-8000-00000000a003']);
+      },
+    };
+    const withTeam = new SatisfactionLowRatingNotificationsHandler(
+      new NotifyAgents({ notifications: store, tickets, policy: new NotificationPolicy(), clock, ids: new FakeIdGenerator(), supervisors }),
+      products,
+      surveys,
+      clock,
+      logger,
+    );
+    await withTeam.handle(envelope(ratedPayload()));
+    expect(store.all().map((notice) => notice.recipientId)).toEqual([AGENT]);
+    expect(asked).toEqual([]);
+  });
+
   it('tells the assignee once per survey: sending the optional reasons re-rates but does not notify again', async () => {
     await handler.handle(envelope(ratedPayload()));
     await handler.handle({ ...envelope({ ...ratedPayload(), reasonIds: ['00000000-0000-7000-8000-0000000000f2'] }), id: '00000000-0000-7000-8000-0000000000e2' });

@@ -48,6 +48,9 @@ describe('NotificationPolicy', () => {
     ['a reply bounced: its author and the assignee', { kind: 'REPLY_BOUNCED', ticket, authorId: SAM, supervisorIds: [GRACE] }, [SAM, ADA]],
     ['a reply of the assignee bounced: once', { kind: 'REPLY_BOUNCED', ticket, authorId: ADA, supervisorIds: [] }, [ADA]],
     ['a reply bounced on a ticket nobody has: its author and the help desk supervisors, once each', { kind: 'REPLY_BOUNCED', ticket: { ...ticket, assigneeId: null }, authorId: SAM, supervisorIds: [GRACE, SAM, GRACE] }, [SAM, GRACE]],
+    // ADR-0086 §7: a low rating tells the agent the survey was attributed to at send time, never the ticket's current assignee nor its team.
+    ['a low rating of a survey attributed to the assignee', { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: ADA }, [ADA]],
+    ['a low rating of a ticket reassigned since the survey was sent', { kind: 'SATISFACTION_LOW_RATING', ticket, assigneeId: GRACE }, [GRACE]],
   ])('%s', (_, fact, expected) => {
     expect(policy.recipientsOf(fact)).toEqual(expected);
   });
