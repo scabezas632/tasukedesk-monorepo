@@ -206,6 +206,8 @@ conserva la del análisis que originó esta sección.
 - **Recomendación (pendiente de decisión):** al aceptar ADR-0029, hacer públicos esos paquetes
   con la licencia permisiva y precisar ADR-0016; retirar las referencias internas de iBuilder
   antes de publicar; documentación pública en inglés en el hito de publicación.
+- **Mientras tanto:** [ADR-0090](adr/0090-bundle-del-widget-servido-por-la-api.md) (Propuesta) propone que
+  la API sirva el bundle del widget desde la propia instalación, sin publicar en npm ni depender de ADR-0029.
 
 ### C7 — Duplicación entre 12 y los ADR
 

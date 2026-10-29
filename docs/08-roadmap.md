@@ -222,7 +222,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   organización y una base o un cluster propio para cada organización grande. Las cuotas, las herramientas
   del operador y el traslado a un cluster propio requieren ADRs propios.
 - Hito de publicación: licencia, SDK, widget y contratos públicos y documentación en inglés: sujeto a
-  [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6.
+  [ADR-0029](adr/0029-licencia-del-nucleo.md) (Propuesta); ver conflicto C6. Antes del hito, la API puede servir el
+  bundle del widget desde la propia instalación ([ADR-0090](adr/0090-bundle-del-widget-servido-por-la-api.md), Propuesta).
 - Importadores desde Zendesk, Freshdesk, Help Scout y Jira. Zendesk: [ADR-0078](adr/0078-importador-de-tickets-desde-zendesk.md),
   construido (comando `import zendesk`, sin publicar; guía en
   [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md)), y la importación desde el panel
