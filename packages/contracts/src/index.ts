@@ -162,6 +162,8 @@ export { contactListSchema, contactSchema, listContactsQuerySchema, searchContac
 export type { Contact, ContactList, ListContactsQuery, SearchContactsRequest } from './contacts.js';
 export { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from './companies.js';
 export type { AddCompanyDomainRequest, Company, CompanyCreated, CompanyList, CreateCompanyRequest, LinkContactCompanyRequest, ListCompaniesQuery, RenameCompanyRequest } from './companies.js';
+export { companySuggestionListSchema, companySuggestionSchema, listCompanySuggestionsQuerySchema } from './company-suggestions.js';
+export type { CompanySuggestion, CompanySuggestionList, ListCompanySuggestionsQuery } from './company-suggestions.js';
 export { addStatusRequestSchema, renameStatusRequestSchema, setDefaultNewStatusRequestSchema, statusCatalogSchema, statusCreatedSchema, statusSchema } from './statuses.js';
 export type { AddStatusRequest, RenameStatusRequest, SetDefaultNewStatusRequest, Status, StatusCatalog, StatusCreated } from './statuses.js';
 export { addTeamMemberRequestSchema, changeTeamLevelRequestSchema, createTeamRequestSchema, listTeamsQuerySchema, renameTeamRequestSchema, teamCreatedSchema, teamListSchema, teamSchema } from './teams.js';

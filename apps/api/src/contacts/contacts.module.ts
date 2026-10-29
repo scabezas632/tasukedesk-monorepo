@@ -5,7 +5,9 @@ import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
-import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -17,7 +19,7 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { ProductsModule } from '../products/products.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
@@ -51,6 +53,8 @@ import {
   COMPANY_MODEL,
   COMPANY_READER,
   COMPANY_REPOSITORY,
+  COMPANY_SUGGESTION_MODEL,
+  COMPANY_SUGGESTION_STORE,
   CONTACT_KNOWN_PRODUCTS,
   CONTACT_MODEL,
   CONTACT_READER,
@@ -81,6 +85,15 @@ import { FlagBouncedAddress } from './application/flag-bounced-address.js';
 import { LinkContactsByCompanyDomain } from './application/link-contacts-by-company-domain.js';
 import { ContactCompanyDomainHandler } from './infrastructure/messaging/contact-company-domain.handler.js';
 import type { ContactKnownProducts } from './application/ports/contact-known-products.js';
+import type { CompanySuggestionStore } from './application/ports/company-suggestion.store.js';
+import { RefreshCompanySuggestion } from './application/refresh-company-suggestion.js';
+import { ListCompanySuggestions } from './application/list-company-suggestions.js';
+import { DismissCompanySuggestion } from './application/dismiss-company-suggestion.js';
+import { RestoreCompanySuggestion } from './application/restore-company-suggestion.js';
+import { CompanySuggestionSchema } from './infrastructure/persistence/company-suggestion.schema.js';
+import type { CompanySuggestionDoc } from './infrastructure/persistence/company-suggestion.schema.js';
+import { MongoCompanySuggestionStore } from './infrastructure/persistence/mongo-company-suggestion.store.js';
+import { CompanySuggestionsHandler } from './infrastructure/messaging/company-suggestions.handler.js';
 
 /** Registers the payload contract of every contacts event before the dispatcher starts (ADR-0021). */
 @Injectable()
@@ -96,7 +109,8 @@ class ContactsEventRegistration implements OnModuleInit {
 /**
  * Registers the contacts consumers of other contexts' events before the dispatcher starts (a late registration fails the boot, see `EventHandlerRegistry`): a ticket in a
  * product makes the product know its contact (ADR-0057), which the directory reads from the contact; a bounced reply flags the contact's address (ADR-0061 §8). And one of
- * its own: a domain added to a company links the contacts of that domain without company (ADR-0092 §1), outside the admin's request.
+ * its own: a domain added to a company links the contacts of that domain without company (ADR-0092 §1), outside the admin's request; and the events of contacts and
+ * company domains recount the suggestions of companies (ADR-0092 §3).
  */
 @Injectable()
 class ContactsHandlerRegistration implements OnModuleInit {
@@ -106,12 +120,14 @@ class ContactsHandlerRegistration implements OnModuleInit {
     @Inject(TICKET_CONTACT_PRESENCE_READER) private readonly presence: ContactTicketPresenceReader,
     @Inject(FlagBouncedAddress) private readonly flagBounced: FlagBouncedAddress,
     @Inject(LinkContactsByCompanyDomain) private readonly linkByDomain: LinkContactsByCompanyDomain,
+    @Inject(RefreshCompanySuggestion) private readonly refreshSuggestion: RefreshCompanySuggestion,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new ContactKnownProductsHandler(this.known, this.presence));
     this.registry.register(new ContactBouncedAddressHandler(this.flagBounced));
     this.registry.register(new ContactCompanyDomainHandler(this.linkByDomain));
+    this.registry.register(new CompanySuggestionsHandler(this.refreshSuggestion));
   }
 }
 
@@ -222,11 +238,41 @@ class ContactsHandlerRegistration implements OnModuleInit {
         new LinkContactsByCompanyDomain(contacts, companies, uow, contexts, new NestAppLogger(LinkContactsByCompanyDomain.name)),
       inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    // ADR-0092 §3: the suggestions of companies by domain, a read model kept by a recount and read and decided by the organization admin.
+    { provide: COMPANY_SUGGESTION_MODEL, useFactory: (models: TenantModels) => models.model<CompanySuggestionDoc>('CompanySuggestion', CompanySuggestionSchema), inject: [TENANT_MODELS] },
+    {
+      provide: COMPANY_SUGGESTION_STORE,
+      useFactory: (model: Model<CompanySuggestionDoc>, tenants: TenantContext) => new MongoCompanySuggestionStore(new TenantScopedCollection(model, tenants)),
+      inject: [COMPANY_SUGGESTION_MODEL, TENANT_CONTEXT],
+    },
+    {
+      provide: RefreshCompanySuggestion,
+      useFactory: (contacts: ContactRepository, companies: CompanyRepository, providers: FreeEmailProviders, store: CompanySuggestionStore, ids: IdGenerator) =>
+        new RefreshCompanySuggestion(contacts, companies, providers, store, ids),
+      inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS, COMPANY_SUGGESTION_STORE, ID_GENERATOR],
+    },
+    {
+      provide: ListCompanySuggestions,
+      useFactory: (store: CompanySuggestionStore, refresh: RefreshCompanySuggestion, policy: CompanyAdministrationPolicy) => new ListCompanySuggestions(store, refresh, policy),
+      inject: [COMPANY_SUGGESTION_STORE, RefreshCompanySuggestion, CompanyAdministrationPolicy],
+    },
+    {
+      provide: DismissCompanySuggestion,
+      useFactory: (store: CompanySuggestionStore, events: EventRecorder, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new DismissCompanySuggestion(store, events, policy, uow, contexts),
+      inject: [COMPANY_SUGGESTION_STORE, EVENT_RECORDER, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: RestoreCompanySuggestion,
+      useFactory: (store: CompanySuggestionStore, events: EventRecorder, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new RestoreCompanySuggestion(store, events, policy, uow, contexts),
+      inject: [COMPANY_SUGGESTION_STORE, EVENT_RECORDER, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
     ContactsEventRegistration,
     ContactsHandlerRegistration,
   ],
   exports: [
-    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
+    ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, ListCompanySuggestions, DismissCompanySuggestion, RestoreCompanySuggestion, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
     CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
     TICKET_CONTACT_DIRECTORY, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
   ],

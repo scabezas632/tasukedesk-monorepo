@@ -1393,6 +1393,22 @@ export interface CompanySlaPolicies {
   items: CompanySlaPoliciesItemsItem[];
 }
 
+export interface CompanySuggestion {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  contactCount: number;
+  dismissed: boolean;
+  domain: string;
+}
+
+export interface CompanySuggestionList {
+  items: CompanySuggestion[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export interface CompleteMailboxConnectionRequest {
   /**
      * @minLength 1
@@ -6739,6 +6755,20 @@ export const CannedResponsesDownloadAttachmentDisposition = {
 } as const;
 
 export type CompaniesListParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type CompanySuggestionsListParams = {
+includeDismissed?: string;
 /**
  * @minimum 1
  * @maximum 100

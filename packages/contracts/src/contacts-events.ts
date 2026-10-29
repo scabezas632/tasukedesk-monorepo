@@ -43,6 +43,12 @@ export const contactsEventSchemas = {
   'contacts.contact-address-bounced': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
   /** ADR-0061 §8: the flag was cleared (an authenticated e-mail from the address, or a new address); `reason` is the code it had. */
   'contacts.contact-address-bounce-cleared': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
+  /**
+   * ADR-0092 §3, §5: the organization admin dismissed a suggestion of a company (it is no longer suggested), or restored it. By the id of the suggestion only: a
+   * suggested domain belongs to no company yet and may be a person's own, so it never travels in an event.
+   */
+  'contacts.company-suggestion-dismissed': z.strictObject({ suggestionId: id }),
+  'contacts.company-suggestion-restored': z.strictObject({ suggestionId: id }),
 } as const;
 
 /** ADR-0092 §1: the contacts events as schemaVersion 2 writes them; only the change of company has a version 2, and it requires its reason. */

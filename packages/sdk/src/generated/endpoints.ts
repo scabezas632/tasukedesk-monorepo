@@ -62,6 +62,8 @@ import type {
   CompanyList,
   CompanySlaAssignmentList,
   CompanySlaPolicies,
+  CompanySuggestionList,
+  CompanySuggestionsListParams,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -1524,6 +1526,76 @@ export const slaPoliciesOfCompany = async (companyId: string, options?: Paramete
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompanySuggestionsListUrl = (params?: CompanySuggestionsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/company-suggestions?${stringifiedParams}` : `/v1/company-suggestions`
+}
+
+export const companySuggestionsList = async (params?: CompanySuggestionsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySuggestionList> => {
+
+  return tasukeFetch<CompanySuggestionList>(getCompanySuggestionsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompanySuggestionsDismissUrl = (domain: string,) => {
+
+
+
+
+  return `/v1/company-suggestions/${encodeURIComponent(String(domain))}/dismiss`
+}
+
+export const companySuggestionsDismiss = async (domain: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCompanySuggestionsDismissUrl(domain),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getCompanySuggestionsRestoreUrl = (domain: string,) => {
+
+
+
+
+  return `/v1/company-suggestions/${encodeURIComponent(String(domain))}/restore`
+}
+
+export const companySuggestionsRestore = async (domain: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getCompanySuggestionsRestoreUrl(domain),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

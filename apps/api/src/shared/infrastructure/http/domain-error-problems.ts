@@ -111,6 +111,7 @@ import {
   CompanyDomainTakenError,
   CompanyNameTakenError,
   CompanyNotFoundError,
+  CompanySuggestionNotFoundError,
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../contacts/domain/company.errors.js';
@@ -360,6 +361,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TopicParentArchivedError, 409, 'Topic parent archived'],
   [CustomerTopicsNotAllowedError, 403, 'Customer topics not allowed'],
   [CompanyNotFoundError, 404, 'Company not found'],
+  [CompanySuggestionNotFoundError, 404, 'Company suggestion not found'],
   [InvalidCompanyDataError, 422, 'Invalid company data'],
   [FreeEmailDomainNotAllowedError, 422, 'Free email domain not allowed'],
   [CustomerAuthenticationFailedError, 401, 'Customer authentication failed'],

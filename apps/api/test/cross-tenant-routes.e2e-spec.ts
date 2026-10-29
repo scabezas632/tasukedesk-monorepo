@@ -176,6 +176,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'DELETE /v1/companies/{companyId}/domains/{domain}': (_, b) => [probe('attacker', 'DELETE', `/v1/companies/${b.companyId}/domains/b-canary.example.com`, NOT_FOUND)],
   'PUT /v1/companies/{companyId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/companies/${b.companyId}/name`, NOT_FOUND, { name: 'Hijacked' })],
+  // The suggestions of companies (ADR-0092 §3): a tenant's own read model; a domain that is only B's is no suggestion in A.
+  'GET /v1/company-suggestions': () => [probe('attacker', 'GET', '/v1/company-suggestions?includeDismissed=true', 200)],
+  'POST /v1/company-suggestions/{domain}/dismiss': () => [probe('attacker', 'POST', '/v1/company-suggestions/b-canary.example.com/dismiss', NOT_FOUND)],
+  'POST /v1/company-suggestions/{domain}/restore': () => [probe('attacker', 'POST', '/v1/company-suggestions/b-canary.example.com/restore', NOT_FOUND)],
   // The organization's identity providers (ADR-0046 §11): the tenant admin's, unique per tenant (Q2: B's slug and issuer are free in A).
   // Support mailboxes (ADR-0048): the organization administrator's, or the PRODUCT_ADMIN of the mailbox's product.
   'GET /v1/mailboxes': () => [probe('attacker', 'GET', '/v1/mailboxes', 200)],

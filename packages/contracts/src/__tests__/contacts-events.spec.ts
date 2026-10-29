@@ -4,6 +4,7 @@ import { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSc
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const SUGGESTION = '00000000-0000-7000-8000-0000000000ee';
 
 const valid = {
   'contacts.company-created': { companyId: COMPANY },
@@ -16,6 +17,8 @@ const valid = {
   'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY, reason: 'DOMAIN_ADDED' },
   'contacts.contact-address-bounced': { contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },
   'contacts.contact-address-bounce-cleared': { contactId: CONTACT, reason: 'MAILBOX_FULL' },
+  'contacts.company-suggestion-dismissed': { suggestionId: SUGGESTION },
+  'contacts.company-suggestion-restored': { suggestionId: SUGGESTION },
 } as const;
 const types = Object.keys(valid) as Array<keyof typeof valid>;
 
@@ -71,6 +74,12 @@ describe('contactsEventSchemas (outbox payload contracts, ADR-0021)', () => {
 
   // ADR-0092 §1: why the company of a contact changed, as a code. schemaVersion 1 rows (retained, ADR-0021) have no reason, so the contract of the type
   // keeps it optional; the schemaVersion 2 contract, what the contact writes now, requires it.
+  // ADR-0092 §3, §4: a suggested domain is not a company's yet and may be personal, so the decision travels by the id of the suggestion alone.
+  it.each(['contacts.company-suggestion-dismissed', 'contacts.company-suggestion-restored'] as const)('names a suggestion by its id only in %s, never by its domain', (type) => {
+    expect(contactsEventSchemas[type].safeParse({ suggestionId: SUGGESTION, domain: 'juanperez.example.com' }).success).toBe(false);
+    expect(contactsEventSchemas[type].safeParse({ suggestionId: 'juanperez.example.com' }).success).toBe(false);
+  });
+
   describe('the reason of contacts.contact-company-changed (ADR-0092 §1)', () => {
     const changed = { contactId: CONTACT, from: null, to: COMPANY };
 

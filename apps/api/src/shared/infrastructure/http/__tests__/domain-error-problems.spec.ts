@@ -13,6 +13,7 @@ import {
   CompanyDomainTakenError,
   CompanyNameTakenError,
   CompanyNotFoundError,
+  CompanySuggestionNotFoundError,
   FreeEmailDomainNotAllowedError,
   InvalidCompanyDataError,
 } from '../../../../contacts/domain/company.errors.js';
@@ -179,6 +180,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TransitionStatusNotAvailableError(), 422, 'Transition status not available', 'TRANSITION_STATUS_NOT_AVAILABLE'],
     [new ReopenStatusNotReferencedError(), 422, 'Reopen status not referenced', 'REOPEN_STATUS_NOT_REFERENCED'],
     [new CompanyNotFoundError('00000000-0000-7000-8000-0000000000dd'), 404, 'Company not found', 'COMPANY_NOT_FOUND'],
+    [new CompanySuggestionNotFoundError(), 404, 'Company suggestion not found', 'COMPANY_SUGGESTION_NOT_FOUND'],
     [new InvalidCompanyDataError('domain'), 422, 'Invalid company data', 'INVALID_COMPANY_DATA'],
     [new FreeEmailDomainNotAllowedError(), 422, 'Free email domain not allowed', 'FREE_EMAIL_DOMAIN_NOT_ALLOWED'],
     [new InvalidCustomerIdentityError('jwksUri'), 422, 'Invalid customer identity', 'INVALID_CUSTOMER_IDENTITY'],

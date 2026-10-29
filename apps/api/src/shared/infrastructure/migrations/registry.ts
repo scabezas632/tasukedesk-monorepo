@@ -11,9 +11,10 @@ import { satisfactionSurveyTenantId } from './scripts/2026-10-28-001-satisfactio
 import { csatSurveyFactsBackfill } from './scripts/2026-10-28-002-csat-survey-facts-backfill.js';
 import { satisfactionHistoricalReasons } from './scripts/2026-10-28-003-satisfaction-historical-reasons.js';
 import { contactEmailDomain } from './scripts/2026-10-29-001-contact-email-domain.js';
+import { companySuggestions } from './scripts/2026-10-29-002-company-suggestions.js';
 
 /**
  * Every migration of this build. Add a module under `scripts/` named after its id and list it here; the runner orders them by id. A released migration is
  * never edited or removed: its id is recorded in the databases it ran in, and a build without it refuses them (docs/14).
  */
-export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain];
+export const MIGRATIONS: readonly Migration[] = [directoryBaseline, organizationBaseline, systemNoticesWindowKey, ticketRetentionStartsAt, ticketStatusChangedAt, automationAutoCloseExample, automationTimeRulesSchedule, automationNoticeRules, satisfactionSurveyTenantId, csatSurveyFactsBackfill, satisfactionHistoricalReasons, contactEmailDomain, companySuggestions];

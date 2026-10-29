@@ -21,3 +21,7 @@ export const CONTACT_KNOWN_PRODUCTS = Symbol('ContactKnownProducts');
 export const CONTACT_READER = Symbol('ContactReader');
 /** `HelpDeskDirectory`: which team is a product's help desk (ADR-0025), asked of the products context. */
 export const HELP_DESK_DIRECTORY = Symbol('HelpDeskDirectory');
+/** The Mongoose model of `company_suggestions` (ADR-0092 §3), one per tenant location (`TenantModels`). */
+export const COMPANY_SUGGESTION_MODEL = Symbol('CompanySuggestionModel');
+/** `CompanySuggestionStore`: the read model of the suggestions of companies by domain (ADR-0092 §3). */
+export const COMPANY_SUGGESTION_STORE = Symbol('CompanySuggestionStore');

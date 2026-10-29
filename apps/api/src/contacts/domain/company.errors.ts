@@ -51,3 +51,11 @@ export class FreeEmailDomainNotAllowedError extends DomainError {
     super('The domain belongs to a free e-mail provider and cannot identify a company');
   }
 }
+
+/** ADR-0092 §3: no suggestion of a company for that domain (or what was given is not a domain). The domain is never repeated: it may be a person's own. */
+export class CompanySuggestionNotFoundError extends DomainError {
+  readonly code = 'COMPANY_SUGGESTION_NOT_FOUND';
+  constructor() {
+    super('There is no company suggestion for that domain');
+  }
+}
