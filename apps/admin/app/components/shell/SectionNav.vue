@@ -18,6 +18,7 @@ const label = computed(() => t(props.section.labelKey));
 const options = computed(() => props.section.pages.map((page) => ({ value: page.to, label: t(page.labelKey) })));
 </script>
 
+
 <template>
   <div
     v-if="section.pages.length > 1"
@@ -28,12 +29,9 @@ const options = computed(() => props.section.pages.map((page) => ({ value: page.
       data-part="section-nav"
       :aria-label="label"
     >
-      <p
-        class="subnav__heading"
-        aria-hidden="true"
-      >
+      <h2 class="subnav__title">
         {{ label }}
-      </p>
+      </h2>
       <ul>
         <li
           v-for="page in section.pages"
@@ -64,45 +62,45 @@ const options = computed(() => props.section.pages.map((page) => ({ value: page.
 </template>
 
 <style scoped>
-/* Beside the content: the section's words in muted label caps, then its pages as quiet links on the canvas; the current one is the white surface the page sits on, in bold ink. */
+/* Beside the content, an index with no boxes: the section's name as a title, then its pages as a quiet typeset list in muted ink; the current page is bold ink with an
+   action-indigo dot ahead of it. */
 .subnav__list {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   position: sticky;
   top: calc(var(--work-inset) + var(--space-5));
 }
 
-.subnav__heading {
-  padding: 0 var(--space-3);
+.subnav__title {
+  margin: 0;
+  padding-inline-start: var(--space-4);
   font-family: var(--font-title);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-ink-muted);
+  color: var(--color-ink);
+  text-wrap: balance;
 }
 
 .subnav__list ul {
   display: grid;
-  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .subnav__link {
+  position: relative;
   display: flex;
   align-items: center;
-  min-height: var(--tap);
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-action);
+  min-height: var(--control-height);
+  padding-inline: var(--space-4) var(--space-2);
+  color: var(--color-ink-muted);
   text-decoration: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
 }
 
 .subnav__link:hover {
-  background: var(--color-surface-sunken);
+  color: var(--color-action);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -110,12 +108,16 @@ const options = computed(() => props.section.pages.map((page) => ({ value: page.
 .subnav__link[aria-current='page'] {
   font-weight: 700;
   color: var(--color-ink);
-  background: var(--color-surface);
-  border-color: var(--color-line-tint);
 }
 
-.subnav__link[aria-current='page']:hover {
-  text-decoration: none;
+.subnav__link[aria-current='page']::before {
+  position: absolute;
+  inset-inline-start: var(--space-1);
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: var(--color-action);
+  border-radius: 50%;
 }
 
 .subnav__select {
