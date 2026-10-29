@@ -114,6 +114,7 @@ import { ChangeTicketPriority } from './application/change-ticket-priority.js';
 import { ChangeTicketTopic } from './application/change-ticket-topic.js';
 import { CountCustomerOpenTickets } from './application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
+import { FollowContactCompanyByDomain } from './application/follow-contact-company-by-domain.js';
 import type { ContactCompanyLinker } from './application/ports/contact-company.linker.js';
 import { ChangeTicketSubject } from './application/change-ticket-subject.js';
 import { SetTicketSatisfactionSurveySuppressed } from './application/set-ticket-satisfaction-survey-suppressed.js';
@@ -188,6 +189,7 @@ import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-s
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
+import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -236,6 +238,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(ATTACHMENT_STORE) store: AttachmentStore & AttachmentStoreProbe,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
+    @Inject(FollowContactCompanyByDomain) private readonly followDomain: FollowContactCompanyByDomain,
     @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
@@ -264,6 +267,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.tasks.register(new SlaNoticeTaskHandler(this.slaNotice));
     // ADR-0067 §6: the history of each ticket, projected from the outbox.
     this.events.register(new TicketActivityHandler(this.activity));
+    // ADR-0092 §2: a contact linked by domain takes its tickets without a company along, as the system.
+    this.events.register(new TicketCompanyDomainHandler(this.followDomain));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -510,6 +515,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, reader: TicketListReader, linker: ContactCompanyLinker, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
         new LinkTicketCustomerToCompany(tickets, statuses, reader, linker, policy, uow, contexts, sla),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_LIST_READER, TICKET_CONTACT_COMPANY_LINKER, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
+    },
+    {
+      provide: FollowContactCompanyByDomain,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, uow: UnitOfWork, contexts: DomainContextFactory, sla: TicketSlaKeeper) =>
+        new FollowContactCompanyByDomain(tickets, statuses, uow, contexts, sla, new NestAppLogger(FollowContactCompanyByDomain.name)),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     {
       provide: CountCustomerOpenTickets,

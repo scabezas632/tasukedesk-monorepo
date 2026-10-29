@@ -787,14 +787,14 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * The company in the ticket's snapshot of its customer follows a link made from a ticket (ADR-0041, which amends the snapshot rule of ADR-0034 for this one field): an admin linked the
    * customer to a company, or unlinked them with `null`. The name and the address in the snapshot stay as they were when the ticket was opened. A CLOSED ticket is immutable and a DISCARDED
-   * one takes nothing, as for a message; a SOLVED one takes it (the admin acts from it and it can be reopened). Idempotent: the company it already has changes nothing and records nothing. The
-   * event carries the two companies by id, never a name. Whether the actor may link, and the contact itself, are the use case's.
+   * one takes nothing, as for a message; a SOLVED one takes it (the admin acts from it and it can be reopened). A ticket in triage takes it too (ADR-0092 §2: a company
+   * added by domain; its event has a null product), so the clocks it starts once triaged follow the company. Idempotent: the company it already has changes nothing and
+   * records nothing. The event carries the two companies by id, never a name. Whether the actor may link, and the contact itself, are the use case's.
    */
   changeContactCompany(companyId: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
     if (companyId !== null && !isCanonicalUuid(companyId)) return invalid('companyId');
     const blocked = this.blockedBy(category);
     if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
-    if (this.state.productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // nobody to tell it to
     const from = this.state.contact.companyId;
     if (from === companyId) return Ok(undefined);
     this.state = { ...this.state, contact: { ...this.state.contact, companyId } };

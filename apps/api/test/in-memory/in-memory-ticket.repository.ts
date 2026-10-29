@@ -75,6 +75,15 @@ export class InMemoryTicketRepository implements TicketRepository {
     return Promise.resolve(ids.filter((rowId) => afterId === undefined || rowId > afterId).sort().slice(0, limit));
   }
 
+  findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(contactId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return Promise.resolve([]);
+    const open = (r: TicketSnapshot): boolean => r.state.type === 'PENDING_TRIAGE' || (r.state.type === 'PRODUCT' && r.state.statusCategory !== 'CLOSED');
+    const ids = [...this.rows.values()].filter((r) => r.contactId === id && r.contact.companyId === null && open(r)).map((r) => r.id);
+    return Promise.resolve(ids.filter((rowId) => after === undefined || rowId > after).sort().slice(0, limit));
+  }
+
   findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]> {
     const id = canonicalUuid(agentId);
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);

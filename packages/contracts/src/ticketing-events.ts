@@ -139,7 +139,8 @@ export const ticketingEventSchemas = {
     /** ADR-0086 §1: present when imported in `SOLVED` (no `ticket-status-changed` is emitted). */
     resolutionCycle: z.number().int().positive().optional(),
   }),
-  'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id.nullable() }),
+  /** `productId` is null for a ticket in triage, which takes a company added by domain (ADR-0092 §2). */
+  'ticketing.ticket-company-changed': z.strictObject({ ticketId: id, productId: id.nullable(), from: id.nullable(), to: id.nullable() }),
   'ticketing.ticket-priority-changed': z.strictObject({ ticketId: id, productId: id, from: priority, to: priority }),
   /**
    * ADR-0018: the triage team classified a ticket that had no product: the product, its level-1 team that owns the ticket from now on (ADR-0025), and the

@@ -302,7 +302,13 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       expect(schema.safeParse(event).success).toBe(true);
     });
 
+    // ADR-0092 §2: a ticket in triage takes the company added by domain; it has no product yet.
+    it('takes a ticket in triage, whose product is null', () => {
+      expect(schema.safeParse({ ...event, productId: null }).success).toBe(true);
+    });
+
     it.each([
+      ['a product that is not an id', { productId: 'IBU' }],
       ['a company that is not an id', { to: 'Acme Corp' }],
       ['a starting company that is not an id', { from: 'Acme Corp' }],
       ['no final company (null is none)', { to: undefined }],

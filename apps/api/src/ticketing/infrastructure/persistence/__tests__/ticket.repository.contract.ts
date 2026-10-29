@@ -236,6 +236,38 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findPositionsAssignedTo(AGENT, 10))).toEqual([]);
     });
 
+    // ADR-0092 §2: the tickets a company added by domain reaches: the contact's, in every product and in triage, without a company, neither CLOSED nor discarded.
+    it('finds the ids of a contact\'s tickets without a company that are neither CLOSED nor discarded, in every product and triage, in id order after a cursor', async () => {
+      const OTHER_CONTACT = '00000000-0000-7000-8000-0000000000cd';
+      const without = { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null };
+      const moved = (category: StatusCategory): Ticket => {
+        const ticket = aTicket({ contact: without });
+        expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: category }, ctx));
+        return ticket;
+      };
+      const [fresh, elsewhere, solved, closed, discarded, withCompany, someoneElses] = [
+        aTicket({ contact: without }),
+        aTicket({ contact: without, productId: OTHER_PRODUCT }),
+        moved(StatusCategory.SOLVED),
+        moved(StatusCategory.CLOSED),
+        aTicket({ contact: without }),
+        aTicket(),
+        aTicket({ contact: without, contactId: OTHER_CONTACT }),
+      ];
+      expectOk(discarded.discard('SPAM', ctx));
+      const triage = expectOk(Ticket.openInTriage({ number: expectOk(TicketNumber.of('TRI', 1)), source: 'EMAIL', contactId: CONTACT, contact: without, firstMessageId: ctx.nextId(), firstMessageBody: 'Hola' }, ctx));
+      for (const ticket of [fresh, elsewhere, solved, closed, discarded, withCompany, someoneElses, triage]) expectOk(await world.repository.save(ticket));
+
+      const expected = [fresh, elsewhere, solved, triage].map((ticket) => ticket.id).sort();
+      expect(await world.repository.findIdsOfContactWithoutCompany(CONTACT, 10)).toEqual(expected);
+      expect(await world.repository.findIdsOfContactWithoutCompany(CONTACT, 2)).toEqual(expected.slice(0, 2));
+      expect(await world.repository.findIdsOfContactWithoutCompany(CONTACT, 10, expected[1])).toEqual(expected.slice(2));
+      expect(await world.repository.findIdsOfContactWithoutCompany(CONTACT.toUpperCase(), 10)).toEqual(expected);
+      expect(await world.repository.findIdsOfContactWithoutCompany('not-an-id', 10)).toEqual([]);
+      expect(await world.repository.findIdsOfContactWithoutCompany(CONTACT, 10, 'not-an-id')).toEqual([]);
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findIdsOfContactWithoutCompany(CONTACT, 10))).toEqual([]);
+    });
+
     it('persists a ticket without a company, a topic, an external id or an assignee', async () => {
       const ticket = aTicket({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null } });
       expectOk(await world.repository.save(ticket));

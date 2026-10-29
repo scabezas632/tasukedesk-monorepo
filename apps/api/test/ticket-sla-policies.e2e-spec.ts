@@ -73,6 +73,28 @@ describe('tickets through the app: the SLA policy of the company of the ticket',
     expect(await policyOf(ticketId)).toBe(premium);
   });
 
+  // ADR-0092 §2, §5: a domain added to a company links its contacts without company, and their tickets without company follow, as the system.
+  it('recomputes the clocks of a customer\'s ticket without company when a domain of the customer is added to the company, and tells it in the system\'s name', async () => {
+    const { acme, premium } = await premiumCompany();
+    const ticketId = await openFor(jane()); // jane.canary@acme.example.com, no company yet
+    const others = await openFor(john()); // another domain: never reached
+    const before = Date.parse(await firstResponseDueOf(ticketId));
+    w.clock.advance({ minutes: 1 });
+    await w.as(w.http.post(`/v1/companies/${acme}/domains`), world.owner).send({ domain: 'acme.example.com' }).expect(204);
+    expect(await policyOf(ticketId), 'not inside the admin\'s request').toBe(w.productA);
+
+    await w.dispatcher.drain(); // the contact is linked...
+    await w.dispatcher.drain(); // ...and its tickets follow
+
+    expect(Date.parse(await firstResponseDueOf(ticketId))).toBeLessThan(before);
+    expect(await firstResponseTargetOf(ticketId)).toBe(60);
+    expect(await policyOf(ticketId)).toBe(premium);
+    expect(fromBinary(((await w.stored(ticketId))?.['contact'] as { companyId: never }).companyId)).toBe(acme);
+    expect(await policyOf(others)).toBe(w.productA);
+    const history = ((await w.as(w.http.get(`/v1/tickets/${ticketId}/activity`), w.agent(w.ada)).expect(200)).body as { items: Array<Record<string, unknown>> }).items;
+    expect(history.filter((item) => item.type === 'COMPANY_CHANGED')).toEqual([expect.objectContaining({ fromCompanyId: null, toCompanyId: acme, actor: { type: 'SYSTEM', id: null } })]);
+  });
+
   it('names the policy of the clocks in the agent detail only, and marks it deleted once the product deletes it (§8.6, §8.8)', async () => {
     const { admin, acme, premium } = await premiumCompany();
     const ticketId = await openFor(jane());

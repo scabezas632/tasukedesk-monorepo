@@ -76,6 +76,12 @@ export interface TicketRepository {
    */
   findPositionsAssignedTo(agentId: string, limit: number, after?: AssignedTicketPosition): Promise<readonly AssignedTicketPosition[]>;
   /**
+   * ADR-0092 §2: up to `limit` ids of the contact's tickets whose snapshot has no company and that are neither CLOSED nor discarded, in every product and in
+   * triage, in id order, after `afterId` when given (a cursor: a ticket that takes a company leaves the set, and the next page does not move). A contact or a
+   * cursor that is not an id answers nothing. Ids only; each ticket is loaded and saved in its own unit of work.
+   */
+  findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]>;
+  /**
    * ADR-0072 §7: up to `limit` tickets whose retention started strictly before `before` (resolved, closed or discarded), oldest start first and then by id,
    * after `after` when given (a cursor: a ticket the walk passes by is never read again). A cursor that is not an id answers nothing. Ids and instants only:
    * the expiry reads their files with `AttachmentRepository.findExpirable`.

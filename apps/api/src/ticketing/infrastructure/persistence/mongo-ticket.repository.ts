@@ -275,6 +275,18 @@ export class MongoTicketRepository implements TicketRepository {
     return docs.map((doc) => ({ id: fromBinary(doc._id), createdAt: doc.createdAt }));
   }
 
+  async findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]> {
+    const id = canonicalUuid(contactId);
+    const after = afterId === undefined ? undefined : canonicalUuid(afterId);
+    if (id === undefined || (afterId !== undefined && after === undefined)) return [];
+    const cursor = after === undefined ? {} : { _id: { $gt: toBinary(after) } };
+    // The contact leads `{tenantId, contactId, productId, createdAt, _id}` ("my tickets"): the planner reads only the contact's tickets (a few) and sorts them by id.
+    // A discarded ticket has the state DISCARDED; one in triage has no category, so `$ne` lets it through. The driver's collection: Mongoose refuses `$gt` on a UUID.
+    const filter = { contactId: toBinary(id), 'contact.companyId': null, state: { $in: ['PRODUCT', 'PENDING_TRIAGE'] }, statusCategory: { $ne: 'CLOSED' }, ...cursor };
+    const docs = await this.tickets.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
   async findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]> {
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);
     if (after !== undefined && afterId === undefined) return []; // not an id of ours

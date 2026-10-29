@@ -512,6 +512,13 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       expect(ticket.toSnapshot().contact.companyId).toBe(OTHER_COMPANY);
     });
 
+    it('also moves a ticket in triage, which has no product yet: its event says so with a null product (ADR-0092 §2)', () => {
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null, contact: { companyId: null, displayName: SECRET_NAME, email: SECRET_EMAIL } });
+      expectOk(triage.changeContactCompany(COMPANY, undefined, ctx()));
+      expect(triage.toSnapshot().contact.companyId).toBe(COMPANY);
+      expect(eventsOf(triage)).toEqual([['ticketing.ticket-company-changed', { ticketId: triage.id, productId: null, from: null, to: COMPANY }]]);
+    });
+
     it.each(['', 'Acme', 'not-a-uuid'])('refuses %j as a company, changing nothing', (companyId) => {
       const ticket = loaded();
       expect(expectErr(ticket.changeContactCompany(companyId, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('companyId');
