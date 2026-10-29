@@ -16,8 +16,9 @@ import { MongoTransactionRunner } from '../../../../shared/infrastructure/persis
 import { OutboxMapper } from '../../../../shared/infrastructure/persistence/outbox.mapper.js';
 import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
-import { AutomationRuleOrderSchema, AutomationRuleSchema } from '../automation-rule.schema.js';
-import type { AutomationRuleDoc, AutomationRuleOrderDoc } from '../automation-rule.schema.js';
+import { AutomationRuleOrderSchema, AutomationRuleSchema, AutomationRuleTombstoneSchema } from '../automation-rule.schema.js';
+import type { AutomationRuleDoc, AutomationRuleOrderDoc, AutomationRuleTombstoneDoc } from '../automation-rule.schema.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository, MongoPendingAutomationRules } from '../mongo-automation-rule.repository.js';
 import { automationRuleRepositoryContract } from './automation-rule.repository.contract.js';
 
@@ -30,6 +31,7 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
   let db: TestDatabase;
   let rules: Model<AutomationRuleDoc>;
   let orders: Model<AutomationRuleOrderDoc>;
+  let tombstones: Model<AutomationRuleTombstoneDoc>;
   let outbox: Model<OutboxDoc>;
   let ruleRepository: MongoAutomationRuleRepository;
   let orderRepository: MongoAutomationRuleOrderRepository;
@@ -38,19 +40,20 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     db = await openTestDatabase();
     rules = db.connection.model<AutomationRuleDoc>('AutomationRule', AutomationRuleSchema);
     orders = db.connection.model<AutomationRuleOrderDoc>('AutomationRuleOrder', AutomationRuleOrderSchema);
+    tombstones = db.connection.model<AutomationRuleTombstoneDoc>('AutomationRuleTombstone', AutomationRuleTombstoneSchema);
     outbox = db.connection.model<OutboxDoc>('Outbox', OutboxSchema);
-    await Promise.all([rules.init(), orders.init(), outbox.init()]);
+    await Promise.all([rules.init(), orders.init(), tombstones.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(automationsEventSchemas)) schemas.register(type, schema); // the real contracts
     const writer = new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas));
-    ruleRepository = new MongoAutomationRuleRepository(scoped(rules), writer);
+    ruleRepository = new MongoAutomationRuleRepository(scoped(rules), writer, scoped(tombstones));
     orderRepository = new MongoAutomationRuleOrderRepository(scoped(orders), writer);
   });
   afterAll(async () => {
     await db.close();
   });
   const reset = async (): Promise<void> => {
-    await Promise.all([rules.deleteMany({}), orders.deleteMany({}), outbox.deleteMany({})]);
+    await Promise.all([rules.deleteMany({}), orders.deleteMany({}), tombstones.deleteMany({}), outbox.deleteMany({})]);
   };
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
@@ -84,6 +87,40 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     }
     const indexes = await rules.collection.indexes();
     expect(indexes.map((index) => Object.keys(index.key).join(','))).toContain('tenantId,productId,_id');
+  });
+
+  describe('the tombstone of a deleted rule (ADR-0085 §5)', () => {
+    const deletable = async (): Promise<AutomationRule> => {
+      await reset();
+      const created = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, name: 'Borrada', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }], stopProcessing: false }, ctx()));
+      expectOk(await ruleRepository.save(created));
+      return (await ruleRepository.findById(created.id)).unwrap();
+    };
+
+    it('stores the rule and product ids as BSON UUIDs with the tenant, indexed by tenant and product', async () => {
+      const rule = await deletable();
+      rule.delete(ctx());
+      expectOk(await ruleRepository.save(rule));
+      const doc = (await tombstones.collection.findOne({})) as unknown as { _id: unknown; tenantId: unknown; productId: unknown; name: string; deletedAt: unknown };
+      for (const stored of [doc._id, doc.tenantId, doc.productId]) {
+        expect(stored).toBeInstanceOf(mongo.Binary);
+        expect((stored as InstanceType<typeof mongo.Binary>).sub_type).toBe(mongo.Binary.SUBTYPE_UUID);
+      }
+      expect(doc.name).toBe('Borrada');
+      expect(doc.deletedAt).toBeInstanceOf(Date);
+      const indexes = await tombstones.collection.indexes();
+      expect(indexes.map((index) => Object.keys(index.key).join(','))).toContain('tenantId,productId,_id');
+    });
+
+    it('deletes nothing and records no event when its tombstone cannot be written: one transaction', async () => {
+      const rule = await deletable();
+      // A tombstone already there with the same id: its insert fails inside the transaction of the delete.
+      await tombstones.collection.insertOne({ _id: toBinary(rule.id), tenantId: toBinary(TEST_TENANT_ID), productId: toBinary(PRODUCT), name: 'x', deletedAt: new Date() } as never);
+      rule.delete(ctx());
+      await expect(ruleRepository.save(rule)).rejects.toThrow();
+      expect((await ruleRepository.findById(rule.id)).isSome()).toBe(true);
+      expect(await outbox.countDocuments({ type: 'automations.rule-deleted' })).toBe(0);
+    });
   });
 
   /**

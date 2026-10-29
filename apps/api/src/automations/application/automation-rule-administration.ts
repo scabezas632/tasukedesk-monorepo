@@ -382,7 +382,10 @@ export class ListAutomationRuleLabels {
     const allowed = this.members.check(query.actor, productId);
     if (allowed.isErr()) return allowed;
     if (!(await this.products.productExists(productId))) return Err(new ProductNotFoundError(productId));
-    const rows = await this.rules.listByProduct(productId);
-    return Ok({ items: rows.map((rule) => ({ id: rule.id, name: rule.toSnapshot().name })) });
+    const live = (await this.rules.listByProduct(productId)).map((rule) => ({ id: rule.id, name: rule.toSnapshot().name }));
+    // A deleted rule keeps its name in the history (§5): its tombstone, after the live rules (an id is never both).
+    const known = new Set(live.map((row) => row.id));
+    const deleted = (await this.rules.listDeletedLabels(productId)).filter((row) => !known.has(row.id));
+    return Ok({ items: [...live, ...deleted] });
   }
 }

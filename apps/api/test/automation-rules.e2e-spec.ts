@@ -1,4 +1,4 @@
-import { automationRuleCreatedSchema, automationRuleListSchema, automationRuleSchema, automationVersionSchema, statusCatalogSchema, topicCreatedSchema } from '@tasuke/contracts';
+import { automationRuleCreatedSchema, automationRuleLabelListSchema, automationRuleListSchema, automationRuleSchema, automationVersionSchema, statusCatalogSchema, topicCreatedSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { configurationWorld } from './support/configuration-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -15,7 +15,7 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
   let topic: string;
 
   beforeEach(async () => {
-    await Promise.all(['automation_rules', 'automation_rule_orders'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['automation_rules', 'automation_rule_orders', 'automation_rule_tombstones'].map((name) => w.connection.collection(name).deleteMany({})));
     admin = await world.productAdminOf(w.productA);
     const catalog = statusCatalogSchema.parse((await w.as(w.http.get(`/v1/products/${w.productA}/statuses`), admin).expect(200)).body);
     solved = catalog.statuses.find((status) => status.category === 'SOLVED')?.id as string;
@@ -63,6 +63,20 @@ describe('automation rules through the app: /v1/products/:productId/automation-r
     expect(types).toEqual(['automations.rule-created', 'automations.rule-updated', 'automations.rule-enabled', 'automations.rule-disabled']);
     const outbox = JSON.stringify(await w.connection.collection('outbox').find({ type: /^automations\./ }).toArray());
     for (const secret of ['Canary', 'Cerrar', 'Urgentes', '4321']) expect(outbox).not.toContain(secret);
+  });
+
+  // ADR-0085 §5: the history names a rule by its id; a deleted rule keeps its name for any agent of the product, and the live list no longer has it.
+  it('keeps naming a deleted rule in the labels of its product, and only there', async () => {
+    const kept = await create({ name: 'Sigue' });
+    const gone = await create({ name: 'Borrada' });
+    await w.as(w.http.delete(`${rules()}/${gone.id}`), admin).expect(204);
+    const agent = w.agent(w.ada); // an AGENT of A, not its admin
+    const labels = automationRuleLabelListSchema.parse((await w.as(w.http.get(`${rules()}/labels`), agent).expect(200)).body);
+    expect(labels.items.map((item) => [item.id, item.name])).toEqual([[kept.id, 'Sigue'], [gone.id, 'Borrada']]);
+    expect((await list()).items.map((item) => item.id)).toEqual([kept.id]);
+    const otherAdmin = await world.productAdminOf(w.productB);
+    const other = automationRuleLabelListSchema.parse((await w.as(w.http.get(`${rules(w.productB)}/labels`), otherAdmin).expect(200)).body);
+    expect(other.items.map((item) => item.id)).not.toContain(gone.id);
   });
 
   it('refuses a stale edit and a stale reorder with 409, and a reorder that is not every rule once with 422', async () => {

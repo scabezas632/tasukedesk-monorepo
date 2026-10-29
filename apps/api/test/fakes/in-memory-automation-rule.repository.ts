@@ -4,7 +4,7 @@ import type { AutomationExampleSeeds } from '../../src/automations/domain/automa
 import type { AutomationNoticeRuleSeeds, SeededNoticeRules } from '../../src/automations/domain/automation-notice-rules.js';
 import { AutomationRule } from '../../src/automations/domain/automation-rule.js';
 import type { AutomationRuleSnapshot } from '../../src/automations/domain/automation-rule.js';
-import type { AutomationRuleOrderRepository, AutomationRuleRepository } from '../../src/automations/domain/automation-rule.repository.js';
+import type { AutomationRuleOrderRepository, AutomationRuleRepository, DeletedAutomationRuleLabel } from '../../src/automations/domain/automation-rule.repository.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -15,6 +15,8 @@ import { TenantRows } from '../in-memory/tenant-rows.js';
 /** Same contract as the Mongo repository: a write conditional on the version; a deleted rule is removed. */
 export class InMemoryAutomationRuleRepository implements AutomationRuleRepository {
   private readonly rows = new TenantRows<AutomationRuleSnapshot>();
+  /** What a delete leaves (ADR-0085 §5), written with it, as the Mongo store does in one transaction. */
+  private readonly tombstones = new TenantRows<{ id: string; productId: string; name: string }>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<AutomationRule>> {
@@ -28,10 +30,18 @@ export class InMemoryAutomationRuleRepository implements AutomationRuleRepositor
     return Promise.resolve(this.rows.values().filter((row) => row.productId === product).map((row) => AutomationRule.fromSnapshot(row)));
   }
 
+  listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(this.tombstones.values().filter((row) => row.productId === product).map(({ id, name }) => ({ id, name })));
+  }
+
   save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>> {
     const snapshot = rule.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AutomationRule', snapshot.id)));
-    if (rule.isDeleted) this.rows.delete(snapshot.id);
+    if (rule.isDeleted) {
+      this.rows.delete(snapshot.id);
+      this.tombstones.set(snapshot.id, { id: snapshot.id, productId: snapshot.productId, name: snapshot.name });
+    }
     else this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...rule.pullEvents());
     return Promise.resolve(Ok(undefined));

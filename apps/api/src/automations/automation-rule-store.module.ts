@@ -15,6 +15,7 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import {
   AUTOMATION_RULE_MODEL,
   AUTOMATION_RULE_ORDER_MODEL,
+  AUTOMATION_RULE_TOMBSTONE_MODEL,
   AUTOMATION_RULE_ORDER_REPOSITORY,
   AUTOMATION_PENDING_RULES,
   AUTOMATION_RULE_REPOSITORY,
@@ -49,8 +50,8 @@ import type { AutomationTicketTally } from './domain/automation-rule-run.js';
 import { AutomationRuleNoticeTemplates } from './infrastructure/automation-rule-notice-templates.js';
 import type { AutomationRuleRepository } from './domain/automation-rule.repository.js';
 import { AUTOMATION_NOTICE_TEMPLATE_DIRECTORY, PRECREATED_NOTICE_RULE_DIRECTORY } from '../ticketing/ticketing.tokens.js';
-import { AutomationRuleOrderSchema, AutomationRuleSchema } from './infrastructure/persistence/automation-rule.schema.js';
-import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './infrastructure/persistence/automation-rule.schema.js';
+import { AutomationRuleOrderSchema, AutomationRuleSchema, AutomationRuleTombstoneSchema } from './infrastructure/persistence/automation-rule.schema.js';
+import type { AutomationRuleDoc, AutomationRuleOrderDoc, AutomationRuleTombstoneDoc } from './infrastructure/persistence/automation-rule.schema.js';
 import { MongoAutomationRuleOrderRepository, MongoAutomationRuleRepository, MongoPendingAutomationRules } from './infrastructure/persistence/mongo-automation-rule.repository.js';
 
 /** Registers the payload contract of every automations event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
@@ -68,11 +69,14 @@ class AutomationEventRegistration implements OnModuleInit {
   imports: [MongoModule, EventingModule],
   providers: [
     { provide: AUTOMATION_RULE_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleDoc>('AutomationRule', AutomationRuleSchema), inject: [TENANT_MODELS] },
+    // ADR-0085 §5: what a deleted rule leaves, so the history keeps its name.
+    { provide: AUTOMATION_RULE_TOMBSTONE_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleTombstoneDoc>('AutomationRuleTombstone', AutomationRuleTombstoneSchema), inject: [TENANT_MODELS] },
     { provide: AUTOMATION_RULE_ORDER_MODEL, useFactory: (models: TenantModels) => models.model<AutomationRuleOrderDoc>('AutomationRuleOrder', AutomationRuleOrderSchema), inject: [TENANT_MODELS] },
     {
       provide: AUTOMATION_RULE_REPOSITORY,
-      useFactory: (model: Model<AutomationRuleDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoAutomationRuleRepository(new TenantScopedCollection(model, tenants), writer),
-      inject: [AUTOMATION_RULE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      useFactory: (model: Model<AutomationRuleDoc>, writer: AggregateWriter, tenants: TenantContext, tombstones: Model<AutomationRuleTombstoneDoc>) =>
+        new MongoAutomationRuleRepository(new TenantScopedCollection(model, tenants), writer, new TenantScopedCollection(tombstones, tenants)),
+      inject: [AUTOMATION_RULE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, AUTOMATION_RULE_TOMBSTONE_MODEL],
     },
     // ADR-0085 §9: the migrated notice rules pending activation, which the post-rollout step makes plain enabled.
     {

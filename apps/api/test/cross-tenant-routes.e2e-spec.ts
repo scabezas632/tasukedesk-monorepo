@@ -52,6 +52,8 @@ const answering = (p: Probe, body: unknown): Probe => ({ ...p, answers: body });
 const notFoundIn = (ticketId: string) => ({ ticketId, outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
 const NOT_FOUND = 404;
 /** A personal notice stored in B, forged for the attacker of A (its recipient is A's platform admin): only the tenancy keeps it from A. */
+const B_TOMBSTONE_ID = '019a0000-0000-7000-8000-00000000b0c1';
+const B_TOMBSTONE_NAME = 'Canary Deleted Rule B';
 const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
@@ -577,6 +579,14 @@ describe.each<[string, WorldLocation]>([
       readAt: null,
       expiresAt: new Date(Date.now() + 86_400_000),
     } as never);
+    // The tombstone of a deleted rule of B (ADR-0085 §5), forged under A's product id: A's labels must never name it.
+    await world.dataOf('b').collection('automation_rule_tombstones').insertOne({
+      _id: toBinary(B_TOMBSTONE_ID),
+      tenantId: toBinary(b.tenantId),
+      productId: toBinary(a.productId),
+      name: B_TOMBSTONE_NAME,
+      deletedAt: new Date(),
+    } as never);
     await storeZendeskImport(b, 'B');
     await storeZendeskImport(a, 'A');
     // B reads its own run and its report: A's 404 on the same ids below is the tenancy, never a run that is not there.
@@ -651,6 +661,14 @@ describe.each<[string, WorldLocation]>([
     expect(count.unreadCount).toBe(list.items.filter((item) => (item as { readAt?: unknown }).readAt === null).length);
     const stored = await world.dataOf('b').collection('agent_notifications').findOne({ _id: toBinary(B_NOTICE_ID) });
     expect(stored?.['readAt']).toBeNull();
+  });
+
+  it('never names a deleted rule of B in the automation labels of A, even one stored under A\'s product', async () => {
+    const { a } = world;
+    const body = (await a.http.get(`/v1/products/${a.productId}/automation-rules/labels`).set(attacker).expect(200)).body as { items: Array<{ id: string; name: string }> };
+    expect(body.items.map((item) => item.id)).toContain(a.automationRuleId);
+    expect(body.items.map((item) => item.id)).not.toContain(B_TOMBSTONE_ID);
+    expect(JSON.stringify(body)).not.toContain(B_TOMBSTONE_NAME);
   });
 
   it('lists only A\'s own providers in the sign-in options of A\'s organization', async () => {

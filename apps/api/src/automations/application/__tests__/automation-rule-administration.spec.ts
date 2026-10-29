@@ -315,6 +315,14 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       expect(labels.items.map((row) => [row.id, row.name])).toEqual([[first, 'Primera'], [second, 'Segunda']]);
     });
 
+    it('keeps naming a rule after it is deleted, next to the live ones', async () => {
+      const first = await created({ name: 'Primera' });
+      const second = await created({ name: 'Segunda' });
+      expectOk(await new DeleteAutomationRule(deps).execute({ actor: admin, productId: PRODUCT, ruleId: second }));
+      const labels = expectOk(await new ListAutomationRuleLabels(deps.rules, deps.products, new ProductMemberReadPolicy()).execute({ actor: agent('AGENT'), productId: PRODUCT }));
+      expect(labels.items.map((row) => [row.id, row.name])).toEqual([[first, 'Primera'], [second, 'Segunda']]);
+    });
+
     it('refuses agents with no role in the product', async () => {
       await created();
       const outsider = agent('AGENT', OTHER_PRODUCT);

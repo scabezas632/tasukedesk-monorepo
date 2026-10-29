@@ -135,6 +135,50 @@ export function automationRuleRepositoryContract(make: () => Promise<AutomationR
     expect((await world.events()).filter((event) => event.type === AUTOMATION_RULE_DELETED)).toEqual([{ type: AUTOMATION_RULE_DELETED, payload: { ruleId: loaded.id, productId: PRODUCT } }]);
   });
 
+  describe('the label a deleted rule leaves (ADR-0085 §5: its name stays in the history)', () => {
+    it('keeps the id and name of a deleted rule for its product, by any letter case, and none for another product', async () => {
+      const kept = await stored({ name: 'Sigue' });
+      const gone = await stored({ name: 'Borrada' });
+      await stored({ productId: OTHER_PRODUCT, name: 'Ajena' });
+      expect(await world.rules.listDeletedLabels(PRODUCT)).toEqual([]);
+      gone.delete(ctx());
+      expectOk(await world.rules.save(gone));
+      expect(await world.rules.listDeletedLabels(PRODUCT.toUpperCase())).toEqual([{ id: gone.id, name: 'Borrada' }]);
+      expect(await world.rules.listDeletedLabels(OTHER_PRODUCT)).toEqual([]);
+      expect(await world.rules.listDeletedLabels('not-an-id')).toEqual([]);
+      expect((await world.rules.listByProduct(PRODUCT)).map((r) => r.id)).toEqual([kept.id]);
+    });
+
+    it('keeps the name the rule had when it was deleted', async () => {
+      const loaded = await stored({ name: 'Antes' });
+      expectOk(loaded.update({ name: 'Después', trigger: loaded.trigger, conditions: loaded.conditions, actions: loaded.actions, stopProcessing: false }, ctx()));
+      expectOk(await world.rules.save(loaded));
+      const current = (await world.rules.findById(loaded.id)).unwrap();
+      current.delete(ctx());
+      expectOk(await world.rules.save(current));
+      expect(await world.rules.listDeletedLabels(PRODUCT)).toEqual([{ id: loaded.id, name: 'Después' }]);
+    });
+
+    it('leaves no label for a stale delete, which removes nothing', async () => {
+      const loaded = await stored();
+      const stale = (await world.rules.findById(loaded.id)).unwrap();
+      loaded.disable(ctx());
+      expectOk(await world.rules.save(loaded));
+      stale.delete(ctx());
+      expectErr(await world.rules.save(stale), ConcurrencyError);
+      expect(await world.rules.listDeletedLabels(PRODUCT)).toEqual([]);
+    });
+
+    it('keeps the labels of each organization apart (ADR-0030)', async () => {
+      const gone = await stored({ name: 'Borrada' });
+      gone.delete(ctx());
+      expectOk(await world.rules.save(gone));
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect(await world.rules.listDeletedLabels(PRODUCT)).toEqual([]);
+      });
+    });
+  });
+
   it('lists the rules of one product, enabled or not, and none of another product', async () => {
     const first = await stored();
     const second = await stored({ name: 'Segunda' });

@@ -7,19 +7,23 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { AutomationRuleOrder } from '../../domain/automation-rule-order.js';
 import type { AutomationRule } from '../../domain/automation-rule.js';
-import type { AutomationRuleOrderRepository, AutomationRuleRepository, PendingAutomationRules } from '../../domain/automation-rule.repository.js';
+import type { AutomationRuleOrderRepository, AutomationRuleRepository, DeletedAutomationRuleLabel, PendingAutomationRules } from '../../domain/automation-rule.repository.js';
 import { toAggregate, toDocument } from './automation-rule.mapper.js';
 import { PENDING_ACTIVATION } from './automation-rule.schema.js';
-import type { AutomationRuleDoc, AutomationRuleOrderDoc } from './automation-rule.schema.js';
+import type { AutomationRuleDoc, AutomationRuleOrderDoc, AutomationRuleTombstoneDoc } from './automation-rule.schema.js';
 
 const RULE = 'AutomationRule';
 const ORDER = 'AutomationRuleOrder';
 
-/** `automation_rules` (ADR-0085) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. */
+/**
+ * `automation_rules` (ADR-0085) behind the tenant chokepoint, written with its events through the AggregateWriter (ADR-0021), conditional on the version. A
+ * delete leaves a tombstone in `automation_rule_tombstones` in the same transaction (§5).
+ */
 export class MongoAutomationRuleRepository implements AutomationRuleRepository {
   constructor(
     private readonly rules: TenantScopedCollection<AutomationRuleDoc>,
     private readonly writer: AggregateWriter,
+    private readonly tombstones: TenantScopedCollection<AutomationRuleTombstoneDoc>,
   ) {}
 
   async findById(id: string): Promise<Option<AutomationRule>> {
@@ -35,6 +39,12 @@ export class MongoAutomationRuleRepository implements AutomationRuleRepository {
     return (await this.rules.find({ productId: toBinary(product) })).map(toAggregate);
   }
 
+  async listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]> {
+    const product = canonicalUuid(productId);
+    if (product === undefined) return [];
+    return (await this.tombstones.find({ productId: toBinary(product) }, { projection: { _id: 1, name: 1 } })).map((doc) => ({ id: fromBinary(doc._id), name: doc.name }));
+  }
+
   /**
    * A rule pending activation (ADR-0085 §9) stays in the form the previous release ignores while it is saved still enabled, and stops being pending once it
    * is turned off. Read at the version the save is conditional on: the activation moves the version, so a save loaded before it conflicts.
@@ -47,12 +57,18 @@ export class MongoAutomationRuleRepository implements AutomationRuleRepository {
     return this.writer.saveAggregate(this.rules, rule, { aggregateType: RULE, document: stored });
   }
 
-  /** The definitive delete (ADR-0085 §7): the record goes, conditional on the version it was loaded with, and its event is written in the same transaction. */
+  /**
+   * The definitive delete (ADR-0085 §7): the record goes, conditional on the version it was loaded with; its tombstone (id, product, name, §5) and its event are
+   * written in the same transaction, so a delete that fails leaves neither.
+   */
   private async remove(rule: AutomationRule): Promise<Result<void, ConcurrencyError>> {
     const events = rule.peekEvents();
+    const { productId, name } = rule.toSnapshot();
+    const deletedAt = events.at(-1)?.occurredAt ?? new Date();
     const outcome = await this.writer.atomically(async (): Promise<Result<void, ConcurrencyError>> => {
       const { deletedCount } = await this.rules.deleteOne({ _id: toBinary(rule.id), version: rule.version });
       if (deletedCount === 0) return Err(new ConcurrencyError(RULE, rule.id));
+      await this.tombstones.create([{ _id: toBinary(rule.id), productId: toBinary(productId), name, deletedAt }]);
       await this.writer.record(events);
       return Ok(undefined);
     });

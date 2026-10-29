@@ -3,6 +3,12 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import type { AutomationRuleOrder } from './automation-rule-order.js';
 import type { AutomationRule } from './automation-rule.js';
 
+/** What a deleted rule leaves behind (ADR-0085 §5): its id and the name it had, so the history still names it. */
+export interface DeletedAutomationRuleLabel {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** The `automation_rules` collection (ADR-0085), in the organization of the context. */
 export interface AutomationRuleRepository {
   /** Any letter case of the id finds it; a value that is not an id finds nothing. */
@@ -14,6 +20,11 @@ export interface AutomationRuleRepository {
    * deleted rule (`isDeleted`) is removed instead, with its event.
    */
   save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>>;
+  /**
+   * The rules of the product deleted since tombstones exist (ADR-0085 §5), as id and name: a delete writes its tombstone in the same transaction. Rules deleted
+   * before have none. Empty for a product that is not an id. The live rules never come from here.
+   */
+  listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]>;
 }
 
 /** The `automation_rule_orders` collection: one ordered list per product (ADR-0085 §4, §7). */
