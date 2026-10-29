@@ -304,6 +304,17 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
       expect((await run({ companyId: COMPANY, topicId: TOPIC }, { excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] })).skipped).toEqual(['EXCLUDED_COMPANY']);
     });
 
+    it('keeps sending a survey already opened for the cycle when the list names it later, since its notice may have left', async () => {
+      const surveys = new InMemorySatisfactionSurveyRepository();
+      const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const opened = SatisfactionSurvey.open(
+        { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: TOPIC, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
+        system,
+      ).unwrap();
+      await surveys.save(opened);
+      expect(await run({ companyId: COMPANY, topicId: TOPIC }, { excludedCompanyIds: [COMPANY], excludedTopicIds: [TOPIC] }, surveys)).toMatchObject({ skipped: [], noticeSent: true });
+    });
+
     it('checks the exclusion list before the frequency cap', async () => {
       const surveys = new InMemorySatisfactionSurveyRepository();
       const system = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
