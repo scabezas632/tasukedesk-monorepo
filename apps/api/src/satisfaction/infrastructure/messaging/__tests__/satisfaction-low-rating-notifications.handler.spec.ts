@@ -107,6 +107,22 @@ describe('SatisfactionLowRatingNotificationsHandler (ADR-0086 §7)', () => {
     expect(store.all()).toEqual([expect.objectContaining({ recipientId: AGENT, kind: 'SATISFACTION_LOW_RATING', satisfactionRating: 0, satisfactionScale: 'THUMBS', ticketNumber: 'IBU-9' })]);
   });
 
+  it('tells the assignee once per survey: sending the optional reasons re-rates but does not notify again', async () => {
+    await handler.handle(envelope(ratedPayload()));
+    await handler.handle({ ...envelope({ ...ratedPayload(), reasonIds: ['00000000-0000-7000-8000-0000000000f2'] }), id: '00000000-0000-7000-8000-0000000000e2' });
+    await handler.handle({ ...envelope(ratedPayload()), id: '00000000-0000-7000-8000-0000000000e3' });
+    expect(store.all()).toHaveLength(1);
+  });
+
+  it('tells the assignee again for the survey of a new resolution cycle', async () => {
+    const first = (await surveys.findById(surveyId)).unwrap().toSnapshot();
+    const next = SatisfactionSurvey.fromSnapshot({ ...first, id: '00000000-0000-7000-8000-0000000000c2', resolutionCycle: 2 });
+    await surveys.save(next);
+    await handler.handle(envelope(ratedPayload()));
+    await handler.handle({ ...envelope({ ...ratedPayload(), surveyId: next.toSnapshot().id, resolutionCycle: 2 }), id: '00000000-0000-7000-8000-0000000000e2' });
+    expect(store.all()).toHaveLength(2);
+  });
+
   it('tells nobody when the bell is off, the rating is not low, or there is no assignee', async () => {
     products.set(PRODUCT, 'Portal', { satisfactionSurvey: { ...DEFAULT_SATISFACTION_SURVEY_SETTINGS, lowRatingBellEnabled: false } });
     await handler.handle(envelope(ratedPayload()));

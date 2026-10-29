@@ -385,6 +385,26 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=').expect(303);
   });
 
+  it('tells the assignee of a low rating once, though sending the reasons and refreshing re-rate the survey (ADR-0086 §7)', async () => {
+    const slow = '00000000-0000-7000-8000-0000000000d1';
+    await w
+      .as(w.http.put(`/v1/products/${w.productA}/satisfaction-survey`), admin)
+      .send({ enabled: true, delayHours: 1, frequencyCapDays: 0, scale: 'THUMBS', lowRatingReasons: [{ id: slow, text: 'Lento' }], lowRatingBellEnabled: true, template: TEMPLATE })
+      .expect(204);
+    const ticketId = await openEmailTicket();
+    await solve(ticketId);
+    await runDueSurveyTasks();
+    const page = `/v1/public/satisfaction-surveys/${encodeURIComponent(surveyTokenOf((await surveyNotices())[0]?.text ?? ''))}`;
+
+    await w.http.post(page).type('form').send('rating=0').expect(200);
+    await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=Lento').expect(303);
+    await w.http.post(page).type('form').send('rating=0&reasonsOffered=1&comment=Lento').expect(303);
+    await settle();
+
+    expect(await w.connection.collection('outbox').countDocuments({ type: 'satisfaction.rated' })).toBe(3);
+    expect(await w.connection.collection('agent_notifications').countDocuments({ recipientId: toBinary(w.ada), kind: 'SATISFACTION_LOW_RATING' })).toBe(1);
+  });
+
   it('records survey-skipped when the ticket suppresses the survey', async () => {
     const ticketId = await openEmailTicket();
     await w.as(w.http.put(`/v1/tickets/${ticketId}/satisfaction-survey-suppressed`), w.agent(w.ada)).send({ suppressed: true }).expect(204);
