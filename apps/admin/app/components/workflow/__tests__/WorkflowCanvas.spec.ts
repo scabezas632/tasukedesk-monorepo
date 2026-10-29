@@ -15,7 +15,8 @@ async function open(published = [structuredClone(v1)], nodes: Array<{ statusId: 
   const catalogue = catalogueProps();
   await made.store.load();
   const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: placed.layout, ...catalogue.props }, attachTo: document.body });
-  return { ...made, ...placed, catalogue, wrapper };
+  // `calls` and `behavior` are the layout's (the canvas BFF); the workflow store's fake answers through `storeBehavior`.
+  return { ...made, ...placed, storeBehavior: made.behavior, catalogue, wrapper };
 }
 type Opened = Awaited<ReturnType<typeof open>>;
 type Wrapper = Opened['wrapper'];
@@ -570,5 +571,28 @@ describe('the transition mode of the side panel (ADR-0093 §5)', () => {
     await panel.get('form').trigger('submit');
     expect(opened.store.state.draft).toContainEqual(edgeOf({ fromStatusId: 'wait', toStatusId: 'done', validators: ['NO_OPEN_ESCALATIONS'] }));
     opened.wrapper.unmount();
+  });
+});
+
+describe('the canvas and a version conflict', () => {
+  it('closes the canvas for good when a conflict arrives, and opens it again only when asked', async () => {
+    const opened = await open();
+    const { wrapper, storeBehavior, published, store, calls } = opened;
+    store.dropEdge('done', 'closed');
+    await showCanvas(wrapper);
+    published.unshift(version(2, [...v1.transitions, transition('closed', 'prog')]));
+    storeBehavior.publishing = () => Promise.reject(refusal(409, 'CONCURRENT_MODIFICATION'));
+    await store.publish();
+    await flushPromises();
+    expect(store.state.conflict).toBeDefined();
+    expect((wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(false);
+    const reads = calls.filter((call) => call.url.endsWith('/workflow-canvas')).length;
+    await wrapper.get('[data-part="rebase"]').trigger('click');
+    await flushPromises();
+    expect((wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(false);
+    expect(calls.filter((call) => call.url.endsWith('/workflow-canvas'))).toHaveLength(reads);
+    await showCanvas(wrapper);
+    expect((wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(true);
+    wrapper.unmount();
   });
 });

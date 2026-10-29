@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -88,6 +88,13 @@ const targetsFor = (from: Status): Status[] => stepTargets(state.value.draft, pr
 
 // The canvas modal: closed unless the administrator opens it; not kept anywhere, so the editor always opens on the list.
 const canvasOpen = ref(false);
+// A conflict takes the place of the list and closes the canvas for good: it opens again only when the administrator asks.
+watch(
+  () => state.value.conflict,
+  (conflict) => {
+    if (conflict !== undefined) canvasOpen.value = false;
+  },
+);
 function save(edge: Edge): void {
   props.store.setEdge(edge);
   step.value = undefined;
@@ -354,7 +361,7 @@ async function publish(): Promise<void> {
       @close="step = undefined"
     />
     <WorkflowCanvasModal
-      :open="canvasOpen && !state.conflict"
+      :open="canvasOpen"
       :edges="state.draft"
       :statuses="statuses"
       :teams="teams"
