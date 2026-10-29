@@ -9,7 +9,9 @@ import { canvasEdgeKey } from './workflow-canvas-layout.schema.js';
 import type { CanvasEdgeDoc, WorkflowCanvasLayoutDoc } from './workflow-canvas-layout.schema.js';
 
 /** A stored arrow back to the domain, or nothing when its key is not a pair of ids or its values left the closed lists: one bad row never hides the whole layout. */
-function toEdge(key: string, doc: CanvasEdgeDoc): CanvasEdge[] {
+function toEdge(key: string, doc: CanvasEdgeDoc | null | undefined): CanvasEdge[] {
+  // The document is written only through `styleEdge`, but a row edited by hand may hold anything: what is not an object is skipped like any other unreadable row.
+  if (typeof doc !== 'object' || doc === null) return [];
   const [from, to, ...rest] = key.split('>').map((id) => canonicalUuid(id));
   const style = canvasEdgeStyle(doc);
   if (from === undefined || to === undefined || rest.length > 0 || style.isErr()) return [];

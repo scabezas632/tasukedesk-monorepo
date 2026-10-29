@@ -7,7 +7,7 @@ import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-bin
 import { MongoWorkflowCanvasLayoutRepository } from '../mongo-workflow-canvas-layout.repository.js';
 import { WorkflowCanvasLayoutSchema } from '../workflow-canvas-layout.schema.js';
 import type { WorkflowCanvasLayoutDoc } from '../workflow-canvas-layout.schema.js';
-import { NEW, OPEN, PRODUCT, workflowCanvasLayoutRepositoryContract } from './workflow-canvas-layout.repository.contract.js';
+import { NEW, OPEN, PRODUCT, SOLVED, workflowCanvasLayoutRepositoryContract } from './workflow-canvas-layout.repository.contract.js';
 
 describe('MongoWorkflowCanvasLayoutRepository', () => {
   let db: TestDatabase;
@@ -51,15 +51,24 @@ describe('MongoWorkflowCanvasLayoutRepository', () => {
     expect(raw[0]?.edges).toEqual({ [`${NEW}>${OPEN}`]: { shape: 'straight', fromAnchor: 'bottom-start', toAnchor: null } });
   });
 
-  it('ignores a stored arrow style it cannot read instead of failing the whole layout', async () => {
+  it('skips every stored arrow style it cannot read and still answers the readable ones', async () => {
     await reset();
     await layouts.collection.insertOne({
       _id: toBinary(PRODUCT),
       tenantId: toBinary(TEST_TENANT_ID),
       nodes: {},
-      edges: { [`${NEW}>${OPEN}`]: { shape: 'wavy', fromAnchor: null, toAnchor: null }, 'no-pair': { shape: 'curved', fromAnchor: null, toAnchor: null } },
+      edges: {
+        [`${OPEN}>${NEW}`]: { shape: 'straight', fromAnchor: 'left-start', toAnchor: null },
+        [`${NEW}>${OPEN}`]: { shape: 'wavy', fromAnchor: null, toAnchor: null },
+        [`${NEW}>${SOLVED}`]: null,
+        [`${SOLVED}>${NEW}`]: 'curved',
+        [`${OPEN}>${SOLVED}`]: { shape: 'curved', fromAnchor: 'middle', toAnchor: null },
+        'no-pair': { shape: 'curved', fromAnchor: null, toAnchor: null },
+      },
     } as never);
-    expect((await store.findByProduct(PRODUCT)).edgesAmong([NEW, OPEN])).toEqual([]);
+    expect((await store.findByProduct(PRODUCT)).edgesAmong([NEW, OPEN, SOLVED])).toEqual([
+      { fromStatusId: OPEN, toStatusId: NEW, style: { shape: 'straight', fromAnchor: 'left-start', toAnchor: null } },
+    ]);
   });
 
   it('lets concurrent writes of different nodes all land (atomic per-node update)', async () => {
