@@ -15,7 +15,8 @@ import UiSelect from '../ui/UiSelect.vue';
  * one the current workflow points at...). Without a status it creates one, and only there is the category chosen. These are catalogue actions: they apply at once, not when the workflow is
  * published, and the configuration the editor reads is read again after each (`submit`).
  */
-const props = defineProps<{ status: Status | undefined; productId: string; defaultNewStatusId: string; submit: SubmitAction; titleId: string }>();
+/** `mode` says what the panel is for, never the presence of `status`: a status that is missing in `edit` mode shows nothing rather than the form that creates one. */
+const props = defineProps<{ mode: 'edit' | 'create'; status: Status | undefined; productId: string; defaultNewStatusId: string; submit: SubmitAction; titleId: string }>();
 const emit = defineEmits<{ close: []; addStep: [statusId: string] }>();
 const { t, te } = useI18n();
 
@@ -70,7 +71,7 @@ async function create(): Promise<void> {
       tabindex="-1"
       data-part="panel-title"
     >
-      {{ status ? status.name : t('config.workflow.canvas.newStatus') }}
+      {{ mode === 'edit' ? (status?.name ?? '') : t('config.workflow.canvas.newStatus') }}
     </h2>
     <p
       class="cfg-muted"
@@ -79,7 +80,7 @@ async function create(): Promise<void> {
       {{ t('config.workflow.canvas.appliesNow') }}
     </p>
 
-    <template v-if="status">
+    <template v-if="mode === 'edit' && status">
       <dl class="status-panel__facts">
         <dt>{{ t('config.statuses.categoryLabel') }}</dt>
         <dd data-part="status-category">
@@ -172,7 +173,7 @@ async function create(): Promise<void> {
     </template>
 
     <form
-      v-else
+      v-else-if="mode === 'create'"
       class="status-panel__form"
       novalidate
       data-part="create-status"

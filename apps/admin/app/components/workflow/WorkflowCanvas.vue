@@ -182,6 +182,13 @@ watch(
     panel.value?.querySelector<HTMLElement>('h2')?.focus();
   },
 );
+// A status that leaves the catalogue (the configuration read again after a catalogue action) closes its panel.
+watch(
+  () => props.statuses,
+  () => {
+    if (selection.value?.kind === 'status' && statusOf(selection.value.statusId) === undefined) close();
+  },
+);
 // A step that leaves the draft (discarded, removed in the list, replaced by a rebase) closes its panel.
 watch(
   () => props.edges,
@@ -530,6 +537,7 @@ function key(event: KeyboardEvent): void {
         v-if="selection.kind === 'status' || selection.kind === 'new-status'"
         :key="selection.opening"
         :title-id="`${id}-panel`"
+        :mode="selection.kind === 'status' ? 'edit' : 'create'"
         :status="selection.kind === 'status' ? statusOf(selection.statusId) : undefined"
         :product-id="productId"
         :default-new-status-id="defaultNewStatusId"

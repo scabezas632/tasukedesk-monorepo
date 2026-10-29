@@ -493,6 +493,17 @@ describe('the status mode of the side panel (ADR-0093 §4)', () => {
     opened.wrapper.unmount();
   });
 
+  it('closes the panel of a status that leaves the catalogue, and never turns it into the new status form', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await choose(opened, 'closed');
+    expect(panelOf(opened.wrapper).attributes('data-mode')).toBe('status');
+    await opened.wrapper.setProps({ statuses: statuses.filter((status) => status.id !== 'closed') });
+    expect(opened.wrapper.find('[data-part="create-status"]').exists()).toBe(false);
+    expect(opened.wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+
   it('creates a status only with a category chosen, the one place where a category is chosen', async () => {
     const opened = await open();
     await showCanvas(opened.wrapper);
