@@ -7,7 +7,7 @@ import { DEFAULT_PRIORITY, ImportSystem } from '../../../domain/ticket-vocabular
 import type { ZendeskAttachmentSource } from './zendesk-attachment.source.js';
 import type { ZendeskMapping, ZendeskPriority } from './zendesk-mapping.js';
 import type { ExportPosition, ZendeskClient, ZendeskFailure } from './zendesk.client.js';
-import { htmlToText } from '../../../../email/infrastructure/mime/html-marks.js';
+import { htmlToText } from '../../../../shared/infrastructure/text/html-to-text.js';
 import type { ZendeskComment, ZendeskTicket, ZendeskUser } from './zendesk.schemas.js';
 
 /** Zendesk's status → Tasuke's category (ADR-0078 §3, golden rule 5). `deleted` and anything unknown are not here: they are never imported. */

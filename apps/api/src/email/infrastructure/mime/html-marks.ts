@@ -1,11 +1,5 @@
-import { convert, type FormatCallback, type HtmlToTextOptions } from 'html-to-text';
-
-/** What HTML loses on its way to text (ADR-0048 §6): scripts, styles, every image (remote ones track the reader) and anything hidden from the reader. */
-const SKIPPED = ['head', 'script', 'style', 'img', 'picture', 'svg', 'object', 'iframe', '[hidden]', '[style*="display:none"]', '[style*="display: none"]', '[style*="visibility:hidden"]', '[style*="visibility: hidden"]'];
-const TEXT_OPTIONS: HtmlToTextOptions = { wordwrap: false, selectors: SKIPPED.map((selector) => ({ selector, format: 'skip' })) };
-
-/** The HTML as sanitized text: no scripts, styles, images or hidden elements; links as text and URL. */
-export const htmlToText = (html: string): string => convert(html, TEXT_OPTIONS);
+import { convert, type FormatCallback } from 'html-to-text';
+import { HTML_TEXT_OPTIONS } from '../../../shared/infrastructure/text/html-to-text.js';
 
 /** The blocks mail programs mark as the signature (ADR-0073 §2): Gmail's `div.gmail_signature` and Outlook's `#Signature` (`SignatureN` too). */
 const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signature"]'];
@@ -15,7 +9,7 @@ const SIGNATURE_BLOCKS = ['div.gmail_signature', '#Signature', 'div[id^="Signatu
  * 60 characters, enough to find it in the body. `null` when the HTML marks no signature.
  */
 export function signatureHeadOf(html: string): string | null {
-  const text = convert(html, { ...TEXT_OPTIONS, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
+  const text = convert(html, { ...HTML_TEXT_OPTIONS, baseElements: { selectors: SIGNATURE_BLOCKS, orderBy: 'occurrence', returnDomByDefault: false } });
   const line = text.split('\n').find((candidate) => candidate.trim() !== '') ?? '';
   const head = line.replace(/\s*\[.*$/, '').trim().slice(0, 60);
   return head === '' ? null : head;

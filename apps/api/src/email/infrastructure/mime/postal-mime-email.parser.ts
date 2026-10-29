@@ -1,6 +1,7 @@
 import PostalMime from 'postal-mime';
 import type { InboundEmailParser, ParsedAddress, ParsedAttachment, ParsedEmail } from '../../application/ports/inbound-email-parser.js';
-import { cidImagesOf, htmlToText, signatureHeadOf } from './html-marks.js';
+import { htmlToText } from '../../../shared/infrastructure/text/html-to-text.js';
+import { cidImagesOf, signatureHeadOf } from './html-marks.js';
 import { type CidImage, findSignature, processImageMarkers, quoteStartOf, removeRepeatedLinks } from './inbound-body.js';
 
 const bareIds = (value: string | undefined): string[] => (value === undefined ? [] : [...value.matchAll(/<([^<>\s]+)>/g)].map((match) => match[1] ?? '').filter((id) => id !== ''));
