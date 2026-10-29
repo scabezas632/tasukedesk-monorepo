@@ -83,6 +83,9 @@ export const satisfactionSurveyBody = z
     lowRatingBellEnabled: z.boolean(),
     // ADR-0089 §3: the least role that sees the CSAT report; left out, the API keeps the product's current one.
     reportMinimumRole: z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']).optional(),
+    // ADR-0086 §11: the companies and topics that never receive the survey, up to 100 each; left out, the API keeps the product's current lists.
+    excludedCompanyIds: z.array(uuid).max(100).optional(),
+    excludedTopicIds: z.array(uuid).max(100).optional(),
     template: z.string().trim().normalize('NFC').max(2000).nullable(),
   })
   .strict();

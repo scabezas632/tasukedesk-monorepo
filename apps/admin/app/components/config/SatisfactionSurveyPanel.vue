@@ -7,6 +7,7 @@ import {
   MAX_ACTIVE_SATISFACTION_REASONS,
   MAX_SATISFACTION_SURVEY_CHARACTERS,
   MAX_SATISFACTION_SURVEY_DELAY_HOURS,
+  MAX_SATISFACTION_SURVEY_EXCLUDED_IDS,
   MAX_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS,
   MIN_SATISFACTION_SURVEY_DELAY_HOURS,
   MIN_SATISFACTION_SURVEY_FREQUENCY_CAP_DAYS,
@@ -25,9 +26,22 @@ import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-const props = defineProps<{ productId: string; productName: string; settings: SatisfactionSurveySettings; submit: SubmitAction }>();
+type Choice = { readonly value: string; readonly label: string };
+const props = withDefaults(
+  defineProps<{
+    productId: string;
+    productName: string;
+    settings: SatisfactionSurveySettings;
+    submit: SubmitAction;
+    /** ADR-0086 §11: the companies of the registry and the topics of the product the exclusion list can name, already labelled. */
+    companies?: readonly Choice[];
+    topics?: readonly Choice[];
+  }>(),
+  { companies: () => [], topics: () => [] },
+);
 const { t, te } = useI18n();
 const action = useDialogAction(props.submit);
 const root = ref<HTMLElement>();
@@ -39,6 +53,8 @@ const scale = ref<SatisfactionScale>('THUMBS');
 const lowRatingBellEnabled = ref(true);
 const lowRatingReasons = ref<SatisfactionLowRatingReason[]>([]);
 const reportMinimumRole = ref<SatisfactionSurveySettingsReportMinimumRole>('PRODUCT_ADMIN');
+const excludedCompanyIds = ref<string[]>([]);
+const excludedTopicIds = ref<string[]>([]);
 const template = ref('');
 
 const load = (settings: SatisfactionSurveySettings): void => {
@@ -49,6 +65,8 @@ const load = (settings: SatisfactionSurveySettings): void => {
   lowRatingBellEnabled.value = settings.lowRatingBellEnabled;
   lowRatingReasons.value = settings.lowRatingReasons.map((r) => ({ ...r }));
   reportMinimumRole.value = settings.reportMinimumRole;
+  excludedCompanyIds.value = [...settings.excludedCompanyIds];
+  excludedTopicIds.value = [...settings.excludedTopicIds];
   template.value = settings.template ?? '';
 };
 watch(() => props.settings, load, { immediate: true });
@@ -172,6 +190,8 @@ const body = (): ConfigureSatisfactionSurveyRequest => {
       .map((r) => ({ id: r.id, text: r.text.trim(), archived: r.archived }))
       .filter((r) => r.text !== '' || storedReasonIds.value.has(r.id)),
     reportMinimumRole: reportMinimumRole.value,
+    excludedCompanyIds: [...excludedCompanyIds.value],
+    excludedTopicIds: [...excludedTopicIds.value],
     template: text === '' ? null : text,
   };
 };
@@ -258,6 +278,31 @@ async function save(): Promise<void> {
           />
           <p class="csat__hint">{{ t('config.satisfactionSurvey.reportMinimumRole.hint') }}</p>
         </div>
+        <section
+          class="csat__exclusions"
+          data-part="csat-exclusions"
+        >
+          <h3>{{ t('config.satisfactionSurvey.exclusions.title') }}</h3>
+          <p class="csat__hint">{{ t('config.satisfactionSurvey.exclusions.hint') }}</p>
+          <div class="csat__row">
+            <div data-part="csat-excluded-companies">
+              <UiMultiSelect
+                v-model="excludedCompanyIds"
+                :label="t('config.satisfactionSurvey.exclusions.companies')"
+                :options="companies"
+                :max="MAX_SATISFACTION_SURVEY_EXCLUDED_IDS"
+              />
+            </div>
+            <div data-part="csat-excluded-topics">
+              <UiMultiSelect
+                v-model="excludedTopicIds"
+                :label="t('config.satisfactionSurvey.exclusions.topics')"
+                :options="topics"
+                :max="MAX_SATISFACTION_SURVEY_EXCLUDED_IDS"
+              />
+            </div>
+          </div>
+        </section>
         <section class="csat__reasons">
           <h3>{{ t('config.satisfactionSurvey.reasons.title') }}</h3>
           <p class="csat__hint">{{ t('config.satisfactionSurvey.reasons.hint') }}</p>
@@ -403,6 +448,7 @@ async function save(): Promise<void> {
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 }
+.csat__exclusions,
 .csat__reasons {
   display: grid;
   gap: var(--space-3);

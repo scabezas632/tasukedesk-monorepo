@@ -3,6 +3,7 @@ import ConfigPage from '../../components/config/ConfigPage.vue';
 import SatisfactionSurveyPanel from '../../components/config/SatisfactionSurveyPanel.vue';
 import type { SatisfactionSurveySettings } from '@tasuke/sdk';
 import type { ConfigAction } from '../../utils/config-actions';
+import { satisfactionExclusionChoices } from '../../utils/satisfaction-survey';
 
 const { t } = useI18n();
 const api = useApi();
@@ -12,7 +13,11 @@ const { data: settings, error: settingsError, refresh: refreshSettings } = useAs
   () => (productId.value === undefined ? Promise.resolve(null) : api<SatisfactionSurveySettings>(`/api/products/${productId.value}/satisfaction-survey`)),
   { watch: [productId] },
 );
-const { productName, state: baseState, code: baseCode, retry, submit: send } = useConfigScreen({ alsoRefresh: refreshSettings });
+const { productName, directory, state: baseState, code: baseCode, retry, submit: send } = useConfigScreen({ alsoRefresh: refreshSettings });
+// ADR-0086 §11: the exclusion list names companies of the registry and topics of the product, from the directory the panel already reads.
+const exclusionChoices = computed(() =>
+  satisfactionExclusionChoices(directory.value, settings.value?.excludedTopicIds ?? [], (name) => t('config.satisfactionSurvey.exclusions.archivedTopic', { name })),
+);
 
 const failed = computed(() => settingsError.value);
 const state = computed(() => (baseState.value !== 'ready' ? baseState.value : failed.value ? 'error' : !settings.value ? 'loading' : 'ready'));
@@ -36,6 +41,8 @@ useHead({ title: () => t('config.satisfactionSurvey.title') });
       :product-id="productId"
       :product-name="productName"
       :settings="settings"
+      :companies="exclusionChoices.companies"
+      :topics="exclusionChoices.topics"
       :submit="submit"
     />
   </ConfigPage>

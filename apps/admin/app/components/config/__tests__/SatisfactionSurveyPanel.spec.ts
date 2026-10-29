@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import type { SatisfactionSurveySettings } from '@tasuke/sdk';
@@ -22,8 +23,21 @@ const settings: SatisfactionSurveySettings = {
 };
 const ok: ConfigOutcome = { ok: true };
 
+const ACME = '00000000-0000-7000-8000-0000000000a1';
+const BETA = '00000000-0000-7000-8000-0000000000a2';
+const BILLING = '00000000-0000-7000-8000-0000000000f1';
+const LOGIN = '00000000-0000-7000-8000-0000000000f2';
+const companies = [
+  { value: ACME, label: 'Acme Construcciones' },
+  { value: BETA, label: 'Beta Ingeniería' },
+];
+const topics = [
+  { value: BILLING, label: 'Facturación' },
+  { value: LOGIN, label: 'Aplicación › Login' },
+];
+
 function panel(submit = vi.fn<(action: ConfigAction) => Promise<ConfigOutcome>>(() => Promise.resolve(ok)), current: SatisfactionSurveySettings = settings) {
-  const wrapper = mount(SatisfactionSurveyPanel, { props: { productId: 'p', productName: 'Acme', settings: current, submit }, attachTo: document.body });
+  const wrapper = mount(SatisfactionSurveyPanel, { props: { productId: 'p', productName: 'Acme', settings: current, companies, topics, submit }, attachTo: document.body });
   return { wrapper, submit };
 }
 
@@ -72,6 +86,8 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
         lowRatingBellEnabled: true,
         lowRatingReasons: [],
         reportMinimumRole: 'SUPERVISOR',
+        excludedCompanyIds: [],
+        excludedTopicIds: [],
         template: DEFAULT_TEMPLATE,
       },
     });
@@ -166,6 +182,48 @@ describe('the satisfaction survey editor (ADR-0086 §1)', () => {
       expect(wrapper.get('[data-part="csat-reason-add"]').attributes('disabled')).toBeDefined();
       await wrapper.get('[data-part="csat-archived-reason"] [data-part="csat-reason-unarchive"]').trigger('click');
       expect(wrapper.findAll('[data-part="csat-reason"]')).toHaveLength(20);
+      wrapper.unmount();
+    });
+  });
+
+  describe('the exclusion list (ADR-0086 §11)', () => {
+    const exclusion = (wrapper: ReturnType<typeof panel>['wrapper'], part: string) => wrapper.get(`[data-part="${part}"]`);
+    async function pick(wrapper: ReturnType<typeof panel>['wrapper'], part: string, label: string, on = true): Promise<void> {
+      const box = exclusion(wrapper, part);
+      if (!box.find('[data-part="menu-panel"]').exists()) await box.get('[data-part="multi-select-trigger"]').trigger('click');
+      await nextTick();
+      const row = exclusion(wrapper, part).findAll('[data-part="menu-panel"] .check').find((check) => check.get('label').text() === label);
+      await row!.get('input').setValue(on);
+    }
+    const sentBody = async (wrapper: ReturnType<typeof panel>['wrapper'], submit: ReturnType<typeof panel>['submit']) => {
+      await wrapper.get('[data-part="csat-save"]').trigger('click');
+      await flushPromises();
+      return (submit.mock.calls.at(-1)?.[0] as unknown as { body: Record<string, unknown> }).body;
+    };
+
+    it('names both lists and explains that the survey never reaches them', () => {
+      const { wrapper } = panel();
+      const section = wrapper.get('[data-part="csat-exclusions"]');
+      expect(section.text()).toContain(es.config.satisfactionSurvey.exclusions.title);
+      expect(section.text()).toContain(es.config.satisfactionSurvey.exclusions.hint);
+      expect(exclusion(wrapper, 'csat-excluded-companies').text()).toContain(es.config.satisfactionSurvey.exclusions.companies);
+      expect(exclusion(wrapper, 'csat-excluded-topics').text()).toContain(es.config.satisfactionSurvey.exclusions.topics);
+      wrapper.unmount();
+    });
+
+    it('starts from the stored lists and sends the companies and topics chosen', async () => {
+      const { wrapper, submit } = panel(undefined, { ...settings, excludedCompanyIds: [BETA], excludedTopicIds: [] });
+      await pick(wrapper, 'csat-excluded-companies', 'Acme Construcciones');
+      await pick(wrapper, 'csat-excluded-topics', 'Aplicación › Login');
+      expect(await sentBody(wrapper, submit)).toMatchObject({ excludedCompanyIds: [ACME, BETA], excludedTopicIds: [LOGIN] });
+      wrapper.unmount();
+    });
+
+    it('sends an emptied list as empty', async () => {
+      const { wrapper, submit } = panel(undefined, { ...settings, excludedCompanyIds: [ACME], excludedTopicIds: [BILLING] });
+      await pick(wrapper, 'csat-excluded-companies', 'Acme Construcciones', false);
+      await pick(wrapper, 'csat-excluded-topics', 'Facturación', false);
+      expect(await sentBody(wrapper, submit)).toMatchObject({ excludedCompanyIds: [], excludedTopicIds: [] });
       wrapper.unmount();
     });
   });

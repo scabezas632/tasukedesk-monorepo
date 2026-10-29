@@ -257,4 +257,14 @@ describe('the satisfaction survey settings (ADR-0086, ADR-0089)', () => {
     expect(satisfactionSurveyBody.safeParse({ ...body, lowRatingReasons: many(100) }).success).toBe(true);
     expect(satisfactionSurveyBody.safeParse({ ...body, lowRatingReasons: many(101) }).success).toBe(false);
   });
+
+  it('takes the companies and topics that never receive the survey, optional, up to 100 ids each (ADR-0086 §11)', () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, i) => `00000000-0000-7000-8000-${(0xe000 + i).toString(16).padStart(12, '0')}`);
+    for (const field of ['excludedCompanyIds', 'excludedTopicIds'] as const) {
+      expect(satisfactionSurveyBody.parse(body)).not.toHaveProperty(field);
+      expect(satisfactionSurveyBody.parse({ ...body, [field]: ids(100) })[field]).toHaveLength(100);
+      expect(satisfactionSurveyBody.safeParse({ ...body, [field]: ids(101) }).success).toBe(false);
+      expect(satisfactionSurveyBody.safeParse({ ...body, [field]: ['acme'] }).success).toBe(false);
+    }
+  });
 });

@@ -739,7 +739,9 @@
         "CYCLE_STALE": "Resolution cycle changed before send",
         "TICKET_NOT_RESOLVED": "Ticket was not resolved when send ran",
         "SURVEY_LINK_UNAVAILABLE": "Survey link could not be built",
-        "NOTICE_NOT_SENT": "Survey e-mail was not sent"
+        "NOTICE_NOT_SENT": "Survey e-mail was not sent",
+        "EXCLUDED_COMPANY": "The contact's company is excluded from the survey",
+        "EXCLUDED_TOPIC": "The ticket's topic is excluded from the survey"
       }
     },
     "imported": {
@@ -2049,6 +2051,13 @@
         "AGENT": "Every agent of the product",
         "SUPERVISOR": "Supervisors and administrators",
         "PRODUCT_ADMIN": "Product administrators only"
+      },
+      "exclusions": {
+        "title": "Exclusions (optional)",
+        "hint": "Tickets from these companies or with these topics never receive the survey. Checked when the survey is sent.",
+        "companies": "Excluded companies",
+        "topics": "Excluded topics",
+        "archivedTopic": "{name} (archived)"
       },
       "reasons": {
         "title": "Low-rating reasons (optional)",

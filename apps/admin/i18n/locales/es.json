@@ -739,7 +739,9 @@
         "CYCLE_STALE": "El ciclo de resolución cambió antes del envío",
         "TICKET_NOT_RESOLVED": "El ticket no estaba resuelto al enviar",
         "SURVEY_LINK_UNAVAILABLE": "No se pudo generar el enlace de la encuesta",
-        "NOTICE_NOT_SENT": "No se envió el correo de la encuesta"
+        "NOTICE_NOT_SENT": "No se envió el correo de la encuesta",
+        "EXCLUDED_COMPANY": "La empresa del contacto está excluida de la encuesta",
+        "EXCLUDED_TOPIC": "El tema del ticket está excluido de la encuesta"
       }
     },
     "imported": {
@@ -2049,6 +2051,13 @@
         "AGENT": "Todos los agentes del producto",
         "SUPERVISOR": "Supervisores y administradores",
         "PRODUCT_ADMIN": "Solo administradores del producto"
+      },
+      "exclusions": {
+        "title": "Exclusiones (opcional)",
+        "hint": "Los tickets de estas empresas o con estos temas nunca reciben la encuesta. Se revisa al momento del envío.",
+        "companies": "Empresas excluidas",
+        "topics": "Temas excluidos",
+        "archivedTopic": "{name} (archivado)"
       },
       "reasons": {
         "title": "Motivos de calificación baja (opcional)",
