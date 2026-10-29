@@ -119,10 +119,12 @@ describe('the satisfaction survey of a product (ADR-0086 §1): ConfigureSatisfac
 
   describe('the exclusion list (ADR-0086 §11)', () => {
     const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } });
+    // A distinct, deterministic name for every topic a test plants.
+    let planted = 0;
     const topicOf = async (ofProduct: string, archived = false): Promise<string> => {
       const found = await topics.findByProduct(ofProduct);
       const tree = found.isSome() ? found.unwrap() : expectOk(TopicTree.plant(ofProduct));
-      const id = expectOk(tree.addTopic({ name: `Topic ${String(Math.random())}`, parentTopicId: null }, system()));
+      const id = expectOk(tree.addTopic({ name: `Topic ${String((planted += 1))}`, parentTopicId: null }, system()));
       if (archived) expectOk(tree.archiveTopic(id, system()));
       expectOk(await topics.save(tree));
       return id;
