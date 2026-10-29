@@ -22,7 +22,7 @@ export interface AutomationRuleRepository {
   save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>>;
   /**
    * The rules of the product deleted since tombstones exist (ADR-0085 §5), as id and name: a delete writes its tombstone in the same transaction. Rules deleted
-   * before have none. Empty for a product that is not an id. The live rules never come from here.
+   * before have none. Oldest delete first, then by id. Empty for a product that is not an id. The live rules never come from here.
    */
   listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]>;
 }

@@ -16,7 +16,7 @@ import { TenantRows } from '../in-memory/tenant-rows.js';
 export class InMemoryAutomationRuleRepository implements AutomationRuleRepository {
   private readonly rows = new TenantRows<AutomationRuleSnapshot>();
   /** What a delete leaves (ADR-0085 §5), written with it, as the Mongo store does in one transaction. */
-  private readonly tombstones = new TenantRows<{ id: string; productId: string; name: string }>();
+  private readonly tombstones = new TenantRows<{ id: string; productId: string; name: string; deletedAt: Date }>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<AutomationRule>> {
@@ -32,7 +32,9 @@ export class InMemoryAutomationRuleRepository implements AutomationRuleRepositor
 
   listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]> {
     const product = canonicalUuid(productId);
-    return Promise.resolve(this.tombstones.values().filter((row) => row.productId === product).map(({ id, name }) => ({ id, name })));
+    const rows = this.tombstones.values().filter((row) => row.productId === product);
+    rows.sort((a, b) => a.deletedAt.getTime() - b.deletedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return Promise.resolve(rows.map(({ id, name }) => ({ id, name })));
   }
 
   save(rule: AutomationRule): Promise<Result<void, ConcurrencyError>> {
@@ -40,7 +42,7 @@ export class InMemoryAutomationRuleRepository implements AutomationRuleRepositor
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('AutomationRule', snapshot.id)));
     if (rule.isDeleted) {
       this.rows.delete(snapshot.id);
-      this.tombstones.set(snapshot.id, { id: snapshot.id, productId: snapshot.productId, name: snapshot.name });
+      this.tombstones.set(snapshot.id, { id: snapshot.id, productId: snapshot.productId, name: snapshot.name, deletedAt: rule.peekEvents().at(-1)?.occurredAt ?? new Date() });
     }
     else this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...rule.pullEvents());

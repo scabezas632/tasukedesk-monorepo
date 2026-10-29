@@ -42,7 +42,8 @@ export class MongoAutomationRuleRepository implements AutomationRuleRepository {
   async listDeletedLabels(productId: string): Promise<DeletedAutomationRuleLabel[]> {
     const product = canonicalUuid(productId);
     if (product === undefined) return [];
-    return (await this.tombstones.find({ productId: toBinary(product) }, { projection: { _id: 1, name: 1 } })).map((doc) => ({ id: fromBinary(doc._id), name: doc.name }));
+    const docs = await this.tombstones.find({ productId: toBinary(product) }, { projection: { _id: 1, name: 1 }, sort: { deletedAt: 1, _id: 1 } });
+    return docs.map((doc) => ({ id: fromBinary(doc._id), name: doc.name }));
   }
 
   /**

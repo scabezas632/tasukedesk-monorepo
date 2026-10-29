@@ -149,6 +149,22 @@ export function automationRuleRepositoryContract(make: () => Promise<AutomationR
       expect((await world.rules.listByProduct(PRODUCT)).map((r) => r.id)).toEqual([kept.id]);
     });
 
+    it('lists the labels in the order the rules were deleted, then by id, whatever order they were written in', async () => {
+      const zeta = await stored({ name: 'Zeta' });
+      const alfa = await stored({ name: 'Alfa' });
+      const beta = await stored({ name: 'Beta' });
+      zeta.delete(ctx());
+      expectOk(await world.rules.save(zeta));
+      // Written after Zeta's but stamped a minute earlier: another process with its own clock.
+      clock.advance({ minutes: -1 });
+      alfa.delete(ctx());
+      expectOk(await world.rules.save(alfa));
+      clock.advance({ minutes: 1 });
+      beta.delete(ctx()); // the same instant as Zeta's: the id decides
+      expectOk(await world.rules.save(beta));
+      expect((await world.rules.listDeletedLabels(PRODUCT)).map((row) => row.name)).toEqual(['Alfa', 'Zeta', 'Beta']);
+    });
+
     it('keeps the name the rule had when it was deleted', async () => {
       const loaded = await stored({ name: 'Antes' });
       expectOk(loaded.update({ name: 'Después', trigger: loaded.trigger, conditions: loaded.conditions, actions: loaded.actions, stopProcessing: false }, ctx()));
