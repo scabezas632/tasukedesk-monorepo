@@ -6,12 +6,14 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Err } from '../../../shared/kernel/result.js';
+import type { Result } from '../../../shared/kernel/result.js';
+import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InvalidSurveyRatingError, SatisfactionSurvey } from '../../domain/satisfaction-survey.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { SubmitSatisfactionSurveyRating } from '../submit-satisfaction-survey-rating.js';
+import { SUBMIT_RATING_ATTEMPTS, SubmitSatisfactionSurveyRating } from '../submit-satisfaction-survey-rating.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TICKET = '00000000-0000-7000-8000-0000000000e1';
@@ -61,24 +63,65 @@ describe('SubmitSatisfactionSurveyRating', () => {
     expect(outcome.unwrap()).toBe('EXPIRED');
   });
 
-  it('treats a concurrent save as success for the customer (duplicate POST)', async () => {
+  const settingsWithoutReasons = { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN' as const, excludedCompanyIds: [], excludedTopicIds: [], template: 'x' } };
+
+  /** A unit of work whose first `failures` runs lose a concurrent write; later runs do the work. */
+  const losingFirst = (failures: number, surveyId: string) => {
+    let runs = 0;
+    const inner = new InMemoryUnitOfWork();
+    return {
+      get runs() {
+        return runs;
+      },
+      run: <T, E>(work: () => Promise<Result<T, E>>): Promise<Result<T, E | ConcurrencyError>> => {
+        runs += 1;
+        if (runs <= failures) return Promise.resolve(Err(new ConcurrencyError('SatisfactionSurvey', surveyId)));
+        return inner.run(work);
+      },
+    };
+  };
+
+  it('reads the survey again and records the rating when a concurrent write wins the first save (last POST wins)', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
     const survey = await openSent(surveys);
     const products = new FakeReplySettingsDirectory();
-    products.set(PRODUCT, 'Acme', { satisfactionSurvey: { enabled: true, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'x' } });
-    const unitOfWork = {
-      run: () => Promise.resolve(Err(new ConcurrencyError('SatisfactionSurvey', survey.id))),
-    };
-    const submit = new SubmitSatisfactionSurveyRating(surveys, products, unitOfWork as unknown as import('../../../shared/application/unit-of-work.js').UnitOfWork, contexts);
+    products.set(PRODUCT, 'Acme', settingsWithoutReasons);
+    const unitOfWork = losingFirst(1, survey.id);
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, unitOfWork as unknown as UnitOfWork, contexts);
     const outcome = await submit.execute({
       claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') },
       tokenStatus: 'active',
       rating: 1,
       reasonIds: [],
-      comment: null,
+      comment: 'Thanks',
       reasonsOffered: false,
     });
-    expect(outcome.unwrap()).toBe('THANKS');
+    expect(expectOk(outcome)).toBe('THANKS');
+    expect(unitOfWork.runs).toBe(2);
+    const stored = (await surveys.findById(survey.id)).unwrap().toSnapshot();
+    expect(stored.rating).toBe(1);
+    expect(stored.comment).toBe('Thanks');
+  });
+
+  it('does not report a rating as saved when every attempt loses to a concurrent write', async () => {
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const survey = await openSent(surveys);
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', settingsWithoutReasons);
+    const unitOfWork = losingFirst(Number.POSITIVE_INFINITY, survey.id);
+    const submit = new SubmitSatisfactionSurveyRating(surveys, products, unitOfWork as unknown as UnitOfWork, contexts);
+    await expect(
+      submit.execute({
+        claims: { surveyId: survey.id, tenantId: TEST_TENANT_ID, expiresAt: new Date('2026-11-10') },
+        tokenStatus: 'active',
+        rating: 1,
+        reasonIds: [],
+        comment: null,
+        reasonsOffered: false,
+      }),
+    ).rejects.toBeInstanceOf(ConcurrencyError);
+    expect(unitOfWork.runs).toBe(SUBMIT_RATING_ATTEMPTS);
+    expect((await surveys.findById(survey.id)).unwrap().toSnapshot().rating).toBeNull();
   });
 
   it('accepts an archived reason (the page was opened before it was archived) and still refuses an unknown one (ADR-0089 §2)', async () => {
