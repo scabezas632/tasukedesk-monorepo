@@ -25,6 +25,8 @@ export type ConfigAction =
   | { readonly kind: 'company.rename'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
   | { readonly kind: 'company.removeDomain'; readonly companyId: string; readonly domain: string }
+  | { readonly kind: 'companySuggestion.dismiss'; readonly domain: string }
+  | { readonly kind: 'companySuggestion.restore'; readonly domain: string }
   | { readonly kind: 'agent.register'; readonly displayName: string; readonly email?: string }
   | { readonly kind: 'agent.linkIdentity'; readonly agentId: string; readonly provider: string; readonly subject: string }
   | { readonly kind: 'agent.grantRole'; readonly agentId: string; readonly productId: string; readonly role: 'AGENT' | 'SUPERVISOR' | 'PRODUCT_ADMIN' }
@@ -102,6 +104,10 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/companies/${id(action.companyId)}/domains`, body: { domain: action.domain }, successKey: 'config.toast.domainAdded' };
     case 'company.removeDomain':
       return { method: 'DELETE', url: `/api/companies/${id(action.companyId)}/domains/${id(action.domain)}`, successKey: 'config.toast.domainRemoved' };
+    case 'companySuggestion.dismiss':
+      return { method: 'POST', url: `/api/company-suggestions/${id(action.domain)}/dismiss`, successKey: 'config.toast.suggestionDismissed' };
+    case 'companySuggestion.restore':
+      return { method: 'POST', url: `/api/company-suggestions/${id(action.domain)}/restore`, successKey: 'config.toast.suggestionRestored' };
     case 'agent.register':
       return { method: 'POST', url: '/api/agents', body: { displayName: action.displayName, ...(action.email === undefined ? {} : { email: action.email }) }, successKey: 'platform.toast.agentRegistered' };
     case 'agent.linkIdentity':

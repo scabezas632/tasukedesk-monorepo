@@ -16,6 +16,8 @@ let me: { status: Ref<string>; error: Ref<unknown>; refresh: ReturnType<typeof v
 let productsError: Ref<unknown>;
 let registryCalls: number;
 let registryOutcome: Array<() => unknown>;
+let suggestionCalls: string[];
+const suggestions = { items: [{ domain: 'initech.cl', contactCount: 3, dismissed: false }], nextCursor: null };
 
 beforeEach(() => {
   agent = ref<Agent>({ platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }] });
@@ -23,7 +25,12 @@ beforeEach(() => {
   productsError = ref(undefined);
   registryCalls = 0;
   registryOutcome = [];
-  const api = vi.fn(() => {
+  suggestionCalls = [];
+  const api = vi.fn((url: string) => {
+    if (url.startsWith('/api/company-suggestions')) {
+      suggestionCalls.push(url);
+      return Promise.resolve(suggestions);
+    }
     registryCalls += 1;
     const next = registryOutcome.shift();
     return Promise.resolve().then(() => (next === undefined ? registry : next()));
@@ -122,6 +129,39 @@ describe('the companies page', () => {
     await flushPromises();
     expect(registryCalls).toBe(1);
     expect(wrapper.text()).toContain('Acme');
+    wrapper.unmount();
+  });
+
+  // ADR-0092 §3: only the administrator of the organization, who keeps the registry, sees the suggestions; a PRODUCT_ADMIN reads the registry and does not.
+  it('shows the suggestions of companies to the administrator of the organization', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(suggestionCalls).toEqual(['/api/company-suggestions?limit=50']);
+    expect(wrapper.get('[data-part="company-suggestions"]').text()).toContain('3 contactos de initech.cl sin empresa');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['an administrator of a product', { platformAdmin: false, memberships: [{ productId: 'p', role: 'PRODUCT_ADMIN' }] }],
+    ['an agent of a product', { platformAdmin: false, memberships: [{ productId: 'p', role: 'AGENT' }] }],
+  ])('neither shows nor asks for the suggestions for %s', async (_, who) => {
+    agent.value = who;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Acme');
+    expect(wrapper.find('[data-part="company-suggestions"]').exists()).toBe(false);
+    expect(suggestionCalls).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it('reads the dismissed suggestions apart when asked', async () => {
+    agent.value = { platformAdmin: true, memberships: [] };
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="company-suggestions"]').findAll('[role="tab"]')[1]!.trigger('click');
+    await flushPromises();
+    expect(suggestionCalls).toEqual(['/api/company-suggestions?limit=50', '/api/company-suggestions?limit=50&includeDismissed=true']);
     wrapper.unmount();
   });
 });

@@ -11,7 +11,8 @@ import UiInput from '../ui/UiInput.vue';
 
 /**
  * The settings of one company, on its page: its name and the e-mail domains whose customers belong to it. They are kept by the platform admin (ADR-0032), so the page shows this only to them;
- * the API decides. Creating a company stays on the list of companies.
+ * the API decides. Creating a company stays on the list of companies. Adding a domain says first what it does (ADR-0092 §6): the contacts of it without company, and their non-closed
+ * tickets without company, take this company.
  */
 const props = defineProps<{ company: Company; submit: SubmitAction }>();
 const { t } = useI18n();
@@ -177,6 +178,12 @@ async function addDomain(): Promise<void> {
         required
         :error="domainError"
       />
+      <p
+        class="cfg-muted"
+        data-part="domain-link-notice"
+      >
+        {{ t('config.companies.domainLinkNotice') }}
+      </p>
     </ConfigDialog>
   </div>
 </template>

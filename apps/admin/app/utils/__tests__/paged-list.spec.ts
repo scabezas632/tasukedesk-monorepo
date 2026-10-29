@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPagedList } from '../paged-list';
+import { createKeyedPagedList, createPagedList } from '../paged-list';
 
 interface Item {
   readonly id: string;
@@ -121,5 +121,19 @@ describe('a list read page by page', () => {
     expect(list.state.items.map((i) => i.id)).toEqual(['a']);
     expect(list.state.status).toBe('ready');
     expect(list.state.stale).toBe(true);
+  });
+});
+
+describe('a list read page by page whose rows are known by another key', () => {
+  it('appends each row once by that key', async () => {
+    const answers: Record<string, unknown> = {
+      '/api/domains?limit=2': { items: [{ domain: 'a.test' }, { domain: 'b.test' }], nextCursor: 'c2' },
+      '/api/domains?limit=2&cursor=c2': { items: [{ domain: 'b.test' }, { domain: 'c.test' }], nextCursor: null },
+    };
+    const api = vi.fn((url: string) => Promise.resolve(answers[url]));
+    const list = createKeyedPagedList<{ readonly domain: string }>({ api: api as never, url: '/api/domains', limit: 2, keyOf: (row) => row.domain });
+    await list.load();
+    await list.loadMore();
+    expect(list.state.items.map((row) => row.domain)).toEqual(['a.test', 'b.test', 'c.test']);
   });
 });

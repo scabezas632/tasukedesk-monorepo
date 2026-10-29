@@ -26,6 +26,11 @@ export interface PagedListState<T> {
  * list was read again (the filter changed, an action refreshed it) is dropped, so its rows and its cursor never join a list they do not belong to.
  */
 export function createPagedList<T extends { readonly id: string }>({ api, url, limit }: { readonly api: Api; readonly url: string; readonly limit: number }) {
+  return createKeyedPagedList<T>({ api, url, limit, keyOf: (item) => item.id });
+}
+
+/** `createPagedList` for rows known by another key than an `id` (a company suggestion is its domain): `keyOf` says which, so a row two pages repeat is kept once. */
+export function createKeyedPagedList<T>({ api, url, limit, keyOf }: { readonly api: Api; readonly url: string; readonly limit: number; readonly keyOf: (item: T) => string }) {
   const state = reactive({ items: [], nextCursor: null, status: 'idle', error: undefined, loadingMore: false, loadMoreError: undefined, stale: false }) as PagedListState<T>;
   let filter: Filter = {};
   let generation = 0;
@@ -76,8 +81,8 @@ export function createPagedList<T extends { readonly id: string }>({ api, url, l
     try {
       const page = await api<Page<T>>(query(cursor));
       if (mine !== generation) return;
-      const known = new Set(state.items.map((item) => item.id));
-      state.items = [...state.items, ...page.items.filter((item) => !known.has(item.id))];
+      const known = new Set(state.items.map(keyOf));
+      state.items = [...state.items, ...page.items.filter((item) => !known.has(keyOf(item)))];
       state.nextCursor = page.nextCursor;
     } catch (error) {
       if (mine === generation) state.loadMoreError = error;
@@ -97,3 +102,4 @@ export function createPagedList<T extends { readonly id: string }>({ api, url, l
 }
 
 export type PagedList<T extends { readonly id: string }> = ReturnType<typeof createPagedList<T>>;
+export type KeyedPagedList<T> = ReturnType<typeof createKeyedPagedList<T>>;

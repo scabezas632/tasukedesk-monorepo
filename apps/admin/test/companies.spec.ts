@@ -126,6 +126,78 @@ test.describe('the companies', () => {
     await expect(page.locator('[data-part="read-only"]')).toHaveText(message('config.companies.readOnly'));
     await expect(page.getByRole('button', { name: message('config.companies.add') })).toHaveCount(0);
     await expect(page.getByRole('button', { name: message('config.companies.addDomain') })).toHaveCount(0);
+    await expect(page.locator('[data-part="company-suggestions"]')).toHaveCount(0); // ADR-0092 §3: the suggestions are the organization administrator's only
+  });
+
+  // ADR-0092 §3, §6: a domain no company has, with contacts without company, is suggested to the organization's administrator: the domain and a count, nothing else. Dismissed ones
+  // are listed apart and can be restored; creating a company from one proposes the first label as the name and adds the domain with the registry's usual calls.
+  test('the administrator of the organization dismisses, restores and creates a company from a suggested domain @critical', async ({ page }) => {
+    const world = await seedWorkspace();
+    const label = `northwind-${tag()}`;
+    const domain = `${label}.test`;
+    await world.openTicket({ body: 'No puedo entrar', requester: `ana@${domain}`, requesterName: 'Ana' });
+    await world.openTicket({ body: 'Tampoco yo', requester: `luis@${domain}`, requesterName: 'Luis' });
+    const admin = await platformAdminClient();
+    // The read model follows the contacts through the outbox, a moment after the tickets open: wait for the API to count them (bounded polling, no fixed sleep).
+    await expect
+      .poll(async () => {
+        let cursor: string | undefined;
+        do {
+          const page = await admin.companySuggestionsList({ limit: 100, ...(cursor === undefined ? {} : { cursor }) });
+          const found = page.items.find((item) => item.domain === domain);
+          if (found !== undefined) return found.contactCount;
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor !== undefined);
+        return 0;
+      }, { timeout: 20_000 })
+      .toBe(2);
+
+    await signIn(page, agent);
+    await page.goto('/companies');
+    const section = page.locator('[data-part="company-suggestions"]');
+    const suggestion = section.locator('[data-part="suggestion"]').filter({ hasText: domain });
+    const tab = (key: string): Locator => section.getByRole('tab', { name: message(key) });
+    /** The list is by count, a page at a time: a domain with few contacts may be on a later page. */
+    const reveal = async (): Promise<void> => {
+      for (let pages = 0; pages < 20 && (await suggestion.count()) === 0 && (await section.locator('[data-part="load-more"]').count()) > 0; pages += 1) {
+        await section.locator('[data-part="load-more"]').click();
+        await expect.poll(() => section.locator('[data-part="load-more"][aria-busy="true"]').count()).toBe(0);
+      }
+    };
+
+    await test.step('says how many contacts of the domain have no company, and nothing else about them', async () => {
+      await reveal();
+      await expect(suggestion.locator('[data-part="suggestion-text"]')).toHaveText(message('config.companies.suggestions.count', { count: 2, domain }, 2));
+      await expect(suggestion).not.toContainText('Ana');
+      await expect(suggestion.getByRole('link')).toHaveCount(0);
+    });
+
+    await test.step('dismisses it, and lists it apart with the way to restore it', async () => {
+      await suggestion.getByRole('button', { name: message('config.companies.suggestions.dismissOf', { domain }) }).click();
+      await expect(toast(page, 'config.toast.suggestionDismissed')).toBeVisible();
+      await expect(suggestion).toHaveCount(0);
+      await tab('config.companies.suggestions.tabs.dismissed').click();
+      await reveal();
+      await suggestion.getByRole('button', { name: message('config.companies.suggestions.restoreOf', { domain }) }).click();
+      await expect(toast(page, 'config.toast.suggestionRestored')).toBeVisible();
+      await expect(suggestion).toHaveCount(0);
+      await tab('config.companies.suggestions.tabs.suggested').click();
+      await reveal();
+      await expect(suggestion).toBeVisible();
+    });
+
+    const name = `Northwind ${tag()}`;
+    await test.step('creates the company with the proposed name edited and the domain, after saying what adding the domain does', async () => {
+      await suggestion.getByRole('button', { name: message('config.companies.suggestions.createOf', { domain }) }).click();
+      await expect(dialog(page).getByLabel(message('config.name.label'))).toHaveValue(label.charAt(0).toUpperCase() + label.slice(1));
+      await expect(dialog(page).getByLabel(message('config.companies.domainLabel'))).toHaveValue(domain);
+      await expect(dialog(page).locator('[data-part="domain-link-notice"]')).toHaveText(message('config.companies.domainLinkNotice'));
+      await dialog(page).getByLabel(message('config.name.label')).fill(name);
+      await dialog(page).getByRole('button', { name: message('config.companies.createSubmit') }).click();
+      await expect(toast(page, 'config.toast.companyCreated')).toBeVisible();
+      await expect(suggestion).toHaveCount(0);
+      await expect(companyRow(page, name).locator('[data-part="domain"]')).toHaveText([domain]);
+    });
   });
 
   // A product knows a customer that has a ticket in it, however the ticket was opened (ADR-0032, updated). Linking from a ticket updates THAT ticket at once; the customer's other open

@@ -207,6 +207,11 @@ export const customerCompanyBody = z.object({ companyId: uuid.nullable(), includ
 export const companyParams = z.object({ companyId: uuid });
 /** A company and one of its domains in a path: the text is bounded here, what is a domain is the API's to say. */
 export const companyDomainParams = z.object({ companyId: uuid, domain: z.string().min(1).max(512) });
+/** The suggestions of companies (ADR-0092 §3, §6): a page, with the dismissed ones too when asked; one suggestion is named by its domain, bounded here (what is a domain is the API's). */
+export const companySuggestionsQuery = z
+  .object({ includeDismissed: z.enum(['true', 'false']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() })
+  .strict();
+export const companySuggestionParams = z.object({ domain: z.string().min(1).max(512) });
 
 /**
  * The contacts directory (ADR-0057). A list asks with ids and paging only; the text of a search is personal data and travels in the body of a POST, never in an address (docs/04), so `q` in

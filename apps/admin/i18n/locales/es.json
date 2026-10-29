@@ -107,6 +107,7 @@
     "COMPANY_NOT_FOUND": "La empresa ya no existe.",
     "INVALID_COMPANY_DATA": "Los datos de la empresa no son válidos: el nombre va de 1 a 200 caracteres y el dominio debe ser un dominio.",
     "COMPANY_NAME_TAKEN": "Ya hay una empresa con ese nombre.",
+    "COMPANY_SUGGESTION_NOT_FOUND": "Esa sugerencia ya no existe: puede que el dominio ya tenga empresa o que ya no queden contactos sin empresa.",
     "COMPANY_DOMAIN_TAKEN": "Otra empresa ya tiene ese dominio.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "Ese dominio es de un proveedor de correo gratuito y no puede identificar a una empresa.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Solo el administrador del producto puede cambiar la empresa de un cliente.",
@@ -1584,7 +1585,9 @@
       "slaDefaultPolicyChanged": "Política por defecto cambiada.",
       "slaPolicyAssigned": "Política de la empresa cambiada.",
       "teamRenamed": "Equipo renombrado.",
-      "productRenamed": "Producto renombrado."
+      "productRenamed": "Producto renombrado.",
+      "suggestionDismissed": "Sugerencia descartada.",
+      "suggestionRestored": "Sugerencia restaurada."
     },
     "roles": {
       "AGENT": "Agente",
@@ -1824,7 +1827,35 @@
       "domainHint": "Solo el dominio, por ejemplo acme.com. Los clientes con un correo de ese dominio pasan a esta empresa.",
       "domainSubmit": "Añadir dominio",
       "domainEmpty": "Escribe un dominio.",
-      "domainTooLong": "El dominio admite hasta 512 caracteres."
+      "domainTooLong": "El dominio admite hasta 512 caracteres.",
+      "domainLinkNotice": "Los contactos sin empresa con un correo de este dominio, y sus tickets no cerrados que no tienen empresa, pasarán a esta empresa.",
+      "suggestions": {
+        "title": "Sugerencias de empresas",
+        "description": "Dominios de correo de clientes sin empresa que ninguna empresa tiene. Crea la empresa si corresponde o descarta el dominio; nunca se crea una empresa sola.",
+        "tabs": {
+          "label": "Sugerencias de empresas",
+          "suggested": "Sugeridas",
+          "dismissed": "Descartadas"
+        },
+        "count": "{count} contacto de {domain} sin empresa | {count} contactos de {domain} sin empresa",
+        "create": "Crear empresa",
+        "createOf": "Crear una empresa con el dominio {domain}",
+        "dismiss": "Descartar",
+        "dismissOf": "Descartar la sugerencia de {domain}",
+        "restore": "Restaurar",
+        "restoreOf": "Restaurar la sugerencia de {domain}",
+        "nameHint": "Propuesto a partir del dominio. Puedes cambiarlo.",
+        "nameKept": "La empresa ya se creó con este nombre; falta añadirle el dominio.",
+        "loading": "Cargando sugerencias…",
+        "empty": {
+          "title": "No hay sugerencias",
+          "text": "Cuando clientes sin empresa escriban desde un dominio que ninguna empresa tiene, aparecerá aquí."
+        },
+        "emptyDismissed": {
+          "title": "No hay sugerencias descartadas",
+          "text": "Las sugerencias que descartes se ven aquí y se pueden restaurar."
+        }
+      }
     },
     "forbiddenPlatform": {
       "title": "Solo para administradores de la organización",

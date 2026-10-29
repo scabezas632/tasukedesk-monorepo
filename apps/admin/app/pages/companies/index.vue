@@ -2,6 +2,8 @@
 import { computed } from 'vue';
 import type { Company } from '@tasuke/sdk';
 import CompaniesPanel from '../../components/config/CompaniesPanel.vue';
+import CompanySuggestions from '../../components/companies/CompanySuggestions.vue';
+import { useCompanySuggestions } from '../../composables/useCompanySuggestions';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
@@ -27,6 +29,9 @@ const screen = computed(() =>
 const retry = (): Promise<unknown> => Promise.all([me.refresh(), registry.refresh()]);
 // A company changes the names every ticket shows, so the directory of the product in use is read again with the registry.
 const submit = useConfigSubmit(() => Promise.all([registry.refresh(), refreshDirectory()]));
+// ADR-0092 §3: the suggestions are the organization administrator's, the only one who writes the registry; a PRODUCT_ADMIN reads the registry and is not asked about them.
+const organizationAdmin = computed(() => agent.value?.platformAdmin === true);
+const suggestions = useCompanySuggestions(organizationAdmin, () => Promise.all([registry.refresh(), refreshDirectory()]));
 </script>
 
 <template>
@@ -44,5 +49,27 @@ const submit = useConfigSubmit(() => Promise.all([registry.refresh(), refreshDir
       :can-manage="agent?.platformAdmin === true"
       :submit="submit"
     />
+    <CompanySuggestions
+      v-if="organizationAdmin"
+      class="companies__suggestions"
+      :suggestions="suggestions.rows.value"
+      :view="suggestions.view.value"
+      :status="suggestions.status.value"
+      :error-code="suggestions.errorCode.value"
+      :has-more="suggestions.hasMore.value"
+      :loading-more="suggestions.loadingMore.value"
+      :load-more-error="suggestions.loadMoreError.value"
+      :submit="suggestions.submit"
+      :create-company="suggestions.createCompany"
+      @update:view="suggestions.view.value = $event"
+      @load-more="suggestions.loadMore()"
+      @retry="suggestions.retry()"
+    />
   </ConfigPage>
 </template>
+
+<style scoped>
+.companies__suggestions {
+  margin-top: var(--space-6);
+}
+</style>

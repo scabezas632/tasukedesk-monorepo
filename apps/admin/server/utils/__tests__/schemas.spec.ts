@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -266,5 +266,23 @@ describe('the satisfaction survey settings (ADR-0086, ADR-0089)', () => {
       expect(satisfactionSurveyBody.safeParse({ ...body, [field]: ids(101) }).success).toBe(false);
       expect(satisfactionSurveyBody.safeParse({ ...body, [field]: ['acme'] }).success).toBe(false);
     }
+  });
+});
+
+// ADR-0092 §6: the suggestions of companies, a page at a time, with or without the dismissed ones, and one of them by its domain.
+describe('the company suggestions', () => {
+  it('reads a page with or without the dismissed ones, and nothing else', () => {
+    expect(companySuggestionsQuery.parse({})).toEqual({});
+    expect(companySuggestionsQuery.parse({ includeDismissed: 'true', limit: '50', cursor: 'abc' })).toEqual({ includeDismissed: 'true', limit: 50, cursor: 'abc' });
+    expect(companySuggestionsQuery.parse({ includeDismissed: 'false' })).toEqual({ includeDismissed: 'false' });
+    expect(() => companySuggestionsQuery.parse({ includeDismissed: 'yes' })).toThrow(ZodError);
+    expect(() => companySuggestionsQuery.parse({ limit: '101' })).toThrow(ZodError);
+    expect(() => companySuggestionsQuery.parse({ q: 'acme' })).toThrow(ZodError);
+  });
+
+  it('names a suggestion by its domain, bounded here; what is a domain is the API\'s to say', () => {
+    expect(companySuggestionParams.parse({ domain: 'acme.cl' })).toEqual({ domain: 'acme.cl' });
+    expect(() => companySuggestionParams.parse({ domain: '' })).toThrow(ZodError);
+    expect(() => companySuggestionParams.parse({ domain: 'a'.repeat(513) })).toThrow(ZodError);
   });
 });

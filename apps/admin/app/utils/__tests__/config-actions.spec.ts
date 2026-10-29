@@ -25,6 +25,8 @@ const cases: Array<[string, ConfigAction, { method: string; url: string; body?: 
   ['renames a company', { kind: 'company.rename', companyId: 'c', name: 'Acme SA' }, { method: 'PUT', url: '/api/companies/c/name', body: { name: 'Acme SA' }, successKey: 'config.toast.companyRenamed' }],
   ['removes a domain from a company', { kind: 'company.removeDomain', companyId: 'c', domain: 'acme.test' }, { method: 'DELETE', url: '/api/companies/c/domains/acme.test', successKey: 'config.toast.domainRemoved' }],
   ['adds a domain to a company', { kind: 'company.addDomain', companyId: 'c', domain: 'acme.test' }, { method: 'POST', url: '/api/companies/c/domains', body: { domain: 'acme.test' }, successKey: 'config.toast.domainAdded' }],
+  ['dismisses a company suggestion', { kind: 'companySuggestion.dismiss', domain: 'acme.cl' }, { method: 'POST', url: '/api/company-suggestions/acme.cl/dismiss', successKey: 'config.toast.suggestionDismissed' }],
+  ['restores a company suggestion', { kind: 'companySuggestion.restore', domain: 'acme.cl' }, { method: 'POST', url: '/api/company-suggestions/acme.cl/restore', successKey: 'config.toast.suggestionRestored' }],
   ['registers an agent', { kind: 'agent.register', displayName: 'Barbara Liskov' }, { method: 'POST', url: '/api/agents', body: { displayName: 'Barbara Liskov' }, successKey: 'platform.toast.agentRegistered' }],
   [
     'registers an agent with an e-mail',

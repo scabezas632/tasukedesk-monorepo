@@ -35,6 +35,14 @@ describe('adding a domain', () => {
     return dialogOf(wrapper, es.config.companies.domainTitle.replace('{company}', name));
   };
 
+  // ADR-0092 §6: adding a domain links the contacts of it that have no company, and their non-closed tickets without company take it too.
+  it('warns that the contacts of the domain without company, and their non-closed tickets without company, will take this company', async () => {
+    const { wrapper } = make({ company: globex });
+    const dialog = await open(wrapper, 'Globex');
+    expect(dialog.get('[data-part="domain-link-notice"]').text()).toBe(es.config.companies.domainLinkNotice);
+    wrapper.unmount();
+  });
+
   it('names the company, sends the domain trimmed and closes', async () => {
     const { wrapper, submit } = make({ company: globex });
     const dialog = await open(wrapper, 'Globex');

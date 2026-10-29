@@ -107,6 +107,7 @@
     "COMPANY_NOT_FOUND": "The company no longer exists.",
     "INVALID_COMPANY_DATA": "The company data is not valid: the name has 1 to 200 characters and the domain must be a domain.",
     "COMPANY_NAME_TAKEN": "A company with that name already exists.",
+    "COMPANY_SUGGESTION_NOT_FOUND": "That suggestion no longer exists: the domain may already have a company, or no contacts without a company are left.",
     "COMPANY_DOMAIN_TAKEN": "Another company already has that domain.",
     "FREE_EMAIL_DOMAIN_NOT_ALLOWED": "That domain belongs to a free e-mail provider and cannot identify a company.",
     "CONTACT_ADMINISTRATION_NOT_ALLOWED": "Only the product administrator can change the company of a customer.",
@@ -1584,7 +1585,9 @@
       "slaDefaultPolicyChanged": "Default policy changed",
       "slaPolicyAssigned": "Company policy changed",
       "teamRenamed": "Team renamed.",
-      "productRenamed": "Product renamed."
+      "productRenamed": "Product renamed.",
+      "suggestionDismissed": "Suggestion dismissed.",
+      "suggestionRestored": "Suggestion restored."
     },
     "roles": {
       "AGENT": "Agent",
@@ -1824,7 +1827,35 @@
       "domainHint": "Just the domain, for example acme.com. Customers with an e-mail address on it join this company.",
       "domainSubmit": "Add domain",
       "domainEmpty": "Type a domain.",
-      "domainTooLong": "The domain can have up to 512 characters."
+      "domainTooLong": "The domain can have up to 512 characters.",
+      "domainLinkNotice": "Contacts without a company whose e-mail is from this domain, and their non-closed tickets without a company, will take this company.",
+      "suggestions": {
+        "title": "Company suggestions",
+        "description": "E-mail domains of customers without a company that no company has. Create the company when it fits or dismiss the domain; a company is never created on its own.",
+        "tabs": {
+          "label": "Company suggestions",
+          "suggested": "Suggested",
+          "dismissed": "Dismissed"
+        },
+        "count": "{count} contact from {domain} without a company | {count} contacts from {domain} without a company",
+        "create": "Create company",
+        "createOf": "Create a company with the domain {domain}",
+        "dismiss": "Dismiss",
+        "dismissOf": "Dismiss the suggestion for {domain}",
+        "restore": "Restore",
+        "restoreOf": "Restore the suggestion for {domain}",
+        "nameHint": "Proposed from the domain. You can change it.",
+        "nameKept": "The company was already created with this name; its domain is still to be added.",
+        "loading": "Loading suggestions…",
+        "empty": {
+          "title": "No suggestions",
+          "text": "When customers without a company write from a domain no company has, it will show up here."
+        },
+        "emptyDismissed": {
+          "title": "No dismissed suggestions",
+          "text": "The suggestions you dismiss show up here and can be restored."
+        }
+      }
     },
     "forbiddenPlatform": {
       "title": "Only for organization administrators",
