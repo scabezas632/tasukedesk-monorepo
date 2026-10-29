@@ -39,20 +39,25 @@ type ExclusionChoice = { readonly value: string; readonly label: string };
 
 /**
  * ADR-0086 §11: what the exclusion list can name. Every company of the registry by name; the active topics of the product in the order of their tree, by path; and an archived topic
- * only when the list already names it (a ticket can still carry it), with `archivedLabel` around its path.
+ * only when the list already names it (a ticket can still carry it), with `archivedTopic` around its path. A company the list names that the registry no longer has keeps a choice,
+ * labelled `unknownCompany`, so the admin still sees it and can remove it.
  */
 export function satisfactionExclusionChoices(
   directory: Pick<Directory, 'companies' | 'topics'>,
-  excludedTopicIds: readonly string[],
-  archivedLabel: (name: string) => string,
+  excluded: { readonly companyIds: readonly string[]; readonly topicIds: readonly string[] },
+  labels: { readonly archivedTopic: (name: string) => string; readonly unknownCompany: string },
 ): { companies: ExclusionChoice[]; topics: ExclusionChoice[] } {
   const rows = topicRows(directory.topics);
-  const named = new Set(excludedTopicIds);
+  const named = new Set(excluded.topicIds);
+  const known = new Set(directory.companies.map((company) => company.id));
   return {
-    companies: sortedCompanies(directory.companies).map((company) => ({ value: company.id, label: company.name })),
+    companies: [
+      ...sortedCompanies(directory.companies).map((company) => ({ value: company.id, label: company.name })),
+      ...[...new Set(excluded.companyIds)].filter((id) => !known.has(id)).map((id) => ({ value: id, label: labels.unknownCompany })),
+    ],
     topics: [
       ...rows.filter((row) => !row.topic.archived).map((row) => ({ value: row.topic.id, label: row.path.join(' › ') })),
-      ...rows.filter((row) => row.topic.archived && named.has(row.topic.id)).map((row) => ({ value: row.topic.id, label: archivedLabel(row.path.join(' › ')) })),
+      ...rows.filter((row) => row.topic.archived && named.has(row.topic.id)).map((row) => ({ value: row.topic.id, label: labels.archivedTopic(row.path.join(' › ')) })),
     ],
   };
 }

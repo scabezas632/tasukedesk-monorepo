@@ -30,10 +30,11 @@ describe('the choices of the exclusion list (ADR-0086 §11)', () => {
     ],
     topics: [topic('t1', 'Aplicación'), topic('t2', 'Login', 't1'), topic('t3', 'Antiguo', null, true), topic('t4', 'Retirado', null, true)],
   };
-  const archived = (name: string) => `${name} (archivado)`;
+  const labels = { archivedTopic: (name: string) => `${name} (archivado)`, unknownCompany: 'Empresa ya no disponible' };
+  const none = { companyIds: [], topicIds: [] };
 
   it('offers every company by name and the active topics by their path', () => {
-    const choices = satisfactionExclusionChoices(directory as never, [], archived);
+    const choices = satisfactionExclusionChoices(directory as never, none, labels);
     expect(choices.companies).toEqual([
       { value: 'c1', label: 'acme' },
       { value: 'c2', label: 'Beta' },
@@ -45,6 +46,14 @@ describe('the choices of the exclusion list (ADR-0086 §11)', () => {
   });
 
   it('keeps offering an archived topic the list already names, marked as archived', () => {
-    expect(satisfactionExclusionChoices(directory as never, ['t3'], archived).topics.at(-1)).toEqual({ value: 't3', label: 'Antiguo (archivado)' });
+    expect(satisfactionExclusionChoices(directory as never, { ...none, topicIds: ['t3'] }, labels).topics.at(-1)).toEqual({ value: 't3', label: 'Antiguo (archivado)' });
+  });
+
+  it('keeps offering a company the list names that is no longer in the registry, so it can be removed', () => {
+    expect(satisfactionExclusionChoices(directory as never, { ...none, companyIds: ['c1', 'gone'] }, labels).companies).toEqual([
+      { value: 'c1', label: 'acme' },
+      { value: 'c2', label: 'Beta' },
+      { value: 'gone', label: 'Empresa ya no disponible' },
+    ]);
   });
 });

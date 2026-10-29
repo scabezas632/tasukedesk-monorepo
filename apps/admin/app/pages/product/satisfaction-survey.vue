@@ -16,7 +16,11 @@ const { data: settings, error: settingsError, refresh: refreshSettings } = useAs
 const { productName, directory, state: baseState, code: baseCode, retry, submit: send } = useConfigScreen({ alsoRefresh: refreshSettings });
 // ADR-0086 §11: the exclusion list names companies of the registry and topics of the product, from the directory the panel already reads.
 const exclusionChoices = computed(() =>
-  satisfactionExclusionChoices(directory.value, settings.value?.excludedTopicIds ?? [], (name) => t('config.satisfactionSurvey.exclusions.archivedTopic', { name })),
+  satisfactionExclusionChoices(
+    directory.value,
+    { companyIds: settings.value?.excludedCompanyIds ?? [], topicIds: settings.value?.excludedTopicIds ?? [] },
+    { archivedTopic: (name) => t('config.satisfactionSurvey.exclusions.archivedTopic', { name }), unknownCompany: t('config.satisfactionSurvey.exclusions.unknownCompany') },
+  ),
 );
 
 const failed = computed(() => settingsError.value);

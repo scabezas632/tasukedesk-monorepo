@@ -2057,7 +2057,8 @@
         "hint": "Los tickets de estas empresas o con estos temas nunca reciben la encuesta. Se revisa al momento del envío.",
         "companies": "Empresas excluidas",
         "topics": "Temas excluidos",
-        "archivedTopic": "{name} (archivado)"
+        "archivedTopic": "{name} (archivado)",
+        "unknownCompany": "Empresa ya no disponible"
       },
       "reasons": {
         "title": "Motivos de calificación baja (opcional)",

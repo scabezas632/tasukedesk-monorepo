@@ -2057,7 +2057,8 @@
         "hint": "Tickets from these companies or with these topics never receive the survey. Checked when the survey is sent.",
         "companies": "Excluded companies",
         "topics": "Excluded topics",
-        "archivedTopic": "{name} (archived)"
+        "archivedTopic": "{name} (archived)",
+        "unknownCompany": "Company no longer available"
       },
       "reasons": {
         "title": "Low-rating reasons (optional)",
