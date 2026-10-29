@@ -17,6 +17,7 @@ import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-s
 import { GetSatisfactionSurveyMetrics } from './application/get-satisfaction-survey-metrics.js';
 import type { CsatSurveyFactStore } from './application/ports/csat-survey-fact.store.js';
 import { SatisfactionReportPolicy } from './application/satisfaction-report.policy.js';
+import { RepositoryProductReportAccessReader } from './infrastructure/products/repository-product-report-access.reader.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
 import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
@@ -50,12 +51,12 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetSatisfactionSurveyMetrics,
-      useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyMetrics(facts, products, new SatisfactionReportPolicy()),
+      useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyMetrics(facts, new RepositoryProductReportAccessReader(products), new SatisfactionReportPolicy()),
       inject: [CSAT_SURVEY_FACT_STORE, PRODUCT_REPOSITORY],
     },
     {
       provide: GetSatisfactionSurveyBreakdown,
-      useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyBreakdown(facts, products, new SatisfactionReportPolicy()),
+      useFactory: (facts: CsatSurveyFactStore, products: ProductRepository) => new GetSatisfactionSurveyBreakdown(facts, new RepositoryProductReportAccessReader(products), new SatisfactionReportPolicy()),
       inject: [CSAT_SURVEY_FACT_STORE, PRODUCT_REPOSITORY],
     },
     AnalyticsHandlerRegistration,

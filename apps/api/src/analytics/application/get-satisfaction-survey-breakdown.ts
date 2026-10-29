@@ -1,10 +1,10 @@
-import type { ProductRepository } from '../../products/domain/product.repository.js';
-import { ProductNotFoundError } from '../../products/domain/product.errors.js';
-import type { ProductAdministrationNotAllowedError } from '../../products/domain/product.errors.js';
+import { ProductNotFoundError } from '../../shared/kernel/product-access.errors.js';
+import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductReportAccessReader } from './ports/product-report-access.reader.js';
 import type { CsatBreakdownDimension, CsatSurveyFactStore } from './ports/csat-survey-fact.store.js';
 import { computeSatisfactionSurveyBreakdown } from './satisfaction-survey-breakdown.js';
 import type { SatisfactionSurveyBreakdownGroup } from './satisfaction-survey-breakdown.js';
@@ -37,7 +37,7 @@ export interface SatisfactionSurveyBreakdownView {
 export class GetSatisfactionSurveyBreakdown {
   constructor(
     private readonly facts: CsatSurveyTallyReader,
-    private readonly products: ProductRepository,
+    private readonly products: ProductReportAccessReader,
     private readonly policy: SatisfactionReportPolicy,
   ) {}
 
@@ -46,9 +46,9 @@ export class GetSatisfactionSurveyBreakdown {
     const member = this.policy.member(query.actor, productId);
     if (member.isErr()) return member;
 
-    const product = await this.products.findById(productId);
-    if (product.isNone()) return Err(new ProductNotFoundError(productId));
-    const allowed = this.policy.checkBreakdown(query.actor, productId, product.unwrap().satisfactionSurvey.reportMinimumRole, query.dimension);
+    const minimum = await this.products.reportMinimumRoleOf(productId);
+    if (minimum.isNone()) return Err(new ProductNotFoundError(productId));
+    const allowed = this.policy.checkBreakdown(query.actor, productId, minimum.unwrap(), query.dimension);
     if (allowed.isErr()) return allowed;
 
     const tallies = await this.facts.tallySentBetween(productId, query.from, query.to, query.dimension);

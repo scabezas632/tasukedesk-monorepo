@@ -13,6 +13,7 @@ import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js'
 import { GetSatisfactionSurveyBreakdown } from '../get-satisfaction-survey-breakdown.js';
 import type { CsatSurveyFacts } from '../ports/csat-survey-fact.store.js';
 import { SatisfactionReportPolicy } from '../satisfaction-report.policy.js';
+import { InMemoryProductReportAccessReader } from '../../../../test/in-memory/in-memory-product-report-access.reader.js';
 
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const BOB = '00000000-0000-7000-8000-00000000b0b0';
@@ -60,7 +61,7 @@ describe('GetSatisfactionSurveyBreakdown: the CSAT report by dimension (ADR-0086
   beforeEach(async () => {
     products = new InMemoryProductRepository();
     facts = new InMemoryCsatSurveyFactStore();
-    breakdown = new GetSatisfactionSurveyBreakdown(facts, products, new SatisfactionReportPolicy());
+    breakdown = new GetSatisfactionSurveyBreakdown(facts, new InMemoryProductReportAccessReader(products), new SatisfactionReportPolicy());
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;

@@ -12,3 +12,11 @@ export class ProductAdministrationNotAllowedError extends DomainError {
     super(`This action requires ${required}`);
   }
 }
+
+/** A product id that names no product. In the kernel so a context that reads a product through its own port (analytics) answers the same stable code. */
+export class ProductNotFoundError extends DomainError {
+  readonly code = 'PRODUCT_NOT_FOUND';
+  constructor(productId: string) {
+    super(`Product ${productId} does not exist`);
+  }
+}

@@ -1,10 +1,10 @@
-import type { ProductRepository } from '../../products/domain/product.repository.js';
-import { ProductNotFoundError } from '../../products/domain/product.errors.js';
+import { ProductNotFoundError } from '../../shared/kernel/product-access.errors.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { ProductAdministrationNotAllowedError } from '../../products/domain/product.errors.js';
+import type { ProductReportAccessReader } from './ports/product-report-access.reader.js';
+import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import { computeSatisfactionSurveyMetrics } from './satisfaction-survey-metrics.js';
 import type { CsatSurveyFactStore } from './ports/csat-survey-fact.store.js';
 import type { SatisfactionReportPolicy } from './satisfaction-report.policy.js';
@@ -30,7 +30,7 @@ export type SatisfactionSurveyMetricsView = ReturnType<typeof computeSatisfactio
 export class GetSatisfactionSurveyMetrics {
   constructor(
     private readonly facts: CsatSurveyCohortReader,
-    private readonly products: ProductRepository,
+    private readonly products: ProductReportAccessReader,
     private readonly policy: SatisfactionReportPolicy,
   ) {}
 
@@ -39,9 +39,9 @@ export class GetSatisfactionSurveyMetrics {
     const member = this.policy.member(query.actor, productId);
     if (member.isErr()) return member;
 
-    const product = await this.products.findById(productId);
-    if (product.isNone()) return Err(new ProductNotFoundError(productId));
-    const allowed = this.policy.check(query.actor, productId, product.unwrap().satisfactionSurvey.reportMinimumRole);
+    const minimum = await this.products.reportMinimumRoleOf(productId);
+    if (minimum.isNone()) return Err(new ProductNotFoundError(productId));
+    const allowed = this.policy.check(query.actor, productId, minimum.unwrap());
     if (allowed.isErr()) return allowed;
 
     const rows = await this.facts.listSentBetween(productId, query.from, query.to);

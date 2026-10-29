@@ -5,14 +5,7 @@ import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisf
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
 
 // The error of "not allowed on this product" is the kernel's, shared with the identity context (one code for clients); re-exported so the products context keeps importing it from here.
-export { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
-
-export class ProductNotFoundError extends DomainError {
-  readonly code = 'PRODUCT_NOT_FOUND';
-  constructor(productId: string) {
-    super(`Product ${productId} does not exist`);
-  }
-}
+export { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../shared/kernel/product-access.errors.js';
 
 export class InvalidProductDataError extends DomainError {
   readonly code = 'INVALID_PRODUCT_DATA';

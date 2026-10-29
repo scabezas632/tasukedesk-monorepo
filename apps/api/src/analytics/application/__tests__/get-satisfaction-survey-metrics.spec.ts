@@ -13,6 +13,7 @@ import { GetSatisfactionSurveyMetrics } from '../get-satisfaction-survey-metrics
 import { InMemoryCsatSurveyFactStore } from '../../../../test/in-memory/in-memory-csat-survey-fact.store.js';
 import type { CsatSurveyCohortReader } from '../get-satisfaction-survey-metrics.js';
 import { SatisfactionReportPolicy } from '../satisfaction-report.policy.js';
+import { InMemoryProductReportAccessReader } from '../../../../test/in-memory/in-memory-product-report-access.reader.js';
 
 const ADA = '00000000-0000-7000-8000-00000000ad02';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -52,7 +53,7 @@ describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)'
 
   beforeEach(async () => {
     products = new InMemoryProductRepository();
-    metrics = new GetSatisfactionSurveyMetrics(noRows, products, new SatisfactionReportPolicy());
+    metrics = new GetSatisfactionSurveyMetrics(noRows, new InMemoryProductReportAccessReader(products), new SatisfactionReportPolicy());
     const product = expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'seed' } })));
     expectOk(await products.save(product));
     productId = product.id;
@@ -115,7 +116,7 @@ describe('GetSatisfactionSurveyMetrics: who sees the CSAT report (ADR-0089 §3)'
     await facts.recordSent({ ...survey, surveyId: GHOST, ticketId: GHOST, sentAt });
     await facts.recordRating({ ...survey, surveyId: GHOST, ticketId: GHOST, rating: 0, ratedAt: sentAt, reasonIds: [ADA], version: 3 });
     await facts.recordSent({ ...survey, surveyId: OTHER_PRODUCT, ticketId: OTHER_PRODUCT, sentAt });
-    const report = new GetSatisfactionSurveyMetrics(facts, products, new SatisfactionReportPolicy());
+    const report = new GetSatisfactionSurveyMetrics(facts, new InMemoryProductReportAccessReader(products), new SatisfactionReportPolicy());
     const view = expectOk(await report.execute({ actor: agent([{ productId, role: 'PRODUCT_ADMIN' }]), productId, from: FROM, to: TO }));
     expect(view).toMatchObject({ sentCount: 2, respondedCount: 1, csatPercent: 0, responseRatePercent: 50, lowRatingReasons: [{ reasonId: ADA, count: 1 }], from: FROM.toISOString(), to: TO.toISOString() });
   });
