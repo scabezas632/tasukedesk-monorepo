@@ -184,6 +184,80 @@ describe('useAutomationRules', () => {
     expect(items.value.map((item) => item.id)).toEqual(['r2', 'r1']);
   });
 
+  it('creates a rule from the draft, reads the list again and returns the new id', async () => {
+    const { items, actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [], version: 1 });
+    await settle();
+
+    api.mockImplementationOnce(() => Promise.resolve({ id: 'r9' }));
+    const draft = { ...emptyRuleDraft(), name: '  Urgentes  ', enabled: true };
+    const outcome = actions.create(draft);
+    await settle();
+    expect(api).toHaveBeenNthCalledWith(2, '/api/products/p1/automation-rules', {
+      method: 'POST',
+      body: {
+        name: 'Urgentes',
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }],
+        stopProcessing: false,
+        enabled: true,
+      },
+    });
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules');
+
+    pending[1]?.resolve({ items: [rule('r9', 'p1')], version: 2 });
+    await expect(outcome).resolves.toEqual({ ok: true, id: 'r9' });
+    expect(items.value.map((item) => item.id)).toEqual(['r9']);
+  });
+
+  it('updates a rule with the version it was read at and reads the list again', async () => {
+    const { actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
+    await settle();
+
+    api.mockImplementationOnce(() => Promise.resolve(undefined));
+    const outcome = actions.update('r1', { ...emptyRuleDraft(), name: 'Renamed', stopProcessing: true }, 3);
+    await settle();
+    expect(api).toHaveBeenNthCalledWith(2, '/api/products/p1/automation-rules/r1', {
+      method: 'PUT',
+      body: {
+        name: 'Renamed',
+        trigger: { type: 'EVENT', event: 'TICKET_CREATED' },
+        conditions: { all: [], any: [] },
+        actions: [{ type: 'SET_PRIORITY', priority: 'NORMAL' }],
+        stopProcessing: true,
+        expectedVersion: 3,
+      },
+    });
+    expect(pending).toHaveLength(2);
+
+    pending[1]?.resolve({ items: [{ ...rule('r1', 'p1'), name: 'Renamed', version: 4 }], version: 1 });
+    await expect(outcome).resolves.toEqual({ ok: true });
+  });
+
+  it('reorders with the order version of the list on screen and keeps the new version', async () => {
+    const { items, orderVersion, actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1'), rule('r2', 'p1')], version: 7 });
+    await settle();
+
+    api.mockImplementationOnce(() => Promise.resolve({ version: 8 }));
+    const outcome = actions.reorder(['r2', 'r1']);
+    await settle();
+    expect(api).toHaveBeenNthCalledWith(2, '/api/products/p1/automation-rules/reorder', {
+      method: 'POST',
+      body: { ruleIds: ['r2', 'r1'], expectedVersion: 7 },
+    });
+
+    pending[1]?.resolve({ items: [rule('r2', 'p1'), rule('r1', 'p1')], version: 8 });
+    await expect(outcome).resolves.toEqual({ ok: true });
+    expect(items.value.map((item) => item.id)).toEqual(['r2', 'r1']);
+    expect(orderVersion.value).toBe(8);
+  });
+
   it.each([
     ['enable', (a: ReturnType<typeof useAutomationRules>['actions']) => a.enable('r1')],
     ['create', (a: ReturnType<typeof useAutomationRules>['actions']) => a.create(emptyRuleDraft())],

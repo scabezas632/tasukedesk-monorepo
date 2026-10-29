@@ -31,18 +31,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function make(remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true }))) {
+function make(
+  remove: AutomationRuleActions['remove'] = vi.fn(() => Promise.resolve({ ok: true })),
+  options: { rules?: AutomationRule[]; reorder?: AutomationRuleActions['reorder'] } = {},
+) {
   const actions: AutomationRuleActions = {
     enable: vi.fn(),
     disable: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     remove,
-    reorder: vi.fn(),
+    reorder: options.reorder ?? vi.fn(),
   };
-  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules: [rule], actions }, attachTo: document.body });
-  return { wrapper, remove };
+  const rules = options.rules ?? [rule];
+  const wrapper = mount(AutomationsPanel, { props: { productId: rule.productId, lookup, rules, actions }, attachTo: document.body });
+  return { wrapper, remove, actions };
 }
+
+const second: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000ac', name: 'Bienvenida', position: 1 };
 
 const submitDelete = async () => {
   document.querySelector<HTMLFormElement>('[data-part="automation-delete-dialog"]')?.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -87,6 +93,38 @@ describe('deleting an automation rule', () => {
     await submitDelete();
     expect(remove).toHaveBeenCalledTimes(2);
     expect(wrapper.find('[data-part="automation-delete-dialog"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('reordering automation rules', () => {
+  it('moves a rule down by sending the whole order with the two rules swapped', async () => {
+    const reorder = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
+    const [firstRow] = wrapper.findAll('[data-part="automation-rule"]');
+    await firstRow!.get('[data-part="automation-move-down"]').trigger('click');
+    await flushPromises();
+    expect(reorder).toHaveBeenCalledWith([second.id, rule.id]);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('moves a rule up and shows the refusal when the order changed meanwhile', async () => {
+    const reorder = vi.fn(() => Promise.resolve({ ok: false as const, code: 'CONCURRENT_MODIFICATION' }));
+    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
+    const rows = wrapper.findAll('[data-part="automation-rule"]');
+    await rows[1]!.get('[data-part="automation-move-up"]').trigger('click');
+    await flushPromises();
+    expect(reorder).toHaveBeenCalledWith([second.id, rule.id]);
+    expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+    wrapper.unmount();
+  });
+
+  it('offers no move beyond the ends of the list', () => {
+    const { wrapper } = make(undefined, { rules: [rule, second] });
+    const rows = wrapper.findAll('[data-part="automation-rule"]');
+    expect(rows[0]!.get('[data-part="automation-move-up"]').attributes('disabled')).toBeDefined();
+    expect(rows[1]!.get('[data-part="automation-move-down"]').attributes('disabled')).toBeDefined();
     wrapper.unmount();
   });
 });
