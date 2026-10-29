@@ -14,7 +14,6 @@ useHead({ title: () => t('config.teams.title') });
 
 <template>
   <ConfigPage
-    group="people"
     :title="t('config.teams.title')"
     :description="t('config.teams.description')"
     :product-name="productName"

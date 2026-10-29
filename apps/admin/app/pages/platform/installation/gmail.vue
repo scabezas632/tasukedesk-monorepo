@@ -52,6 +52,7 @@ async function saveGmailClient(value: { clientId: string; clientSecret: string }
     :description="t('installation.pages.gmail.description')"
     product-name=""
     audience="platform"
+    section="integrations"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

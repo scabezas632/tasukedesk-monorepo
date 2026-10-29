@@ -91,6 +91,7 @@ const chooseTriageChannel = (channelId: string | null): Promise<void> =>
     :description="t('installation.pages.slack.description')"
     product-name=""
     audience="platform"
+    section="integrations"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import AppRail from '../AppRail.vue';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
-const base = { products: [{ id: 'p1', name: 'iBuilder', prefix: 'IBU' }], productId: 'p1', view: undefined, agentName: 'Ada Agent', navigation: { product: null, platform: null, directory: null } };
+const base = { products: [{ id: 'p1', name: 'iBuilder', prefix: 'IBU' }], productId: 'p1', view: undefined, agentName: 'Ada Agent', navigation: { work: null, product: null, platform: null, directory: null } };
 const mountRail = (props: Record<string, unknown>) => mount(AppRail, { props: { ...base, ...props } as never, global: { stubs: { NuxtLink } } });
 
 /** ADR-0018, ADR-0051: the triage queue in the rail, for the agents who work it (any agent with a team), with the count the API gives them. */

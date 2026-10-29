@@ -950,19 +950,13 @@
         "channels": "Canales",
         "satisfaction": "Satisfacción"
       },
-      "groups": {
-        "people": "Personas",
-        "tickets": "Tickets",
-        "channels": "Canales",
-        "count": "{n} página | {n} páginas"
-      },
       "teams": "Equipos",
       "statuses": "Estados",
       "workflow": "Flujo",
       "topics": "Temas",
       "sla": "SLA",
-      "satisfactionSurvey": "Encuesta de satisfacción",
-      "satisfactionReport": "Informe de satisfacción",
+      "satisfactionSurvey": "Encuesta",
+      "satisfactionReport": "Informe",
       "identity": "Identidad de clientes",
       "replies": "Envío de respuestas",
       "automations": "Automatizaciones",
@@ -988,7 +982,7 @@
       "search": "Búsqueda de tickets",
       "installation": "Instalación",
       "installationPages": {
-        "general": "General",
+        "general": "Instalación",
         "slack": "Slack",
         "gmail": "Gmail"
       },

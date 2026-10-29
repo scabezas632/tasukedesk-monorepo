@@ -32,7 +32,7 @@ useHead({ title: () => t('config.satisfactionSurvey.title') });
 
 <template>
   <ConfigPage
-    group="tickets"
+    section="satisfaction"
     :title="t('config.satisfactionSurvey.title')"
     :description="t('config.satisfactionSurvey.description')"
     :product-name="productName"

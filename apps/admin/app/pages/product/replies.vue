@@ -26,7 +26,7 @@ useHead({ title: () => t('config.replies.title') });
 
 <template>
   <ConfigPage
-    group="channels"
+    section="replies"
     :title="t('config.replies.title')"
     :description="t('config.replies.description')"
     :product-name="productName"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, entitledEntries, groupProductEntries, holdsPath, navigation, navigationSections, pickProduct, PRODUCT_GROUPS, searchProducts, SECTIONS, VIEWS } from '../navigation';
+import { currentPage, currentSection, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, VIEWS } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -78,7 +78,6 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('search');
-    expect(navigation(me({ platformAdmin: true }), P1).platform?.map((item) => item.id)).toContain('search');
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -107,7 +106,6 @@ describe('the entries a role is entitled to', () => {
     });
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('installation');
     expect(entitledEntries(me(), P1, { installation: true }).platform).toEqual([]);
-    expect(navigation(me({ platformAdmin: true }), P1, undefined, { installation: true }).platform?.map((item) => item.id)).toContain('installation');
   });
 
   // ADR-0072 §5: «Retención de datos» of a self-hosted installation, saved by the organization admin and read by the admin of any product.
@@ -117,39 +115,10 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(productAdmin, P1, { installation: true }).platform.map((item) => item.id)).toEqual(['retention']);
     expect(entitledEntries(productAdmin, P1).platform).toEqual([]);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1, { installation: true }).platform).toEqual([]);
-    expect(navigation(productAdmin, P1, undefined, { installation: true }).platform?.map((item) => item.id)).toEqual(['retention']);
   });
 
   it('do not mistake a supervisor for an admin', () => {
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']); // the SLA to read, not to configure
-  });
-});
-
-describe('the navigation by role', () => {
-  const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
-
-  it('shows the screens that exist to who is entitled to them, the products of the organization first', () => {
-    const nav = navigation(everything, P1);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']);
-    expect(nav.directory?.map((item) => item.id)).toEqual(['companies', 'contacts']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search']);
-    expect(nav.platform?.find((item) => item.id === 'products')?.to).toBe('/platform/products');
-    expect(nav.platform?.find((item) => item.id === 'identityProviders')?.to).toBe('/platform/identity-providers');
-  });
-
-  it('shows a member who does not administer the product its SLA and their quick replies, and no Product section to who is not a member', () => {
-    expect(navigation(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product?.map((item) => item.id)).toEqual(['sla', 'teamQuickReplies', 'myQuickReplies']);
-    expect(navigation(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
-  });
-
-  it('shows an entry once its screen exists, and only to those entitled to it', () => {
-    const built = new Set(['teams', 'agents', 'companies']);
-    const nav = navigation(everything, P1, built);
-    expect(nav.product?.map((item) => item.id)).toEqual(['teams']);
-    expect(nav.platform?.map((item) => item.id)).toEqual(['agents']);
-    expect(nav.directory?.map((item) => item.id)).toEqual(['companies']);
-    expect(navigation(me(), P1, built)).toEqual({ product: null, platform: null, directory: [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] });
-    expect(navigation(me({ memberships: [] }), P1, built)).toEqual({ product: null, platform: null, directory: null });
   });
 });
 
@@ -178,31 +147,8 @@ describe('the product in use', () => {
   });
 });
 
-// DESIGN.md, Target layout: the product's configuration is read in three groups, told apart by their words.
-describe('the groups of the product configuration', () => {
-  const admin = me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
-
-  it('split the entries of the admin into Personas, Tickets and Canales, in that order', () => {
-    const groups = groupProductEntries(navigation(admin, P1).product ?? []);
-    expect(groups.map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([
-      ['people', ['teams', 'identity']],
-      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'automations', 'satisfactionSurvey', 'satisfactionReport']],
-      ['channels', ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack']],
-    ]);
-  });
-
-  it('leave out a group with no entry for this agent: a member has the SLA and their quick replies, and no Personas group', () => {
-    expect(groupProductEntries(navigation(me(), P1).product ?? []).map((group) => [group.id, group.items.map((item) => item.id)])).toEqual([['tickets', ['sla']], ['channels', ['teamQuickReplies', 'myQuickReplies']]]);
-    expect(groupProductEntries([])).toEqual([]);
-  });
-
-  it('place every product entry a role may get in exactly one group, so the rail never loses a screen', () => {
-    const grouped = PRODUCT_GROUPS.flatMap((group) => [...group.entries]);
-    expect([...grouped].sort()).toEqual(entitledEntries(admin, P1).product.map((item) => item.id).sort());
-    expect(new Set(grouped).size).toBe(grouped.length);
-  });
-
-  it('know the group that holds a page: its own address or one below it', () => {
+describe('the page an entry holds', () => {
+  it('is its own address or one below it', () => {
     const items = [{ id: 'sla', labelKey: 'shell.product.sla', to: '/product/sla' }];
     expect(holdsPath(items, '/product/sla')).toBe(true);
     expect(holdsPath(items, '/product/sla/policies')).toBe(true);
@@ -284,7 +230,8 @@ describe('the sections of the navigation', () => {
   });
 
   it('keep the directory as it is', () => {
-    expect(navigationSections(everything, P1).directory).toEqual(navigation(everything, P1).directory);
+    expect(navigationSections(everything, P1).directory).toEqual(entitledEntries(everything, P1).directory);
+    expect(navigationSections(me({ memberships: [] }), P1).directory).toBeNull();
   });
 
   it('show a page once its screen exists, and drop a section left with none', () => {

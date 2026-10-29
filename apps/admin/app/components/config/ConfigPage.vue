@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, provide, useId } from 'vue';
-import type { ProductGroupId } from '../../utils/navigation';
+import { sectionLabelKey } from '../../utils/navigation';
+import type { SectionId } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
@@ -8,21 +9,22 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
 /**
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for), the way up when the screen is inside another (`breadcrumb`, above the title in every state) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
- * The context line above the title says where the screen is (its group of the rail, or the organization, and the product); the description stays in every state, so a screen that failed or is
+ * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none); the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`.
  */
-const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; group?: ProductGroupId; breadcrumb?: { label: string; to: string } }>(), {
+const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string } }>(), {
   description: undefined,
   breadcrumb: undefined,
   code: undefined,
   audience: 'product',
   forbidden: undefined,
-  group: undefined,
+  section: undefined,
 });
 const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
 
-const section = computed(() => (props.group !== undefined ? t(`shell.product.groups.${props.group}`) : props.audience === 'platform' ? t('shell.platform.title') : ''));
+const sectionName = computed(() => (props.section === undefined ? '' : t(sectionLabelKey(props.section))));
+const place = computed(() => (props.audience === 'platform' ? [t('shell.platform.title'), sectionName.value].filter((part) => part !== '').join(' · ') : sectionName.value));
 const actionsId = `cfg-actions-${useId()}`;
 provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
 </script>
@@ -45,13 +47,13 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
     <header class="cfg__head">
       <div class="cfg__title">
         <p
-          v-if="section || productName"
+          v-if="place || productName"
           class="cfg__context"
           data-part="context"
         >
-          <span v-if="section">{{ section }}</span>
+          <span v-if="place">{{ place }}</span>
           <span
-            v-if="section && productName"
+            v-if="place && productName"
             aria-hidden="true"
           > · </span>
           <span v-if="productName">{{ productName }}</span>

@@ -19,6 +19,7 @@ const createKey = (input: Parameters<typeof createApiKey>[1]) => createApiKey((u
     :description="t('platform.keys.description')"
     product-name=""
     audience="platform"
+    section="access"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

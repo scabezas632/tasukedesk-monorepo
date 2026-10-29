@@ -213,6 +213,7 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
     :description="t('zendeskImport.description')"
     product-name=""
     audience="platform"
+    section="migration"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

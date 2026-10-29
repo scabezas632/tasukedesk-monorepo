@@ -49,6 +49,7 @@ const now = Date.now();
     :description="t('platform.providers.description')"
     product-name=""
     audience="platform"
+    section="access"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

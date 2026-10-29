@@ -37,7 +37,7 @@ useHead({ title: () => t('config.quickReplies.personal.title') });
 
 <template>
   <ConfigPage
-    group="channels"
+    section="replies"
     audience="member"
     :title="t('config.quickReplies.personal.title')"
     :description="t('config.quickReplies.personal.description')"

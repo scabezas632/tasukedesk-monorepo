@@ -88,14 +88,19 @@ describe('the frame of a configuration screen', () => {
     }
   });
 
-  it('says where the screen is above the title: its group of the rail and the product', () => {
-    const wrapper = make({ group: 'people' });
+  it('says where the screen is above the title: its section of the rail and the product', () => {
+    const wrapper = make({ section: 'tickets' });
     const context = wrapper.get('[data-part="context"]');
-    expect(context.text().replace(/\s+/g, ' ')).toBe(`${es.shell.product.groups.people} · iBuilder`);
+    expect(context.text().replace(/\s+/g, ' ')).toBe(`${es.shell.product.sections.tickets} · iBuilder`);
     const head = wrapper.get('header.cfg__head').element;
     expect(context.element.compareDocumentPosition(wrapper.get('h1').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(head.contains(context.element)).toBe(true);
     expect(make({ productName: '', audience: 'platform', state: 'forbidden' }).get('[data-part="context"]').text()).toBe(es.shell.platform.title);
+  });
+
+  it('names the product alone for a page that is a section of its own, and the organization and its section for a page of the organization', () => {
+    expect(make().get('[data-part="context"]').text()).toBe('iBuilder');
+    expect(make({ productName: '', audience: 'platform', section: 'access' }).get('[data-part="context"]').text().replace(/\s+/g, ' ')).toBe(`${es.shell.platform.title} · ${es.shell.platform.sections.access}`);
   });
 
   // DESIGN.md, Target layout: the screen's main action lives in the header, as its one action button; the panel that owns it puts it there.

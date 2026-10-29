@@ -37,6 +37,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), entitled.value 
     :description="t('mailboxes.description')"
     product-name=""
     audience="platform"
+    section="integrations"
     :state="screen.state"
     :code="screen.state === 'error' ? screen.code : undefined"
     @retry="retry"

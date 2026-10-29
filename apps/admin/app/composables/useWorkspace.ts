@@ -1,7 +1,7 @@
 import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { AgentMe, Product } from '@tasuke/sdk';
-import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigation } from '../utils/navigation';
+import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
 import { productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 
@@ -30,8 +30,8 @@ export function useWorkspace() {
   );
   const nav = computed(() =>
     agent.value === undefined
-      ? { product: null, platform: null, directory: null }
-      : navigation(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined }),
+      ? { work: null, product: null, platform: null, directory: null }
+      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined }),
   );
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 

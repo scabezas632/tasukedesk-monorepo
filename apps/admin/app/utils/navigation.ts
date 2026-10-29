@@ -12,11 +12,11 @@ export interface NavItem {
   readonly id: string;
   readonly labelKey: string;
   readonly to: string;
-  /** The pages under the entry, one level only: the rail shows the entry as a disclosure of them. The first is usually the entry's own address. */
+  /** The pages under the entry, one level only: its section lists them in its place. The first is usually the entry's own address. */
   readonly children?: readonly NavItem[];
 }
 
-/** The entries of the Product and Platform sections that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
+/** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
 export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
@@ -88,46 +88,6 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
   };
 }
 
-/** The sections of the rail that depend on role: only entries that are entitled AND built, and a section with none is not shown. */
-export interface Navigation {
-  readonly product: NavItem[] | null;
-  readonly platform: NavItem[] | null;
-  readonly directory: NavItem[] | null;
-}
-
-export function navigation(me: AgentMe, productId: string | undefined, built: ReadonlySet<string> = BUILT_ENTRIES, options: NavigationOptions = {}): Navigation {
-  const entitled = entitledEntries(me, productId, options);
-  const shown = (list: NavItem[]): NavItem[] | null => {
-    const available = list.filter((item) => built.has(item.id));
-    return available.length === 0 ? null : available;
-  };
-  return { product: shown(entitled.product), platform: shown(entitled.platform), directory: shown(entitled.directory) };
-}
-
-/**
- * The groups of the product's configuration in the rail (DESIGN.md, Target layout): Personas, Tickets and Canales, told apart by their words, never by a colour. Every product entry a role may get
- * belongs to exactly one of them.
- */
-export const PRODUCT_GROUPS = [
-  { id: 'people', entries: ['teams', 'identity'] },
-  { id: 'tickets', entries: ['statuses', 'workflow', 'topics', 'sla', 'automations', 'satisfactionSurvey', 'satisfactionReport'] },
-  { id: 'channels', entries: ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies', 'mailbox', 'slack'] },
-] as const;
-export type ProductGroupId = (typeof PRODUCT_GROUPS)[number]['id'];
-
-export interface NavGroup {
-  readonly id: ProductGroupId;
-  readonly items: NavItem[];
-}
-
-/** The product entries the rail shows, in their groups and in the groups' order; a group with no entry for this agent is left out. */
-export function groupProductEntries(items: readonly NavItem[]): NavGroup[] {
-  return PRODUCT_GROUPS.flatMap((group) => {
-    const inGroup = group.entries.flatMap((id) => items.filter((item) => item.id === id));
-    return inGroup.length === 0 ? [] : [{ id: group.id, items: inGroup }];
-  });
-}
-
 /**
  * The sections of the rail (DESIGN.md, Target layout, 2026-10-29): one rail entry per section, each with its sub-pages in this order. Who sees a sub-page is `entitledEntries`'s
  * decision, unchanged: a section shows only the pages entitled AND built, a section with none is not shown, and its rail entry leads to its first page. An entry with pages under
@@ -153,6 +113,9 @@ export const SECTIONS = {
   ],
 } as const;
 export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];
+
+/** The words of a section, by its id: what the context line of its pages names. */
+export const sectionLabelKey = (id: SectionId): string => [...SECTIONS.product, ...SECTIONS.platform].find((section) => section.id === id)?.labelKey ?? '';
 
 /** The entries of the organization that are work, not configuration: they join the queue views at the top of the rail (ADR-0082 §2 keeps who sees «Búsqueda de tickets»). */
 const WORK_ENTRIES: Readonly<Record<string, string>> = { search: 'shell.work.search' };
@@ -214,10 +177,10 @@ export function currentPage(pages: readonly NavItem[], path: string): NavItem | 
 /** The section that holds the page an address is on, if any. */
 export const currentSection = (sections: readonly NavSection[], path: string): NavSection | undefined => sections.find((section) => currentPage(section.pages, path) !== undefined);
 
-/** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
 /** The page an address is on, the way the entries name it: no query, no fragment and no trailing slash (`/platform/installation/?tab=1` is `/platform/installation`). */
 export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1');
 
+/** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
 export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
 
 export interface ProductRef {

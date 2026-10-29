@@ -23,7 +23,7 @@ useHead({ title: () => t('config.quickReplies.product.title') });
 
 <template>
   <ConfigPage
-    group="channels"
+    section="replies"
     :title="t('config.quickReplies.product.title')"
     :description="t('config.quickReplies.product.description')"
     :product-name="productName"
