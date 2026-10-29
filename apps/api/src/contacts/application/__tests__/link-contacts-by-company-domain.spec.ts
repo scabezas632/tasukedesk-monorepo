@@ -6,10 +6,12 @@ import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Company } from '../../domain/company.js';
 import { Contact } from '../../domain/contact.js';
+import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
 import type { ContactIdPage } from '../../domain/contact.repository.js';
 import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
 import { LinkContactsByCompanyDomain } from '../link-contacts-by-company-domain.js';
@@ -28,10 +30,20 @@ class StaleListingContacts extends InMemoryContactRepository {
   }
 }
 
+/** A store that refuses to save the contacts in `refused` as duplicates: they stay without company, so every listing names them again. */
+class RefusingContacts extends StaleListingContacts {
+  readonly refused = new Set<string>();
+
+  override async save(contact: Contact): ReturnType<InMemoryContactRepository['save']> {
+    if (this.refused.has(contact.id) && contact.companyId !== null) return Err(new ContactAlreadyExistsError('EMAIL'));
+    return super.save(contact);
+  }
+}
+
 /** ADR-0092 §1: adding a domain to a company links the contacts of that exact domain that have no company, one contact at a time, as the system. */
 describe('LinkContactsByCompanyDomain', () => {
   let companies: InMemoryCompanyRepository;
-  let contacts: StaleListingContacts;
+  let contacts: RefusingContacts;
   let logger: FakeAppLogger;
   let link: LinkContactsByCompanyDomain;
   const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-10-29T10:00:00.000Z')), new FakeIdGenerator());
@@ -58,7 +70,7 @@ describe('LinkContactsByCompanyDomain', () => {
 
   beforeEach(() => {
     companies = new InMemoryCompanyRepository();
-    contacts = new StaleListingContacts();
+    contacts = new RefusingContacts();
     logger = new FakeAppLogger();
     link = new LinkContactsByCompanyDomain(contacts, companies, new InMemoryUnitOfWork(), contexts, logger, 2);
   });
@@ -107,6 +119,43 @@ describe('LinkContactsByCompanyDomain', () => {
     const ids = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((name) => aContact(`${name}@${DOMAIN}`)));
     expect(expectOk(await link.execute(command(acme)))).toEqual({ linked: 5 });
     for (const id of ids) expect(await companyOf(id)).toBe(acme);
+  });
+
+  it('moves the cursor past a full page of contacts it skipped, which stay in the listing, and ends', async () => {
+    const acme = await aCompany('Acme', DOMAIN);
+    const skipped = await Promise.all(['a', 'b'].map((name) => aContact(`${name}@${DOMAIN}`)));
+    const linkable = await Promise.all(['c', 'd', 'e'].map((name) => aContact(`${name}@${DOMAIN}`)));
+    for (const id of skipped) contacts.refused.add(id); // the first page (size 2) is made of them alone
+    const pages: Array<string | undefined> = [];
+    const listing = contacts.idsWithoutCompanyByDomain.bind(contacts);
+    contacts.idsWithoutCompanyByDomain = async (domain, page) => {
+      pages.push(page.afterId);
+      return listing(domain, page);
+    };
+
+    expect(expectOk(await link.execute(command(acme)))).toEqual({ linked: 3 });
+
+    for (const id of linkable) expect(await companyOf(id)).toBe(acme);
+    for (const id of skipped) expect(await companyOf(id)).toBeNull();
+    expect(pages).toEqual([undefined, skipped[1], linkable[1]]); // past the page it skipped, then on until a short page
+    expect(logger.warnings.map((line) => line.event)).toEqual(['contact_domain_link_skipped', 'contact_domain_link_skipped']);
+  });
+
+  it('logs, by ids and the code, a contact whose change of company the aggregate refused, and goes on', async () => {
+    const acme = await aCompany('Acme', DOMAIN);
+    const refused = await aContact(`refused@${DOMAIN}`);
+    const linked = await aContact(`linked@${DOMAIN}`);
+    const load = contacts.findById.bind(contacts);
+    contacts.findById = async (id) => {
+      const found = await load(id);
+      if (id === refused) found.unwrap().changeCompany = () => Err(new InvalidContactDataError('companyId'));
+      return found;
+    };
+
+    expect(expectOk(await link.execute(command(acme)))).toEqual({ linked: 1 });
+
+    expect(await companyOf(linked)).toBe(acme);
+    expect(logger.warnings).toEqual([{ event: 'contact_domain_link_skipped', fields: { code: 'INVALID_CONTACT_DATA', contactId: refused, companyId: acme } }]);
   });
 
   it('is idempotent: the same event again links nobody and records nothing', async () => {
