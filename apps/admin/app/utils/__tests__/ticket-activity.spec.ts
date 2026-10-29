@@ -78,6 +78,19 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
   });
 
   // ADR-0085 §5: «Automatización: <nombre de la regla>». The fact names the rule by id; the name is the panel's to resolve, and a rule it does not know is said by kind.
+  // A rule deleted before tombstones existed (ADR-0085 §5) resolves to nothing: the line says «an automation» in each language, never the rule id.
+  it('says a rule deleted without a trace is an automation, in Spanish and English, and never shows its id', () => {
+    const changed = { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' };
+    const gone = { type: 'AUTOMATION' as const, id: 'rule-hard-deleted' };
+    const withRules: ActivityContext = { ...context, automationRuleName: (id) => (id === 'r1' ? 'Subir urgentes' : undefined) };
+    const summary = text(describeFact(entry(changed, gone), withRules).summary);
+    expect(summary).toBe(`${es.tickets.activity.actor.AUTOMATION} cambió la prioridad a Urgente`);
+    expect(summary).not.toContain('rule-hard-deleted');
+    setLocale('en');
+    expect(text(describeFact(entry(changed, gone), withRules).summary)).toBe(`${en.tickets.activity.actor.AUTOMATION} changed the priority to Urgent`);
+    setLocale('es');
+  });
+
   it('names an automation by its rule, and by what it is when the panel does not know the rule', () => {
     const changed = { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' };
     const automation = { type: 'AUTOMATION' as const, id: 'r1' };

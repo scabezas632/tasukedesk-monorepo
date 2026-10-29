@@ -42,6 +42,14 @@ describe('useAutomationRuleNames (ADR-0085 §5)', () => {
     expect(resolver()('r1')).toBe('Acuse');
   });
 
+  it('names a deleted rule the labels still carry, and nothing for an id they do not know', async () => {
+    api.mockResolvedValue({ items: [{ id: 'live', name: 'Acuse' }, { id: 'deleted', name: 'Borrada' }] });
+    const { resolver } = mountResolver(ref('p1'));
+    await settle();
+    expect(resolver()('deleted')).toBe('Borrada');
+    expect(resolver()('hard-deleted')).toBeUndefined();
+  });
+
   it('drops a stale answer when the product changes before the request finishes', async () => {
     let finishFirst!: (value: unknown) => void;
     api.mockImplementation((url: string) => {
