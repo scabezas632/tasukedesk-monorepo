@@ -170,6 +170,16 @@ describe('the provisional arrow of a step being created (ADR-0094 §4)', () => {
     expect(layout.provisional?.path.startsWith('M ')).toBe(true);
   });
 
+  it('leaves every existing arrow exactly where it was, its ends included, while the provisional one is shown', () => {
+    // prog already has several automatic ends on its sides; a new step from prog to closed must not re-spread them.
+    const without = canvasLayout(statuses, flow, new Map());
+    for (const [from, to] of [['prog', 'closed'], ['new', 'closed'], ['review', 'wait']] as const) {
+      const layout = canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: from, toStatusId: to } });
+      expect(layout.provisional?.key).toBe(`${from}>${to}`);
+      expect(layout.edges).toEqual(without.edges);
+    }
+  });
+
   it('draws none while an end is missing, for a step that already exists, or from a status to itself', () => {
     expect(canvasLayout(statuses, flow, new Map()).provisional).toBeUndefined();
     expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: '' } }).provisional).toBeUndefined();

@@ -263,7 +263,8 @@ export function canvasLayout(
   if (provisional !== undefined && !edges.some((edge) => keyOf(edge) === keyOf(provisional))) route(provisional, true);
 
   // Ports: the automatic ends on one side of a node are spread along it, ordered by where the other end is, so lines leave and arrive side by side instead of on top of each other. A pinned
-  // end sits on its anchor and takes no share of the side.
+  // end sits on its anchor and takes no share of the side. The provisional arrow takes no share either: its automatic ends sit in the middle of their side, so the arrows already drawn stay
+  // exactly where they were while the panel is open.
   const ports = new Map<string, CanvasPoint>();
   const slots = new Map<string, Array<{ key: string; end: 'start' | 'end'; towards: number }>>();
   for (const route of routes) {
@@ -273,6 +274,10 @@ export function canvasLayout(
     ] as const) {
       if (anchor !== null) {
         ports.set(`${keyOf(route.edge)}|${end}`, anchorPoint(node, anchor));
+        continue;
+      }
+      if (route.provisional) {
+        ports.set(`${keyOf(route.edge)}|${end}`, portOn(node, side, 0, 1));
         continue;
       }
       const slot = `${node.statusId}|${side}`;
