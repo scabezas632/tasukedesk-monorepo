@@ -67,12 +67,15 @@ import { SatisfactionSurveySchema } from './infrastructure/persistence/satisfact
 import type { SatisfactionSurveyDoc } from './infrastructure/persistence/satisfaction-survey.schema.js';
 import { SendSatisfactionSurveyTaskHandler } from './infrastructure/scheduling/send-survey.task-handler.js';
 import { RepositoryTicketSurveyContextReader } from './infrastructure/ticketing/ticket-survey-context.reader.js';
+import { RepositoryTicketNumberReader } from './infrastructure/ticketing/ticket-number.reader.js';
+import type { TicketNumberReader } from './application/ports/ticket-number.reader.js';
 import {
   SATISFACTION_SURVEY_LINK,
   SATISFACTION_SURVEY_MODEL,
   SATISFACTION_SURVEY_RATE_LIMITER,
   SATISFACTION_SURVEY_REPOSITORY,
   SATISFACTION_SURVEY_TOKEN,
+  TICKET_NUMBER_READER,
   TICKET_SURVEY_CONTEXT_READER,
 } from './satisfaction.tokens.js';
 
@@ -117,6 +120,11 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
       inject: [SATISFACTION_SURVEY_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     {
+      provide: TICKET_NUMBER_READER,
+      useFactory: (tickets: TicketRepository) => new RepositoryTicketNumberReader(tickets),
+      inject: [TICKET_REPOSITORY],
+    },
+    {
       provide: TICKET_SURVEY_CONTEXT_READER,
       useFactory: (tickets: TicketRepository, messages: MessageRepository, contacts: ContactRepository) => new RepositoryTicketSurveyContextReader(tickets, messages, contacts),
       inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, CONTACT_REPOSITORY],
@@ -139,9 +147,9 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetSatisfactionSurveyPage,
-      useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketRepository, settings: ReplySettingsDirectory) =>
+      useFactory: (surveys: MongoSatisfactionSurveyRepository, tickets: TicketNumberReader, settings: ReplySettingsDirectory) =>
         new GetSatisfactionSurveyPage(surveys, tickets, settings),
-      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_REPOSITORY, TICKET_REPLY_SETTINGS_DIRECTORY],
+      inject: [SATISFACTION_SURVEY_REPOSITORY, TICKET_NUMBER_READER, TICKET_REPLY_SETTINGS_DIRECTORY],
     },
     {
       provide: SubmitSatisfactionSurveyRating,

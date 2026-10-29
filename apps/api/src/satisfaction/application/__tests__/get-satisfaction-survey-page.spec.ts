@@ -6,8 +6,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { None } from '../../../shared/kernel/result.js';
-import type { TicketRepository } from '../../../ticketing/domain/ticket.repository.js';
+import type { TicketNumberReader } from '../ports/ticket-number.reader.js';
 import { SatisfactionSurvey } from '../../domain/satisfaction-survey.js';
 import { GetSatisfactionSurveyPage } from '../get-satisfaction-survey-page.js';
 
@@ -19,7 +18,7 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 describe('GetSatisfactionSurveyPage', () => {
   const clock = new FakeClock(new Date('2026-10-27T16:00:00.000Z'));
   const ctx = () => new DefaultDomainContextFactory(clock, new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
-  const tickets = { findById: () => Promise.resolve(None) } as unknown as TicketRepository;
+  const tickets: TicketNumberReader = { numberOf: (id) => Promise.resolve(id === TICKET ? 'ACM-7' : undefined) };
 
   it('shows the expired page when the token is past exp even if the survey row still exists', async () => {
     const surveys = new InMemorySatisfactionSurveyRepository();
@@ -53,6 +52,7 @@ describe('GetSatisfactionSurveyPage', () => {
     });
     expect(view.state).toBe('expired');
     expect(view.productName).toBe('Acme');
+    expect(view.ticketNumber).toBe('ACM-7');
   });
 
   it('offers only the reasons that are not archived (ADR-0089 §2)', async () => {

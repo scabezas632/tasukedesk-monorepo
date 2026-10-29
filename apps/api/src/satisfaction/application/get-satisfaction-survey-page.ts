@@ -1,7 +1,7 @@
-import type { TicketRepository } from '../../ticketing/domain/ticket.repository.js';
 import { isLowRating, isRatingValidForScale, SatisfactionScale, type SatisfactionScale as SatisfactionScaleType } from '../../shared/kernel/satisfaction-scale.js';
 import type { ReplySettingsDirectory } from '../../ticketing/application/ports/reply-settings.directory.js';
 import type { SatisfactionSurveyTokenClaims } from './ports/satisfaction-survey-token.js';
+import type { TicketNumberReader } from './ports/ticket-number.reader.js';
 import type { SatisfactionSurveyRepository } from '../domain/satisfaction-survey.repository.js';
 import { pickSurveyLocale, type SatisfactionSurveyLocale } from './satisfaction-survey-locale.js';
 import { activeLowRatingReasons } from '../../shared/kernel/satisfaction-survey-settings.js';
@@ -40,7 +40,7 @@ export interface GetSatisfactionSurveyPageQuery {
 export class GetSatisfactionSurveyPage {
   constructor(
     private readonly surveys: SatisfactionSurveyRepository,
-    private readonly tickets: TicketRepository,
+    private readonly tickets: TicketNumberReader,
     private readonly replySettings: ReplySettingsDirectory,
   ) {}
 
@@ -79,8 +79,7 @@ export class GetSatisfactionSurveyPage {
     const found = await this.surveys.findById(claims.surveyId);
     if (found.isNone()) return this.emptyView(locale, SatisfactionScale.THUMBS);
     const snapshot = found.unwrap().toSnapshot();
-    const ticketFound = await this.tickets.findById(snapshot.ticketId);
-    const ticketNumber: string | null = ticketFound.isSome() ? String(ticketFound.unwrap().toSnapshot().number) : null;
+    const ticketNumber = (await this.tickets.numberOf(snapshot.ticketId)) ?? null;
     const settings = await this.replySettings.replySettingsFor(snapshot.productId);
     const productName = settings.isNone() ? '' : settings.unwrap().productName;
     // ADR-0089 §2: an archived reason is no longer offered.
