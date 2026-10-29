@@ -1647,6 +1647,26 @@
         "unknownStatus": "Estado desconocido",
         "flagged": "Revisar"
       },
+      "view": {
+        "label": "Vista del editor",
+        "list": "Lista",
+        "canvas": "Pizarra"
+      },
+      "canvas": {
+        "name": "Pizarra del flujo: un recuadro por estado, en una columna por categoría, y una flecha por paso",
+        "hint": "Arrastra desde el + de un estado hasta otro estado para añadir un paso, o pulsa el + para elegir el destino. Elige una flecha para editar su paso.",
+        "controls": "Zoom de la pizarra",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "zoomReset": "Tamaño original",
+        "edge": "Paso de {from} a {to}",
+        "edgeFlagged": "Paso de {from} a {to}, para revisar",
+        "assignee": "solo el asignado",
+        "teams": "1 equipo | {count} equipos",
+        "validator": "sin derivaciones abiertas",
+        "archivedSource": "Este paso sale de un estado archivado: solo puede quitarse.",
+        "unplaced": "Pasos que la pizarra no puede dibujar, porque usan un estado archivado o que ya no existe:"
+      },
       "issue": {
         "EMPTY": "El flujo necesita al menos un paso.",
         "TOO_MANY_EDGES": "Un flujo tiene como máximo 1000 pasos.",

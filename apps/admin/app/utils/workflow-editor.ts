@@ -119,6 +119,13 @@ function compareRanks(a: readonly [number, number, string, string], b: readonly 
   return a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]) || a[3].localeCompare(b[3]);
 }
 
+/** The statuses a new step from `fromStatusId` can lead to: every active status but the origin and those it already has a step to, in the order of the grids (`statusRank`). */
+export function stepTargets(edges: readonly Edge[], statuses: readonly Status[], fromStatusId: string): Status[] {
+  const taken = new Set(edges.filter((edge) => edge.fromStatusId === fromStatusId).map((edge) => edge.toStatusId));
+  const rank = statusRank(statuses);
+  return statuses.filter((status) => !status.archived && status.id !== fromStatusId && !taken.has(status.id)).sort((a, b) => compareRanks(rank(a.id), rank(b.id)));
+}
+
 export interface CompareRow {
   readonly fromStatusId: string;
   readonly toStatusId: string;

@@ -1647,6 +1647,26 @@
         "unknownStatus": "Unknown status",
         "flagged": "Review"
       },
+      "view": {
+        "label": "Editor view",
+        "list": "List",
+        "canvas": "Canvas"
+      },
+      "canvas": {
+        "name": "Workflow canvas: one box per status, in a column per category, and one arrow per step",
+        "hint": "Drag from the + of a status to another status to add a step, or press the + to choose the target. Choose an arrow to edit its step.",
+        "controls": "Canvas zoom",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "zoomReset": "Original size",
+        "edge": "Step from {from} to {to}",
+        "edgeFlagged": "Step from {from} to {to}, to review",
+        "assignee": "assignee only",
+        "teams": "1 team | {count} teams",
+        "validator": "no open escalations",
+        "archivedSource": "This step leaves an archived status: it can only be removed.",
+        "unplaced": "Steps the canvas cannot draw, because they use a status that is archived or no longer exists:"
+      },
       "issue": {
         "EMPTY": "The workflow needs at least one step.",
         "TOO_MANY_EDGES": "A workflow has at most 1000 steps.",

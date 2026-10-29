@@ -6,18 +6,20 @@ import type { Lookup } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
 import { statusGroups } from '../../utils/product-config';
 import { pushToast } from '../../utils/toasts';
-import { edgeKey, statusRank, validateDraft } from '../../utils/workflow-editor';
+import { edgeKey, statusRank, stepTargets, validateDraft } from '../../utils/workflow-editor';
 import type { Change, Edge, Issue } from '../../utils/workflow-editor';
 import type { WorkflowStore } from '../../utils/workflow-store';
 import UiButton from '../ui/UiButton.vue';
+import WorkflowCanvas from './WorkflowCanvas.vue';
 import WorkflowConflict from './WorkflowConflict.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 import WorkflowStepDialog from './WorkflowStepDialog.vue';
 
 /**
- * The editor of the workflow as a list and a form, not a canvas: every status by category with the steps that leave it, each with who can take it and what must hold. The draft is the version
- * the administrator started from plus their edits; what the API would refuse is said before publishing (and publishing waits until it is solved), but the API is asked anyway and has the
- * last word. When someone else published first, the conflict takes the place of the list.
+ * The editor of the workflow, in two views of one draft (ADR-0088). The list, where it opens, is the complete and accessible path: every status by category with the steps that leave it,
+ * each with who can take it and what must hold, edited in a dialog. The canvas (`WorkflowCanvas`) is optional: the same draft as a graph, edited in a side panel with the same form. Switching
+ * views keeps what is not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing in both views (and
+ * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of either view.
  */
 const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup }>();
 const { t, te } = useI18n();
@@ -70,10 +72,11 @@ function changeText(change: Change): string {
 
 // The form of a step: adding from a status, or editing one of its steps.
 const step = ref<{ readonly from: Status; readonly edge: Edge | undefined }>();
-const targetsFor = (from: Status): Status[] => {
-  const taken = new Set(state.value.draft.filter((edge) => edge.fromStatusId === from.id).map((edge) => edge.toStatusId));
-  return props.statuses.filter((status) => !status.archived && status.id !== from.id && !taken.has(status.id)).sort((a, b) => compareByRank(a.id, b.id));
-};
+const targetsFor = (from: Status): Status[] => stepTargets(state.value.draft, props.statuses, from.id);
+
+// The view of the draft: the list unless the administrator chooses the canvas; not kept anywhere, so the editor always opens on the list.
+const VIEWS = ['list', 'canvas'] as const;
+const view = ref<(typeof VIEWS)[number]>('list');
 function save(edge: Edge): void {
   props.store.setEdge(edge);
   step.value = undefined;
@@ -201,11 +204,41 @@ async function publish(): Promise<void> {
         </ul>
       </section>
 
-      <p class="cfg-muted">
-        {{ t('config.workflow.editor.groupHint') }}
-      </p>
+      <div class="editor__view">
+        <div
+          class="view-toggle"
+          role="group"
+          data-part="view"
+          :aria-label="t('config.workflow.view.label')"
+        >
+          <button
+            v-for="option in VIEWS"
+            :key="option"
+            type="button"
+            class="view-toggle__option"
+            :data-view="option"
+            :aria-pressed="option === view ? 'true' : 'false'"
+            @click="view = option"
+          >
+            {{ t(`config.workflow.view.${option}`) }}
+          </button>
+        </div>
+        <p class="cfg-muted">
+          {{ view === 'list' ? t('config.workflow.editor.groupHint') : t('config.workflow.canvas.hint') }}
+        </p>
+      </div>
+      <WorkflowCanvas
+        v-if="view === 'canvas'"
+        :edges="state.draft"
+        :statuses="statuses"
+        :teams="teams"
+        :lookup="lookup"
+        :flagged="flagged"
+        @save="(edge) => store.setEdge(edge)"
+        @remove="(from, to) => store.dropEdge(from, to)"
+      />
       <section
-        v-for="group in groups"
+        v-for="group in view === 'list' ? groups : []"
         :key="group.category"
         class="group"
         :data-category="group.category"
@@ -392,6 +425,50 @@ async function publish(): Promise<void> {
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
+}
+
+.editor__view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.editor__view p {
+  margin: 0;
+}
+
+.view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.view-toggle__option {
+  min-block-size: var(--tap);
+  padding-inline: var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  background: var(--color-surface);
+  border: none;
+  cursor: pointer;
+}
+
+.view-toggle__option + .view-toggle__option {
+  border-inline-start: 1px solid var(--color-line-strong);
+}
+
+.view-toggle__option[aria-pressed='true'] {
+  color: var(--color-ink);
+  background: var(--color-selected);
+}
+
+.view-toggle__option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
 }
 
 .group {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Status, Team, WorkflowVersion } from '@tasuke/sdk';
-import { changesBetween, compareVersions, edgeOf, edgesOf, rebase, removeEdge, publishRequestOf, upsertEdge, validateDraft } from '../workflow-editor';
+import { changesBetween, compareVersions, edgeOf, edgesOf, rebase, removeEdge, publishRequestOf, stepTargets, upsertEdge, validateDraft } from '../workflow-editor';
 import type { Edge } from '../workflow-editor';
 
 const status = (id: string, name: string, category: Status['category'], extra: Partial<Status> = {}): Status => ({ id, name, category, archived: false, syncRole: null, ...extra });
@@ -52,6 +52,13 @@ describe('changing a draft', () => {
     expect(replaced[0]?.assigneeOnly).toBe(true);
     expect(removeEdge(replaced, 'new', 'prog').map((e) => e.toStatusId)).toEqual(['wait']);
     expect(start).toEqual([edge('new', 'prog')]);
+  });
+});
+
+describe('the statuses a new step can lead to', () => {
+  it('offers every active status but the origin and those it already leads to, in the order of the statuses', () => {
+    const draft = [edge('prog', 'wait'), edge('prog', 'done', solved), edge('new', 'closed')];
+    expect(stepTargets(draft, statuses, 'prog').map((status) => status.id)).toEqual(['new', 'hold', 'closed']);
   });
 });
 
