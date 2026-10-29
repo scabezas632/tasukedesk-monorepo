@@ -57,7 +57,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   colección nueva `workflow_canvas_layouts`, sin migración. El SDK se regeneró.
 - **Flechas de la pizarra con anclaje y forma** ([ADR-0094](adr/0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md)):
   al elegir una flecha se ven los 12 puntos de anclaje de sus dos estados y sus extremos se arrastran a otro punto del
-  mismo estado; el panel del paso elige la forma (curva o recta) y devuelve un extremo al anclaje automático. Se guarda
+  mismo estado; el panel del paso elige la forma (curva, o recta con ángulos de 90°: solo tramos horizontales y verticales) y devuelve un extremo al anclaje automático. Se guarda
   por flecha en el layout del producto, sin publicar. Mientras el panel crea un paso, su flecha se dibuja punteada. API
   (alta, no ruptura): `PUT /v1/products/{productId}/workflow-canvas/edges/{fromStatusId}/{toStatusId}` y el `GET` de la
   pizarra suma `edges`; sin migración. El SDK se regeneró.

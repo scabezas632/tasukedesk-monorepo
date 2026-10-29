@@ -18,6 +18,13 @@ en el lienzo mientras se completa el panel lateral.
    extremo** hasta otro punto del mismo estado. Un extremo sin anclaje fijado usa el automático: el lado que mira hacia
    el otro estado, repartiendo las flechas que comparten un lado.
 2. **Forma:** cada flecha es **curva** (por defecto) o **recta**; se elige en el panel lateral de la transición.
+   - *Nota 2026-10-29:* tras probar la pizarra, el dueño del producto pidió que «recta» sea un **conector ortogonal**:
+     solo tramos horizontales y verticales, con quiebres de 90° donde hagan falta (como los conectores en codo de Jira o
+     draw.io), no un único segmento en diagonal. Sale perpendicular al lado de su anclaje con un tramo corto, entra
+     perpendicular al lado del destino (la punta de la flecha apunta hacia el estado) y usa la menor cantidad de quiebres:
+     un solo tramo si los extremos se enfrentan en línea, una L, o una Z o una U en los demás casos; nunca atraviesa sus dos
+     estados y rodea a otro estado cuando una de esas formas simples lo permite. El valor guardado sigue siendo `straight`,
+     sin cambios en la API.
 3. **Guardado:** anclajes y forma son presentación, igual que las posiciones (ADR-0093 §3): se guardan en el layout del
    producto, separados de las versiones del flujo, al soltar el extremo o al cambiar la forma, sin publicar; los
    comparten todos los administradores y gana la última escritura. Se identifican por el par **estado de origen →

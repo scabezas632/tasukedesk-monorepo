@@ -392,7 +392,9 @@ impiden publicar y los cambios pendientes se muestran en la lista, y publicar ex
     final). Al elegir una flecha se ven los puntos de sus dos estados y sus dos extremos; arrastrar un extremo hasta otro
     punto del **mismo** estado lo fija ahí (soltarlo en otro lugar no cambia nada). Un extremo sin fijar es automático:
     sale o llega por el lado que mira hacia el otro estado, repartiéndose con las demás flechas de ese lado. En el panel
-    del paso, «Aspecto de la flecha» elige la forma (**curva**, por defecto, o **recta**) y el punto de cada extremo, con
+    del paso, «Aspecto de la flecha» elige la forma (**curva**, por defecto, o **recta (ángulos de 90°)**: solo tramos
+    horizontales y verticales, que salen y entran perpendiculares a los lados de sus estados y doblan en ángulo recto lo
+    menos posible, sin atravesar sus estados y rodeando a otro cuando hay una forma simple) y el punto de cada extremo, con
     «Automático» para volver a soltarlo. Como las posiciones, se guarda al momento por flecha, sin publicar, lo comparten
     todos los administradores y gana el último cambio. Se identifica por el par origen → destino: si un paso se quita, su
     estilo se ignora, y lo recupera si el paso vuelve a existir.
