@@ -223,3 +223,30 @@ describe('the time scope of an automation rule', () => {
     );
   });
 });
+
+describe('a time rule that names a status archived since (ADR-0085)', () => {
+  it('keeps the archived status selected and labelled', () => {
+    const ARCHIVED = '00000000-0000-7000-8000-0000000000de';
+    const withArchived = createLookup({
+      ...EMPTY_DIRECTORY,
+      statuses: [
+        { id: STATUS_ID, name: 'Open custom', category: 'OPEN', archived: false, syncRole: null },
+        { id: ARCHIVED, name: 'Viejo', category: 'OPEN', archived: true, syncRole: null },
+      ],
+    });
+    const wrapper = mount(AutomationRuleEditor, {
+      props: {
+        draft: { ...emptyRuleDraft(), name: 'Vieja', trigger: { kind: 'TIME', amount: 1, unit: 'DAYS', statusScope: 'OPEN', statusId: ARCHIVED } },
+        productId: 'p',
+        lookup: withArchived,
+        actions: actions(),
+        editing: { ruleId: 'rule-1', version: 1 },
+      },
+      attachTo: document.body,
+    });
+    attached.push(wrapper);
+    const select = timeStatusSelect(wrapper).element as HTMLSelectElement;
+    expect(select.value).toBe(ARCHIVED);
+    expect(select.options[select.selectedIndex]?.text.trim()).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Viejo'));
+  });
+});

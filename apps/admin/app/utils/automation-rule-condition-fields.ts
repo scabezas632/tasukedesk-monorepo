@@ -52,3 +52,36 @@ export function statusesInCategory(lookup: Lookup, category: string): { value: s
     .map((status) => ({ value: status.id, label: status.name }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
+
+export interface ChoiceOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/**
+ * How the editor names a status, topic or agent a rule still references (ADR-0085): one archived or deactivated since keeps its
+ * name with a mark, an id the directory no longer has reads as unavailable. Live items keep their plain name.
+ */
+export function referenceLabel(lookup: Lookup, kind: 'status' | 'topic' | 'agent', id: string, t: Translate): string {
+  if (kind === 'agent') {
+    const agent = lookup.agent(id);
+    if (agent === undefined) return t('config.automations.editor.referenceMissing');
+    return agent.active ? agent.displayName : t('config.automations.editor.referenceInactive', { name: agent.displayName });
+  }
+  const item = kind === 'status' ? lookup.status(id) : lookup.topics().find((topic) => topic.id === id);
+  if (item === undefined) return t('config.automations.editor.referenceMissing');
+  const name = kind === 'topic' ? (lookup.topicPath(id) ?? [item.name]).join(' › ') : item.name;
+  return item.archived ? t('config.automations.editor.referenceArchived', { name }) : name;
+}
+
+/**
+ * The options of a select plus the value it holds when that value is not among them (a status or topic archived, an agent
+ * deactivated after the rule was saved), so the select never shows blank. Only the held value is added: nothing archived or
+ * inactive is offered for a new choice.
+ */
+export function withReferenced(options: readonly ChoiceOption[], held: string | null | undefined, label: (id: string) => string): ChoiceOption[] {
+  if (held == null || held === '' || options.some((option) => option.value === held)) return [...options];
+  return [...options, { value: held, label: label(held) }];
+}

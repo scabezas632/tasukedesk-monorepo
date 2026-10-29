@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
+import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -42,6 +43,18 @@ const topicOptions = computed(() =>
   })),
 );
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
+
+/** A topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
+const held = (kind: 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
+/** The agents to tick for NOTIFY_AGENTS: the active ones, plus any the rule already names that is no longer active. */
+const notifyAgentChoices = computed(() => {
+  const active = props.lookup.activeAgents().map((agent) => ({ id: agent.id, label: agent.displayName }));
+  if (action.value.type !== 'NOTIFY_AGENTS' || action.value.recipients.kind !== 'AGENTS') return active;
+  const extra = action.value.recipients.agentIds
+    .filter((id) => !active.some((agent) => agent.id === id))
+    .map((id) => ({ id, label: referenceLabel(props.lookup, 'agent', id, t) }));
+  return [...active, ...extra];
+});
 
 const quickReplies = ref<readonly { id: string; title: string }[]>([]);
 const quickRepliesLoadFailed = ref(false);
@@ -138,14 +151,14 @@ const setNotifyText = (text: string): void => {
       v-else-if="action.type === 'SET_ASSIGNEE'"
       :model-value="action.agentId ?? ''"
       :label="t('config.automations.editor.assignee')"
-      :options="agentOptions"
+      :options="withReferenced(agentOptions, action.agentId, held('agent'))"
       @update:model-value="(agentId) => (action = { type: 'SET_ASSIGNEE', agentId: agentId === '' ? null : agentId })"
     />
     <UiSelect
       v-else-if="action.type === 'SET_TOPIC'"
       :model-value="action.topicId"
       :label="t('config.automations.editor.topic')"
-      :options="topicOptions"
+      :options="withReferenced(topicOptions, action.topicId, held('topic'))"
       @update:model-value="(topicId) => (action = { type: 'SET_TOPIC', topicId })"
     />
     <UiSelect
@@ -211,9 +224,9 @@ const setNotifyText = (text: string): void => {
         :aria-label="t('config.automations.editor.notifyAgentsPick')"
       >
         <UiCheckbox
-          v-for="agent in lookup.activeAgents()"
+          v-for="agent in notifyAgentChoices"
           :key="agent.id"
-          :label="agent.displayName"
+          :label="agent.label"
           :model-value="action.recipients.agentIds.includes(agent.id)"
           @update:model-value="(on) => toggleNotifyAgent(agent.id, on)"
         />

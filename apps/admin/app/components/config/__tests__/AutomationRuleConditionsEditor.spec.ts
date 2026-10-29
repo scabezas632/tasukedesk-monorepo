@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
 import type { AutomationConditions } from '@tasuke/sdk';
 import { createLookup, EMPTY_DIRECTORY } from '../../../utils/directory';
 import AutomationRuleConditionsEditor from '../AutomationRuleConditionsEditor.vue';
@@ -43,5 +44,75 @@ describe('AutomationRuleConditionsEditor', () => {
       all: [],
       any: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }],
     });
+  });
+});
+
+describe('a condition that names something archived or inactive since (ADR-0085)', () => {
+  const ARCHIVED_STATUS = '00000000-0000-7000-8000-0000000000de';
+  const ARCHIVED_TOPIC = '00000000-0000-7000-8000-0000000000c2';
+  const ACTIVE_TOPIC = '00000000-0000-7000-8000-0000000000c1';
+  const INACTIVE_AGENT = '00000000-0000-7000-8000-0000000000e9';
+  const GONE = '00000000-0000-7000-8000-0000000000ff';
+  const withHistory = createLookup({
+    ...EMPTY_DIRECTORY,
+    statuses: [
+      { id: STATUS_ID, name: 'Open', category: 'OPEN', archived: false, syncRole: null },
+      { id: ARCHIVED_STATUS, name: 'Viejo', category: 'OPEN', archived: true, syncRole: null },
+    ],
+    topics: [
+      { id: ACTIVE_TOPIC, productId: 'p', name: 'Pagos', archived: false, depth: 1, parentTopicId: null },
+      { id: ARCHIVED_TOPIC, productId: 'p', name: 'Legado', archived: true, depth: 1, parentTopicId: null },
+    ],
+    agents: [{ id: INACTIVE_AGENT, displayName: 'Ana Baja', active: false }],
+  });
+  const valueSelect = (wrapper: ReturnType<typeof mount>, row: number) => {
+    const selects = wrapper.findAll(`[data-part="condition-all-${row}"] select`);
+    return selects[selects.length - 1]!.element as HTMLSelectElement;
+  };
+  const selectedText = (select: HTMLSelectElement) => select.options[select.selectedIndex]?.text.trim();
+
+  it('keeps the archived status, the archived topic and the inactive agent selected and labelled', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: {
+        lookup: withHistory,
+        modelValue: {
+          all: [
+            { field: 'STATUS', operator: 'IS', value: ARCHIVED_STATUS },
+            { field: 'TOPIC', operator: 'IS', value: ARCHIVED_TOPIC },
+            { field: 'ASSIGNEE', operator: 'IS', value: INACTIVE_AGENT },
+            { field: 'STATUS', operator: 'IS', value: GONE },
+          ],
+          any: [],
+        },
+      },
+    });
+    expect(valueSelect(wrapper, 0).value).toBe(ARCHIVED_STATUS);
+    expect(selectedText(valueSelect(wrapper, 0))).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Viejo'));
+    expect(valueSelect(wrapper, 1).value).toBe(ARCHIVED_TOPIC);
+    expect(selectedText(valueSelect(wrapper, 1))).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Legado'));
+    expect(valueSelect(wrapper, 2).value).toBe(INACTIVE_AGENT);
+    expect(selectedText(valueSelect(wrapper, 2))).toBe(es.config.automations.editor.referenceInactive.replace('{name}', 'Ana Baja'));
+    expect(valueSelect(wrapper, 3).value).toBe(GONE);
+    expect(selectedText(valueSelect(wrapper, 3))).toBe(es.config.automations.editor.referenceMissing);
+  });
+
+  it('does not offer archived statuses, archived topics or inactive agents for a new choice', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, {
+      props: {
+        lookup: withHistory,
+        modelValue: {
+          all: [
+            { field: 'STATUS', operator: 'IS', value: STATUS_ID },
+            { field: 'TOPIC', operator: 'IS', value: ACTIVE_TOPIC },
+            { field: 'ASSIGNEE', operator: 'IS', value: null },
+          ],
+          any: [],
+        },
+      },
+    });
+    const values = (row: number) => [...valueSelect(wrapper, row).options].map((option) => option.value);
+    expect(values(0)).not.toContain(ARCHIVED_STATUS);
+    expect(values(1)).not.toContain(ARCHIVED_TOPIC);
+    expect(values(2)).not.toContain(INACTIVE_AGENT);
   });
 });

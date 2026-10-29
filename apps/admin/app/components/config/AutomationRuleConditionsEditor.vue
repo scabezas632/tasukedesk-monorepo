@@ -2,7 +2,14 @@
 import { computed } from 'vue';
 import type { AutomationCondition, AutomationConditions } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
-import { CONDITION_FIELDS, conditionFieldOptions, emptyCondition, type ConditionField } from '../../utils/automation-rule-condition-fields';
+import {
+  CONDITION_FIELDS,
+  conditionFieldOptions,
+  emptyCondition,
+  referenceLabel,
+  withReferenced,
+  type ConditionField,
+} from '../../utils/automation-rule-condition-fields';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -86,6 +93,9 @@ const statusOptions = computed(() =>
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
 
+/** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
+const held = (kind: 'status' | 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
+
 const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
 </script>
 
@@ -151,14 +161,14 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
           v-else-if="condition.field === 'TOPIC'"
           :model-value="condition.value ?? ''"
           :label="t('config.automations.conditions.valueLabel')"
-          :options="[{ value: '', label: t('config.automations.conditions.noTopic') }, ...topicOptions]"
+          :options="withReferenced([{ value: '', label: t('config.automations.conditions.noTopic') }, ...topicOptions], condition.value, held('topic'))"
           @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
         />
         <UiSelect
           v-else-if="condition.field === 'ASSIGNEE'"
           :model-value="condition.value ?? ''"
           :label="t('config.automations.conditions.valueLabel')"
-          :options="agentOptions"
+          :options="withReferenced(agentOptions, condition.value, held('agent'))"
           @update:model-value="(value) => replace(group, index, { ...condition, value: value === '' ? null : value })"
         />
         <UiSelect
@@ -193,7 +203,7 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
           v-else-if="condition.field === 'STATUS'"
           :model-value="condition.value"
           :label="t('config.automations.conditions.valueLabel')"
-          :options="statusOptions"
+          :options="withReferenced(statusOptions, condition.value, held('status'))"
           @update:model-value="(value) => replace(group, index, { ...condition, value })"
         />
         <UiButton

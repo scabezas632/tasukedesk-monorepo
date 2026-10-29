@@ -12,7 +12,7 @@ import {
 } from '../../utils/automation-rule-draft';
 import type { Lookup } from '../../utils/directory';
 import { defaultAutomationAction } from '../../utils/automation-rule-actions';
-import { statusesInCategory } from '../../utils/automation-rule-condition-fields';
+import { referenceLabel, statusesInCategory, withReferenced } from '../../utils/automation-rule-condition-fields';
 import { problemMessageKey } from '../../utils/problem';
 import AutomationRuleActionEditor from './AutomationRuleActionEditor.vue';
 import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue';
@@ -98,10 +98,11 @@ const timeStatusId = computed({
 
 const timeStatusOptions = computed(() => {
   if (form.value.trigger.kind !== 'TIME' || form.value.trigger.statusScope === 'any') return [];
-  return [
-    { value: '', label: t('config.automations.editor.timeStatusAnyInCategory') },
-    ...statusesInCategory(props.lookup, form.value.trigger.statusScope),
-  ];
+  return withReferenced(
+    [{ value: '', label: t('config.automations.editor.timeStatusAnyInCategory') }, ...statusesInCategory(props.lookup, form.value.trigger.statusScope)],
+    form.value.trigger.statusId,
+    (id) => referenceLabel(props.lookup, 'status', id, t),
+  );
 });
 
 const eventOptions = computed(() => AUTOMATION_EVENTS.map((event) => ({ value: event, label: t(`config.automations.trigger.event.${event}`) })));

@@ -92,4 +92,65 @@ describe('AutomationRuleActionEditor', () => {
     const missingOption = [...select.options].find((option) => option.value === QUICK_MISSING);
     expect(missingOption?.text).toBe(es.config.automations.editor.quickReplyMissing);
   });
+
+  describe('an action that names something archived or inactive since (ADR-0085)', () => {
+    const ARCHIVED_TOPIC = '00000000-0000-7000-8000-0000000000c2';
+    const INACTIVE_AGENT = '00000000-0000-7000-8000-0000000000e9';
+    const withHistory = createLookup({
+      ...EMPTY_DIRECTORY,
+      topics: [{ id: ARCHIVED_TOPIC, productId: 'p', name: 'Legado', archived: true, depth: 1, parentTopicId: null }],
+      agents: [
+        { id: AGENT_A, displayName: 'Ada Agent', active: true },
+        { id: INACTIVE_AGENT, displayName: 'Ana Baja', active: false },
+      ],
+    });
+    const lastSelect = (wrapper: ReturnType<typeof mount>) => {
+      const selects = wrapper.findAll('select');
+      return selects[selects.length - 1]!.element as HTMLSelectElement;
+    };
+    const selectedText = (select: HTMLSelectElement) => select.options[select.selectedIndex]?.text.trim();
+
+    it('keeps an inactive assignee selected and labelled', () => {
+      const wrapper = mount(AutomationRuleActionEditor, {
+        props: { index: 0, productId: 'p', lookup: withHistory, modelValue: { type: 'SET_ASSIGNEE', agentId: INACTIVE_AGENT } },
+      });
+      const select = lastSelect(wrapper);
+      expect(select.value).toBe(INACTIVE_AGENT);
+      expect(selectedText(select)).toBe(es.config.automations.editor.referenceInactive.replace('{name}', 'Ana Baja'));
+    });
+
+    it('keeps an archived topic selected and labelled', () => {
+      const wrapper = mount(AutomationRuleActionEditor, {
+        props: { index: 0, productId: 'p', lookup: withHistory, modelValue: { type: 'SET_TOPIC', topicId: ARCHIVED_TOPIC } },
+      });
+      const select = lastSelect(wrapper);
+      expect(select.value).toBe(ARCHIVED_TOPIC);
+      expect(selectedText(select)).toBe(es.config.automations.editor.referenceArchived.replace('{name}', 'Legado'));
+    });
+
+    it('keeps an inactive agent named in the notify list checked and labelled, and offers no other inactive agent', () => {
+      const wrapper = mount(AutomationRuleActionEditor, {
+        props: {
+          index: 0,
+          productId: 'p',
+          lookup: withHistory,
+          modelValue: { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [INACTIVE_AGENT] }, text: 'Ping' },
+        },
+      });
+      const labels = wrapper.findAll('[role="group"] label').map((label) => label.text().trim());
+      expect(labels).toEqual(['Ada Agent', es.config.automations.editor.referenceInactive.replace('{name}', 'Ana Baja')]);
+      const boxes = wrapper.findAll<HTMLInputElement>('[role="group"] input[type="checkbox"]');
+      expect(boxes.map((box) => box.element.checked)).toEqual([false, true]);
+
+      const fresh = mount(AutomationRuleActionEditor, {
+        props: {
+          index: 0,
+          productId: 'p',
+          lookup: withHistory,
+          modelValue: { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [] }, text: 'Ping' },
+        },
+      });
+      expect(fresh.findAll('[role="group"] input[type="checkbox"]')).toHaveLength(1);
+    });
+  });
 });
