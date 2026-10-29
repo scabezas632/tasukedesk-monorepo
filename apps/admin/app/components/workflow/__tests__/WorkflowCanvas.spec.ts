@@ -598,6 +598,49 @@ describe('the transition mode of the side panel (ADR-0093 §5)', () => {
   });
 });
 
+describe('the provisional arrow of a new step (ADR-0094 §4)', () => {
+  const provisional = (wrapper: Wrapper) => wrapper.find('[data-part="provisional-edge"]');
+
+  it('draws the arrow between the chosen origin and target while the panel creates the step, follows the choice and goes on cancel', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="new-step"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    await panel.get('[data-part="origin"] select').setValue('wait');
+    expect(provisional(opened.wrapper).exists()).toBe(false);
+    await panel.get('[data-part="target"] select').setValue('closed');
+    expect(provisional(opened.wrapper).attributes('data-edge')).toBe('wait>closed');
+    expect(opened.wrapper.find('g[data-edge="wait>closed"]').exists()).toBe(false);
+    await panel.get('[data-part="target"] select').setValue('new');
+    expect(provisional(opened.wrapper).attributes('data-edge')).toBe('wait>new');
+    await panel.get('[data-part="close-panel"]').trigger('click');
+    expect(provisional(opened.wrapper).exists()).toBe(false);
+    expect(opened.store.state.draft.some((edge) => edge.fromStatusId === 'wait' && edge.toStatusId === 'new')).toBe(false);
+    expect(opened.calls.filter((call) => call.method === 'PUT')).toEqual([]);
+    opened.wrapper.unmount();
+  });
+
+  it('turns into a step of the draft when the panel saves it', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await drawArrow(opened, 'prog', 'closed');
+    expect(provisional(opened.wrapper).attributes('data-edge')).toBe('prog>closed');
+    await panelOf(opened.wrapper).get('form').trigger('submit');
+    expect(provisional(opened.wrapper).exists()).toBe(false);
+    expect(opened.wrapper.find('g[data-edge="prog>closed"]').exists()).toBe(true);
+    opened.wrapper.unmount();
+  });
+
+  it('draws none while an existing step is edited', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="wait>prog"]').trigger('click');
+    await panelOf(opened.wrapper).get('[data-part="target"] select').setValue('closed');
+    expect(provisional(opened.wrapper).exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+});
+
 describe('the canvas and a version conflict', () => {
   it('closes the canvas for good when a conflict arrives, and opens it again only when asked', async () => {
     const opened = await open();

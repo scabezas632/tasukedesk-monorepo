@@ -58,6 +58,13 @@ export interface CanvasLayout {
   readonly nodes: readonly CanvasNode[];
   readonly edges: readonly CanvasEdge[];
   readonly unplaced: readonly Edge[];
+  /** The arrow of a step being created in the side panel (ADR-0094 §4), not yet in the draft: drawn apart, and only while both ends are on the canvas. */
+  readonly provisional?: CanvasEdge;
+}
+
+/** What the canvas draws besides the draft: the two ends of a step being created (ADR-0094 §4). */
+export interface CanvasLayoutOptions {
+  readonly provisional?: Pick<Edge, 'fromStatusId' | 'toStatusId'>;
 }
 
 type Side = 'left' | 'right' | 'top' | 'bottom';
@@ -143,9 +150,16 @@ function portOn(node: CanvasNode, side: Side, index: number, count: number): Can
 
 /**
  * The canvas of the draft: the nodes where they are kept (`stored`) or laid out, and the arrows between them. A stored position of a status not on the canvas is ignored. `moving` puts
- * nodes somewhere for the moment (a node being dragged) after the others are placed, so the nodes laid out automatically stay where they were while it moves.
+ * nodes somewhere for the moment (a node being dragged) after the others are placed, so the nodes laid out automatically stay where they were while it moves. `options.provisional`
+ * adds the arrow of a step being created: it takes its place among the ends of its nodes like any arrow, but lays out no node, so nothing moves while the panel is open.
  */
-export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[], stored: ReadonlyMap<string, CanvasPoint>, moving: ReadonlyMap<string, CanvasPoint> = new Map()): CanvasLayout {
+export function canvasLayout(
+  statuses: readonly Status[],
+  edges: readonly Edge[],
+  stored: ReadonlyMap<string, CanvasPoint>,
+  moving: ReadonlyMap<string, CanvasPoint> = new Map(),
+  options: CanvasLayoutOptions = {},
+): CanvasLayout {
   const shown = canvasStatuses(statuses, edges);
   const auto = autoLayout(shown, edges);
   const kept = shown.filter((status) => stored.has(status.id)).map((status) => stored.get(status.id) as CanvasPoint);
@@ -167,16 +181,20 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
   }
 
   const unplaced: Edge[] = [];
-  const routes: Array<{ edge: Edge; from: CanvasNode; to: CanvasNode; startSide: Side; endSide: Side }> = [];
-  for (const edge of [...edges].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))) {
+  const routes: Array<{ edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>; from: CanvasNode; to: CanvasNode; startSide: Side; endSide: Side; provisional: boolean }> = [];
+  const route = (edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>, provisional: boolean): boolean => {
     const from = nodes.get(edge.fromStatusId);
     const to = nodes.get(edge.toStatusId);
-    if (from === undefined || to === undefined || from === to) unplaced.push(edge);
-    else {
-      const startSide = sideTowards(from, to);
-      routes.push({ edge, from, to, startSide, endSide: OPPOSITE[startSide] });
-    }
+    if (from === undefined || to === undefined || from === to) return false;
+    const startSide = sideTowards(from, to);
+    routes.push({ edge, from, to, startSide, endSide: OPPOSITE[startSide], provisional });
+    return true;
+  };
+  for (const edge of [...edges].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))) {
+    if (!route(edge, false)) unplaced.push(edge);
   }
+  const provisional = options.provisional;
+  if (provisional !== undefined && !edges.some((edge) => keyOf(edge) === keyOf(provisional))) route(provisional, true);
 
   // Ports: the ends on one side of a node are spread along it, ordered by where the other end is, so lines leave and arrive side by side instead of on top of each other.
   const slots = new Map<string, Array<{ key: string; end: 'start' | 'end'; towards: number }>>();
@@ -198,7 +216,7 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
     list.forEach((item, index) => ports.set(`${item.key}|${item.end}`, portOn(node, side, index, list.length)));
   }
 
-  const canvasEdges = routes.map(({ edge, startSide, endSide }): CanvasEdge => {
+  const drawn = routes.map(({ edge, startSide, endSide, provisional }): { readonly edge: CanvasEdge; readonly provisional: boolean } => {
     const key = keyOf(edge);
     const start = ports.get(`${key}|start`) as CanvasPoint;
     const end = ports.get(`${key}|end`) as CanvasPoint;
@@ -206,7 +224,7 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
     const bend = Math.min(120, Math.max(36, Math.hypot(end.x - start.x, end.y - start.y) / 2));
     const c1 = { x: start.x + NORMAL[startSide].x * bend, y: start.y + NORMAL[startSide].y * bend };
     const c2 = { x: end.x + NORMAL[endSide].x * bend, y: end.y + NORMAL[endSide].y * bend };
-    return {
+    const drawnEdge: CanvasEdge = {
       key,
       fromStatusId: edge.fromStatusId,
       toStatusId: edge.toStatusId,
@@ -215,7 +233,10 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
       path: `M ${fmt(start.x)} ${fmt(start.y)} C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(end.x)} ${fmt(end.y)}`,
       label: bezierAt(start, c1, c2, end),
     };
+    return { edge: drawnEdge, provisional };
   });
+  const canvasEdges = drawn.filter((item) => !item.provisional).map((item) => item.edge);
+  const drawnProvisional = drawn.find((item) => item.provisional)?.edge;
 
   const placed = [...nodes.values()];
   const minX = placed.length === 0 ? 0 : Math.min(...placed.map((node) => node.x));
@@ -227,5 +248,6 @@ export function canvasLayout(statuses: readonly Status[], edges: readonly Edge[]
     nodes: placed,
     edges: canvasEdges,
     unplaced: [...unplaced].sort((a, b) => keyOf(a).localeCompare(keyOf(b))),
+    ...(drawnProvisional === undefined ? {} : { provisional: drawnProvisional }),
   };
 }

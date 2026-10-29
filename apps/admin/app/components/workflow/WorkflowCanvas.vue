@@ -22,7 +22,7 @@ import WorkflowStepForm from './WorkflowStepForm.vue';
  * the + of a status to another status, or by pressing the + to choose the target in the form; choosing an arrow opens it. Both open the side panel with the same form as the list's dialog
  * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; there the origin and the target are chosen too, and changing them moves the step. Choosing a status opens the
  * status panel (`WorkflowStatusPanel`): its category, read only, and the catalogue's rename and archive; «New status» creates one, the only place a category is chosen. The steps change only
- * the draft, through `save` and `remove`; the catalogue actions apply at once. A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
+ * the draft, through `save` and `remove`; the catalogue actions apply at once. While the panel creates a step, its arrow is drawn dashed between the chosen ends (ADR-0094 §4). A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
  */
 const props = defineProps<{
   edges: readonly Edge[];
@@ -53,7 +53,13 @@ const moving = computed<ReadonlyMap<string, CanvasPoint>>(() => {
   const current = drag.value;
   return current?.kind === 'node' && current.moved ? new Map([[current.statusId, current.point]]) : new Map();
 });
-const layout = computed(() => canvasLayout(props.statuses, props.edges, props.positions, moving.value));
+// The arrow of a step being created in the side panel (ADR-0094 §4): drawn while both ends are chosen, gone when the panel closes; it enters the draft only when the panel saves.
+const provisionalEnds = computed(() =>
+  selection.value?.kind === 'step' && selection.value.edge === undefined && origin.value !== '' && target.value !== ''
+    ? { fromStatusId: origin.value, toStatusId: target.value }
+    : undefined,
+);
+const layout = computed(() => canvasLayout(props.statuses, props.edges, props.positions, moving.value, { provisional: provisionalEnds.value }));
 const statusOf = (statusId: string): Status | undefined => props.statuses.find((status) => status.id === statusId);
 const edgeAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), edge])));
 const name = (statusId: string): string => cellText(statusId, props.lookup.statusName(statusId));
@@ -429,6 +435,14 @@ function key(event: KeyboardEvent): void {
                 text-anchor="middle"
               >{{ labelAt(edge.key) }}</text>
             </g>
+            <path
+              v-if="layout.provisional"
+              class="edge__line edge__line--provisional"
+              data-part="provisional-edge"
+              :data-edge="layout.provisional.key"
+              :d="layout.provisional.path"
+              :marker-end="`url(#${id}-arrow)`"
+            />
             <g
               v-for="node in layout.nodes"
               :key="node.statusId"
@@ -737,6 +751,13 @@ function key(event: KeyboardEvent): void {
 .edge:focus-visible .edge__line {
   stroke: var(--color-focus);
   stroke-width: 3;
+}
+
+.edge__line--provisional {
+  stroke: var(--color-action);
+  stroke-dasharray: 6 4;
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 .edge--flagged .edge__line {

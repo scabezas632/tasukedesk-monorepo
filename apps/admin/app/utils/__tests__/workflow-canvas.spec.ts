@@ -159,3 +159,21 @@ describe('the arrows of the canvas', () => {
     expect(layout.unplaced.map((edge) => `${edge.fromStatusId}>${edge.toStatusId}`)).toEqual(['ghost>new', 'prog>old', 'prog>prog']);
   });
 });
+
+describe('the provisional arrow of a step being created (ADR-0094 §4)', () => {
+  it('draws the arrow between the chosen origin and target apart from the steps, moving no node', () => {
+    const without = canvasLayout(statuses, flow, new Map());
+    const layout = canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: 'closed' } });
+    expect(layout.nodes).toEqual(without.nodes);
+    expect(layout.edges.map((edge) => edge.key)).toEqual(without.edges.map((edge) => edge.key));
+    expect(layout.provisional?.key).toBe('new>closed');
+    expect(layout.provisional?.path.startsWith('M ')).toBe(true);
+  });
+
+  it('draws none while an end is missing, for a step that already exists, or from a status to itself', () => {
+    expect(canvasLayout(statuses, flow, new Map()).provisional).toBeUndefined();
+    expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: '' } }).provisional).toBeUndefined();
+    expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: 'prog' } }).provisional).toBeUndefined();
+    expect(canvasLayout(statuses, flow, new Map(), new Map(), { provisional: { fromStatusId: 'new', toStatusId: 'new' } }).provisional).toBeUndefined();
+  });
+});
