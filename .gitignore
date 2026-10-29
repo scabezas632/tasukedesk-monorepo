@@ -39,3 +39,6 @@ test/.auth/
 
 # Screenshots taken for design review (development only)
 apps/admin/.impeccable/review/
+
+# Local gentle-ai Cursor rule: depends on the gitignored odd/ tools of each checkout
+.cursor/rules/gentle-ai-odd.mdc
