@@ -214,18 +214,18 @@ describe('satisfaction survey through the app (ADR-0086)', () => {
     expect(w.problem(await w.as(w.http.get(metricsOf(period)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
   });
 
-  it('reads a metrics period of up to 366 days and refuses a longer one (422, on `to`)', async () => {
+  it('reads a metrics period of up to 366 days and one hour (one clock change) and refuses a longer one (422, on `to`)', async () => {
     const metricsOf = (to: string) => `/v1/products/${w.productA}/satisfaction-survey/metrics?from=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&to=${encodeURIComponent(to)}`;
-    await w.as(w.http.get(metricsOf('2027-01-02T00:00:00.000Z')), admin).expect(200);
-    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(metricsOf('2027-01-02T00:00:00.001Z')), admin).expect(422)).body);
+    await w.as(w.http.get(metricsOf('2027-01-02T01:00:00.000Z')), admin).expect(200);
+    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(metricsOf('2027-01-02T01:00:00.001Z')), admin).expect(422)).body);
     expect(refused.errors).toEqual([{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }]);
   });
 
-  it('reads a breakdown period of up to 366 days and refuses a longer one (422, on `to`)', async () => {
+  it('reads a breakdown period of up to 366 days and one hour and refuses a longer one (422, on `to`)', async () => {
     const breakdownOf = (to: string) =>
       `/v1/products/${w.productA}/satisfaction-survey/metrics/breakdown?from=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&to=${encodeURIComponent(to)}&dimension=topic`;
-    await w.as(w.http.get(breakdownOf('2027-01-02T00:00:00.000Z')), admin).expect(200);
-    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(breakdownOf('2027-01-02T00:00:00.001Z')), admin).expect(422)).body);
+    await w.as(w.http.get(breakdownOf('2027-01-02T01:00:00.000Z')), admin).expect(200);
+    const refused = validationProblemDetailsSchema.parse((await w.as(w.http.get(breakdownOf('2027-01-02T01:00:00.001Z')), admin).expect(422)).body);
     expect(refused.errors).toEqual([{ pointer: '#/to', detail: 'validation.period_too_long', code: 'custom' }]);
   });
 
