@@ -65,6 +65,33 @@ describe('MongoAgentNotifications', () => {
     expect((await store.page({ recipientId, limit: 1 }))[0]?.satisfactionRating).toBeNull();
   });
 
+  it.each([
+    ['reads a 0 as THUMBS, the only scale that has it', 0, 'THUMBS'],
+    ['leaves the scale unknown for any other rating', 2, undefined],
+  ])('a low-rating notice stored before satisfactionScale existed %s', async (_, rating, scale) => {
+    await model.deleteMany({});
+    const at = new Date('2036-06-01T12:00:00.000Z');
+    const noticeId = '00000000-0000-7000-8000-00000000f102';
+    const recipientId = '00000000-0000-7000-8000-0000000000a1';
+    // a row stored before satisfactionScale existed, written past the schema's typing
+    await db.connection.db!.collection<{ _id: Binary; [field: string]: unknown }>(AGENT_NOTIFICATIONS_COLLECTION).insertOne({
+      _id: toBinary(noticeId),
+      tenantId: toBinary(TEST_TENANT_ID),
+      recipientId: toBinary(recipientId),
+      kind: 'SATISFACTION_LOW_RATING',
+      ticketId: toBinary('00000000-0000-7000-8000-0000000001f3'),
+      ticketNumber: 'IBU-legacy-csat',
+      productId: toBinary('00000000-0000-7000-8000-0000000000e1'),
+      satisfactionRating: rating,
+      sourceEventId: toBinary('00000000-0000-7000-8000-0000000003f3'),
+      createdAt: at,
+      readAt: null,
+      expiresAt: new Date(at.getTime() + 90 * 24 * 60 * 60 * 1000),
+    });
+    expect((await store.findOf(recipientId, noticeId)).unwrap().satisfactionScale).toBe(scale);
+    expect((await store.page({ recipientId, limit: 1 }))[0]?.satisfactionScale).toBe(scale);
+  });
+
   it('round-trips satisfactionRating on SATISFACTION_LOW_RATING notices', async () => {
     await model.deleteMany({});
     const at = new Date('2036-06-01T12:00:00.000Z');

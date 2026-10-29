@@ -1,4 +1,4 @@
-import { isSatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
+import { isSatisfactionScale, SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -13,6 +13,15 @@ import type { AgentNotificationDoc } from './agent-notification.schema.js';
 /** How many unread notices `unreadTicketIds` reads per ticket it may answer: an agent rarely has more unread notices of one ticket. */
 const UNREAD_SCAN_FACTOR = 5;
 
+/**
+ * The scale of a low-rating notice. Notices stored before `satisfactionScale` existed lack it; a rating of 0 only exists on THUMBS, so such a notice still reads
+ * as «bad» instead of the number 0. Any other legacy rating stays without a scale (the bell shows the number).
+ */
+const scaleOf = (doc: AgentNotificationDoc): { readonly satisfactionScale?: SatisfactionScale } => {
+  if (doc.satisfactionScale != null) return isSatisfactionScale(doc.satisfactionScale) ? { satisfactionScale: doc.satisfactionScale } : {};
+  return doc.kind === 'SATISFACTION_LOW_RATING' && doc.satisfactionRating === 0 ? { satisfactionScale: SatisfactionScale.THUMBS } : {};
+};
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -24,7 +33,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   bounceCode: NOTIFICATION_BOUNCE_CODES.includes(doc.bounceCode as NotificationBounceCode) ? (doc.bounceCode as NotificationBounceCode) : null,
   ...(doc.automation === undefined || doc.automation === null ? {} : { automation: { ruleId: fromBinary(doc.automation.ruleId), ruleName: doc.automation.ruleName, text: doc.automation.text } }),
   satisfactionRating: doc.satisfactionRating ?? null,
-  ...(doc.satisfactionScale != null && isSatisfactionScale(doc.satisfactionScale) ? { satisfactionScale: doc.satisfactionScale } : {}),
+  ...scaleOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
