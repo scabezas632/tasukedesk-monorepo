@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Status, Team, WorkflowVersion } from '@tasuke/sdk';
 import { createLookup } from '../../../utils/directory';
+import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import { createWorkflowCanvasLayout } from '../../../composables/useWorkflowCanvasLayout';
 import { createWorkflowStore } from '../../../utils/workflow-store';
 
@@ -78,4 +79,15 @@ export function makeLayout(nodes: Array<{ statusId: string; x: number; y: number
   });
   const layout = createWorkflowCanvasLayout({ api: api as never, productId: 'p' });
   return { layout, calls, behavior };
+}
+
+/** What the canvas needs for the catalogue actions: the product, its default NEW status and a configuration submit that records each action and answers as `behavior.answer` says. */
+export function catalogueProps() {
+  const actions: ConfigAction[] = [];
+  const behavior: { answer: (action: ConfigAction) => ConfigOutcome } = { answer: () => ({ ok: true }) };
+  const submit = vi.fn((action: ConfigAction) => {
+    actions.push(action);
+    return Promise.resolve(behavior.answer(action));
+  });
+  return { props: { productId: 'p', defaultNewStatusId: 'new', submit }, actions, behavior };
 }

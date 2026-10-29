@@ -8,7 +8,7 @@ import { createWorkflowCanvasLayout } from '../../composables/useWorkflowCanvasL
 
 const { t } = useI18n();
 const api = useApi();
-const { productId, productName, directory, state, code, retry } = useConfigScreen();
+const { productId, productName, directory, state, code, retry, submit } = useConfigScreen();
 const { lookup } = useDirectory();
 useHead({ title: () => t('config.workflow.title') });
 
@@ -33,6 +33,9 @@ const teams = computed(() => directory.value.teams);
       v-if="store && layout"
       :store="store"
       :layout="layout"
+      :product-id="productId ?? ''"
+      :default-new-status-id="directory.defaultNewStatusId"
+      :submit="submit"
       :statuses="statuses"
       :teams="teams"
       :lookup="lookup"

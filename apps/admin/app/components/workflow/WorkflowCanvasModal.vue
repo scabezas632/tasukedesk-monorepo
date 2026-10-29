@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
+import type { SubmitAction } from '../../composables/useDialogAction';
 import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import type { Lookup } from '../../utils/directory';
 import { problemMessageKey } from '../../utils/problem';
@@ -26,6 +27,9 @@ const props = defineProps<{
   lookup: Lookup;
   flagged: ReadonlySet<string>;
   layout: WorkflowCanvasLayoutStore;
+  productId: string;
+  defaultNewStatusId: string;
+  submit: SubmitAction;
 }>();
 const emit = defineEmits<{ close: []; save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string] }>();
 const { t, te } = useI18n();
@@ -113,6 +117,9 @@ async function place(statusId: string, point: CanvasPoint): Promise<void> {
           :lookup="lookup"
           :flagged="flagged"
           :positions="layout.state.positions"
+          :product-id="productId"
+          :default-new-status-id="defaultNewStatusId"
+          :submit="submit"
           @save="(edge) => emit('save', edge)"
           @remove="(from, to) => emit('remove', from, to)"
           @place="place"

@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { toasts } from '../../../utils/toasts';
 import WorkflowEditor from '../WorkflowEditor.vue';
-import { SOLVED_CHECK, lookup, makeStore, refusal, statuses, teams, transition, v1, version, makeLayout } from './fixtures';
+import { SOLVED_CHECK, lookup, makeStore, refusal, statuses, teams, transition, v1, version, makeLayout, catalogueProps } from './fixtures';
 
 async function open(published = [structuredClone(v1)]) {
   const made = makeStore(published);
   await made.store.load();
-  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout }, attachTo: document.body });
+  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: makeLayout().layout, ...catalogueProps().props }, attachTo: document.body });
   return { ...made, wrapper };
 }
 type Wrapper = Awaited<ReturnType<typeof open>>['wrapper'];

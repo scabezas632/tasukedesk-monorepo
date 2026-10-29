@@ -1649,7 +1649,7 @@
       },
       "canvas": {
         "name": "Pizarra del flujo: un recuadro por estado y una flecha por paso",
-        "hint": "Arrastra un estado para moverlo; su lugar se guarda al soltarlo y lo ven todos los administradores. Arrastra desde el + de un estado hasta otro para añadir un paso. Elige una flecha para editar su paso.",
+        "hint": "Arrastra un estado para moverlo; su lugar se guarda al soltarlo y lo ven todos los administradores. Elige un estado para ver su categoría, renombrarlo o archivarlo. Arrastra desde el + de un estado hasta otro para añadir un paso, o elige una flecha para editarlo.",
         "controls": "Zoom de la pizarra",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
@@ -1667,7 +1667,18 @@
         "node": "{status} ({category})",
         "moveHint": "Alt y las flechas mueven el estado seleccionado.",
         "placeFailed": "No se pudo guardar la posición del estado: {reason}",
-        "layoutUnavailable": "No se pudieron leer las posiciones guardadas: los estados se muestran en su lugar automático."
+        "layoutUnavailable": "No se pudieron leer las posiciones guardadas: los estados se muestran en su lugar automático.",
+        "newStatus": "Nuevo estado",
+        "newStep": "Nuevo paso",
+        "appliesNow": "Los cambios del catálogo de estados se aplican al momento, sin publicar el flujo.",
+        "categoryFixed": "La categoría de un estado no cambia nunca: se elige solo al crearlo.",
+        "categoryChoose": "Elige la categoría",
+        "categoryRequired": "Elige la categoría del estado.",
+        "createStatus": "Crear estado",
+        "origin": "Estado de origen",
+        "originChoose": "Elige el estado de origen",
+        "originRequired": "Elige desde qué estado sale el paso.",
+        "stepExists": "Ya hay un paso entre esos dos estados."
       },
       "issue": {
         "EMPTY": "El flujo necesita al menos un paso.",

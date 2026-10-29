@@ -7,14 +7,15 @@ import { toasts } from '../../../utils/toasts';
 import { canvasLayout } from '../../../utils/workflow-canvas';
 import { edgeOf } from '../../../utils/workflow-editor';
 import WorkflowEditor from '../WorkflowEditor.vue';
-import { lookup, makeLayout, makeStore, refusal, statuses, teams, transition, v1, version } from './fixtures';
+import { catalogueProps, lookup, makeLayout, makeStore, refusal, statuses, teams, transition, v1, version } from './fixtures';
 
 async function open(published = [structuredClone(v1)], nodes: Array<{ statusId: string; x: number; y: number }> = []) {
   const made = makeStore(published);
   const placed = makeLayout(nodes);
+  const catalogue = catalogueProps();
   await made.store.load();
-  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: placed.layout }, attachTo: document.body });
-  return { ...made, ...placed, wrapper };
+  const wrapper = mount(WorkflowEditor, { props: { store: made.store, statuses, teams, lookup, layout: placed.layout, ...catalogue.props }, attachTo: document.body });
+  return { ...made, ...placed, catalogue, wrapper };
 }
 type Opened = Awaited<ReturnType<typeof open>>;
 type Wrapper = Opened['wrapper'];
@@ -237,7 +238,8 @@ describe('the canvas', () => {
     await showCanvas(wrapper);
     await wrapper.get('g[data-edge="new>prog"]').trigger('click');
     expect(wrapper.get('g[data-edge="new>prog"]').attributes('aria-pressed')).toBe('true');
-    expect(panelOf(wrapper).find('[data-part="target"]').exists()).toBe(false);
+    expect((panelOf(wrapper).get('[data-part="origin"] select').element as HTMLSelectElement).value).toBe('new');
+    expect((panelOf(wrapper).get('[data-part="target"] select').element as HTMLSelectElement).value).toBe('prog');
     await panelOf(wrapper).get('[data-part="assignee-only"] input').setValue(true);
     await panelOf(wrapper).get('form').trigger('submit');
     expect(store.state.draft.find((edge) => edge.fromStatusId === 'new' && edge.toStatusId === 'prog')?.assigneeOnly).toBe(true);
@@ -413,5 +415,160 @@ describe('moving around the canvas', () => {
     await canvasOf(wrapper).get('svg').trigger('wheel', { deltaY: 100, metaKey: true });
     expect(transformOf(wrapper)).toBe('translate(0 0) scale(1)');
     wrapper.unmount();
+  });
+});
+
+describe('the status mode of the side panel (ADR-0093 §4)', () => {
+  /** Presses a node without moving it, as a click with a pointer. */
+  async function choose(opened: Opened, id: string): Promise<void> {
+    const node = nodeOf(opened, id);
+    const at = { clientX: node.x + 20, clientY: node.y + 20 };
+    await opened.wrapper.get(`g[data-status="${id}"]`).trigger('pointerdown', { button: 0, ...at });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointerup', { button: 0, ...at });
+  }
+
+  it('shows the category of a chosen status read only: there is no control to change it', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await choose(opened, 'prog');
+    const panel = panelOf(opened.wrapper);
+    expect(panel.attributes('data-mode')).toBe('status');
+    expect(panel.get('h2').text()).toBe('En progreso');
+    expect(panel.get('[data-part="status-category"]').text()).toBe('Abierto');
+    expect(panel.find('select').exists()).toBe(false);
+    expect(panel.findAll('input').map((input) => (input.element as HTMLInputElement).value)).toEqual(['En progreso']); // the name, and nothing else
+    expect(panel.text()).toContain(es.config.workflow.canvas.categoryFixed);
+    expect(opened.calls.some((call) => call.method === 'PUT')).toBe(false); // a press is not a move
+    opened.wrapper.unmount();
+  });
+
+  it('opens from the keyboard with Enter on a status, and Escape closes the panel, not the canvas', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-status="wait"]').trigger('keydown', { key: 'Enter' });
+    expect(panelOf(opened.wrapper).get('h2').text()).toBe('Esperando cliente');
+    await panelOf(opened.wrapper).trigger('keydown', { key: 'Escape' });
+    expect(opened.wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    expect((opened.wrapper.get('[data-part="canvas-modal"]').element as HTMLDialogElement).open).toBe(true);
+    opened.wrapper.unmount();
+  });
+
+  it('renames through the catalogue action, at once, and says a refusal in words', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await choose(opened, 'wait');
+    const panel = panelOf(opened.wrapper);
+    await panel.get('[data-part="status-name"] input').setValue('  Esperando respuesta ');
+    await panel.get('[data-part="rename-status"]').trigger('submit');
+    await flushPromises();
+    expect(opened.catalogue.actions).toEqual([{ kind: 'status.rename', productId: 'p', statusId: 'wait', name: 'Esperando respuesta' }]);
+
+    opened.catalogue.behavior.answer = () => ({ ok: false, code: 'STATUS_NAME_TAKEN' });
+    await panel.get('[data-part="status-name"] input').setValue('Nuevo');
+    await panel.get('[data-part="rename-status"]').trigger('submit');
+    await flushPromises();
+    expect(panel.get('[data-part="rename-error"]').text()).toBe(es.errors.STATUS_NAME_TAKEN);
+    opened.wrapper.unmount();
+  });
+
+  it('archives through the catalogue action and says why the API refused it', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await choose(opened, 'new');
+    expect(panelOf(opened.wrapper).find('[data-part="archive-status"]').exists()).toBe(false); // the default NEW status cannot be archived
+    await panelOf(opened.wrapper).get('[data-part="close-panel"]').trigger('click');
+
+    opened.catalogue.behavior.answer = () => ({ ok: false, code: 'STATUS_ARCHIVE_NOT_ALLOWED' });
+    await choose(opened, 'closed');
+    await panelOf(opened.wrapper).get('[data-part="archive-status"]').trigger('click');
+    await flushPromises();
+    expect(opened.catalogue.actions).toEqual([{ kind: 'status.archive', productId: 'p', statusId: 'closed' }]);
+    expect(panelOf(opened.wrapper).get('[data-part="archive-error"]').text()).toBe(es.errors.STATUS_ARCHIVE_NOT_ALLOWED);
+
+    opened.catalogue.behavior.answer = () => ({ ok: true });
+    await panelOf(opened.wrapper).get('[data-part="archive-status"]').trigger('click');
+    await flushPromises();
+    expect(opened.wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+
+  it('creates a status only with a category chosen, the one place where a category is chosen', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="new-status"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    expect(panel.attributes('data-mode')).toBe('new-status');
+    await panel.get('[data-part="new-status-name"] input').setValue('Esperando proveedor');
+    await panel.get('[data-part="create-status"]').trigger('submit');
+    await flushPromises();
+    expect(panel.get('[data-part="category-error"]').text()).toBe(es.config.workflow.canvas.categoryRequired);
+    expect(opened.catalogue.actions).toEqual([]);
+    await panel.get('[data-part="new-status-category"] select').setValue('WAITING_CUSTOMER');
+    await panel.get('[data-part="create-status"]').trigger('submit');
+    await flushPromises();
+    expect(opened.catalogue.actions).toEqual([{ kind: 'status.add', productId: 'p', name: 'Esperando proveedor', category: 'WAITING_CUSTOMER' }]);
+    expect(opened.wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+});
+
+describe('the transition mode of the side panel (ADR-0093 §5)', () => {
+  it('moves a step to another target, keeping what it asks', async () => {
+    const opened = await open([version(1, [transition('new', 'prog', { conditions: { minimumRole: 'SUPERVISOR', assigneeOnly: false, teamIds: [] } }), transition('prog', 'wait')])]);
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="new>prog"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    await panel.get('[data-part="target"] select').setValue('wait');
+    await panel.get('form').trigger('submit');
+    expect(opened.store.state.draft.some((edge) => edge.fromStatusId === 'new' && edge.toStatusId === 'prog')).toBe(false);
+    expect(opened.store.state.draft).toContainEqual(edgeOf({ fromStatusId: 'new', toStatusId: 'wait', minimumRole: 'SUPERVISOR' }));
+    opened.wrapper.unmount();
+  });
+
+  it('moves a step to another origin, and offers as targets only statuses the new origin has no step to', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="new>prog"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    await panel.get('[data-part="origin"] select').setValue('closed');
+    expect(panel.findAll('[data-part="target"] option').map((option) => option.attributes('value'))).toEqual(['', 'new', 'prog', 'wait', 'done']);
+    expect((panel.get('[data-part="target"] select').element as HTMLSelectElement).value).toBe('prog');
+    await panel.get('form').trigger('submit');
+    expect(opened.store.state.draft.some((edge) => edge.fromStatusId === 'new' && edge.toStatusId === 'prog')).toBe(false);
+    expect(opened.store.state.draft).toContainEqual(edgeOf({ fromStatusId: 'closed', toStatusId: 'prog' }));
+    opened.wrapper.unmount();
+  });
+
+  it('asks for both ends of a new step before saving it', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="new-step"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    const before = opened.store.state.draft.length;
+    await panel.get('form').trigger('submit');
+    expect(panel.get('[data-part="endpoint-error"]').text()).toBe(es.config.workflow.canvas.originRequired);
+    await panel.get('[data-part="origin"] select').setValue('wait');
+    await panel.get('form').trigger('submit');
+    expect(panel.get('[data-part="endpoint-error"]').text()).toBe(es.config.workflow.step.targetRequired);
+    expect(opened.store.state.draft).toHaveLength(before);
+    await panel.get('[data-part="target"] select').setValue('closed');
+    await panel.get('form').trigger('submit');
+    expect(opened.store.state.draft).toContainEqual(edgeOf({ fromStatusId: 'wait', toStatusId: 'closed' }));
+    opened.wrapper.unmount();
+  });
+
+  it('forces the open-escalations validator when a step is moved into a SOLVED status, exactly as the list does (golden rule 6)', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-edge="wait>prog"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    expect((panel.get('[data-part="validator"] input').element as HTMLInputElement).disabled).toBe(false);
+    await panel.get('[data-part="target"] select').setValue('done');
+    const box = panel.get('[data-part="validator"] input').element as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(true);
+    await panel.get('form').trigger('submit');
+    expect(opened.store.state.draft).toContainEqual(edgeOf({ fromStatusId: 'wait', toStatusId: 'done', validators: ['NO_OPEN_ESCALATIONS'] }));
+    opened.wrapper.unmount();
   });
 });

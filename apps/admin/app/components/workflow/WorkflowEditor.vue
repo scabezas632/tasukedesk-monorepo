@@ -9,6 +9,7 @@ import { pushToast } from '../../utils/toasts';
 import { edgeKey, statusRank, stepTargets, validateDraft } from '../../utils/workflow-editor';
 import type { Change, Edge, Issue } from '../../utils/workflow-editor';
 import type { WorkflowStore } from '../../utils/workflow-store';
+import type { SubmitAction } from '../../composables/useDialogAction';
 import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import UiButton from '../ui/UiButton.vue';
 import WorkflowCanvasModal from './WorkflowCanvasModal.vue';
@@ -22,7 +23,17 @@ import WorkflowStepDialog from './WorkflowStepDialog.vue';
  * to the list with everything not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing (and
  * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of the list.
  */
-const props = defineProps<{ store: WorkflowStore; statuses: readonly Status[]; teams: readonly Team[]; lookup: Lookup; layout: WorkflowCanvasLayoutStore }>();
+const props = defineProps<{
+  store: WorkflowStore;
+  statuses: readonly Status[];
+  teams: readonly Team[];
+  lookup: Lookup;
+  layout: WorkflowCanvasLayoutStore;
+  /** The catalogue actions of the canvas (ADR-0093 §4): the product, its default NEW status and the configuration submit, which reads the configuration again. */
+  productId: string;
+  defaultNewStatusId: string;
+  submit: SubmitAction;
+}>();
 const { t, te } = useI18n();
 
 // Read through the prop on every use, never once: the store can be replaced under the editor (another product).
@@ -350,6 +361,9 @@ async function publish(): Promise<void> {
       :lookup="lookup"
       :flagged="flagged"
       :layout="layout"
+      :product-id="productId"
+      :default-new-status-id="defaultNewStatusId"
+      :submit="submit"
       @close="canvasOpen = false"
       @save="(edge) => store.setEdge(edge)"
       @remove="(from, to) => store.dropEdge(from, to)"

@@ -23,6 +23,8 @@ const props = defineProps<{
   teams: readonly Team[];
   /** The target a new step starts with, when the parent already knows it. */
   initialTarget?: string;
+  /** The target chosen by the parent (the canvas panel has its own origin and target fields): the form shows no target field and builds the step towards it. */
+  toStatusId?: string;
 }>();
 const emit = defineEmits<{ save: [edge: Edge] }>();
 const { t } = useI18n();
@@ -34,7 +36,8 @@ const teamIds = ref<string[]>([...(props.edge?.teamIds ?? [])]);
 const validator = ref(props.edge?.validators.includes(NO_OPEN_ESCALATIONS) ?? false);
 const targetError = ref<string>();
 
-const targetStatus = computed(() => props.statuses.find((status) => status.id === (props.edge?.toStatusId ?? target.value)));
+const chosenTarget = (): string => props.toStatusId ?? props.edge?.toStatusId ?? target.value;
+const targetStatus = computed(() => props.statuses.find((status) => status.id === chosenTarget()));
 const required = computed(() => targetStatus.value?.category === 'SOLVED');
 const categoryOf = (status: Status): string => t(`tickets.category.${status.category}`);
 const sortedTeams = computed(() => [...props.teams].sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)));
@@ -51,7 +54,7 @@ function toggleTeam(id: string, checked: boolean): void {
 
 function submit(): void {
   const from = props.from;
-  const toStatusId = props.edge?.toStatusId ?? target.value;
+  const toStatusId = chosenTarget();
   if (from === undefined) return;
   if (toStatusId === '') return void (targetError.value = t('config.workflow.step.targetRequired'));
   emit(
@@ -71,7 +74,7 @@ defineExpose({ submit });
 </script>
 
 <template>
-  <template v-if="!edge">
+  <template v-if="!edge && toStatusId === undefined">
     <p
       v-if="targets.length === 0"
       class="cfg-muted"

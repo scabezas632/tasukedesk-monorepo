@@ -1649,7 +1649,7 @@
       },
       "canvas": {
         "name": "Workflow canvas: one box per status and one arrow per step",
-        "hint": "Drag a status to move it; its place is saved when you drop it and every administrator sees it. Drag from the + of a status to another status to add a step. Choose an arrow to edit its step.",
+        "hint": "Drag a status to move it; its place is saved when you drop it and every administrator sees it. Choose a status to see its category, rename it or archive it. Drag from the + of a status to another status to add a step, or choose an arrow to edit it.",
         "controls": "Canvas zoom",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
@@ -1667,7 +1667,18 @@
         "node": "{status} ({category})",
         "moveHint": "Alt and the arrow keys move the selected status.",
         "placeFailed": "The position of the status could not be saved: {reason}",
-        "layoutUnavailable": "The saved positions could not be read: the statuses are shown in their automatic place."
+        "layoutUnavailable": "The saved positions could not be read: the statuses are shown in their automatic place.",
+        "newStatus": "New status",
+        "newStep": "New step",
+        "appliesNow": "Changes to the status catalogue apply at once, without publishing the workflow.",
+        "categoryFixed": "The category of a status never changes: it is chosen only when the status is created.",
+        "categoryChoose": "Choose the category",
+        "categoryRequired": "Choose the category of the status.",
+        "createStatus": "Create status",
+        "origin": "Origin status",
+        "originChoose": "Choose the origin status",
+        "originRequired": "Choose the status the step leaves from.",
+        "stepExists": "There is already a step between those two statuses."
       },
       "issue": {
         "EMPTY": "The workflow needs at least one step.",

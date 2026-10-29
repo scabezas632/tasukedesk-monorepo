@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
+import type { SubmitAction } from '../../composables/useDialogAction';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { sealOf } from '../../utils/seal';
@@ -9,7 +10,9 @@ import type { CanvasEdge, CanvasNode, CanvasPoint } from '../../utils/workflow-c
 import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-editor';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
+import UiSelect from '../ui/UiSelect.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
+import WorkflowStatusPanel from './WorkflowStatusPanel.vue';
 import WorkflowStepForm from './WorkflowStepForm.vue';
 
 /**
@@ -17,8 +20,9 @@ import WorkflowStepForm from './WorkflowStepForm.vue';
  * automatically, and every step as an arrow (`canvasLayout`). A node is dragged with the pointer, or moved with Alt and the arrow keys when it has focus; where it ends is emitted (`place`) so
  * the parent saves that one node. Pan by dragging the empty canvas (or the arrow keys when it has focus) and zoom with its buttons (or Ctrl + wheel, + and −). A step is added by dragging from
  * the + of a status to another status, or by pressing the + to choose the target in the form; choosing an arrow opens it. Both open the side panel with the same form as the list's dialog
- * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; the panel also removes the step. The canvas changes only the draft, through `save` and `remove`. A step the canvas
- * cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
+ * (`WorkflowStepForm`), so the rules are the same, golden rule 6 included; there the origin and the target are chosen too, and changing them moves the step. Choosing a status opens the
+ * status panel (`WorkflowStatusPanel`): its category, read only, and the catalogue's rename and archive; «New status» creates one, the only place a category is chosen. The steps change only
+ * the draft, through `save` and `remove`; the catalogue actions apply at once. A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
  */
 const props = defineProps<{
   edges: readonly Edge[];
@@ -28,6 +32,10 @@ const props = defineProps<{
   flagged: ReadonlySet<string>;
   /** Where the placed statuses sit; the others are laid out automatically. */
   positions: ReadonlyMap<string, CanvasPoint>;
+  /** For the catalogue actions of the status panel, which apply at once (ADR-0093 §4). */
+  productId: string;
+  defaultNewStatusId: string;
+  submit: SubmitAction;
 }>();
 const emit = defineEmits<{ save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string]; place: [statusId: string, point: CanvasPoint] }>();
 const { t } = useI18n();
@@ -69,37 +77,64 @@ const labelAt = (key: string): string => {
 const edgeName = (edge: CanvasEdge): string =>
   t(props.flagged.has(edge.key) ? 'config.workflow.canvas.edgeFlagged' : 'config.workflow.canvas.edge', { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
 
-// The side panel: a step being added (from a status, maybe with its target already chosen) or one being edited. `opening` remounts the form on every opening, so nothing typed carries over.
-interface Selection {
-  readonly from: Status;
-  readonly edge: Edge | undefined;
-  readonly initialTarget: string | undefined;
-  readonly opening: number;
-}
+// The side panel, in one of its modes (ADR-0093 §4, §5): a status of the catalogue, a status being created, or a step being added or edited. `opening` remounts what the panel holds on every
+// opening, so nothing typed carries over. A step has its own origin and target fields here; the rest of it is the form shared with the list (`WorkflowStepForm`).
+type Selection =
+  | { readonly kind: 'step'; readonly edge: Edge | undefined; readonly opening: number }
+  | { readonly kind: 'status'; readonly statusId: string; readonly opening: number }
+  | { readonly kind: 'new-status'; readonly opening: number };
 const selection = ref<Selection>();
 let openings = 0;
-const selectedKey = computed(() => (selection.value?.edge === undefined ? undefined : edgeKey(selection.value.edge.fromStatusId, selection.value.edge.toStatusId)));
-const panelTargets = computed(() => (selection.value === undefined ? [] : stepTargets(props.edges, props.statuses, selection.value.from.id)));
-const panelTitle = computed(() => {
-  const current = selection.value;
-  if (current === undefined) return '';
-  return current.edge === undefined ? t('config.workflow.step.addTitle', { status: current.from.name }) : t('config.workflow.step.editTitle', { from: current.from.name, to: name(current.edge.toStatusId) });
+const origin = ref('');
+const target = ref('');
+const endpointError = ref<string>();
+const editing = computed(() => (selection.value?.kind === 'step' ? selection.value.edge : undefined));
+const selectedKey = computed(() => (editing.value === undefined ? undefined : edgeKey(editing.value.fromStatusId, editing.value.toStatusId)));
+const selectedStatus = computed(() => (selection.value?.kind === 'status' ? selection.value.statusId : undefined));
+const originStatus = computed(() => statusOf(origin.value));
+/** A step out of an archived status can only be removed: the API refuses it, so the panel shows what it is and no form. */
+const readOnlyStep = computed(() => editing.value !== undefined && statusOf(editing.value.fromStatusId)?.archived === true);
+const statusLabel = (status: Status): string => `${status.name} (${t(`tickets.category.${status.category}`)})`;
+const originOptions = computed(() => props.statuses.filter((status) => !status.archived).map((status) => ({ value: status.id, label: statusLabel(status) })));
+/** Every active status but the origin and those it already has a step to; the step being edited keeps its own target on offer. */
+const targetOptions = computed(() => {
+  if (origin.value === '') return [];
+  const own = editing.value?.fromStatusId === origin.value ? editing.value.toStatusId : undefined;
+  const offered = stepTargets(props.edges, props.statuses, origin.value);
+  const ownStatus = own === undefined ? undefined : statusOf(own);
+  const all = ownStatus !== undefined && !ownStatus.archived && !offered.some((status) => status.id === own) ? [ownStatus, ...offered] : offered;
+  return all.map((status) => ({ value: status.id, label: statusLabel(status) }));
 });
-const form = useTemplateRef<InstanceType<typeof WorkflowStepForm>>('form');
-const heading = useTemplateRef<HTMLElement>('heading');
+const panelTitle = computed(() => {
+  const edge = editing.value;
+  if (edge !== undefined) return t('config.workflow.step.editTitle', { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
+  return originStatus.value === undefined ? t('config.workflow.canvas.newStep') : t('config.workflow.step.addTitle', { status: originStatus.value.name });
+});
+const form = useTemplateRef<{ submit: () => void }>('form');
+const panel = useTemplateRef<HTMLElement>('panel');
 
-function open(from: Status, edge: Edge | undefined, initialTarget?: string): void {
+function openStep(edge: Edge | undefined, from: string, to = ''): void {
   openings += 1;
-  selection.value = { from, edge, initialTarget, opening: openings };
+  origin.value = from;
+  target.value = to;
+  endpointError.value = undefined;
+  selection.value = { kind: 'step', edge, opening: openings };
 }
 function openEdge(key: string): void {
   const edge = edgeAt.value.get(key);
-  const from = edge === undefined ? undefined : statusOf(edge.fromStatusId);
-  if (edge !== undefined && from !== undefined) open(from, edge);
+  if (edge !== undefined) openStep(edge, edge.fromStatusId, edge.toStatusId);
 }
 function openNew(fromStatusId: string): void {
   const from = statusOf(fromStatusId);
-  if (from !== undefined && !from.archived) open(from, undefined);
+  if (from !== undefined && !from.archived) openStep(undefined, from.id);
+}
+function openStatus(statusId: string): void {
+  openings += 1;
+  selection.value = { kind: 'status', statusId, opening: openings };
+}
+function openNewStatus(): void {
+  openings += 1;
+  selection.value = { kind: 'new-status', opening: openings };
 }
 /** The end of an arrow drawn from one status to another: the step between them if there is one, a new one towards an active status otherwise. */
 function connect(fromStatusId: string, toStatusId: string | undefined): void {
@@ -108,15 +143,32 @@ function connect(fromStatusId: string, toStatusId: string | undefined): void {
   if (edgeAt.value.has(key)) return openEdge(key);
   const [from, to] = [statusOf(fromStatusId), statusOf(toStatusId)];
   if (from === undefined || from.archived || to === undefined || to.archived) return;
-  open(from, undefined, toStatusId);
+  openStep(undefined, fromStatusId, toStatusId);
 }
 const close = (): void => void (selection.value = undefined);
+// A new origin keeps the target only while the target is still on offer for it.
+watch(origin, () => {
+  if (!targetOptions.value.some((option) => option.value === target.value)) target.value = '';
+});
+
+/** Checks the two ends before the shared form builds the step: both chosen, and no other step between them already (one step per ordered pair, as the draft keeps them). */
+function submitStep(): void {
+  endpointError.value = undefined;
+  if (origin.value === '') return void (endpointError.value = t('config.workflow.canvas.originRequired'));
+  if (target.value === '') return void (endpointError.value = t('config.workflow.step.targetRequired'));
+  const key = edgeKey(origin.value, target.value);
+  if (edgeAt.value.has(key) && key !== selectedKey.value) return void (endpointError.value = t('config.workflow.canvas.stepExists'));
+  form.value?.submit();
+}
+/** Saving a step whose ends changed moves it: the old step leaves the draft and the new one takes its place. */
 function save(edge: Edge): void {
+  const before = editing.value;
+  if (before !== undefined && edgeKey(before.fromStatusId, before.toStatusId) !== edgeKey(edge.fromStatusId, edge.toStatusId)) emit('remove', before.fromStatusId, before.toStatusId);
   emit('save', edge);
   close();
 }
 function removeSelected(): void {
-  const edge = selection.value?.edge;
+  const edge = editing.value;
   if (edge === undefined) return;
   emit('remove', edge.fromStatusId, edge.toStatusId);
   close();
@@ -127,7 +179,7 @@ watch(
   async (opening) => {
     if (opening === undefined) return;
     await nextTick();
-    heading.value?.focus();
+    panel.value?.querySelector<HTMLElement>('h2')?.focus();
   },
 );
 // A step that leaves the draft (discarded, removed in the list, replaced by a rebase) closes its panel.
@@ -206,6 +258,7 @@ function end(event: PointerEvent): void {
   drag.value = undefined;
   if (current?.kind === 'node') {
     if (current.moved) emit('place', current.statusId, current.point);
+    else openStatus(current.statusId);
     return;
   }
   if (current?.kind !== 'connect') return;
@@ -228,6 +281,11 @@ const PAN_STEP = 40;
 const NODE_STEP = 20;
 const ARROWS: Record<string, CanvasPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 function nodeKey(event: KeyboardEvent, node: CanvasNode): void {
+  if (event.target !== event.currentTarget) return; // a key on the + of the node is the +'s
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    return openStatus(node.statusId);
+  }
   const by = ARROWS[event.key];
   if (by === undefined || !event.altKey) return;
   event.preventDefault();
@@ -279,6 +337,20 @@ function key(event: KeyboardEvent): void {
           @click="resetView"
         >
           {{ t('config.workflow.canvas.zoomReset') }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="new-status"
+          @click="openNewStatus"
+        >
+          {{ t('config.workflow.canvas.newStatus') }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="new-step"
+          @click="openStep(undefined, '')"
+        >
+          {{ t('config.workflow.canvas.newStep') }}
         </UiButton>
       </div>
       <div class="canvas__viewport">
@@ -355,7 +427,8 @@ function key(event: KeyboardEvent): void {
               v-for="node in layout.nodes"
               :key="node.statusId"
               class="node"
-              :class="[`node--${toneOf(node)}`, { 'node--archived': node.archived, 'node--dragging': drag?.kind === 'node' && drag.statusId === node.statusId }]"
+              :class="[`node--${toneOf(node)}`, { 'node--archived': node.archived, 'node--dragging': drag?.kind === 'node' && drag.statusId === node.statusId, 'node--selected': node.statusId === selectedStatus }]"
+              :aria-current="node.statusId === selectedStatus ? 'true' : undefined"
               :data-status="node.statusId"
               :data-x="node.x"
               :data-y="node.y"
@@ -446,85 +519,121 @@ function key(event: KeyboardEvent): void {
 
     <aside
       v-if="selection"
+      ref="panel"
       class="panel"
       data-part="panel"
+      :data-mode="selection.kind"
       :aria-labelledby="`${id}-panel`"
-      @keydown.esc="close"
+      @keydown.esc.stop.prevent="close"
     >
-      <h2
-        :id="`${id}-panel`"
-        ref="heading"
-        tabindex="-1"
-      >
-        {{ panelTitle }}
-      </h2>
-      <template v-if="selection.edge && selection.from.archived">
-        <p class="cfg-muted">
-          {{ t('config.workflow.canvas.archivedSource') }}
-        </p>
-        <WorkflowEdgeFacts
-          :edge="selection.edge"
-          :lookup="lookup"
-        />
-        <div class="cfg-actions">
-          <UiButton
-            variant="quiet"
-            data-part="close-panel"
-            @click="close"
+      <WorkflowStatusPanel
+        v-if="selection.kind === 'status' || selection.kind === 'new-status'"
+        :key="selection.opening"
+        :title-id="`${id}-panel`"
+        :status="selection.kind === 'status' ? statusOf(selection.statusId) : undefined"
+        :product-id="productId"
+        :default-new-status-id="defaultNewStatusId"
+        :submit="submit"
+        @close="close"
+        @add-step="openNew"
+      />
+      <template v-else>
+        <h2
+          :id="`${id}-panel`"
+          tabindex="-1"
+        >
+          {{ panelTitle }}
+        </h2>
+        <template v-if="editing && readOnlyStep">
+          <p class="cfg-muted">
+            {{ t('config.workflow.canvas.archivedSource') }}
+          </p>
+          <WorkflowEdgeFacts
+            :edge="editing"
+            :lookup="lookup"
+          />
+          <div class="cfg-actions">
+            <UiButton
+              variant="quiet"
+              data-part="close-panel"
+              @click="close"
+            >
+              {{ t('common.close') }}
+            </UiButton>
+            <UiButton
+              variant="secondary"
+              data-part="remove-step"
+              @click="removeSelected"
+            >
+              {{ t('config.workflow.editor.removeStep') }}
+            </UiButton>
+          </div>
+        </template>
+        <form
+          v-else
+          class="panel__form"
+          novalidate
+          @submit.prevent="submitStep"
+        >
+          <UiSelect
+            v-model="origin"
+            data-part="origin"
+            :label="t('config.workflow.canvas.origin')"
+            :placeholder="t('config.workflow.canvas.originChoose')"
+            :options="originOptions"
+          />
+          <UiSelect
+            v-model="target"
+            data-part="target"
+            :label="t('config.workflow.step.target')"
+            :placeholder="t('config.workflow.step.targetChoose')"
+            :options="targetOptions"
+            :disabled="origin === ''"
+          />
+          <p
+            v-if="endpointError"
+            class="panel__error"
+            role="alert"
+            data-part="endpoint-error"
           >
-            {{ t('common.close') }}
-          </UiButton>
-          <UiButton
-            variant="secondary"
-            data-part="remove-step"
-            @click="removeSelected"
-          >
-            {{ t('config.workflow.editor.removeStep') }}
-          </UiButton>
-        </div>
+            {{ endpointError }}
+          </p>
+          <WorkflowStepForm
+            :key="selection.opening"
+            ref="form"
+            :from="originStatus"
+            :edge="editing"
+            :targets="[]"
+            :statuses="statuses"
+            :teams="teams"
+            :to-status-id="target"
+            @save="save"
+          />
+          <div class="cfg-actions">
+            <UiButton
+              v-if="editing"
+              variant="secondary"
+              data-part="remove-step"
+              @click="removeSelected"
+            >
+              {{ t('config.workflow.editor.removeStep') }}
+            </UiButton>
+            <UiButton
+              variant="quiet"
+              data-part="close-panel"
+              @click="close"
+            >
+              {{ t('common.cancel') }}
+            </UiButton>
+            <UiButton
+              type="submit"
+              data-part="submit"
+            >
+              {{ editing ? t('config.workflow.step.submitEdit') : t('config.workflow.step.submitAdd') }}
+            </UiButton>
+          </div>
+        </form>
       </template>
-      <form
-        v-else
-        class="panel__form"
-        novalidate
-        @submit.prevent="form?.submit()"
-      >
-        <WorkflowStepForm
-          :key="selection.opening"
-          ref="form"
-          :from="selection.from"
-          :edge="selection.edge"
-          :targets="panelTargets"
-          :statuses="statuses"
-          :teams="teams"
-          :initial-target="selection.initialTarget"
-          @save="save"
-        />
-        <div class="cfg-actions">
-          <UiButton
-            v-if="selection.edge"
-            variant="secondary"
-            data-part="remove-step"
-            @click="removeSelected"
-          >
-            {{ t('config.workflow.editor.removeStep') }}
-          </UiButton>
-          <UiButton
-            variant="quiet"
-            data-part="close-panel"
-            @click="close"
-          >
-            {{ t('common.cancel') }}
-          </UiButton>
-          <UiButton
-            type="submit"
-            data-part="submit"
-            :disabled="!selection.edge && panelTargets.length === 0"
-          >
-            {{ selection.edge ? t('config.workflow.step.submitEdit') : t('config.workflow.step.submitAdd') }}
-          </UiButton>
-        </div>
-      </form>
     </aside>
   </div>
 </template>
@@ -753,5 +862,18 @@ function key(event: KeyboardEvent): void {
 .panel__form {
   display: grid;
   gap: var(--space-4);
+}
+
+.panel__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-line);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+}
+
+.node--selected .node__box {
+  stroke-width: 3;
 }
 </style>
