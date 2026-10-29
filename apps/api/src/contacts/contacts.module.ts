@@ -78,6 +78,8 @@ import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-co
 import { ContactKnownProductsHandler } from './infrastructure/messaging/contact-known-products.handler.js';
 import { ContactBouncedAddressHandler } from './infrastructure/messaging/contact-bounced-address.handler.js';
 import { FlagBouncedAddress } from './application/flag-bounced-address.js';
+import { LinkContactsByCompanyDomain } from './application/link-contacts-by-company-domain.js';
+import { ContactCompanyDomainHandler } from './infrastructure/messaging/contact-company-domain.handler.js';
 import type { ContactKnownProducts } from './application/ports/contact-known-products.js';
 
 /** Registers the payload contract of every contacts event before the dispatcher starts (ADR-0021). */
@@ -93,7 +95,8 @@ class ContactsEventRegistration implements OnModuleInit {
 
 /**
  * Registers the contacts consumers of other contexts' events before the dispatcher starts (a late registration fails the boot, see `EventHandlerRegistry`): a ticket in a
- * product makes the product know its contact (ADR-0057), which the directory reads from the contact; a bounced reply flags the contact's address (ADR-0061 §8).
+ * product makes the product know its contact (ADR-0057), which the directory reads from the contact; a bounced reply flags the contact's address (ADR-0061 §8). And one of
+ * its own: a domain added to a company links the contacts of that domain without company (ADR-0092 §1), outside the admin's request.
  */
 @Injectable()
 class ContactsHandlerRegistration implements OnModuleInit {
@@ -102,11 +105,13 @@ class ContactsHandlerRegistration implements OnModuleInit {
     @Inject(CONTACT_KNOWN_PRODUCTS) private readonly known: ContactKnownProducts,
     @Inject(TICKET_CONTACT_PRESENCE_READER) private readonly presence: ContactTicketPresenceReader,
     @Inject(FlagBouncedAddress) private readonly flagBounced: FlagBouncedAddress,
+    @Inject(LinkContactsByCompanyDomain) private readonly linkByDomain: LinkContactsByCompanyDomain,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new ContactKnownProductsHandler(this.known, this.presence));
     this.registry.register(new ContactBouncedAddressHandler(this.flagBounced));
+    this.registry.register(new ContactCompanyDomainHandler(this.linkByDomain));
   }
 }
 
@@ -210,6 +215,12 @@ class ContactsHandlerRegistration implements OnModuleInit {
       provide: FlagBouncedAddress,
       useFactory: (contacts: ContactRepository, tickets: ContactTicketPresenceReader, uow: UnitOfWork, contexts: DomainContextFactory) => new FlagBouncedAddress(contacts, tickets, uow, contexts),
       inject: [CONTACT_REPOSITORY, TICKET_CONTACT_PRESENCE_READER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: LinkContactsByCompanyDomain,
+      useFactory: (contacts: ContactRepository, companies: CompanyRepository, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new LinkContactsByCompanyDomain(contacts, companies, uow, contexts, new NestAppLogger(LinkContactsByCompanyDomain.name)),
+      inject: [CONTACT_REPOSITORY, COMPANY_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     ContactsEventRegistration,
     ContactsHandlerRegistration,

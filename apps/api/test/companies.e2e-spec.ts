@@ -259,6 +259,53 @@ describe('companies through the app: /v1/companies', () => {
     });
   });
 
+  // ADR-0092 §1: the domain added fills the gap of the contacts of that exact domain that have no company, after the relay runs, as the system.
+  describe('linking the contacts of an added domain (ADR-0092 §1)', () => {
+    const JANE = '00000000-0000-7000-8000-0000000d0a01';
+    const JOHN = '00000000-0000-7000-8000-0000000d0a02';
+    const TAKEN = '00000000-0000-7000-8000-0000000d0a03';
+    const SUBDOMAIN = '00000000-0000-7000-8000-0000000d0a04';
+    const changesOf = async (contactId: string) =>
+      (await w.audit.listByAggregate('Contact', contactId)).filter((e) => e.eventType === 'contacts.contact-company-changed').map((e) => [e.facts, e.actor]);
+
+    it('links the contacts of the domain without company once the relay runs, audited by ids with DOMAIN_ADDED and logged without an address', async () => {
+      const other = await aCompany('Other', 'other.example.org');
+      await storeContact(w.app, JANE, w.productA, 'jane.secret@domainlink.example.com');
+      await storeContact(w.app, JOHN, null, 'JOHN.SECRET@DomainLink.example.com');
+      await storeContact(w.app, TAKEN, w.productA, 'taken.secret@domainlink.example.com', other);
+      await storeContact(w.app, SUBDOMAIN, w.productA, 'sub.secret@eu.domainlink.example.com');
+      const acme = await aCompany('Acme');
+      await addDomain(owner(), acme, { domain: 'domainlink.example.com' }).expect(204);
+      expect(companyIdOf(await storedContact(JANE)), 'not inside the admin\'s request').toBeNull();
+
+      await w.dispatcher.drain();
+
+      expect(companyIdOf(await storedContact(JANE))).toBe(acme);
+      expect(companyIdOf(await storedContact(JOHN))).toBe(acme);
+      expect(companyIdOf(await storedContact(TAKEN))).toBe(other);
+      expect(companyIdOf(await storedContact(SUBDOMAIN))).toBeNull();
+      for (const id of [JANE, JOHN]) expect(await changesOf(id)).toEqual([[{ contactId: id, from: null, to: acme, reason: 'DOMAIN_ADDED' }, { type: 'SYSTEM', id: 'company-domain' }]]);
+      expect(await changesOf(TAKEN)).toEqual([]);
+      logs.expectLive();
+      expect(logs.lines.some((line) => line.includes('contacts_linked_by_company_domain'))).toBe(true);
+      expect(JSON.stringify([logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toMatch(/secret/i);
+    });
+
+    it('links nobody when the domain left the company before the relay ran, and a later owner gets them', async () => {
+      await storeContact(w.app, JANE, w.productA, 'jane.secret@domainlink.example.com');
+      const acme = await aCompany('Acme');
+      await addDomain(owner(), acme, { domain: 'domainlink.example.com' }).expect(204);
+      await removeDomain(owner(), acme, 'domainlink.example.com').expect(204);
+      const other = await aCompany('Other');
+      await addDomain(owner(), other, { domain: 'domainlink.example.com' }).expect(204);
+
+      await w.dispatcher.drain();
+
+      expect(companyIdOf(await storedContact(JANE))).toBe(other);
+      expect(await changesOf(JANE)).toEqual([[{ contactId: JANE, from: null, to: other, reason: 'DOMAIN_ADDED' }, { type: 'SYSTEM', id: 'company-domain' }]]);
+    });
+  });
+
   describe('removing a domain (PLATFORM_ADMIN)', () => {
     it('takes the domain out: 204 with no body, in any form it is typed, and audited with the company and the domain', async () => {
       const id = await aCompany('Acme', 'acme.example.com', 'acme.example.org');
