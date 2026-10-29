@@ -620,3 +620,85 @@ describe('the canvas and a version conflict', () => {
     wrapper.unmount();
   });
 });
+
+describe('moving a node at another zoom', () => {
+  it('turns screen pixels into canvas units by the zoom, and saves whole units', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="zoom-in"]').trigger('click'); // 1.25
+    const before = nodeOf(opened, 'wait');
+    // The node is hit where it is drawn: canvas point × zoom on screen (pan 0).
+    const at = { clientX: (before.x + 20) * 1.25, clientY: (before.y + 20) * 1.25 };
+    await opened.wrapper.get('g[data-status="wait"]').trigger('pointerdown', { button: 0, ...at });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointermove', { clientX: at.clientX + 50, clientY: at.clientY + 33 });
+    await canvasOf(opened.wrapper).get('svg').trigger('pointerup', { button: 0, clientX: at.clientX + 50, clientY: at.clientY + 33 });
+    await flushPromises();
+    // 50 / 1.25 = 40; 33 / 1.25 = 26.4, saved as 26.
+    expect(opened.calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([{ x: before.x + 40, y: before.y + 26 }]);
+    opened.wrapper.unmount();
+  });
+
+  it('doubles a drag at zoom 0.5: 30 pixels on screen are 60 canvas units', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="zoom-out"]').trigger('click');
+    await opened.wrapper.get('[data-part="zoom-out"]').trigger('click'); // 0.5
+    const before = nodeOf(opened, 'new');
+    await dragNode(opened, 'new', 30, -15);
+    expect(opened.calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([{ x: before.x + 60, y: before.y - 30 }]);
+    opened.wrapper.unmount();
+  });
+});
+
+describe('the keys and presses of a node', () => {
+  it('opens the status panel with Space as with Enter', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-status="wait"]').trigger('keydown', { key: ' ' });
+    expect(panelOf(opened.wrapper).attributes('data-mode')).toBe('status');
+    opened.wrapper.unmount();
+  });
+
+  it('leaves Enter on the + of a node to the +: it opens a new step, not the status', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('g[data-status="wait"] [data-part="handle"]').trigger('keydown', { key: 'Enter' });
+    expect(panelOf(opened.wrapper).attributes('data-mode')).toBe('step');
+    opened.wrapper.unmount();
+  });
+
+  it('still moves the node with Alt and the arrows when its + has the focus', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    const before = nodeOf(opened, 'wait');
+    await opened.wrapper.get('g[data-status="wait"] [data-part="handle"]').trigger('keydown', { key: 'ArrowDown', altKey: true });
+    await flushPromises();
+    expect(opened.calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([{ x: before.x, y: before.y + 20 }]);
+    opened.wrapper.unmount();
+  });
+
+  it('does not open the status panel after a drag that moved the node', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await dragNode(opened, 'wait', 60, 0);
+    expect(opened.wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    opened.wrapper.unmount();
+  });
+});
+
+describe('two steps between the same statuses', () => {
+  it('refuses a step whose ends another step of the draft already joins', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await opened.wrapper.get('[data-part="new-step"]').trigger('click');
+    const panel = panelOf(opened.wrapper);
+    await panel.get('[data-part="origin"] select').setValue('wait');
+    await panel.get('[data-part="target"] select').setValue('closed');
+    opened.store.setEdge(edgeOf({ fromStatusId: 'wait', toStatusId: 'closed', minimumRole: 'SUPERVISOR' })); // added meanwhile, from the list
+    await nextTick();
+    await panel.get('form').trigger('submit');
+    expect(panel.get('[data-part="endpoint-error"]').text()).toBe(es.config.workflow.canvas.stepExists);
+    expect(opened.store.state.draft.find((edge) => edge.fromStatusId === 'wait' && edge.toStatusId === 'closed')?.minimumRole).toBe('SUPERVISOR');
+    opened.wrapper.unmount();
+  });
+});

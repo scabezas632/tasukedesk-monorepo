@@ -287,8 +287,8 @@ const PAN_STEP = 40;
 const NODE_STEP = 20;
 const ARROWS: Record<string, CanvasPoint> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 function nodeKey(event: KeyboardEvent, node: CanvasNode): void {
-  if (event.target !== event.currentTarget) return; // a key on the + of the node is the +'s
-  if (event.key === 'Enter' || event.key === ' ') {
+  // Enter and Space on the + of the node are the +'s (a new step); Alt and an arrow move the node from the node or its +.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
     event.preventDefault();
     return openStatus(node.statusId);
   }
