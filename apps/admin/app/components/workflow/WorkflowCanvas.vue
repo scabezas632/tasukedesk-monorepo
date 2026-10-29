@@ -136,7 +136,9 @@ function toCanvas(event: PointerEvent): Point {
 }
 const nodeAt = (point: Point): CanvasNode | undefined => layout.value.nodes.find((node) => point.x >= node.x && point.x <= node.x + node.width && point.y >= node.y && point.y <= node.y + node.height);
 
-type Drag = { readonly kind: 'pan'; readonly start: Point; readonly from: Point } | { readonly kind: 'connect'; readonly fromStatusId: string; readonly origin: Point; readonly point: Point };
+type Drag = { readonly kind: 'pan'; readonly start: Point; readonly from: Point } | { readonly kind: 'connect'; readonly fromStatusId: string; readonly start: Point; readonly origin: Point; readonly point: Point };
+/** How far (in screen pixels) the pointer must travel from the + before a press counts as drawing an arrow. */
+const DRAG_THRESHOLD = 4;
 const drag = ref<Drag>();
 function capture(event: PointerEvent): void {
   const element = svg.value;
@@ -151,7 +153,7 @@ function capture(event: PointerEvent): void {
 function startConnect(event: PointerEvent, node: CanvasNode): void {
   if (event.button !== 0) return;
   const origin = { x: node.x + node.width - 14, y: node.y + node.height / 2 };
-  drag.value = { kind: 'connect', fromStatusId: node.statusId, origin, point: origin };
+  drag.value = { kind: 'connect', fromStatusId: node.statusId, start: { x: event.clientX, y: event.clientY }, origin, point: origin };
   capture(event);
 }
 function startPan(event: PointerEvent): void {
@@ -165,10 +167,22 @@ function move(event: PointerEvent): void {
   if (current.kind === 'pan') pan.value = { x: current.from.x + event.clientX - current.start.x, y: current.from.y + event.clientY - current.start.y };
   else drag.value = { ...current, point: toCanvas(event) };
 }
+/**
+ * The release decides what a press on the + was, never the click event: the pointer is captured by the canvas, so the browser sends that click to the canvas, not to the +. A release that
+ * barely moved, or that lands back on the same status, is a plain press and opens the panel to choose the target, as the keyboard does; a release on another status draws the arrow.
+ */
 function end(event: PointerEvent): void {
   const current = drag.value;
   drag.value = undefined;
-  if (current?.kind === 'connect') connect(current.fromStatusId, nodeAt(toCanvas(event))?.statusId);
+  if (current?.kind !== 'connect') return;
+  const target = nodeAt(toCanvas(event))?.statusId;
+  const still = Math.hypot(event.clientX - current.start.x, event.clientY - current.start.y) < DRAG_THRESHOLD;
+  if (still || target === current.fromStatusId) openNew(current.fromStatusId);
+  else connect(current.fromStatusId, target);
+}
+/** A click on the + that no pointer press produced (assistive technology, `detail` 0) opens the panel; a pointer's own click was already handled by its release. */
+function clickHandle(event: MouseEvent, statusId: string): void {
+  if (event.detail === 0) openNew(statusId);
 }
 function wheel(event: WheelEvent): void {
   if (!event.ctrlKey && !event.metaKey) return; // the wheel alone scrolls the page
@@ -354,7 +368,7 @@ function key(event: KeyboardEvent): void {
                 data-part="handle"
                 :aria-label="t('config.workflow.editor.addStepFrom', { status: name(node.statusId) })"
                 @pointerdown.stop="startConnect($event, node)"
-                @click="openNew(node.statusId)"
+                @click="clickHandle($event, node.statusId)"
                 @keydown.enter.prevent="openNew(node.statusId)"
                 @keydown.space.prevent="openNew(node.statusId)"
               >

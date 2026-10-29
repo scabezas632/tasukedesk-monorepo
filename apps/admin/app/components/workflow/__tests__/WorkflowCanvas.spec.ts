@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
 import { canvasLayout } from '../../../utils/workflow-canvas';
@@ -20,7 +21,8 @@ const panelOf = (wrapper: Wrapper) => wrapper.get('[data-part="panel"]');
 /** Draws an arrow from the + of one status to the middle of another, as a pointer would. */
 async function drawArrow(wrapper: Wrapper, store: Awaited<ReturnType<typeof open>>['store'], from: string, to: string): Promise<void> {
   const target = canvasLayout(statuses, store.state.draft).nodes.find((node) => node.statusId === to)!;
-  await wrapper.get(`g[data-status="${from}"] [data-part="handle"]`).trigger('pointerdown', { button: 0, clientX: 0, clientY: 0 });
+  const source = canvasLayout(statuses, store.state.draft).nodes.find((node) => node.statusId === from)!;
+  await wrapper.get(`g[data-status="${from}"] [data-part="handle"]`).trigger('pointerdown', { button: 0, clientX: source.x + source.width - 14, clientY: source.y + source.height / 2 });
   await wrapper.get('svg').trigger('pointerup', { button: 0, clientX: target.x + target.width / 2, clientY: target.y + target.height / 2 });
 }
 afterEach(() => {
@@ -109,8 +111,9 @@ describe('the canvas', () => {
     await drawArrow(wrapper, store, 'prog', 'wait');
     expect(panelOf(wrapper).get('h2').text()).toBe('Paso de En progreso a Esperando cliente');
     await panelOf(wrapper).get('[data-part="close-panel"]').trigger('click');
-    await wrapper.get('g[data-status="prog"] [data-part="handle"]').trigger('pointerdown', { button: 0 });
-    await wrapper.get('svg').trigger('pointerup', { button: 0, clientX: 1, clientY: 1 });
+    const prog = canvasLayout(statuses, store.state.draft).nodes.find((node) => node.statusId === 'prog')!;
+    await wrapper.get('g[data-status="prog"] [data-part="handle"]').trigger('pointerdown', { button: 0, clientX: prog.x + prog.width - 14, clientY: prog.y + prog.height / 2 });
+    await wrapper.get('svg').trigger('pointerup', { button: 0, clientX: 1, clientY: 1 }); // far from any status
     expect(wrapper.find('[data-part="panel"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -193,6 +196,127 @@ describe('the canvas', () => {
     await wrapper.get('[data-part="zoom-reset"]').trigger('click');
     expect(group().attributes('transform')).toBe('translate(0 0) scale(1)');
     expect(localStorage.length).toBe(0);
+    wrapper.unmount();
+  });
+});
+
+describe('pressing the + of a status with a pointer', () => {
+  it('opens the panel to choose the target when the + is pressed and released without moving, with no click event at all', async () => {
+    const { wrapper, store } = await open();
+    await showCanvas(wrapper);
+    const node = canvasLayout(statuses, store.state.draft).nodes.find((n) => n.statusId === 'closed')!;
+    const at = { clientX: node.x + node.width - 14, clientY: node.y + node.height / 2 };
+    await wrapper.get('g[data-status="closed"] [data-part="handle"]').trigger('pointerdown', { button: 0, ...at });
+    await wrapper.get('svg').trigger('pointerup', { button: 0, ...at });
+    expect(panelOf(wrapper).get('h2').text()).toBe('Nuevo paso desde Cerrado');
+    expect((panelOf(wrapper).get('[data-part="target"] select').element as HTMLSelectElement).value).toBe('');
+    wrapper.unmount();
+  });
+
+  it('opens the panel to choose the target when a short drag ends back on the same status', async () => {
+    const { wrapper, store } = await open();
+    await showCanvas(wrapper);
+    const node = canvasLayout(statuses, store.state.draft).nodes.find((n) => n.statusId === 'closed')!;
+    await wrapper.get('g[data-status="closed"] [data-part="handle"]').trigger('pointerdown', { button: 0, clientX: node.x + node.width - 14, clientY: node.y + 10 });
+    await wrapper.get('svg').trigger('pointermove', { clientX: node.x + 20, clientY: node.y + 30 });
+    await wrapper.get('svg').trigger('pointerup', { button: 0, clientX: node.x + 20, clientY: node.y + 30 });
+    expect((panelOf(wrapper).get('[data-part="target"] select').element as HTMLSelectElement).value).toBe('');
+    wrapper.unmount();
+  });
+
+  it('does not open the panel twice when the browser also sends the click of that press', async () => {
+    const { wrapper, store } = await open();
+    await showCanvas(wrapper);
+    const node = canvasLayout(statuses, store.state.draft).nodes.find((n) => n.statusId === 'closed')!;
+    const at = { clientX: node.x + node.width - 14, clientY: node.y + node.height / 2 };
+    const handle = wrapper.get('g[data-status="closed"] [data-part="handle"]');
+    await handle.trigger('pointerdown', { button: 0, ...at });
+    await wrapper.get('svg').trigger('pointerup', { button: 0, ...at });
+    await panelOf(wrapper).get('[data-part="role"] select').setValue('SUPERVISOR');
+    await handle.trigger('click', { detail: 1 });
+    expect((panelOf(wrapper).get('[data-part="role"] select').element as HTMLSelectElement).value).toBe('SUPERVISOR');
+    wrapper.unmount();
+  });
+});
+
+describe('the side panel follows the draft', () => {
+  it('closes the panel of a step that leaves the draft from elsewhere', async () => {
+    const { wrapper, store } = await open();
+    await showCanvas(wrapper);
+    await wrapper.get('g[data-edge="new>prog"]').trigger('click');
+    expect(wrapper.find('[data-part="panel"]').exists()).toBe(true);
+    store.dropEdge('new', 'prog');
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('only offers to remove a step that leaves an archived status, with no form to edit it', async () => {
+    const { wrapper, store } = await open([version(1, [transition('old', 'prog'), transition('prog', 'wait')])]);
+    await showCanvas(wrapper);
+    await wrapper.get('g[data-edge="old>prog"]').trigger('click');
+    const panel = panelOf(wrapper);
+    expect(panel.text()).toContain(es.config.workflow.canvas.archivedSource);
+    expect(panel.find('form').exists()).toBe(false);
+    expect(panel.find('[data-part="submit"]').exists()).toBe(false);
+    await panel.get('[data-part="remove-step"]').trigger('click');
+    expect(store.state.draft.some((edge) => edge.fromStatusId === 'old')).toBe(false);
+    expect(wrapper.find('[data-part="panel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('moving around the canvas', () => {
+  const transformOf = (wrapper: Wrapper) => wrapper.get('svg > g').attributes('transform');
+
+  it('pans by dragging the empty background', async () => {
+    const { wrapper } = await open();
+    await showCanvas(wrapper);
+    await wrapper.get('[data-part="background"]').trigger('pointerdown', { button: 0, clientX: 10, clientY: 10 });
+    await wrapper.get('svg').trigger('pointermove', { clientX: 60, clientY: 30 });
+    await wrapper.get('svg').trigger('pointerup', { button: 0, clientX: 60, clientY: 30 });
+    expect(transformOf(wrapper)).toBe('translate(50 20) scale(1)');
+    await wrapper.get('svg').trigger('pointermove', { clientX: 200, clientY: 200 });
+    expect(transformOf(wrapper)).toBe('translate(50 20) scale(1)'); // the drag ended with the release
+    wrapper.unmount();
+  });
+
+  it('pans with the arrow keys and zooms with + and − while the canvas has focus', async () => {
+    const { wrapper } = await open();
+    await showCanvas(wrapper);
+    const svg = wrapper.get('svg');
+    await svg.trigger('keydown', { key: 'ArrowLeft' });
+    await svg.trigger('keydown', { key: 'ArrowUp' });
+    expect(transformOf(wrapper)).toBe('translate(40 40) scale(1)');
+    await svg.trigger('keydown', { key: 'ArrowRight' });
+    await svg.trigger('keydown', { key: 'ArrowDown' });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1)');
+    await svg.trigger('keydown', { key: '+' });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1.25)');
+    await svg.trigger('keydown', { key: '-' });
+    await svg.trigger('keydown', { key: '-' });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(0.75)');
+    wrapper.unmount();
+  });
+
+  it('does not move when the keys are pressed on an arrow inside the canvas', async () => {
+    const { wrapper } = await open();
+    await showCanvas(wrapper);
+    await wrapper.get('g[data-edge="new>prog"]').trigger('keydown', { key: 'ArrowLeft' });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1)');
+    wrapper.unmount();
+  });
+
+  it('zooms with Ctrl and the wheel, and leaves the plain wheel to scroll the page', async () => {
+    const { wrapper } = await open();
+    await showCanvas(wrapper);
+    await wrapper.get('svg').trigger('wheel', { deltaY: -100 });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1)');
+    await wrapper.get('svg').trigger('wheel', { deltaY: -100, ctrlKey: true });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1.25)');
+    await wrapper.get('svg').trigger('wheel', { deltaY: 100, metaKey: true });
+    expect(transformOf(wrapper)).toBe('translate(0 0) scale(1)');
     wrapper.unmount();
   });
 });
