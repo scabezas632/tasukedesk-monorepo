@@ -192,6 +192,7 @@ async function submit(): Promise<void> {
     <UiSelect
       v-if="triggerKind === 'EVENT'"
       v-model="eventValue"
+      data-part="automation-event"
       :label="t('config.automations.editor.event')"
       :options="eventOptions"
     />
@@ -242,6 +243,7 @@ async function submit(): Promise<void> {
         :lookup="lookup"
         :product-id="productId"
         :removable="form.actions.length > 1"
+        :trigger-event="form.trigger.kind === 'EVENT' ? form.trigger.event : undefined"
         @update:model-value="(value) => setAction(index, value)"
         @remove="removeAction(index)"
       />

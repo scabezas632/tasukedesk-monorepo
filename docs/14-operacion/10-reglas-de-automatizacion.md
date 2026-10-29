@@ -60,7 +60,10 @@ enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13
 - Cambiar asignado, prioridad, tema o **estado por categoría** (mismas reglas que un agente en el panel).
 - **Nota interna** (texto en la regla o respuesta rápida del producto; nunca al cliente).
 - **Avisar a agentes** (asignado, equipo dueño, equipo concreto o agentes nombrados).
-- **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente).
+- **Aviso al cliente** (solo plantilla permitida; puerto de avisos del sistema, no respuesta al cliente). Bajo la
+  plantilla, el editor lista los campos que admite el disparador elegido: `{{ticket.number}}`, `{{product.name}}` y
+  `{{contact.firstName}}` siempre, y `{{ticket.subject}}` solo cuando la regla corre al crearse el ticket. La API
+  rechaza una plantilla con cualquier otro campo.
 
 ## Límites y avisos en el ticket
 

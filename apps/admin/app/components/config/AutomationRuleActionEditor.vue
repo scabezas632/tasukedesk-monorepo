@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { automationNoticePlaceholdersFor } from '@tasuke/sdk';
 import type { AutomationAction } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
@@ -10,8 +11,11 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
-/** `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). */
-const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean }>();
+/**
+ * `removable`: the rule has more than one action, so this one may be taken away (a rule keeps at least one). `triggerEvent`: the event the rule runs on,
+ * `undefined` for a time rule; it decides which placeholders a customer notice may hold.
+ */
+const props = defineProps<{ modelValue: AutomationAction; lookup: Lookup; productId: string; index: number; removable?: boolean; triggerEvent?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [AutomationAction]; remove: [] }>();
 const { t } = useI18n();
 const api = useApi();
@@ -57,6 +61,9 @@ const notifyAgentChoices = computed(() => {
     .map((id) => ({ id, label: referenceLabel(props.lookup, 'agent', id, t) }));
   return [...active, ...extra];
 });
+
+/** The placeholders the API accepts in a notice of this rule (ADR-0085 §3): `{{ticket.subject}}` only when the rule runs on a new ticket. */
+const noticePlaceholders = computed(() => automationNoticePlaceholdersFor(props.triggerEvent).map((field) => `{{${field}}}`));
 
 const quickReplies = ref<readonly { id: string; title: string }[]>([]);
 const quickRepliesLoadFailed = ref(false);
@@ -254,13 +261,28 @@ const setNotifyText = (text: string): void => {
         @update:model-value="setNotifyText"
       />
     </template>
-    <UiInput
-      v-else-if="action.type === 'SEND_CUSTOMER_NOTICE'"
-      :model-value="action.template"
-      :label="t('config.automations.editor.noticeTemplate')"
-      multiline
-      @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
-    />
+    <template v-else-if="action.type === 'SEND_CUSTOMER_NOTICE'">
+      <UiInput
+        :model-value="action.template"
+        :label="t('config.automations.editor.noticeTemplate')"
+        multiline
+        @update:model-value="(template) => (action = { type: 'SEND_CUSTOMER_NOTICE', template })"
+      />
+      <div
+        class="action__placeholders"
+        data-part="notice-placeholders"
+      >
+        <p class="action__placeholders-label">{{ t('config.automations.editor.noticePlaceholders') }}</p>
+        <ul class="action__placeholders-list">
+          <li
+            v-for="placeholder in noticePlaceholders"
+            :key="placeholder"
+          >
+            <code>{{ placeholder }}</code>
+          </li>
+        </ul>
+      </div>
+    </template>
   </fieldset>
 </template>
 
@@ -287,6 +309,21 @@ const setNotifyText = (text: string): void => {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+.action__placeholders {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.action__placeholders-label {
+  margin: 0 0 var(--space-1);
+}
+.action__placeholders-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .action__quick-reply-warn {
   margin: 0;

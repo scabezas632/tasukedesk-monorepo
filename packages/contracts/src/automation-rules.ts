@@ -60,8 +60,8 @@ export const automationConditionsSchema = z.strictObject({ all: z.array(automati
 /**
  * ADR-0085 §3: what a rule does, each through the same use case as by hand, with the rule's actor. The status is set by category (ADR-0084 §3); a topic is
  * never removed. A note is written in the rule or taken from an active PRODUCT quick reply of the product, and never reaches the customer. The customer notice
- * is a system notice from an admin template with `{{ticket.number}}`, `{{product.name}}` and `{{contact.firstName}}` (and `{{ticket.subject}}` only on
- * `TICKET_CREATED`): never message content nor internal data (golden rule 1).
+ * is a system notice from an admin template whose placeholders are `automationNoticePlaceholdersFor(event)` (`automation-notice-placeholders.ts`:
+ * `{{ticket.subject}}` only on `TICKET_CREATED`): never message content nor internal data (golden rule 1).
  */
 export const automationActionSchema = z
   .discriminatedUnion('type', [

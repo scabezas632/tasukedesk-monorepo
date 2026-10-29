@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { automationNoticePlaceholdersFor } from '@tasuke/contracts/automation-notice-placeholders';
 import { describe, expect, it } from 'vitest';
 import { AUTOMATION_NOTICE_FIELDS, AUTOMATION_NOTICE_FIELDS_AT_CREATION, MAX_AUTOMATION_NOTICE_LENGTH, parseAutomationNoticeTemplate } from '../automation-notice-template.js';
 
@@ -5,6 +7,14 @@ describe('the customer notice template of an automation rule (ADR-0085 §3, §6)
   it('allows the ticket number, the product name and the first name of the contact, and the subject only when the ticket was just created', () => {
     expect([...AUTOMATION_NOTICE_FIELDS].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number']);
     expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION].sort()).toEqual(['contact.firstName', 'product.name', 'ticket.number', 'ticket.subject']);
+  });
+
+  it('takes its fields from the one list of @tasuke/contracts, never from a copy of its own', () => {
+    expect([...AUTOMATION_NOTICE_FIELDS]).toEqual(automationNoticePlaceholdersFor(undefined));
+    expect([...AUTOMATION_NOTICE_FIELDS_AT_CREATION]).toEqual(automationNoticePlaceholdersFor('TICKET_CREATED'));
+    const kernel = readFileSync(new URL('../automation-notice-template.ts', import.meta.url), 'utf8');
+    expect(kernel).toContain("from '@tasuke/contracts/automation-notice-placeholders'");
+    expect(kernel).not.toMatch(/new Set\(\[\s*'/);
   });
 
   it('keeps a template trimmed and in NFC', () => {

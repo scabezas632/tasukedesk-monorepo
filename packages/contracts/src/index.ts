@@ -444,3 +444,10 @@ export type {
   ReorderAutomationRulesRequest,
   UpdateAutomationRuleRequest,
 } from './automation-rules.js';
+export {
+  AUTOMATION_NOTICE_CREATION_EVENT,
+  AUTOMATION_NOTICE_CREATION_PLACEHOLDERS,
+  AUTOMATION_NOTICE_PLACEHOLDERS,
+  automationNoticePlaceholdersFor,
+} from './automation-notice-placeholders.js';
+export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';

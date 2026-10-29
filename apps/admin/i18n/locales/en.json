@@ -2002,6 +2002,7 @@
         "statusCategory": "Status category",
         "noteText": "Note text",
         "noticeTemplate": "Notice template",
+        "noticePlaceholders": "Fields you can use in the notice:",
         "enabledOnCreate": "Turn on when created",
         "actionsHeading": "Actions",
         "addAction": "Add action",

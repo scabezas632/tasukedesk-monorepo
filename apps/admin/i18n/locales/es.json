@@ -2002,6 +2002,7 @@
         "statusCategory": "Categoría de estado",
         "noteText": "Texto de la nota",
         "noticeTemplate": "Plantilla del aviso",
+        "noticePlaceholders": "Campos que puedes usar en el aviso:",
         "enabledOnCreate": "Encender al crearla",
         "actionsHeading": "Acciones",
         "addAction": "Agregar acción",

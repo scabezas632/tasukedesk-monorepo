@@ -294,6 +294,35 @@ describe('the time scope of an automation rule', () => {
   });
 });
 
+describe('the placeholders a customer notice may hold (ADR-0085 §3)', () => {
+  const noticeDraft = (trigger: RuleDraft['trigger']): RuleDraft => ({
+    ...emptyRuleDraft(),
+    name: 'Aviso',
+    trigger,
+    actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'Hola' }],
+  });
+  const listed = (wrapper: VueWrapper) => wrapper.findAll('[data-part="notice-placeholders"] code').map((item) => item.text());
+
+  it('lists the subject next to the template only when the rule runs on a new ticket', async () => {
+    const { wrapper } = mountEditor(noticeDraft({ kind: 'EVENT', event: 'TICKET_CREATED' }));
+    expect(wrapper.get('[data-part="notice-placeholders"]').text()).toContain(es.config.automations.editor.noticePlaceholders);
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}', '{{ticket.subject}}']);
+
+    await wrapper.get('[data-part="automation-event"] select').setValue('CUSTOMER_REPLIED');
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}']);
+  });
+
+  it('leaves the subject out of a time rule', () => {
+    const { wrapper } = mountEditor(noticeDraft({ kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null }));
+    expect(listed(wrapper)).toEqual(['{{ticket.number}}', '{{product.name}}', '{{contact.firstName}}']);
+  });
+
+  it('shows no list for an action that is not a customer notice', () => {
+    const { wrapper } = mountEditor({ ...emptyRuleDraft(), name: 'Prioridad' });
+    expect(wrapper.find('[data-part="notice-placeholders"]').exists()).toBe(false);
+  });
+});
+
 describe('a time rule that names a status archived since (ADR-0085)', () => {
   it('keeps the archived status selected and labelled', () => {
     const ARCHIVED = '00000000-0000-7000-8000-0000000000de';
