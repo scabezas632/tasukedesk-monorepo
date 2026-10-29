@@ -40,8 +40,21 @@ describe.each([
     expect((await w.as(w.http.get(url(w.productA)), w.agent(w.ada)).expect(200)).body).toEqual({ enabled: true, template, defaultTemplate });
   });
 
-  it('keeps its doors: no credentials is 401, and an agent of another product may not read it', async () => {
+  it('parses the PUT body before it answers 410: a malformed one is 422, even from the PRODUCT_ADMIN', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    for (const body of [{ enabled: 'yes', template: null }, { enabled: false, template: null, subject: 'Hola' }]) {
+      const res = await w.as(w.http.put(url(w.productA)), admin).send(body).expect(422);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(w.problem(res).code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('keeps its doors: no credentials or a customer token is 401, and an agent of another product may not read it', async () => {
     await w.http.put(url(w.productA)).send({ enabled: false, template: null }).expect(401);
+    await w.http.get(url(w.productA)).expect(401);
+    const customer = await w.customer();
+    await w.as(w.http.get(url(w.productA)), customer).expect(401);
+    await w.as(w.http.put(url(w.productA)), customer).send({ enabled: false, template: null }).expect(401);
     expect(w.problem(await w.as(w.http.get(url(w.productA)), w.agent(w.bob)).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
   });
 });
