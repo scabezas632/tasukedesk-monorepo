@@ -17,22 +17,30 @@ export type PlaceOutcome = { readonly ok: true } | { readonly ok: false; readonl
 /**
  * Where the nodes of a product's workflow canvas sit (ADR-0093): a presentation datum of the product, shared by its administrators and separate from the workflow versions. It is read when the
  * canvas opens; a node is placed at once on the screen and saved on its own (one request per moved node, no publishing). When the API refuses the save, the node goes back where it was, unless
- * it was moved again meanwhile (the later move is the one that counts). It imports nothing from Nuxt, so a component using it mounts in a plain test.
+ * it was moved again meanwhile (the later move is the one that counts). Reads are sequenced: an answer to an older read is ignored, and a save started before the latest read that fails
+ * after it puts the node where that read said, never over it. It imports nothing from Nuxt, so a component using it mounts in a plain test.
  */
 export function createWorkflowCanvasLayout({ api, productId }: { readonly api: Api; readonly productId: string }) {
   const state = reactive<WorkflowCanvasLayoutState>({ status: 'idle', error: undefined, positions: new Map() });
   const base = `/api/products/${encodeURIComponent(productId)}/workflow-canvas`;
   const latest = new Map<string, number>();
   let writes = 0;
+  /** The number of the latest read, and what it answered: what a save from before it falls back to. */
+  let generation = 0;
+  let read = new Map<string, CanvasPoint>();
 
   async function load(): Promise<void> {
+    const mine = ++generation;
     state.status = 'loading';
     state.error = undefined;
     try {
       const canvas = await api<WorkflowCanvas>(base);
-      state.positions = new Map(canvas.nodes.map((node) => [node.statusId, { x: node.x, y: node.y }]));
+      if (mine !== generation) return; // a newer read was asked meanwhile: its answer is the one that counts
+      read = new Map(canvas.nodes.map((node) => [node.statusId, { x: node.x, y: node.y }]));
+      state.positions = new Map(read);
       state.status = 'ready';
     } catch (error) {
+      if (mine !== generation) return;
       state.error = error;
       state.status = 'error';
     }
@@ -41,6 +49,7 @@ export function createWorkflowCanvasLayout({ api, productId }: { readonly api: A
   async function place(statusId: string, point: CanvasPoint): Promise<PlaceOutcome> {
     const at = { x: Math.round(point.x), y: Math.round(point.y) };
     const before = state.positions.get(statusId);
+    const startedIn = generation;
     const write = ++writes;
     latest.set(statusId, write);
     state.positions.set(statusId, at);
@@ -49,8 +58,10 @@ export function createWorkflowCanvasLayout({ api, productId }: { readonly api: A
       return { ok: true };
     } catch (error) {
       if (latest.get(statusId) === write) {
-        if (before === undefined) state.positions.delete(statusId);
-        else state.positions.set(statusId, before);
+        // Back to where the node was before this move, or, when the canvas was read again meanwhile, to where that read put it.
+        const back = startedIn === generation ? before : read.get(statusId);
+        if (back === undefined) state.positions.delete(statusId);
+        else state.positions.set(statusId, back);
       }
       return { ok: false, code: problemCode(error) };
     }

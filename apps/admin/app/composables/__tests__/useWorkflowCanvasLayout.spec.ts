@@ -68,4 +68,39 @@ describe('the canvas layout of a product (ADR-0093)', () => {
     await first;
     expect(layout.state.positions.get('new')).toEqual({ x: 2, y: 2 });
   });
+
+  it('ignores a read that answers after a newer one (reads are sequenced)', async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    const api = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const layout = createWorkflowCanvasLayout({ api, productId: 'p' });
+    const first = layout.load();
+    const second = layout.load();
+    answers[1]?.({ productId: 'p', nodes: [{ statusId: 'new', x: 2, y: 2 }] });
+    await second;
+    answers[0]?.({ productId: 'p', nodes: [{ statusId: 'new', x: 1, y: 1 }] });
+    await first;
+    expect(layout.state.positions.get('new')).toEqual({ x: 2, y: 2 });
+    expect(layout.state.status).toBe('ready');
+  });
+
+  it('does not roll a fresh read back when a save started before it fails after it', async () => {
+    let nodes = [{ statusId: 'new', x: 10, y: 20 }];
+    let fail: (reason: unknown) => void = () => undefined;
+    const api = vi.fn((_url: string, options?: { method?: string }) =>
+      options?.method === 'PUT' ? new Promise((_, reject) => (fail = reject)) : Promise.resolve({ productId: 'p', nodes }),
+    );
+    const layout = createWorkflowCanvasLayout({ api, productId: 'p' });
+    await layout.load();
+    const saving = layout.place('new', { x: 300, y: 300 });
+    const failNew = fail;
+    const placingOther = layout.place('prog', { x: 5, y: 5 });
+    nodes = [{ statusId: 'new', x: 77, y: 88 }]; // another administrator moved it meanwhile; the canvas is opened again
+    await layout.load();
+    failNew(refusal(500, 'UNKNOWN'));
+    fail(refusal(500, 'UNKNOWN'));
+    expect(await saving).toMatchObject({ ok: false });
+    expect(await placingOther).toMatchObject({ ok: false });
+    expect(layout.state.positions.get('new')).toEqual({ x: 77, y: 88 });
+    expect(layout.state.positions.has('prog')).toBe(false);
+  });
 });
