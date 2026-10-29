@@ -10,9 +10,22 @@ export interface ContactRepository {
   /** The contact that holds the external identity: BOTH the product and the external user id must belong to the same identity. */
   findByIdentity(identity: ExternalIdentity): Promise<Option<Contact>>;
   /**
+   * ADR-0092 §1: one page of the ids of the contacts whose address has EXACTLY `domain` (normalized as a company domain; not a suffix) and that have no
+   * company, ascending by id, after `afterId` when given. Empty for a value that is not a domain. Served by the index on the domain of the address.
+   */
+  idsWithoutCompanyByDomain(domain: string, page: ContactIdPage): Promise<string[]>;
+  /** ADR-0092 §3: how many contacts `idsWithoutCompanyByDomain` would walk, through the same index. 0 for a value that is not a domain. */
+  countWithoutCompanyByDomain(domain: string): Promise<number>;
+  /**
    * Aggregate + outbox rows, one transaction. `Err(ContactAlreadyExistsError)` when another contact has the address or an
    * identity: the unique indexes decide, so two concurrent writers cannot both succeed. Inside a larger unit of work the
    * duplicate aborts that transaction (MongoDB does not let it continue), so the caller re-reads in a NEW one (`ResolveContact`).
    */
   save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>>;
+}
+
+/** A keyset page of contact ids: the ones after `afterId` (an id of a previous page), at most `limit`. */
+export interface ContactIdPage {
+  readonly afterId?: string;
+  readonly limit: number;
 }

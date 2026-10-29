@@ -1,4 +1,4 @@
-import { contactsEventSchemas } from '@tasuke/contracts';
+import { contactsEventSchemas, contactsEventSchemasV2 } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
@@ -17,7 +17,7 @@ import { Contact } from '../../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
-import { emailFilter, identityFilter, MongoContactRepository } from '../mongo-contact.repository.js';
+import { emailFilter, identityFilter, MongoContactRepository, withoutCompanyByDomainFilter } from '../mongo-contact.repository.js';
 import { MongoContactKnownProducts } from '../mongo-contact-known-products.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
@@ -43,6 +43,7 @@ describe('MongoContactRepository', () => {
     await Promise.all([contacts.init(), outbox.init()]);
     const schemas = new EventSchemaRegistry();
     for (const [type, schema] of Object.entries(contactsEventSchemas)) schemas.register(type, schema); // the real contracts
+    for (const [type, schema] of Object.entries(contactsEventSchemasV2)) schemas.register(type, schema, 2);
     writer = new AggregateWriter(new MongoTransactionRunner(db.connection), outbox, new OutboxMapper(schemas));
     repository = new MongoContactRepository(scoped(contacts), writer);
     known = new MongoContactKnownProducts(scoped(contacts));
@@ -66,13 +67,14 @@ describe('MongoContactRepository', () => {
   it('keeps everything personal under `pii` (and the external user ids), so one update can clear it', async () => {
     await reset();
     const contact = aContact(CANARY_EMAIL, CANARY_USER, CANARY_NAME);
-    expectOk(contact.changeCompany(COMPANY, system()));
+    expectOk(contact.changeCompany(COMPANY, 'CONTACT_LINK', system()));
     contact.flagBouncedAddress({ email: CANARY_EMAIL, code: 'MAILBOX_FULL', at: new Date('2020-01-01T00:00:00.000Z') }, system());
     expectOk(await repository.save(contact));
     const raw = await contacts.collection.findOne({});
     expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'bounce', 'bounceClearedAt', 'companyId', 'identities', 'knownInProductIds', 'pii', 'tenantId', 'version']);
     // The search keys of the name (ADR-0057) are derived from it, so they live with it: the tombstone of `pii` clears them too. So is the address a bounce flagged (ADR-0061 §8).
-    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME, nameTokens: ['canary', 'person'], bouncedEmail: CANARY_EMAIL });
+    // The domain of the address too (ADR-0092 §1): a domain of one's own can identify a person.
+    expect(raw?.['pii']).toEqual({ email: CANARY_EMAIL, displayName: CANARY_NAME, nameTokens: ['canary', 'person'], bouncedEmail: CANARY_EMAIL, emailDomain: 'example.test' });
     const outsidePii = JSON.stringify({ ...raw, pii: undefined, identities: undefined });
     expect(outsidePii).not.toContain(CANARY_EMAIL);
     expect(outsidePii).not.toContain(CANARY_NAME);
@@ -155,7 +157,7 @@ describe('MongoContactRepository', () => {
   it('stores the company and the product of every identity as BSON UUIDs (never text, ADR-0018)', async () => {
     await reset();
     const contact = aContact('jane@acme.example.com', 'u-1');
-    expectOk(contact.changeCompany(COMPANY, system()));
+    expectOk(contact.changeCompany(COMPANY, 'CONTACT_LINK', system()));
     expectOk(await repository.save(contact));
     const raw = await contacts.collection.findOne({});
     const subtypes = [raw?._id, raw?.['companyId'], raw?.['identities'][0].productId].map((id: { sub_type: number }) => id.sub_type);
@@ -181,6 +183,35 @@ describe('MongoContactRepository', () => {
       expect(JSON.stringify(plan), name).toContain('IXSCAN');
       expect(JSON.stringify(plan), name).not.toContain('COLLSCAN');
     }
+  });
+
+  it('rewrites the domain of the address when the address changes (ADR-0092 §1)', async () => {
+    await reset();
+    const contact = aContact('jane@acme.example.com');
+    expectOk(await repository.save(contact));
+    expect((await contacts.collection.findOne({}))?.['pii'].emailDomain).toBe('acme.example.com');
+    const loaded = (await repository.findById(contact.id)).unwrap();
+    expectOk(loaded.changeDetails({ email: 'jane@other.example.org' }, system()));
+    expectOk(await repository.save(loaded));
+    expect((await contacts.collection.findOne({}))?.['pii'].emailDomain).toBe('other.example.org');
+  });
+
+  // ADR-0092 §1: the contacts of a domain without a company are found through `{ tenantId, pii.emailDomain, companyId }` (with `_id` last, the order of the
+  // pages), never a scan nor a sort in memory. Plans are read on data: on an empty collection every candidate index costs the same.
+  it('pages and counts the contacts of a domain without a company through its index, never a scan nor a sort in memory', async () => {
+    await reset();
+    for (let i = 0; i < 20; i += 1) expectOk(await repository.save(aContact(`p${String(i)}@${i % 2 === 0 ? 'acme.example.com' : 'other.example.org'}`)));
+    const index = (await contacts.collection.indexes()).find((i) => 'pii.emailDomain' in (i.key as object));
+    expect(index?.key).toEqual({ tenantId: 1, 'pii.emailDomain': 1, companyId: 1, _id: 1 });
+    const filter = { ...withoutCompanyByDomainFilter('acme.example.com'), tenantId: toBinary(TEST_TENANT_ID) };
+    const winning = (plan: unknown): string => JSON.stringify((plan as { queryPlanner: { winningPlan: unknown } }).queryPlanner.winningPlan);
+    const page = winning(await contacts.collection.find(filter).sort({ _id: 1 }).limit(5).explain('queryPlanner'));
+    expect(page).toContain('"indexName":"tenantId_1_pii.emailDomain_1_companyId_1__id_1"');
+    expect(page).not.toContain('COLLSCAN');
+    expect(page).not.toContain('"stage":"SORT"');
+    const count = winning(await contacts.collection.find(filter).explain('queryPlanner'));
+    expect(count).toContain('IXSCAN');
+    expect(count).not.toContain('COLLSCAN');
   });
 
   // Two requests that both found the address or the identity free and both try to take it. No read-then-write check can

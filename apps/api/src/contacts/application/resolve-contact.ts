@@ -7,7 +7,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CompanyRepository } from '../domain/company.repository.js';
-import { Contact, cleanDisplayName, isValidExternalIdentity } from '../domain/contact.js';
+import { Contact, ContactCompanyChangeReason, cleanDisplayName, isValidExternalIdentity } from '../domain/contact.js';
 import type { ExternalIdentity } from '../domain/contact.js';
 import { ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
@@ -132,7 +132,7 @@ export class ResolveContact {
       // The claim decides the company; the domain only fills a gap (step 3 for a contact that has none yet).
       const companyId = claimedCompany ?? (contact.companyId === null ? await this.companyOwning(email) : undefined);
       if (companyId !== undefined) {
-        const changed = contact.changeCompany(companyId, ctx);
+        const changed = contact.changeCompany(companyId, claimedCompany === undefined ? ContactCompanyChangeReason.EMAIL_DOMAIN : ContactCompanyChangeReason.COMPANY_CLAIM, ctx);
         if (changed.isErr()) return changed;
       }
       // One save per authenticated e-mail: the confirmation advances even with no flag, since a bounce event may still be on its way (ADR-0061 §8).

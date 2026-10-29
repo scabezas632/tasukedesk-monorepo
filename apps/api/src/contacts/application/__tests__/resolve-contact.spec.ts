@@ -136,7 +136,7 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       contacts.outbox.length = 0;
       const moved = expectOk(await fromToken({ companyName: 'By Name' }));
       expect(moved.companyId).toBe(byName);
-      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: byDomain, to: byName }]]);
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: byDomain, to: byName, reason: 'COMPANY_CLAIM' }]]);
     });
   });
 
@@ -227,7 +227,7 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       contacts.outbox.length = 0;
       const later = expectOk(await fromEmail('jane@acme.example.com'));
       expect(later).toEqual({ contactId: first.contactId, companyId: acme, created: false });
-      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: null, to: acme }]]);
+      expect(contacts.outbox.map((e) => [e.type, e.payload])).toEqual([['contacts.contact-company-changed', { contactId: first.contactId, from: null, to: acme, reason: 'EMAIL_DOMAIN' }]]);
     });
 
     it('never takes a contact away from the company it is linked to because of its domain', async () => {
@@ -235,7 +235,7 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       await aCompany('Acme', 'acme.example.com');
       const created = expectOk(await fromEmail('jane@elsewhere.example.org'));
       const loaded = (await contacts.findById(created.contactId)).unwrap();
-      expectOk(loaded.changeCompany(chosen, seed));
+      expectOk(loaded.changeCompany(chosen, 'CONTACT_LINK', seed));
       expectOk(await contacts.save(loaded));
       expect(expectOk(await fromEmail('jane@elsewhere.example.org')).companyId).toBe(chosen);
     });

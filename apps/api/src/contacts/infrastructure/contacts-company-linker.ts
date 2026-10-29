@@ -6,6 +6,7 @@ import type { ContactCompanyLinker, LinkCustomerCompanyCommand, LinkCustomerComp
 import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
 import type { LinkContactToCompany } from '../application/link-contact-to-company.js';
 import { CompanyNotFoundError } from '../domain/company.errors.js';
+import { ContactCompanyChangeReason } from '../domain/contact.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../domain/contact.errors.js';
 
 /**
@@ -22,6 +23,7 @@ export class ContactsCompanyLinker implements ContactCompanyLinker {
       productId: command.productId,
       contactId: command.contactId,
       companyId: command.companyId,
+      reason: ContactCompanyChangeReason.TICKET_LINK, // ADR-0092 §1: the link made from a ticket (ADR-0041)
       ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
     });
     if (linked.isOk()) return Ok(undefined);

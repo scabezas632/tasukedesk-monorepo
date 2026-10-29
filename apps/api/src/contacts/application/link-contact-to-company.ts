@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CompanyNotFoundError } from '../domain/company.errors.js';
 import type { CompanyRepository } from '../domain/company.repository.js';
+import { ContactCompanyChangeReason } from '../domain/contact.js';
 import { ContactNotFoundError } from '../domain/contact.errors.js';
 import type { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
@@ -22,8 +23,13 @@ export interface LinkContactToCompanyCommand {
   readonly contactId: string;
   /** `null` unlinks. */
   readonly companyId: string | null;
+  /** ADR-0092 §1: the route of the change, recorded on the event. The contact route by default; ticketing's linker says `TICKET_LINK` (ADR-0041). */
+  readonly reason?: LinkContactToCompanyReason;
   readonly correlationId?: string;
 }
+
+/** The routes that reach this use case (ADR-0092 §1). */
+export type LinkContactToCompanyReason = typeof ContactCompanyChangeReason.CONTACT_LINK | typeof ContactCompanyChangeReason.TICKET_LINK;
 
 export type LinkContactToCompanyError =
   | ContactAdministrationNotAllowedError | ContactNotFoundError | CompanyNotFoundError | InvalidContactDataError | ContactAlreadyExistsError | ConcurrencyError;
@@ -62,7 +68,7 @@ export class LinkContactToCompany {
         if (company.isErr()) return company;
         companyId = company.unwrap().id;
       }
-      const changed = contact.changeCompany(companyId, ctx);
+      const changed = contact.changeCompany(companyId, command.reason ?? ContactCompanyChangeReason.CONTACT_LINK, ctx);
       if (changed.isErr()) return changed;
       if (contact.peekEvents().length === 0) return Ok(undefined);
       return this.contacts.save(contact);

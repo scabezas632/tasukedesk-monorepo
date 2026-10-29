@@ -12,6 +12,17 @@ const domain = z
   .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/);
 
 /**
+ * ADR-0092 §1: why the company of a contact changed, as a code (never a name nor an address). `COMPANY_CLAIM`: the `company` claim of a product's token
+ * (ADR-0032); `EMAIL_DOMAIN`: the contact resolution found the company by the domain of the address (step 3); `CONTACT_LINK`: an admin linked or unlinked
+ * the contact (ADR-0032 «Administración»); `TICKET_LINK`: the link made from a ticket (ADR-0041); `DOMAIN_ADDED`: the domain of the address was added to a
+ * company (ADR-0092 §1), the only one ticketing reacts to.
+ */
+export const contactCompanyChangeReasonSchema = z.enum(['COMPANY_CLAIM', 'EMAIL_DOMAIN', 'CONTACT_LINK', 'TICKET_LINK', 'DOMAIN_ADDED']);
+export type ContactCompanyChangeReason = z.infer<typeof contactCompanyChangeReasonSchema>;
+
+const contactCompanyChanged = { contactId: id, from: id.nullable(), to: id.nullable() };
+
+/**
  * Payload contract of the contacts events (outbox, ADR-0021). Strict on purpose: a contact's e-mail, name and external user
  * id are personal data and a company name is free text, so a key that is not listed here makes the outbox mapper refuse
  * the event (golden rule 7). Events carry ids; the only text is a company domain, which is bounded by its pattern.
@@ -26,9 +37,15 @@ export const contactsEventSchemas = {
   'contacts.contact-created': z.strictObject({ contactId: id, companyId: id.nullable() }),
   'contacts.contact-identity-linked': z.strictObject({ contactId: id, productId: id }),
   'contacts.contact-details-changed': z.strictObject({ contactId: id }),
-  'contacts.contact-company-changed': z.strictObject({ contactId: id, from: id.nullable(), to: id.nullable() }),
+  /** `reason` is optional here: the schemaVersion 1 rows still in the outbox (retained, ADR-0021) have none. schemaVersion 2 requires it (below). */
+  'contacts.contact-company-changed': z.strictObject({ ...contactCompanyChanged, reason: contactCompanyChangeReasonSchema.optional() }),
   /** ADR-0061 §8: a reply to the contact's current address bounced. The code (`reason`) only: never the address. */
   'contacts.contact-address-bounced': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
   /** ADR-0061 §8: the flag was cleared (an authenticated e-mail from the address, or a new address); `reason` is the code it had. */
   'contacts.contact-address-bounce-cleared': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
 } as const;
+
+/** ADR-0092 §1: the contacts events as schemaVersion 2 writes them; only the change of company has a version 2, and it requires its reason. */
+export const contactsEventSchemasV2 = {
+  'contacts.contact-company-changed': z.strictObject({ ...contactCompanyChanged, reason: contactCompanyChangeReasonSchema }),
+} as const satisfies Partial<Record<keyof typeof contactsEventSchemas, z.ZodType>>;

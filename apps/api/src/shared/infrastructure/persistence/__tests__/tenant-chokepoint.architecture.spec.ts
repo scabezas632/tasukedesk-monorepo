@@ -150,6 +150,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Adds back, archived, the low-rating reasons the surveys of a product name and its settings lost (ADR-0089 §2), in every organization location: in the product of each survey.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-29-001-contact-email-domain.ts',
+    classes: [],
+    reason: 'Writes the domain of the stored address of every contact (ADR-0092 §1) once, in every organization location: each contact keeps its tenant, derived from its own document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

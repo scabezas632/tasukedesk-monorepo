@@ -1,6 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
-import { contactsEventSchemas } from '@tasuke/contracts';
+import { contactsEventSchemas, contactsEventSchemasV2 } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -87,6 +87,7 @@ class ContactsEventRegistration implements OnModuleInit {
 
   onModuleInit(): void {
     for (const [type, schema] of Object.entries(contactsEventSchemas)) this.schemas.register(type, schema);
+    for (const [type, schema] of Object.entries(contactsEventSchemasV2)) this.schemas.register(type, schema, 2); // ADR-0092 §1: the reason of a change of company
   }
 }
 

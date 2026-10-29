@@ -5,7 +5,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { InvalidContactDataError } from './contact.errors.js';
-import { normalizeEmail } from './email.js';
+import { emailDomainOf, normalizeEmail } from './email.js';
 
 /** Who a product says a person is: the product's own id for its user (the `sub` of its signed token), per product (ADR-0023). */
 export interface ExternalIdentity {
@@ -23,6 +23,24 @@ export const ContactBounceCode = {
 } as const;
 export type ContactBounceCode = (typeof ContactBounceCode)[keyof typeof ContactBounceCode];
 export const CONTACT_BOUNCE_CODES: readonly ContactBounceCode[] = Object.freeze(Object.values(ContactBounceCode));
+
+/**
+ * ADR-0092 §1: why the company of a contact changed, one code per route (a code, never personal data). `COMPANY_CLAIM`: the `company` claim of a product's
+ * token; `EMAIL_DOMAIN`: the contact resolution found the company by the domain of the address (ADR-0032, step 3); `CONTACT_LINK`: an admin linked or
+ * unlinked the contact (the contact route); `TICKET_LINK`: the link made from a ticket (ADR-0041); `DOMAIN_ADDED`: the domain of the address was added to
+ * a company, the only one whose tickets follow the contact (ADR-0092 §2).
+ */
+export const ContactCompanyChangeReason = {
+  COMPANY_CLAIM: 'COMPANY_CLAIM',
+  EMAIL_DOMAIN: 'EMAIL_DOMAIN',
+  CONTACT_LINK: 'CONTACT_LINK',
+  TICKET_LINK: 'TICKET_LINK',
+  DOMAIN_ADDED: 'DOMAIN_ADDED',
+} as const;
+export type ContactCompanyChangeReason = (typeof ContactCompanyChangeReason)[keyof typeof ContactCompanyChangeReason];
+
+/** ADR-0092 §1: the schemaVersion of `contacts.contact-company-changed` that carries its `reason`. */
+const COMPANY_CHANGED_SCHEMA_VERSION = 2;
 
 /** ADR-0061 §8: a reply to the contact's current address bounced. `email` is the address flagged (personal data: stored under `pii`), `at` when the bounce was recorded. */
 export interface BouncedAddress {
@@ -118,6 +136,11 @@ export class Contact extends AggregateRoot<string> {
     return this.state.email;
   }
 
+  /** ADR-0092 §1: the normalized domain of the address, derived from it (never stored apart in the aggregate). Personal data, like the address. */
+  get emailDomain(): string | null {
+    return emailDomainOf(this.state.email) ?? null;
+  }
+
   get bouncedAddress(): BouncedAddress | null {
     return this.state.bouncedAddress;
   }
@@ -158,13 +181,13 @@ export class Contact extends AggregateRoot<string> {
     return Ok({ changed: true });
   }
 
-  /** Idempotent. `null` unlinks. The event carries both company ids, never their names. */
-  changeCompany(companyId: string | null, ctx: DomainContext): Result<void, InvalidContactDataError> {
+  /** Idempotent. `null` unlinks. The event carries both company ids, never their names, and the `reason` of the route (ADR-0092 §1). */
+  changeCompany(companyId: string | null, reason: ContactCompanyChangeReason, ctx: DomainContext): Result<void, InvalidContactDataError> {
     if (companyId !== null && !isCanonicalUuid(companyId)) return Err(new InvalidContactDataError('companyId'));
     const from = this.state.companyId;
     if (from === companyId) return Ok(undefined);
     this.state = { ...this.state, companyId };
-    this.emit(CONTACT_COMPANY_CHANGED, { from, to: companyId }, ctx);
+    this.emit(CONTACT_COMPANY_CHANGED, { from, to: companyId, reason }, ctx, COMPANY_CHANGED_SCHEMA_VERSION);
     return Ok(undefined);
   }
 
@@ -209,7 +232,7 @@ export class Contact extends AggregateRoot<string> {
     return { ...this.state, version: this.version, identities: this.state.identities.map((i) => ({ ...i })) };
   }
 
-  private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext): void {
-    this.record(eventOf(type, { type: 'Contact', id: this.id, productId: null }, { contactId: this.id, ...payload }, ctx));
+  private emit(type: string, payload: Record<string, unknown>, ctx: DomainContext, schemaVersion?: number): void {
+    this.record(eventOf(type, { type: 'Contact', id: this.id, productId: null }, { contactId: this.id, ...payload }, ctx, schemaVersion));
   }
 }

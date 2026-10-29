@@ -62,7 +62,7 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
       const contact = aContact('jane@acme.example.com');
       expectOk(await world.repository.save(contact));
       const [a, b] = [await stored(contact), await stored(contact)];
-      expectOk(a.changeCompany(COMPANY, ctx));
+      expectOk(a.changeCompany(COMPANY, 'CONTACT_LINK', ctx));
       expectOk(b.changeDetails({ displayName: 'Someone Else' }, ctx));
       expectOk(await world.repository.save(a));
       expectErr(await world.repository.save(b), ConcurrencyError);
@@ -160,6 +160,71 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
     });
   });
 
+  // ADR-0092 §1 and §3: the contacts of a domain that have no company, found by the normalized domain of their address (exactly that domain, not a
+  // suffix) through an index, paged by id so that a consumer can walk them outside the admin's request, and counted for the suggestions.
+  describe('contacts without a company by the domain of their address (ADR-0092)', () => {
+    const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000de';
+    const seed = async (): Promise<{ free: Contact[] }> => {
+      const free = [aContact('a@acme.example.com'), aContact('B@ACME.example.com'), aContact('c@acme.example.com')];
+      for (const contact of [
+        ...free,
+        aContact('linked@acme.example.com', undefined, COMPANY),
+        aContact('sub@mail.acme.example.com'),
+        aContact('other@notacme.example.com'),
+      ])
+        expectOk(await world.repository.save(contact));
+      return { free };
+    };
+    const ascending = (contacts: Contact[]): string[] => contacts.map((c) => c.id).sort();
+
+    it('pages the ids of the contacts of exactly that domain and without a company, ascending by id after a given one', async () => {
+      const { free } = await seed();
+      const all = ascending(free);
+      expect(await world.repository.idsWithoutCompanyByDomain('acme.example.com', { limit: 10 })).toEqual(all);
+      expect(await world.repository.idsWithoutCompanyByDomain('acme.example.com', { limit: 2 })).toEqual(all.slice(0, 2));
+      expect(await world.repository.idsWithoutCompanyByDomain('acme.example.com', { afterId: all[1]!, limit: 2 })).toEqual(all.slice(2));
+      expect(await world.repository.idsWithoutCompanyByDomain('acme.example.com', { afterId: all[2]!, limit: 2 })).toEqual([]);
+    });
+
+    it('counts the contacts of exactly that domain and without a company', async () => {
+      await seed();
+      expect(await world.repository.countWithoutCompanyByDomain('acme.example.com')).toBe(3);
+      expect(await world.repository.countWithoutCompanyByDomain('mail.acme.example.com')).toBe(1);
+      expect(await world.repository.countWithoutCompanyByDomain('example.com')).toBe(0);
+    });
+
+    it('normalizes the domain it is asked with, and finds nobody, without failing, for a value that is not a domain', async () => {
+      await seed();
+      expect(await world.repository.idsWithoutCompanyByDomain(' ACME.Example.com ', { limit: 10 })).toHaveLength(3);
+      expect(await world.repository.countWithoutCompanyByDomain('@acme.example.com')).toBe(3);
+      for (const value of ['', 'jane@acme.example.com', 'localhost', 'acme.example.com/x']) {
+        expect(await world.repository.idsWithoutCompanyByDomain(value, { limit: 10 }), value).toEqual([]);
+        expect(await world.repository.countWithoutCompanyByDomain(value), value).toBe(0);
+      }
+    });
+
+    it('follows a change of address or of company: the domain is the current address\'s, and a linked contact leaves the set', async () => {
+      const { free } = await seed();
+      const [first, second] = free as [Contact, Contact];
+      const moved = await stored(first);
+      expectOk(moved.changeDetails({ email: 'a@elsewhere.example.org' }, ctx));
+      expectOk(await world.repository.save(moved));
+      const linked = await stored(second);
+      expectOk(linked.changeCompany(OTHER_COMPANY, 'DOMAIN_ADDED', ctx));
+      expectOk(await world.repository.save(linked));
+      expect(await world.repository.countWithoutCompanyByDomain('acme.example.com')).toBe(1);
+      expect(await world.repository.idsWithoutCompanyByDomain('elsewhere.example.org', { limit: 10 })).toEqual([first.id]);
+    });
+
+    it('only sees the contacts of its own tenant', async () => {
+      await seed();
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect(await world.repository.idsWithoutCompanyByDomain('acme.example.com', { limit: 10 })).toEqual([]);
+        expect(await world.repository.countWithoutCompanyByDomain('acme.example.com')).toBe(0);
+      });
+    });
+  });
+
   describe('ContactRepository isolation between tenants (ADR-0030 §6)', () => {
     const inOther = <T>(work: () => Promise<T>): Promise<T> => inTenant(OTHER_TENANT_ID, work);
 
@@ -171,7 +236,7 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
         expect((await world.repository.findById(contact.id)).isNone()).toBe(true);
         expect((await world.repository.findByEmail('jane@acme.example.com')).isNone()).toBe(true);
         expect((await world.repository.findByIdentity({ productId: PRODUCT, externalUserId: 'u-1' })).isNone()).toBe(true);
-        expectOk(loaded.changeCompany(COMPANY, ctx));
+        expectOk(loaded.changeCompany(COMPANY, 'CONTACT_LINK', ctx));
         expectErr(await world.repository.save(loaded), ConcurrencyError);
       });
       expect((await stored(contact)).toSnapshot()).toMatchObject({ companyId: null, version: 1 });

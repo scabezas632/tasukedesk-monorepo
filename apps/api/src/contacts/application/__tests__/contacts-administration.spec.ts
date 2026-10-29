@@ -155,8 +155,14 @@ describe('company and contact administration (docs/04)', () => {
       expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId, correlationId: 'corr-2' }));
       expect((await contacts.findById(contactId)).unwrap().companyId).toBe(companyId);
       expect(contacts.outbox.map((e) => [e.type, e.actor, e.correlationId, e.payload])).toEqual([
-        ['contacts.contact-company-changed', { type: 'AGENT', id: ADMIN_ID }, 'corr-2', { contactId, from: null, to: companyId }],
+        ['contacts.contact-company-changed', { type: 'AGENT', id: ADMIN_ID }, 'corr-2', { contactId, from: null, to: companyId, reason: 'CONTACT_LINK' }],
       ]);
+    });
+
+    it('records the link made from a ticket with its own reason (ADR-0092 §1)', async () => {
+      const [contactId, companyId] = [await aContact('jane@acme.example.com', PRODUCT), await aCompany()];
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId, reason: 'TICKET_LINK' }));
+      expect(contacts.outbox.map((e) => e.payload)).toEqual([{ contactId, from: null, to: companyId, reason: 'TICKET_LINK' }]);
     });
 
     it('unlinks with null, and is idempotent', async () => {

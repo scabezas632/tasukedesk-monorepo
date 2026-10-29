@@ -37,7 +37,7 @@ describe('linking a contact to a company through the app: PUT /v1/products/:prod
     return doc?.['companyId'] === null || doc?.['companyId'] === undefined ? null : fromBinary(doc['companyId'] as never);
   };
 
-  it('links the contact to the company: 204 with no body, and audited by ids only, never the address or the name', async () => {
+  it('links the contact to the company: 204 with no body, and audited by ids and the reason of the route only, never the address or the name', async () => {
     const admin = await world.agentWith(w.productA, 'PRODUCT_ADMIN');
     const acme = await company();
     const res = await link(admin.headers, w.productA, CONTACT_A, { companyId: acme }).expect(204);
@@ -45,7 +45,7 @@ describe('linking a contact to a company through the app: PUT /v1/products/:prod
     expect(await storedCompanyOf(CONTACT_A)).toBe(acme);
     await w.dispatcher.drain();
     const entries = (await w.audit.listByAggregate('Contact', CONTACT_A)).filter((e) => e.eventType === 'contacts.contact-company-changed');
-    expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ contactId: CONTACT_A, from: null, to: acme }, { type: 'AGENT', id: admin.id }]]);
+    expect(entries.map((e) => [e.facts, e.actor])).toEqual([[{ contactId: CONTACT_A, from: null, to: acme, reason: 'CONTACT_LINK' }, { type: 'AGENT', id: admin.id }]]);
     logs.expectLive();
     expect(JSON.stringify([entries, logs.lines, await w.connection.collection('outbox').find().toArray()])).not.toMatch(/Jane Doe|@acme|example\.com|Acme/);
   });

@@ -9,8 +9,9 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { CONTACT_BOUNCE_CODES, Contact } from '../../domain/contact.js';
 import type { BouncedAddress, ContactBounceCode, ExternalIdentity } from '../../domain/contact.js';
 import { ContactAlreadyExistsError } from '../../domain/contact.errors.js';
-import type { ContactRepository } from '../../domain/contact.repository.js';
-import { normalizeEmail } from '../../domain/email.js';
+import type { ContactIdPage, ContactRepository } from '../../domain/contact.repository.js';
+import { normalizeDomain } from '../../domain/company-domain.js';
+import { emailDomainOf, normalizeEmail } from '../../domain/email.js';
 import { searchTokens } from '../../application/contact-search.js';
 import { CONTACT_EMAIL_INDEX_KEY, CONTACT_IDENTITY_INDEX_KEY } from './contact.schema.js';
 import type { ContactDoc } from './contact.schema.js';
@@ -44,6 +45,9 @@ export const identityFilter = (identity: ExternalIdentity) => ({
   'identities.externalUserId': { $exists: true },
 });
 
+/** ADR-0092 §1: the contacts of a (normalized) domain that have no company, what the index on the domain of the address serves. The tenant is added by the chokepoint. */
+export const withoutCompanyByDomainFilter = (domain: string) => ({ 'pii.emailDomain': domain, companyId: null });
+
 const sameKeys = (keyPattern: unknown, key: Record<string, number>): boolean => typeof keyPattern === 'object' && keyPattern !== null && JSON.stringify(Object.keys(keyPattern)) === JSON.stringify(Object.keys(key));
 
 export class MongoContactRepository implements ContactRepository {
@@ -71,6 +75,22 @@ export class MongoContactRepository implements ContactRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async idsWithoutCompanyByDomain(domain: string, page: ContactIdPage): Promise<string[]> {
+    const normalized = normalizeDomain(domain);
+    if (normalized === undefined) return [];
+    const after = page.afterId === undefined ? undefined : canonicalUuid(page.afterId);
+    if (page.afterId !== undefined && after === undefined) return []; // not an id: no page follows it, and a BSON UUID would throw on it
+    const filter = { ...withoutCompanyByDomainFilter(normalized), ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
+    // The driver's collection, not the model: Mongoose casts a BSON UUID and refuses `$gt` on it, and the keyset needs it on `_id`.
+    const docs = await this.contacts.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit: page.limit });
+    return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async countWithoutCompanyByDomain(domain: string): Promise<number> {
+    const normalized = normalizeDomain(domain);
+    return normalized === undefined ? 0 : this.contacts.driver.countDocuments(withoutCompanyByDomainFilter(normalized));
+  }
+
   /**
    * The products of the identities are products that know the contact (ADR-0057): a new contact is written with them; a contact that already exists ADDS them (`$addToSet`,
    * after the versioned write and in the SAME unit of work, `AggregateWriter.atomically`), because the column also holds the products its tickets added and a `$set`
@@ -86,7 +106,7 @@ export class MongoContactRepository implements ContactRepository {
       identities: s.identities.map((i) => ({ productId: toBinary(i.productId), externalUserId: i.externalUserId })),
       bounce: s.bouncedAddress === null ? null : { at: s.bouncedAddress.at, code: s.bouncedAddress.code },
       bounceClearedAt: s.bounceClearedAt,
-      pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null },
+      pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null, emailDomain: emailDomainOf(s.email) ?? null },
       ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };
     try {

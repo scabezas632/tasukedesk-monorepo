@@ -167,24 +167,40 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
   });
 
   describe('changeCompany', () => {
-    it('links the contact to a company and records the change of company by id', () => {
+    it('links the contact to a company and records the change of company by id, with the reason of its route (ADR-0092 §1)', () => {
       const contact = aContact();
       contact.acknowledgeEvents(contact.peekEvents());
-      expectOk(contact.changeCompany(COMPANY, ctx()));
-      expectOk(contact.changeCompany(OTHER_COMPANY, ctx()));
+      expectOk(contact.changeCompany(COMPANY, 'DOMAIN_ADDED', ctx()));
+      expectOk(contact.changeCompany(OTHER_COMPANY, 'CONTACT_LINK', ctx()));
       expect(contact.companyId).toBe(OTHER_COMPANY);
       expect(eventsOf(contact)).toEqual([
-        ['contacts.contact-company-changed', { contactId: contact.id, from: null, to: COMPANY }],
-        ['contacts.contact-company-changed', { contactId: contact.id, from: COMPANY, to: OTHER_COMPANY }],
+        ['contacts.contact-company-changed', { contactId: contact.id, from: null, to: COMPANY, reason: 'DOMAIN_ADDED' }],
+        ['contacts.contact-company-changed', { contactId: contact.id, from: COMPANY, to: OTHER_COMPANY, reason: 'CONTACT_LINK' }],
       ]);
+    });
+
+    it('writes the change of company as schemaVersion 2, the version that carries the reason', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expectOk(contact.changeCompany(COMPANY, 'TICKET_LINK', ctx()));
+      expect(contact.peekEvents().map((e) => e.schemaVersion)).toEqual([2]);
     });
 
     it('is idempotent, and rejects an id that is not a UUID', () => {
       const contact = aContact({ companyId: COMPANY });
       contact.acknowledgeEvents(contact.peekEvents());
-      expectOk(contact.changeCompany(COMPANY, ctx()));
+      expectOk(contact.changeCompany(COMPANY, 'EMAIL_DOMAIN', ctx()));
       expect(contact.peekEvents()).toEqual([]);
-      expect(expectErr(contact.changeCompany('acme', ctx()), InvalidContactDataError).field).toBe('companyId');
+      expect(expectErr(contact.changeCompany('acme', 'CONTACT_LINK', ctx()), InvalidContactDataError).field).toBe('companyId');
+    });
+  });
+
+  describe('emailDomain (ADR-0092 §1)', () => {
+    it('is the normalized domain of the address, and follows a change of address', () => {
+      const contact = aContact({ email: 'Jane@Sub.ACME.example.com' });
+      expect(contact.emailDomain).toBe('sub.acme.example.com');
+      expectOk(contact.changeDetails({ email: 'jane@bücher.example' }, ctx()));
+      expect(contact.emailDomain).toBe('xn--bcher-kva.example');
     });
   });
 

@@ -41,6 +41,11 @@ export interface ContactDoc extends VersionedDoc {
     nameTokens: string[];
     /** The address the bounce flag is about (ADR-0061 §8); null when there is no flag. Personal data: the anonymizer clears it with the rest of `pii`. */
     bouncedEmail?: string | null;
+    /**
+     * ADR-0092 §1: the normalized domain of `email`, derived on every save (null when there is no address). Under `pii` because a domain of one's own can
+     * identify a person: the anonymizer clears it with the rest. Absent on contacts stored before it until migration 2026-10-29-001 backfills it.
+     */
+    emailDomain?: string | null;
   };
 }
 
@@ -58,6 +63,7 @@ const PiiSchema = new Schema<ContactDoc['pii']>(
     displayName: { type: String, required: true },
     nameTokens: { type: [String], default: [] },
     bouncedEmail: { type: String, required: false, default: null },
+    emailDomain: { type: String, required: false, default: null },
   },
   { _id: false },
 );
@@ -96,3 +102,9 @@ export const CONTACT_COMPANY_INDEX_KEY = { tenantId: 1, companyId: 1, _id: -1 } 
 ContactSchema.index(CONTACT_KNOWN_IN_INDEX_KEY);
 ContactSchema.index(CONTACT_NAME_TOKENS_INDEX_KEY);
 ContactSchema.index(CONTACT_COMPANY_INDEX_KEY);
+
+// ADR-0092 §1 and §3: the contacts of a domain without a company (`companyId: null`), walked in pages by `_id` ascending when the domain is added to a
+// company and counted for the suggestions. The ADR names `{ tenantId, pii.emailDomain, companyId }`; `_id` last lets the same index serve the keyset order
+// of the pages, so neither the walk nor the count scans or sorts in memory.
+export const CONTACT_EMAIL_DOMAIN_INDEX_KEY = { tenantId: 1, 'pii.emailDomain': 1, companyId: 1, _id: 1 } as const;
+ContactSchema.index(CONTACT_EMAIL_DOMAIN_INDEX_KEY);

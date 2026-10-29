@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contactsEventSchemas } from '../index.js';
+import { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSchemasV2 } from '../index.js';
 
 const CONTACT = '00000000-0000-7000-8000-0000000000cc';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
@@ -13,7 +13,7 @@ const valid = {
   'contacts.contact-created': { contactId: CONTACT, companyId: COMPANY },
   'contacts.contact-identity-linked': { contactId: CONTACT, productId: PRODUCT },
   'contacts.contact-details-changed': { contactId: CONTACT },
-  'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY },
+  'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY, reason: 'DOMAIN_ADDED' },
   'contacts.contact-address-bounced': { contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },
   'contacts.contact-address-bounce-cleared': { contactId: CONTACT, reason: 'MAILBOX_FULL' },
 } as const;
@@ -67,5 +67,28 @@ describe('contactsEventSchemas (outbox payload contracts, ADR-0021)', () => {
 
   it('accepts a punycode domain, the form every internationalized domain is stored in', () => {
     expect(contactsEventSchemas['contacts.company-domain-added'].safeParse({ companyId: COMPANY, domain: 'xn--aa-ela.example.com' }).success).toBe(true);
+  });
+
+  // ADR-0092 §1: why the company of a contact changed, as a code. schemaVersion 1 rows (retained, ADR-0021) have no reason, so the contract of the type
+  // keeps it optional; the schemaVersion 2 contract, what the contact writes now, requires it.
+  describe('the reason of contacts.contact-company-changed (ADR-0092 §1)', () => {
+    const changed = { contactId: CONTACT, from: null, to: COMPANY };
+
+    it('names the route of every change in a closed set', () => {
+      expect(contactCompanyChangeReasonSchema.options).toEqual(['COMPANY_CLAIM', 'EMAIL_DOMAIN', 'CONTACT_LINK', 'TICKET_LINK', 'DOMAIN_ADDED']);
+    });
+
+    it('still parses a schemaVersion 1 row without a reason, and refuses a reason outside the set', () => {
+      expect(contactsEventSchemas['contacts.contact-company-changed'].safeParse(changed).success).toBe(true);
+      expect(contactsEventSchemas['contacts.contact-company-changed'].safeParse({ ...changed, reason: 'acme.example.com' }).success).toBe(false);
+    });
+
+    it('requires the reason in the schemaVersion 2 contract, which declares nothing else', () => {
+      expect(Object.keys(contactsEventSchemasV2)).toEqual(['contacts.contact-company-changed']);
+      const v2 = contactsEventSchemasV2['contacts.contact-company-changed'];
+      expect(v2.safeParse(changed).success).toBe(false);
+      for (const reason of contactCompanyChangeReasonSchema.options) expect(v2.safeParse({ ...changed, reason }).success).toBe(true);
+      expect(v2.safeParse({ ...changed, reason: 'DOMAIN_ADDED', email: 'jane@example.test' }).success).toBe(false);
+    });
   });
 });

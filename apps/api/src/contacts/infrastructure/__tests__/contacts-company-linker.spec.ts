@@ -25,10 +25,10 @@ const useCase = (answer: Result<void, LinkContactToCompanyError>): { linker: Con
 const link = { actor: ADMIN, productId: PRODUCT, contactId: CONTACT, companyId: COMPANY, correlationId: 'corr-1' };
 
 describe('ContactsCompanyLinker (what the contacts context offers ticketing: link the contact of a ticket to a company, ADR-0041)', () => {
-  it('asks the LinkContactToCompany use case with the same actor, product, contact, company and correlation', async () => {
+  it('asks the LinkContactToCompany use case with the same actor, product, contact, company and correlation, as a link made from a ticket', async () => {
     const { linker, asked } = useCase(Ok(undefined));
     expectOk(await linker.link(link));
-    expect(asked).toEqual([link]);
+    expect(asked).toEqual([{ ...link, reason: 'TICKET_LINK' }]); // ADR-0092 §1: the reason of the route
   });
 
   it.each<[string, LinkContactToCompanyError, new (...args: never[]) => Error]>([

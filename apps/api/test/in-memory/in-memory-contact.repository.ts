@@ -1,8 +1,9 @@
 import { Contact } from '../../src/contacts/domain/contact.js';
 import type { ContactSnapshot, ExternalIdentity } from '../../src/contacts/domain/contact.js';
 import { ContactAlreadyExistsError } from '../../src/contacts/domain/contact.errors.js';
-import type { ContactRepository } from '../../src/contacts/domain/contact.repository.js';
-import { normalizeEmail } from '../../src/contacts/domain/email.js';
+import type { ContactIdPage, ContactRepository } from '../../src/contacts/domain/contact.repository.js';
+import { normalizeDomain } from '../../src/contacts/domain/company-domain.js';
+import { emailDomainOf, normalizeEmail } from '../../src/contacts/domain/email.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -32,6 +33,17 @@ export class InMemoryContactRepository implements ContactRepository {
     return Promise.resolve(this.some([...this.rows.values()].find((r) => r.identities.some((i) => sameIdentity(i, { ...identity, productId })))));
   }
 
+  idsWithoutCompanyByDomain(domain: string, page: ContactIdPage): Promise<string[]> {
+    const after = page.afterId === undefined ? undefined : canonicalUuid(page.afterId);
+    if (page.afterId !== undefined && after === undefined) return Promise.resolve([]);
+    const ids = this.withoutCompany(domain).map((r) => r.id).sort();
+    return Promise.resolve(ids.filter((id) => after === undefined || id > after).slice(0, page.limit));
+  }
+
+  countWithoutCompanyByDomain(domain: string): Promise<number> {
+    return Promise.resolve(this.withoutCompany(domain).length);
+  }
+
   save(contact: Contact): Promise<Result<void, ConcurrencyError | ContactAlreadyExistsError>> {
     const snapshot = contact.toSnapshot();
     if ((this.rows.get(snapshot.id)?.version ?? 0) !== snapshot.version) return Promise.resolve(Err(new ConcurrencyError('Contact', snapshot.id)));
@@ -51,6 +63,12 @@ export class InMemoryContactRepository implements ContactRepository {
   clear(): void {
     this.rows.clear();
     this.outbox.length = 0;
+  }
+
+  /** As the Mongo index: the domain derived from the stored address, compared whole, and no company. */
+  private withoutCompany(domain: string): ContactSnapshot[] {
+    const normalized = normalizeDomain(domain);
+    return normalized === undefined ? [] : this.rows.values().filter((r) => r.companyId === null && emailDomainOf(r.email) === normalized);
   }
 
   private some(row: ContactSnapshot | undefined): Option<Contact> {

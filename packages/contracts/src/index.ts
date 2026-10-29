@@ -13,7 +13,7 @@ export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
-export { contactsEventSchemas } from './contacts-events.js';
+export { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSchemasV2, type ContactCompanyChangeReason } from './contacts-events.js';
 export { identityEventSchemas } from './identity-events.js';
 export { productsEventSchemas } from './products-events.js';
 export { productsStatusEventSchemas } from './products-status-events.js';
