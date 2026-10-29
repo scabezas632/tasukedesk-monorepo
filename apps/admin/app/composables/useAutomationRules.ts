@@ -73,7 +73,11 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
     void refresh();
   }, { immediate: true });
 
-  const fail = (error: unknown): AutomationOutcome => ({ ok: false, code: problemCode(error) });
+  /** A refused change (a conflict, a rule removed meanwhile) means the list on screen may be stale: read it again before reporting the failure. */
+  const fail = async (error: unknown): Promise<AutomationOutcome> => {
+    await refresh();
+    return { ok: false, code: problemCode(error) };
+  };
 
   const mutateToggle = async (ruleId: string, on: boolean): Promise<AutomationOutcome> => {
     if (productId.value === undefined) return { ok: false, code: 'UNKNOWN' };

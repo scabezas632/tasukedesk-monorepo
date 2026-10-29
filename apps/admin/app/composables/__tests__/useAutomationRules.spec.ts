@@ -4,6 +4,7 @@ import type { Mock } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { effectScope, nextTick, ref } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
+import { emptyRuleDraft } from '../../utils/automation-rule-draft';
 import { useAutomationRules } from '../useAutomationRules';
 
 interface Pending {
@@ -162,5 +163,39 @@ describe('useAutomationRules', () => {
     expect(status.value).toBe('ready');
     expect(code.value).toBe('API_UNREACHABLE');
     expect(items.value.map((item) => item.id)).toEqual(['r1']);
+  });
+
+  it('reads the list again after a change the API refused', async () => {
+    const { items, actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1'), rule('r2', 'p1')], version: 1 });
+    await settle();
+
+    const conflict = Object.assign(new Error('x'), { data: { data: { code: 'CONCURRENT_MODIFICATION' } } });
+    api.mockImplementationOnce(() => Promise.reject(conflict));
+    const outcome = actions.reorder(['r2', 'r1']);
+    await settle();
+    expect(pending).toHaveLength(2);
+    expect(api).toHaveBeenLastCalledWith('/api/products/p1/automation-rules');
+
+    pending[1]?.resolve({ items: [rule('r2', 'p1'), rule('r1', 'p1')], version: 2 });
+    await settle();
+    await expect(outcome).resolves.toEqual({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    expect(items.value.map((item) => item.id)).toEqual(['r2', 'r1']);
+  });
+
+  it.each([
+    ['enable', (a: ReturnType<typeof useAutomationRules>['actions']) => a.enable('r1')],
+    ['create', (a: ReturnType<typeof useAutomationRules>['actions']) => a.create(emptyRuleDraft())],
+  ])('reads the list again after a refused %s', async (_, run) => {
+    const { actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
+    await settle();
+
+    api.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('x'), { data: { data: { code: 'AUTOMATION_RULE_NOT_FOUND' } } })));
+    void run(actions);
+    await settle();
+    expect(pending).toHaveLength(2);
   });
 });
