@@ -46,9 +46,10 @@ de acuse y derivación.
 **Por evento:** ticket creado; cliente respondió; cambió el estado (incluye reapertura y el paso automático a
 «Esperando al cliente»); cambió asignado, prioridad o tema; SLA vencido; derivación creada.
 
-**Por tiempo:** cantidad de días u horas en el **estado actual**, con alcance por categoría de estado y, opcionalmente,
-un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El motor revisa
-**una vez por hora** (con tope de tickets por pasada).
+**Por tiempo:** cantidad de minutos, horas o días en el **estado actual**, con alcance por categoría de estado y,
+opcionalmente, un estado concreto. No aplica a tickets cerrados, descartados ni en triage; los resueltos sí entran. El
+motor revisa **una vez por hora** (con tope de tickets por pasada), así que una regla en minutos se aplica en la primera
+revisión después de cumplido el plazo: «30 minutos» puede actuar hasta una hora más tarde.
 
 El producto incluye una regla de ejemplo **apagada** para cerrar resueltos tras N días; el administrador la ajusta y la
 enciende. No envía aviso previo al cliente (fuera de alcance; ver conflicto C13 en
