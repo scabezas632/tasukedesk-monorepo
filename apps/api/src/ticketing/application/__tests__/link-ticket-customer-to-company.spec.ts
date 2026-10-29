@@ -42,6 +42,8 @@ const admin = agent(ADA, 'PRODUCT_ADMIN', []);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 const DISCARDED = { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('2026-06-01T12:00:00.000Z'), previous: { statusId: STATUS, statusCategory: 'NEW', workflowVersion: 1 } } as const;
 const inCategory = (statusCategory: StatusCategory) => ({ type: 'PRODUCT', statusId: STATUS, statusCategory, workflowVersion: 1 }) as const;
+const TRIAGE = { type: 'PENDING_TRIAGE' } as const;
+const inTriage = { state: TRIAGE, productId: null, ownerTeamId: null, sla: null } as const;
 
 describe('LinkTicketCustomerToCompany (ADR-0041: a PRODUCT_ADMIN links the customer of a ticket, and the snapshots follow)', () => {
   let tickets: InMemoryTicketRepository;
@@ -176,6 +178,25 @@ describe('LinkTicketCustomerToCompany (ADR-0041: a PRODUCT_ADMIN links the custo
     expectErr(await link.execute({ actor: agent(GRACE, null, [TEAM]), ticketId, companyId: ACME }), TicketNotFoundError);
     expectErr(await link.execute({ actor: admin, ticketId: 'IBU-2001', companyId: ACME }), TicketNotFoundError);
     expect(linker.calls).toEqual([]);
+  });
+
+  // ADR-0092 §2 lets `Ticket.changeContactCompany` take a company in triage; only the system's walk by domain reaches one. A link from a ticket stays the
+  // PRODUCT_ADMIN's of the ticket's product (ADR-0041), and a ticket in triage has no product: nobody links from it, and the walk never touches one.
+  it('answers "not found" when the admin acts from a ticket in triage, and links nothing', async () => {
+    const triage = await store(inTriage);
+    expectErr(await link.execute({ actor: admin, ticketId: triage, companyId: ACME, includeOtherOpenTickets: true }), TicketNotFoundError);
+    expect(linker.calls).toEqual([]);
+    expect(await companyOf(triage)).toBeNull();
+    expect(tickets.outbox).toEqual([]);
+  });
+
+  it('never rewrites a ticket of the customer in triage when it walks the other open tickets', async () => {
+    const triage = await store(inTriage);
+    const open = await store({ state: inCategory(StatusCategory.OPEN) });
+    expectOk(await link.execute({ actor: admin, ticketId, companyId: ACME, includeOtherOpenTickets: true }));
+    expect(await companyOf(open)).toBe(ACME);
+    expect(await companyOf(triage)).toBeNull();
+    expect(await versionOf(triage)).toBe(1);
   });
 
   it('reports a company the registry does not have and writes no snapshot', async () => {

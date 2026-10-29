@@ -902,6 +902,15 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(await world.reader.openIdsOfContact({ ...asked({ excludeTicketId: here }), limit: 10 })).toEqual([mine]);
       });
 
+      // ADR-0092 §2: a ticket in triage takes a company by domain, but only the system's walk reaches it; a link made from a ticket never does.
+      it('never counts or walks a ticket of the contact in triage: it has no product', async () => {
+        const open = await seed(inCategory('OPEN'));
+        await seed({ productId: null, ownerTeamId: null, state: { type: 'PENDING_TRIAGE' } });
+        const everywhere = scopeOf(agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], [TEAM_1, TEAM_2]));
+        expect(await world.reader.countOpenOfContact(asked({ scope: everywhere }))).toBe(1);
+        expect(await world.reader.openIdsOfContact({ ...asked({ scope: everywhere }), limit: 10 })).toEqual([open]);
+      });
+
       it('only sees what the scope lets through: a member of another team counts nothing of a team that is not theirs', async () => {
         await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_1 });
         await seed({ ...inCategory('OPEN'), ownerTeamId: TEAM_2 });

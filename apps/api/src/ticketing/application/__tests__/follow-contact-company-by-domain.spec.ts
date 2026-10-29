@@ -16,7 +16,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
-import type { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
+import { TicketAlreadyExistsError } from '../../domain/ticketing.errors.js';
 import { FollowContactCompanyByDomain } from '../follow-contact-company-by-domain.js';
 import type { FollowContactCompanyByDomainCommand } from '../follow-contact-company-by-domain.js';
 
@@ -38,11 +38,19 @@ const DISCARDED = { type: 'DISCARDED', reason: 'SPAM', discardedAt: new Date('20
 const inCategory = (statusCategory: StatusCategory) => ({ type: 'PRODUCT', statusId: STATUS, statusCategory, workflowVersion: 1 }) as const;
 const TRIAGE = { type: 'PENDING_TRIAGE' } as const;
 
-/** A store whose save fails with a conflict once, for the ticket named: another writer changed it between the load and the save. */
+/**
+ * A store whose save fails once for the ticket named: with a conflict (another writer changed it between the load and the save), or with a duplicate (a unique
+ * key of another ticket, which no retry of the event solves).
+ */
 class ConflictingTickets extends InMemoryTicketRepository {
   conflictOn: string | undefined;
+  duplicateOn: string | undefined;
 
   override save(ticket: Ticket): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
+    if (ticket.id === this.duplicateOn) {
+      this.duplicateOn = undefined;
+      return Promise.resolve(Err(new TicketAlreadyExistsError('EXTERNAL_ID')));
+    }
     if (ticket.id !== this.conflictOn) return super.save(ticket);
     this.conflictOn = undefined;
     return Promise.resolve(Err(new ConcurrencyError('Ticket', ticket.id)));
@@ -198,6 +206,17 @@ describe('FollowContactCompanyByDomain', () => {
     expect(await companyOf(first)).toBe(ACME);
     expect(expectOk(await follow.execute(command()))).toEqual({ changed: 1 });
     expect(await companyOf(second)).toBe(ACME);
+  });
+
+  it('logs and skips a ticket whose save answers a duplicate, and keeps walking the rest of the contact\'s tickets', async () => {
+    const [first, second, third] = [await store(), await store(), await store()].sort() as [string, string, string];
+    tickets.duplicateOn = second;
+    expect(expectOk(await follow.execute(command()))).toEqual({ changed: 2 });
+    expect(await companyOf(first)).toBe(ACME);
+    expect(await companyOf(second)).toBeNull();
+    expect(await companyOf(third)).toBe(ACME);
+    expect(logger.warnings).toEqual([{ event: 'ticket_domain_company_skipped', fields: { code: 'TICKET_ALREADY_EXISTS', ticketId: second, companyId: ACME } }]);
+    expect(JSON.stringify(logger.lines())).not.toContain('jane');
   });
 
   it('logs the contact, the company and how many tickets changed, never an address', async () => {
