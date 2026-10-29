@@ -66,7 +66,7 @@ describe('the time unit of an automation rule', () => {
 });
 
 describe('the time amount of an automation rule', () => {
-  it.each(['0', '', 'abc'])('refuses to save the amount %j instead of turning it into 1', async (typed) => {
+  it.each(['0', '', 'abc', '1.5', '1e2', '0x10', '-3', ' 2 3'])('refuses to save the amount %j instead of turning it into 1', async (typed) => {
     const { wrapper, create } = mountEditor({
       ...emptyRuleDraft(),
       name: 'Nueva',
@@ -77,6 +77,18 @@ describe('the time amount of an automation rule', () => {
     await flushPromises();
     expect(create).not.toHaveBeenCalled();
     expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.timeAmount);
+  });
+
+  it('saves an amount typed as whole digits', async () => {
+    const { wrapper, create } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Nueva',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
+    });
+    await wrapper.get('[data-part="automation-time-amount"] input').setValue(' 12 ');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ trigger: expect.objectContaining({ kind: 'TIME', amount: 12 }) }));
   });
 
   it('keeps an emptied amount empty while the admin types', async () => {

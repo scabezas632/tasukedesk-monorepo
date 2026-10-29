@@ -53,7 +53,11 @@ const eventValue = computed({
   },
 });
 
-/** What the admin typed, as a number: an empty or non-numeric field stays NaN so the validation names it, never a silent 1. */
+/**
+ * What the admin typed, as a number: only whole decimal digits count (the contract takes an integer, the API at least 1), so «1.5», «1e2», «0x10» or an
+ * empty field stay NaN and the validation names them, never a silent 1 or another reading of the text.
+ */
+const WHOLE_NUMBER = /^\d+$/;
 const timeAmount = computed({
   get: () => {
     if (form.value.trigger.kind !== 'TIME') return '';
@@ -62,7 +66,7 @@ const timeAmount = computed({
   },
   set: (raw: string) => {
     if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, amount: raw.trim() === '' ? Number.NaN : Number(raw) };
+    form.value.trigger = { ...form.value.trigger, amount: WHOLE_NUMBER.test(raw.trim()) ? Number(raw.trim()) : Number.NaN };
   },
 });
 
