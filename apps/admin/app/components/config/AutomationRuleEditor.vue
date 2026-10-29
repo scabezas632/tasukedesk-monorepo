@@ -26,8 +26,8 @@ const props = defineProps<{
   draft: RuleDraft;
   productId: string;
   lookup: Lookup;
-  ruleId?: string;
-  version?: number;
+  /** The rule being changed and the version it was read at; absent for a new rule. */
+  editing?: { ruleId: string; version: number };
   actions: AutomationRuleActions;
 }>();
 const emit = defineEmits<{ done: []; cancel: [] }>();
@@ -53,11 +53,16 @@ const eventValue = computed({
   },
 });
 
+/** What the admin typed, as a number: an empty or non-numeric field stays NaN so the validation names it, never a silent 1. */
 const timeAmount = computed({
-  get: () => (form.value.trigger.kind === 'TIME' ? String(form.value.trigger.amount) : '4'),
+  get: () => {
+    if (form.value.trigger.kind !== 'TIME') return '';
+    const amount = form.value.trigger.amount;
+    return Number.isNaN(amount) ? '' : String(amount);
+  },
   set: (raw: string) => {
     if (form.value.trigger.kind !== 'TIME') return;
-    form.value.trigger = { ...form.value.trigger, amount: Number.parseInt(raw, 10) || 1 };
+    form.value.trigger = { ...form.value.trigger, amount: raw.trim() === '' ? Number.NaN : Number(raw) };
   },
 });
 
@@ -138,9 +143,9 @@ async function submit(): Promise<void> {
   notice.value = undefined;
   try {
     const outcome =
-      props.ruleId === undefined
+      props.editing === undefined
         ? await props.actions.create(form.value)
-        : await props.actions.update(props.ruleId, form.value, props.version ?? 1);
+        : await props.actions.update(props.editing.ruleId, form.value, props.editing.version);
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
     else emit('done');
   } finally {
@@ -177,6 +182,7 @@ async function submit(): Promise<void> {
     <template v-else>
       <UiInput
         v-model="timeAmount"
+        data-part="automation-time-amount"
         :label="t('config.automations.editor.timeAmount')"
         inputmode="numeric"
       />
@@ -247,7 +253,7 @@ async function submit(): Promise<void> {
       :label="t('config.automations.stopProcessing')"
     />
     <UiCheckbox
-      v-if="ruleId === undefined"
+      v-if="editing === undefined"
       v-model="form.enabled"
       :label="t('config.automations.editor.enabledOnCreate')"
     />

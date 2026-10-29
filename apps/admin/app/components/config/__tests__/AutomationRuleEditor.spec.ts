@@ -38,7 +38,7 @@ function mountEditor(draft: RuleDraft, ruleId?: string, version = 1) {
   const create = vi.fn(() => Promise.resolve({ ok: true }));
   const update = vi.fn(() => Promise.resolve({ ok: true }));
   const wrapper = mount(AutomationRuleEditor, {
-    props: { draft, productId: 'p', lookup, actions: { ...actions(create), update }, ruleId, version },
+    props: { draft, productId: 'p', lookup, actions: { ...actions(create), update }, editing: ruleId === undefined ? undefined : { ruleId, version } },
     attachTo: document.body,
   });
   attached.push(wrapper);
@@ -62,6 +62,32 @@ describe('the time unit of an automation rule', () => {
     const select = wrapper.get('[data-part="automation-time-unit"] select').element as HTMLSelectElement;
     expect([...select.options].map((option) => option.text.trim())).toEqual(['Minutos', 'Horas', 'Días']);
     expect(select.value).toBe('DAYS');
+  });
+});
+
+describe('the time amount of an automation rule', () => {
+  it.each(['0', '', 'abc'])('refuses to save the amount %j instead of turning it into 1', async (typed) => {
+    const { wrapper, create } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Nueva',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
+    });
+    await wrapper.get('[data-part="automation-time-amount"] input').setValue(typed);
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(create).not.toHaveBeenCalled();
+    expect(wrapper.get('.rule-editor__notice').text()).toBe(es.config.automations.editor.validation.timeAmount);
+  });
+
+  it('keeps an emptied amount empty while the admin types', async () => {
+    const { wrapper } = mountEditor({
+      ...emptyRuleDraft(),
+      name: 'Nueva',
+      trigger: { kind: 'TIME', amount: 4, unit: 'DAYS', statusScope: 'any', statusId: null },
+    });
+    const input = wrapper.get('[data-part="automation-time-amount"] input');
+    await input.setValue('');
+    expect((input.element as HTMLInputElement).value).toBe('');
   });
 });
 
