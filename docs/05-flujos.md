@@ -360,7 +360,7 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
 
-## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md))
+## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md), [ADR-0094](adr/0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md))
 
 En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo:
 la lista y la pizarra lo editan por igual, y cerrar la pizarra no pierde lo que aún no se publicó. Los problemas que
@@ -385,7 +385,17 @@ impiden publicar y los cambios pendientes se muestran en la lista, y publicar ex
   - **Panel de un paso** (al elegir una flecha, al arrastrar desde el «+» de un estado hasta otro, o con «Nuevo paso»):
     permite elegir el estado de origen y el de destino, además de las condiciones con el mismo formulario que el diálogo de
     la lista. Cambiar el origen o el destino mueve el paso en el borrador; no se ofrecen destinos a los que el origen ya
-    tiene un paso. También permite quitar el paso.
+    tiene un paso. También permite quitar el paso. Mientras el panel crea un paso nuevo, la pizarra dibuja su flecha
+    punteada entre el origen y el destino elegidos y la actualiza si cambian; si se cancela desaparece, y recién al guardar
+    entra al borrador.
+  - **Anclaje y forma de una flecha:** cada estado tiene 12 puntos de anclaje, tres por lado (al inicio, en el centro y al
+    final). Al elegir una flecha se ven los puntos de sus dos estados y sus dos extremos; arrastrar un extremo hasta otro
+    punto del **mismo** estado lo fija ahí (soltarlo en otro lugar no cambia nada). Un extremo sin fijar es automático:
+    sale o llega por el lado que mira hacia el otro estado, repartiéndose con las demás flechas de ese lado. En el panel
+    del paso, «Aspecto de la flecha» elige la forma (**curva**, por defecto, o **recta**) y el punto de cada extremo, con
+    «Automático» para volver a soltarlo. Como las posiciones, se guarda al momento por flecha, sin publicar, lo comparten
+    todos los administradores y gana el último cambio. Se identifica por el par origen → destino: si un paso se quita, su
+    estilo se ignora, y lo recupera si el paso vuelve a existir.
 
 Un paso hacia un estado `SOLVED` exige siempre «sin derivaciones abiertas», en la lista y en la pizarra (regla de oro 6).
 
