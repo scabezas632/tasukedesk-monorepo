@@ -26,6 +26,8 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
   const status = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const code = ref<string>();
   let generation = 0;
+  /** The product whose list is on screen: reading it again keeps it there (no spinner, the panel stays mounted). */
+  let shown: string | undefined;
 
   const refresh = async (): Promise<void> => {
     const product = productId.value;
@@ -34,9 +36,14 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
       items.value = [];
       orderVersion.value = 0;
       status.value = 'idle';
+      shown = undefined;
       return;
     }
-    status.value = 'loading';
+    const background = status.value === 'ready' && shown === product;
+    if (!background) {
+      status.value = 'loading';
+      shown = undefined;
+    }
     code.value = undefined;
     try {
       const list = await api<AutomationRuleList>(`/api/products/${product}/automation-rules`);
@@ -44,9 +51,11 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
       items.value = list.items;
       orderVersion.value = list.version;
       status.value = 'ready';
+      shown = product;
     } catch (error) {
       if (mine !== generation) return;
       code.value = problemCode(error);
+      if (background) return;
       status.value = 'error';
     }
   };
@@ -54,6 +63,7 @@ export function useAutomationRules(productId: Ref<string | undefined>, active: R
   watch([productId, active], () => {
     if (!active.value) {
       generation++;
+      shown = undefined;
       items.value = [];
       orderVersion.value = 0;
       status.value = 'idle';

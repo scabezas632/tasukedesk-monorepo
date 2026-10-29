@@ -117,4 +117,50 @@ describe('useAutomationRules', () => {
     expect(status.value).toBe('error');
     expect(code.value).toBe('API_UNREACHABLE');
   });
+
+  it('keeps the loaded list ready while it reads it again after a change', async () => {
+    const { items, status, actions } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
+    await settle();
+    expect(status.value).toBe('ready');
+
+    api.mockImplementationOnce(() => Promise.resolve(undefined));
+    const outcome = actions.disable('r1');
+    await settle();
+    expect(pending).toHaveLength(2);
+    expect(status.value).toBe('ready');
+    expect(items.value.map((item) => item.id)).toEqual(['r1']);
+
+    pending[1]?.resolve({ items: [{ ...rule('r1', 'p1'), enabled: false }], version: 1 });
+    await settle();
+    await expect(outcome).resolves.toEqual({ ok: true });
+    expect(status.value).toBe('ready');
+    expect(items.value[0]?.enabled).toBe(false);
+  });
+
+  it('shows loading again when the product changes after a list was loaded', async () => {
+    const productId = ref<string | undefined>('p1');
+    const { status } = mount(productId);
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
+    await settle();
+
+    productId.value = 'p2';
+    await settle();
+    expect(status.value).toBe('loading');
+  });
+
+  it('keeps the loaded list when reading it again fails', async () => {
+    const { items, status, code, refresh } = mount();
+    await settle();
+    pending[0]?.resolve({ items: [rule('r1', 'p1')], version: 1 });
+    await settle();
+
+    api.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('x'), { data: { data: { code: 'API_UNREACHABLE' } } })));
+    await refresh();
+    expect(status.value).toBe('ready');
+    expect(code.value).toBe('API_UNREACHABLE');
+    expect(items.value.map((item) => item.id)).toEqual(['r1']);
+  });
 });

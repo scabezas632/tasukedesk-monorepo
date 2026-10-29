@@ -23,15 +23,18 @@ const RULE = {
 };
 
 let api: ReturnType<typeof vi.fn>;
+/** Replaces the answer to the list read when set (a read held open by the test). */
+let listAnswer: (() => Promise<unknown>) | undefined;
 const screenState = ref<'ready' | 'forbidden' | 'loading'>('ready');
 const screenProduct = ref<string | undefined>(PRODUCT);
 
 beforeEach(() => {
   screenState.value = 'ready';
   screenProduct.value = PRODUCT;
+  listAnswer = undefined;
   api = vi.fn((url: string, options?: { method?: string }) => {
     if (options?.method === 'POST' && url === `/api/products/${PRODUCT}/automation-rules/r1/disable`) return Promise.resolve(undefined);
-    if (url === `/api/products/${PRODUCT}/automation-rules`) return Promise.resolve({ items: [RULE], version: 1 });
+    if (url === `/api/products/${PRODUCT}/automation-rules`) return listAnswer?.() ?? Promise.resolve({ items: [RULE], version: 1 });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   vi.stubGlobal('useApi', () => api);
@@ -86,4 +89,21 @@ describe('the automations of a product (ADR-0085 §10)', () => {
     expect(api).not.toHaveBeenCalled();
     expect(wrapper.find('[data-part="automation-rule-list"]').exists()).toBe(false);
   });
+
+  it('keeps the list on screen while it reads it again after a change', async () => {
+    const wrapper = mount(AutomationsPage, { attachTo: document.body });
+    await flushPromises();
+    let release: (value: unknown) => void = () => undefined;
+    listAnswer = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    await wrapper.get('[data-part="automation-disable"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="automation-rule-list"]').exists()).toBe(true);
+    release({ items: [{ ...RULE, enabled: false }], version: 1 });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="automation-rule"]')).toHaveLength(1);
+  });
 });
+
