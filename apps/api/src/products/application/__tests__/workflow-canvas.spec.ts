@@ -65,6 +65,8 @@ describe('the workflow canvas layout: GetWorkflowCanvas and MoveWorkflowCanvasNo
       expectOk(catalog.archiveStatus(added, ctx));
       expectOk(await catalogs.save(catalog));
       expectOk(await move.execute({ actor: agentWith([PRODUCT, 'PRODUCT_ADMIN']), productId: PRODUCT, statusId: added, x: 1, y: 1 }));
+      const view = expectOk(await read.execute({ actor: agentWith([PRODUCT, 'AGENT']), productId: PRODUCT }));
+      expect(view.nodes).toEqual([{ statusId: added, x: 1, y: 1 }]);
     });
 
     it.each<[string, ActorRef]>([
@@ -120,8 +122,10 @@ describe('the workflow canvas layout: GetWorkflowCanvas and MoveWorkflowCanvasNo
       ['a service', service],
     ])('refuses %s before any store is asked', async (_, actor) => {
       const asked = vi.spyOn(layouts, 'findByProduct');
+      const catalogAsked = vi.spyOn(catalogs, 'findByProduct');
       expectErr(await read.execute({ actor, productId: PRODUCT }), ProductAdministrationNotAllowedError);
       expect(asked).not.toHaveBeenCalled();
+      expect(catalogAsked).not.toHaveBeenCalled();
     });
 
     it('answers "not found" for a product without a catalog', async () => {

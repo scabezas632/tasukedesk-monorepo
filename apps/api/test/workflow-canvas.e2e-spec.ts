@@ -59,9 +59,14 @@ describe('workflow canvas through the app: /v1/products/:productId/workflow-canv
     expect(w.problem(await move(admin, w.productA, first, { x: 1 }).expect(422)).code).toBe('VALIDATION_FAILED');
   });
 
-  it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401)', async () => {
+  it('is the agents\' alone: a customer token, an API key and no credentials are refused at the door (401), to read or to move', async () => {
     await read(await w.customer(), w.productA).expect(401);
     await read(w.service(w.serviceKeyA), w.productA).expect(401);
     await w.http.get(`/v1/products/${w.productA}/workflow-canvas`).expect(401);
+    const [first] = (await statusesOf(w.productA)) as [string];
+    await move(await w.customer(), w.productA, first, { x: 1, y: 1 }).expect(401);
+    await move(w.service(w.serviceKeyA), w.productA, first, { x: 1, y: 1 }).expect(401);
+    await w.http.put(`/v1/products/${w.productA}/workflow-canvas/nodes/${first}`).send({ x: 1, y: 1 }).expect(401);
+    expect(((await read(await world.productAdminOf(w.productA), w.productA).expect(200)).body as { nodes: unknown[] }).nodes).toEqual([]);
   });
 });
