@@ -944,6 +944,12 @@
     },
     "product": {
       "title": "Producto",
+      "sections": {
+        "tickets": "Tickets",
+        "replies": "Respuestas",
+        "channels": "Canales",
+        "satisfaction": "Satisfacción"
+      },
       "groups": {
         "people": "Personas",
         "tickets": "Tickets",
@@ -958,7 +964,7 @@
       "satisfactionSurvey": "Encuesta de satisfacción",
       "satisfactionReport": "Informe de satisfacción",
       "identity": "Identidad de clientes",
-      "replies": "Respuestas",
+      "replies": "Envío de respuestas",
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
@@ -968,6 +974,11 @@
     },
     "platform": {
       "title": "Organización",
+      "sections": {
+        "access": "Acceso",
+        "integrations": "Integraciones",
+        "migration": "Migración"
+      },
       "products": "Productos",
       "agents": "Agentes",
       "apiKeys": "Claves de API",
@@ -982,6 +993,9 @@
         "gmail": "Gmail"
       },
       "retention": "Retención de datos"
+    },
+    "work": {
+      "search": "Búsqueda de tickets"
     },
     "directory": {
       "title": "Directorio",

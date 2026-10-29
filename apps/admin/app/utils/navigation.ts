@@ -128,6 +128,92 @@ export function groupProductEntries(items: readonly NavItem[]): NavGroup[] {
   });
 }
 
+/**
+ * The sections of the rail (DESIGN.md, Target layout, 2026-10-29): one rail entry per section, each with its sub-pages in this order. Who sees a sub-page is `entitledEntries`'s
+ * decision, unchanged: a section shows only the pages entitled AND built, a section with none is not shown, and its rail entry leads to its first page. An entry with pages under
+ * it («Instalación») gives its pages to the section, in its place. Every product and platform entry a role may get belongs to exactly one section or to the work views.
+ */
+export const SECTIONS = {
+  product: [
+    { id: 'teams', labelKey: 'shell.product.teams', entries: ['teams'] },
+    { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
+    { id: 'tickets', labelKey: 'shell.product.sections.tickets', entries: ['statuses', 'workflow', 'topics', 'sla', 'automations'] },
+    { id: 'replies', labelKey: 'shell.product.sections.replies', entries: ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies'] },
+    { id: 'channels', labelKey: 'shell.product.sections.channels', entries: ['mailbox', 'slack'] },
+    { id: 'satisfaction', labelKey: 'shell.product.sections.satisfaction', entries: ['satisfactionSurvey', 'satisfactionReport'] },
+  ],
+  platform: [
+    { id: 'products', labelKey: 'shell.platform.products', entries: ['products'] },
+    { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
+    { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys'] },
+    // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, then its Slack and Gmail pages.
+    { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes'] },
+    { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
+    { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
+  ],
+} as const;
+export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];
+
+/** The entries of the organization that are work, not configuration: they join the queue views at the top of the rail (ADR-0082 §2 keeps who sees «Búsqueda de tickets»). */
+const WORK_ENTRIES: Readonly<Record<string, string>> = { search: 'shell.work.search' };
+
+export interface NavSection {
+  readonly id: SectionId;
+  readonly labelKey: string;
+  /** Where the rail entry leads: the first page of the section this agent sees. */
+  readonly to: string;
+  /** The pages this agent sees, in order; with more than one the section page shows its sub-navigation. */
+  readonly pages: readonly NavItem[];
+}
+
+/** The rail by sections: the work entries, the product's and the organization's sections, and the directory; each null when this agent has nothing in it. */
+export interface SectionNavigation {
+  readonly work: NavItem[] | null;
+  readonly product: NavSection[] | null;
+  readonly platform: NavSection[] | null;
+  readonly directory: NavItem[] | null;
+}
+
+/** The pages of the installation are placed apart: General before the mailboxes, Slack and Gmail after them. */
+const pagesOf = (item: NavItem): Array<{ readonly page: NavItem; readonly late: boolean }> =>
+  item.children === undefined ? [{ page: item, late: false }] : item.children.map((child) => ({ page: child, late: child.to !== item.to }));
+
+function sectionsOf(definitions: (typeof SECTIONS)[keyof typeof SECTIONS], entries: readonly NavItem[]): NavSection[] | null {
+  const sections = definitions.flatMap((definition): NavSection[] => {
+    const placed = definition.entries.flatMap((id) => entries.filter((item) => item.id === id).flatMap(pagesOf));
+    const pages = [...placed.filter((entry) => !entry.late), ...placed.filter((entry) => entry.late)].map((entry) => entry.page);
+    const first = pages[0];
+    return first === undefined ? [] : [{ id: definition.id, labelKey: definition.labelKey, to: first.to, pages }];
+  });
+  return sections.length === 0 ? null : sections;
+}
+
+export function navigationSections(me: AgentMe, productId: string | undefined, built: ReadonlySet<string> = BUILT_ENTRIES, options: NavigationOptions = {}): SectionNavigation {
+  const entitled = entitledEntries(me, productId, options);
+  const available = (list: readonly NavItem[]): NavItem[] => list.filter((item) => built.has(item.id));
+  const platform = available(entitled.platform);
+  const work = platform.flatMap((item) => {
+    const labelKey = WORK_ENTRIES[item.id];
+    return labelKey === undefined ? [] : [{ id: item.id, labelKey, to: item.to }];
+  });
+  const directory = available(entitled.directory);
+  return {
+    work: work.length === 0 ? null : work,
+    product: sectionsOf(SECTIONS.product, available(entitled.product)),
+    platform: sectionsOf(SECTIONS.platform, platform.filter((item) => WORK_ENTRIES[item.id] === undefined)),
+    directory: directory.length === 0 ? null : directory,
+  };
+}
+
+/** The page an address is on among these: the one whose address is the longest that holds it, so a page at the address of its parent (General) does not hold its siblings below it. */
+export function currentPage(pages: readonly NavItem[], path: string): NavItem | undefined {
+  const page = pagePath(path);
+  return pages.filter((item) => holdsPath([item], page)).reduce<NavItem | undefined>((best, item) => (best === undefined || item.to.length > best.to.length ? item : best), undefined);
+}
+
+/** The section that holds the page an address is on, if any. */
+export const currentSection = (sections: readonly NavSection[], path: string): NavSection | undefined => sections.find((section) => currentPage(section.pages, path) !== undefined);
+
 /** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
 /** The page an address is on, the way the entries name it: no query, no fragment and no trailing slash (`/platform/installation/?tab=1` is `/platform/installation`). */
 export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').replace(/(.)\/+$/, '$1');

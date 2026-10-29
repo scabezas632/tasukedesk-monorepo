@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entitledEntries, groupProductEntries, holdsPath, navigation, pickProduct, PRODUCT_GROUPS, searchProducts, VIEWS } from '../navigation';
+import { currentPage, currentSection, entitledEntries, groupProductEntries, holdsPath, navigation, navigationSections, pickProduct, PRODUCT_GROUPS, searchProducts, SECTIONS, VIEWS } from '../navigation';
+import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
 const P1 = 'p1';
@@ -207,5 +208,118 @@ describe('the groups of the product configuration', () => {
     expect(holdsPath(items, '/product/sla/policies')).toBe(true);
     expect(holdsPath(items, '/product/slack')).toBe(false);
     expect(holdsPath(items, '/inbox')).toBe(false);
+  });
+});
+
+// DESIGN.md, Target layout (2026-10-29): one rail entry per section, each with its ordered sub-pages; who sees a sub-page is decided by `entitledEntries`, unchanged.
+describe('the sections of the navigation', () => {
+  const productAdmin = me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+  const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
+  const outline = (sections: readonly NavSection[] | null): Array<[string, string[]]> | null => sections?.map((section) => [section.id, section.pages.map((page) => page.id)]) ?? null;
+
+  it('split the product configuration of its admin into Equipos, Identidad de clientes, Tickets, Respuestas, Canales and Satisfacción, each with its pages in order', () => {
+    expect(outline(navigationSections(productAdmin, P1).product)).toEqual([
+      ['teams', ['teams']],
+      ['identity', ['identity']],
+      ['tickets', ['statuses', 'workflow', 'topics', 'sla', 'automations']],
+      ['replies', ['replies', 'quickReplies', 'teamQuickReplies', 'myQuickReplies']],
+      ['channels', ['mailbox', 'slack']],
+      ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
+    ]);
+  });
+
+  it('name each section in words, and lead its rail entry to its first page', () => {
+    const product = navigationSections(productAdmin, P1).product ?? [];
+    expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction']);
+    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey']);
+  });
+
+  it('give a member who does not administer the product only the pages they are entitled to, and lead each entry to the first of them', () => {
+    const supervisor = me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] });
+    const sections = navigationSections(supervisor, P1, undefined, { satisfactionReportMinimumRole: 'SUPERVISOR' }).product;
+    expect(outline(sections)).toEqual([
+      ['tickets', ['sla']],
+      ['replies', ['teamQuickReplies', 'myQuickReplies']],
+      ['satisfaction', ['satisfactionReport']],
+    ]);
+    expect(sections?.map((section) => section.to)).toEqual(['/product/sla', '/product/team-quick-replies', '/product/satisfaction-report']);
+    expect(outline(navigationSections(me(), P1).product)).toEqual([['tickets', ['sla']], ['replies', ['teamQuickReplies', 'myQuickReplies']]]);
+  });
+
+  it('show no product section to who has no role in the product', () => {
+    expect(navigationSections(me({ platformAdmin: true, memberships: [] }), P1).product).toBeNull();
+  });
+
+  it('split the organization into Productos, Agentes, Acceso, Integraciones, Migración and Retención de datos on a self-hosted installation', () => {
+    const platform = navigationSections(everything, P1, undefined, { installation: true }).platform;
+    expect(outline(platform)).toEqual([
+      ['products', ['products']],
+      ['agents', ['agents']],
+      ['access', ['identityProviders', 'apiKeys']],
+      ['integrations', ['installation-general', 'mailboxes', 'installation-slack', 'installation-gmail']],
+      ['migration', ['zendeskImport']],
+      ['retention', ['retention']],
+    ]);
+    expect(platform?.map((section) => section.labelKey)).toEqual(['shell.platform.products', 'shell.platform.agents', 'shell.platform.sections.access', 'shell.platform.sections.integrations', 'shell.platform.sections.migration', 'shell.platform.retention']);
+    expect(platform?.map((section) => section.to)).toEqual(['/platform/products', '/platform/agents', '/platform/identity-providers', '/platform/installation', '/platform/import/zendesk', '/platform/retention']);
+  });
+
+  it('leave only the mailboxes under Integraciones when the installation has no page of its own (hosted mode)', () => {
+    const integrations = navigationSections(everything, P1).platform?.find((section) => section.id === 'integrations');
+    expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes']);
+    expect(integrations?.to).toBe('/platform/mailboxes');
+    expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'agents', 'access', 'integrations', 'migration']);
+  });
+
+  it('give a product admin of a self-hosted installation the retention section only, and nothing of the organization in hosted mode', () => {
+    const otherAdmin = me({ memberships: [{ productId: P2, role: 'PRODUCT_ADMIN' }] });
+    expect(outline(navigationSections(otherAdmin, P1, undefined, { installation: true }).platform)).toEqual([['retention', ['retention']]]);
+    expect(navigationSections(otherAdmin, P1).platform).toBeNull();
+  });
+
+  it('move «Búsqueda de tickets» to the work views, for the administrator of the organization only, at its own address', () => {
+    expect(navigationSections(everything, P1).work).toEqual([{ id: 'search', labelKey: 'shell.work.search', to: '/platform/search' }]);
+    expect(navigationSections(everything, P1, undefined, { installation: true }).platform?.flatMap((section) => section.pages.map((page) => page.id))).not.toContain('search');
+    expect(navigationSections(productAdmin, P1).work).toBeNull();
+  });
+
+  it('keep the directory as it is', () => {
+    expect(navigationSections(everything, P1).directory).toEqual(navigation(everything, P1).directory);
+  });
+
+  it('show a page once its screen exists, and drop a section left with none', () => {
+    const nav = navigationSections(everything, P1, new Set(['workflow', 'topics', 'apiKeys', 'companies']));
+    expect(outline(nav.product)).toEqual([['tickets', ['workflow', 'topics']]]);
+    expect(nav.product?.[0]?.to).toBe('/product/workflow');
+    expect(outline(nav.platform)).toEqual([['access', ['apiKeys']]]);
+    expect(nav.work).toBeNull();
+    expect(navigationSections(me({ memberships: [] }), P1, new Set())).toEqual({ work: null, product: null, platform: null, directory: null });
+  });
+
+  it('place every page a role may get in exactly one section, so the rail never loses a screen', () => {
+    const entitled = entitledEntries(everything, P1, { installation: true });
+    const placed = [...SECTIONS.product, ...SECTIONS.platform].flatMap((section) => [...section.entries]);
+    expect([...placed, 'search'].sort()).toEqual([...entitled.product, ...entitled.platform].map((item) => item.id).sort());
+    expect(new Set(placed).size).toBe(placed.length);
+  });
+});
+
+describe('the page and the section an address is on', () => {
+  const sections = navigationSections(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, undefined, { installation: true });
+  const integrations = sections.platform?.find((section) => section.id === 'integrations');
+
+  it('is the page whose address is the longest that holds it, so the general installation page does not hold Slack or Gmail', () => {
+    expect(currentPage(integrations?.pages ?? [], '/platform/installation')?.id).toBe('installation-general');
+    expect(currentPage(integrations?.pages ?? [], '/platform/installation/slack')?.id).toBe('installation-slack');
+    expect(currentPage(integrations?.pages ?? [], '/platform/installation/gmail/')?.id).toBe('installation-gmail');
+    expect(currentPage(integrations?.pages ?? [], '/platform/agents')).toBeUndefined();
+  });
+
+  it('is the section holding that page, whatever the query, and none outside the sections', () => {
+    expect(currentSection(sections.product ?? [], '/product/topics?tab=archived')?.id).toBe('tickets');
+    expect(currentSection(sections.product ?? [], '/product/slack')?.id).toBe('channels');
+    expect(currentSection(sections.product ?? [], '/product/sla')?.id).toBe('tickets');
+    expect(currentSection(sections.platform ?? [], '/platform/import/zendesk')?.id).toBe('migration');
+    expect(currentSection([...(sections.product ?? []), ...(sections.platform ?? [])], '/inbox')).toBeUndefined();
   });
 });

@@ -93,7 +93,7 @@ describe('the rail', () => {
       await toggle(wrapper, 'channels').trigger('click');
       expect(toggle(wrapper, 'channels').attributes('aria-expanded')).toBe('true');
       expect(list(wrapper, 'channels').attributes('hidden')).toBeUndefined();
-      expect(list(wrapper, 'channels').get('a').text()).toBe('Respuestas');
+      expect(list(wrapper, 'channels').get('a').text()).toBe('Envío de respuestas');
       await toggle(wrapper, 'channels').trigger('click');
       expect(toggle(wrapper, 'channels').attributes('aria-expanded')).toBe('false');
     });
