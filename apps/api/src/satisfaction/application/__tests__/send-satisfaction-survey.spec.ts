@@ -174,6 +174,45 @@ describe('SendSatisfactionSurvey (ADR-0086 §4)', () => {
     expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).not.toBeNull();
   });
 
+  it.each([
+    ['the ticket was reopened', { statusCategory: 'OPEN' as const }, true],
+    ['the ticket was discarded', { discarded: true }, true],
+    ['surveys were suppressed on the ticket', { satisfactionSurveySuppressed: true }, true],
+    ['the product turned surveys off', {}, false],
+  ])('marks a survey sent on retry when its notice already left, even if %s meanwhile', async (_, change, enabled) => {
+    const products = new FakeReplySettingsDirectory();
+    products.set(PRODUCT, 'Acme', {
+      satisfactionSurvey: { enabled, delayHours: 24, frequencyCapDays: 0, scale: SatisfactionScale.THUMBS, lowRatingReasons: [], lowRatingBellEnabled: true, reportMinimumRole: 'PRODUCT_ADMIN', excludedCompanyIds: [], excludedTopicIds: [], template: 'Hi {{survey.link}}' },
+    });
+    const surveys = new InMemorySatisfactionSurveyRepository();
+    const noticeLog = new InMemorySystemNoticeLog();
+    const survey = SatisfactionSurvey.open(
+      { ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, resolutionCycle: 1, source: 'EMAIL', scale: SatisfactionScale.THUMBS, assigneeId: null, ownerTeamId: TEAM, topicId: null, expiresAt: new Date('2026-11-27T16:00:00.000Z') },
+      contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }),
+    ).unwrap();
+    await surveys.save(survey);
+    const record = await noticeLog.open({ id: ids.next(), ticketId: TICKET, kind: SystemNoticeKind.SATISFACTION_SURVEY, productId: PRODUCT, at: clock.now(), windowKey: survey.id });
+    await noticeLog.settle(record.id, { status: 'SENT', at: clock.now() });
+    const notices = { execute: vi.fn() };
+    const events = new InMemoryEventRecorder();
+    const send = new SendSatisfactionSurvey(
+      { contextOf: () => Promise.resolve({ ...baseContext(), ...change }) },
+      surveys,
+      products,
+      notices as unknown as SendSystemNotice,
+      noticeLog,
+      { canIssue: true, linkFor: () => Promise.resolve('https://desk.example/s') } satisfies SatisfactionSurveyLink,
+      events,
+      new InMemoryUnitOfWork(),
+      contexts,
+      new FakeAppLogger(),
+    );
+    expect(await send.execute({ tenantId: TEST_TENANT_ID, ticketId: TICKET, resolutionCycle: 1, attempt: 2 })).toEqual(TaskOutcome.completed());
+    expect(notices.execute).not.toHaveBeenCalled();
+    expect(events.events.map((e) => e.type)).not.toContain(SATISFACTION_SURVEY_SKIPPED);
+    expect((await surveys.findByTicketAndCycle(TICKET, 1)).unwrap().toSnapshot().sentAt).not.toBeNull();
+  });
+
   it('retries the task when the notice stays pending after send and drain', async () => {
     const products = new FakeReplySettingsDirectory();
     products.set(PRODUCT, 'Acme', {

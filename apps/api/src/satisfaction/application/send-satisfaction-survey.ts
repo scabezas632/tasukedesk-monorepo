@@ -53,6 +53,14 @@ export class SendSatisfactionSurvey {
     const ticket = await this.tickets.contextOf(command.ticketId);
     if (ticket === undefined) return TaskOutcome.completed();
     const ctx = this.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'satisfaction-survey' } });
+    // A retry after the notice already settled finishes that survey first: the skip checks below describe whether to send one now, and the ticket or the
+    // product may have changed since it left (reopened, discarded, surveys turned off), which must not record a skip for a survey the customer received.
+    const existing = await this.surveys.findByTicketAndCycle(command.ticketId, command.resolutionCycle);
+    if (existing.isSome() && existing.unwrap().toSnapshot().sentAt === null) {
+      const settled = await this.markSentWhenNoticeLeft(existing.unwrap(), ticket.ticketId, ctx);
+      if (settled === 'SENT') return TaskOutcome.completed();
+      if (settled === 'NOT_SENT') return this.recordSkip(ticket, command.resolutionCycle, 'NOTICE_NOT_SENT', ctx);
+    }
     const settings = await this.settingsOf(ticket.productId);
     const skip = await this.skipReason(ticket, command.resolutionCycle, settings, ctx.now);
     if (skip !== undefined) return this.recordSkip(ticket, command.resolutionCycle, skip, ctx);
@@ -61,14 +69,11 @@ export class SendSatisfactionSurvey {
 
     const attempt = command.attempt ?? 1;
     const settingsOk = settings as SatisfactionSurveySettings;
-    const existing = await this.surveys.findByTicketAndCycle(command.ticketId, command.resolutionCycle);
     let survey: SatisfactionSurvey;
     if (existing.isSome()) {
+      // Unsent, and its notice has not settled yet (checked above): send the notice again.
       survey = existing.unwrap();
       if (survey.toSnapshot().sentAt !== null) return TaskOutcome.completed();
-      const settled = await this.markSentWhenNoticeLeft(survey, ticket.ticketId, ctx);
-      if (settled === 'SENT') return TaskOutcome.completed();
-      if (settled === 'NOT_SENT') return this.recordSkip(ticket, command.resolutionCycle, 'NOTICE_NOT_SENT', ctx);
     } else {
       const expiresAt = new Date(ctx.now.getTime() + SATISFACTION_SURVEY_EXPIRY_DAYS * 24 * 3_600_000);
       const opened = SatisfactionSurvey.open(
