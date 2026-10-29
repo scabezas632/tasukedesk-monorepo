@@ -95,6 +95,26 @@ describe('company suggestions through the app: /v1/company-suggestions', () => {
     expect(logs.lines.join('\n')).not.toMatch(/acme\.example\.com|secret/i);
   });
 
+  it('restores a dismissed suggestion whose contacts are gone by removing it: 204 and audited, then dismiss and restore answer 404 like for any domain', async () => {
+    await aContact('jane.secret@acme.example.com');
+    await w.dispatcher.drain();
+    await dismiss(owner(), 'acme.example.com').expect(204);
+    await addDomain(await aCompany('Acme'), 'acme.example.com'); // jane is linked to Acme: the dismissed row is kept at 0
+    await w.dispatcher.drain();
+    const row = await w.connection.collection('company_suggestions').findOne({ domain: 'acme.example.com' });
+    expect(row).toMatchObject({ contactCount: 0, dismissed: true });
+    const suggestionId = fromBinary(row?._id as unknown as Binary);
+
+    await restore(owner(), 'acme.example.com').expect(204);
+
+    expect(await w.connection.collection('company_suggestions').countDocuments({ domain: 'acme.example.com' }), 'no row is kept at 0 unless dismissed').toBe(0);
+    expect(await suggested('?includeDismissed=true')).toEqual([]);
+    for (const call of [dismiss, restore]) expect(problemDetailsSchema.parse((await call(owner(), 'acme.example.com').expect(404)).body).code).toBe('COMPANY_SUGGESTION_NOT_FOUND');
+    await w.dispatcher.drain();
+    const entries = await w.audit.listByAggregate('CompanySuggestion', suggestionId);
+    expect(entries.map((e) => e.eventType)).toEqual(['contacts.company-suggestion-dismissed', 'contacts.company-suggestion-restored']);
+  });
+
   it('answers 404 COMPANY_SUGGESTION_NOT_FOUND for a domain that is no suggestion (a free provider, an owned one, nothing), without repeating it', async () => {
     await aContact('joe.secret@gmail.com');
     await w.dispatcher.drain();

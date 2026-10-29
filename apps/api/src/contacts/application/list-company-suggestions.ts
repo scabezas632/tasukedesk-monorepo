@@ -6,7 +6,7 @@ import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CompanyAdministrationNotAllowedError } from '../domain/company.errors.js';
 import type { CompanyAdministrationPolicy } from './company-administration.policy.js';
-import type { CompanySuggestionPosition, CompanySuggestionStore } from './ports/company-suggestion.store.js';
+import type { CompanySuggestionPosition, CompanySuggestionRow, CompanySuggestionStore } from './ports/company-suggestion.store.js';
 import type { RefreshCompanySuggestion } from './refresh-company-suggestion.js';
 
 export interface ListCompanySuggestionsQuery {
@@ -36,6 +36,13 @@ export type ListCompanySuggestionsError = CompanyAdministrationNotAllowedError |
 
 const MAX_CURSOR_LENGTH = 200;
 
+/** How many rows of a page are counted again at once: a page of 100 is 10 rounds of at most 10 recounts (each up to three queries), never 300 queries in a row nor at once. */
+const RECOUNTS_AT_ONCE = 10;
+
+/** Whether `position` comes after `cursor` in the order of the list (count highest first, then id). */
+const sortsAfter = (position: CompanySuggestionPosition, cursor: CompanySuggestionPosition): boolean =>
+  position.contactCount < cursor.contactCount || (position.contactCount === cursor.contactCount && position.id > cursor.id);
+
 /** The cursor of the list: the count and the id of the last row of the page, as stored. Opaque and unsigned, like every cursor of the API: it chooses where to start, never what is seen. */
 export function encodeSuggestionCursor(position: CompanySuggestionPosition): string {
   return Buffer.from(JSON.stringify([position.contactCount, position.id])).toString('base64url');
@@ -62,9 +69,13 @@ export function decodeSuggestionCursor(text: string): Option<CompanySuggestionPo
  * them (`CompanyAdministrationPolicy.check`): they are the one who writes companies; a PRODUCT_ADMIN reads the registry but writes no company, so sees no
  * suggestion. The policy decides before anything is read.
  *
- * Each row of the page is counted again as it is read (`RefreshCompanySuggestion`, which writes only a number that changed): it is how a domain that a contact LEFT
- * when its address changed is put right (the event of that change names no domain), and how a recount that lost a race is corrected. A row that is no longer a
- * suggestion is left out, so a page may be shorter than the limit while a next one exists. The cursor is the stored position of the last row read.
+ * Each row of the page is counted again as it is read (`RefreshCompanySuggestion`, which writes only a number that changed), at most `RECOUNTS_AT_ONCE` at a
+ * time: it is how a domain that a contact LEFT when its address changed is put right (the event of that change names no domain), and how a recount that lost a
+ * race is corrected. The cursor is the position of the last row read AS STORED before those recounts, so the page's own writes never move where the next page
+ * begins. A row that is no longer a suggestion is left out, and so is one whose new count puts it after the cursor while a next page exists: that page reads it
+ * at its new place, so it is shown once (on the last page every row read is shown). Hence a page may be shorter than the limit while a next one exists. Changes
+ * made by others during a walk (a consumer's recount, a dismissal) may still move a row across the cursor, so it is seen twice or not at all in that walk; it
+ * shows at its place on the next read (the brief lag ADR-0092 §3 accepts).
  */
 export class ListCompanySuggestions {
   constructor(
@@ -83,12 +94,27 @@ export class ListCompanySuggestions {
 
     const rows = await this.store.page({ includeDismissed: query.includeDismissed === true, limit: bounds.limit + 1, ...(after === undefined ? {} : { after: after.unwrap() }) });
     const read = rows.slice(0, bounds.limit);
-    const items: CompanySuggestionItem[] = [];
-    for (const row of read) {
-      const { contactCount } = await this.refresh.execute({ domain: row.domain, known: row.contactCount });
-      if (contactCount > 0) items.push({ domain: row.domain, contactCount, dismissed: row.dismissed });
-    }
     const last = read[read.length - 1];
-    return Ok({ items, nextCursor: rows.length > bounds.limit && last !== undefined ? encodeSuggestionCursor(last) : null });
+    const cursor = rows.length > bounds.limit && last !== undefined ? { contactCount: last.contactCount, id: last.id } : undefined;
+    const counts = await this.recount(read);
+    const items: CompanySuggestionItem[] = [];
+    read.forEach((row, index) => {
+      const contactCount = counts[index] ?? 0;
+      if (contactCount < 1) return;
+      if (cursor !== undefined && sortsAfter({ contactCount, id: row.id }, cursor)) return; // the next page reads it where it now is
+      items.push({ domain: row.domain, contactCount, dismissed: row.dismissed });
+    });
+    return Ok({ items, nextCursor: cursor === undefined ? null : encodeSuggestionCursor(cursor) });
+  }
+
+  /** The count of each row now, in the order of `rows`, recounted `RECOUNTS_AT_ONCE` at a time. */
+  private async recount(rows: readonly CompanySuggestionRow[]): Promise<number[]> {
+    const counts: number[] = [];
+    for (let start = 0; start < rows.length; start += RECOUNTS_AT_ONCE) {
+      const batch = rows.slice(start, start + RECOUNTS_AT_ONCE);
+      const results = await Promise.all(batch.map((row) => this.refresh.execute({ domain: row.domain, known: row.contactCount })));
+      counts.push(...results.map((result) => result.contactCount));
+    }
+    return counts;
   }
 }

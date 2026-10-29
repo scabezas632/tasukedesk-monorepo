@@ -10,6 +10,7 @@ import type { CompanyAdministrationNotAllowedError } from '../domain/company.err
 import { companySuggestionDecisionOf } from '../domain/company-suggestion.js';
 import type { CompanyAdministrationPolicy } from './company-administration.policy.js';
 import type { CompanySuggestionStore } from './ports/company-suggestion.store.js';
+import type { RefreshCompanySuggestion } from './refresh-company-suggestion.js';
 
 export interface RestoreCompanySuggestionCommand {
   readonly actor: ActorRef;
@@ -22,12 +23,16 @@ export type RestoreCompanySuggestionError = CompanyAdministrationNotAllowedError
 
 /**
  * ADR-0092 §3, §5: the organization admin restores a dismissed suggestion, which is suggested again while its domain has contacts without company. Idempotent: one
- * that is not dismissed records nothing. The change and its fact (`contacts.company-suggestion-restored`, by the id of the suggestion, in the admin's name) are
- * written in one unit of work. 404 for a domain that is no suggestion, or what is not a domain, which is never repeated.
+ * that is not dismissed records nothing. The change, its fact (`contacts.company-suggestion-restored`, by the id of the suggestion, in the admin's name) and a
+ * recount of the domain (`RefreshCompanySuggestion`) are written in one unit of work: the restored row shows the number its contacts have now, and one whose
+ * contacts are gone (a company took the domain, they all changed address) is removed with the restore, since the store keeps a row at 0 only while it is
+ * dismissed. The decision is still recorded, and the answer is the same; restoring it again answers 404, as for any domain that is no suggestion. 404 for a
+ * domain that is no suggestion, or what is not a domain, which is never repeated.
  */
 export class RestoreCompanySuggestion {
   constructor(
     private readonly store: CompanySuggestionStore,
+    private readonly refresh: RefreshCompanySuggestion,
     private readonly events: EventRecorder,
     private readonly policy: CompanyAdministrationPolicy,
     private readonly unitOfWork: UnitOfWork,
@@ -45,6 +50,7 @@ export class RestoreCompanySuggestion {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, never>> => {
       if (await this.store.markDismissed(domain, false)) await this.events.record([companySuggestionDecisionOf('RESTORED', row.id, ctx)]);
+      await this.refresh.execute({ domain }); // after the dismissal is lifted: a count of 0 now removes the row instead of keeping it
       return Ok(undefined);
     });
   }

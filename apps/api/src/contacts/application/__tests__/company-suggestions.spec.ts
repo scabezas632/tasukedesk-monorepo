@@ -55,7 +55,7 @@ describe('company suggestions: RefreshCompanySuggestion, ListCompanySuggestions,
     refresh = new RefreshCompanySuggestion(contacts, companies, providers, store, ids);
     list = new ListCompanySuggestions(store, refresh, policy);
     dismiss = new DismissCompanySuggestion(store, events, policy, new InMemoryUnitOfWork(), contexts);
-    restore = new RestoreCompanySuggestion(store, events, policy, new InMemoryUnitOfWork(), contexts);
+    restore = new RestoreCompanySuggestion(store, refresh, events, policy, new InMemoryUnitOfWork(), contexts);
   });
 
   const aContact = async (email: string, companyId: string | null = null): Promise<Contact> => {
@@ -171,6 +171,47 @@ describe('company suggestions: RefreshCompanySuggestion, ListCompanySuggestions,
       expect(seen).toEqual(['d5.example.com', 'd4.example.com', 'd3.example.com', 'd2.example.com', 'd1.example.com']);
     });
 
+    it('pages deterministically while its own recounts move rows: a row that falls behind the cursor is shown once, where it now belongs', async () => {
+      const ofD5: string[] = [];
+      for (let i = 1; i <= 5; i += 1) {
+        for (let j = 0; j < i; j += 1) {
+          const contact = await aContact(`p${j}@d${i}.example.com`);
+          if (i === 5) ofD5.push(contact.id);
+        }
+        await refresh.execute({ domain: `d${i}.example.com` });
+      }
+      for (const id of ofD5.slice(1)) {
+        const contact = await reloadedContact(id);
+        expectOk(contact.changeDetails({ email: `${id}@elsewhere.example.com` }, seed));
+        expectOk(await contacts.save(contact)); // d5 now has 1 contact, though the store still says 5: the first page recounts it behind its own cursor
+      }
+
+      const pages: Array<Array<[string, number]>> = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = expectOk(await list.execute({ actor: ADMIN, limit: 2, ...(cursor === undefined ? {} : { cursor }) }));
+        pages.push(page.items.map((item) => [item.domain, item.contactCount]));
+        if (page.nextCursor === null) break;
+        cursor = page.nextCursor;
+      }
+
+      expect(pages).toEqual([
+        [['d4.example.com', 4]],
+        [['d3.example.com', 3], ['d2.example.com', 2]],
+        [['d1.example.com', 1], ['d5.example.com', 1]],
+      ]);
+    });
+
+    it('keeps the order of the stored page whatever order its recounts finish in', async () => {
+      for (let i = 1; i <= 30; i += 1) {
+        for (let j = 0; j < (i % 7) + 1; j += 1) await aContact(`p${j}@e${i}.example.com`);
+        await refresh.execute({ domain: `e${i}.example.com` });
+      }
+      const items = expectOk(await list.execute({ actor: ADMIN, limit: 100 })).items;
+      const order = store.all().sort((a, b) => b.contactCount - a.contactCount || (a.id < b.id ? -1 : 1)).map((row) => row.domain);
+      expect(items.map((item) => item.domain)).toEqual(order);
+    });
+
     it.each([['limit', { limit: 0 }], ['limit', { limit: 101 }], ['cursor', { cursor: 'not-a-cursor' }], ['cursor', { cursor: Buffer.from(JSON.stringify([0, 'x'])).toString('base64url') }]] as const)(
       'refuses a %s that cannot exist with INVALID_LIST_QUERY',
       async (field, query) => {
@@ -208,6 +249,31 @@ describe('company suggestions: RefreshCompanySuggestion, ListCompanySuggestions,
       expectOk(await dismiss.execute({ actor: ADMIN, domain: 'acme.example.com' }));
       expectOk(await dismiss.execute({ actor: ADMIN, domain: 'acme.example.com' }));
       expect(events.events.map((e) => e.type)).toEqual(['contacts.company-suggestion-dismissed']);
+    });
+
+    it('counts a restored suggestion again: it comes back with the number its contacts have now', async () => {
+      expectOk(await dismiss.execute({ actor: ADMIN, domain: 'acme.example.com' }));
+      await aContact('john@acme.example.com'); // no recount ran for it
+
+      expectOk(await restore.execute({ actor: ADMIN, domain: 'acme.example.com' }));
+
+      expect(rows()).toEqual([{ domain: 'acme.example.com', contactCount: 2, dismissed: false }]);
+    });
+
+    it('restores a suggestion whose contacts are gone by removing it (no row is kept at 0 unless dismissed), audited the same way', async () => {
+      expectOk(await dismiss.execute({ actor: ADMIN, domain: 'acme.example.com' }));
+      const id = suggestionId();
+      await aCompany('Acme', 'acme.example.com');
+      await refresh.execute({ domain: 'acme.example.com' });
+      expect(rows()).toEqual([{ domain: 'acme.example.com', contactCount: 0, dismissed: true }]);
+
+      expectOk(await restore.execute({ actor: ADMIN, domain: 'acme.example.com' }));
+
+      expect(rows()).toEqual([]);
+      expect(events.events.map((e) => [e.type, e.aggregateId])).toEqual([['contacts.company-suggestion-dismissed', id], ['contacts.company-suggestion-restored', id]]);
+      expectErr(await dismiss.execute({ actor: ADMIN, domain: 'acme.example.com' }), CompanySuggestionNotFoundError);
+      expectErr(await restore.execute({ actor: ADMIN, domain: 'acme.example.com' }), CompanySuggestionNotFoundError); // it is no suggestion any more
+      expect(events.events).toHaveLength(2);
     });
 
     it('keeps a dismissed domain dismissed while its contacts come and go, and never suggests it again until restored', async () => {

@@ -43,7 +43,7 @@ export class DismissCompanySuggestion {
     if (domain === undefined || found === undefined || found.isNone()) return Err(new CompanySuggestionNotFoundError());
     const row = found.unwrap();
     if (row.dismissed) return Ok(undefined);
-    if (row.contactCount < 1) return Err(new CompanySuggestionNotFoundError());
+    if (row.contactCount < 1) return Err(new CompanySuggestionNotFoundError()); // never stored (only a dismissed row is kept at 0); a guard, not a case
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, never>> => {
       if (await this.store.markDismissed(domain, true)) await this.events.record([companySuggestionDecisionOf('DISMISSED', row.id, ctx)]);

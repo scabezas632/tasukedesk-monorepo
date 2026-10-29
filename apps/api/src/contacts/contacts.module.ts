@@ -264,9 +264,15 @@ class ContactsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: RestoreCompanySuggestion,
-      useFactory: (store: CompanySuggestionStore, events: EventRecorder, policy: CompanyAdministrationPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
-        new RestoreCompanySuggestion(store, events, policy, uow, contexts),
-      inject: [COMPANY_SUGGESTION_STORE, EVENT_RECORDER, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (
+        store: CompanySuggestionStore,
+        refresh: RefreshCompanySuggestion,
+        events: EventRecorder,
+        policy: CompanyAdministrationPolicy,
+        uow: UnitOfWork,
+        contexts: DomainContextFactory,
+      ) => new RestoreCompanySuggestion(store, refresh, events, policy, uow, contexts),
+      inject: [COMPANY_SUGGESTION_STORE, RefreshCompanySuggestion, EVENT_RECORDER, CompanyAdministrationPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     ContactsEventRegistration,
     ContactsHandlerRegistration,
