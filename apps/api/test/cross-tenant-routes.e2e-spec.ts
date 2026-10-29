@@ -366,6 +366,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/products/{productId}/teams': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/teams`, NOT_FOUND, { name: 'Hijack', level: 2 })],
   'GET /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/topics`, 200)],
   'POST /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/topics`, NOT_FOUND, { name: 'Hijack' })],
+  'GET /v1/products/{productId}/workflow-canvas': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-canvas`, NOT_FOUND)],
+  'PUT /v1/products/{productId}/workflow-canvas/edges/{fromStatusId}/{toStatusId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/workflow-canvas/edges/${b.statusId}/${b.statusId}`, NOT_FOUND, { shape: 'straight' }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/workflow-canvas/edges/${b.statusId}/${b.statusId}`, NOT_FOUND, { shape: 'straight' }), // a status of B on A's canvas
+  ],
+  'PUT /v1/products/{productId}/workflow-canvas/nodes/{statusId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/products/${b.productId}/workflow-canvas/nodes/${b.statusId}`, NOT_FOUND, { x: 10, y: 10 }),
+    probe('attacker', 'PUT', `/v1/products/${a.productId}/workflow-canvas/nodes/${b.statusId}`, NOT_FOUND, { x: 10, y: 10 }), // a status of B on A's canvas
+  ],
   'GET /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions`, 200)],
   'POST /v1/products/{productId}/workflow-versions': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/workflow-versions`, NOT_FOUND, { basedOnVersion: 1, transitions: [{ fromStatusId: b.statusId, toStatusId: b.statusId }] })],
   'GET /v1/products/{productId}/workflow-versions/{number}': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-versions/1`, NOT_FOUND)],
