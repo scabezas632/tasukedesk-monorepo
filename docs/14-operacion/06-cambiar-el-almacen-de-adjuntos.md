@@ -31,9 +31,10 @@ Sirve para cualquier cambio: GridFS → S3, S3 → GridFS, un bucket S3 → otro
 endpoint (por ejemplo, de MinIO a AWS). Cambiar `ATTACHMENT_STORE` sin este procedimiento deja los adjuntos existentes sin
 contenido: descargarlos da un error 500.
 
-> **Pendiente:** `attachments copy-store` todavía no copia las imágenes de la firma del producto (colección
-> `product_signature_attachments`, [ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5):
-> después del cierre (paso 4), las que solo estaban en el almacén anterior quedan sin contenido.
+La copia y la verificación cubren todo lo que la API guarda en el almacén: los adjuntos de los tickets, los archivos de
+las respuestas rápidas y las imágenes de la firma del producto (colección `product_signature_attachments`,
+[ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5). Todos se copian, se verifican y se
+cuentan igual.
 
 ## Antes de empezar
 
@@ -90,8 +91,9 @@ Todos los comandos se ejecutan en la carpeta del kit (por ejemplo `/opt/tasuke`)
    docker compose run --rm api attachments copy-store
    ```
 
-   Recorre cada organización y sus adjuntos `PENDING` y `LINKED` en orden, y salta los que se están borrando o ya
-   expiraron. Escribe líneas con ids, conteos y bytes, nunca nombres de archivo:
+   Recorre cada organización y sus adjuntos `PENDING` y `LINKED` en orden, junto con los archivos de las respuestas
+   rápidas y de la firma del producto, y salta los que se están borrando o ya expiraron. Escribe líneas con ids, conteos
+   y bytes, nunca nombres de archivo:
    `attachments_copy_organization tenant=… copied=… alreadyPresent=… missing=… mismatched=… bytes=…` y, al final,
    `attachments_copy_finished`. Si se corta, ver [Reanudar](#reanudar-después-de-un-corte).
 3. **Verificación.**

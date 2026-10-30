@@ -1,13 +1,13 @@
 # ADR-0087: Formato enriquecido en la conversación, la firma y las respuestas rápidas
 
 - Estado: Aceptada (2026-10-29)
-- Implementación: Parcial (falta: retención y copia entre almacenes de los archivos de la firma (ADR-0072 §4 y §5–§8); el
-  render enriquecido en el widget queda para la Fase 8d como fija el §8; la verificación en Gmail, Outlook y Apple Mail
-  sigue pendiente)
+- Implementación: Parcial (falta: el render enriquecido en el widget queda para la Fase 8d como fija el §8; la
+  verificación en Gmail, Outlook y Apple Mail sigue pendiente)
 - Fecha: 2026-10-26; ampliada y aceptada el 2026-10-29
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: la firma pasa a markdown con imágenes; la respuesta sale como
   `multipart/alternative`), [ADR-0080](0080-respuestas-rapidas-por-producto.md) (el formato enriquecido deja de estar
-  fuera de alcance)
+  fuera de alcance), [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§4 y §7–§9: la copia entre almacenes
+  y la retención alcanzan a los archivos de la firma)
 - Origen: tickets importados desde Zendesk que muestran entidades HTML literales (`&nbsp;`) en el panel; expectativa de «texto enriquecido» al migrar desde otras mesas de ayuda
 - Ampliación (2026-10-29, pedido del dueño del producto): el alcance incluye la **firma del producto** y las
   **respuestas rápidas**, además de respuestas y notas internas, y el formato pedido suma títulos, subrayado, emojis e
@@ -142,8 +142,16 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 - El `PRODUCT_ADMIN` la escribe con el mismo editor; admite el subconjunto, incluidas **imágenes intercaladas** (un logo)
   desde la primera entrega (decisión del dueño del producto, 2026-10-29), que se guardan como adjuntos de la firma en el almacén de ADR-0072, con un tope de cantidad y tamaño.
   > Fijado al implementar (2026-10-30): hasta 3 imágenes de hasta 1 MiB cada una, solo de los tipos raster que un
-  > navegador muestra en línea (ADR-0049 §4), en la colección `product_signature_attachments`. Falta su retención y su
-  > copia entre almacenes (ADR-0072 §4, §8).
+  > navegador muestra en línea (ADR-0049 §4), en la colección `product_signature_attachments`.
+  > Retención (decisión del dueño del producto, 2026-10-30): una imagen que la firma usa se conserva; una que se quitó de
+  > la firma se borra cuando pasa el plazo «Conservar los adjuntos» de la organización (ADR-0072 §5), contado desde que se
+  > quitó, sin importar el modo de ADR-0072 §6. La purga es la tarea diaria `products.expire-signature-attachments`, una por
+  > organización, con la misma forma que la de ADR-0072 §7–§10: sin configuración guardada solo informa; con ella reclama
+  > el archivo (`EXPIRING`), vuelve a leer el plazo, borra el contenido y deja la fila `EXPIRED` sin nombre ni SHA-256, y
+  > registra `products.signature-attachments-expired` por producto con los ids, la cantidad y los bytes. Un archivo
+  > purgado responde 404: el panel muestra el texto alternativo de la imagen en las respuestas viejas, y los correos ya
+  > enviados no cambian. `attachments copy-store` y `--verify` copian, verifican y cuentan también estos archivos, y
+  > saltan los reclamados o purgados (ADR-0072 §4).
 - **Campos inteligentes:** el conjunto sigue cerrado (ADR-0048 §8). Al resolverse, el valor se inserta como **texto
   literal escapado**: un nombre de agente con `**` o `[` nunca produce formato ni un enlace.
 - Se resuelve y se guarda con la respuesta como hoy, ya en markdown.

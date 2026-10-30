@@ -70,6 +70,14 @@ docker compose logs caddy mongo
   [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_attachments_expired_total` los suma. Si justo antes de
   borrar un adjunto ya no vence con la retención guardada (se alargó el plazo, cambió el modo o se reabrió el ticket),
   la tarea lo devuelve sin borrarlo y escribe `attachment_expiry_released` con los ids de la organización y del adjunto.
+- **Retención de las imágenes de la firma** ([ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)
+  §5): la tarea diaria `products.expire-signature-attachments` de cada organización borra las imágenes que se quitaron
+  de la firma de un producto hace más que el plazo de retención. Escribe `signature_attachments_expiry_previewed` con
+  `count` y `bytes` mientras la organización no guardó su retención (no borra nada), y `signature_attachments_expired`
+  con `count` y `bytes` cuando ya la guardó. Nunca nombres de archivo ni contenido. Con las
+  [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_signature_attachments_expired_total` los suma. Si justo
+  antes de borrar una imagen ya no vence con la retención guardada (se alargó el plazo), la tarea la devuelve sin
+  borrarla y escribe `signature_attachment_expiry_released` con los ids de la organización y del archivo.
 - **Respuesta con un adjunto expirado:** `reply_delivery_attachment_expired` (con el id del mensaje) dice que un adjunto
   de una respuesta programada expiró antes de salir; la respuesta queda «Fallida» con `ATTACHMENTS_EXPIRED`.
 - **Almacén:** `attachment_store_probe_failed` nombra el permiso que falta en la prueba del almacén. Los logs del

@@ -77,6 +77,12 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   solo `text/plain`.
 - **Firma con imágenes:** la firma del producto se escribe con el mismo formato y admite hasta 3 imágenes propias (un
   logo) de hasta 1 MiB cada una; los campos inteligentes se insertan como texto literal, nunca como formato.
+- **Retención y copia de las imágenes de la firma:** una imagen que la firma usa se conserva; una que se quitó de la
+  firma se borra cuando pasa el plazo «Conservar los adjuntos» de la organización, contado desde que se quitó (tarea
+  diaria `products.expire-signature-attachments`; hasta que la organización guarda su retención solo informa). Las
+  respuestas viejas del panel muestran entonces el texto alternativo de la imagen; los correos ya enviados no cambian.
+  `attachments copy-store` y `--verify` copian, verifican y cuentan también estas imágenes al cambiar de almacén
+  ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).
 - **Respuestas rápidas con formato:** se guardan en markdown con imágenes y archivos intercalados; al insertarlas en un
   borrador, sus archivos se copian al ticket y el texto apunta a las copias.
 - **Búsqueda y Slack** leen el texto sin marcas: buscar «factura» encuentra un mensaje con **factura** en negrita, y
@@ -135,9 +141,7 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 - Regla configurable «un gracias no reabre» y aviso previo al cierre automático siguen **fuera de alcance** (conflicto
   C13 en [11 §5](11-oportunidades-y-paridad.md)).
 - Las automatizaciones de Zendesk no se importan con el importador ([08](14-operacion/08-importar-tickets-desde-zendesk.md)).
-- **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): los archivos de la
-  firma todavía no tienen retención ni los copia `attachments copy-store` al cambiar de almacén
-  ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)); el widget muestra una
+- **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): el widget muestra una
   respuesta con formato como su texto plano, con sus adjuntos listados (el render enriquecido queda para la Fase 8d);
   el correo generado todavía no se verificó en Gmail, Outlook y Apple Mail. Al deshacer una respuesta, sus archivos
   intercalados vuelven al borrador como palabras; el texto alternativo de una imagen es el nombre del archivo y no se

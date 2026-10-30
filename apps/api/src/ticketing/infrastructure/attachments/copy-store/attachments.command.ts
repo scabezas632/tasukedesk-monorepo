@@ -42,8 +42,8 @@ function classified(error: unknown): string {
 
 /**
  * `node dist/main.js attachments copy-store [--verify]` (the image's `attachments` role, ADR-0072 §4 step 2): with the API's own environment, copies the
- * content of the attachments from the previous store (`ATTACHMENT_STORE_PREVIOUS`) to the current one, resuming where an earlier run stopped, or with
- * `--verify` counts what the current store still lacks. Answers 0 when nothing is missing nor mismatched, 1 otherwise (or when the configuration, the database
+ * content of the ticket attachments, the quick replies' files and the product signatures' files from the previous store (`ATTACHMENT_STORE_PREVIOUS`) to the
+ * current one, resuming where an earlier run stopped, or with `--verify` counts what the current store still lacks. Answers 0 when nothing is missing nor mismatched, 1 otherwise (or when the configuration, the database
  * or a store fails; the checkpoint keeps what was copied), 64 for a usage error. Prints ids, counts and bytes only (golden rule 7).
  */
 export async function runAttachmentsCommand(args: readonly string[], env: NodeJS.ProcessEnv = process.env, out: { write(text: string): unknown } = process.stdout): Promise<number> {

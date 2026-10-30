@@ -3,6 +3,8 @@
 - Estado: Aceptada
 - Implementación: Completa
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: cambio de almacén con datos; §8: retención de los adjuntos)
+- Modificada por: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§5: la copia entre almacenes y
+  la retención alcanzan a los archivos de la firma del producto)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler en Mongo),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría, retención y anonimización),
   [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones), [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de
@@ -134,6 +136,9 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
      una colección `attachment_store_copies` *(propuesto)*, identificada por el par (anterior, vigente), y retoma desde
      ahí. `--verify` recorre todo sin copiar y cuenta lo que falta. Copia también los adjuntos `PENDING` y salta los
      `DELETING`, los `EXPIRING` y los `EXPIRED` (punto 7).
+     > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5: la copia y `--verify`
+     > recorren también los archivos de la firma del producto (`product_signature_attachments`), en el mismo orden de
+     > `_id` y con el mismo avance por organización, y saltan los que su retención reclamó o purgó.
   3. **Cierre.** Cuando `--verify` informa cero faltantes en todas las organizaciones, se quitan las variables del
      anterior. El almacén anterior se borra después, a mano y **después del siguiente respaldo** del vigente, nunca en
      automático.
@@ -208,6 +213,13 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   propia y la nube se comportan igual.
 - **Descartado:** solo ciclo de vida de S3 (no sabe del ticket, no sirve en GridFS); las dos cosas como fuentes de
   verdad (dos relojes que no coinciden).
+
+> Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5: los archivos de la firma del
+> producto tienen su propia tarea diaria, `products.expire-signature-attachments`, una por organización y con los pasos
+> de este punto. Toma el plazo «Conservar los adjuntos» del punto 5, pero lo cuenta siempre desde que el archivo se quitó
+> de la firma (el modo del punto 6 no aplica); un archivo que la firma usa nunca se borra. Lo purgado queda como en el
+> punto 8 (sin contenido, nombre ni SHA-256) y responde 404; la auditoría es
+> `products.signature-attachments-expired` por producto, con los ids, la cantidad y los bytes (punto 9).
 
 ### 8. Qué queda de un adjunto expirado
 - **Decisión:** al expirar se borran el contenido **y el nombre del archivo** (el campo bajo `pii`), sin esperar al
