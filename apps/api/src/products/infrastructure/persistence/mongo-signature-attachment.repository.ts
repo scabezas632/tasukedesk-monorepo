@@ -5,16 +5,23 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { SignatureAttachment } from '../../domain/signature-attachment.js';
-import type { SignatureAttachmentRepository } from '../../domain/signature-attachment.repository.js';
+import type { ExpirableSignatureTotals, SignatureAttachmentRepository } from '../../domain/signature-attachment.repository.js';
 import type { SignatureAttachmentDoc } from './signature-attachment.schema.js';
 
+/** A row no run claimed nor expired: the only rows `listOf`, `find` and the claim see. */
+const KEPT = { expiryState: { $exists: false } } as const;
+const EXPIRING = 'EXPIRING';
+const EXPIRED = 'EXPIRED';
+const BY_DETACHMENT = { detachedAt: 1, _id: 1 } as const;
+
+/** Only for a row that is not expired: an expired one has no name nor hash any more. */
 const toEntity = (doc: SignatureAttachmentDoc): SignatureAttachment => ({
   id: fromBinary(doc._id),
   productId: fromBinary(doc.productId),
-  filename: doc.pii.filename,
+  filename: doc.pii?.filename ?? '',
   type: doc.type,
   size: doc.size,
-  sha256: doc.sha256,
+  sha256: doc.sha256 ?? '',
   scanStatus: doc.scanStatus as ScanStatus,
   uploadedBy: fromBinary(doc.uploadedBy),
   uploadedAt: doc.uploadedAt,
@@ -45,20 +52,63 @@ export class MongoSignatureAttachmentRepository implements SignatureAttachmentRe
   async listOf(productId: string): Promise<SignatureAttachment[]> {
     const product = canonicalUuid(productId);
     if (product === undefined) return [];
-    const docs = await this.files.find({ productId: toBinary(product) }, { sort: { _id: 1 } });
+    const docs = await this.files.find({ productId: toBinary(product), ...KEPT }, { sort: { _id: 1 } });
     return docs.map(toEntity);
   }
 
   async find(productId: string, attachmentId: string): Promise<Option<SignatureAttachment>> {
     const [product, id] = [canonicalUuid(productId), canonicalUuid(attachmentId)];
     if (product === undefined || id === undefined) return None;
-    const doc = await this.files.findOne({ _id: toBinary(id), productId: toBinary(product) });
+    const doc = await this.files.findOne({ _id: toBinary(id), productId: toBinary(product), ...KEPT });
     return doc === null ? None : Some(toEntity(doc));
   }
 
   async markDetached(productId: string, attachmentId: string, at: Date): Promise<void> {
     const [product, id] = [canonicalUuid(productId), canonicalUuid(attachmentId)];
     if (product === undefined || id === undefined) return;
-    await this.files.updateOne({ _id: toBinary(id), productId: toBinary(product), detachedAt: null }, { $set: { detachedAt: at } });
+    await this.files.updateOne({ _id: toBinary(id), productId: toBinary(product), detachedAt: null, ...KEPT }, { $set: { detachedAt: at } });
+  }
+
+  async findExpirable(detachedBefore: Date, limit: number): Promise<SignatureAttachment[]> {
+    return (await this.files.find({ detachedAt: { $ne: null, $lt: detachedBefore }, ...KEPT }, { sort: BY_DETACHMENT, limit })).map(toEntity);
+  }
+
+  /** The sizes only, summed as the cursor goes: the chokepoint offers no aggregation pipeline (ADR-0030). */
+  async countExpirable(detachedBefore: Date): Promise<ExpirableSignatureTotals> {
+    let count = 0;
+    let bytes = 0;
+    await this.files.driver.each({ detachedAt: { $ne: null, $lt: detachedBefore }, ...KEPT }, { projection: { size: 1 } }, (doc) => {
+      count += 1;
+      bytes += doc.size;
+    });
+    return { count, bytes };
+  }
+
+  async findExpiring(limit: number): Promise<SignatureAttachment[]> {
+    return (await this.files.find({ expiryState: EXPIRING }, { sort: BY_DETACHMENT, limit })).map(toEntity);
+  }
+
+  async claimForExpiry(attachmentId: string): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.files.updateOne({ _id: toBinary(id), detachedAt: { $ne: null }, ...KEPT }, { $set: { expiryState: EXPIRING } });
+    return matchedCount === 1;
+  }
+
+  async releaseExpiryClaim(attachmentId: string): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.files.updateOne({ _id: toBinary(id), expiryState: EXPIRING }, { $unset: { expiryState: '' } });
+    return matchedCount === 1;
+  }
+
+  async markExpired(attachmentId: string, at: Date): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.files.updateOne(
+      { _id: toBinary(id), expiryState: EXPIRING },
+      { $set: { expiryState: EXPIRED, expiredAt: at }, $unset: { pii: '', sha256: '' } }, // ADR-0072 §8: nothing of the name nor of the content is left
+    );
+    return matchedCount === 1;
   }
 }

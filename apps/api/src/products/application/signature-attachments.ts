@@ -1,3 +1,4 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { AttachmentNotAvailableError, AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
@@ -16,12 +17,15 @@ import type { SignatureAttachmentRepository } from '../domain/signature-attachme
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
 import type { ProductMemberReadPolicy } from './product-member-read.policy.js';
 import type { SignatureFileRefusal, SignatureFileStore, StoredSignatureFile } from './ports/signature-file.store.js';
+import { expireSignatureAttachmentsTaskOf } from './signature-attachment-expiry.js';
 
 /** What every use case of the signature's files needs: the product (its caps and its template), the rows of the files, their bytes, and who may do what. */
 export interface SignatureAttachmentDeps {
   readonly products: ProductRepository;
   readonly files: SignatureAttachmentRepository;
   readonly fileStore: SignatureFileStore;
+  /** The purge of the detached files (ADR-0072 §7): scheduled when a file leaves the signature. */
+  readonly scheduler: Scheduler;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   /** The PRODUCT_ADMIN of the product (and the tenant admin): upload, list, remove. */
@@ -180,10 +184,11 @@ export type RemoveSignatureAttachmentError = ProductAdministrationNotAllowedErro
 /**
  * ADR-0087 §5: the signature stops having one of its files, by the PRODUCT_ADMIN of the product. A file the signature still shows stays (422
  * `INVALID_REPLY_SETTINGS`, `ATTACHMENT_IN_USE`). Only detached: its row and its bytes stay, because the replies stored with a signature that showed it still
- * show it. Their purge is pending (retention, ADR-0072).
+ * show it, until the organization's retention counted from now runs out (ADR-0072 §5-§8, decision S1): the daily purge of the organization is scheduled in
+ * the same unit of work (one at a time; it only reports until the retention is saved).
  */
 export class RemoveSignatureAttachment {
-  constructor(private readonly deps: Pick<SignatureAttachmentDeps, 'products' | 'files' | 'configuration' | 'unitOfWork' | 'contexts'>) {}
+  constructor(private readonly deps: Pick<SignatureAttachmentDeps, 'products' | 'files' | 'scheduler' | 'configuration' | 'unitOfWork' | 'contexts'>) {}
 
   async execute(command: RemoveSignatureAttachmentCommand): Promise<Result<void, RemoveSignatureAttachmentError>> {
     const productId = canonicalUuid(command.productId) ?? command.productId;
@@ -199,6 +204,7 @@ export class RemoveSignatureAttachment {
       const saved = await this.deps.products.save(product);
       if (saved.isErr()) return saved;
       await this.deps.files.markDetached(product.id, command.attachmentId, ctx.now); // detach accepted it: an id, in any letter case
+      await this.deps.scheduler.schedule(expireSignatureAttachmentsTaskOf(ctx.now));
       return Ok(undefined);
     });
   }
@@ -219,8 +225,9 @@ export type OpenSignatureAttachmentError = ProductAdministrationNotAllowedError 
 
 /**
  * ADR-0087 §5: the bytes of one file of the signature, for every agent with a role in the product (ADR-0038 reads): the preview of the panel and the signature
- * of a stored reply, which may show a file the signature has since dropped, so detached files are served too. 404 for a file that is not the product's; 409
- * for one the scanner holds back. The bytes come from the store of the organization; a row whose bytes are gone is a fault (500), not an outcome.
+ * of a stored reply, which may show a file the signature has since dropped, so detached files are served too. 404 for a file that is not the product's or
+ * whose retention purged it (the reply then shows the image's label); 409 for one the scanner holds back. The bytes come from the store of the
+ * organization; a kept row whose bytes are gone is a fault (500), not an outcome.
  */
 export class OpenSignatureAttachment {
   constructor(private readonly deps: Pick<SignatureAttachmentDeps, 'files' | 'fileStore' | 'reads'>) {}
@@ -251,8 +258,8 @@ export interface SignatureAttachmentContent {
 /**
  * ADR-0087 §7 (task T5): what the delivery of a reply reads to attach the images of its stored signature as `cid:` parts: the media type and the bytes of one
  * file of the product's signature, attached or detached (the signature was resolved when the reply was written). No actor: the delivery is the system's, and
- * golden rule 1 is `ReplyToCustomer`'s, which wrote the reply. 404 for a file that is not the product's, 409 for one the scanner holds back; a row whose bytes
- * are gone is a fault.
+ * golden rule 1 is `ReplyToCustomer`'s, which wrote the reply. 404 for a file that is not the product's or that its retention purged (the e-mail then
+ * writes the image's label), 409 for one the scanner holds back; a kept row whose bytes are gone is a fault.
  */
 export class ReadSignatureAttachmentContent {
   constructor(private readonly deps: Pick<SignatureAttachmentDeps, 'files' | 'fileStore'>) {}

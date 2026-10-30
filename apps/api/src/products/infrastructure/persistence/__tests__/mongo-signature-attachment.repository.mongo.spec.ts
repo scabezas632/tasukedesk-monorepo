@@ -36,6 +36,23 @@ describe('MongoSignatureAttachmentRepository', () => {
     expect([raw?.['_id'], raw?.['productId'], raw?.['uploadedBy']].map((value) => (value as { sub_type: number }).sub_type)).toEqual([4, 4, 4]);
   });
 
+  it('keeps of an expired file only its id, product, type, size, scan and dates: no name, no hash (ADR-0072 §8)', async () => {
+    await files.deleteMany({});
+    const at = new Date('2027-01-01T00:00:00.000Z');
+    await repository.add(aSignatureFile(1, { detachedAt: new Date('2026-10-30T11:00:00.000Z') }));
+    expect(await repository.claimForExpiry(aSignatureFile(1).id)).toBe(true);
+    expect((await db.connection.collection(SIGNATURE_ATTACHMENTS_COLLECTION).findOne({ _id: toBinary(aSignatureFile(1).id) }))?.['expiryState']).toBe('EXPIRING');
+    expect(await repository.markExpired(aSignatureFile(1).id, at)).toBe(true);
+    const raw = await db.connection.collection(SIGNATURE_ATTACHMENTS_COLLECTION).findOne({ _id: toBinary(aSignatureFile(1).id) });
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'detachedAt', 'expiredAt', 'expiryState', 'productId', 'scanStatus', 'size', 'tenantId', 'type', 'uploadedAt', 'uploadedBy']);
+    expect([raw?.['expiryState'], raw?.['expiredAt']]).toEqual(['EXPIRED', at]);
+  });
+
+  it('finds the detached files of an organization by an index that starts with the tenant', async () => {
+    const indexes = (await files.collection.indexes()).map((index) => index.key);
+    expect(indexes).toContainEqual({ tenantId: 1, detachedAt: 1, _id: 1 });
+  });
+
   it('lists the files of a product by an index that starts with the tenant', async () => {
     const indexes = (await files.collection.indexes()).map((index) => index.key);
     expect(indexes).toContainEqual({ tenantId: 1, productId: 1, _id: 1 });

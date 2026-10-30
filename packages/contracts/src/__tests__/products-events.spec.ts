@@ -28,6 +28,8 @@ const valid = {
   'products.sla-policy-deleted': { productId: ID, policyId: POLICY, defaultPolicyId: ID },
   'products.default-sla-policy-changed': { productId: ID, policyId: POLICY, previousPolicyId: ID },
   'products.company-sla-policy-assigned': { productId: ID, companyId: COMPANY, policyId: POLICY },
+  // ADR-0072 §9, ADR-0087 §5: detached signature files purged by their retention, by id, count and bytes; never a name nor a hash.
+  'products.signature-attachments-expired': { productId: ID, attachmentIds: [TEAM, POLICY], count: 2, bytes: 2048 },
 } as const;
 
 describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
@@ -64,6 +66,10 @@ describe('productsEventSchemas (outbox payload contracts, ADR-0021)', () => {
     ['an SLA policy event with the policy name in it', 'products.sla-policy-created', { productId: ID, policyId: POLICY, policyName: 'Premium' }],
     ['an assignment that names a company that is not an id', 'products.company-sla-policy-assigned', { productId: ID, companyId: 'Acme', policyId: POLICY }],
     ['a customer identity event with the issuer in it', 'products.customer-identity-configured', { productId: ID, issuer: 'https://auth.acme.example.com' }],
+    ['a signature purge without files', 'products.signature-attachments-expired', { productId: ID, attachmentIds: [], count: 0, bytes: 0 }],
+    ['a signature purge that names a file by its name', 'products.signature-attachments-expired', { productId: ID, attachmentIds: ['logo.png'], count: 1, bytes: 10 }],
+    ['a signature purge with negative bytes', 'products.signature-attachments-expired', { productId: ID, attachmentIds: [TEAM], count: 1, bytes: -1 }],
+    ['a signature purge with the hash in it', 'products.signature-attachments-expired', { productId: ID, attachmentIds: [TEAM], count: 1, bytes: 10, sha256: 'a'.repeat(64) }],
     ['a customer identity event with the key set URL in it', 'products.customer-identity-configured', { productId: ID, jwksUri: 'https://auth.acme.example.com/jwks.json' }],
   ] as const)('refuses %s', (_, type, payload) => {
     expect(productsEventSchemas[type].safeParse(payload).success).toBe(false);

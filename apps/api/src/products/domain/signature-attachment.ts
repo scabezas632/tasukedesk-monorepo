@@ -16,7 +16,8 @@ export interface SignatureAttachment {
   readonly uploadedAt: Date;
   /**
    * When the signature stopped having it; `null` while it is one of its files. A detached file keeps its row and its bytes: the replies stored with the
-   * signature that showed it still show it (ADR-0087 §5, the signature is resolved and kept with each reply). No purge yet: its retention is pending.
+   * signature that showed it still show it (ADR-0087 §5, the signature is resolved and kept with each reply), until the organization's retention counted
+   * from this instant runs out (ADR-0072 §5-§8): then its bytes, name and hash are purged and the file reads as not found (a reply shows the image's label).
    */
   readonly detachedAt: Date | null;
 }

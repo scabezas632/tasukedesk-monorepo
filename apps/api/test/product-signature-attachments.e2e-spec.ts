@@ -1,6 +1,8 @@
 import { replyScheduledSchema, signatureAttachmentListSchema, signatureAttachmentSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FILES } from './support/files.js';
@@ -9,10 +11,11 @@ import { SECRET_BODY } from './support/ticketing-world.js';
 
 /**
  * The files of a product's signature through the real app (ADR-0087 §5, assumption A6): its PRODUCT_ADMIN uploads, lists and removes them; every agent of the product
- * reads their bytes; the signature shows them as `![alt](attachment:<id>)` and a reply keeps the resolved markdown, the smart fields escaped.
+ * reads their bytes; the signature shows them as `![alt](attachment:<id>)` and a reply keeps the resolved markdown, the smart fields escaped. A detached file is
+ * purged once the organization's retention, counted from its detachment, runs out (ADR-0072 §7-§10, decision S1). The runner is driven by hand.
  */
 describe('products through the app: /v1/products/:productId/reply-settings/signature-attachments', () => {
-  const world = configurationWorld();
+  const world = configurationWorld({ scheduler: { enabled: false } });
   const { w } = world;
   const base = (productId: string) => `/v1/products/${productId}/reply-settings/signature-attachments`;
   const upload = (who: Headers, content: Buffer = FILES.png, filename = 'Logo Acme.png', productId = w.productA): request.Test =>
@@ -25,7 +28,7 @@ describe('products through the app: /v1/products/:productId/reply-settings/signa
   const storedBytes = (fileId: string): Promise<number> => w.count('attachment_contents.files', { _id: toBinary(fileId) });
 
   beforeEach(async () => {
-    await w.connection.collection('product_signature_attachments').deleteMany({});
+    await Promise.all(['product_signature_attachments', 'retention_settings', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
   });
 
   it('keeps a logo of the PRODUCT_ADMIN, lists it, lets the signature show it, and keeps the resolved markdown with a reply', async () => {
@@ -106,5 +109,41 @@ describe('products through the app: /v1/products/:productId/reply-settings/signa
     expect(w.problem(await remove(admin, '01900000-0000-7000-8000-0000000000f9').expect(404)).code).toBe('ATTACHMENT_NOT_FOUND');
     await configure(admin, '{{agent.displayName}}').expect(204);
     await remove(admin, id).expect(204);
+  });
+
+  it('purges a file detached longer ago than the retention once it is saved: its bytes and name go, it reads as not found, the audit says how many', async () => {
+    const DAY_MS = 86_400_000;
+    const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    const admin = await world.productAdminOf(w.productA);
+    const detached = signatureAttachmentSchema.parse((await upload(admin).expect(201)).body).id;
+    const attached = signatureAttachmentSchema.parse((await upload(admin, FILES.png, 'Otro.png').expect(201)).body).id;
+    await configure(admin, `![Acme](attachment:${attached})`).expect(204);
+    await remove(admin, detached).expect(204);
+    expect(await w.count('scheduled_tasks', { type: 'products.expire-signature-attachments', status: 'PENDING' })).toBe(1); // the detach schedules the purge
+    const longAgo = new Date(w.clock.now().getTime() - 8 * DAY_MS);
+    await w.connection.collection('product_signature_attachments').updateMany({}, { $set: { uploadedAt: longAgo } });
+    await w.connection.collection('product_signature_attachments').updateOne({ _id: toBinary(detached) }, { $set: { detachedAt: longAgo } });
+
+    await runner.runDue(); // nobody saved the retention: it only reports
+    await download(w.agent(w.ada), detached).expect(200);
+    expect(await storedBytes(detached)).toBe(1);
+
+    await w.as(w.http.put('/v1/installation/attachment-retention'), w.agent(w.root)).send({ days: 7, startsFrom: 'UPLOADED', confirmedCount: 0 }).expect(200);
+    await w.dispatcher.drain(); // the save brings the run forward
+    await runner.runDue();
+    await w.dispatcher.drain();
+
+    expect(w.problem(await download(w.agent(w.ada), detached).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND');
+    expect(await storedBytes(detached)).toBe(0);
+    const row = await w.connection.collection('product_signature_attachments').findOne({ _id: toBinary(detached) });
+    expect(row).toMatchObject({ expiryState: 'EXPIRED', detachedAt: longAgo });
+    expect([row?.['pii'], row?.['sha256']]).toEqual([undefined, undefined]);
+    await download(w.agent(w.ada), attached).expect(200); // the file the signature still has stays, however old
+    expect(await storedBytes(attached)).toBe(1);
+    const events = await w.connection.collection('outbox').find({ type: 'products.signature-attachments-expired' }).toArray();
+    expect(events.map((event): unknown => event.payload)).toEqual([{ productId: w.productA, attachmentIds: [detached], count: 1, bytes: FILES.png.length }]);
+    expect(JSON.stringify(events)).not.toContain('Logo Acme');
+    const entries = (await w.audit.listByAggregate('Product', w.productA)).filter((e) => e.eventType === 'products.signature-attachments-expired');
+    expect(entries.map((e) => [e.actor, e.facts])).toEqual([[{ type: 'SYSTEM', id: 'attachment-retention' }, { productId: w.productA, count: 1 }]]);
   });
 });

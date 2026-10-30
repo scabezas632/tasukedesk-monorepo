@@ -40,4 +40,14 @@ export const productsEventSchemas = {
   'products.default-sla-policy-changed': z.strictObject({ productId: id, policyId: id, previousPolicyId: id }),
   /** §3: a company of the organization is assigned a policy of the product; `policyId` null clears the assignment (the default applies). Ids only (golden rule 7). */
   'products.company-sla-policy-assigned': z.strictObject({ productId: id, companyId: id, policyId: id.nullable() }),
+  /**
+   * ADR-0072 §9, ADR-0087 §5: the retention of these files the product's signature had dropped ran out (counted from their detachment) and their content and
+   * names were deleted, by the system. One event per product and run of the purge: the files by id, how many and their bytes. Never a file name nor a SHA-256.
+   */
+  'products.signature-attachments-expired': z.strictObject({
+    productId: id,
+    attachmentIds: z.array(id).min(1),
+    count: z.number().int().min(1),
+    bytes: z.number().int().min(0),
+  }),
 } as const;

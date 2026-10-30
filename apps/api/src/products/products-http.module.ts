@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { MalwareScanner } from '../ticketing/application/ports/malware.scanner.js';
 import type { AttachmentStore } from '../ticketing/application/ports/attachment.store.js';
@@ -8,13 +9,25 @@ import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/
 import { TicketingCannedResponseFiles } from '../ticketing/infrastructure/canned-response-files.js';
 import { AttachmentUploadInterceptor } from '../ticketing/infrastructure/http/attachment-upload.interceptor.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
-import { ATTACHMENT_STORE, MALWARE_SCANNER } from '../ticketing/ticketing.tokens.js';
+import { ATTACHMENT_RETENTION_READER, ATTACHMENT_STORE, MALWARE_SCANNER } from '../ticketing/ticketing.tokens.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { CompanyRepository } from '../contacts/domain/company.repository.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
+import { NOOP_METRICS } from '../shared/application/metrics.js';
+import type { Metrics } from '../shared/application/metrics.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
+import { EVENT_HANDLER_REGISTRY, EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { METRICS } from '../shared/infrastructure/metrics/metrics.tokens.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import type { ScheduledTaskHandlerRegistry } from '../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULED_TASK_HANDLER_REGISTRY, SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { SharedModule } from '../shared/shared.module.js';
@@ -27,11 +40,15 @@ import { ProductConfigurationPolicy } from './application/product-configuration.
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ProductReadPolicy } from './application/product-read.policy.js';
 import type { SignatureFileStore } from './application/ports/signature-file.store.js';
+import type { SignatureFileRetentionReader } from './application/ports/signature-file-retention.reader.js';
+import { ExpireSignatureAttachments } from './application/signature-attachment-expiry.js';
 import { AddSignatureAttachment, ListSignatureAttachments, OpenSignatureAttachment, RemoveSignatureAttachment } from './application/signature-attachments.js';
 import type { SignatureAttachmentDeps } from './application/signature-attachments.js';
 import type { SignatureAttachmentRepository } from './domain/signature-attachment.repository.js';
 import { MAX_SIGNATURE_FILE_BYTES } from './domain/signature-files.js';
 import { SignatureAttachmentsController } from './infrastructure/http/signature-attachments.controller.js';
+import { ExpireSignatureAttachmentsTaskHandler } from './infrastructure/signature-files/expire-signature-attachments.task-handler.js';
+import { SignatureRetentionConfiguredHandler } from './infrastructure/signature-files/signature-retention-configured.handler.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import { ContactsSlaCompanyDirectory } from './infrastructure/contacts-sla-company.directory.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
@@ -46,14 +63,35 @@ import { ProductsModule } from './products.module.js';
 import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY } from './products.tokens.js';
 
 /**
+ * ADR-0072 §7, §10 for the signature files (ADR-0087 §5): the daily purge of the detached ones, brought forward when the retention is saved. Registered
+ * before the runner and the dispatcher start (a late registration fails the boot).
+ */
+@Injectable()
+class SignatureFileExpiryRegistration implements OnModuleInit {
+  constructor(
+    @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
+    @Inject(EVENT_HANDLER_REGISTRY) private readonly events: EventHandlerRegistry,
+    @Inject(ExpireSignatureAttachments) private readonly expiry: ExpireSignatureAttachments,
+    @Inject(SCHEDULER) private readonly scheduler: Scheduler,
+  ) {}
+
+  onModuleInit(): void {
+    this.tasks.register(new ExpireSignatureAttachmentsTaskHandler(this.expiry));
+    this.events.register(new SignatureRetentionConfiguredHandler(this.scheduler));
+  }
+}
+
+/**
  * The HTTP side of the products context (ADR-0016): the controllers of the configuration API. They authenticate with the guards of the identity context, which imports
  * `ProductsModule` for its ports, so they live in a module of their own instead of in `ProductsModule` (that would be a cycle). For the same reason the use cases of the SLA
  * policies that name companies of the organization (ADR-0060 §3, §6) are built here: contacts imports `ProductsModule`, so only this module sees the company registry. So
- * are the use cases of the signature's files (ADR-0087 §5): their bytes go to ticketing's attachment store, and ticketing imports `ProductsModule`.
+ * are the use cases of the signature's files (ADR-0087 §5): their bytes go to ticketing's attachment store, and ticketing imports `ProductsModule`; so is
+ * their purge (ADR-0072 §7), which asks ticketing's `AttachmentRetentionReader` for the organization's retention.
  */
 @Module({
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
-  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, ConfigModule.forFeature(attachmentsConfig)],
+  // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
+  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig)],
   controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController],
   providers: [
     // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
@@ -65,21 +103,30 @@ import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS,
     },
     {
       provide: SIGNATURE_ATTACHMENT_DEPS,
-      useFactory: (products: ProductRepository, files: SignatureAttachmentRepository, fileStore: SignatureFileStore, unitOfWork: UnitOfWork, contexts: DomainContextFactory): SignatureAttachmentDeps => ({
+      useFactory: (products: ProductRepository, files: SignatureAttachmentRepository, fileStore: SignatureFileStore, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory): SignatureAttachmentDeps => ({
         products,
         files,
         fileStore,
+        scheduler,
         unitOfWork,
         contexts,
         configuration: new ProductConfigurationPolicy(),
         reads: new ProductMemberReadPolicy(),
       }),
-      inject: [PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: AddSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new AddSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
     { provide: ListSignatureAttachments, useFactory: (deps: SignatureAttachmentDeps) => new ListSignatureAttachments(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
     { provide: RemoveSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new RemoveSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
     { provide: OpenSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new OpenSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
+    {
+      provide: ExpireSignatureAttachments,
+      // The reader the expiry of the ticket attachments asks (ADR-0072 §5): the organization's «Conservar los adjuntos», read on every run.
+      useFactory: (deps: SignatureAttachmentDeps, retention: SignatureFileRetentionReader, events: EventRecorder, metrics: Metrics | undefined) =>
+        new ExpireSignatureAttachments({ files: deps.files, fileStore: deps.fileStore, retention, events, unitOfWork: deps.unitOfWork, contexts: deps.contexts, logger: new NestAppLogger(ExpireSignatureAttachments.name), metrics: metrics ?? NOOP_METRICS }),
+      inject: [SIGNATURE_ATTACHMENT_DEPS, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, { token: METRICS, optional: true }],
+    },
+    SignatureFileExpiryRegistration,
     AttachmentUploadInterceptor,
     { provide: SLA_COMPANY_DIRECTORY, useFactory: (companies: CompanyRepository) => new ContactsSlaCompanyDirectory(companies), inject: [COMPANY_REPOSITORY] },
     {
