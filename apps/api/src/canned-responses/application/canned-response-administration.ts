@@ -21,6 +21,7 @@ import type { CannedResponseAttachmentRepository } from '../domain/canned-respon
 import type { CannedResponseRepository } from '../domain/canned-response.repository.js';
 import type { CannedResponsePolicy } from './canned-response.policy.js';
 import type { CannedResponseFileStore } from './ports/canned-response-file.store.js';
+import type { CannedResponseInlineImages } from './ports/canned-response-inline-images.js';
 import type { CannedResponseProductDirectory } from './ports/canned-response-product.directory.js';
 import type { CannedResponseTeamDirectory } from './ports/canned-response-team.directory.js';
 import type { CannedResponseTopicDirectory } from './ports/canned-response-topic.directory.js';
@@ -40,6 +41,8 @@ export interface CannedResponseAdministrationDeps {
   readonly fileStore: CannedResponseFileStore;
   /** What one reply that goes out may carry (ADR-0049 §2): what a quick reply may carry too. */
   readonly fileLimits: CannedResponseFileLimits;
+  /** Which of its files its text may show inline (ADR-0087 §2): ticketing's rule. */
+  readonly inlineImages: CannedResponseInlineImages;
   /** For the bytes a store could not delete once their rows were gone: a line with ids, for an operator. */
   readonly logger: AppLogger;
 }
@@ -199,9 +202,27 @@ export class UpdateCannedResponse extends CannedResponseChange<UpdateCannedRespo
     );
   }
 
-  protected check(reply: CannedResponse): Promise<Result<void, InvalidCannedResponseError | CannedResponseNameTakenError>> {
-    return checkPlacement(this.deps, reply);
+  protected async check(reply: CannedResponse): Promise<Result<void, InvalidCannedResponseError | CannedResponseNameTakenError>> {
+    const files = await checkInlineFiles(this.deps, reply);
+    return files.isErr() ? files : checkPlacement(this.deps, reply);
   }
+}
+
+/**
+ * ADR-0087 §2, §6: what the aggregate cannot see of the files its text shows and names inline (all its own: the aggregate checked it), since their rows say it:
+ * an inline image is a raster image a browser draws (a PDF may only be named), and no referenced file is held back by the scanner. A file the scanner holds
+ * back later is left out when the reply is inserted, and its reference becomes text.
+ */
+async function checkInlineFiles(deps: CannedResponseAdministrationDeps, reply: CannedResponse): Promise<Result<void, InvalidCannedResponseError>> {
+  const { images, files } = reply.inlineReferences();
+  if (images.length === 0 && files.length === 0) return Ok(undefined);
+  const rows = new Map((await deps.files.listOf([reply.id])).map((file) => [file.id, file]));
+  for (const id of [...images, ...files]) {
+    const row = rows.get(id);
+    if (row === undefined || !row.isCopyable) return Err(new InvalidCannedResponseError('text', 'ATTACHMENT_NOT_AVAILABLE'));
+  }
+  if (images.some((id) => !deps.inlineImages.showsInline(rows.get(id)?.toSnapshot().type ?? ''))) return Err(new InvalidCannedResponseError('text', 'ATTACHMENT_NOT_INLINE_IMAGE'));
+  return Ok(undefined);
 }
 
 /** ADR-0080 §8: an archived reply is not offered; it keeps its files and frees its title and shortcut. */

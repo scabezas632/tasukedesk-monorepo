@@ -1,5 +1,7 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { renderCannedResponse } from '../../shared/kernel/canned-response-template.js';
+import { plainTextOf } from '../../shared/kernel/message-body.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -201,7 +203,9 @@ export interface SkippedCannedResponseAttachment {
 
 export interface RenderedCannedResponse {
   readonly cannedResponseId: string;
+  /** Markdown of the subset (ADR-0087 §6) for the ticket's composers; the plain text of it for an escalation's notes, which are plain text. */
   readonly text: string;
+  readonly textFormat: MessageBodyFormat;
   readonly attachments: readonly RenderedCannedResponseAttachment[];
   readonly skipped: readonly SkippedCannedResponseAttachment[];
 }
@@ -240,36 +244,41 @@ export class RenderCannedResponse {
       this.deps.products.nameOf(ticket.productId),
       actor.type === 'AGENT' ? this.deps.agents.displayNameOf(actor.agentId) : Promise.resolve(undefined),
     ]);
-    const text = renderCannedResponse(reply.text, {
-      contactFirstName: ticket.contactFirstName,
-      ticketNumber: ticket.ticketNumber,
-      productName: productName.unwrapOr(''),
-      agentDisplayName: agentDisplayName?.unwrapOr('') ?? '',
-    });
-    return Ok({ cannedResponseId: reply.id, text, ...(await this.insertFiles(actor, reply, ticket, composer)) });
+    const { copies, ...files } = await this.insertFiles(actor, reply, ticket, composer);
+    // ADR-0087 §6: the references of the text point at the copies; one to a file that was not copied becomes its text (see renderCannedResponse).
+    const text = renderCannedResponse(
+      reply.text,
+      { contactFirstName: ticket.contactFirstName, ticketNumber: ticket.ticketNumber, productName: productName.unwrapOr(''), agentDisplayName: agentDisplayName?.unwrapOr('') ?? '' },
+      copies,
+    );
+    // The notes of an escalation are plain text (ADR-0056), not of the subset: they take the plain text of the reply, never its marks.
+    if (composer === CannedResponseComposer.ESCALATION_NOTE) return Ok({ cannedResponseId: reply.id, text: plainTextOf(text, 'MARKDOWN'), textFormat: 'PLAIN', ...files });
+    return Ok({ cannedResponseId: reply.id, text, textFormat: 'MARKDOWN', ...files });
   }
 
   /**
    * ADR-0080 §7: each `CLEAN` or `NOT_SCANNED` file of the reply becomes a pending upload of the ticket for the caller (ticketing copies it); a `PENDING` or
    * `INFECTED` one is held back with its reason. The escalation's notes take no files: only the text goes in, and every file is reported left out. The limits of
-   * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2).
+   * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2). `copies`: the id of each copy, by the id
+   * of the file it copies, what the references of the text are rewritten to.
    */
   private async insertFiles(
     actor: ActorRef,
     reply: CannedResponseSnapshot,
     ticket: CannedResponseTargetTicket,
     composer: CannedResponseComposer,
-  ): Promise<Pick<RenderedCannedResponse, 'attachments' | 'skipped'>> {
-    if (reply.attachments.length === 0) return { attachments: [], skipped: [] };
+  ): Promise<Pick<RenderedCannedResponse, 'attachments' | 'skipped'> & { readonly copies: ReadonlyMap<string, string> }> {
+    const copies = new Map<string, string>();
+    if (reply.attachments.length === 0) return { attachments: [], skipped: [], copies };
     const rows = new Map((await this.deps.files.listOf([reply.id])).map((file) => [file.id, file]));
     const files = reply.attachments.flatMap(({ id }) => {
       const row = rows.get(id);
       return row === undefined ? [] : [row];
     });
-    if (composer === CannedResponseComposer.ESCALATION_NOTE) return { attachments: [], skipped: files.map((file) => ({ fileName: file.toSnapshot().filename, reason: 'COMPOSER_WITHOUT_FILES' })) };
+    if (composer === CannedResponseComposer.ESCALATION_NOTE) return { attachments: [], skipped: files.map((file) => ({ fileName: file.toSnapshot().filename, reason: 'COMPOSER_WITHOUT_FILES' })), copies };
     const copyable = files.filter((file) => file.isCopyable).map((file) => file.toSnapshot());
-    const copies = copyable.length === 0 ? [] : await this.deps.copier.copyIntoTicket(actor, ticket.ticketId, copyable.map(({ id, filename, type, size, sha256, scanStatus }) => ({ id, filename, type, size, sha256, scanStatus })));
-    const outcomes = new Map(copies.map((copy) => [copy.fileId, copy]));
+    const made = copyable.length === 0 ? [] : await this.deps.copier.copyIntoTicket(actor, ticket.ticketId, copyable.map(({ id, filename, type, size, sha256, scanStatus }) => ({ id, filename, type, size, sha256, scanStatus })));
+    const outcomes = new Map(made.map((copy) => [copy.fileId, copy]));
     const attachments: RenderedCannedResponseAttachment[] = [];
     const skipped: SkippedCannedResponseAttachment[] = [];
     for (const file of files) { // in the order the reply keeps its files
@@ -280,10 +289,12 @@ export class RenderCannedResponse {
       }
       const copy = outcomes.get(id);
       if (copy === undefined) throw new Error('Ticketing did not answer a file it was asked to copy'); // a broken adapter
-      if (copy.copied) attachments.push({ id: copy.attachmentId, fileName: filename, size, scanStatus });
-      else skipped.push({ fileName: filename, reason: copy.reason });
+      if (copy.copied) {
+        attachments.push({ id: copy.attachmentId, fileName: filename, size, scanStatus });
+        copies.set(id, copy.attachmentId);
+      } else skipped.push({ fileName: filename, reason: copy.reason });
     }
-    return { attachments, skipped };
+    return { attachments, skipped, copies };
   }
 }
 

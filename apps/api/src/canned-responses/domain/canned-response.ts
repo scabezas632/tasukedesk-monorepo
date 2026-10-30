@@ -1,6 +1,8 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
-import { parseCannedResponseTemplate } from '../../shared/kernel/canned-response-template.js';
+import { checkCannedResponseMarkdown, parseCannedResponseTemplate } from '../../shared/kernel/canned-response-template.js';
+import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
+import type { InlineReferences } from '../../shared/kernel/message-body.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -99,7 +101,10 @@ export interface CannedResponseSnapshot {
   title: string;
   shortcut: string | null;
   topicIds: string[];
-  /** A template of `CANNED_RESPONSE_FIELDS` (ADR-0080 §4); empty only when the reply carries files. Never in an event, a log or the audit trail. */
+  /**
+   * Markdown of the closed subset (ADR-0087 §6) and a template of `CANNED_RESPONSE_FIELDS` (ADR-0080 §4); empty only when the reply carries files. Its
+   * `attachment:` references are its own files. Never in an event, a log or the audit trail.
+   */
   text: string;
   /** Its own files (ADR-0080 §7), in the order they were added: their ids and sizes, what its limits need. Their names and bytes are elsewhere. */
   attachments: CannedResponseFileRef[];
@@ -155,8 +160,11 @@ function parseTopicIds(raw: readonly string[]): Result<string[], InvalidCannedRe
 
 type ParsedContent = Pick<CannedResponseSnapshot, 'usage' | 'title' | 'shortcut' | 'topicIds' | 'text'>;
 
-/** ADR-0080 §3, §4, §6: the content as it is stored, or the first rule it breaks. The text may be empty only when the reply carries files (ADR-0049 §7). */
-function parseContent(content: CannedResponseContent, attachmentCount: number): Result<ParsedContent, InvalidCannedResponseError> {
+/**
+ * ADR-0080 §3, §4, §6: the content as it is stored, or the first rule it breaks. The text may be empty only when the reply carries files (ADR-0049 §7). It is
+ * markdown of the subset (ADR-0087 §6) whose `attachment:` references are its own files (`attachmentIds`).
+ */
+function parseContent(content: CannedResponseContent, attachmentIds: readonly string[]): Result<ParsedContent, InvalidCannedResponseError> {
   if (!Object.values(CannedResponseUsage).includes(content.usage)) return invalid('usage', 'INVALID');
   const title = cleanTitle(content.title);
   if (title === '') return invalid('title', 'REQUIRED');
@@ -168,7 +176,9 @@ function parseContent(content: CannedResponseContent, attachmentCount: number): 
   const text = parseCannedResponseTemplate(content.text);
   if (text.isErr()) return invalid('text', text.unwrapErr());
   const body = text.unwrap() ?? '';
-  if (body === '' && attachmentCount === 0) return invalid('text', 'REQUIRED');
+  if (body === '' && attachmentIds.length === 0) return invalid('text', 'REQUIRED');
+  const markdown = checkCannedResponseMarkdown(body, attachmentIds);
+  if (markdown.isErr()) return invalid('text', markdown.unwrapErr());
   return Ok({ usage: content.usage, title, shortcut: shortcut.unwrap(), topicIds: topicIds.unwrap(), text: body });
 }
 
@@ -195,7 +205,7 @@ export class CannedResponse extends AggregateRoot<string> {
     if (productId === undefined) return invalid('productId', 'INVALID');
     const owner = parseOwner(input.owner);
     if (owner.isErr()) return owner;
-    const content = parseContent(input, 0);
+    const content = parseContent(input, []);
     if (content.isErr()) return content;
     const reply = new CannedResponse({
       id: ctx.nextId(),
@@ -261,7 +271,7 @@ export class CannedResponse extends AggregateRoot<string> {
   /** ADR-0080 §6, §8: replaces the whole content. An archived reply is restored first. Changes nothing, and records nothing, when the content is the same. */
   update(content: CannedResponseContent, ctx: DomainContext): Result<void, InvalidCannedResponseError | CannedResponseArchivedError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
-    const parsed = parseContent(content, this.state.attachments.length);
+    const parsed = parseContent(content, this.attachmentIds);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
     if (sameContent(next, this.state)) return Ok(undefined);
@@ -273,6 +283,11 @@ export class CannedResponse extends AggregateRoot<string> {
   /** The ids of its own files, in the order they were added. */
   get attachmentIds(): string[] {
     return this.state.attachments.map((file) => file.id);
+  }
+
+  /** ADR-0087 §6: the files its text shows inline (images) and names inline, each once, in text order: all of them its own. */
+  inlineReferences(): InlineReferences {
+    return inlineReferencesOf(this.state.text, 'MARKDOWN');
   }
 
   /**
@@ -289,13 +304,18 @@ export class CannedResponse extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** ADR-0080 §7: removes one of its own files (any letter case of its id). The last file of a reply without text stays: the reply would be empty. */
+  /**
+   * ADR-0080 §7: removes one of its own files (any letter case of its id). The last file of a reply without text stays: the reply would be empty. A file its
+   * text shows or names inline stays too (ADR-0087 §2): the text is edited first.
+   */
   detach(fileId: string, ctx: DomainContext): Result<void, CannedResponseArchivedError | AttachmentNotFoundError | InvalidCannedResponseError> {
     if (this.isArchived) return Err(new CannedResponseArchivedError());
     const id = canonicalUuid(fileId);
     const files = this.state.attachments;
     if (id === undefined || !files.some((file) => file.id === id)) return Err(new AttachmentNotFoundError());
     if (files.length === 1 && this.state.text === '') return invalid('text', 'REQUIRED');
+    const { images, files: named } = this.inlineReferences();
+    if ([...images, ...named].includes(id)) return invalid('text', 'ATTACHMENT_IN_TEXT');
     this.state = { ...this.state, attachments: files.filter((file) => file.id !== id), updatedAt: ctx.now };
     this.emit(CANNED_RESPONSE_UPDATED, ctx);
     return Ok(undefined);

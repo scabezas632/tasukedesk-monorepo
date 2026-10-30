@@ -32,6 +32,8 @@ import {
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from '../canned-response-administration.js';
 import type { CannedResponseAdministrationDeps, CreateCannedResponseCommand } from '../canned-response-administration.js';
 import { CannedResponsePolicy } from '../canned-response.policy.js';
+import { CannedResponseAttachment } from '../../domain/canned-response-attachment.js';
+import { ScanStatus } from '../../../shared/kernel/attachment-file.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -56,6 +58,9 @@ const helpDeskAgent = agent('AGENT', [HELP_DESK]);
 const billingAgent = agent('AGENT', [BILLING], GRACE);
 const foreignAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GRACE, tenantAdmin: false, memberships: [{ productId: OTHER_PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
+/** Ticketing's answer (ADR-0049 §4): the raster images a browser draws. */
+const rasterImages = { showsInline: (type: string): boolean => ['png', 'jpeg', 'gif', 'webp'].includes(type) };
+
 describe('quick reply administration (ADR-0080 §2, §6, §8)', () => {
   let replies: InMemoryCannedResponseRepository;
   let deps: CannedResponseAdministrationDeps;
@@ -76,6 +81,7 @@ describe('quick reply administration (ADR-0080 §2, §6, §8)', () => {
       files: new InMemoryCannedResponseAttachmentRepository(),
       fileStore: new FakeCannedResponseFileStore(),
       fileLimits: { maxFiles: 10, maxTotalBytes: 18 * 1024 * 1024 },
+      inlineImages: rasterImages,
       logger: new FakeAppLogger(),
     };
   });
@@ -225,6 +231,56 @@ describe('quick reply administration (ADR-0080 §2, §6, §8)', () => {
     ])('answers not found for %s', async (_, actor, author, overrides) => {
       const id = await create(author, overrides);
       expectErr(await new UpdateCannedResponse(deps).execute({ actor, cannedResponseId: id, ...content }), CannedResponseNotFoundError);
+    });
+
+    describe('its text shows and names its own files inline (ADR-0087 §2, §6)', () => {
+      const LOGO = '00000000-0000-7000-8000-000000000101';
+      const GUIDE = '00000000-0000-7000-8000-000000000102';
+      /** A team reply carrying its own files, as an upload leaves them: the reply lists each one and a row says what it is. */
+      const withFiles = async (...rows: readonly { readonly id: string; readonly type: string; readonly scanStatus?: ScanStatus }[]): Promise<string> => {
+        const id = await create(helpDeskAgent);
+        const reply = (await replies.findById(id)).unwrap();
+        const ctx = deps.contexts.create({ actor: helpDeskAgent });
+        for (const row of rows) {
+          expectOk(reply.attach({ id: row.id, size: 10 }, deps.fileLimits, ctx));
+          await deps.files.add(
+            CannedResponseAttachment.fromSnapshot({ id: row.id, cannedResponseId: id, filename: `${row.type}-file`, type: row.type, size: 10, sha256: 'a'.repeat(64), scanStatus: row.scanStatus ?? ScanStatus.CLEAN, uploadedBy: ADA, uploadedAt: new Date('2026-10-22T12:00:00.000Z') }),
+          );
+        }
+        expectOk(await replies.save(reply));
+        return id;
+      };
+      const update = (id: string, text: string) => new UpdateCannedResponse(deps).execute({ actor: helpDeskAgent, cannedResponseId: id, text });
+
+      it('saves an inline raster image and a file named inline', async () => {
+        const id = await withFiles({ id: LOGO, type: 'png' }, { id: GUIDE, type: 'pdf' });
+        const text = `![logo](attachment:${LOGO}) Mirá la [guía](attachment:${GUIDE})`;
+        expectOk(await update(id, text));
+        expect((await replies.findById(id)).unwrap().toSnapshot().text).toBe(text);
+      });
+
+      it('refuses to show inline a file that is no raster image a browser draws, and saves nothing', async () => {
+        const id = await withFiles({ id: GUIDE, type: 'pdf' });
+        const before = replies.outbox.length;
+        const error = expectErr(await update(id, `![guía](attachment:${GUIDE})`), InvalidCannedResponseError);
+        expect(error.problemField).toEqual({ field: 'text', reason: 'ATTACHMENT_NOT_INLINE_IMAGE' });
+        expect((await replies.findById(id)).unwrap().toSnapshot().text).toBe('Hola {{contact.firstName}}');
+        expect(replies.outbox).toHaveLength(before);
+      });
+
+      it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('refuses a reference to a file the scanner holds back (%s)', async (scanStatus) => {
+        const id = await withFiles({ id: LOGO, type: 'png', scanStatus });
+        const error = expectErr(await update(id, `![logo](attachment:${LOGO})`), InvalidCannedResponseError);
+        expect(error.problemField).toEqual({ field: 'text', reason: 'ATTACHMENT_NOT_AVAILABLE' });
+        expect(expectErr(await update(id, `[logo](attachment:${LOGO})`), InvalidCannedResponseError).reason).toBe('ATTACHMENT_NOT_AVAILABLE');
+      });
+
+      it('refuses a reference to a file of another reply', async () => {
+        const other = await withFiles({ id: LOGO, type: 'png' });
+        expect(other).toBeDefined();
+        const id = await create(helpDeskAgent, { title: 'Otra', shortcut: null });
+        expect(expectErr(await update(id, `![logo](attachment:${LOGO})`), InvalidCannedResponseError).reason).toBe('ATTACHMENT_NOT_LISTED');
+      });
     });
 
     it('answers not found for an unknown id or a value that is not an id', async () => {

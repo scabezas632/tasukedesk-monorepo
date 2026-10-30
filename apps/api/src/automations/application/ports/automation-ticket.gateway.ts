@@ -16,7 +16,8 @@ export type AutomationTicketChange =
   | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
   /**
    * ADR-0085 §3: an internal note authored by the rule: its own text as written, or the text of a PRODUCT quick reply, whose fields (ADR-0080 §4) ticketing
-   * fills with the ticket's values and `authorName` (the rule's name) for `{{agent.displayName}}`. A quick reply in a rule is only ever a note (golden rule 1).
+   * fills with the ticket's values and `authorName` (the rule's name) for `{{agent.displayName}}`. A quick reply in a rule is only ever a note (golden rule 1): a
+   * markdown note (ADR-0087 §6), its own text a plain one.
    */
   | {
       readonly type: 'ADD_INTERNAL_NOTE';

@@ -109,7 +109,11 @@ describe('CannedResponse', () => {
       ['an empty text without attachments', { text: '  ' }, 'text', 'REQUIRED'],
       ['a field outside the allowed set', { text: 'Te escribimos a {{contact.email}}' }, 'text', 'UNKNOWN_FIELD'],
       ['a malformed field', { text: 'Hola {{contact.firstName' }, 'text', 'MALFORMED'],
-      ['a text too long', { text: 'x'.repeat(5001) }, 'text', 'TOO_LONG'],
+      ['a text too long', { text: 'x'.repeat(10_001) }, 'text', 'TOO_LONG'],
+      ['markdown outside the subset (ADR-0087 §2)', { text: 'Hola <b>{{contact.firstName}}</b>' }, 'text', 'HTML_NOT_ALLOWED'],
+      ['a remote image', { text: '![x](https://example.com/x.png)' }, 'text', 'IMAGE_SOURCE_NOT_ALLOWED'],
+      ['a reference to a file it does not carry', { text: '[guía](attachment:00000000-0000-7000-8000-000000000101)' }, 'text', 'ATTACHMENT_NOT_LISTED'],
+      ['a field in a link address', { text: '[estado](https://example.com/{{ticket.number}})' }, 'text', 'FIELD_IN_LINK_ADDRESS'],
     ])('refuses %s, naming the field and never the value', (_, overrides, field, reason) => {
       const error = expectErr(CannedResponse.create(input(overrides), ctx()), InvalidCannedResponseError);
       expect(error.problemField).toEqual({ field, reason });
@@ -270,6 +274,27 @@ describe('CannedResponse', () => {
 
     it('refuses to detach a file it does not have', () => {
       expectErr(created().detach(file(1).id, ctx()), AttachmentNotFoundError);
+    });
+
+    it('takes markdown that shows and names its own files inline (ADR-0087 §6)', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1), limits, ctx()));
+      expectOk(reply.attach(file(2), limits, ctx()));
+      const text = `![logo](attachment:${file(1).id}) **Hola** {{contact.firstName}}, la [guía](attachment:${file(2).id})`;
+      expectOk(reply.update(content({ text }), ctx()));
+      expect(reply.toSnapshot().text).toBe(text);
+      expect(reply.inlineReferences()).toEqual({ images: [file(1).id], files: [file(2).id] });
+    });
+
+    it('keeps a file its text references: the reference would point at nothing (ADR-0087 §2)', () => {
+      const reply = created();
+      expectOk(reply.attach(file(1), limits, ctx()));
+      expectOk(reply.update(content({ text: `Mirá la [guía](attachment:${file(1).id})` }), ctx()));
+      reply.pullEvents();
+      const refused = expectErr(reply.detach(file(1).id, ctx()), InvalidCannedResponseError);
+      expect(refused.problemField).toEqual({ field: 'text', reason: 'ATTACHMENT_IN_TEXT' });
+      expect(reply.toSnapshot().attachments).toEqual([file(1)]);
+      expect(reply.pullEvents()).toEqual([]);
     });
 
     it('lets the text be empty while it carries a file, and not once the last one goes', () => {

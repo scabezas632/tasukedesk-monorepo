@@ -143,9 +143,12 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       case 'SET_STATUS_CATEGORY':
         return outcomeOf(ticketId, await this.deps.moveToCategory.execute({ ...base, category: change.category }));
       case 'ADD_INTERNAL_NOTE': {
+        // ADR-0087 §6: a quick reply is markdown of the subset and stays so in the note (rendered with no files: a rule's note carries none, so its references
+        // become their text); the text typed in the rule is plain text. Either way only ever an internal note (golden rule 1).
         const body = change.note.kind === 'TEXT' ? change.note.text : await this.render(ticketId, change.note.template, change.note.authorName);
+        const bodyFormat = change.note.kind === 'TEXT' ? 'PLAIN' : 'MARKDOWN';
         // One note per action of the rule on the event: its id is derived from the key, so a redelivered or retried event finds it there.
-        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, bodyFormat: 'PLAIN', noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
+        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, bodyFormat, noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
       }
     }
   }

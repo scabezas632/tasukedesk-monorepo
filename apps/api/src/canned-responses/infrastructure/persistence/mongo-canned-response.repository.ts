@@ -66,6 +66,7 @@ function toDocument(s: CannedResponseSnapshot): Omit<CannedResponseDoc, 'version
     shortcut: s.shortcut,
     topicIds: s.topicIds.map(toBinary),
     text: s.text,
+    textFormat: 'MARKDOWN',
     attachments: s.attachments.map((file) => ({ id: toBinary(file.id), size: file.size })),
     status: s.status,
     createdAt: s.createdAt,

@@ -64,6 +64,7 @@ describe('the files of a quick reply (ADR-0080 §7, §8)', () => {
       files,
       fileStore: store,
       fileLimits: { maxFiles: 10, maxTotalBytes: 18 * MIB },
+      inlineImages: { showsInline: (type) => type === 'png' },
       logger,
     };
   });

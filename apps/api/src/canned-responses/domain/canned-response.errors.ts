@@ -1,10 +1,24 @@
+import type { CannedResponseMarkdownProblem } from '../../shared/kernel/canned-response-template.js';
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** The input of a quick reply the API names when it refuses it (ADR-0080 §4, §6). */
 export type CannedResponseField = 'productId' | 'scope' | 'teamId' | 'agentId' | 'usage' | 'title' | 'shortcut' | 'topicIds' | 'text';
 
-/** Why: missing, too long, not of the allowed form, a `{{ … }}` outside the closed set, or a broken one. */
-export type CannedResponseFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'UNKNOWN_FIELD' | 'MALFORMED';
+/**
+ * Why: missing, too long, not of the allowed form, a `{{ … }}` outside the closed set, or a broken one. For the text (ADR-0087 §2, §6), also the rule of the
+ * markdown subset it breaks, a field in a link's address (no text goes there), a reference to a file it does not carry, an inline image that is not a raster
+ * image a browser draws or a file the scanner holds back, and, when a file is removed, a file the text still references.
+ */
+export type CannedResponseFieldReason =
+  | 'REQUIRED'
+  | 'TOO_LONG'
+  | 'INVALID'
+  | 'UNKNOWN_FIELD'
+  | 'MALFORMED'
+  | CannedResponseMarkdownProblem
+  | 'ATTACHMENT_NOT_INLINE_IMAGE'
+  | 'ATTACHMENT_NOT_AVAILABLE'
+  | 'ATTACHMENT_IN_TEXT';
 
 /** ADR-0080 §4, §6: a quick reply breaks a rule of its content. Names the field and a fixed reason, never the text typed (golden rule 7). */
 export class InvalidCannedResponseError extends DomainError {

@@ -1,14 +1,23 @@
 import type { CannedResponseAttachmentCopier, CannedResponseFileCopy, CannedResponseFileToCopy } from '../../canned-responses/application/ports/canned-response-attachment.copier.js';
+import type { CannedResponseInlineImages } from '../../canned-responses/application/ports/canned-response-inline-images.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CopyIntoPendingAttachment } from '../application/copy-into-pending-attachment.js';
 import type { TicketAccessPolicy } from '../application/ticket-access.policy.js';
-import { ATTACHMENT_TYPES } from '../domain/attachment-type.js';
+import { ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 
 const isAttachmentType = (type: string): type is AttachmentType => (ATTACHMENT_TYPES as readonly string[]).includes(type);
+
+/**
+ * Implements the canned-responses port (ADR-0087 §2): a quick reply's text shows inline only the files a message would, the raster images a browser draws
+ * (ADR-0049 §4), since that is what each becomes once it is inserted in a ticket. A type ticketing does not know is not one.
+ */
+export const ticketingCannedResponseInlineImages: CannedResponseInlineImages = {
+  showsInline: (type) => isAttachmentType(type) && INLINE_ATTACHMENT_TYPES.includes(type),
+};
 
 /**
  * Implements the canned-responses port (ADR-0080 §7): a quick reply's files become PENDING uploads of the ticket, tied to the agent who inserts them, through

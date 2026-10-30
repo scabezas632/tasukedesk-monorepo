@@ -17,10 +17,15 @@ export const MAX_CANNED_RESPONSE_TOPICS = 20;
 /** ADR-0080 §6: the picker answers this many replies by default, and at most 100. */
 export const DEFAULT_OFFERED_CANNED_RESPONSES = 50;
 
-// Coarse bounds on the wire: the domain counts characters as ADR-0050 does (80 for a title, 30 for a shortcut, 5,000 for a text) and names the field it refuses.
+// Coarse bounds on the wire: the domain counts characters as ADR-0050 does (80 for a title, 30 for a shortcut, 10,000 for a text) and names the field it refuses.
 const title = z.string().max(400);
 const shortcut = z.string().max(100).nullable();
 const topicIds = z.array(id).max(MAX_CANNED_RESPONSE_TOPICS);
+/**
+ * ADR-0087 §6: markdown of the closed subset (`message-markdown`), with fields of ADR-0080 §4 only where text goes (never in a link's address), and inline images
+ * and files only of the reply's own files (`![alt](attachment:<id>)`, `[name](attachment:<id>)`). Up to 10,000 characters of the stored markdown; outside the
+ * subset is a 422 `INVALID_CANNED_RESPONSE` naming `text` and the rule it broke.
+ */
 const text = z.string().max(20_000);
 
 /**
@@ -78,6 +83,7 @@ export const cannedResponseSchema = z
     title: z.string(),
     shortcut: z.string().nullable(),
     topicIds: z.array(id),
+    /** Markdown of the subset (ADR-0087 §6) with its fields unresolved; its `attachment:` references are its own `attachments`. */
     text: z.string(),
     status: cannedResponseStatusSchema,
     attachmentCount: z.number().int().min(0),
@@ -127,6 +133,7 @@ export const offeredCannedResponseSchema = z
     title: z.string(),
     shortcut: z.string().nullable(),
     topicIds: z.array(id),
+    /** The stored template, markdown of the subset (ADR-0087 §6) with its fields unresolved. */
     text: z.string(),
     attachmentCount: z.number().int().min(0),
     matchesTicketTopic: z.boolean(),
@@ -153,11 +160,15 @@ export const cannedResponseSkipReasonSchema = z.enum(['SCAN_PENDING', 'INFECTED'
 /**
  * The text with its fields resolved for that ticket and the agent who asked; it goes only to their composer and is never stored. `attachments`: the copies of the
  * reply's files, now pending uploads of the ticket for the caller, to send with the note or the reply as `attachmentIds` (each `id`). `skipped`: the files left out.
+ * ADR-0087 §6: `text` is markdown of the subset (`textFormat: MARKDOWN`) whose `attachment:` references point at those copies: a field's value is literal escaped
+ * text, and a reference to a file that was not copied is written as its text (an image's alt, a file's name). For `ESCALATION_NOTE`, whose notes are plain
+ * text, `text` is the plain text of it (`textFormat: PLAIN`).
  */
 export const renderedCannedResponseSchema = z
   .object({
     cannedResponseId: id,
     text: z.string(),
+    textFormat: z.enum(['PLAIN', 'MARKDOWN']),
     attachments: z.array(cannedResponseAttachmentSchema),
     skipped: z.array(z.object({ fileName: z.string(), reason: cannedResponseSkipReasonSchema })),
   })

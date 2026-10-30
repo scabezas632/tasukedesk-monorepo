@@ -29,7 +29,8 @@ export interface AddInternalNoteCommand {
   readonly body: string;
   /**
    * ADR-0087 §3: `MARKDOWN` for a note written in the panel or through the agents' API (the closed subset, checked here); `PLAIN` for one that arrives in
-   * another system's syntax (Slack, an agent's e-mail). An automation's note is the rule's own text, whatever this says.
+   * another system's syntax (Slack, an agent's e-mail). An automation's note says it too: `MARKDOWN` for a quick reply's markdown, `PLAIN` for the text its
+   * author typed in the rule (ADR-0085 §3).
    */
   readonly bodyFormat: MessageBodyFormat;
   /** Pending uploads of this agent on this ticket that the note carries (ADR-0049); with one, the body may be empty. */
@@ -98,7 +99,7 @@ export class AddInternalNote {
         // ADR-0085 §3, §5: a rule reaches its product's tickets only, and leaves a text authored by the rule: no files, never an e-mail.
         if (!this.access.automates(command.actor, ticket)) return Err(new TicketNotFoundError());
         if ((command.attachmentIds ?? []).length > 0 || command.email !== undefined || command.received !== undefined) return Err(new NoteNotAllowedError());
-        return this.addAutomationNote(command.actor, ticket, command.body, command.noteId, ctx);
+        return this.addAutomationNote(command.actor, ticket, command.body, command.bodyFormat, command.noteId, ctx);
       } else {
         const viewer = this.access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
         if (viewer.isNone()) return Err(new TicketNotFoundError());
@@ -128,7 +129,14 @@ export class AddInternalNote {
     });
   }
 
-  private async addAutomationNote(actor: Extract<ActorRef, { type: 'AUTOMATION' }>, ticket: Ticket, body: string, noteId: string | undefined, ctx: DomainContext): Promise<Result<AddedNote, AddInternalNoteError>> {
+  private async addAutomationNote(
+    actor: Extract<ActorRef, { type: 'AUTOMATION' }>,
+    ticket: Ticket,
+    body: string,
+    bodyFormat: MessageBodyFormat,
+    noteId: string | undefined,
+    ctx: DomainContext,
+  ): Promise<Result<AddedNote, AddInternalNoteError>> {
     if (noteId !== undefined) {
       const existing = await this.messages.findById(noteId);
       if (existing.isSome()) {
@@ -138,7 +146,7 @@ export class AddInternalNote {
         return Ok({ messageId: existing.unwrap().id, alreadyAdded: true });
       }
     }
-    const note = Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body, ...(noteId === undefined ? {} : { id: noteId }) }, ctx); // `automates`: it has a product
+    const note = Message.automationNote({ ticketId: ticket.id, productId: ticket.productId as string, ruleId: actor.ruleId, body, bodyFormat, ...(noteId === undefined ? {} : { id: noteId }) }, ctx); // `automates`: it has a product
     if (note.isErr()) return note;
     const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
     if (accepted.isErr()) return accepted;

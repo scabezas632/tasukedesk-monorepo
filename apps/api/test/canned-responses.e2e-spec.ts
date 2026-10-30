@@ -60,7 +60,7 @@ describe('quick replies through the app (ADR-0080)', () => {
 
     const outboxBefore = await w.count('outbox');
     const rendered = await render(personal, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200);
-    expect(renderedCannedResponseSchema.parse(rendered.body)).toEqual({ cannedResponseId: personal, text: `Hola Jane, soy Ada Lovelace. Tu caso es ${ticket.number} en Product AAA.`, attachments: [], skipped: [] });
+    expect(renderedCannedResponseSchema.parse(rendered.body)).toEqual({ cannedResponseId: personal, text: `Hola Jane, soy Ada Lovelace. Tu caso es ${ticket.number} en Product AAA.`, textFormat: 'MARKDOWN', attachments: [], skipped: [] });
     expectNoContact(rendered);
     expect(await w.count('outbox')).toBe(outboxBefore); // a render sends and records nothing (ADR-0080 §1)
   });
@@ -212,6 +212,32 @@ describe('quick replies through the app (ADR-0080)', () => {
     expect(await storedBytes(copy.id)).toBe(1);
   });
 
+  it('keeps its text in markdown with its own files inline, and inserts it with the references pointing at the copies (ADR-0087 §6)', async () => {
+    const id = await createdId({ scope: 'TEAM', teamId: w.helpDeskA, title: 'Con logo', text: 'Hola' });
+    const png = await uploadedId(id, FILES.png, 'logo.png');
+    const pdf = await uploadedId(id);
+    const patch = (text: string): request.Test => w.as(w.http.patch(`/v1/canned-responses/${id}`), w.agent(w.ada)).send({ text });
+    expect(w.problem(await patch('Hola <b>{{contact.firstName}}</b>').expect(422))).toMatchObject({ code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'HTML_NOT_ALLOWED' });
+    expect(w.problem(await patch(`![cotización](attachment:${pdf})`).expect(422))).toMatchObject({ code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'ATTACHMENT_NOT_INLINE_IMAGE' });
+    expect(w.problem(await patch('![x](attachment:00000000-0000-7000-8000-0000000009ff)').expect(422))).toMatchObject({ code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'ATTACHMENT_NOT_LISTED' });
+    await patch(`![logo](attachment:${png}) **Hola** {{contact.firstName}}: la [cotización](attachment:${pdf})`).expect(204);
+    // A file the text references stays until the text no longer does.
+    expect(w.problem(await w.as(w.http.delete(`/v1/canned-responses/${id}/attachments/${pdf}`), w.agent(w.ada)).expect(422))).toMatchObject({ field: 'text', reason: 'ATTACHMENT_IN_TEXT' });
+
+    const ticket = await openTicket();
+    const rendered = renderedCannedResponseSchema.parse((await render(id, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200)).body);
+    const [logoCopy, pdfCopy] = rendered.attachments.map((copy) => copy.id);
+    expect(rendered).toMatchObject({ text: `![logo](attachment:${logoCopy ?? ''}) **Hola** Jane: la [cotización](attachment:${pdfCopy ?? ''})`, textFormat: 'MARKDOWN', skipped: [] });
+    // What the composer got is a reply the API takes as it is, with the copies.
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/replies`), w.agent(w.ada)).send({ body: rendered.text, attachmentIds: rendered.attachments.map((copy) => copy.id) }).expect(201);
+
+    // A file held back since: its reference becomes its text, so the reply is still accepted.
+    await w.connection.collection('canned_response_attachments').updateOne({ _id: toBinary(png) }, { $set: { scanStatus: 'INFECTED' } });
+    const again = renderedCannedResponseSchema.parse((await render(id, { ticketId: ticket.id, composer: 'CUSTOMER_REPLY' }).expect(200)).body);
+    expect(again.text).toBe(`logo **Hola** Jane: la [cotización](attachment:${again.attachments[0]?.id ?? ''})`);
+    await w.as(w.http.post(`/v1/tickets/${ticket.id}/replies`), w.agent(w.ada)).send({ body: again.text, attachmentIds: again.attachments.map((copy) => copy.id) }).expect(201);
+  });
+
   it('inserts only the text in the notes of an escalation and reports its files left out', async () => {
     const id = await productReply({ title: 'Para derivaciones', text: 'Revisado' });
     expectOk(await w.app.get(AddCannedResponseAttachment).execute({ actor: adminOf(w.productA), cannedResponseId: id, filename: 'Cotización.pdf', content: FILES.pdf }));
@@ -220,7 +246,7 @@ describe('quick replies through the app (ADR-0080)', () => {
     const { escalationId } = (await w.as(w.http.post(`/v1/tickets/${ticket.id}/escalations`), w.agent(w.ada)).send({ teamId: specialists, reason: 'Motivo', summary: 'Resumen' }).expect(201)).body as { escalationId: string };
     const attachmentsBefore = await w.count('attachments');
     const rendered = renderedCannedResponseSchema.parse((await render(id, { escalationId, composer: 'ESCALATION_NOTE' }, w.agent(w.grace)).expect(200)).body);
-    expect(rendered).toMatchObject({ text: 'Revisado', attachments: [], skipped: [{ fileName: 'Cotización.pdf', reason: 'COMPOSER_WITHOUT_FILES' }] });
+    expect(rendered).toMatchObject({ text: 'Revisado', textFormat: 'PLAIN', attachments: [], skipped: [{ fileName: 'Cotización.pdf', reason: 'COMPOSER_WITHOUT_FILES' }] });
     expect(await w.count('attachments')).toBe(attachmentsBefore);
   });
 

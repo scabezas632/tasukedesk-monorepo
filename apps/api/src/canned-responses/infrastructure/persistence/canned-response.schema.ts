@@ -20,6 +20,11 @@ export interface CannedResponseDoc extends VersionedDoc {
   shortcut: string | null;
   topicIds: Binary[];
   text: string;
+  /**
+   * ADR-0087 §1: the text is markdown of the subset. Written on every save; a reply stored before has none, and the migration
+   * `2026-10-30-002-quick-replies-markdown` escapes its plain text into markdown once and sets it, so nothing is ever escaped twice.
+   */
+  textFormat?: 'MARKDOWN';
   /** Its own files (ADR-0080 §7): ids and sizes only; each one's name and facts are a `canned_response_attachments` row. */
   attachments: { id: Binary; size: number }[];
   status: 'ACTIVE' | 'ARCHIVED';
@@ -41,6 +46,7 @@ export const CannedResponseSchema = new Schema<CannedResponseDoc>(
     shortcut: { type: String, default: null },
     topicIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     text: { type: String, default: '' }, // empty when files go alone (ADR-0049 §7)
+    textFormat: { type: String },
     attachments: { type: [{ _id: false, id: { type: Schema.Types.UUID, required: true }, size: { type: Number, required: true } }], default: [] },
     status: { type: String, required: true },
     createdAt: { type: Date, required: true },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CANNED_RESPONSE_FIELDS, MAX_CANNED_RESPONSE_LENGTH, parseCannedResponseTemplate, renderCannedResponse } from '../canned-response-template.js';
+import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
+import { CANNED_RESPONSE_FIELDS, checkCannedResponseMarkdown, MAX_CANNED_RESPONSE_LENGTH, parseCannedResponseTemplate, renderCannedResponse } from '../canned-response-template.js';
 
 describe('the text of a quick reply (ADR-0080 §4)', () => {
   it('allows only the first name of the contact, the ticket number, the product name and the display name of the agent', () => {
@@ -25,8 +26,8 @@ describe('the text of a quick reply (ADR-0080 §4)', () => {
     expect(parseCannedResponseTemplate(text).unwrapErr()).toBe(problem);
   });
 
-  it('counts its limit of 5,000 in characters of the trimmed NFC text', () => {
-    expect(MAX_CANNED_RESPONSE_LENGTH).toBe(5000);
+  it('counts its limit of 10,000 in characters of the trimmed NFC markdown (ADR-0087 §1: twice the 5,000 of plain text, so an escaped text fits)', () => {
+    expect(MAX_CANNED_RESPONSE_LENGTH).toBe(10_000);
     expect(parseCannedResponseTemplate('\u{1F600}'.repeat(MAX_CANNED_RESPONSE_LENGTH)).isOk()).toBe(true);
     expect(parseCannedResponseTemplate('\u{1F600}'.repeat(MAX_CANNED_RESPONSE_LENGTH + 1)).unwrapErr()).toBe('TOO_LONG');
   });
@@ -48,5 +49,58 @@ describe('the text of a quick reply (ADR-0080 §4)', () => {
 
   it('leaves an empty first name empty, so the agent sees it before sending', () => {
     expect(renderCannedResponse('Hola {{contact.firstName}}:', { contactFirstName: '', ticketNumber: 'IBU-1', productName: 'P', agentDisplayName: 'Ada' })).toBe('Hola :');
+  });
+});
+
+const LOGO = '0190a0a0-0000-7000-8000-000000000001';
+const GUIDE = '0190a0a0-0000-7000-8000-000000000002';
+const LOGO_COPY = '0190a0a0-0000-7000-8000-0000000000c1';
+const GUIDE_COPY = '0190a0a0-0000-7000-8000-0000000000c2';
+const values = { contactFirstName: 'Ana', ticketNumber: 'IBU-1042', productName: 'iBuilder', agentDisplayName: 'Ada Agent' };
+
+describe('the text of a quick reply is markdown of the subset (ADR-0087 §2, §6)', () => {
+  it('accepts the subset with fields, and names the files it shows and names inline', () => {
+    const checked = checkCannedResponseMarkdown(`# Hola {{contact.firstName}}\n\n**Tu ticket** {{ticket.number}} ![logo](attachment:${LOGO}) [guía](attachment:${GUIDE})`, [LOGO, GUIDE]);
+    expect(checked.unwrap()).toEqual({ images: [LOGO], files: [GUIDE] });
+  });
+
+  it.each([
+    ['embedded HTML', 'Hola <b>Ana</b>', 'HTML_NOT_ALLOWED'],
+    ['a table', '| a | b |\n|---|---|', 'TABLE_NOT_ALLOWED'],
+    ['a remote image', '![x](https://example.com/x.png)', 'IMAGE_SOURCE_NOT_ALLOWED'],
+    ['a link that is not https or mailto', '[x](http://example.com)', 'LINK_SCHEME_NOT_ALLOWED'],
+    ['a file it does not carry', `[guía](attachment:${GUIDE})`, 'ATTACHMENT_NOT_LISTED'],
+    ['a field in a link address, which is no text', '[seguimiento](https://example.com/{{ticket.number}})', 'FIELD_IN_LINK_ADDRESS'],
+    ['an unknown field written with escaped braces', 'Hola \\{\\{contact.email\\}\\}', 'UNKNOWN_FIELD'],
+  ])('refuses %s', (_, text, problem) => {
+    expect(checkCannedResponseMarkdown(text, [LOGO]).unwrapErr()).toBe(problem);
+  });
+});
+
+describe('rendering a quick reply (ADR-0087 §6)', () => {
+  it('inserts each value as literal text: a value with marks never formats nor links', () => {
+    const text = renderCannedResponse('Hola **{{contact.firstName}}**, {{agent.displayName}}', { ...values, contactFirstName: '*Ana* [x](https://evil.example)', agentDisplayName: '# <b>Ada</b>' });
+    const parsed = parseMessageMarkdown(text);
+    expect(parsed.ok && parsed.document.blocks).toEqual([
+      { type: 'paragraph', children: [{ type: 'text', value: 'Hola ' }, { type: 'strong', children: [{ type: 'text', value: '*Ana* [x](https://evil.example)' }] }, { type: 'text', value: ', # <b>Ada</b>' }] },
+    ]);
+  });
+
+  it('inserts a value in code as it is, since code shows its text literally', () => {
+    expect(renderCannedResponse('Ticket `{{ticket.number}}`\n\n```\n{{agent.displayName}}\n```', { ...values, agentDisplayName: 'A*B' })).toBe('Ticket `IBU-1042`\n\n```\nA*B\n```');
+  });
+
+  it('leaves an empty mark out when a value is empty, instead of four stars that would read as a rule', () => {
+    expect(renderCannedResponse('Hola **{{contact.firstName}}**', { ...values, contactFirstName: '' })).toBe('Hola');
+  });
+
+  it('points every reference at the copy of its file in the ticket', () => {
+    const text = renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE})`, values, new Map([[LOGO, LOGO_COPY], [GUIDE, GUIDE_COPY]]));
+    expect(text).toBe(`![logo](attachment:${LOGO_COPY}) y la [guía](attachment:${GUIDE_COPY})`);
+  });
+
+  it('turns the reference to a file that was not copied into its text: an image into its alt, a file into its name', () => {
+    expect(renderCannedResponse(`![logo de {{product.name}}](attachment:${LOGO}) y la [guía\\*](attachment:${GUIDE})`, values, new Map([[GUIDE, GUIDE_COPY]]))).toBe(`logo de iBuilder y la [guía\\*](attachment:${GUIDE_COPY})`);
+    expect(renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE}).`, values)).toBe('logo y la guía.');
   });
 });

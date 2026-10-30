@@ -79,10 +79,25 @@ describe('quick reply contracts (ADR-0080)', () => {
     const rendered = renderedCannedResponseSchema.parse({
       cannedResponseId: REPLY,
       text: 'Hola',
+      textFormat: 'MARKDOWN',
       attachments: [{ id: TICKET, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN', sha256: 'a'.repeat(64) }],
       skipped: [{ fileName: 'virus.pdf', reason: 'INFECTED' }],
     });
     expect(rendered.attachments).toEqual([{ id: TICKET, fileName: 'Cotización.pdf', size: 10, scanStatus: 'CLEAN' }]);
-    expect(renderedCannedResponseSchema.safeParse({ cannedResponseId: REPLY, text: 'x', attachments: [], skipped: [{ fileName: 'a', reason: 'WHATEVER' }] }).success).toBe(false);
+    expect(renderedCannedResponseSchema.safeParse({ cannedResponseId: REPLY, text: 'x', textFormat: 'MARKDOWN', attachments: [], skipped: [{ fileName: 'a', reason: 'WHATEVER' }] }).success).toBe(false);
+  });
+
+  it('says the format of the rendered text: markdown of the subset, or plain text for an escalation note (ADR-0087 §6)', () => {
+    const rendered = { cannedResponseId: REPLY, text: 'Hola', attachments: [], skipped: [] };
+    expect(renderedCannedResponseSchema.parse({ ...rendered, textFormat: 'PLAIN' }).textFormat).toBe('PLAIN');
+    expect(renderedCannedResponseSchema.safeParse(rendered).success).toBe(false);
+    expect(renderedCannedResponseSchema.safeParse({ ...rendered, textFormat: 'HTML' }).success).toBe(false);
+  });
+
+  it('takes a markdown text of up to 10,000 characters, astral ones included, and leaves the exact count to the API (ADR-0087 §1)', () => {
+    const body = { productId: PRODUCT, scope: 'PRODUCT', usage: 'ANY', title: 'Reembolso', text: `**${'\u{1F600}'.repeat(10_000)}**\n` };
+    expect(createCannedResponseRequestSchema.safeParse(body).success).toBe(true);
+    expect(updateCannedResponseRequestSchema.safeParse({ text: body.text }).success).toBe(true);
+    expect(createCannedResponseRequestSchema.safeParse({ ...body, text: 'x'.repeat(20_001) }).success).toBe(false);
   });
 });

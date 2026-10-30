@@ -1,3 +1,8 @@
+import { toMessageMarkdown } from '@tasuke/contracts/message-markdown';
+import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList } from '@tasuke/contracts/message-markdown';
+import { checkMarkdownBody, documentOf } from './message-body.js';
+import type { InlineReferences, MarkdownBodyRejection } from './message-body.js';
+import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
 import { parseNoticeTemplate, renderNoticeTemplate } from './notice-template.js';
 import type { NoticeTemplateProblem } from './notice-template.js';
@@ -10,8 +15,11 @@ import type { NoticeTemplateProblem } from './notice-template.js';
  */
 export const CANNED_RESPONSE_FIELDS: ReadonlySet<string> = new Set(['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName']);
 
-/** ADR-0080 §4: a plain-text body of up to 5,000 characters, counted as the acknowledgement's (code points of the trimmed NFC text). */
-export const MAX_CANNED_RESPONSE_LENGTH = 5000;
+/**
+ * ADR-0087 §1 (assumption A3): a quick reply is markdown of the closed subset, of up to 10,000 characters of the stored markdown, counted as the
+ * acknowledgement's (code points of the trimmed NFC text). Twice the 5,000 characters of its plain text before, so that every text the migration escapes fits.
+ */
+export const MAX_CANNED_RESPONSE_LENGTH = 10_000;
 
 export interface CannedResponseValues {
   /** Already passed through `contactFirstNameOf` (ADR-0053 §2): empty when the contact has no name. */
@@ -21,17 +29,121 @@ export interface CannedResponseValues {
   readonly agentDisplayName: string;
 }
 
-/** A quick reply's text as it is saved: trimmed, NFC, at most 5,000 characters, every `{{ … }}` an allowed field; `null` when it is empty. */
+/** A quick reply's text as it is saved: trimmed, NFC, at most 10,000 characters, every `{{ … }}` an allowed field; `null` when it is empty. */
 export function parseCannedResponseTemplate(raw: string): Result<string | null, NoticeTemplateProblem> {
   return parseNoticeTemplate(raw, CANNED_RESPONSE_FIELDS, MAX_CANNED_RESPONSE_LENGTH);
 }
 
-/** Fills a parsed text in one pass (ADR-0080 §5, on insert): a value is plain text, so a value that looks like a field is never expanded again. */
-export function renderCannedResponse(template: string, values: CannedResponseValues): string {
-  return renderNoticeTemplate(template, {
+/** Why the markdown of a quick reply is refused: a rule of the subset, a file it does not carry, a field where no text goes, or a field outside the set. */
+export type CannedResponseMarkdownProblem = MarkdownBodyRejection | NoticeTemplateProblem | 'FIELD_IN_LINK_ADDRESS';
+
+/** Rewrites the leaves of a document: its inline nodes (a link after its children) and the text of its code blocks. */
+function mapDocument(document: MarkdownDocument, inline: (node: MarkdownInline) => MarkdownInline, codeBlock: (value: string) => string): MarkdownDocument {
+  const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
+    nodes.map((node): MarkdownInline => {
+      if (node.type === 'link') return inline({ ...node, children: inlines(node.children) });
+      if ('children' in node) return { type: node.type, children: inlines(node.children) };
+      return inline(node);
+    });
+  const list = (value: MarkdownList): MarkdownList => ({ ...value, items: value.items.map((item) => ({ children: inlines(item.children), list: item.list === null ? null : list(item.list) })) });
+  const blocks = (values: readonly MarkdownBlock[]): MarkdownBlock[] =>
+    values.map((block): MarkdownBlock => {
+      switch (block.type) {
+        case 'paragraph':
+        case 'heading':
+          return { ...block, children: inlines(block.children) };
+        case 'list':
+          return list(block);
+        case 'quote':
+          return { type: 'quote', children: blocks(block.children) };
+        case 'codeBlock':
+          return { ...block, value: codeBlock(block.value) };
+      }
+    });
+  return { blocks: blocks(document.blocks) };
+}
+
+/** What a reader sees of an inline leaf as written: where a field of the template can stand. */
+const literalOf = (node: MarkdownInline): string | undefined => {
+  switch (node.type) {
+    case 'text':
+    case 'code':
+      return node.value;
+    case 'image':
+      return node.alt;
+    case 'file':
+      return node.name;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * ADR-0087 §2, §6: the text of a quick reply (already through `parseCannedResponseTemplate`) is markdown of the subset whose every `attachment:` reference is one
+ * of its own files (`attachmentIds`). A field stands only where text does (text, code, an image's alt, a file's name): never in a link's address, which is no
+ * text and which an inserted value would break. The rule of fields holds on what a reader sees too, so an escaped brace cannot smuggle an unknown field in.
+ * Answers the files the text shows inline (images) and names inline; whether each image is one a browser draws needs the files' rows: the caller's to check.
+ */
+export function checkCannedResponseMarkdown(text: string, attachmentIds: readonly string[]): Result<InlineReferences, CannedResponseMarkdownProblem> {
+  const checked = checkMarkdownBody(text, attachmentIds);
+  if (checked.isErr()) return checked;
+  const { document, references } = checked.unwrap();
+  let problem: CannedResponseMarkdownProblem | undefined;
+  const fieldsOf = (literal: string): void => {
+    const fields = parseNoticeTemplate(literal, CANNED_RESPONSE_FIELDS, Number.MAX_SAFE_INTEGER);
+    if (fields.isErr()) problem ??= fields.unwrapErr();
+  };
+  mapDocument(
+    document,
+    (node) => {
+      if (node.type === 'link' && /\{\{|\}\}/.test(node.href)) problem ??= 'FIELD_IN_LINK_ADDRESS';
+      const literal = literalOf(node);
+      if (literal !== undefined) fieldsOf(literal);
+      return node;
+    },
+    (value) => {
+      fieldsOf(value);
+      return value;
+    },
+  );
+  return problem === undefined ? Ok(references) : Err(problem);
+}
+
+/**
+ * Renders a stored text (ADR-0080 §5 on insert, ADR-0087 §6) as markdown of the subset. Every field is filled in one pass with its value as LITERAL text: the
+ * value goes into the document, never into the markdown, and the document is written back with every text escaped, so a name with `**` or `[` never formats
+ * nor links, and an empty value leaves no stray marks. A reference to a file in `copies` (file id → id of its copy in the ticket) points at the copy. A
+ * reference to any other file (one that was not copied: held back by the scanner, not allowed, gone, or a composer or a note that takes no files) would make
+ * the reply or the note be refused when it is sent, so it becomes its text: an image its alt, a file its name.
+ */
+export function renderCannedResponse(template: string, values: CannedResponseValues, copies: ReadonlyMap<string, string> = new Map()): string {
+  const byField = {
     'contact.firstName': values.contactFirstName,
     'ticket.number': values.ticketNumber,
     'product.name': values.productName,
     'agent.displayName': values.agentDisplayName,
-  });
+  };
+  const fill = (literal: string): string => renderNoticeTemplate(literal, byField);
+  const rendered = mapDocument(
+    documentOf(template),
+    (node): MarkdownInline => {
+      switch (node.type) {
+        case 'text':
+        case 'code':
+          return { ...node, value: fill(node.value) };
+        case 'image': {
+          const copy = copies.get(node.attachmentId);
+          return copy === undefined ? { type: 'text', value: fill(node.alt) } : { ...node, attachmentId: copy, alt: fill(node.alt) };
+        }
+        case 'file': {
+          const copy = copies.get(node.attachmentId);
+          return copy === undefined ? { type: 'text', value: fill(node.name) } : { ...node, attachmentId: copy, name: fill(node.name) };
+        }
+        default:
+          return node;
+      }
+    },
+    fill,
+  );
+  return toMessageMarkdown(rendered);
 }

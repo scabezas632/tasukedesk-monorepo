@@ -199,7 +199,7 @@ describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
 
     it('answers the text with its fields resolved for the ticket and the agent who inserts it', async () => {
       const id = await seed({ scope: 'PRODUCT' }, { text: 'Hola {{contact.firstName}}: tu caso {{ticket.number}} en {{product.name}}.\n{{agent.displayName}}' });
-      expect(expectOk(await render(ada, id.toUpperCase()))).toEqual({ cannedResponseId: id, text: 'Hola Jane: tu caso IBU-1042 en Acme.\nAda Lovelace', attachments: [], skipped: [] });
+      expect(expectOk(await render(ada, id.toUpperCase()))).toEqual({ cannedResponseId: id, text: 'Hola Jane: tu caso IBU-1042 en Acme.\nAda Lovelace', textFormat: 'MARKDOWN', attachments: [], skipped: [] });
       expect(copier.calls).toEqual([]); // a reply without files copies nothing
     });
 
@@ -246,6 +246,62 @@ describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
       expect(expectOk(await render(ada, id)).skipped).toEqual([{ fileName: 'Archivo 1.pdf', reason: 'NOT_AVAILABLE' }]);
       copier.uploadAllowed = false;
       expect(expectOk(await render(ada, id))).toMatchObject({ attachments: [], skipped: [{ reason: 'UPLOAD_NOT_ALLOWED' }, { reason: 'UPLOAD_NOT_ALLOWED' }] });
+    });
+
+    describe('its markdown (ADR-0087 §6)', () => {
+      /** Gives the reply a file of `type` and puts `text` (which may reference it as `{{file}}`) as its text, as an edit would. */
+      const withFile = async (cannedResponseId: string, n: number, type: string, text: string, scanStatus: ScanStatus = ScanStatus.CLEAN): Promise<string> => {
+        const fileId = await attach(cannedResponseId, n, scanStatus);
+        const row = (await files.listOf([cannedResponseId])).find((file) => file.id === fileId)?.toSnapshot();
+        if (row === undefined) throw new Error('no row');
+        await files.remove([fileId]);
+        await files.add(CannedResponseAttachment.fromSnapshot({ ...row, type, filename: `${type}-${n}` }));
+        const reply = (await replies.findById(cannedResponseId)).unwrap();
+        expectOk(reply.update({ ...reply.toSnapshot(), text: text.replaceAll('{{file}}', fileId) }, contexts.create({ actor: admin })));
+        expectOk(await replies.save(reply));
+        return fileId;
+      };
+      const rescan = async (cannedResponseId: string, scanStatus: ScanStatus): Promise<void> => {
+        for (const file of await files.listOf([cannedResponseId])) {
+          await files.remove([file.id]);
+          await files.add(CannedResponseAttachment.fromSnapshot({ ...file.toSnapshot(), scanStatus }));
+        }
+      };
+
+      it('inserts the values of the fields as literal text: a name with marks never formats nor links', async () => {
+        deps = { ...deps, products: new FakeCannedResponseProductDirectory().add(PRODUCT, '**Acme** [x](https://evil.example)') };
+        const id = await seed({ scope: 'PRODUCT' }, { text: 'Bienvenida a *{{product.name}}*' });
+        expect(expectOk(await render(ada, id)).text).toBe('Bienvenida a *\\*\\*Acme\\*\\* \\[x\\](https://evil.example)*');
+      });
+
+      it('points the references of the text at the copies of its files in the ticket', async () => {
+        const id = await seed({ scope: 'PRODUCT' });
+        const logo = await withFile(id, 1, 'png', 'Hola ![logo](attachment:{{file}})');
+        const rendered = expectOk(await render(ada, id));
+        expect(rendered.text).toBe(`Hola ![logo](attachment:copy-of-${logo})`);
+        expect(rendered.attachments.map((copy) => copy.id)).toEqual([`copy-of-${logo}`]);
+      });
+
+      it('turns the reference to a file ticketing did not copy into its text, so that the reply is not refused when it is sent', async () => {
+        const id = await seed({ scope: 'PRODUCT' });
+        const logo = await withFile(id, 1, 'png', 'Hola ![el logo](attachment:{{file}})');
+        copier.unavailable.add(logo);
+        expect(expectOk(await render(ada, id))).toMatchObject({ text: 'Hola el logo', attachments: [], skipped: [{ reason: 'NOT_AVAILABLE' }] });
+      });
+
+      it('turns the reference to a file the scanner holds back since into its name', async () => {
+        const id = await seed({ scope: 'PRODUCT' });
+        await withFile(id, 1, 'pdf', 'Mirá la [guía](attachment:{{file}})');
+        await rescan(id, ScanStatus.INFECTED);
+        expect(expectOk(await render(ada, id))).toMatchObject({ text: 'Mirá la guía', attachments: [], skipped: [{ reason: 'INFECTED' }] });
+      });
+
+      it('gives an escalation note, which is plain text and takes no files, the plain text of the reply', async () => {
+        const id = await seed({ scope: 'TEAM', teamId: BILLING }, { text: 'Revisado' });
+        await withFile(id, 1, 'pdf', '**Revisado** {{ticket.number}}: ver la [guía](attachment:{{file}}) y [el estado](https://status.example.com)');
+        const rendered = expectOk(await render(grace, id, 'ESCALATION_NOTE', { escalationId: ESCALATION }));
+        expect(rendered).toMatchObject({ text: 'Revisado IBU-1042: ver la guía y el estado <https://status.example.com>', textFormat: 'PLAIN', attachments: [] });
+      });
     });
 
     it('resolves an escalation note on the origin ticket of the escalation', async () => {

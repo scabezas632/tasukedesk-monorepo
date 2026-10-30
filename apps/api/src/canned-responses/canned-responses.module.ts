@@ -14,6 +14,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { AttachmentUploadInterceptor } from '../ticketing/infrastructure/http/attachment-upload.interceptor.js';
+import { ticketingCannedResponseInlineImages } from '../ticketing/infrastructure/canned-response-attachment-copier.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { AddCannedResponseAttachment, OpenCannedResponseAttachment, RemoveCannedResponseAttachment } from './application/canned-response-attachments.js';
 import { ArchiveCannedResponse, CreateCannedResponse, DeleteCannedResponse, RestoreCannedResponse, UpdateCannedResponse } from './application/canned-response-administration.js';
@@ -83,6 +84,7 @@ const readCase = <T>(type: new (deps: CannedResponseReadingDeps) => T) => ({ pro
         files,
         fileStore,
         fileLimits: { maxFiles: config.limits.maxFilesPerMessage, maxTotalBytes: config.limits.maxOutboundMessageBytes },
+        inlineImages: ticketingCannedResponseInlineImages,
         logger: new NestAppLogger('CannedResponses'),
       }),
       inject: [

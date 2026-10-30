@@ -216,6 +216,22 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(note?.toSnapshot().body).toBe('Hola Jane, el ticket IBU-7 de Portal lo revisa Facturas al equipo.');
   });
 
+  it('leaves a quick reply of the rule as an internal note in markdown, and the text typed in the rule as plain text (ADR-0087 §6)', async () => {
+    const template = '**Revisar** {{ticket.number}}: ![captura](attachment:00000000-0000-7000-8000-0000000001a1) y la [guía](attachment:00000000-0000-7000-8000-0000000001a2)';
+    await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'QUICK_REPLY', template, authorName: '*Facturas* [x](https://evil.example)' } });
+    await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 1, note: { kind: 'TEXT', text: '**Revisar**' } });
+    const [fromQuickReply, typed] = (await messages.findByTicket(ticketId)).map((message) => message.toSnapshot()).sort((a, b) => a.id.localeCompare(b.id));
+    // A rule's note carries no files: the references of the quick reply become their text.
+    expect(fromQuickReply).toMatchObject({ visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: '**Revisar** IBU-7: captura y la guía', bodyFormat: 'MARKDOWN', attachmentIds: [] });
+    expect(typed).toMatchObject({ visibility: 'INTERNAL', body: '**Revisar**', bodyFormat: 'PLAIN' });
+  });
+
+  it('writes the rule\'s name into a quick reply as literal text, never as marks or a link', async () => {
+    await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'QUICK_REPLY', template: 'Lo revisa {{agent.displayName}}', authorName: '*Facturas* [x](https://evil.example)' } });
+    const [note] = await messages.findByTicket(ticketId);
+    expect(note?.toSnapshot().body).toBe('Lo revisa \\*Facturas\\* \\[x\\](https://evil.example)');
+  });
+
   it('reports a note on a closed ticket as refused', async () => {
     ticketId = await store({ state: { type: 'PRODUCT', statusId: SOLVED, statusCategory: 'CLOSED', workflowVersion: 1 } });
     statusesOf.set(PRODUCT, SOLVED, StatusCategory.CLOSED);
