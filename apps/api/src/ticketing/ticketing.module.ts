@@ -39,7 +39,7 @@ import { UploadAttachment } from './application/upload-attachment.js';
 import { OpenAttachment } from './application/open-attachment.js';
 import type { MalwareScanner } from './application/ports/malware.scanner.js';
 import type { AttachmentRepository } from './domain/attachment.repository.js';
-import { DEFAULT_ATTACHMENT_TYPES } from './domain/attachment-type.js';
+import { DEFAULT_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES } from './domain/attachment-type.js';
 import { ApplyReplyDeliveredEffects } from './application/apply-reply-delivered-effects.js';
 import { CancelReplyDelivery } from './application/cancel-reply-delivery.js';
 import { SendReplyNow } from './application/send-reply-now.js';
@@ -53,6 +53,9 @@ import type { ProductAgentDirectory } from './application/ports/product-agent.di
 import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
+import { ProductSignatureImages } from './infrastructure/delivery/product-signature-images.js';
+import { ReadSignatureAttachmentContent } from '../products/application/signature-attachments.js';
+import type { SignatureAttachmentRepository } from '../products/domain/signature-attachment.repository.js';
 import { NotConfiguredReplyChannel } from './infrastructure/delivery/not-configured-reply-channel.js';
 import { SwitchableMailboxModeGate } from './infrastructure/delivery/switchable-mailbox-mode-gate.js';
 import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
@@ -67,7 +70,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -801,11 +804,21 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         channelCheck: CustomerChannelCheck,
         metrics: Metrics | undefined,
         holds: CommonReplyHolds,
-      ) => new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds }),
+        signatureFiles: SignatureAttachmentRepository,
+        scanner: MalwareScanner,
+        config: AttachmentsConfig,
+      ) => {
+        // ADR-0087 §7: the images of a markdown signature, read with the products context's own use case (ProductsHttpModule builds the rest of them; it imports this module).
+        const signatureImages = new ProductSignatureImages(new ReadSignatureAttachmentContent({ files: signatureFiles, fileStore: new TicketingCannedResponseFiles(store, scanner, config.limits, INLINE_ATTACHMENT_TYPES) }));
+        return new DeliverReply({ tickets, messages, channel, contexts, logger: new NestAppLogger(DeliverReply.name), attachments, store, conversations, channelCheck, metrics: metrics ?? NOOP_METRICS, holds, signatureImages });
+      },
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, CUSTOMER_REPLY_CHANNEL, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, EMAIL_CONVERSATION_REPOSITORY, CustomerChannelCheck,
         { token: METRICS, optional: true },
         CommonReplyHolds,
+        SIGNATURE_ATTACHMENT_REPOSITORY,
+        MALWARE_SCANNER,
+        attachmentsConfig.KEY,
       ],
     },
     {

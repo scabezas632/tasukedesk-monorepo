@@ -15,7 +15,10 @@ import { moveReply } from './load-reply.js';
 import { AttachmentState, ScanStatus } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { CustomerReplyChannel, OutboundAttachment, OutboundConversation, OutboundInlineImage, OutboundReply, ReplyDeliveryOutcome } from './ports/customer-reply.channel.js';
+import type { SignatureImages } from './ports/signature-images.port.js';
+import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
+import { None } from '../../shared/kernel/result.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { CommonReplyHolds } from './common-reply-holds.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
@@ -67,6 +70,8 @@ export interface DeliverReplyDeps {
   readonly metrics?: Metrics;
   /** The check of a reply held by a common reply (ADR-0076 §5); without it, a held reply is a wiring fault. */
   readonly holds?: Pick<CommonReplyHolds, 'claim' | 'endDelivery'>;
+  /** The images of the products' signatures (ADR-0087 §7); without it, a markdown signature that shows one is a wiring fault. */
+  readonly signatureImages?: SignatureImages;
 }
 
 /**
@@ -154,15 +159,19 @@ export class DeliverReply {
       return TaskOutcome.deferred(new Date(ctx.now.getTime() + UNAVAILABLE_CHANNEL_WAIT_MS));
     }
     const { body, reply: details } = reply.toSnapshot();
+    const productId = details?.productId ?? (ticket.productId as string);
+    const signature = details?.signature ?? null;
     const outbound: OutboundReply = {
       deliveryId: reply.id,
       ticketId: ticket.id,
       ticketNumber: ticket.number,
-      productId: details?.productId ?? (ticket.productId as string),
+      productId,
       source: ticket.source,
       customerSubject: ticket.originalSubject,
       body,
-      signature: details?.signature ?? null,
+      bodyFormat: reply.bodyFormat,
+      signature,
+      signatureImages: reply.bodyFormat === 'MARKDOWN' && signature !== null ? await this.signatureImagesOf(reply.id, signature, productId, run.tenantId) : [],
       senderName: details?.senderName ?? '',
       to: { displayName: ticket.contact.displayName, email: ticket.contact.email },
       attachments: files,
@@ -218,6 +227,25 @@ export class DeliverReply {
         return content.unwrap();
       },
     }));
+  }
+
+  /**
+   * The images the markdown signature of a reply shows (ADR-0087 §5, §7, assumption A7), each once and in order, read from the products context for the
+   * e-mail. One that cannot be read (gone, held by the scanner, a store that failed) never stops the reply: it is left out, the e-mail shows its label,
+   * and an operator is warned with ids only.
+   */
+  private async signatureImagesOf(messageId: string, signature: string, productId: string, tenantId: TenantId): Promise<readonly OutboundInlineImage[]> {
+    const referenced = inlineReferencesOf(signature, 'MARKDOWN').images;
+    if (referenced.length === 0) return [];
+    const reader = this.deps.signatureImages;
+    if (reader === undefined) throw new Error('DeliverReply was wired without the images of the signatures');
+    const images: OutboundInlineImage[] = [];
+    for (const attachmentId of referenced) {
+      const read = await reader.read({ tenantId, productId, attachmentId }).catch(() => None);
+      if (read.isSome()) images.push({ attachmentId, ...read.unwrap() });
+      else this.deps.logger.warn('reply_signature_image_unavailable', { messageId, attachmentId });
+    }
+    return images;
   }
 
   /** `SCHEDULED → SENDING`, saved before the channel is called. `undefined` when the reply is no longer SCHEDULED (a cancel won the race). */

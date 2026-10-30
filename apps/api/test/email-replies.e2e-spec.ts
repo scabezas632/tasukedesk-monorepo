@@ -11,6 +11,7 @@ import { DeliverReply } from '../src/ticketing/application/deliver-reply.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
+import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { adminOf } from './support/ticketing-world.js';
@@ -100,6 +101,32 @@ describe('email through the app: replies', () => {
     expect(parsed.text).toContain('Ya salió hoy.');
     expect(parsed.text).toContain('Mensaje del ');
     expect(parsed.text).toContain('> No llega');
+  });
+
+  // ADR-0087 §7: a reply of the panel is markdown; it leaves as text and HTML, its image and the signature's logo as cid: parts.
+  it('sends a markdown reply as text and HTML, with the inline image of the reply and the logo of the signature as cid: parts and the other file attached', async () => {
+    await w.connection.collection('product_signature_attachments').deleteMany({});
+    const logo = await w.as(w.http.post(`/v1/products/${w.productA}/reply-settings/signature-attachments`), admin).attach('file', FILES.png, { filename: 'Logo Acme.png', contentType: 'application/octet-stream' }).expect(201);
+    const logoId = (logo.body as { id: string }).id;
+    await w.as(w.http.put(`/v1/products/${w.productA}/reply-settings`), admin).send({ undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: `**{{agent.displayName}}**\n\n![Acme](attachment:${logoId})`, customerLanguage: 'es', quoteMode: 'NONE' }).expect(204);
+    const image = await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.ada)).attach('file', PNG, { filename: 'captura.png', contentType: 'image/png' }).expect(201);
+    const pdf = await w.as(w.http.post(`/v1/tickets/${ticketId}/attachments`), w.agent(w.ada)).attach('file', FILES.pdf, { filename: 'factura.pdf', contentType: 'application/pdf' }).expect(201);
+    const [imageId, pdfId] = [(image.body as { id: string }).id, (pdf.body as { id: string }).id];
+
+    expect(await deliver(await reply(`Ya **salió**:\n\n![captura](attachment:${imageId})\n\nTe dejo la [factura.pdf](attachment:${pdfId}).`, [imageId, pdfId]))).toEqual({ kind: 'COMPLETED' });
+
+    const raw = google.sent(SUPPORT)[0]?.raw ?? '';
+    expect([...raw.matchAll(/^Content-Type: ([^;\r\n]+)/gm)].map((match) => match[1])).toEqual(['multipart/mixed', 'multipart/alternative', 'text/plain', 'multipart/related', 'text/html', 'image/png', 'image/png', 'application/pdf']);
+    const parsed = await PostalMime.parse(raw);
+    expect(parsed.text).toContain('Ya salió:\n\n[imagen: captura]\n\nTe dejo la factura.pdf.\n\n-- \nAda Lovelace\n\n[imagen: Acme]');
+    expect(parsed.html).toContain('Ya <strong>salió</strong>:');
+    expect(parsed.html).toContain('<strong>Ada Lovelace</strong>');
+    expect(parsed.attachments.map((file) => [file.filename, file.disposition, file.related === true])).toEqual([
+      ['captura.png', 'inline', true],
+      ['Logo Acme.png', 'inline', true],
+      ['factura.pdf', 'attachment', false],
+    ]);
+    for (const file of parsed.attachments.filter((each) => each.related === true)) expect(parsed.html).toContain(`src="cid:${(file.contentId ?? '').replace(/^<|>$/g, '')}"`);
   });
 
   it('never sends twice: an attempt whose answer was lost is found in the Sent mail by our Message-ID', async () => {

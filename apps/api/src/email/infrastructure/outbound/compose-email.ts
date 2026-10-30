@@ -15,10 +15,23 @@ export interface ComposedEmail {
   readonly text: string;
   readonly attachments: ReadonlyArray<{ readonly filename: string; readonly contentType: string; readonly content: Uint8Array }>;
   /**
+   * ADR-0087 §7: the HTML alternative of the text, for a reply written in markdown, with the images it shows inline (`cid:` parts). Without it the e-mail is
+   * text only, exactly as before (a PLAIN reply).
+   */
+  readonly html?: { readonly body: string; readonly related: readonly InlinePart[] };
+  /**
    * An automatic notice (ADR-0050 §5, ADR-0035 §4): `Auto-Submitted: auto-replied` (RFC 3834) and `X-Auto-Response-Suppress: All`, so that other automatic
    * responders do not answer it and no loop starts. A reply an agent wrote is never one.
    */
   readonly autoReplied?: boolean;
+}
+
+/** An image the HTML shows inline: its `Content-ID` (without angle brackets) is what its `cid:` URL names. PERSONAL DATA: the file name. */
+export interface InlinePart {
+  readonly contentId: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
 }
 
 const CRLF = '\r\n';
@@ -84,28 +97,54 @@ export function composeEmail(email: ComposedEmail): Uint8Array {
     ...(email.autoReplied === true ? ['Auto-Submitted: auto-replied', 'X-Auto-Response-Suppress: All'] : []),
     'MIME-Version: 1.0',
   ];
-  const textPart = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', base64Lines(new TextEncoder().encode(email.text))];
-  if (email.attachments.length === 0) return new TextEncoder().encode([...headers, ...textPart, ''].join(CRLF));
-  const boundary = `tasuke-${randomBytes(12).toString('hex')}`;
-  const parts = [
-    textPart.join(CRLF),
-    ...email.attachments.map((file) =>
-      [
-        `Content-Type: ${line(file.contentType).replace(/;.*$/, '')}; name="${encodedWords(freeText(file.filename).replace(/["\\]/g, '_'))}"`,
-        `Content-Disposition: attachment; filename*=${extendedName(file.filename)}`,
-        'Content-Transfer-Encoding: base64',
-        '',
-        base64Lines(file.content),
-      ].join(CRLF),
-    ),
-  ];
-  return new TextEncoder().encode([...headers, `Content-Type: multipart/mixed; boundary="${boundary}"`, '', ...parts.map((part) => `--${boundary}${CRLF}${part}`), `--${boundary}--`, ''].join(CRLF));
+  const textPart = utf8Part('text/plain', email.text);
+  // ADR-0087 §7: text and HTML as alternatives of each other; the HTML with the images it shows inline in a multipart/related (RFC 2387).
+  let body = textPart;
+  if (email.html !== undefined) {
+    const htmlPart = utf8Part('text/html', email.html.body);
+    body = multipart('multipart/alternative', [textPart, email.html.related.length === 0 ? htmlPart : multipart('multipart/related; type="text/html"', [htmlPart, ...email.html.related.map(inlinePart)])]);
+  }
+  // The files of the reply around the rest, as before.
+  if (email.attachments.length > 0) body = multipart('multipart/mixed', [body, ...email.attachments.map(attachmentPart)]);
+  return new TextEncoder().encode([...headers, body, ''].join(CRLF));
 }
 
+/** A text part in UTF-8, base64 (7-bit clean). */
+const utf8Part = (type: string, text: string): string => [`Content-Type: ${type}; charset=UTF-8`, 'Content-Transfer-Encoding: base64', '', base64Lines(new TextEncoder().encode(text))].join(CRLF);
+
+/** A multipart entity of these parts, with a boundary of its own. */
+function multipart(type: string, parts: readonly string[]): string {
+  const boundary = `tasuke-${randomBytes(12).toString('hex')}`;
+  return [`Content-Type: ${type}; boundary="${boundary}"`, '', ...parts.map((part) => `--${boundary}${CRLF}${part}`), `--${boundary}--`].join(CRLF);
+}
+
+/** `name="…"` of a `Content-Type`: the file name on one line, encoded where it is not ASCII. */
+const nameParameter = (filename: string): string => `name="${encodedWords(freeText(filename).replace(/["\\]/g, '_'))}"`;
+
+const attachmentPart = (file: ComposedEmail['attachments'][number]): string =>
+  [
+    `Content-Type: ${line(file.contentType).replace(/;.*$/, '')}; ${nameParameter(file.filename)}`,
+    `Content-Disposition: attachment; filename*=${extendedName(file.filename)}`,
+    'Content-Transfer-Encoding: base64',
+    '',
+    base64Lines(file.content),
+  ].join(CRLF);
+
+/** An image the HTML shows: its `Content-ID`, shown inline (RFC 2183), never offered as a file of its own. */
+const inlinePart = (file: InlinePart): string =>
+  [
+    `Content-Type: ${line(file.contentType).replace(/;.*$/, '')}; ${nameParameter(file.filename)}`,
+    `Content-ID: <${line(file.contentId)}>`,
+    `Content-Disposition: inline; filename*=${extendedName(file.filename)}`,
+    'Content-Transfer-Encoding: base64',
+    '',
+    base64Lines(file.content),
+  ].join(CRLF);
+
 /** The system texts the customer reads under a reply (ADR-0048 §8), in the language of the product. */
-const TEXTS: Readonly<Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string }>> = {
-  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud' },
-  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request' },
+const TEXTS: Readonly<Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string; readonly image: string }>> = {
+  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud', image: 'imagen' },
+  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request', image: 'image' },
 };
 
 const whenOf = (at: Date, language: CustomerLanguage): string =>
@@ -122,6 +161,39 @@ export function replyTextOf(input: { readonly body: string; readonly signature: 
   blocks.push(texts.footer(input.ticketNumber));
   if (input.quote !== null && input.quote.body.trim() !== '') blocks.push(`${texts.quoted(whenOf(input.quote.at, input.language))}\n${input.quote.body.split('\n').map((quoted) => `> ${quoted}`).join('\n')}`);
   return blocks.join('\n\n');
+}
+
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const HTML_STYLE = {
+  body: 'font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222',
+  separator: 'margin:1em 0 0.5em 0',
+  footer: 'margin:1em 0 0 0;font-size:12px;color:#777777',
+  quoted: 'margin:1em 0 0.5em 0;color:#555555',
+  quote: 'margin:0;padding-left:0.75em;border-left:3px solid #cccccc;color:#555555',
+} as const;
+
+/**
+ * The HTML of a reply (ADR-0087 §7), the same pieces as its text in the same order: the body and the signature as HTML already written from their markdown
+ * (`toEmailHtml`), the signature after a `-- ` line, the line with the ticket number, and the quote of the customer under its header line, the customer's text
+ * escaped (it is never markup). Inline styles only, no scripts, no remote resources.
+ */
+export function replyHtmlOf(input: { readonly body: string; readonly signature: string | null; readonly ticketNumber: string; readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null }): string {
+  const texts = TEXTS[input.language];
+  const blocks = [input.body];
+  if (input.signature !== null && input.signature.trim() !== '') blocks.push(`<p style="${HTML_STYLE.separator}">--&nbsp;</p>${input.signature}`);
+  blocks.push(`<p style="${HTML_STYLE.footer}">${escapeHtml(texts.footer(input.ticketNumber))}</p>`);
+  if (input.quote !== null && input.quote.body.trim() !== '') {
+    const quoted = input.quote.body.split('\n').map(escapeHtml).join('<br>');
+    blocks.push(`<p style="${HTML_STYLE.quoted}">${escapeHtml(texts.quoted(whenOf(input.quote.at, input.language)))}</p><blockquote style="${HTML_STYLE.quote}">${quoted}</blockquote>`);
+  }
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="${HTML_STYLE.body}">${blocks.join('')}</body></html>`;
+}
+
+/** ADR-0087 §7: how an inline image reads where it cannot be shown (the text part, an image whose bytes could not be read), in the customer's language. */
+export function imageLabelOf(language: CustomerLanguage): (alt: string) => string {
+  const label = TEXTS[language].image;
+  return (alt) => `[${label}: ${alt}]`;
 }
 
 /** ADR-0048 §8: the customer's subject with only `Re:` in front (never repeated), never the ticket number. */

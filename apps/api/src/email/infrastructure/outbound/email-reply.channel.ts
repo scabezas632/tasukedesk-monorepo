@@ -1,4 +1,6 @@
+import { attachmentReferencesOf, toEmailHtml, toPlainText } from '@tasuke/contracts/message-markdown';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
+import { documentOf } from '../../../shared/kernel/message-body.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { CustomerLanguage, QuoteMode } from '../../../shared/kernel/reply-settings.js';
@@ -12,7 +14,8 @@ import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-d
 import { domainOfAddress } from '../../domain/email-address.js';
 import type { SupportMailbox } from '../../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
-import { composeEmail, replySubjectOf, replyTextOf } from './compose-email.js';
+import { composeEmail, imageLabelOf, replyHtmlOf, replySubjectOf, replyTextOf } from './compose-email.js';
+import type { ComposedEmail, InlinePart } from './compose-email.js';
 
 /** What a send left in the mailbox, kept by delivery the moment the provider answered (ADR-0048 §9: a retry never sends twice). */
 export type SentRecord = SentMail;
@@ -68,6 +71,49 @@ export interface EmailReplyChannelDeps {
 
 /** How long a reply waits when its product has no connected mailbox: the channel is asked again then (no attempt spent). */
 const NO_MAILBOX_WAIT_MS = 60_000;
+
+/** A file of the reply with its bytes read. */
+interface ReadFile {
+  readonly attachmentId: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
+/**
+ * The text, the HTML and the files of a MARKDOWN reply (ADR-0087 §7). Body and signature are read as markdown (assumption A7), and each part is written from
+ * the same documents: the text derived from them (images by their label in the customer's language, files by their name), the HTML written by the subset's
+ * own renderer. Each image the body shows (one of the reply's files) and each image of the signature that could be read is a `cid:` part next to the HTML,
+ * and only there; the rest of the files (named in the body, or not referenced) are attached as before. An image without its bytes reads as its label.
+ */
+function markdownContentOf(
+  reply: OutboundReply,
+  files: readonly ReadFile[],
+  context: { readonly language: CustomerLanguage; readonly quote: { readonly body: string; readonly at: Date } | null; readonly messageId: string },
+): Pick<ComposedEmail, 'text' | 'attachments' | 'html'> {
+  const label = imageLabelOf(context.language);
+  const body = documentOf(reply.body);
+  const signature = reply.signature === null || reply.signature.trim() === '' ? null : documentOf(reply.signature);
+  const shown = new Set(attachmentReferencesOf(body).images);
+  const bodyImages = files.filter((file) => shown.has(file.attachmentId));
+  // One Content-ID per part, never an id of ours that two parts could share (a body file and a signature file are different stores).
+  const related: InlinePart[] = [...bodyImages, ...reply.signatureImages].map((image, index) => ({ contentId: `image${String(index + 1)}.${context.messageId}`, filename: image.filename, contentType: image.contentType, content: image.content }));
+  const sourcesOf = (images: readonly { readonly attachmentId: string }[], offset: number): ((attachmentId: string) => string | undefined) => {
+    const sources = new Map(images.map((image, index) => [image.attachmentId, `cid:${related[offset + index]?.contentId ?? ''}`]));
+    return (attachmentId) => sources.get(attachmentId);
+  };
+  const bodySource = sourcesOf(bodyImages, 0);
+  const signatureSource = sourcesOf(reply.signatureImages, bodyImages.length);
+  const pieces = { ticketNumber: reply.ticketNumber, language: context.language, quote: context.quote };
+  return {
+    text: replyTextOf({ ...pieces, body: toPlainText(body, { image: label }), signature: signature === null ? null : toPlainText(signature, { image: label }) }),
+    html: {
+      body: replyHtmlOf({ ...pieces, body: toEmailHtml(body, { imageSource: bodySource, imageLabel: label }), signature: signature === null ? null : toEmailHtml(signature, { imageSource: signatureSource, imageLabel: label }) }),
+      related,
+    },
+    attachments: files.filter((file) => !shown.has(file.attachmentId)).map(({ filename, contentType, content }) => ({ filename, contentType, content })),
+  };
+}
 
 /**
  * The customer channel of e-mail tickets (ADR-0048 §8-9, golden rules 1 and 2): `DeliverReply` hands it the one PUBLIC reply it delivers, and it sends it
@@ -132,12 +178,18 @@ export class EmailReplyChannel implements CustomerReplyChannel {
     const quotes = settings.isSome() && settings.unwrap().quoteMode === QuoteMode.LAST_CUSTOMER_MESSAGE;
     const conversation = reply.conversation;
     const [local = '', domain = ''] = mailbox.address.split('@');
-    const attachments = [];
+    const files: ReadFile[] = [];
     for (const file of reply.attachments) {
       const chunks: Uint8Array[] = [];
       for await (const chunk of await file.open()) chunks.push(chunk);
-      attachments.push({ filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
+      files.push({ attachmentId: file.attachmentId, filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
     }
+    const quote = quotes ? (conversation?.quote ?? null) : null;
+    // ADR-0087 §7: a PLAIN reply (stored before, or written in Slack) leaves as before, text only; a MARKDOWN one as text and HTML.
+    const content =
+      reply.bodyFormat === 'MARKDOWN'
+        ? markdownContentOf(reply, files, { language, quote, messageId })
+        : { text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote }), attachments: files.map(({ filename, contentType, content: bytes }) => ({ filename, contentType, content: bytes })) };
     return composeEmail({
       from: { name: reply.senderName, address: mailbox.address },
       to: { name: reply.to.displayName, address: reply.to.email },
@@ -148,8 +200,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       inReplyTo: conversation?.inReplyTo ?? null,
       references: conversation?.references ?? [],
       date: this.deps.clock.now(),
-      text: replyTextOf({ body: reply.body, signature: reply.signature, ticketNumber: reply.ticketNumber, language, quote: quotes ? (conversation?.quote ?? null) : null }),
-      attachments,
+      ...content,
     });
   }
 

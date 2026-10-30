@@ -1,4 +1,16 @@
+import type { MessageBodyFormat } from '../../../shared/kernel/message-body.js';
 import type { TicketSource } from '../../domain/ticket-vocabulary.js';
+
+/**
+ * An image of the product's signature that a MARKDOWN reply shows inline (ADR-0087 §5, §7), already read: an image that could not be read is not here, and
+ * the e-mail writes its label instead. PERSONAL DATA: the file name, which only reaches the e-mail.
+ */
+export interface OutboundInlineImage {
+  readonly attachmentId: string;
+  readonly filename: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
 
 /**
  * A file the reply sends (ADR-0049): only the reply's own files, never one of a note (golden rule 2). Its name is what the customer sees on the e-mail; like the
@@ -52,7 +64,14 @@ export interface OutboundReply {
   /** What the customer called the ticket (ADR-0043), for the `Re:` subject; `null` when they gave none. */
   readonly customerSubject: string | null;
   readonly body: string;
+  /**
+   * How to read the body and the signature (ADR-0087 §1, assumption A7: a reply's signature is stored in the format of its body). A `MARKDOWN` reply leaves as
+   * text and HTML (§7); a `PLAIN` one (stored before ADR-0087, or written in Slack) as text only, as before.
+   */
+  readonly bodyFormat: MessageBodyFormat;
   readonly signature: string | null;
+  /** The images the signature of a `MARKDOWN` reply shows inline that could be read, in the order it shows them; empty for a `PLAIN` reply. */
+  readonly signatureImages: readonly OutboundInlineImage[];
   readonly senderName: string;
   readonly to: { readonly displayName: string; readonly email: string };
   /** The files of the reply, in the order the agent gave them (ADR-0049); empty for most. */

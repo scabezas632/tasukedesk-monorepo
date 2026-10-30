@@ -67,6 +67,8 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
     signature: 'Ana · Producto X',
     senderName: 'Ana Pérez · Producto X',
     to: { displayName: 'Jane Doe', email: 'jane@example.org' },
+    bodyFormat: 'PLAIN',
+    signatureImages: [],
     attachments: [],
     sendNumber: 1,
     previousAttemptUncertain: false,
@@ -179,6 +181,162 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
   ])('maps %s', async (_, failure, expected) => {
     sendAnswer = () => Promise.resolve(Err(failure));
     expect(await channel.deliver(reply())).toEqual(expected);
+  });
+
+  // ADR-0087 §7: a PLAIN reply (stored before the change, or written in Slack) leaves exactly as before, text/plain only: these are its bytes.
+  it('sends a PLAIN reply byte for byte as before, with and without files', async () => {
+    const pdf = { attachmentId: 'a1', filename: 'guía.pdf', contentType: 'application/pdf', size: 4, sha256: 'x', open: () => Promise.resolve(Readable.from([new TextEncoder().encode('%PDF')])) };
+    await channel.deliver(reply());
+    await channel.deliver(reply({ attachments: [pdf] }));
+    for (const each of sent) expect(each.raw.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/); // every line ends in CRLF (a snapshot reads both as one)
+    const [plain, withFile] = sent.map((each) => each.raw.replace(/tasuke-[0-9a-f]{24}/g, 'tasuke-BOUNDARY'));
+    expect(plain).toMatchInlineSnapshot(`
+      "From: =?UTF-8?B?QW5hIFDDqXJleiDCtyBQcm9kdWN0byBY?= <soporte@acme.example.com>
+      To: "Jane Doe" <jane@example.org>
+      Cc: <bo@example.org>
+      Reply-To: <soporte+IBU-1042@acme.example.com>
+      Subject: Re: Mi pedido
+      Date: Mon, 12 Oct 2026 12:00:00 +0000
+      Message-ID: <IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com>
+      In-Reply-To: <second@example.org>
+      References: <first@example.org>
+       <second@example.org>
+      MIME-Version: 1.0
+      Content-Type: text/plain; charset=UTF-8
+      Content-Transfer-Encoding: base64
+
+      WWEgc2FsacOzLgoKLS0gCkFuYSDCtyBQcm9kdWN0byBYCgpUaWNrZXQgSUJVLTEwNDIgwrcgUGFy
+      YSBzZWd1aXIgbGEgY29udmVyc2FjacOzbiwgcmVzcG9uZGUgYSBlc3RlIGNvcnJlby4KCk1lbnNh
+      amUgZGVsIDEyIG9jdCAyMDI2LCAxMDowMCBVVEM6Cj4gU2lndWUgc2luIGxsZWdhcg==
+      "
+    `);
+    expect(withFile).toMatchInlineSnapshot(`
+      "From: =?UTF-8?B?QW5hIFDDqXJleiDCtyBQcm9kdWN0byBY?= <soporte@acme.example.com>
+      To: "Jane Doe" <jane@example.org>
+      Cc: <bo@example.org>
+      Reply-To: <soporte+IBU-1042@acme.example.com>
+      Subject: Re: Mi pedido
+      Date: Mon, 12 Oct 2026 12:00:00 +0000
+      Message-ID: <IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com>
+      In-Reply-To: <second@example.org>
+      References: <first@example.org>
+       <second@example.org>
+      MIME-Version: 1.0
+      Content-Type: multipart/mixed; boundary="tasuke-BOUNDARY"
+
+      --tasuke-BOUNDARY
+      Content-Type: text/plain; charset=UTF-8
+      Content-Transfer-Encoding: base64
+
+      WWEgc2FsacOzLgoKLS0gCkFuYSDCtyBQcm9kdWN0byBYCgpUaWNrZXQgSUJVLTEwNDIgwrcgUGFy
+      YSBzZWd1aXIgbGEgY29udmVyc2FjacOzbiwgcmVzcG9uZGUgYSBlc3RlIGNvcnJlby4KCk1lbnNh
+      amUgZGVsIDEyIG9jdCAyMDI2LCAxMDowMCBVVEM6Cj4gU2lndWUgc2luIGxsZWdhcg==
+      --tasuke-BOUNDARY
+      Content-Type: application/pdf; name="=?UTF-8?B?Z3XDrWEucGRm?="
+      Content-Disposition: attachment; filename*=UTF-8''gu%C3%ADa.pdf
+      Content-Transfer-Encoding: base64
+
+      JVBERg==
+      --tasuke-BOUNDARY--
+      "
+    `);
+  });
+
+  describe('a MARKDOWN reply (ADR-0087 §7)', () => {
+    const IMAGE = '0199aaaa-0000-7000-8000-00000000f001';
+    const NAMED = '0199aaaa-0000-7000-8000-00000000f002';
+    const LOOSE = '0199aaaa-0000-7000-8000-00000000f003';
+    const LOGO = '0199aaaa-0000-7000-8000-00000000f101';
+    const SEAL = '0199aaaa-0000-7000-8000-00000000f102';
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const LOGO_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
+    const file = (attachmentId: string, filename: string, contentType: string, content: Uint8Array) => ({ attachmentId, filename, contentType, size: content.length, sha256: 'x', open: () => Promise.resolve(Readable.from([content])) });
+    const markdown = (overrides: Partial<OutboundReply> = {}): OutboundReply =>
+      reply({
+        bodyFormat: 'MARKDOWN',
+        body: `## Tu pedido\n\nYa **salió**: [seguimiento](https://track.example.com/1)\n\n![captura](attachment:${IMAGE}) y [factura.pdf](attachment:${NAMED})`,
+        signature: `**Ana** · Producto X\n\n![logo](attachment:${LOGO}) ![sello](attachment:${SEAL})`,
+        signatureImages: [{ attachmentId: LOGO, filename: 'logo.png', contentType: 'image/png', content: LOGO_PNG }], // the seal could not be read
+        attachments: [file(IMAGE, 'captura.png', 'image/png', PNG), file(NAMED, 'factura.pdf', 'application/pdf', new TextEncoder().encode('%PDF')), file(LOOSE, 'notas.txt', 'text/plain', new TextEncoder().encode('notas'))],
+        conversation: { ...reply().conversation!, quote: { body: 'Sigue sin <b>llegar</b>', at: new Date('2026-10-12T10:00:00.000Z') } },
+        ...overrides,
+      });
+    const tree = (raw: string): string[] => [...raw.matchAll(/^Content-Type: ([^;\r\n]+)/gm)].map((match) => match[1] ?? '');
+
+    it('leaves as multipart/alternative: the derived text and the HTML of the same markdown, the inline images as cid: parts, the other files attached', async () => {
+      expect((await channel.deliver(markdown())).kind).toBe('SENT');
+      const raw = sent[0]?.raw ?? '';
+      expect(tree(raw)).toEqual(['multipart/mixed', 'multipart/alternative', 'text/plain', 'multipart/related', 'text/html', 'image/png', 'image/png', 'application/pdf', 'text/plain']);
+      expect([...new TextEncoder().encode(raw)].every((byte) => byte < 128)).toBe(true);
+      const parsed = await PostalMime.parse(raw);
+      expect(parsed.text?.trim()).toBe(
+        [
+          'Tu pedido',
+          '',
+          'Ya salió: seguimiento <https://track.example.com/1>',
+          '',
+          '[imagen: captura] y factura.pdf',
+          '',
+          '-- ',
+          'Ana · Producto X',
+          '',
+          '[imagen: logo] [imagen: sello]',
+          '',
+          'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.',
+          '',
+          'Mensaje del 12 oct 2026, 10:00 UTC:',
+          '> Sigue sin <b>llegar</b>',
+        ].join('\n'),
+      );
+      const html = parsed.html ?? '';
+      expect(html).toMatch(/<h3[^>]*>Tu pedido<\/h3>/);
+      expect(html).toContain('Ya <strong>salió</strong>: <a href="https://track.example.com/1">seguimiento</a>');
+      expect(html).toContain('y factura.pdf');
+      expect(html).toContain('<strong>Ana</strong> · Producto X');
+      expect(html).toContain('[imagen: sello]'); // a signature image that could not be read: its label, the reply still leaves
+      expect(html).toContain('Sigue sin &lt;b&gt;llegar&lt;/b&gt;');
+      expect(html.indexOf('--&nbsp;')).toBeGreaterThan(html.indexOf('factura.pdf'));
+      expect(html.indexOf('--&nbsp;')).toBeLessThan(html.indexOf('<strong>Ana</strong>'));
+      expect(html).toContain('Ticket IBU-1042 · Para seguir la conversación, responde a este correo.');
+      expect(html).not.toMatch(/src="(?!cid:)/);
+      const inline = parsed.attachments.filter((each) => each.related === true);
+      expect(inline.map((each) => [each.filename, each.disposition, new Uint8Array(each.content as ArrayBuffer)])).toEqual([
+        ['captura.png', 'inline', PNG],
+        ['logo.png', 'inline', LOGO_PNG],
+      ]);
+      for (const each of inline) expect(html).toContain(`src="cid:${(each.contentId ?? '').replace(/^<|>$/g, '')}"`);
+      expect(html.match(/<img /g)).toHaveLength(2);
+      expect(parsed.attachments.filter((each) => each.related !== true).map((each) => [each.filename, each.disposition])).toEqual([
+        ['factura.pdf', 'attachment'],
+        ['notas.txt', 'attachment'],
+      ]);
+    });
+
+    it('labels the images in English for a product whose customers read English', async () => {
+      settings.set(PRODUCT, 'Producto X', { customerLanguage: 'en' });
+      await channel.deliver(markdown());
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.text).toContain('[image: captura] y factura.pdf');
+      expect(parsed.text).toContain('[image: logo] [image: sello]');
+      expect(parsed.html).toContain('[image: sello]');
+      expect(parsed.html).toContain('To continue the conversation');
+    });
+
+    it('needs no multipart/related nor multipart/mixed when nothing is shown inline nor attached, and has no signature block without a signature', async () => {
+      await channel.deliver(markdown({ body: 'Ya *salió*.', signature: null, signatureImages: [], attachments: [] }));
+      const raw = sent[0]?.raw ?? '';
+      expect(tree(raw)).toEqual(['multipart/alternative', 'text/plain', 'text/html']);
+      const parsed = await PostalMime.parse(raw);
+      expect(parsed.text?.startsWith('Ya salió.\n\nTicket IBU-1042')).toBe(true);
+      expect(parsed.html).toContain('<em>salió</em>');
+      expect(parsed.html).not.toContain('--&nbsp;');
+    });
+
+    it('sends a file both shown and named only once, inline', async () => {
+      await channel.deliver(markdown({ body: `![captura](attachment:${IMAGE}) [captura.png](attachment:${IMAGE})`, attachments: [file(IMAGE, 'captura.png', 'image/png', PNG)], signature: null, signatureImages: [] }));
+      const parsed = await PostalMime.parse(sent[0]?.raw ?? '');
+      expect(parsed.attachments.map((each) => [each.filename, each.disposition])).toEqual([['captura.png', 'inline']]);
+    });
   });
 
   it('disconnects the mailbox when Google revoked the grant, and waits', async () => {

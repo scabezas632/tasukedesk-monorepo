@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import PostalMime from 'postal-mime';
-import { composeEmail, replyTextOf } from '../compose-email.js';
+import { composeEmail, imageLabelOf, replyHtmlOf, replyTextOf } from '../compose-email.js';
 
 const base = {
   from: { name: 'Ana Pérez · Producto X', address: 'soporte@acme.example.com' },
@@ -62,6 +62,48 @@ describe('composeEmail (ADR-0048 §8: the e-mail of a reply)', () => {
     expect(parsed.attachments.map((file) => file.filename)).toEqual(['a Content-Type: text/html.pdf']);
   });
 
+  describe('with an HTML part (ADR-0087 §7)', () => {
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const html = '<!DOCTYPE html><html><body><p>Hola <strong>Jane</strong> ¿qué tal?</p><img src="cid:logo.1@acme.example.com" alt="logo"></body></html>';
+    /** The `Content-Type` of every part, in the order they are written: the tree of the message read depth first. */
+    const tree = (raw: Uint8Array): string[] => [...new TextDecoder().decode(raw).matchAll(/^Content-Type: ([^;\r\n]+)/gm)].map((match) => match[1] ?? '');
+
+    it('writes multipart/alternative: the text first, then the HTML, both 7-bit clean', async () => {
+      const raw = composeEmail({ ...base, html: { body: '<p>Hola ¿qué tal?</p>', related: [] } });
+      expect(tree(raw)).toEqual(['multipart/alternative', 'text/plain', 'text/html']);
+      expect([...raw].every((byte) => byte < 128)).toBe(true);
+      const parsed = await PostalMime.parse(raw);
+      expect(parsed.text?.trim()).toBe('Hola Jane,\nya salió. ¡Gracias!');
+      expect(parsed.html).toBe('<p>Hola ¿qué tal?</p>');
+      expect(parsed.attachments).toEqual([]);
+    });
+
+    it('puts the HTML and its inline images in a multipart/related, each image a cid: part shown inline, and the files around them in multipart/mixed', async () => {
+      const raw = composeEmail({
+        ...base,
+        attachments: [{ filename: 'Cotización.pdf', contentType: 'application/pdf', content: new TextEncoder().encode('%PDF') }],
+        html: { body: html, related: [{ contentId: 'logo.1@acme.example.com', filename: 'logo ñ.png', contentType: 'image/png', content: PNG }] },
+      });
+      expect(tree(raw)).toEqual(['multipart/mixed', 'multipart/alternative', 'text/plain', 'multipart/related', 'text/html', 'image/png', 'application/pdf']);
+      const text = new TextDecoder().decode(raw);
+      expect(text).toMatch(/^Content-Type: multipart\/related; type="text\/html"; boundary="tasuke-[0-9a-f]{24}"\r$/m);
+      expect(text).toMatch(/^Content-ID: <logo\.1@acme\.example\.com>\r$/m);
+      expect([...raw].every((byte) => byte < 128)).toBe(true);
+      const parsed = await PostalMime.parse(raw);
+      expect(parsed.html).toBe(html);
+      expect(parsed.text?.trim()).toBe('Hola Jane,\nya salió. ¡Gracias!');
+      expect(parsed.attachments.map((file) => ({ filename: file.filename, mimeType: file.mimeType, disposition: file.disposition, contentId: file.contentId, related: file.related === true }))).toEqual([
+        { filename: 'logo ñ.png', mimeType: 'image/png', disposition: 'inline', contentId: '<logo.1@acme.example.com>', related: true },
+        { filename: 'Cotización.pdf', mimeType: 'application/pdf', disposition: 'attachment', contentId: undefined, related: false },
+      ]);
+      expect(new Uint8Array(parsed.attachments[0]?.content as ArrayBuffer)).toEqual(PNG);
+    });
+
+    it('refuses a Content-ID with a line break: it is ours, a bug if broken', () => {
+      expect(() => composeEmail({ ...base, html: { body: html, related: [{ contentId: 'x\r\nBcc: a@b.c', filename: 'logo.png', contentType: 'image/png', content: PNG }] } })).toThrow();
+    });
+  });
+
   it('still refuses an address or a Message-ID with a line break: those are ours, a bug if broken', () => {
     expect(() => composeEmail({ ...base, replyTo: 'a@b.c\r\nBcc: evil@example.net' })).toThrow();
     expect(() => composeEmail({ ...base, messageId: 'x\n@y' })).toThrow();
@@ -83,5 +125,44 @@ describe('the text of a reply (ADR-0048 §8)', () => {
     const expected = ['Ya salió.', '', '-- ', 'Ana', '', 'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.'].join('\n');
     expect(replyTextOf({ body: 'Ya salió.', signature: 'Ana', ticketNumber: 'IBU-1042', language: 'es', quote: null })).toBe(expected);
     expect(replyTextOf({ body: 'Ya salió.', signature: 'Ana', ticketNumber: 'IBU-1042', language: 'es', quote: { body: ' \n ', at: new Date('2026-10-12T10:00:00.000Z') } })).toBe(expected);
+  });
+});
+
+describe('the HTML of a reply (ADR-0087 §7)', () => {
+  const at = new Date('2026-10-12T10:00:00.000Z');
+  /** Where each piece starts in the document, -1 when it is not there. */
+  const positions = (html: string, pieces: readonly string[]): number[] => pieces.map((piece) => html.indexOf(piece));
+
+  it('is one document with the body, the signature after its separator, the number line and the quote of the customer, in that order', () => {
+    const html = replyHtmlOf({ body: '<p>Ya <strong>salió</strong>.</p>', signature: '<p>Ana</p>', ticketNumber: 'IBU-1042', language: 'es', quote: { body: 'Sigue sin llegar\nnada', at } });
+    expect(html).toMatch(/^<!DOCTYPE html><html><head><meta charset="UTF-8"><\/head><body[^>]*>/);
+    expect(html).toMatch(/<\/body><\/html>$/);
+    const order = positions(html, ['<p>Ya <strong>salió</strong>.</p>', '--&nbsp;', '<p>Ana</p>', 'Ticket IBU-1042 · Para seguir la conversación, responde a este correo.', 'Mensaje del 12 oct 2026, 10:00 UTC:', 'Sigue sin llegar<br>nada']);
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toMatch(/<blockquote[^>]*>Sigue sin llegar<br>nada<\/blockquote>/);
+    expect(html).not.toMatch(/<script|src="http|<link/i);
+  });
+
+  it('escapes the customer\'s quoted text: it never becomes markup', () => {
+    const html = replyHtmlOf({ body: '<p>Hola</p>', signature: null, ticketNumber: 'IBU-1042', language: 'es', quote: { body: '<script>alert("x")</script> & <img src=x>', at } });
+    expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;img src=x&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img');
+  });
+
+  it('says it in English, and leaves out the signature and the quote with their separator and header when there are none', () => {
+    const html = replyHtmlOf({ body: '<p>Done.</p>', signature: null, ticketNumber: 'IBU-7', language: 'en', quote: { body: ' \n ', at } });
+    expect(html).toContain('Ticket IBU-7 · To continue the conversation, reply to this email.');
+    expect(html).not.toContain('--&nbsp;');
+    expect(html).not.toContain('Message of');
+    expect(html).not.toContain('<blockquote');
+  });
+});
+
+describe('the label of an image the plain text cannot show (ADR-0087 §7)', () => {
+  it('is in the customer\'s language', () => {
+    expect(imageLabelOf('es')('logo')).toBe('[imagen: logo]');
+    expect(imageLabelOf('en')('logo')).toBe('[image: logo]');
   });
 });
