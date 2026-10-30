@@ -7,6 +7,28 @@ export {
   automationNoticePlaceholdersFor,
 } from './automation-notice-placeholders.js';
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
+export {
+  MARKDOWN_REJECTIONS,
+  MESSAGE_BODY_FORMATS,
+  attachmentReferencesOf,
+  escapeMarkdownText,
+  mapAttachmentReferences,
+  parseMessageMarkdown,
+  toMessageMarkdown,
+  toPlainText,
+} from './message-markdown.js';
+export type {
+  MarkdownBlock,
+  MarkdownDocument,
+  MarkdownInline,
+  MarkdownList,
+  MarkdownListItem,
+  MarkdownMark,
+  MarkdownParseResult,
+  MarkdownRejection,
+  MessageBodyFormat,
+  PlainTextOptions,
+} from './message-markdown.js';
 export { TasukeApiError, TasukeNetworkError } from './errors.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';

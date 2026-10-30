@@ -11,6 +11,10 @@
     "./automation-notice-placeholders": {
       "types": "./dist/automation-notice-placeholders.d.ts",
       "import": "./dist/automation-notice-placeholders.js"
+    },
+    "./message-markdown": {
+      "types": "./dist/message-markdown.d.ts",
+      "import": "./dist/message-markdown.js"
     }
   },
   "files": ["dist"],

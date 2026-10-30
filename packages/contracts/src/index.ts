@@ -457,3 +457,5 @@ export {
   automationNoticePlaceholdersFor,
 } from './automation-notice-placeholders.js';
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
+export { MESSAGE_BODY_FORMATS } from './message-markdown.js';
+export type { MessageBodyFormat } from './message-markdown.js';
