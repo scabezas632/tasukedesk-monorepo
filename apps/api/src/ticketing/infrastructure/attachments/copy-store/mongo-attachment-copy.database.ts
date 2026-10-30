@@ -13,6 +13,8 @@ import { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { isCanonicalUuid } from '../../../../shared/kernel/uuid.js';
 import { CANNED_RESPONSE_ATTACHMENTS_COLLECTION } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
 import type { CannedResponseAttachmentDoc } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
+import { SIGNATURE_ATTACHMENTS_COLLECTION } from '../../../../products/infrastructure/persistence/signature-attachment.schema.js';
+import type { SignatureAttachmentDoc } from '../../../../products/infrastructure/persistence/signature-attachment.schema.js';
 import type { AttachmentCopyCheckpoints, AttachmentCopySource, CopyableAttachment, StorePair } from '../../../application/attachment-store-copy.js';
 import { AttachmentState } from '../../../domain/attachment.js';
 import { ATTACHMENTS_COLLECTION } from '../../persistence/attachment.schema.js';
@@ -38,11 +40,22 @@ interface StoreCopyDoc {
 type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
 /** A quick reply's own file always has its SHA-256 (ADR-0080 §7). */
 type CopyableCannedFile = Pick<CannedResponseAttachmentDoc, '_id' | 'type' | 'size' | 'sha256'>;
+/** A file of a product's signature with its bytes, attached or detached (ADR-0087 §5): `SIGNATURE_FILE_WITH_BYTES` reads only rows with a SHA-256. */
+type CopyableSignatureFile = Pick<SignatureAttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
+
+/** The states of a signature file its retention claimed (`EXPIRING`) or purged (`EXPIRED`); a kept one has no `expiryState`. */
+const SIGNATURE_FILE_EXPIRY_STATES: readonly string[] = [AttachmentState.EXPIRING, AttachmentState.EXPIRED];
+
+/**
+ * A signature file that still has its bytes: attached or detached, never one its retention claimed or purged (ADR-0072 §7-§8 applied to it: a purged row keeps
+ * its id without bytes, name or hash), as `EXPIRING` and `EXPIRED` attachments are skipped. A row without a hash has nothing to copy either.
+ */
+const SIGNATURE_FILE_WITH_BYTES = { sha256: { $type: 'string' as const, $ne: '' }, expiryState: { $nin: [...SIGNATURE_FILE_EXPIRY_STATES] } };
 
 /**
  * What `attachments copy-store` reads and writes in MongoDB, outside any tenant (like `migrate` and `doctor`, it serves the whole installation): the
- * organizations of the directory, the `attachments` rows and the quick replies' files (`canned_response_attachments`, ADR-0080 §7) of each one in its location,
- * and the checkpoints. Every read of rows asks for the organization's
+ * organizations of the directory, the `attachments` rows, the quick replies' files (`canned_response_attachments`, ADR-0080 §7) and the files of the products'
+ * signatures (`product_signature_attachments`, ADR-0087 §5) of each one in its location, and the checkpoints. Every read of rows asks for the organization's
  * `tenantId`, so an organization of a shared database never sees another one's rows. It writes only its checkpoints.
  *
  * It answers the registry of the tenants' locations too, so the GridFS store finds each organization's database the way the API does.
@@ -75,32 +88,44 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
   }
 
   /**
-   * The copyable `attachments` rows and the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file), merged in
-   * ONE `_id` order (UUIDv7, unique across both), so one checkpoint per organization covers both collections. Each is asked for its first `limit` after `after`,
-   * and the merge keeps the first `limit` of both: nothing is skipped.
+   * The copyable `attachments` rows, the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file) and the
+   * signature files that still have their bytes (ADR-0087 §5, attached or detached), merged in ONE `_id` order (UUIDv7, unique across the three), so one
+   * checkpoint per organization covers every collection. Each is asked for its first `limit` after `after`, and the merge keeps the first `limit` of all:
+   * nothing is skipped.
    */
   async rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]> {
     const connection = await this.connectionOf(tenantId);
     const filter = { tenantId: toBinary(tenantId), ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
     const projection = { _id: 1, type: 1, size: 1, sha256: 1 };
-    const [attachments, cannedFiles] = await Promise.all([
+    const [attachments, cannedFiles, signatureFiles] = await Promise.all([
       connection.collection<CopyableRow>(ATTACHMENTS_COLLECTION).find({ ...filter, state: { $in: [...states] } }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
       connection.collection<CopyableCannedFile>(CANNED_RESPONSE_ATTACHMENTS_COLLECTION).find(filter, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
+      connection.collection<CopyableSignatureFile>(SIGNATURE_ATTACHMENTS_COLLECTION).find({ ...filter, ...SIGNATURE_FILE_WITH_BYTES }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
     ]);
-    return [...attachments, ...cannedFiles]
+    return [...attachments, ...cannedFiles, ...signatureFiles]
       .map((row) => ({ attachmentId: fromBinary(row._id), type: row.type, size: row.size, sha256: row.sha256 }))
       .sort((a, b) => a.attachmentId.localeCompare(b.attachmentId))
       .slice(0, limit);
   }
 
-  /** The state of an `attachments` row; a quick reply's file counts as `LINKED` (kept, copyable) while its row exists. */
+  /**
+   * The state of an `attachments` row; a quick reply's file counts as `LINKED` (kept, copyable) while its row exists, and a signature file while it has its
+   * bytes. A signature file its retention claimed or purged answers its `expiryState` (`EXPIRING`, `EXPIRED`), and one without a hash `EXPIRED`: not
+   * copyable, so a copy written meanwhile is withdrawn.
+   */
   async stateOf(tenantId: TenantId, attachmentId: string): Promise<string | undefined> {
     const connection = await this.connectionOf(tenantId);
     const key = { _id: toBinary(attachmentId), tenantId: toBinary(tenantId) };
     const row = await connection.collection<Pick<AttachmentDoc, '_id' | 'state'>>(ATTACHMENTS_COLLECTION).findOne(key, { projection: { state: 1 } });
     if (row !== null) return row.state;
     const cannedFile = await connection.collection<Pick<CannedResponseAttachmentDoc, '_id'>>(CANNED_RESPONSE_ATTACHMENTS_COLLECTION).findOne(key, { projection: { _id: 1 } });
-    return cannedFile === null ? undefined : AttachmentState.LINKED;
+    if (cannedFile !== null) return AttachmentState.LINKED;
+    const signatureFile = await connection
+      .collection<Pick<SignatureAttachmentDoc, '_id' | 'sha256'> & { expiryState?: string | null }>(SIGNATURE_ATTACHMENTS_COLLECTION)
+      .findOne(key, { projection: { sha256: 1, expiryState: 1 } });
+    if (signatureFile === null) return undefined;
+    if (typeof signatureFile.expiryState === 'string' && SIGNATURE_FILE_EXPIRY_STATES.includes(signatureFile.expiryState)) return signatureFile.expiryState;
+    return typeof signatureFile.sha256 === 'string' && signatureFile.sha256 !== '' ? AttachmentState.LINKED : AttachmentState.EXPIRED;
   }
 
   async lastCopied(tenantId: TenantId, pair: StorePair): Promise<string | undefined> {
