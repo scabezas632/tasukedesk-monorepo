@@ -18,6 +18,7 @@ import { AttachmentLimits } from '../src/ticketing/domain/attachment.js';
 import { ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, COMMON_REPLY_REPOSITORY, MESSAGE_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { FakeAppLogger } from './fakes/fake-app-logger.js';
+import { FILES } from './support/files.js';
 import { FakeGoogle } from './support/fake-google-server.js';
 import { connectMailbox } from './support/mailbox-connection.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
@@ -276,5 +277,42 @@ describe('common replies through the app (ADR-0076)', () => {
     expect(w.problem(await w.as(w.http.get('/v1/common-replies/not-an-id'), w.agent(w.ada)).expect(404))).toMatchObject({ code: 'COMMON_REPLY_NOT_FOUND' });
     await w.http.post('/v1/common-replies').send({}).expect(401);
     await w.http.get(`/v1/common-replies/${id}`).expect(401);
+  });
+
+  /** ADR-0087 §1-§3, §6: the text is markdown of the subset, checked when it is sent, and each ticket's reply names that ticket's own copies of the files. */
+  describe('the markdown of the text', () => {
+    it('writes every reply as MARKDOWN with its references rewritten to its own ticket copy of the image', async () => {
+      const image = await upload();
+      const id = await send({ body: `**${BODY}** ![estado](attachment:${image})`, attachmentIds: [image] });
+      expect((await read(id)).bodyFormat).toBe('MARKDOWN');
+      await runner.runDue(); // the fan-out
+      expect(states(await read(id))).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED']));
+      const record = await w.connection.collection('common_replies').findOne({});
+      const copies = new Map((record?.['tickets'] as Array<{ ticketId: never; attachmentIds: never[] }>).map((ticket) => [fromBinary(ticket.ticketId), fromBinary(ticket.attachmentIds[0] as never)]));
+      const replies = await w.connection.collection('messages').find({ 'reply.status': { $exists: true } }).toArray();
+      expect(replies).toHaveLength(3);
+      for (const reply of replies) {
+        const copy = copies.get(fromBinary(reply['ticketId'] as never)) as string;
+        expect(reply['bodyFormat']).toBe('MARKDOWN');
+        expect((reply['pii'] as { markdown: string }).markdown).toBe(`**${BODY}** ![estado](attachment:${copy})`);
+        expect((reply['attachmentIds'] as never[]).map((attachmentId) => fromBinary(attachmentId))).toEqual([copy]);
+      }
+    });
+
+    it.each([
+      ['outside the subset', () => '<b>bold</b>', () => ({}), 'HTML_NOT_ALLOWED'],
+      ['a reference to a file it does not carry', () => `[report](attachment:${tickets[1]})`, () => ({}), 'ATTACHMENT_NOT_LISTED'],
+    ])('refuses a text %s with 422 INVALID_MESSAGE_MARKDOWN and its reason, writing nothing', async (_, body, extra, reason) => {
+      const refused = await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: body(), ...extra() }).expect(422);
+      expect(w.problem(refused)).toMatchObject({ code: 'INVALID_MESSAGE_MARKDOWN', field: 'body', reason });
+      expect(await w.connection.collection('common_replies').countDocuments({})).toBe(0);
+    });
+
+    it('refuses with 422 an inline image of a file a browser does not draw, writing nothing', async () => {
+      const file = ((await w.as(w.http.post(`/v1/tickets/${tickets[0]}/attachments`), w.agent(w.ada)).attach('file', FILES.pdf, { filename: 'report.pdf', contentType: 'application/pdf' }).expect(201)).body as { id: string }).id;
+      const refused = await w.as(w.http.post('/v1/common-replies'), w.agent(w.ada)).send({ group: { kind: 'RELATED', ticketId: tickets[0] }, ticketIds: tickets, body: `![report](attachment:${file})`, attachmentIds: [file] }).expect(422);
+      expect(w.problem(refused)).toMatchObject({ code: 'INVALID_MESSAGE_MARKDOWN', field: 'body', reason: 'ATTACHMENT_NOT_INLINE_IMAGE' });
+      expect(await w.connection.collection('common_replies').countDocuments({})).toBe(0);
+    });
   });
 });

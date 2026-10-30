@@ -26,6 +26,7 @@ const requestedSnapshot = (): CommonReplySnapshot => ({
   sourceTicketId: '00000000-0000-7000-8000-0000000000a1',
   authorId: '00000000-0000-7000-8000-0000000000e1',
   body: 'The outage is over',
+  bodyFormat: 'PLAIN',
   attachmentIds: [],
   tickets: [{ ticketId: '00000000-0000-7000-8000-0000000000a1', attachmentIds: [], result: { status: 'PENDING' } }],
   status: 'PREPARING',
@@ -60,6 +61,21 @@ describe('MongoCommonReplyRepository', () => {
   const events = async () => (await outbox.find().sort({ occurredAt: 1, _id: 1 }).lean()).map((row) => ({ type: row.type, payload: row.payload }));
 
   commonReplyRepositoryContract(() => Promise.resolve({ repository, reset, events }));
+
+  it('reads a record stored before the format (no bodyFormat) as PLAIN, never migrated (ADR-0087 §1)', async () => {
+    await repository.save(CommonReply.fromSnapshot({ ...requestedSnapshot(), body: '**literal**', bodyFormat: 'MARKDOWN' }));
+    await replies.collection.updateMany({}, { $unset: { bodyFormat: '' } });
+    const [doc] = await replies.find().lean();
+    expect(Object.keys(doc ?? {})).not.toContain('bodyFormat');
+    const loaded = (await repository.findById(requestedSnapshot().id)).unwrap();
+    expect(loaded.toSnapshot()).toMatchObject({ body: '**literal**', bodyFormat: 'PLAIN' });
+  });
+
+  it('stores the format beside the text, which stays under pii', async () => {
+    await repository.save(CommonReply.fromSnapshot({ ...requestedSnapshot(), body: '**Fixed**', bodyFormat: 'MARKDOWN' }));
+    const [doc] = await replies.find().lean();
+    expect(doc).toMatchObject({ bodyFormat: 'MARKDOWN', pii: { body: '**Fixed**' } });
+  });
 
   it('keeps the text apart under pii, and only the tenant-first _id index', async () => {
     await repository.save(CommonReply.fromSnapshot({ ...requestedSnapshot(), version: 0 }));

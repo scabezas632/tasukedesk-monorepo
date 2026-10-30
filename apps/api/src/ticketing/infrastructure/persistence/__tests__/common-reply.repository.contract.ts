@@ -47,6 +47,15 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     expect(await world.events()).toEqual([{ type: COMMON_REPLY_REQUESTED, payload: { commonReplyId: reply.id, productId: PRODUCT, ticketCount: 3 } }]);
   });
 
+  it('keeps the format of the text: a MARKDOWN body with its references (ADR-0087 §1)', async () => {
+    const body = `**Fixed** ![the new screen](attachment:${SOURCE})`;
+    const reply = expectOk(
+      CommonReply.request({ productId: PRODUCT, ownerTeamId: TEAM, group: { kind: 'RELATED', ticketId: T1 }, sourceTicketId: T1, authorId: AGENT, body, bodyFormat: 'MARKDOWN', attachmentIds: [SOURCE], ticketIds: [T1] }, ctx()),
+    );
+    expectOk(await world.repository.save(reply));
+    expect((await reload(reply.id)).toSnapshot()).toMatchObject({ body, bodyFormat: 'MARKDOWN' });
+  });
+
   it('keeps every result of a ticket, the release and the undo', async () => {
     const reply = requested({ kind: 'ESCALATION', escalationId: ESCALATION }, '');
     expectOk(await world.repository.save(reply));

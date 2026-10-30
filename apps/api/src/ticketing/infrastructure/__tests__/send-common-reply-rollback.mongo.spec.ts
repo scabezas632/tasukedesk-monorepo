@@ -55,7 +55,7 @@ describe('SendCommonReply in one transaction (MongoDB)', () => {
     const repository = new MongoCommonReplyRepository(scoped(replies), new AggregateWriter(unitOfWork, outbox, new OutboxMapper(schemas)));
     const scheduler = new MongoScheduler(scoped(tasks), world.clock, world.ids);
     change({ repository, scheduler });
-    return new SendCommonReply({ ...world.sendDeps, replies: repository, scheduler, unitOfWork }).execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY });
+    return new SendCommonReply({ ...world.sendDeps, replies: repository, scheduler, unitOfWork }).execute({ actor: ada, bodyFormat: 'MARKDOWN', group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY });
   };
   const nothingWritten = async () => expect([await replies.countDocuments(), await outbox.countDocuments(), await tasks.countDocuments()]).toEqual([0, 0, 0]);
 

@@ -51,6 +51,7 @@ const toAggregate = (doc: CommonReplyDoc): CommonReply =>
     sourceTicketId: fromBinary(doc.sourceTicketId),
     authorId: fromBinary(doc.authorId),
     body: doc.pii.body,
+    bodyFormat: doc.bodyFormat === 'MARKDOWN' ? 'MARKDOWN' : 'PLAIN', // absent before ADR-0087: plain, never migrated
     attachmentIds: doc.attachmentIds.map(fromBinary),
     tickets: doc.tickets.map((ticket) => ({ ticketId: fromBinary(ticket.ticketId), attachmentIds: ticket.attachmentIds.map(fromBinary), result: resultOf(ticket) })),
     status: doc.status,
@@ -77,6 +78,7 @@ function toDocument(s: CommonReplySnapshot): Omit<CommonReplyDoc, 'version' | 't
     releasedAt: s.releasedAt,
     cancelledAt: s.cancelledAt,
     failedAt: s.failedAt,
+    bodyFormat: s.bodyFormat,
     pii: { body: s.body },
   };
 }

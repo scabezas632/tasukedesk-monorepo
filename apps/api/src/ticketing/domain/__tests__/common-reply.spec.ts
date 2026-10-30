@@ -6,8 +6,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { COMMON_REPLY_REQUESTED, CommonReply, MAX_COMMON_REPLY_TICKETS } from '../common-reply.js';
-import type { CommonReplyRequest } from '../common-reply.js';
-import { CommonReplyCancelNotAllowedError, CommonReplyTicketsRefusedError, InvalidMessageDataError } from '../ticketing.errors.js';
+import type { CommonReplyRequest, StoredCommonReplySnapshot } from '../common-reply.js';
+import { CommonReplyCancelNotAllowedError, CommonReplyTicketsRefusedError, InvalidMessageDataError, InvalidMessageMarkdownError } from '../ticketing.errors.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -197,5 +197,44 @@ describe('CommonReply', () => {
     const reply = requested();
     reply.prepare(ORIGIN, 'message-1');
     expect(CommonReply.fromSnapshot(reply.toSnapshot()).toSnapshot()).toEqual(reply.toSnapshot());
+  });
+
+  /** ADR-0087 §1-§3: what an agent writes is markdown of the subset, checked when the common reply is requested, never first at the fan-out. */
+  describe('body format', () => {
+    it('keeps a MARKDOWN body with the inline images it shows, each one of its own files', () => {
+      const body = `**Fixed** ![the new screen](attachment:${SOURCE})`;
+      const reply = requested({ body, bodyFormat: 'MARKDOWN' });
+      expect(reply.toSnapshot()).toMatchObject({ body, bodyFormat: 'MARKDOWN' });
+      expect(reply.bodyFormat).toBe('MARKDOWN');
+      expect(reply.inlineImageIds).toEqual([SOURCE]);
+    });
+
+    it('is PLAIN when no format is given, and a PLAIN body is never read as markdown', () => {
+      const reply = requested({ body: '<b>as typed</b> ![x](https://evil.example)' });
+      expect(reply.bodyFormat).toBe('PLAIN');
+      expect(reply.inlineImageIds).toEqual([]);
+    });
+
+    it.each([
+      ['outside the subset', '<b>bold</b>', [SOURCE], 'HTML_NOT_ALLOWED'],
+      ['a reference to a file it does not carry', `![x](attachment:${GRACE})`, [SOURCE], 'ATTACHMENT_NOT_LISTED'],
+      ['a reference with no files at all', `[report](attachment:${SOURCE})`, [], 'ATTACHMENT_NOT_LISTED'],
+    ] as const)('refuses a MARKDOWN body %s, with the reason', (_, body, attachmentIds, reason) => {
+      const refused = expectErr(CommonReply.request(request({ body, bodyFormat: 'MARKDOWN', attachmentIds: [...attachmentIds] }), ctx()), InvalidMessageMarkdownError);
+      expect(refused.reason).toBe(reason);
+    });
+
+    it('measures a MARKDOWN body on the stored markdown, up to 25,000, and a PLAIN one up to 20,000 as before', () => {
+      expect(CommonReply.request(request({ body: 'a'.repeat(25_000), bodyFormat: 'MARKDOWN' }), ctx()).isOk()).toBe(true);
+      expect(expectErr(CommonReply.request(request({ body: 'a'.repeat(25_001), bodyFormat: 'MARKDOWN' }), ctx()), InvalidMessageDataError).field).toBe('body');
+      expect(expectErr(CommonReply.request(request({ body: 'a'.repeat(20_001) }), ctx()), InvalidMessageDataError).field).toBe('body');
+    });
+
+    it('reads a record stored before the format as PLAIN (never migrated)', () => {
+      const stored: StoredCommonReplySnapshot = { ...requested({ body: '**literal**' }).toSnapshot(), bodyFormat: undefined }; // as the store reads it
+      const reply = CommonReply.fromSnapshot(stored);
+      expect(reply.bodyFormat).toBe('PLAIN');
+      expect(reply.toSnapshot().bodyFormat).toBe('PLAIN');
+    });
   });
 });

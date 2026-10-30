@@ -36,6 +36,9 @@ export interface CommonReplyDoc extends VersionedDoc {
   failedAt?: Date | null;
   /** Touched by the claim and the end of the delivery of its replies once released: a write they and the undo conflict on (ADR-0076 §5), never read. */
   claims?: number;
+  /** ADR-0087 §1: `MARKDOWN` (the closed subset) or `PLAIN`; absent on a record stored before the format, which is `PLAIN` and never migrated. */
+  bodyFormat?: string;
+  /** `body` is the text as the agent wrote it, markdown for a MARKDOWN record (no search reads it). */
   pii: { body: string };
 }
 
@@ -69,6 +72,7 @@ export const CommonReplySchema = new Schema<CommonReplyDoc>(
     cancelledAt: { type: Date, default: null },
     failedAt: { type: Date, default: null },
     claims: { type: Number, required: false },
+    bodyFormat: { type: String, required: false, default: undefined },
     pii: new Schema({ body: { type: String, default: '' } }, { _id: false }), // empty when files go alone (ADR-0049 §7)
   },
   { collection: COMMON_REPLIES_COLLECTION, versionKey: false, timestamps: false, minimize: false },

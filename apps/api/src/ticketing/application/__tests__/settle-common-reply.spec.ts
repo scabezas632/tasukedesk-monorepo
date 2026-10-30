@@ -21,7 +21,7 @@ describe('SettleCommonReply', () => {
     world = new CommonReplyWorld();
     tickets = [await world.ticket(), await world.ticket(), await world.ticket()];
     await world.relate(tickets[0] as string, ...tickets.slice(1));
-    ({ commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY })));
+    ({ commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN' })));
     await world.run().execute({ tenantId: TEST_TENANT_ID, commonReplyId, closing: false });
   });
 

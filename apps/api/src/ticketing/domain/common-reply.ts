@@ -1,10 +1,12 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
+import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY } from '../../shared/kernel/message-body.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { isAcceptableBodyWithFiles, isAcceptableMessageBody } from './message.js';
-import { CommonReplyCancelNotAllowedError, CommonReplyTicketsRefusedError, InvalidMessageDataError } from './ticketing.errors.js';
+import { isAcceptableBodyWithFiles, isAcceptableMessageBody, MAX_MESSAGE_BODY } from './message.js';
+import { CommonReplyCancelNotAllowedError, CommonReplyTicketsRefusedError, InvalidMessageDataError, InvalidMessageMarkdownError } from './ticketing.errors.js';
 
 export const COMMON_REPLY_REQUESTED = 'ticketing.common-reply-requested';
 
@@ -61,6 +63,11 @@ export interface CommonReplySnapshot {
   authorId: string;
   /** PERSONAL DATA: what the agent wrote. It reaches the replies only, never an event, a log line or a task (golden rule 7). PUBLIC (golden rule 2). */
   body: string;
+  /**
+   * ADR-0087 §1-§3: `MARKDOWN` of the closed subset for what an agent writes now, checked at the request (its `attachment:` references name files of
+   * `attachmentIds`); `PLAIN` for a record stored before the format, sent as it was written. Each ticket's reply takes this format.
+   */
+  bodyFormat: MessageBodyFormat;
   /** The author's pending uploads on `sourceTicketId`, copied to each ticket. */
   attachmentIds: string[];
   tickets: CommonReplyTicket[];
@@ -74,6 +81,9 @@ export interface CommonReplySnapshot {
   failedAt: Date | null;
 }
 
+/** A snapshot as the store may hold it: a record stored before ADR-0087 has no `bodyFormat` (it is `PLAIN`, never migrated). */
+export type StoredCommonReplySnapshot = Omit<CommonReplySnapshot, 'bodyFormat'> & { bodyFormat?: MessageBodyFormat | undefined };
+
 export interface CommonReplyRequest {
   readonly productId: string;
   readonly ownerTeamId: string;
@@ -81,13 +91,16 @@ export interface CommonReplyRequest {
   readonly sourceTicketId: string;
   readonly authorId: string;
   readonly body: string;
+  /** `PLAIN` when not given (the format before ADR-0087); what an agent writes through the API is `MARKDOWN`. */
+  readonly bodyFormat?: MessageBodyFormat;
   readonly attachmentIds: readonly string[];
   /** The chosen tickets, in the order the reply goes to them. */
   readonly ticketIds: readonly string[];
 }
 
-const copyOf = (s: CommonReplySnapshot): CommonReplySnapshot => ({
+const copyOf = (s: StoredCommonReplySnapshot): CommonReplySnapshot => ({
   ...s,
+  bodyFormat: s.bodyFormat ?? 'PLAIN', // ADR-0087 §1: a record stored before the format is plain text
   group: { ...s.group },
   attachmentIds: [...s.attachmentIds],
   tickets: s.tickets.map((ticket) => ({ ticketId: ticket.ticketId, attachmentIds: [...ticket.attachmentIds], result: { ...ticket.result } })),
@@ -109,13 +122,20 @@ export class CommonReply extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  static request(input: CommonReplyRequest, ctx: DomainContext): Result<CommonReply, CommonReplyTicketsRefusedError | InvalidMessageDataError> {
+  static request(input: CommonReplyRequest, ctx: DomainContext): Result<CommonReply, CommonReplyTicketsRefusedError | InvalidMessageDataError | InvalidMessageMarkdownError> {
     const ticketIds = [...input.ticketIds];
     if (ticketIds.length === 0) return Err(new CommonReplyTicketsRefusedError('EMPTY'));
     if (ticketIds.length > MAX_COMMON_REPLY_TICKETS) return Err(new CommonReplyTicketsRefusedError('TOO_MANY'));
     if (new Set(ticketIds).size !== ticketIds.length) return Err(new CommonReplyTicketsRefusedError('DUPLICATE'));
-    const acceptable = input.attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body);
+    const bodyFormat = input.bodyFormat ?? 'PLAIN';
+    const limit = bodyFormat === 'MARKDOWN' ? MAX_MARKDOWN_BODY : MAX_MESSAGE_BODY; // ADR-0087 §1: measured on the stored markdown
+    const acceptable = input.attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body, limit) : isAcceptableMessageBody(input.body, limit);
     if (!acceptable) return Err(new InvalidMessageDataError('body'));
+    if (bodyFormat === 'MARKDOWN') {
+      // ADR-0087 §2: of the subset, and every `attachment:` reference one of the files it carries; checked now, never first when a ticket's reply is written
+      const checked = checkMarkdownBody(input.body, input.attachmentIds);
+      if (checked.isErr()) return Err(new InvalidMessageMarkdownError(checked.unwrapErr()));
+    }
     const reply = new CommonReply({
       id: ctx.nextId(),
       version: 0,
@@ -125,6 +145,7 @@ export class CommonReply extends AggregateRoot<string> {
       sourceTicketId: input.sourceTicketId,
       authorId: input.authorId,
       body: input.body,
+      bodyFormat,
       attachmentIds: [...input.attachmentIds],
       tickets: ticketIds.map((ticketId) => ({ ticketId, attachmentIds: input.attachmentIds.map(() => ctx.nextId()), result: { status: 'PENDING' } })),
       status: CommonReplyStatus.PREPARING,
@@ -139,7 +160,7 @@ export class CommonReply extends AggregateRoot<string> {
     return Ok(reply);
   }
 
-  static fromSnapshot(snapshot: CommonReplySnapshot): CommonReply {
+  static fromSnapshot(snapshot: StoredCommonReplySnapshot): CommonReply {
     return new CommonReply(copyOf(snapshot));
   }
 
@@ -170,6 +191,15 @@ export class CommonReply extends AggregateRoot<string> {
 
   get body(): string {
     return this.state.body;
+  }
+
+  get bodyFormat(): MessageBodyFormat {
+    return this.state.bodyFormat;
+  }
+
+  /** The files the body shows inline (none for a PLAIN body), each once: whether each is an image a browser draws is the use case's to check (it needs the rows). */
+  get inlineImageIds(): readonly string[] {
+    return inlineReferencesOf(this.state.body, this.state.bodyFormat).images;
   }
 
   get sourceTicketId(): string {

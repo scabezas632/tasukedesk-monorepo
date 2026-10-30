@@ -23,6 +23,14 @@ describe('common replies (ADR-0076 §3-7)', () => {
     expect(sendCommonReplyRequestSchema.parse(escalation)).toEqual(escalation);
   });
 
+  it('takes the text as markdown of up to 25,000 characters, the limit of what an agent writes (ADR-0087 §1)', () => {
+    const markdown = { ...send, body: `**Fixed** ![the new screen](attachment:${FILE})`, attachmentIds: [FILE] };
+    expect(sendCommonReplyRequestSchema.parse(markdown)).toEqual(markdown);
+    expect(sendCommonReplyRequestSchema.safeParse({ ...send, body: 'a'.repeat(25_000) }).success).toBe(true);
+    expect(sendCommonReplyRequestSchema.safeParse({ ...send, body: 'a'.repeat(25_001) }).success).toBe(false);
+    expect(sendCommonReplyRequestSchema.safeParse({ ...send, bodyFormat: 'PLAIN' }).success).toBe(false); // always markdown: the format is not the caller's
+  });
+
   it.each([
     ['no text and no file', { body: '  ' }],
     ['a group of another kind', { group: { kind: 'PRODUCT', ticketId: TICKET } }],
@@ -40,6 +48,7 @@ describe('common replies (ADR-0076 §3-7)', () => {
       group: { kind: 'RELATED', ticketId: TICKET },
       authorId: AGENT,
       body: 'The outage is over',
+      bodyFormat: 'MARKDOWN',
       attachmentIds: [],
       requestedAt: '2026-10-21T12:00:00.000Z',
       sendAt: '2026-10-21T12:00:12.000Z',
@@ -49,6 +58,8 @@ describe('common replies (ADR-0076 §3-7)', () => {
       ],
     };
     expect(commonReplySchema.parse(view)).toEqual(view);
+    expect(commonReplySchema.parse({ ...view, bodyFormat: 'PLAIN' }).bodyFormat).toBe('PLAIN'); // stored before the format
+    expect(commonReplySchema.safeParse({ ...view, bodyFormat: 'HTML' }).success).toBe(false);
     const leaky = { ...view, tickets: [{ ...view.tickets[1], code: 'jane@acme.example.com bounced' }] };
     expect(commonReplySchema.safeParse(leaky).success).toBe(false);
   });

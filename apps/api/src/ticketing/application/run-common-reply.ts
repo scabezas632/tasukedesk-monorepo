@@ -1,3 +1,4 @@
+import { mapAttachmentReferences, toMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import type { AgentActors } from '../../shared/application/agent-actors.js';
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { RetryPolicy } from '../../shared/application/scheduled-task-handler.js';
@@ -6,6 +7,7 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { documentOf } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
@@ -92,6 +94,27 @@ function isRefusalOfTheTicket(error: ReplyToCustomerError): boolean {
   }
 }
 
+/**
+ * The text of `ticket`'s reply (ADR-0087 §6): a MARKDOWN body with every `attachment:` reference of the record's files rewritten to that ticket's own copy, so
+ * each reply names only files it carries. A PLAIN body (a record stored before the format) and one with no files go as they were written.
+ *
+ * Every reference names one of the record's files (checked at the request), and a ticket's reply is written only once ALL its copies were made: a copy that
+ * fails leaves the ticket out with no reply (`copyFiles`), so no reply ever goes with a reference to a file it does not carry, and no reference needs to fall
+ * back to the image's alt or the file's name as text.
+ */
+function bodyOf(record: CommonReply, ticket: CommonReplyTicket): string {
+  const sources = record.sourceAttachmentIds;
+  if (record.bodyFormat === 'PLAIN' || sources.length === 0) return record.body;
+  const copyOf = new Map(sources.map((source, index) => [source, ticket.attachmentIds[index] as string]));
+  return toMessageMarkdown(
+    mapAttachmentReferences(documentOf(record.body), (attachmentId) => {
+      const copy = copyOf.get(attachmentId);
+      if (copy === undefined) throw new Error('A common reply references a file it does not carry'); // checked at the request: a broken store
+      return copy;
+    }),
+  );
+}
+
 /** The common reply was undone while this run worked: nothing more is written. */
 class Stopped {}
 
@@ -101,7 +124,8 @@ type Prepared = 'DONE' | 'STOPPED' | { readonly skip: string };
  * The fan-out of a common reply (ADR-0076 §4-5, decision of 2026-10-21: all its replies leave together), run by the `ticketing.send-common-reply` task.
  *
  * - One ticket at a time, as the author is NOW (golden rule 9): its own copies of the files are made first, then its reply is written by `ReplyToCustomer` (the
- *   only path to the customer, golden rule 1) HELD, and the ticket is recorded PREPARED in that same unit of work. A refusal (the author left the help desk,
+ *   only path to the customer, golden rule 1) HELD, in the record's format with its references to those copies, and the ticket is recorded PREPARED in that
+ *   same unit of work. A refusal (the author left the help desk,
  *   the ticket was closed meanwhile, a file is gone) records the ticket SKIPPED with the error's code, in a unit of work of its own; the others go on.
  * - When none is pending, the release: ONE instant for all, the end of preparation plus the product's undo window (one product per group), and every prepared
  *   reply is made due then and its delivery task moved there, with the record RELEASED, in one unit of work. The effects still follow each `ReplyDelivered`
@@ -147,8 +171,8 @@ export class RunCommonReply {
       if (fresh.isWithdrawn) return Err(new Stopped());
       if (fresh.ticket(ticketId)?.result.status !== 'PENDING' || fresh.status !== CommonReplyStatus.PREPARING) return Ok(undefined); // another run did it
       const heldBy = { commonReplyId: fresh.id, until: heldUntil };
-      // PLAIN until the common reply is written in the subset and its references follow each ticket's copies of the files (ADR-0087, task T11).
-      const written = await this.deps.reply.execute({ actor, ticketId, body: fresh.body, bodyFormat: 'PLAIN', attachmentIds: copies.unwrap(), heldBy, correlationId: fresh.id });
+      const body = bodyOf(fresh, ticket); // the record's format, its references to this ticket's copies (ADR-0087 §6)
+      const written = await this.deps.reply.execute({ actor, ticketId, body, bodyFormat: fresh.bodyFormat, attachmentIds: copies.unwrap(), heldBy, correlationId: fresh.id });
       if (written.isErr()) return written;
       fresh.prepare(ticketId, written.unwrap().messageId);
       return this.deps.replies.save(fresh);

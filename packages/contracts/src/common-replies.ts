@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { deliveryStatusSchema } from './tickets.js';
+import { MAX_MARKDOWN_MESSAGE_BODY } from './message-markdown.js';
+import { deliveryStatusSchema, messageBodyFormatSchema } from './tickets.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -7,8 +8,8 @@ const instant = z.iso.datetime();
 /** ADR-0076 §3: a common reply goes to at most this many tickets, the one it is sent from included. */
 export const MAX_COMMON_REPLY_TICKETS = 200;
 
-/** The same limit as the body of any message. */
-const MAX_BODY = 20_000;
+/** ADR-0087 §1: the same limit as what an agent writes in any message, measured on the stored markdown. */
+const MAX_BODY = MAX_MARKDOWN_MESSAGE_BODY;
 
 /**
  * ADR-0076 §3: the tickets a common reply is for: a ticket and the tickets related with it DIRECTLY, or the tickets linked to an escalation. The files are
@@ -23,6 +24,12 @@ export type CommonReplyGroup = z.infer<typeof commonReplyGroupSchema>;
  * `POST /v1/common-replies` (ADR-0076 §4): the group, EXACTLY the tickets that get the reply (a subset of the group, at most 200, each once), the text and the
  * files (pending uploads of the author on the origin ticket, at most 18 MB together by default). PUBLIC only (golden rule 2). STRICT: nothing else is taken;
  * each ticket's reply leaves to that ticket's customer alone, never in copy (golden rule 7).
+ *
+ * The text is markdown of the closed subset of `@tasuke/contracts/message-markdown` (ADR-0087 §1-§3), always: there is no format to choose. Its limit is on the
+ * markdown. It is checked when the common reply is sent, never first when each ticket's reply is written: the API refuses one outside the subset with 422
+ * `INVALID_MESSAGE_MARKDOWN` naming `body` and the rule it broke (`reason`). An `attachment:<id>` reference names a file of `attachmentIds` only
+ * (`ATTACHMENT_NOT_LISTED`), and an inline image `![alt](attachment:<id>)` must be a raster image a browser draws (`ATTACHMENT_NOT_INLINE_IMAGE`). Each ticket's
+ * reply gets the same text with every reference rewritten to that ticket's own copy of the file.
  */
 export const sendCommonReplyRequestSchema = z
   .strictObject({
@@ -75,6 +82,8 @@ export const commonReplySchema = z
     group: commonReplyGroupSchema,
     authorId: id,
     body: z.string(),
+    /** `MARKDOWN` for what was sent through the API; `PLAIN` for a common reply stored before ADR-0087, whose text is to be read as it is (never as markdown). */
+    bodyFormat: messageBodyFormatSchema,
     attachmentIds: z.array(id),
     requestedAt: instant,
     sendAt: instant.nullable(),

@@ -42,7 +42,7 @@ describe('SettleCommonReplyTaskHandler', () => {
     const world = new CommonReplyWorld();
     const tickets = [await world.ticket(), await world.ticket()];
     await world.relate(tickets[0] as string, tickets[1] as string);
-    const { commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY }));
+    const { commonReplyId } = expectOk(await world.send().execute({ actor: ada, bodyFormat: 'MARKDOWN', group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY }));
     await world.run().execute({ tenantId: TEST_TENANT_ID, commonReplyId, closing: false });
     const replyOf = async (ticketId: string) => (await world.messages.findByTicket(ticketId)).find((message) => message.deliveryStatus !== undefined)!;
     const leaving = await replyOf(tickets[0] as string);

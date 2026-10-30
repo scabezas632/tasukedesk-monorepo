@@ -3,6 +3,7 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -25,9 +26,9 @@ import {
   TicketNotFoundError,
   TooManyAttachmentsError,
 } from '../domain/ticketing.errors.js';
-import type { AttachmentTooLargeError, CommonReplyTicketsRefusal, InvalidMessageDataError } from '../domain/ticketing.errors.js';
+import type { AttachmentTooLargeError, CommonReplyTicketsRefusal, InvalidMessageDataError, InvalidMessageMarkdownError } from '../domain/ticketing.errors.js';
 import { commonReplyTaskOf } from './common-reply-task.js';
-import { attachmentIdsOf } from './link-attachments.js';
+import { attachmentIdsOf, checkInlineImages } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { EscalationGroupReader } from './ports/escalation-group.reader.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -41,6 +42,11 @@ export interface SendCommonReplyCommand {
   readonly ticketIds: readonly string[];
   /** PUBLIC text (golden rule 2). Personal data: it reaches the replies only. */
   readonly body: string;
+  /**
+   * ADR-0087 §1-§3: `MARKDOWN` for what an agent writes through the API: the closed subset, its `attachment:` references naming files of `attachmentIds`, its
+   * inline images raster ones; every ticket's reply takes it. Required, so no writer forgets it.
+   */
+  readonly bodyFormat: MessageBodyFormat;
   /** Pending uploads of the author on the origin ticket of the group, copied to each ticket. */
   readonly attachmentIds?: readonly string[];
   readonly correlationId?: string;
@@ -66,6 +72,7 @@ export type SendCommonReplyError =
   | CommonReplyNotAllowedError
   | CommonReplyTicketsRefusedError
   | InvalidMessageDataError
+  | InvalidMessageMarkdownError
   | AttachmentNotFoundError
   | AttachmentNotAvailableError
   | TooManyAttachmentsError
@@ -96,6 +103,7 @@ async function neverRepliableReasonOf(statuses: StatusDirectory, ticket: Ticket)
  * - A chosen ticket that can never take a reply (in triage, discarded, CLOSED) refuses the request as a whole: the panel offers none of them. A SOLVED one is
  *   taken (the panel leaves it unchecked by default). At most 200, each once.
  * - The files are pending uploads of the author on the origin ticket, within the limits of one reply (ADR-0049 §2); each ticket gets its own copies.
+ * - The text is markdown of the closed subset (ADR-0087 §1-§3), checked now with its references and inline images, so it is never refused first at the fan-out.
  * - Every reply goes to its own ticket's customer alone: the request takes no other recipient (golden rule 7).
  * - The record, its event (ids only) and the fan-out task are written in one unit of work.
  */
@@ -123,6 +131,7 @@ export class SendCommonReply {
         sourceTicketId: origin.id,
         authorId: actor.agentId,
         body: command.body,
+        bodyFormat: command.bodyFormat,
         attachmentIds: sources.unwrap(),
         ticketIds: chosen.unwrap(),
       },
@@ -130,6 +139,9 @@ export class SendCommonReply {
     );
     if (made.isErr()) return made;
     const reply = made.unwrap();
+    // ADR-0087 §2: an inline image is one a browser draws; checked here, before anything is written, so no ticket's reply is refused for it later
+    const images = await checkInlineImages(this.deps.attachments, reply.inlineImageIds, { ticketId: origin.id, agentId: actor.agentId });
+    if (images.isErr()) return images;
     return this.deps.unitOfWork.run(async (): Promise<Result<{ commonReplyId: string }, SendCommonReplyError>> => {
       const saved = await this.deps.replies.save(reply);
       if (saved.isErr()) return saved;

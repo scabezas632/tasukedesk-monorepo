@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -23,6 +24,8 @@ export interface CommonReplyView {
   readonly group: CommonReplyGroup;
   readonly authorId: string;
   readonly body: string;
+  /** How to read `body` (ADR-0087 §1): `PLAIN` for a common reply stored before the format. */
+  readonly bodyFormat: MessageBodyFormat;
   readonly attachmentIds: readonly string[];
   readonly requestedAt: Date;
   readonly sendAt: Date | null;
@@ -59,7 +62,7 @@ export async function viewOf(messages: MessageRepository, reply: CommonReply): P
       return { ticketId: ticket.ticketId, status: result.status, messageId, code: result.status === 'SKIPPED' ? result.code : null, deliveryStatus };
     }),
   );
-  return { id: s.id, status: s.status, group: s.group, authorId: s.authorId, body: s.body, attachmentIds: s.attachmentIds, requestedAt: s.requestedAt, sendAt: s.sendAt, tickets };
+  return { id: s.id, status: s.status, group: s.group, authorId: s.authorId, body: s.body, bodyFormat: s.bodyFormat, attachmentIds: s.attachmentIds, requestedAt: s.requestedAt, sendAt: s.sendAt, tickets };
 }
 
 export interface GetCommonReplyQuery {

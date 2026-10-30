@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { ScanStatus } from '../../domain/attachment.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { Attachment, ScanStatus } from '../../domain/attachment.js';
 import { COMMON_REPLY_REQUESTED, MAX_COMMON_REPLY_TICKETS } from '../../domain/common-reply.js';
 import {
   AttachmentNotAvailableError,
@@ -10,12 +11,25 @@ import {
   CommonReplyNotAllowedError,
   CommonReplyTicketsRefusedError,
   InvalidMessageDataError,
+  InvalidMessageMarkdownError,
   TicketNotFoundError,
   TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
 import { SEND_COMMON_REPLY_TASK, commonReplyTaskKeyOf } from '../common-reply-task.js';
 import type { SendCommonReplyCommand } from '../send-common-reply.js';
-import { ada, agent, CommonReplyWorld, customer, ESCALATION, GRACE, grace, PRODUCT, SECRET_BODY, specialist, stranger, T0 } from './common-reply.world.js';
+import { ADA, ada, agent, CommonReplyWorld, customer, ESCALATION, GRACE, grace, PRODUCT, SECRET_BODY, specialist, stranger, T0 } from './common-reply.world.js';
+
+/** A pending PNG of `agentId` on `ticketId`, its bytes in the store: an image a browser draws inline (ADR-0049 §4). */
+async function uploadImage(world: CommonReplyWorld, ticketId: string, agentId: string = ADA): Promise<string> {
+  const id = world.ids.next();
+  const stored = await world.store.put({ tenantId: TEST_TENANT_ID, attachmentId: id }, [new Uint8Array(512).fill(3)], { contentType: 'image/png' });
+  const made = Attachment.upload(
+    { id, ticketId, agentId, filename: 'screen.png', type: 'png', size: stored.size, sha256: stored.sha256, scanStatus: ScanStatus.CLEAN, uploadedAt: world.clock.now() },
+    world.limits,
+  );
+  await world.attachments.add(expectOk(made));
+  return id;
+}
 
 /** ADR-0076 §3-4: sending a common reply checks the group, the tickets and the files, then records it and schedules its fan-out; it sends nothing itself. */
 describe('SendCommonReply', () => {
@@ -30,7 +44,14 @@ describe('SendCommonReply', () => {
     await world.relate(origin, second, third);
   });
 
-  const related = (overrides: Partial<SendCommonReplyCommand> = {}): SendCommonReplyCommand => ({ actor: ada, group: { kind: 'RELATED', ticketId: origin }, ticketIds: [origin, second, third], body: SECRET_BODY, ...overrides });
+  const related = (overrides: Partial<SendCommonReplyCommand> = {}): SendCommonReplyCommand => ({
+    actor: ada,
+    group: { kind: 'RELATED', ticketId: origin },
+    ticketIds: [origin, second, third],
+    body: SECRET_BODY,
+    bodyFormat: 'MARKDOWN',
+    ...overrides,
+  });
   const send = (overrides: Partial<SendCommonReplyCommand> = {}) => world.send().execute(related(overrides));
   const writesNothing = (): void => {
     expect(world.replies.outbox).toEqual([]);
@@ -169,6 +190,36 @@ describe('SendCommonReply', () => {
       expectErr(await send({ attachmentIds: eleven }), TooManyAttachmentsError);
       const big = [await world.upload(origin, { size: world.limits.maxOutboundMessageBytes }), await world.upload(origin, { size: 1 })];
       expectErr(await send({ attachmentIds: big }), AttachmentTooLargeError);
+    });
+  });
+
+  /** ADR-0087 §1-§3: what the agent writes is markdown of the subset, checked now, before anything is written, never first when a ticket's reply is. */
+  describe('the markdown of the text', () => {
+    it('records a MARKDOWN body that shows an image and names a file of its own', async () => {
+      const [image, file] = [await uploadImage(world, origin), await world.upload(origin)];
+      const body = `**Fixed.** ![the new screen](attachment:${image})\n\nSee [the report](attachment:${file}).`;
+      const { commonReplyId } = expectOk(await send({ body, attachmentIds: [image, file] }));
+      expect(world.replies.snapshotOf(commonReplyId)).toMatchObject({ body, bodyFormat: 'MARKDOWN', attachmentIds: [image, file] });
+    });
+
+    it.each([
+      ['outside the subset', (): string => '<b>bold</b>', 'HTML_NOT_ALLOWED'],
+      ['with a remote image', (): string => '![x](https://evil.example/x.png)', 'IMAGE_SOURCE_NOT_ALLOWED'],
+      ['with a reference to a file it does not carry', (): string => `[report](attachment:${second})`, 'ATTACHMENT_NOT_LISTED'],
+    ] as const)('refuses a body %s with its reason, writing nothing', async (_, body, reason) => {
+      expect(expectErr(await send({ body: body() }), InvalidMessageMarkdownError).reason).toBe(reason);
+      writesNothing();
+    });
+
+    it('refuses an inline image of a file a browser does not draw (a PDF), writing nothing', async () => {
+      const file = await world.upload(origin);
+      expect(expectErr(await send({ body: `![report](attachment:${file})`, attachmentIds: [file] }), InvalidMessageMarkdownError).reason).toBe('ATTACHMENT_NOT_INLINE_IMAGE');
+      writesNothing();
+    });
+
+    it('takes up to 25,000 characters of markdown, and refuses more', async () => {
+      expect((await send({ body: 'a'.repeat(25_000) })).isOk()).toBe(true);
+      expect(expectErr(await send({ body: 'a'.repeat(25_001) }), InvalidMessageDataError).field).toBe('body');
     });
   });
 

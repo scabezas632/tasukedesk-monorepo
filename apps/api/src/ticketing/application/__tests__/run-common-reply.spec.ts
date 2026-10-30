@@ -4,7 +4,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
-import { AttachmentState } from '../../domain/attachment.js';
+import { Attachment, AttachmentState, ScanStatus } from '../../domain/attachment.js';
+import { CommonReply } from '../../domain/common-reply.js';
 import { Ticket } from '../../domain/ticket.js';
 import {
   AttachmentNotAvailableError,
@@ -21,6 +22,18 @@ import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0 } from './common-re
 
 const at = (ms: number): Date => new Date(T0.getTime() + ms);
 
+/** A pending PNG of the author on `ticketId`, its bytes in the store: an image a browser draws inline (ADR-0049 §4). */
+async function uploadImage(world: CommonReplyWorld, ticketId: string): Promise<string> {
+  const id = world.ids.next();
+  const stored = await world.store.put({ tenantId: TEST_TENANT_ID, attachmentId: id }, [new Uint8Array(512).fill(3)], { contentType: 'image/png' });
+  const made = Attachment.upload(
+    { id, ticketId, agentId: ADA, filename: 'screen.png', type: 'png', size: stored.size, sha256: stored.sha256, scanStatus: ScanStatus.CLEAN, uploadedAt: world.clock.now() },
+    world.limits,
+  );
+  await world.attachments.add(expectOk(made));
+  return id;
+}
+
 /** ADR-0076 §4-5 and the decision of 2026-10-21: one reply per ticket through ReplyToCustomer, all held, then released together at one instant. */
 describe('RunCommonReply (the fan-out of a common reply)', () => {
   let world: CommonReplyWorld;
@@ -33,7 +46,7 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
     tickets = [await world.ticket(), await world.ticket(), await world.ticket()];
     await world.relate(tickets[0] as string, ...tickets.slice(1));
     file = await world.upload(tickets[0] as string);
-    ({ commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, attachmentIds: [file] })));
+    ({ commonReplyId } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN', attachmentIds: [file] })));
     world.scheduler.tasks.length = 0;
   });
 
@@ -296,6 +309,62 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
       expect((await repliesOf(tickets[0] as string))[0]?.deliveryStatus).toBe('CANCELLED');
       expect(deliveries()).toHaveLength(2);
       expect(record()?.status).toBe('RELEASED');
+    });
+  });
+
+  /** ADR-0087 §1-§3, §6: the record's format reaches every reply, and each reply's `attachment:` references name that ticket's own copies of the files. */
+  describe('the markdown of the text', () => {
+    const sendMarkdown = async (body: (image: string, file: string) => string): Promise<{ image: string; body: string }> => {
+      const image = await uploadImage(world, tickets[0] as string);
+      const text = body(image, file);
+      ({ commonReplyId } = expectOk(
+        await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: text, bodyFormat: 'MARKDOWN', attachmentIds: [image, file] }),
+      ));
+      return { image, body: text };
+    };
+
+    it('writes each reply as MARKDOWN with the references rewritten to that ticket own copies of the files', async () => {
+      const { image } = await sendMarkdown((img, doc) => `**Fixed.** ![the new screen](attachment:${img})\n\nSee [the report](attachment:${doc}).`);
+      await run();
+      for (const [index, ticketId] of tickets.entries()) {
+        const [imageCopy, fileCopy] = record()?.tickets[index]?.attachmentIds as [string, string];
+        const [reply, ...more] = await repliesOf(ticketId);
+        expect(more).toEqual([]);
+        expect(reply?.toSnapshot()).toMatchObject({
+          bodyFormat: 'MARKDOWN',
+          body: `**Fixed.** ![the new screen](attachment:${imageCopy})\n\nSee [the report](attachment:${fileCopy}).`,
+          attachmentIds: [imageCopy, fileCopy],
+        });
+        expect(reply?.inlineReferences()).toEqual({ images: [imageCopy], files: [fileCopy] });
+        expect(reply?.toSnapshot().body).not.toContain(image);
+        expect(reply?.toSnapshot().body).not.toContain(file);
+      }
+      expect(record()?.tickets.map((ticket) => ticket.result.status)).toEqual(['PREPARED', 'PREPARED', 'PREPARED']);
+    });
+
+    it('writes a MARKDOWN text without files as it was written', async () => {
+      const body = '# Update\n\n- one\n- *two*';
+      ({ commonReplyId } = expectOk(
+        await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body, bodyFormat: 'MARKDOWN' }),
+      ));
+      await run();
+      for (const ticketId of tickets) expect((await repliesOf(ticketId))[0]?.toSnapshot()).toMatchObject({ bodyFormat: 'MARKDOWN', body, attachmentIds: [] });
+    });
+
+    it('skips, with no reply, a ticket whose copy of a referenced file cannot be made: no reply names a file it does not carry', async () => {
+      await sendMarkdown((img, doc) => `![the new screen](attachment:${img}) [the report](attachment:${doc})`);
+      await world.store.delete({ tenantId: TEST_TENANT_ID, attachmentId: file });
+      await run();
+      expect(record()?.tickets.map((ticket) => ticket.result)).toEqual(tickets.map(() => ({ status: 'SKIPPED', code: 'ATTACHMENT_NOT_AVAILABLE' })));
+      expect(world.messages.outbox).toEqual([]);
+    });
+
+    it('sends a common reply stored before the format, still running, as PLAIN text exactly as it was written', async () => {
+      const literal = `**not bold** [x](attachment:${file}) <b>`;
+      const stored = record() as NonNullable<ReturnType<typeof record>>;
+      expectOk(await world.replies.save(CommonReply.fromSnapshot({ ...stored, body: literal, bodyFormat: undefined }))); // a record with no format, as stored before
+      await run();
+      for (const ticketId of tickets) expect((await repliesOf(ticketId))[0]?.toSnapshot()).toMatchObject({ bodyFormat: 'PLAIN', body: literal });
     });
   });
 

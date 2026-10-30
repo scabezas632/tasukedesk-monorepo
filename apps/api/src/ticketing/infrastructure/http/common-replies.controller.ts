@@ -22,6 +22,7 @@ const wireOf = (view: CommonReplyView): CommonReplyWire => ({
   group: view.group,
   authorId: view.authorId,
   body: view.body,
+  bodyFormat: view.bodyFormat,
   attachmentIds: [...view.attachmentIds],
   requestedAt: view.requestedAt.toISOString(),
   sendAt: view.sendAt === null ? null : view.sendAt.toISOString(),
@@ -45,13 +46,21 @@ export class CommonRepliesController {
   /**
    * «Responder a los relacionados» / «Responder a todos los tickets»: records the request and answers at once; the replies are written in the background and all
    * leave together at the end of one undo window (`GET` tells when). 409 `COMMON_REPLY_TICKETS_REFUSED` names the reason (`NOT_IN_GROUP`, `CLOSED`, ...).
+   * The text is markdown of the subset (ADR-0087): 422 `INVALID_MESSAGE_MARKDOWN` names the rule it broke, checked here, never first when a ticket's reply is.
    */
   @Post()
   @ApiOk(commonReplySentSchema, { status: 201 })
   @ApiProblems(401, 403, 404, 409, 413, 422, 500)
   async send(@Body({ schema: sendCommonReplyRequestSchema }) body: SendCommonReplyRequest, @CurrentActor() actor: AgentActorRef): Promise<CommonReplySent> {
     const { commonReplyId } = orProblem(
-      await this.sendCommonReply.execute({ actor, group: body.group, ticketIds: body.ticketIds, body: body.body, ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }),
+      await this.sendCommonReply.execute({
+        actor,
+        group: body.group,
+        ticketIds: body.ticketIds,
+        body: body.body,
+        bodyFormat: 'MARKDOWN', // ADR-0087 §3: what an agent writes through the API is markdown of the subset
+        ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
+      }),
     );
     return { id: commonReplyId };
   }
