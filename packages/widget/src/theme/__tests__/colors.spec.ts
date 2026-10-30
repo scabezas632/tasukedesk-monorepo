@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -31,7 +31,7 @@ const mix = (ink: Rgb, surface: Rgb, share: number): Rgb => ink.map((channel, in
 describe('colours', () => {
   it('are written only in the theme, as tokens the host can override', () => {
     const offenders = sources(src)
-      .map((path) => relative(src, path))
+      .map((path) => relative(src, path).split(sep).join('/'))
       .filter((path) => path !== THEME && COLOR_LITERAL.test(readFileSync(join(src, path), 'utf8')));
     expect(offenders).toEqual([]);
   });

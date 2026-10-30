@@ -15,6 +15,12 @@ const NEUTRAL: Readonly<Record<string, string>> = {
   NUXT_SESSION_COOKIE_SECURE: 'true',
 };
 
+/**
+ * How long one integration file may take to build and start the panel. Each file builds it, and the pre-commit hook runs every package's suite at once, so on
+ * a loaded machine a build that takes a minute alone took more than four; the limit only says how long to wait, never what is tested.
+ */
+export const PANEL_SETUP_TIMEOUT_MS = 600_000;
+
 export function panelTestEnv(overrides: Record<string, string>): Record<string, string> {
   return { ...NEUTRAL, ...overrides };
 }

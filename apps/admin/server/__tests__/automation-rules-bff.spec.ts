@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { login, mutate, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
-import { panelTestEnv } from './support/panel-env';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /** The automation rules of a product (ADR-0085 §10) as the panel meets them: shape and forward to the API. */
 const api = await startFakeApi();
@@ -14,7 +14,7 @@ await setup({
   rootDir: fileURLToPath(new URL('../../', import.meta.url)),
   server: true,
   build: true,
-  setupTimeout: 240_000,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
   env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),

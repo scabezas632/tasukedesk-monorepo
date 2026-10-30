@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = join(import.meta.dirname, '..', '..');
@@ -21,7 +21,7 @@ describe('the system notice port (golden rule 1)', () => {
   it('is imported by SendSystemNotice, its adapters and the module wiring only', () => {
     const importers = sourceFiles(SRC)
       .filter((file) => /system-notice\.channel\.js'/.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(SRC, file))
+      .map((file) => relative(SRC, file).split(sep).join('/'))
       .sort();
 
     expect(importers).toEqual(

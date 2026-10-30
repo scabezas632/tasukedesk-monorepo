@@ -36,7 +36,8 @@ describe('stopProcess', () => {
     }
   };
 
-  it('kills a process group that ignores SIGTERM once the grace has passed', async () => {
+  // Process groups and signals are POSIX: the dev stack does not run on Windows (`tools/dev.spec.mjs`).
+  it.skipIf(process.platform === 'win32')('kills a process group that ignores SIGTERM once the grace has passed', async () => {
     const child = spawn('sh', ['-c', 'trap "" TERM; while true; do sleep 1; done'], { detached: true, stdio: 'ignore' });
     await new Promise((resolve) => setTimeout(resolve, 200));
     await stopProcess(child, 300);

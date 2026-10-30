@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -14,7 +14,7 @@ function sources(dir: string): string[] {
     return /\.(vue|css)$/.test(entry.name) ? [path] : [];
   });
 }
-const matching = (dir: string, pattern: RegExp): string[] => sources(join(APP, dir)).filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => relative(APP, file));
+const matching = (dir: string, pattern: RegExp): string[] => sources(join(APP, dir)).filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => relative(APP, file).split(sep).join('/'));
 
 describe('the configuration screens', () => {
   // The priority inks are for the tape alone; `--triage-urgent-ink` is white, so an error written in it could not be read on a white card.

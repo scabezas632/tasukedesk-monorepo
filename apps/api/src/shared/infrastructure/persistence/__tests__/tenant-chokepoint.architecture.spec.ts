@@ -1,12 +1,15 @@
 import { existsSync, globSync } from 'node:fs';
+import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+/** A path with `/` separators, the form the TypeScript host gives file names on every platform (the virtual fixtures are looked up by it). */
+const posix = (path: string): string => path.split(sep).join('/');
 /** `apps/api/src`, where every repository, reader and module of the API lives. */
-const SRC = fileURLToPath(new URL('../../../../', import.meta.url));
+const SRC = posix(fileURLToPath(new URL('../../../../', import.meta.url)));
 /** `apps/api`, whose tsconfig the type checker uses. */
-const API = fileURLToPath(new URL('../', `file://${SRC}`));
+const API = posix(fileURLToPath(new URL('../../../../../', import.meta.url)));
 
 /**
  * The files that may touch a Mongoose model, a driver collection or the connection directly, each with its reason (ADR-0030: «una sola compuerta»). Everything
@@ -362,7 +365,7 @@ function programOf(files: readonly string[], virtual: ReadonlyMap<string, string
 }
 
 const exceptionFiles = new Set(RAW_ACCESS_EXCEPTIONS.map((entry) => entry.file));
-const productionFiles = globSync('**/*.ts', { cwd: SRC }).filter((file) => !file.split('/').includes('__tests__') && !file.endsWith('.spec.ts'));
+const productionFiles = globSync('**/*.ts', { cwd: SRC }).map(posix).filter((file) => !file.split('/').includes('__tests__') && !file.endsWith('.spec.ts'));
 
 /** What every fixture declares: a Mongoose schema of a document, the chokepoint and a repository, so each one is a small module the checker understands. */
 const PRELUDE = `import type { Connection, Model, Schema } from 'mongoose';

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeApi } from './support/fake-api';
-import { panelTestEnv } from './support/panel-env';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
  * S9, a hosted panel (`NUXT_PANEL_BASE_URL`): the built Nuxt server against a stand-in for the API, asked with the `Host` header a browser sends to each subdomain. Its own file:
@@ -18,7 +18,7 @@ await setup({
   rootDir: fileURLToPath(new URL('../../', import.meta.url)),
   server: true,
   build: true,
-  setupTimeout: 240_000,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
   env: panelTestEnv({ NUXT_TASUKE_API_URL: api.url, NUXT_PANEL_BASE_URL: BASE }),
 });
 

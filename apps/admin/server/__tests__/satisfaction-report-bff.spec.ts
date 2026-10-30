@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { login, send } from './support/browser';
 import type { Jar } from './support/browser';
 import { startFakeApi } from './support/fake-api';
-import { panelTestEnv } from './support/panel-env';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
  * The route of the CSAT report (ADR-0086 §7) as the panel meets it: the built Nuxt server against a stand-in for the API. It checks the SHAPE of the period, passes it to the API through the
@@ -17,7 +17,7 @@ await setup({
   rootDir: fileURLToPath(new URL('../../', import.meta.url)),
   server: true,
   build: true,
-  setupTimeout: 240_000,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
   env: panelTestEnv({
     NUXT_TASUKE_API_URL: api.url,
     NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
