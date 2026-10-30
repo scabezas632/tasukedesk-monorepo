@@ -53,7 +53,7 @@ const tasukePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs
 /** The collections whose documents belong to a tenant: what `snapshotOf` reads. */
 const TENANT_COLLECTIONS = [
   'agent_identity_providers', 'agents', 'api_keys', 'companies', 'contacts', 'counters', 'messages', 'platform_admin_guard', 'products', 'status_catalogs', 'teams',
-  'tickets', 'topic_trees', 'workflows', 'outbox', 'audit_entries', 'attachments',
+  'tickets', 'topic_trees', 'tag_catalogs', 'workflows', 'outbox', 'audit_entries', 'attachments',
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'ticket_relations', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items',
@@ -106,6 +106,7 @@ export interface Tenant {
   readonly automationRuleId: string;
   readonly statusId: string;
   readonly topicId: string;
+  readonly tagId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
   readonly providerId: string;
   /** A support mailbox of the product (ADR-0048 §3), registered and not connected. */
@@ -214,6 +215,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       await http.post(`/v1/companies/${companyId}/domains`).set(boss).send({ domain: `${label.toLowerCase()}-canary.example.com` }).expect(204);
       const statusId = await created(http.post(`/v1/products/${ids.productId}/statuses`).set(boss).send({ name: `Canary Status ${label}`, category: 'OPEN' }));
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
+      const tagId = await created(http.post(`/v1/products/${ids.productId}/tags`).set(boss).send({ name: `Canary Tag ${label}` }));
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       const escalated = await http.post(`/v1/tickets/${ticketId}/escalations`).set(boss).send({ teamId: ids.specialistsId, reason: `Canary reason ${label}`, summary: `Canary summary ${label}` }).expect(201);
       const escalationId = (escalated.body as { escalationId: string }).escalationId;
@@ -272,17 +274,18 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         automationRuleId,
         statusId,
         topicId,
+        tagId,
         providerId: ids.providerId,
         mailboxId,
         refreshToken: session.refreshToken,
         customer,
         subjectToken,
         secrets: [
-          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId,
+          ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
-          `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
+          `Canary Topic ${label}`, `Canary Tag ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],
       };
     };

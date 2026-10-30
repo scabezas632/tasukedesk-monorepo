@@ -19,6 +19,7 @@ export { productsEventSchemas } from './products-events.js';
 export { productsStatusEventSchemas } from './products-status-events.js';
 export { productsWorkflowEventSchemas } from './products-workflow-events.js';
 export { productsTopicEventSchemas } from './products-topic-events.js';
+export { productsTagEventSchemas } from './products-tag-events.js';
 export { ticketingEventSchemas } from './ticketing-events.js';
 export { satisfactionEventSchemas, satisfactionEventSchemasV2, satisfactionSurveySourceSchema, surveySkipReasonSchema, type SatisfactionSurveySource, type SurveySkipReason } from './satisfaction-events.js';
 export type { SatisfactionEventType } from './satisfaction-events.js';
@@ -158,6 +159,8 @@ export type {
 } from './workflow-canvas.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
+export { addTagRequestSchema, recolorTagRequestSchema, renameTagRequestSchema, TAG_COLOR_VALUES, tagColorSchema, tagCreatedSchema, tagListSchema, tagSchema } from './tags.js';
+export type { AddTagRequest, RecolorTagRequest, RenameTagRequest, Tag, TagColor, TagCreated, TagList } from './tags.js';
 export { contactListSchema, contactSchema, listContactsQuerySchema, searchContactsRequestSchema } from './contacts.js';
 export type { Contact, ContactList, ListContactsQuery, SearchContactsRequest } from './contacts.js';
 export { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from './companies.js';

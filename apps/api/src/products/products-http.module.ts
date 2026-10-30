@@ -57,6 +57,7 @@ import { StatusesController } from './infrastructure/http/statuses.controller.js
 import { WorkflowsController } from './infrastructure/http/workflows.controller.js';
 import { WorkflowCanvasController } from './infrastructure/http/workflow-canvas.controller.js';
 import { MyTopicsController } from './infrastructure/http/my-topics.controller.js';
+import { TagsController } from './infrastructure/http/tags.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
@@ -92,7 +93,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController],
   providers: [
     // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
     {

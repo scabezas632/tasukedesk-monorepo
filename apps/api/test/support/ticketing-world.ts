@@ -122,7 +122,7 @@ export function ticketingWorld(options: Pick<TestAppOptions, 'tenancy' | 'schedu
     clock.advance({ milliseconds: START.getTime() - clock.now().getTime() }); // a test never starts at the instant the one before left behind
     keysDown = false;
     await Promise.all(
-      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topic_trees', 'status_catalogs', 'workflows', 'escalations', 'outbox', 'inbox', 'audit_entries', 'company_sla_policies'].map((name) =>
+      ['products', 'teams', 'agents', 'api_keys', 'contacts', 'companies', 'tickets', 'messages', 'counters', 'topic_trees', 'tag_catalogs', 'status_catalogs', 'workflows', 'escalations', 'outbox', 'inbox', 'audit_entries', 'company_sla_policies'].map((name) =>
         connection.collection(name).deleteMany({}),
       ),
     );

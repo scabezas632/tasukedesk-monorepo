@@ -377,6 +377,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/products/{productId}/teams': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/teams`, NOT_FOUND, { name: 'Hijack', level: 2 })],
   'GET /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/topics`, 200)],
   'POST /v1/products/{productId}/topics': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/topics`, NOT_FOUND, { name: 'Hijack' })],
+  'GET /v1/products/{productId}/tags': (_, b) => [answering(probe('attacker', 'GET', `/v1/products/${b.productId}/tags`, 200), { items: [] })],
+  'POST /v1/products/{productId}/tags': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/tags`, NOT_FOUND, { name: 'Hijack' })],
   'GET /v1/products/{productId}/workflow-canvas': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/workflow-canvas`, NOT_FOUND)],
   'PUT /v1/products/{productId}/workflow-canvas/edges/{fromStatusId}/{toStatusId}': (a, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/workflow-canvas/edges/${b.statusId}/${b.statusId}`, NOT_FOUND, { shape: 'straight' }),
@@ -526,6 +528,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/topics/${a.topicId}/parent`, UNKNOWN_REFERENCE, { parentTopicId: b.topicId }),
   ],
   'POST /v1/topics/{topicId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/topics/${b.topicId}/restore`, NOT_FOUND)],
+  'PUT /v1/tags/{tagId}/name': (_, b) => [probe('attacker', 'PUT', `/v1/tags/${b.tagId}/name`, NOT_FOUND, { name: 'Hijack' })],
+  'PUT /v1/tags/{tagId}/color': (_, b) => [probe('attacker', 'PUT', `/v1/tags/${b.tagId}/color`, NOT_FOUND, { color: 'red' })],
+  'POST /v1/tags/{tagId}/archive': (_, b) => [probe('attacker', 'POST', `/v1/tags/${b.tagId}/archive`, NOT_FOUND)],
+  'POST /v1/tags/{tagId}/restore': (_, b) => [probe('attacker', 'POST', `/v1/tags/${b.tagId}/restore`, NOT_FOUND)],
 };
 
 /** B's Zendesk import (ADR-0079): its account, its admin's address and one ticket of its run. Canaries: no answer to A may carry them. */

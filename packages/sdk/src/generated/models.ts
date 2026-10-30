@@ -57,6 +57,30 @@ export interface AddStatusRequest {
   name: string;
 }
 
+export type TagColor = typeof TagColor[keyof typeof TagColor];
+
+
+export const TagColor = {
+  gray: 'gray',
+  red: 'red',
+  orange: 'orange',
+  yellow: 'yellow',
+  green: 'green',
+  teal: 'teal',
+  blue: 'blue',
+  purple: 'purple',
+  pink: 'pink',
+} as const;
+
+export interface AddTagRequest {
+  color?: TagColor | null;
+  /**
+     * @minLength 1
+     * @maxLength 50
+     */
+  name: string;
+}
+
 export interface AddTeamMemberRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
@@ -3752,6 +3776,10 @@ export interface ReadinessStatus {
   status: ReadinessStatusStatus;
 }
 
+export interface RecolorTagRequest {
+  color: TagColor | null;
+}
+
 export interface RedirectEscalationRequest {
   /**
      * @minLength 1
@@ -3890,6 +3918,14 @@ export interface RenameStatusRequest {
   /**
      * @minLength 1
      * @maxLength 100
+     */
+  name: string;
+}
+
+export interface RenameTagRequest {
+  /**
+     * @minLength 1
+     * @maxLength 50
      */
   name: string;
 }
@@ -4651,6 +4687,25 @@ export interface StyleWorkflowCanvasEdgeRequest {
   fromAnchor?: WorkflowCanvasAnchor | null;
   shape: WorkflowCanvasEdgeShape;
   toAnchor?: WorkflowCanvasAnchor | null;
+}
+
+export interface Tag {
+  archived: boolean;
+  color: TagColor | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+}
+
+export interface TagCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
+export interface TagList {
+  items: Tag[];
 }
 
 export interface Team {

@@ -6,7 +6,7 @@ import { GLOBAL_DIRECTORY, TENANT_RESOLVER } from '../shared/infrastructure/dire
 import type { GlobalDirectory } from '../shared/infrastructure/directory/global-directory.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { OnModuleInit } from '@nestjs/common';
-import { productsEventSchemas, productsStatusEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
+import { productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
@@ -106,7 +106,7 @@ class ProductsEventRegistration implements OnModuleInit {
   constructor(@Inject(EVENT_SCHEMA_REGISTRY) private readonly schemas: EventSchemaRegistry) {}
 
   onModuleInit(): void {
-    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas };
+    const all = { ...productsEventSchemas, ...productsStatusEventSchemas, ...productsWorkflowEventSchemas, ...productsTopicEventSchemas, ...productsTagEventSchemas };
     for (const [type, schema] of Object.entries(all)) this.schemas.register(type, schema);
   }
 }

@@ -160,6 +160,7 @@ import {
   TopicParentArchivedError,
   TopicParentNotAvailableError,
 } from '../../../products/domain/topic.errors.js';
+import { InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -359,6 +360,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TopicDepthExceededError, 422, 'Topic depth exceeded'],
   [TopicMoveCycleError, 422, 'Topic move cycle'],
   [TopicHasActiveChildrenError, 409, 'Topic has active children'],
+  [TagNotFoundError, 404, 'Tag not found'],
+  [InvalidTagDataError, 422, 'Invalid tag data'],
+  [TagNameTakenError, 409, 'Tag name taken'],
+  [TagArchivedError, 409, 'Tag archived'],
+  [TagCatalogFullError, 422, 'Tag catalog full'],
   [TopicParentArchivedError, 409, 'Topic parent archived'],
   [CustomerTopicsNotAllowedError, 403, 'Customer topics not allowed'],
   [CompanyNotFoundError, 404, 'Company not found'],

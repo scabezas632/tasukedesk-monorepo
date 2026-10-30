@@ -28,6 +28,8 @@ import { ProductMemberReadPolicy } from './application/product-member-read.polic
 import { PublishWorkflowVersion } from './application/publish-workflow-version.js';
 import { RenameStatus } from './application/rename-status.js';
 import { RenameTopic } from './application/rename-topic.js';
+import { ListTags } from './application/list-tags.js';
+import { AddTag, ArchiveTag, RecolorTag, RenameTag, RestoreTag } from './application/tag-catalog-administration.js';
 import { RestoreTopic } from './application/restore-topic.js';
 import { SetDefaultNewStatus } from './application/set-default-new-status.js';
 import { GetWorkflowCanvas } from './application/get-workflow-canvas.js';
@@ -40,13 +42,17 @@ import type { WorkflowCanvasLayoutDoc } from './infrastructure/persistence/workf
 import type { ProductRepository } from './domain/product.repository.js';
 import type { StatusCatalogRepository } from './domain/status-catalog.repository.js';
 import type { TeamRepository } from './domain/team.repository.js';
+import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { MongoStatusCatalogRepository } from './infrastructure/persistence/mongo-status-catalog.repository.js';
+import { MongoTagCatalogRepository } from './infrastructure/persistence/mongo-tag-catalog.repository.js';
 import { MongoTopicTreeRepository } from './infrastructure/persistence/mongo-topic-tree.repository.js';
 import { MongoWorkflowRepository } from './infrastructure/persistence/mongo-workflow.repository.js';
 import { StatusCatalogSchema } from './infrastructure/persistence/status-catalog.schema.js';
 import type { StatusCatalogDoc } from './infrastructure/persistence/status-catalog.schema.js';
+import { TagCatalogSchema } from './infrastructure/persistence/tag-catalog.schema.js';
+import type { TagCatalogDoc } from './infrastructure/persistence/tag-catalog.schema.js';
 import { TopicTreeSchema } from './infrastructure/persistence/topic-tree.schema.js';
 import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schema.js';
 import { WorkflowSchema } from './infrastructure/persistence/workflow.schema.js';
@@ -55,6 +61,8 @@ import {
   PRODUCT_REPOSITORY,
   STATUS_CATALOG_MODEL,
   STATUS_CATALOG_REPOSITORY,
+  TAG_CATALOG_MODEL,
+  TAG_CATALOG_REPOSITORY,
   TEAM_REPOSITORY,
   TOPIC_TREE_MODEL,
   TOPIC_TREE_REPOSITORY,
@@ -178,11 +186,30 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     useFactory: (trees: TopicTreeRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(trees, policy, uow, contexts),
     inject: [TOPIC_TREE_REPOSITORY, ...COMMON],
   })),
+  // ADR-0091 §1: the tag catalog of a product, one document per product like the topic tree.
+  { provide: TAG_CATALOG_MODEL, useFactory: (models: TenantModels) => models.model<TagCatalogDoc>('TagCatalog', TagCatalogSchema), inject: [TENANT_MODELS] },
+  {
+    provide: TAG_CATALOG_REPOSITORY,
+    useFactory: (model: Model<TagCatalogDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoTagCatalogRepository(new TenantScopedCollection(model, tenants), writer),
+    inject: [TAG_CATALOG_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+  },
+  {
+    provide: AddTag,
+    useFactory: (products: ProductRepository, catalogs: TagCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new AddTag(products, catalogs, policy, uow, contexts),
+    inject: [PRODUCT_REPOSITORY, TAG_CATALOG_REPOSITORY, ...COMMON],
+  },
+  ...[RenameTag, RecolorTag, ArchiveTag, RestoreTag].map((useCase) => ({
+    provide: useCase,
+    useFactory: (catalogs: TagCatalogRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new useCase(catalogs, policy, uow, contexts),
+    inject: [TAG_CATALOG_REPOSITORY, ...COMMON],
+  })),
+  { provide: ListTags, useFactory: (catalogs: TagCatalogRepository, policy: ProductMemberReadPolicy) => new ListTags(catalogs, policy), inject: [TAG_CATALOG_REPOSITORY, ProductMemberReadPolicy] },
 ];
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, UpdateProductSla, GetProductSla,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
-  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY,
+  AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
+  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY,
 ];
