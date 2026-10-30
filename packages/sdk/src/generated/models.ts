@@ -1495,6 +1495,44 @@ export interface CompanySuggestionList {
   nextCursor: string | null;
 }
 
+export type CompanyTagAssignmentListItemsItem = {
+  companyId: string;
+  companyName: string;
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  tagIds: string[];
+};
+
+export interface CompanyTagAssignmentList {
+  items: CompanyTagAssignmentListItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export interface CompanyTags {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  tagIds: string[];
+}
+
+export type CompanyTagsByProductItemsItem = {
+  productId: string;
+  productName: string;
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  tagIds: string[];
+};
+
+export interface CompanyTagsByProduct {
+  items: CompanyTagsByProductItemsItem[];
+}
+
 export interface CompleteMailboxConnectionRequest {
   /**
      * @minLength 1
@@ -4336,6 +4374,14 @@ export interface SendCommonReplyRequest {
   ticketIds: string[];
 }
 
+export interface SetCompanyTagsRequest {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  tagIds: string[];
+}
+
 export interface SetDefaultNewStatusRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   statusId: string;
@@ -7168,6 +7214,19 @@ cursor?: string;
 };
 
 export type AutomationRulesRunsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type CompanyTagsCompaniesParams = {
 /**
  * @minimum 1
  * @maximum 100
