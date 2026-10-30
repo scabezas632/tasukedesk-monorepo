@@ -25,6 +25,7 @@ import {
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
+  AutomationRuleTagUnavailableError,
   AutomationRuleTeamUnavailableError,
   AutomationRuleTopicUnavailableError,
   InvalidAutomationRuleError,
@@ -62,6 +63,9 @@ const OUTSIDER = '00000000-0000-7000-8000-0000000000e3';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f1';
 const TEAM_REPLY = '00000000-0000-7000-8000-0000000000f2';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
+const TAG = '00000000-0000-7000-8000-0000000000a1';
+const ARCHIVED_TAG = '00000000-0000-7000-8000-0000000000a2';
+const FOREIGN_TAG = '00000000-0000-7000-8000-0000000000a3';
 const TICKET_A = '00000000-0000-7000-8000-0000000000d1';
 const TICKET_B = '00000000-0000-7000-8000-0000000000d2';
 
@@ -78,6 +82,11 @@ class FakeProducts implements AutomationProductDirectory {
   readonly teams = new Map<string, string>([
     [HELP_DESK, PRODUCT],
     [FOREIGN_TEAM, OTHER_PRODUCT],
+  ]);
+  readonly tags = new Map<string, { productId: string; active: boolean }>([
+    [TAG, { productId: PRODUCT, active: true }],
+    [ARCHIVED_TAG, { productId: PRODUCT, active: false }],
+    [FOREIGN_TAG, { productId: OTHER_PRODUCT, active: true }],
   ]);
 
   productExists(productId: string): Promise<boolean> {
@@ -96,6 +105,11 @@ class FakeProducts implements AutomationProductDirectory {
 
   isTeamOf(productId: string, teamId: string): Promise<boolean> {
     return Promise.resolve(this.teams.get(teamId) === productId);
+  }
+
+  tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>> {
+    const tag = this.tags.get(tagId);
+    return Promise.resolve(tag?.productId === productId ? Some({ active: tag.active }) : None);
   }
 }
 
@@ -251,13 +265,19 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
       ['an owner team of another product', { conditions: { all: [{ field: 'OWNER_TEAM', operator: 'IS', value: FOREIGN_TEAM }], any: [] } }, AutomationRuleTeamUnavailableError, 'conditions'],
       // ADR-0085 §3: only a PRODUCT quick reply of the product, not archived: a team's or a personal one is not the product's to put in a note.
       ['a quick reply that is not a product reply of the product', { actions: [{ type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: TEAM_REPLY } }] }, AutomationRuleQuickReplyUnavailableError, 'actions'],
+      // ADR-0091 §5: a tag of the rule's product's catalog; an action only an active one, a condition an archived one too (a ticket or a company may keep it).
+      ['a ticket tag of another product to look for', { conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: FOREIGN_TAG }], any: [] } }, AutomationRuleTagUnavailableError, 'conditions'],
+      ['a company tag of no product to look for', { conditions: { all: [], any: [{ field: 'COMPANY_TAG', operator: 'IS_NOT', value: UNKNOWN }] } }, AutomationRuleTagUnavailableError, 'conditions'],
+      ['an archived tag to add', { actions: [{ type: 'ADD_TICKET_TAG', tagId: ARCHIVED_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
+      ['an archived tag to remove', { actions: [{ type: 'REMOVE_TICKET_TAG', tagId: ARCHIVED_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
+      ['a tag of another product to add', { actions: [{ type: 'ADD_TICKET_TAG', tagId: FOREIGN_TAG }] }, AutomationRuleTagUnavailableError, 'actions'],
     ])('refuses %s, writing nothing', async (_, overrides, errorClass, field) => {
       const error = expectErr(await create.execute({ actor: admin, productId: PRODUCT, enabled: true, rule: definition(overrides) }), errorClass);
       expect(error.problemField?.field).toBe(field);
       nothingWritten();
     });
 
-    it('takes every reference the product has: an archived topic and any status in a condition, a matching status in a time rule, its agents, teams and replies', async () => {
+    it('takes every reference the product has: an archived topic, an archived tag and any status in a condition, an active tag to add, a matching status in a time rule, its agents, teams and replies', async () => {
       expectOk(
         await create.execute({
           actor: admin,
@@ -267,10 +287,16 @@ describe('automation rule administration (ADR-0085 §7: the PRODUCT_ADMIN of the
             trigger: { type: 'TIME', after: { amount: 4, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: SOLVED } },
             conditions: {
               all: [{ field: 'TOPIC', operator: 'IS_NOT', value: ARCHIVED_TOPIC }, { field: 'ASSIGNEE', operator: 'IS', value: GRACE }, { field: 'OWNER_TEAM', operator: 'IS', value: HELP_DESK }],
-              any: [{ field: 'STATUS', operator: 'IS', value: WAITING }, { field: 'COMPANY', operator: 'IS', value: UNKNOWN }],
+              any: [
+                { field: 'STATUS', operator: 'IS', value: WAITING },
+                { field: 'COMPANY', operator: 'IS', value: UNKNOWN },
+                { field: 'TICKET_TAG', operator: 'IS_NOT', value: ARCHIVED_TAG },
+                { field: 'COMPANY_TAG', operator: 'IS', value: TAG },
+              ],
             },
             actions: [
               { type: 'SET_ASSIGNEE', agentId: ADA },
+              { type: 'ADD_TICKET_TAG', tagId: TAG },
               { type: 'SET_TOPIC', topicId: TOPIC },
               { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: QUICK_REPLY } },
               { type: 'NOTIFY_AGENTS', recipients: { kind: 'TEAM', teamId: HELP_DESK }, text: 'x' },

@@ -14,7 +14,7 @@ const idFrom = (value: unknown): string | null => (value === null ? null : fromB
 const idFromRequired = (value: unknown): string => fromBinary(value as Binary);
 
 /** The fields of a condition whose value is an id (or `null`, "none"); the others hold a code. */
-const ID_CONDITIONS: ReadonlySet<AutomationCondition['field']> = new Set(['TOPIC', 'ASSIGNEE', 'OWNER_TEAM', 'COMPANY', 'STATUS']);
+const ID_CONDITIONS: ReadonlySet<AutomationCondition['field']> = new Set(['TOPIC', 'ASSIGNEE', 'OWNER_TEAM', 'COMPANY', 'STATUS', 'TICKET_TAG', 'COMPANY_TAG']);
 
 function triggerTo(trigger: AutomationTrigger): StoredPart {
   if (trigger.type === 'EVENT') return { ...trigger };
@@ -50,6 +50,9 @@ function actionTo(action: AutomationAction): StoredPart {
       return { type: action.type, agentId: idTo(action.agentId) };
     case 'SET_TOPIC':
       return { type: action.type, topicId: toBinary(action.topicId) };
+    case 'ADD_TICKET_TAG':
+    case 'REMOVE_TICKET_TAG':
+      return { type: action.type, tagId: toBinary(action.tagId) };
     case 'ADD_INTERNAL_NOTE':
       return { type: action.type, note: action.note.source === 'TEXT' ? { ...action.note } : { source: 'QUICK_REPLY', quickReplyId: toBinary(action.note.quickReplyId) } };
     case 'NOTIFY_AGENTS':
@@ -67,6 +70,9 @@ function actionFrom(stored: StoredPart): AutomationAction {
       return { type: 'SET_ASSIGNEE', agentId: idFrom(stored.agentId) };
     case 'SET_TOPIC':
       return { type: 'SET_TOPIC', topicId: idFromRequired(stored.topicId) };
+    case 'ADD_TICKET_TAG':
+    case 'REMOVE_TICKET_TAG':
+      return { type: stored.type as 'ADD_TICKET_TAG' | 'REMOVE_TICKET_TAG', tagId: idFromRequired(stored.tagId) };
     case 'ADD_INTERNAL_NOTE': {
       const note = stored.note as StoredPart;
       const parsed: AutomationNote = note.source === 'TEXT' ? { source: 'TEXT', text: note.text as string } : { source: 'QUICK_REPLY', quickReplyId: idFromRequired(note.quickReplyId) };

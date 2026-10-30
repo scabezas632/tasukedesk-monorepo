@@ -26,6 +26,8 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f2';
+const TAG = '00000000-0000-7000-8000-0000000000f3';
+const OTHER_TAG = '00000000-0000-7000-8000-0000000000f4';
 const SECRET = 'Llamar a Jane al +56 9 8765 4321';
 
 const clock = new FakeClock(new Date('2026-10-24T12:00:00.000Z'));
@@ -139,6 +141,10 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'AT_RISK' },
       { field: 'STATUS_CATEGORY', operator: 'IS', value: 'WAITING_CUSTOMER' },
       { field: 'STATUS', operator: 'IS', value: STATUS },
+      { field: 'TICKET_TAG', operator: 'IS', value: TAG },
+      { field: 'TICKET_TAG', operator: 'IS_NOT', value: TAG },
+      { field: 'COMPANY_TAG', operator: 'IS', value: TAG },
+      { field: 'COMPANY_TAG', operator: 'IS_NOT', value: TAG },
     ])('takes %j, in "all" and in "any"', (condition) => {
       expect(expectOk(create({ conditions: { all: [condition], any: [condition] } })).toSnapshot().conditions).toEqual({ all: [condition], any: [condition] });
     });
@@ -160,6 +166,11 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       ['an unknown SLA standing', { field: 'SLA', operator: 'IS', clock: 'RESOLUTION', value: 'LATE' }],
       ['an owner team that is not an id', { field: 'OWNER_TEAM', operator: 'IS', value: 'Mesa de ayuda' }],
       ['no owner team', { field: 'OWNER_TEAM', operator: 'IS', value: null }],
+      // ADR-0091 §5: a tag by its id, never its name; "no tag at all" is not a tag condition.
+      ['a ticket tag by name', { field: 'TICKET_TAG', operator: 'IS', value: 'Churn' }],
+      ['no ticket tag', { field: 'TICKET_TAG', operator: 'IS', value: null }],
+      ['a company tag by name', { field: 'COMPANY_TAG', operator: 'IS', value: 'Churn' }],
+      ['no company tag', { field: 'COMPANY_TAG', operator: 'IS_NOT', value: null }],
     ])('refuses %s', (_, condition) => {
       expect(refused({ conditions: { all: [condition as AutomationCondition], any: [] } })).toEqual({ field: 'conditions', reason: 'INVALID' });
     });
@@ -184,6 +195,8 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'OWNER_TEAM' }, text: 'Ticket urgente' },
       { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ADA] }, text: 'Ticket urgente' },
       { type: 'SEND_CUSTOMER_NOTICE', template: 'Recibimos tu consulta {{ticket.number}} de {{product.name}}, {{contact.firstName}}.' },
+      { type: 'ADD_TICKET_TAG', tagId: TAG },
+      { type: 'REMOVE_TICKET_TAG', tagId: TAG },
     ])('takes %j', (action) => {
       expect(expectOk(create({ actions: [action] })).toSnapshot().actions).toEqual([action]);
     });
@@ -216,8 +229,21 @@ describe('AutomationRule (ADR-0085 §1-§4)', () => {
       expect(refused({ actions: [{ type: 'SEND_CUSTOMER_NOTICE', template: 'a' }, { type: 'SEND_CUSTOMER_NOTICE', template: 'b' }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
     });
 
+    // ADR-0091 §5: several tags in one rule, each once: adding and removing one tag in the same rule would contradict itself.
+    it('takes several tags to add and remove, and refuses one tag named twice', () => {
+      const actions: AutomationAction[] = [
+        { type: 'ADD_TICKET_TAG', tagId: TAG.toUpperCase() },
+        { type: 'ADD_TICKET_TAG', tagId: OTHER_TAG },
+      ];
+      expect(expectOk(create({ actions })).toSnapshot().actions).toEqual([{ type: 'ADD_TICKET_TAG', tagId: TAG }, { type: 'ADD_TICKET_TAG', tagId: OTHER_TAG }]);
+      expect(refused({ actions: [{ type: 'ADD_TICKET_TAG', tagId: TAG }, { type: 'ADD_TICKET_TAG', tagId: TAG.toUpperCase() }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
+      expect(refused({ actions: [{ type: 'ADD_TICKET_TAG', tagId: TAG }, { type: 'REMOVE_TICKET_TAG', tagId: TAG }] })).toEqual({ field: 'actions', reason: 'DUPLICATE' });
+    });
+
     it.each<[string, unknown, string]>([
       ['an unknown action', { type: 'SEND_REPLY', text: 'Hola' }, 'INVALID'],
+      ['a tag to add by name', { type: 'ADD_TICKET_TAG', tagId: 'Churn' }, 'INVALID'],
+      ['no tag to remove', { type: 'REMOVE_TICKET_TAG', tagId: null }, 'INVALID'],
       ['an assignee that is not an id', { type: 'SET_ASSIGNEE', agentId: 'ada' }, 'INVALID'],
       ['an unknown priority', { type: 'SET_PRIORITY', priority: 'CRITICAL' }, 'INVALID'],
       // ADR-0042: a change of topic never removes it.

@@ -36,8 +36,8 @@ export const isCausedByAutomation = (event: { readonly actor: { readonly type: s
 /** One action of one rule on one event: the key that makes it count once, and its note once, whatever handles the event again. */
 export const changeKeyOf = (triggerEventId: string, ruleId: string, actionIndex: number): string => `${triggerEventId}:${ruleId}:${actionIndex}`;
 
-/** The actions that count toward the limit of a ticket (§4): changes of its fields and notes. Notices to the customer and to agents do not. */
-const COUNTED: ReadonlySet<AutomationAction['type']> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'ADD_INTERNAL_NOTE']);
+/** The actions that count toward the limit of a ticket (§4): changes of its fields, its tags (ADR-0091 §5) and notes. Notices to the customer and to agents do not. */
+const COUNTED: ReadonlySet<AutomationAction['type']> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'ADD_TICKET_TAG', 'REMOVE_TICKET_TAG', 'ADD_INTERNAL_NOTE']);
 
 export interface AutomationRuleExecutorDeps {
   readonly tickets: AutomationTicketGateway;
@@ -134,6 +134,8 @@ export class AutomationRuleExecutor {
       case 'SET_PRIORITY':
       case 'SET_TOPIC':
       case 'SET_STATUS_CATEGORY':
+      case 'ADD_TICKET_TAG':
+      case 'REMOVE_TICKET_TAG':
         return Ok(action);
       case 'ADD_INTERNAL_NOTE': {
         if (action.note.source === 'TEXT') return Ok({ type: 'ADD_INTERNAL_NOTE', ...place, note: { kind: 'TEXT', text: action.note.text } });

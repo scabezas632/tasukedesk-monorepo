@@ -30,6 +30,8 @@ const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
   messageCount: 1,
   discard: null,
   workflowVersion: 1,
+  tagIds: [],
+  companyTagIds: [],
   ...overrides,
 });
 const TO = { path: '/inbox/t1', query: { layout: 'kanban' } };

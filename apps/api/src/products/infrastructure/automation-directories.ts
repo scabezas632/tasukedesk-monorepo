@@ -7,13 +7,14 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
+import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 
 const PAGE = 100;
 
 /**
- * Implements the automations ports (ADR-0085 §2, §3, §9): the topics, statuses and teams of THE product a rule names, and the customer notices its pre-created
+ * Implements the automations ports (ADR-0085 §2, §3, §9; ADR-0091 §5): the topics, statuses, teams and tags of THE product a rule names, and the customer notices its pre-created
  * rules start from, from the aggregates of this context. An id that is not an id never reaches a store (the BSON conversion would throw on it): it is "not found".
  */
 export class ProductsAutomationDirectory implements AutomationProductDirectory, AutomationProductNotices, AutomationProductList {
@@ -23,6 +24,7 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     private readonly teams: TeamRepository,
     private readonly products: ProductRepository,
     private readonly reader: ProductReader,
+    private readonly tags: TagCatalogRepository,
     /** The rows of each page `productIds` reads; smaller only in tests, to cross pages with few products. */
     private readonly pageSize: number = PAGE,
   ) {}
@@ -59,6 +61,15 @@ export class ProductsAutomationDirectory implements AutomationProductDirectory, 
     const catalog = await this.catalogs.findByProduct(product);
     const category = catalog.isSome() ? catalog.unwrap().categoryOf(id) : undefined;
     return category === undefined ? None : Some(category);
+  }
+
+  /** ADR-0091 §5: a tag of the product's catalog, archived or not, with whether it is active; another product's or an unknown one is "not found". */
+  async tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>> {
+    const [product, id] = [canonicalUuid(productId), canonicalUuid(tagId)];
+    if (product === undefined || id === undefined) return None;
+    const catalog = await this.tags.findByProduct(product);
+    const tag = catalog.isSome() ? catalog.unwrap().tag(id) : undefined;
+    return tag === undefined ? None : Some({ active: !tag.archived });
   }
 
   async isTeamOf(productId: string, teamId: string): Promise<boolean> {

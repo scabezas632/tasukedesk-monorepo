@@ -48,6 +48,8 @@ const aTicket = (n: number, overrides: Partial<AutomationTicketFacts> = {}): Aut
   statusCategory: 'SOLVED',
   sla: { FIRST_RESPONSE: null, RESOLUTION: null },
   statusEnteredAt: hoursAgo(100),
+  tagIds: [],
+  companyTagIds: [],
   ...overrides,
 });
 

@@ -135,7 +135,7 @@ describe('MongoProductReader', () => {
 
       const newestFirst = [...ids].reverse();
       expect((await reader.page({ limit: 2, after: newestFirst[1] as string })).map((row) => [row.id, row.active])).toEqual([[newestFirst[2], false], [newestFirst[3], true]]);
-      const directory = new ProductsAutomationDirectory({} as never, {} as never, {} as never, {} as never, reader, 2);
+      const directory = new ProductsAutomationDirectory({} as never, {} as never, {} as never, {} as never, reader, {} as never, 2);
       expect(await directory.productIds()).toEqual(newestFirst);
     });
   });

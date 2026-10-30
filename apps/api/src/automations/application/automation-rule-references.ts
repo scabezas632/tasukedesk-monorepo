@@ -4,6 +4,7 @@ import {
   AutomationRuleAgentUnavailableError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
+  AutomationRuleTagUnavailableError,
   AutomationRuleTeamUnavailableError,
   AutomationRuleTopicUnavailableError,
 } from '../domain/automation-rule.errors.js';
@@ -18,7 +19,8 @@ export type AutomationReferenceError =
   | AutomationRuleStatusUnavailableError
   | AutomationRuleAgentUnavailableError
   | AutomationRuleTeamUnavailableError
-  | AutomationRuleQuickReplyUnavailableError;
+  | AutomationRuleQuickReplyUnavailableError
+  | AutomationRuleTagUnavailableError;
 
 interface ReferenceDirectories {
   readonly products: AutomationProductDirectory;
@@ -35,7 +37,8 @@ type Reference =
   | { readonly kind: 'STATUS'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly category?: string }
   | { readonly kind: 'AGENT'; readonly id: string; readonly part: AutomationRuleReferencePart }
   | { readonly kind: 'TEAM'; readonly id: string; readonly part: AutomationRuleReferencePart }
-  | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart };
+  | { readonly kind: 'QUICK_REPLY'; readonly id: string; readonly part: AutomationRuleReferencePart }
+  | { readonly kind: 'TAG'; readonly id: string; readonly part: AutomationRuleReferencePart; readonly mustBeActive: boolean };
 
 function conditionReferences(condition: AutomationCondition): Reference[] {
   if (condition.value === null) return []; // "none": nothing to look up
@@ -48,6 +51,9 @@ function conditionReferences(condition: AutomationCondition): Reference[] {
       return [{ kind: 'AGENT', id: condition.value, part: 'conditions' }];
     case 'OWNER_TEAM':
       return [{ kind: 'TEAM', id: condition.value, part: 'conditions' }];
+    case 'TICKET_TAG':
+    case 'COMPANY_TAG':
+      return [{ kind: 'TAG', id: condition.value, part: 'conditions', mustBeActive: false }];
     default:
       // A company is the organization's, not the product's (ADR-0041): a rule on one the organization no longer has simply matches no ticket.
       return [];
@@ -60,6 +66,10 @@ function actionReferences(action: AutomationAction): Reference[] {
       return action.agentId === null ? [] : [{ kind: 'AGENT', id: action.agentId, part: 'actions' }];
     case 'SET_TOPIC':
       return [{ kind: 'TOPIC', id: action.topicId, part: 'actions', mustBeActive: true }];
+    case 'ADD_TICKET_TAG':
+    case 'REMOVE_TICKET_TAG':
+      // ADR-0091 §5: «solo etiquetas activas del producto de la regla», to add and to remove alike.
+      return [{ kind: 'TAG', id: action.tagId, part: 'actions', mustBeActive: true }];
     case 'ADD_INTERNAL_NOTE':
       return action.note.source === 'QUICK_REPLY' ? [{ kind: 'QUICK_REPLY', id: action.note.quickReplyId, part: 'actions' }] : [];
     case 'NOTIFY_AGENTS': {
@@ -94,6 +104,11 @@ async function check(directories: ReferenceDirectories, productId: string, refer
       return (await directories.agents.roleIn(reference.id, productId)).isSome() ? Ok(undefined) : Err(new AutomationRuleAgentUnavailableError(reference.part));
     case 'TEAM':
       return (await directories.products.isTeamOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleTeamUnavailableError(reference.part));
+    case 'TAG': {
+      const tag = await directories.products.tagOf(productId, reference.id);
+      const usable = tag.isSome() && (!reference.mustBeActive || tag.unwrap().active);
+      return usable ? Ok(undefined) : Err(new AutomationRuleTagUnavailableError(reference.part));
+    }
     case 'QUICK_REPLY':
       return (await directories.quickReplies.isProductReplyOf(productId, reference.id)) ? Ok(undefined) : Err(new AutomationRuleQuickReplyUnavailableError(reference.part));
   }

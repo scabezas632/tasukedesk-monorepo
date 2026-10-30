@@ -42,6 +42,8 @@ const item = (id: string, number: string, statusId: string, workflowVersion: num
   messageCount: 1,
   discard: null,
   workflowVersion,
+  tagIds: [],
+  companyTagIds: [],
 });
 const refusal = (code: string, reason?: string) => Object.assign(new Error(code), { data: { statusCode: 409, data: { code, ...(reason !== undefined && { reason }) } } });
 

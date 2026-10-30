@@ -14,6 +14,8 @@ export interface AutomationProductDirectory {
   /** The category of a status of that product, archived or not (a ticket may still be in an archived status); `None` for one that is not the product's. */
   statusCategoryOf(productId: string, statusId: string): Promise<Option<StatusCategory>>;
   isTeamOf(productId: string, teamId: string): Promise<boolean>;
+  /** ADR-0091 §1, §5: the tag of that product's catalog and whether it is active (archived, never deleted); `None` for one that is not the product's. */
+  tagOf(productId: string, tagId: string): Promise<Option<{ readonly active: boolean }>>;
 }
 
 /**

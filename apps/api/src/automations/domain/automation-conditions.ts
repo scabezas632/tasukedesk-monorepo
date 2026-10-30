@@ -23,9 +23,18 @@ export interface AutomationTicketFacts {
   readonly sla: Readonly<Record<AutomationSlaClock, SlaStanding | null>>;
   /** When the ticket entered its current status (ADR-0085 §1, clarification of 2026-10-24): a reopening or any other change of status starts it again. */
   readonly statusEnteredAt: Date;
+  /** ADR-0091 §2: the tags of the ticket, by id. */
+  readonly tagIds: readonly string[];
+  /**
+   * ADR-0091 §5: the tags the ticket's company has in the ticket's product NOW, as the products context keeps them, never the inbox's read field (§4), so a
+   * rule never depends on its lag. Empty for a ticket without company.
+   */
+  readonly companyTagIds: readonly string[];
 }
 
-function valueOf(condition: AutomationCondition, facts: AutomationTicketFacts): unknown {
+const tagsOf = (field: 'TICKET_TAG' | 'COMPANY_TAG', facts: AutomationTicketFacts): readonly string[] => (field === 'TICKET_TAG' ? facts.tagIds : facts.companyTagIds);
+
+function valueOf(condition: Exclude<AutomationCondition, { readonly field: 'TICKET_TAG' | 'COMPANY_TAG' }>, facts: AutomationTicketFacts): unknown {
   switch (condition.field) {
     case 'CHANNEL':
       return facts.channel;
@@ -50,9 +59,9 @@ function valueOf(condition: AutomationCondition, facts: AutomationTicketFacts): 
   }
 }
 
-/** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock the ticket does not have IS no standing at all. */
+/** One condition: `IS` the value (`null` is "none"), or `IS_NOT`. A clock the ticket does not have IS no standing at all. A tag condition `IS` "has the tag". */
 export function holds(condition: AutomationCondition, facts: AutomationTicketFacts): boolean {
-  const same = valueOf(condition, facts) === condition.value;
+  const same = condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG' ? tagsOf(condition.field, facts).includes(condition.value) : valueOf(condition, facts) === condition.value;
   return condition.operator === 'IS' ? same : !same;
 }
 

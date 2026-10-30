@@ -78,3 +78,14 @@ export class AutomationRuleQuickReplyUnavailableError extends DomainError {
     super('The automation rule names a quick reply that is not an active product reply of its product', { problemField: { field: part } });
   }
 }
+
+/**
+ * ADR-0091 §5: a tag the rule names is not a tag of its product's catalog, or an archived one an action would add or remove (a condition may still name it: a
+ * ticket or a company may keep it).
+ */
+export class AutomationRuleTagUnavailableError extends DomainError {
+  readonly code = 'AUTOMATION_RULE_TAG_UNAVAILABLE';
+  constructor(readonly part: AutomationRuleReferencePart) {
+    super('The automation rule names a tag its product cannot use there', { problemField: { field: part } });
+  }
+}

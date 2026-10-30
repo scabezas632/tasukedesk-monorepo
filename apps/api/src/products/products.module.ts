@@ -260,12 +260,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
     { provide: CANNED_RESPONSE_TEAM_DIRECTORY, useFactory: (teams: TeamRepository) => new ProductsCannedResponseTeamDirectory(teams), inject: [TEAM_REPOSITORY] },
     { provide: CANNED_RESPONSE_TOPIC_DIRECTORY, useFactory: (trees: TopicTreeRepository) => new ProductsCannedResponseTopicDirectory(trees), inject: [TOPIC_TREE_REPOSITORY] },
     { provide: CANNED_RESPONSE_PRODUCT_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsCannedResponseProductDirectory(products), inject: [PRODUCT_REPOSITORY] },
-    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names).
+    // ADR-0085: what the automation rules ask of products (the topics, statuses and teams a rule names; ADR-0091 §5: the tags).
     {
       provide: AUTOMATION_PRODUCT_DIRECTORY,
-      useFactory: (trees: TopicTreeRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, products: ProductRepository, reader: ProductReader) =>
-        new ProductsAutomationDirectory(trees, catalogs, teams, products, reader),
-      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER],
+      useFactory: (trees: TopicTreeRepository, catalogs: StatusCatalogRepository, teams: TeamRepository, products: ProductRepository, reader: ProductReader, tags: TagCatalogRepository) =>
+        new ProductsAutomationDirectory(trees, catalogs, teams, products, reader, tags),
+      inject: [TOPIC_TREE_REPOSITORY, STATUS_CATALOG_REPOSITORY, TEAM_REPOSITORY, PRODUCT_REPOSITORY, PRODUCT_READER, TAG_CATALOG_REPOSITORY],
     },
     // ADR-0085 §9: the acknowledgement and escalation notice a product's pre-created notice rules start from.
     { provide: AUTOMATION_PRODUCT_NOTICES, useExisting: AUTOMATION_PRODUCT_DIRECTORY },

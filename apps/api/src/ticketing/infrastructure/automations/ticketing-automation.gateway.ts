@@ -15,9 +15,12 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AddInternalNote } from '../../application/add-internal-note.js';
 import type { AssignTicket } from '../../application/assign-ticket.js';
 import type { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
+import type { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import type { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
 import { changeOutcomeOf } from '../../application/move-ticket-to-category.js';
 import type { MoveTicketToCategory, TicketChangeResult } from '../../application/move-ticket-to-category.js';
+import type { CompanyTagDirectory } from '../../application/ports/company-tag.directory.js';
+import type { TagDirectory } from '../../application/ports/tag.directory.js';
 import { automationNoticeTaskOf } from '../../application/system-notice-task.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
 import type { TicketSlaReadout } from '../../application/ticket-sla-readout.js';
@@ -33,6 +36,11 @@ export interface TicketingAutomationGatewayDeps {
   readonly changeTopic: Pick<ChangeTicketTopic, 'execute'>;
   readonly moveToCategory: Pick<MoveTicketToCategory, 'execute'>;
   readonly addNote: Pick<AddInternalNote, 'execute'>;
+  readonly changeTags: Pick<ChangeTicketTags, 'execute'>;
+  /** ADR-0091 §5: whether the tag a rule adds or removes is still an active tag of the product. */
+  readonly tags: TagDirectory;
+  /** ADR-0091 §5: the tags the ticket's company has in its product now (the company condition never reads the inbox's read field). */
+  readonly companyTags: CompanyTagDirectory;
   /** The product's name, for `{{product.name}}` in a quick reply; empty when it has none. */
   readonly productNameOf: (productId: string) => Promise<string>;
   readonly access: TicketAccessPolicy;
@@ -105,6 +113,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
     const { state, productId, ownerTeamId } = snapshot;
     if (state.type !== TicketStateType.PRODUCT || productId === null || ownerTeamId === null) return None;
     const sla = (await this.deps.sla.viewerFor([productId]))(productId, snapshot.sla);
+    const { companyId } = snapshot.contact;
+    const companyTagIds = companyId === null ? [] : [...(await this.deps.companyTags.tagsOf(productId, companyId))];
     return Some({
       ticketId: snapshot.id,
       productId,
@@ -119,6 +129,8 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       statusCategory: state.statusCategory,
       sla: { FIRST_RESPONSE: sla?.firstResponse.standing ?? null, RESOLUTION: sla?.resolution.standing ?? null },
       statusEnteredAt: snapshot.statusChangedAt,
+      tagIds: [...snapshot.tagIds],
+      companyTagIds,
     });
   }
 
@@ -142,6 +154,9 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOfResult(ticketId, await this.deps.changeTopic.execute({ ...base, topicId: change.topicId }), (r) => r.changed);
       case 'SET_STATUS_CATEGORY':
         return outcomeOf(ticketId, await this.deps.moveToCategory.execute({ ...base, category: change.category }));
+      case 'ADD_TICKET_TAG':
+      case 'REMOVE_TICKET_TAG':
+        return this.changeTag(command, change.type === 'ADD_TICKET_TAG' ? { add: [change.tagId], remove: [] } : { add: [], remove: [change.tagId] });
       case 'ADD_INTERNAL_NOTE': {
         // ADR-0087 §6: a quick reply is markdown of the subset and stays so in the note (rendered with no files: a rule's note carries none, so its references
         // become their text); the text typed in the rule is plain text. Either way only ever an internal note (golden rule 1).
@@ -151,6 +166,22 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
         return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, bodyFormat, noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
       }
     }
+  }
+
+  /**
+   * ADR-0091 §5: one tag through `ChangeTicketTags`, the use case of the change by hand. Only an ACTIVE tag of the ticket's product, to add and to remove alike: a
+   * tag archived after the rule was written makes the action not applicable (`TAG_NOT_AVAILABLE`, logged in the rule's history), even where by hand removing it
+   * would be allowed. Who may comes first, as in the use case: a ticket the rule does not automate is not found.
+   */
+  private async changeTag(command: AutomationTicketChangeCommand, tags: { readonly add: readonly string[]; readonly remove: readonly string[] }): Promise<AutomationActionOutcome> {
+    const { actor, ticketId, correlationId } = command;
+    const id = canonicalUuid(ticketId);
+    const found = id === undefined ? None : await this.deps.tickets.findById(id);
+    if (found.isNone() || !this.deps.access.automates(actor, found.unwrap())) return { outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' };
+    const [tagId] = [...tags.add, ...tags.remove];
+    const active = await this.deps.tags.activeTagsOf(found.unwrap().productId as string, [tagId as string]); // an automated ticket has a product
+    if (active.size === 0) return { outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' };
+    return outcomeOfResult(ticketId, await this.deps.changeTags.execute({ actor, ticketId, correlationId, ...tags }), (r) => r.changed);
   }
 
   /** Golden rule 1 (ADR-0085 §6): only ever the system notice task, for a ticket of the rule's product; the task decides, renders and sends. */

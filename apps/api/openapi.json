@@ -1433,6 +1433,48 @@
               "template"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "tagId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "ADD_TICKET_TAG"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "tagId"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "tagId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "REMOVE_TICKET_TAG"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "tagId"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -1761,6 +1803,64 @@
               "value"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "TICKET_TAG"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "enum": [
+                  "COMPANY_TAG"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "IS",
+                  "IS_NOT"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "field",
+              "operator",
+              "value"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -1960,7 +2060,9 @@
                     "SET_STATUS_CATEGORY",
                     "ADD_INTERNAL_NOTE",
                     "NOTIFY_AGENTS",
-                    "SEND_CUSTOMER_NOTICE"
+                    "SEND_CUSTOMER_NOTICE",
+                    "ADD_TICKET_TAG",
+                    "REMOVE_TICKET_TAG"
                   ],
                   "type": "string"
                 }

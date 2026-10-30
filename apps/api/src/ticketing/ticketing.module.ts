@@ -675,7 +675,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_INTAKE_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper],
     },
     // ADR-0084: a bulk action runs the use cases of the single changes, one ticket at a time.
-    // ADR-0085 §2-§3: the facts of a ticket a rule reads and the changes it makes, through the use cases of the change by hand.
+    // ADR-0085 §2-§3: the facts of a ticket a rule reads and the changes it makes, through the use cases of the change by hand (ADR-0091 §5: its tags too).
     {
       provide: AUTOMATION_TICKET_GATEWAY,
       useFactory: (
@@ -692,6 +692,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         settings: ReplySettingsDirectory,
         scheduler: Scheduler,
         clock: Clock,
+        changeTags: ChangeTicketTags,
+        tags: TagDirectory,
+        companyTags: CompanyTagDirectory,
       ) =>
         new TicketingAutomationGateway({
           tickets,
@@ -701,12 +704,15 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
           changeTopic,
           moveToCategory: new MoveTicketToCategory({ tickets, statuses, workflows, access, transition }),
           addNote,
+          changeTags,
+          tags,
+          companyTags,
           productNameOf: async (productId) => (await settings.replySettingsFor(productId)).map((product) => product.productName).unwrapOr(''),
           access,
           scheduler,
           clock,
         }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK],
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, TicketSlaReadout, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, AddInternalNote, TICKET_REPLY_SETTINGS_DIRECTORY, SCHEDULER, CLOCK, ChangeTicketTags, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY],
     },
     {
       provide: ApplyTicketBulkAction,

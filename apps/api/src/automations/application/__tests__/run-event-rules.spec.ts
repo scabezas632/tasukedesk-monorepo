@@ -46,6 +46,8 @@ class FakeTickets implements AutomationTicketGateway {
     statusCategory: 'OPEN',
     sla: { FIRST_RESPONSE: null, RESOLUTION: null },
     statusEnteredAt: new Date('2026-10-24T09:00:00.000Z'),
+    tagIds: [],
+    companyTagIds: [],
   };
   readonly changes: AutomationTicketChangeCommand[] = [];
   readonly notices: AutomationCustomerNoticeCommand[] = [];
@@ -75,6 +77,7 @@ class FakeTickets implements AutomationTicketGateway {
       this.facts = { ...facts, priority: change.priority };
     }
     if (change.type === 'SET_ASSIGNEE') this.facts = { ...facts, assigneeId: change.agentId };
+    if (change.type === 'ADD_TICKET_TAG') this.facts = { ...facts, tagIds: [...facts.tagIds, change.tagId] };
     return Promise.resolve({ outcome: 'DONE' });
   }
 }
@@ -211,6 +214,30 @@ describe('RunEventRules', () => {
       [first, [{ type: 'SET_STATUS_CATEGORY', outcome: 'REFUSED', code: 'NO_TRANSITION_TO_CATEGORY' }, { type: 'SET_ASSIGNEE', outcome: 'DONE' }]],
       [second, [{ type: 'SET_PRIORITY', outcome: 'DONE' }]],
     ]);
+  });
+
+  // ADR-0091 §5: «la empresa tiene "riesgo de churn" → etiqueta "seguimiento comercial"»: one tag per action, through ticketing, with the rule's actor and chain.
+  it('adds and removes a ticket tag through ticketing when the company has a tag, and a later rule sees the tag', async () => {
+    const [CHURN, FOLLOW_UP, LEGACY] = ['00000000-0000-7000-8000-0000000000d7', '00000000-0000-7000-8000-0000000000d8', '00000000-0000-7000-8000-0000000000d9'];
+    tickets.facts = { ...(tickets.facts as AutomationTicketFacts), companyTagIds: [CHURN] };
+    const [ruleId] = await given(
+      { conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: CHURN }], any: [] }, actions: [{ type: 'ADD_TICKET_TAG', tagId: FOLLOW_UP }, { type: 'REMOVE_TICKET_TAG', tagId: LEGACY }] },
+      { conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: FOLLOW_UP }], any: [] }, actions: [{ type: 'SET_ASSIGNEE', agentId: ADA }] },
+    );
+    await runOn();
+    expect(tickets.changes.map(({ actor, change, correlationId }) => [actor.ruleId === ruleId, change, correlationId])).toEqual([
+      [true, { type: 'ADD_TICKET_TAG', tagId: FOLLOW_UP }, automationCorrelationOf(EVENT)],
+      [true, { type: 'REMOVE_TICKET_TAG', tagId: LEGACY }, automationCorrelationOf(EVENT)],
+      [false, { type: 'SET_ASSIGNEE', agentId: ADA }, automationCorrelationOf(EVENT)],
+    ]);
+    expect(await tally.changesOf(TICKET)).toBe(3); // a tag is a change of the ticket: it counts toward the limit (ADR-0085 §4)
+  });
+
+  it('logs a tag archived since the rule was written as not applicable, and goes on with the other actions', async () => {
+    const [ruleId] = await given({ actions: [{ type: 'ADD_TICKET_TAG', tagId: '00000000-0000-7000-8000-0000000000d8' }, { type: 'SET_PRIORITY', priority: 'HIGH' }] });
+    tickets.refusals.set('ADD_TICKET_TAG', 'TAG_NOT_AVAILABLE');
+    await runOn();
+    expect(runs.all().map((entry) => [entry.ruleId, entry.actions])).toEqual([[ruleId, [{ type: 'ADD_TICKET_TAG', outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' }, { type: 'SET_PRIORITY', outcome: 'DONE' }]]]);
   });
 
   it('runs nothing for a ticket ticketing does not answer (in triage, discarded, gone)', async () => {

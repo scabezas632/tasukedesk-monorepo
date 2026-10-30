@@ -23,7 +23,12 @@ const TICKET_CHANGES = [
   'ticketing.sla-breached',
   'ticketing.reply-delivered',
   'ticketing.customer-message-added',
+  // ADR-0091 §5: a change of the ticket's tags counts as a change of the ticket.
+  'ticketing.ticket-tags-changed',
 ];
+
+/** ADR-0091 §5: a change of the tags of a company in a product counts as a change of each of its tickets there. */
+const COMPANY_TAGS_CHANGED = 'products.company-tags-changed';
 
 /**
  * Re-arms the rules by time of a ticket on each change of it (ADR-0085 §4, «sin repetirse»): «que deje de cumplirse se registra cuando el ticket cambia, no
@@ -32,14 +37,22 @@ const TICKET_CHANGES = [
 export class AutomationTimeRulesRearmHandler implements EventHandler {
   /** Part of the inbox key. Never rename it. */
   readonly consumer = 'automations-time-rules-rearm';
-  readonly eventTypes = TICKET_CHANGES;
+  readonly eventTypes = [...TICKET_CHANGES, COMPANY_TAGS_CHANGED];
 
-  constructor(private readonly rearm: Pick<RearmTimeRules, 'execute'>) {}
+  constructor(private readonly rearm: Pick<RearmTimeRules, 'execute' | 'executeForCompany'>) {}
 
   async handle(event: EventEnvelope): Promise<void> {
+    if (event.type === COMPANY_TAGS_CHANGED) return this.rearmCompany(event);
     if (!TICKET_CHANGES.includes(event.type)) return;
     const ticketId = typeof event.payload['ticketId'] === 'string' ? canonicalUuid(event.payload['ticketId']) : undefined;
     if (ticketId === undefined) throw new PermanentHandlerError(`The payload of ${event.type} has no ticket`, 'INVALID_PAYLOAD'); // its contract has one
     await this.rearm.execute({ ticketId });
+  }
+
+  private async rearmCompany(event: EventEnvelope): Promise<void> {
+    const id = (key: string): string | undefined => (typeof event.payload[key] === 'string' ? canonicalUuid(event.payload[key]) : undefined);
+    const [productId, companyId] = [id('productId'), id('companyId')];
+    if (productId === undefined || companyId === undefined) throw new PermanentHandlerError(`The payload of ${event.type} has no company or product`, 'INVALID_PAYLOAD'); // its contract has both
+    await this.rearm.executeForCompany({ productId, companyId });
   }
 }

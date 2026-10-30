@@ -884,6 +884,14 @@ export type AutomationAction = {
   /** @maxLength 8000 */
   template: string;
   type: 'SEND_CUSTOMER_NOTICE';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  tagId: string;
+  type: 'ADD_TICKET_TAG';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  tagId: string;
+  type: 'REMOVE_TICKET_TAG';
 };
 
 export type AutomationCondition = {
@@ -938,6 +946,16 @@ export type AutomationCondition = {
   value: 'NEW' | 'OPEN' | 'WAITING_CUSTOMER' | 'ON_HOLD' | 'SOLVED' | 'CLOSED';
 } | {
   field: 'STATUS';
+  operator: 'IS' | 'IS_NOT';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  value: string;
+} | {
+  field: 'TICKET_TAG';
+  operator: 'IS' | 'IS_NOT';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  value: string;
+} | {
+  field: 'COMPANY_TAG';
   operator: 'IS' | 'IS_NOT';
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   value: string;
@@ -1051,6 +1069,8 @@ export const AutomationRuleRunActionsItemType = {
   ADD_INTERNAL_NOTE: 'ADD_INTERNAL_NOTE',
   NOTIFY_AGENTS: 'NOTIFY_AGENTS',
   SEND_CUSTOMER_NOTICE: 'SEND_CUSTOMER_NOTICE',
+  ADD_TICKET_TAG: 'ADD_TICKET_TAG',
+  REMOVE_TICKET_TAG: 'REMOVE_TICKET_TAG',
 } as const;
 
 export type AutomationRuleRunActionsItem = {

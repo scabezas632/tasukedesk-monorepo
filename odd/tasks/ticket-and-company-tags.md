@@ -44,8 +44,8 @@ tag and a "tags changed" rule trigger.
 | T1 | S1, S6, S8 (catalog API) | inline | done | 4b2b3497 |
 | T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | 16ec5585 |
 | T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | 210bb1a4 |
-| T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier pending | (this commit) |
-| T5 | S5 | inline | pending | |
+| T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier PASS (no blockers) | 31adde9d |
+| T5 | S5 | delegated (context backstop) | done, verifier pending | (this commit) |
 | T6 | S8 (panel) | inline | pending | |
 | T7 | S6 checks, ADR `Implementación` field, docs | inline | pending | |
 
@@ -122,3 +122,17 @@ tag and a "tags changed" rule trigger.
   (5) No backfill: the feature is unreleased, so no ticket predates `company_tags`. Open: `apps/api/src/slack/application/__tests__/compose-slack-home.spec.ts`
   builds a `TicketListItem` without the two new fields and breaks `api typecheck`; it is outside T4's edit surface. The whole company fan-out runs in the
   inbox transaction (as ADR-0092 §2's walk does): a very large company that is written concurrently may retry it.
+- L11 (T5): S5. Conditions `TICKET_TAG` / `COMPANY_TAG` (`value`: a tag id) reuse the operators `IS` = "has" and `IS_NOT` = "has not"; a ticket without
+  company has no company tag. `AutomationTicketFacts` gains `tagIds` and `companyTagIds`; the ticketing gateway reads the latter through ticketing's
+  `CompanyTagDirectory` (the current `company_tags` row of the ticket's product), never the read field. Actions `ADD_TICKET_TAG` / `REMOVE_TICKET_TAG`
+  (`tagId`) go through `ChangeTicketTags` with the rule's actor and chain, and count toward the 100-change limit. Decisions not fixed by the ADR: (1) «solo
+  etiquetas activas» applies to removing too: saving a rule needs an active tag for both actions (422 `AUTOMATION_RULE_TAG_UNAVAILABLE`, `field: actions`;
+  a condition may name an archived tag), and at run time the gateway refuses a tag that is no longer active with `TAG_NOT_AVAILABLE` before calling the use
+  case, for add and remove alike (by hand an archived tag can still be removed); (2) a rule names each tag once across its tag actions (adding and removing
+  one tag in one rule is 422 `INVALID_AUTOMATION_RULE` `DUPLICATE`), several different tags are allowed; (3) no chaining needs no new code: there is no
+  «tags changed» trigger, and the e2e pins that a tag added by a rule starts no pass; (4) re-arming: `ticket-tags-changed` joins the per-ticket re-arm list,
+  and `products.company-tags-changed` (ADR §5 says «del ticket o de su empresa») re-arms through `RearmTimeRules.executeForCompany`: only the time rules of
+  that product whose conditions read `COMPANY_TAG`, walking what each remembers (`AutomationTimeRuleApplications.ofRule`, keyset by ticket id on the
+  existing unique index) and forgetting those of tickets of that company whose condition no longer holds. Admin: only run-history labels for the two
+  actions (en/es); the editor is T6. Also fixed six inbox test fixtures that lacked T4's `tagIds`/`companyTagIds` (admin typecheck failed on a fresh SDK
+  build).

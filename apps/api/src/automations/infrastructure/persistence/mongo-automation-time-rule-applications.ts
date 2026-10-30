@@ -36,6 +36,16 @@ export class MongoAutomationTimeRuleApplications implements AutomationTimeRuleAp
     return new Map(docs.map((doc) => [fromBinary(doc.ticketId), new Date(doc.statusEnteredAt)]));
   }
 
+  /** On the unique `{tenantId, ruleId, ticketId}` index: the binary order of the ids is the order of their canonical text. */
+  async ofRule(ruleId: string, limit: number, after?: string): Promise<AutomationTimeRuleApplication[]> {
+    const rule = canonicalUuid(ruleId);
+    const from = after === undefined ? undefined : canonicalUuid(after);
+    if (rule === undefined || (after !== undefined && from === undefined)) return [];
+    // The driver collection: Mongoose cannot compare BSON UUIDs with `$gt`.
+    const filter = from === undefined ? { ruleId: toBinary(rule) } : { ruleId: toBinary(rule), ticketId: { $gt: toBinary(from) } };
+    return (await this.applications.driver.find(filter, { sort: { ticketId: 1 }, limit })).map(applicationOf);
+  }
+
   async ofTicket(ticketId: string): Promise<AutomationTimeRuleApplication[]> {
     const ticket = canonicalUuid(ticketId);
     if (ticket === undefined) return [];

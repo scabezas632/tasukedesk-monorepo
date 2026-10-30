@@ -20,6 +20,10 @@ const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const STATUS = '00000000-0000-7000-8000-0000000000c4';
 const ADMIN = '00000000-0000-7000-8000-0000000000e9';
 const ENTERED = new Date('2026-10-20T12:00:00.000Z');
+const ACME = '00000000-0000-7000-8000-0000000000d1';
+const GLOBEX = '00000000-0000-7000-8000-0000000000d2';
+const CHURN = '00000000-0000-7000-8000-0000000000f7';
+const SALES = '00000000-0000-7000-8000-0000000000f8';
 
 const waitingHigh: AutomationTicketFacts = {
   ticketId: TICKET,
@@ -35,6 +39,8 @@ const waitingHigh: AutomationTicketFacts = {
   statusCategory: 'WAITING_CUSTOMER',
   sla: { FIRST_RESPONSE: null, RESOLUTION: null },
   statusEnteredAt: ENTERED,
+  tagIds: [SALES],
+  companyTagIds: [],
 };
 
 /** «Esperando al cliente hace más de 48 horas», only for HIGH tickets. */
@@ -110,6 +116,76 @@ describe('RearmTimeRules (ADR-0085 §4: a change of the ticket that makes a rule
     const racing = Object.assign(Object.create(applications) as InMemoryAutomationTimeRuleApplications, { ofTicket: () => Promise.resolve(stale) });
     await new RearmTimeRules({ rules, tickets, applications: racing }).execute({ ticketId: TICKET });
     expect(await applications.appliedTo(ruleId, [TICKET])).toEqual(new Map([[TICKET, later]]));
+  });
+
+  // ADR-0091 §5: «un cambio de etiquetas del ticket … cuenta como cambio del ticket».
+  it('forgets a rule on a ticket tag once the ticket lost the tag, and keeps it while it has it', async () => {
+    const rule = (await rules.findById(ruleId)).unwrap();
+    expectOk(rule.update({ ...highWaiting, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: SALES }], any: [] } }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(await rules.save(rule));
+    await rearm();
+    expect(await remembered()).toEqual([ruleId]);
+    facts = { ...waitingHigh, tagIds: [] };
+    await rearm();
+    expect(await remembered()).toEqual([]);
+  });
+
+  // ADR-0091 §5: «un cambio de etiquetas … de su empresa cuenta como cambio del ticket»: the change names a company, never a ticket.
+  describe('on a change of the tags of a company in a product', () => {
+    const OTHER_TICKET = '00000000-0000-7000-8000-0000000000a2';
+    const THIRD_TICKET = '00000000-0000-7000-8000-0000000000a3';
+    let byTicket: Map<string, AutomationTicketFacts>;
+    let companyRuleId: string;
+    const read: string[] = [];
+    const ticketsById: Pick<AutomationTicketGateway, 'factsOf'> = {
+      factsOf: (ticketId): Promise<Option<AutomationTicketFacts>> => {
+        read.push(ticketId);
+        const found = byTicket.get(ticketId);
+        return Promise.resolve(found === undefined ? None : Some({ ...found }));
+      },
+    };
+    const rearmCompany = (companyId = ACME) => new RearmTimeRules({ rules, tickets: ticketsById, applications, pageSize: 1 }).executeForCompany({ productId: PRODUCT, companyId });
+    const rememberedFor = async (ticketId: string): Promise<string[]> => (await applications.ofTicket(ticketId)).map((application) => application.ruleId).sort();
+    const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+
+    beforeEach(async () => {
+      read.length = 0;
+      const rule = expectOk(AutomationRule.create({ productId: PRODUCT, enabled: true, ...highWaiting, name: 'Churn esperando', conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: CHURN }], any: [] } }, system()));
+      expectOk(await rules.save(rule));
+      companyRuleId = rule.id;
+      byTicket = new Map([
+        [TICKET, { ...waitingHigh, companyId: ACME, companyTagIds: [CHURN] }],
+        [OTHER_TICKET, { ...waitingHigh, ticketId: OTHER_TICKET, companyId: ACME, companyTagIds: [CHURN] }],
+        [THIRD_TICKET, { ...waitingHigh, ticketId: THIRD_TICKET, companyId: GLOBEX, companyTagIds: [] }],
+      ]);
+      for (const [index, ticketId] of [TICKET, OTHER_TICKET, THIRD_TICKET].entries()) {
+        await applications.remember({ id: `00000000-0000-7000-8000-0000000001f${String(index)}`, ruleId: companyRuleId, productId: PRODUCT, ticketId, statusEnteredAt: ENTERED, appliedAt: clock.now() });
+      }
+    });
+
+    it('forgets a rule on company tags for every ticket of the company it no longer holds on, page after page, and keeps the other rules and companies', async () => {
+      byTicket.set(TICKET, { ...waitingHigh, companyId: ACME, companyTagIds: [], priority: 'NORMAL' }); // the other rule stops holding too, but does not read the company
+      byTicket.set(OTHER_TICKET, { ...waitingHigh, ticketId: OTHER_TICKET, companyId: ACME, companyTagIds: [] });
+      await rearmCompany(ACME.toUpperCase());
+      expect(await rememberedFor(TICKET)).toEqual([ruleId]);
+      expect(await rememberedFor(OTHER_TICKET)).toEqual([]);
+      expect(await rememberedFor(THIRD_TICKET)).toEqual([companyRuleId]); // a ticket of another company, though its condition does not hold
+    });
+
+    it('keeps it while the company still has the tag', async () => {
+      await rearmCompany();
+      expect(await rememberedFor(OTHER_TICKET)).toEqual([companyRuleId]);
+      expect(await rememberedFor(TICKET)).toEqual([companyRuleId, ruleId].sort());
+    });
+
+    it('reads no ticket when no rule by time of the product looks at the tags of a company', async () => {
+      await applications.forgetRule(companyRuleId);
+      const deleted = (await rules.findById(companyRuleId)).unwrap();
+      deleted.delete(system());
+      expectOk(await rules.save(deleted));
+      await rearmCompany();
+      expect(read).toEqual([]);
+    });
   });
 
   it('does nothing for a ticket no rule by time applied to', async () => {

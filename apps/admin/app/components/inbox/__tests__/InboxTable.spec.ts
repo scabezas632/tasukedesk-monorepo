@@ -34,6 +34,8 @@ const item = (id: string, number: string): TicketListItem => ({
   messageCount: 1,
   discard: null,
   workflowVersion: 1,
+  tagIds: [],
+  companyTagIds: [],
 });
 const NuxtLink = defineComponent({
   props: { to: { type: Object as PropType<{ path: string; query: Record<string, string> }>, required: true } },

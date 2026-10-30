@@ -50,6 +50,10 @@ export const automationConditionSchema = z
     z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
     z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
     z.strictObject({ field: z.literal('STATUS'), operator, value: id }),
+    /** ADR-0091 §5: the ticket has (`IS`) or has not (`IS_NOT`) this tag of the product's catalog. */
+    z.strictObject({ field: z.literal('TICKET_TAG'), operator, value: id }),
+    /** ADR-0091 §5: the ticket's company has (`IS`) or has not (`IS_NOT`) this tag in the rule's product, as it is now; a ticket without company has none. */
+    z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
   ])
   .meta({ id: 'AutomationCondition' });
 export type AutomationCondition = z.infer<typeof automationConditionSchema>;
@@ -85,6 +89,12 @@ export const automationActionSchema = z
       text: agentNoticeText,
     }),
     z.strictObject({ type: z.literal('SEND_CUSTOMER_NOTICE'), template }),
+    /**
+     * ADR-0091 §5: add or remove one ACTIVE tag of the product's catalog on the ticket, through the same use case as by hand. A tag archived after the rule was
+     * written is logged in the rule's history as `REFUSED` with `TAG_NOT_AVAILABLE`. A rule never changes a company's tags.
+     */
+    z.strictObject({ type: z.literal('ADD_TICKET_TAG'), tagId: id }),
+    z.strictObject({ type: z.literal('REMOVE_TICKET_TAG'), tagId: id }),
   ])
   .meta({ id: 'AutomationAction' });
 export type AutomationAction = z.infer<typeof automationActionSchema>;

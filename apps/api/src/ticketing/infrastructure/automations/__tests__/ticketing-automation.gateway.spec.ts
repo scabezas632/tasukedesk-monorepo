@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryScheduler } from '../../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryMessageRepository } from '../../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -17,6 +17,7 @@ import { StatusCategory } from '../../../../shared/kernel/status-category.js';
 import { AddInternalNote } from '../../../application/add-internal-note.js';
 import { AssignTicket } from '../../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../../application/change-ticket-priority.js';
+import { ChangeTicketTags } from '../../../application/change-ticket-tags.js';
 import { ChangeTicketTopic } from '../../../application/change-ticket-topic.js';
 import { MoveTicketToCategory } from '../../../application/move-ticket-to-category.js';
 import { TicketAccessPolicy } from '../../../application/ticket-access.policy.js';
@@ -39,6 +40,10 @@ const RULE = '00000000-0000-7000-8000-0000000000f9';
 const OTHER_TICKET = '00000000-0000-7000-8000-0000000000f1';
 const OTHER_MESSAGE = '00000000-0000-7000-8000-0000000000f2';
 const CHAIN = 'automation:00000000-0000-7000-8000-0000000000a9';
+const ACME = '00000000-0000-7000-8000-0000000000d1';
+const CHURN = '00000000-0000-7000-8000-0000000000d7';
+const SALES = '00000000-0000-7000-8000-0000000000d8';
+const ARCHIVED = '00000000-0000-7000-8000-0000000000d9';
 
 const rule: AutomationActor = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
@@ -48,6 +53,8 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
   let messages: InMemoryMessageRepository;
   let statusesOf: FakeStatusDirectory;
   let scheduler: InMemoryScheduler;
+  let tagDirectory: FakeTagDirectory;
+  let companyTags: Map<string, readonly string[]>;
   let gateway: TicketingAutomationGateway;
   let ticketId: string;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
@@ -99,7 +106,14 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     const uow = new InMemoryUnitOfWork();
     const sla = slaKeeper();
     const transition = new TransitionTicket(tickets, workflows, new FakeOpenEscalationsReader(), access, uow, contexts, sla);
+    tagDirectory = new FakeTagDirectory();
+    tagDirectory.allow(PRODUCT, CHURN);
+    tagDirectory.allow(PRODUCT, SALES);
+    companyTags = new Map();
     gateway = new TicketingAutomationGateway({
+      changeTags: new ChangeTicketTags(tickets, tagDirectory, access, uow, contexts),
+      tags: tagDirectory,
+      companyTags: { tagsOf: (productId, companyId) => Promise.resolve(companyTags.get(`${productId}|${companyId}`) ?? []) },
       tickets,
       sla: new TicketSlaReadout(new FakeSlaTermsDirectory(), clock),
       assign: new AssignTicket(tickets, statuses, agents, access, uow, contexts),
@@ -130,7 +144,41 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       statusCategory: 'NEW',
       sla: { FIRST_RESPONSE: null, RESOLUTION: null },
       statusEnteredAt: clock.now(),
+      tagIds: [],
+      companyTagIds: [],
     });
+  });
+
+  // ADR-0091 §5: the company condition reads the tags the company has in the product NOW, never the inbox's read field of the ticket (§4).
+  it('answers the tags of the ticket and the tags its company has in its product now, not the read field the inbox keeps', async () => {
+    companyTags.set(`${PRODUCT}|${ACME}`, [CHURN]);
+    companyTags.set(`${OTHER_PRODUCT}|${ACME}`, [SALES]);
+    ticketId = await store({ contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: ACME }, tagIds: [SALES] });
+    expect((await gateway.factsOf(ticketId)).unwrap()).toMatchObject({ companyId: ACME, tagIds: [SALES], companyTagIds: [CHURN] });
+    companyTags.set(`${PRODUCT}|${ACME}`, [CHURN, SALES]);
+    expect((await gateway.factsOf(ticketId)).unwrap().companyTagIds).toEqual([CHURN, SALES]);
+  });
+
+  it('adds and removes one tag through ChangeTicketTags, as the rule and in the chain of the automation (ADR-0091 §5)', async () => {
+    expect(await change({ type: 'ADD_TICKET_TAG', tagId: CHURN })).toEqual({ outcome: 'DONE' });
+    expect((await gateway.factsOf(ticketId)).unwrap().tagIds).toEqual([CHURN]);
+    expect(tickets.outbox.map((event) => [event.type, event.actor, event.correlationId, event.payload])).toEqual([
+      ['ticketing.ticket-tags-changed', { type: 'AUTOMATION', id: RULE }, CHAIN, { ticketId, productId: PRODUCT, added: [CHURN], removed: [] }],
+    ]);
+    expect(await change({ type: 'ADD_TICKET_TAG', tagId: CHURN })).toEqual({ outcome: 'UNCHANGED' });
+    expect(await change({ type: 'REMOVE_TICKET_TAG', tagId: CHURN })).toEqual({ outcome: 'DONE' });
+    expect((await gateway.factsOf(ticketId)).unwrap().tagIds).toEqual([]);
+    expect(await change({ type: 'REMOVE_TICKET_TAG', tagId: CHURN })).toEqual({ outcome: 'UNCHANGED' });
+  });
+
+  // ADR-0091 §5: «una etiqueta archivada después hace que la acción no se pueda aplicar y se registre en el historial de la regla», to add and to remove alike.
+  it('refuses with TAG_NOT_AVAILABLE a tag archived since the rule was written, to add or to remove, and a rule of another product, writing nothing', async () => {
+    ticketId = await store({ tagIds: [ARCHIVED] });
+    expect(await change({ type: 'ADD_TICKET_TAG', tagId: ARCHIVED })).toEqual({ outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' });
+    expect(await change({ type: 'REMOVE_TICKET_TAG', tagId: ARCHIVED })).toEqual({ outcome: 'REFUSED', code: 'TAG_NOT_AVAILABLE' });
+    expect(await change({ type: 'ADD_TICKET_TAG', tagId: CHURN }, { ...rule, productId: OTHER_PRODUCT })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
+    expect((await gateway.factsOf(ticketId)).unwrap().tagIds).toEqual([ARCHIVED]);
+    expect(tickets.outbox).toEqual([]);
   });
 
   it('answers where the ticket came from: new, a follow-up of a closed ticket, split out of a message, or imported (ADR-0035, ADR-0078)', async () => {

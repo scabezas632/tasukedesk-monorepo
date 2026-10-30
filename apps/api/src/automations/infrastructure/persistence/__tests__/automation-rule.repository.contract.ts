@@ -28,6 +28,8 @@ const COMPANY = '00000000-0000-7000-8000-0000000000d1';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const GRACE = '00000000-0000-7000-8000-0000000000e2';
 const QUICK_REPLY = '00000000-0000-7000-8000-0000000000f2';
+const TAG = '00000000-0000-7000-8000-0000000000f3';
+const OTHER_TAG = '00000000-0000-7000-8000-0000000000f4';
 
 /** A rule with every kind of reference it can hold: the store keeps each id as a BSON UUID and gives it back as canonical text. */
 const EVERYTHING: AutomationRuleDefinition = {
@@ -101,6 +103,14 @@ export function automationRuleRepositoryContract(make: () => Promise<AutomationR
     const loaded = await stored(EVERYTHING);
     const { trigger, conditions, actions, stopProcessing } = loaded.toSnapshot();
     expect({ trigger, conditions, actions, stopProcessing }).toEqual({ trigger: EVERYTHING.trigger, conditions: EVERYTHING.conditions, actions: EVERYTHING.actions, stopProcessing: true });
+  });
+
+  // ADR-0091 §5: the tag conditions and actions keep their tag ids as they were.
+  it('keeps the tag conditions and the tag actions, with their ids as they were', async () => {
+    const conditions = { all: [{ field: 'TICKET_TAG', operator: 'IS', value: TAG }, { field: 'COMPANY_TAG', operator: 'IS_NOT', value: OTHER_TAG }], any: [{ field: 'COMPANY_TAG', operator: 'IS', value: TAG }] } as const;
+    const actions = [{ type: 'ADD_TICKET_TAG', tagId: TAG }, { type: 'REMOVE_TICKET_TAG', tagId: OTHER_TAG }] as const;
+    const loaded = (await stored({ conditions: { all: [...conditions.all], any: [...conditions.any] }, actions: [...actions] })).toSnapshot();
+    expect({ conditions: loaded.conditions, actions: loaded.actions }).toEqual({ conditions, actions });
   });
 
   it('finds a rule by any letter case of its id, and nothing for a value that is not an id', async () => {

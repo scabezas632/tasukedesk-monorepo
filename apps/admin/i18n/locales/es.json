@@ -2106,7 +2106,9 @@
           "SET_STATUS_CATEGORY": "Cambiar categoría de estado",
           "ADD_INTERNAL_NOTE": "Agregar nota interna",
           "NOTIFY_AGENTS": "Avisar a agentes",
-          "SEND_CUSTOMER_NOTICE": "Enviar aviso al cliente"
+          "SEND_CUSTOMER_NOTICE": "Enviar aviso al cliente",
+          "ADD_TICKET_TAG": "Agregar etiqueta al ticket",
+          "REMOVE_TICKET_TAG": "Quitar etiqueta del ticket"
         }
       },
       "conditions": {

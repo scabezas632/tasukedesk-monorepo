@@ -11,6 +11,8 @@ const STATUS = '00000000-0000-7000-8000-0000000000c2';
 const ADA = '00000000-0000-7000-8000-0000000000e1';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
 const COMPANY = '00000000-0000-7000-8000-0000000000d1';
+const CHURN = '00000000-0000-7000-8000-0000000000f1';
+const SALES = '00000000-0000-7000-8000-0000000000f2';
 
 const ENTERED = new Date('2026-10-20T12:00:00.000Z');
 const HOUR_MS = 3_600_000;
@@ -29,6 +31,8 @@ const facts = (overrides: Partial<AutomationTicketFacts> = {}): AutomationTicket
   statusCategory: 'OPEN',
   sla: { FIRST_RESPONSE: 'BREACHED', RESOLUTION: null },
   statusEnteredAt: ENTERED,
+  tagIds: [SALES],
+  companyTagIds: [CHURN],
   ...overrides,
 });
 
@@ -59,6 +63,30 @@ describe('matchesConditions', () => {
     ['sla resolution without a clock is not', { field: 'SLA', operator: 'IS_NOT', clock: 'RESOLUTION', value: 'BREACHED' }, true],
   ])('%s → %s', (_, condition, expected) => {
     expect(matchesConditions({ all: [condition], any: [] }, facts())).toBe(expected);
+  });
+
+  // ADR-0091 §5: «el ticket tiene / no tiene la etiqueta X» and «la empresa del ticket tiene / no tiene la etiqueta X»: IS is "has", IS_NOT is "has not".
+  it.each<[string, AutomationCondition, Partial<AutomationTicketFacts>, boolean]>([
+    ['the ticket has the tag', { field: 'TICKET_TAG', operator: 'IS', value: SALES }, {}, true],
+    ['the ticket has a tag it lacks', { field: 'TICKET_TAG', operator: 'IS', value: CHURN }, {}, false],
+    ['the ticket has not the tag it has', { field: 'TICKET_TAG', operator: 'IS_NOT', value: SALES }, {}, false],
+    ['the ticket has not a tag it lacks', { field: 'TICKET_TAG', operator: 'IS_NOT', value: CHURN }, {}, true],
+    ['the company has the tag', { field: 'COMPANY_TAG', operator: 'IS', value: CHURN }, {}, true],
+    ['the company has a tag only the ticket has', { field: 'COMPANY_TAG', operator: 'IS', value: SALES }, {}, false],
+    ['the company has not the tag it has', { field: 'COMPANY_TAG', operator: 'IS_NOT', value: CHURN }, {}, false],
+    ['a ticket without company has no company tag', { field: 'COMPANY_TAG', operator: 'IS', value: CHURN }, { companyId: null, companyTagIds: [] }, false],
+    ['a ticket without company has not the company tag', { field: 'COMPANY_TAG', operator: 'IS_NOT', value: CHURN }, { companyId: null, companyTagIds: [] }, true],
+  ])('tags: %s → %s', (_, condition, overrides, expected) => {
+    expect(matchesConditions({ all: [condition], any: [] }, facts(overrides))).toBe(expected);
+  });
+
+  it('combines tag conditions with "all" and "any" as the others', () => {
+    const any: AutomationCondition[] = [
+      { field: 'TICKET_TAG', operator: 'IS', value: CHURN },
+      { field: 'COMPANY_TAG', operator: 'IS', value: CHURN },
+    ];
+    expect(matchesConditions({ all: [{ field: 'TICKET_TAG', operator: 'IS', value: SALES }], any }, facts())).toBe(true);
+    expect(matchesConditions({ all: [{ field: 'TICKET_TAG', operator: 'IS', value: SALES }], any }, facts({ companyTagIds: [] }))).toBe(false);
   });
 
   it('needs every condition of all', () => {

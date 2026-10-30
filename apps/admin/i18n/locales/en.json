@@ -2106,7 +2106,9 @@
           "SET_STATUS_CATEGORY": "Set status category",
           "ADD_INTERNAL_NOTE": "Add internal note",
           "NOTIFY_AGENTS": "Notify agents",
-          "SEND_CUSTOMER_NOTICE": "Send customer notice"
+          "SEND_CUSTOMER_NOTICE": "Send customer notice",
+          "ADD_TICKET_TAG": "Add ticket tag",
+          "REMOVE_TICKET_TAG": "Remove ticket tag"
         }
       },
       "conditions": {

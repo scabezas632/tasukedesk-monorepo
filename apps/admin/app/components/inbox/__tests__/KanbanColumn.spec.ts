@@ -29,6 +29,8 @@ const item = (id: string, number: string): TicketListItem => ({
   messageCount: 1,
   discard: null,
   workflowVersion: 1,
+  tagIds: [],
+  companyTagIds: [],
 });
 const listState = (overrides: Partial<TicketListState<TicketListItem>> = {}): TicketListState<TicketListItem> => ({
   items: [],

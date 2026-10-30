@@ -51,6 +51,8 @@ const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
   messageCount: 3,
   discard: null,
   workflowVersion: 1,
+  tagIds: [],
+  companyTagIds: [],
   ...overrides,
 });
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };

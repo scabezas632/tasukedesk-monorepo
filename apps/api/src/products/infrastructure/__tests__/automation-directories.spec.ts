@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryProductReader } from '../../../../test/in-memory/in-memory-product.reader.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
+import { InMemoryTagCatalogRepository } from '../../../../test/in-memory/in-memory-tag-catalog.repository.js';
 import { InMemoryTeamRepository } from '../../../../test/in-memory/in-memory-team.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -11,6 +12,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { Product } from '../../domain/product.js';
 import { StatusCatalog } from '../../domain/status-catalog.js';
+import { TagCatalog } from '../../domain/tag-catalog.js';
 import { Team } from '../../domain/team.js';
 import { TopicTree } from '../../domain/topic-tree.js';
 import { ProductsAutomationDirectory } from '../automation-directories.js';
@@ -27,6 +29,7 @@ describe('ProductsAutomationDirectory', () => {
   let catalogs: InMemoryStatusCatalogRepository;
   let teams: InMemoryTeamRepository;
   let products: InMemoryProductRepository;
+  let tags: InMemoryTagCatalogRepository;
   let directory: ProductsAutomationDirectory;
 
   beforeEach(() => {
@@ -34,7 +37,8 @@ describe('ProductsAutomationDirectory', () => {
     catalogs = new InMemoryStatusCatalogRepository();
     teams = new InMemoryTeamRepository();
     products = new InMemoryProductRepository();
-    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products));
+    tags = new InMemoryTagCatalogRepository();
+    directory = new ProductsAutomationDirectory(topics, catalogs, teams, products, new InMemoryProductReader(products), tags);
   });
 
   it('lists every product of the organization, page after page (ADR-0085 §9: the post-rollout step reconciles each one)', async () => {
@@ -67,6 +71,19 @@ describe('ProductsAutomationDirectory', () => {
     expect((await directory.customerNoticesOf(product.id.toUpperCase())).unwrap()).toEqual({ customerLanguage: 'en', acknowledgement: { enabled: true, template: 'Ticket {{ticket.number}}' }, escalationNotice: null });
     expect((await directory.customerNoticesOf(PRODUCT)).isNone()).toBe(true);
     expect((await directory.customerNoticesOf('not-an-id')).isNone()).toBe(true);
+  });
+
+  it('answers a tag of the catalog of the product with whether it is active, and none of another product or a value that is not an id (ADR-0091 §5)', async () => {
+    const catalog = expectOk(TagCatalog.open(PRODUCT));
+    const active = expectOk(catalog.addTag({ name: 'Churn', color: null }, ctx()));
+    const archived = expectOk(catalog.addTag({ name: 'Viejo', color: null }, ctx()));
+    expectOk(catalog.archiveTag(archived, ctx()));
+    expectOk(await tags.save(catalog));
+    expect((await directory.tagOf(PRODUCT, active.toUpperCase())).unwrap()).toEqual({ active: true });
+    expect((await directory.tagOf(PRODUCT, archived)).unwrap()).toEqual({ active: false });
+    expect((await directory.tagOf(OTHER_PRODUCT, active)).isNone()).toBe(true);
+    expect((await directory.tagOf(PRODUCT, UNKNOWN)).isNone()).toBe(true);
+    expect((await directory.tagOf(PRODUCT, 'churn')).isNone()).toBe(true);
   });
 
   it('answers a topic of the product with whether it is active, and none of another product or a value that is not an id', async () => {

@@ -77,6 +77,14 @@ export class InMemoryAutomationTimeRuleApplications implements AutomationTimeRul
     return Promise.resolve(found);
   }
 
+  ofRule(ruleId: string, limit: number, after?: string): Promise<AutomationTimeRuleApplication[]> {
+    const rule = canonicalUuid(ruleId);
+    const from = after === undefined ? '' : canonicalUuid(after);
+    if (rule === undefined || from === undefined) return Promise.resolve([]);
+    const rows = this.rows.values().filter((row) => row.ruleId === rule && row.ticketId > from);
+    return Promise.resolve(rows.sort((a, b) => a.ticketId.localeCompare(b.ticketId)).slice(0, limit).map((row) => structuredClone(row)));
+  }
+
   ofTicket(ticketId: string): Promise<AutomationTimeRuleApplication[]> {
     const ticket = canonicalUuid(ticketId);
     return Promise.resolve(this.rows.values().filter((row) => row.ticketId === ticket).map((row) => structuredClone(row)));

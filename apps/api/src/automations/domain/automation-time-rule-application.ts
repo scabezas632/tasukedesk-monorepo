@@ -18,6 +18,11 @@ export interface AutomationTimeRuleApplications {
   remember(application: AutomationTimeRuleApplication): Promise<void>;
   /** For each of these tickets the rule is remembered for, the instant the ticket had entered its status then. Unknown ids and values that are not ids are passed by. */
   appliedTo(ruleId: string, ticketIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
+  /**
+   * ADR-0091 §5: a page of the tickets the rule is remembered for, by ticket id, `limit` of them after the ticket `after`: what a change of a company's tags
+   * walks to re-arm a rule on company tags. Empty for a value that is not an id.
+   */
+  ofRule(ruleId: string, limit: number, after?: string): Promise<AutomationTimeRuleApplication[]>;
   /** Every rule remembered for the ticket. */
   ofTicket(ticketId: string): Promise<AutomationTimeRuleApplication[]>;
   /**

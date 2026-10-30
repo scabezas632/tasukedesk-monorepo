@@ -68,8 +68,13 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
           enabled: true,
           name: 'Ids',
           trigger: { type: 'TIME', after: { amount: 1, unit: 'DAYS' }, status: { category: 'SOLVED', statusId: ID } },
-          conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: ID }], any: [] },
-          actions: [{ type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ID] }, text: 'x' }, { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: ID } }],
+          conditions: { all: [{ field: 'TOPIC', operator: 'IS', value: ID }], any: [{ field: 'TICKET_TAG', operator: 'IS', value: ID }, { field: 'COMPANY_TAG', operator: 'IS', value: ID }] },
+          actions: [
+            { type: 'NOTIFY_AGENTS', recipients: { kind: 'AGENTS', agentIds: [ID] }, text: 'x' },
+            { type: 'ADD_INTERNAL_NOTE', note: { source: 'QUICK_REPLY', quickReplyId: ID } },
+            { type: 'ADD_TICKET_TAG', tagId: ID },
+            { type: 'REMOVE_TICKET_TAG', tagId: '00000000-0000-7000-8000-0000000000fe' },
+          ],
           stopProcessing: false,
         },
         contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })),
@@ -78,10 +83,11 @@ describe('MongoAutomationRuleRepository and MongoAutomationRuleOrderRepository',
     expectOk(await ruleRepository.save(created));
     const doc = (await rules.collection.findOne({})) as unknown as {
       trigger: { status: { statusId: unknown } };
-      conditions: { all: { value: unknown }[] };
-      actions: [{ recipients: { agentIds: unknown[] } }, { note: { quickReplyId: unknown } }];
+      conditions: { all: { value: unknown }[]; any: { value: unknown }[] };
+      actions: [{ recipients: { agentIds: unknown[] } }, { note: { quickReplyId: unknown } }, { tagId: unknown }, { tagId: unknown }];
     };
-    for (const stored of [doc.trigger.status.statusId, doc.conditions.all[0]?.value, doc.actions[0].recipients.agentIds[0], doc.actions[1].note.quickReplyId]) {
+    const tagIds = [doc.conditions.any[0]?.value, doc.conditions.any[1]?.value, doc.actions[2].tagId, doc.actions[3].tagId];
+    for (const stored of [doc.trigger.status.statusId, doc.conditions.all[0]?.value, doc.actions[0].recipients.agentIds[0], doc.actions[1].note.quickReplyId, ...tagIds]) {
       expect(stored).toBeInstanceOf(mongo.Binary);
       expect((stored as InstanceType<typeof mongo.Binary>).sub_type).toBe(mongo.Binary.SUBTYPE_UUID);
     }

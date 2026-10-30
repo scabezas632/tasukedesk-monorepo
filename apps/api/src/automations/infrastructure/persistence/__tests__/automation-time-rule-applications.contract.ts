@@ -44,6 +44,20 @@ export function automationTimeRuleApplicationsContract(make: () => Promise<{ app
       expect(await applications.ofTicket(TICKET)).toEqual([{ ...first, statusEnteredAt: LATER, appliedAt: LATER }]);
     });
 
+    // ADR-0091 §5: a change of a company's tags re-arms the rules by time on company tags, walking what each of them remembers, page after page.
+    it('lists the tickets one rule is remembered for, by ticket id, page after page, by any letter case of the rule', async () => {
+      const THIRD_TICKET = '00000000-0000-7000-8000-0000000000a3';
+      await applications.remember(application({ ticketId: THIRD_TICKET }));
+      await applications.remember(application({ ticketId: TICKET }));
+      await applications.remember(application({ ticketId: OTHER_TICKET }));
+      await applications.remember(application({ ruleId: OTHER_RULE }));
+      const first = await applications.ofRule(RULE.toUpperCase(), 2);
+      expect(first.map((kept) => kept.ticketId)).toEqual([TICKET, OTHER_TICKET]);
+      expect((await applications.ofRule(RULE, 2, OTHER_TICKET.toUpperCase())).map((kept) => [kept.ruleId, kept.ticketId, kept.statusEnteredAt])).toEqual([[RULE, THIRD_TICKET, ENTERED]]);
+      expect(await applications.ofRule(RULE, 2, THIRD_TICKET)).toEqual([]);
+      expect(await applications.ofRule('not-an-id', 2)).toEqual([]);
+    });
+
     it('forgets one rule of the ticket, idempotently, and leaves the others', async () => {
       await applications.remember(application());
       await applications.remember(application({ ruleId: OTHER_RULE }));

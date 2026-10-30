@@ -91,7 +91,11 @@ export type AutomationCondition =
   | { readonly field: 'COMPANY'; readonly operator: ConditionOperator; readonly value: string | null }
   | { readonly field: 'SLA'; readonly operator: ConditionOperator; readonly clock: AutomationSlaClock; readonly value: SlaStanding }
   | { readonly field: 'STATUS_CATEGORY'; readonly operator: ConditionOperator; readonly value: StatusCategory }
-  | { readonly field: 'STATUS'; readonly operator: ConditionOperator; readonly value: string };
+  | { readonly field: 'STATUS'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0091 §5: the ticket has (`IS`) or has not (`IS_NOT`) this tag of the product's catalog. */
+  | { readonly field: 'TICKET_TAG'; readonly operator: ConditionOperator; readonly value: string }
+  /** ADR-0091 §5: the ticket's company has (`IS`) or has not (`IS_NOT`) this tag in the rule's product, as it is now; a ticket without company has none. */
+  | { readonly field: 'COMPANY_TAG'; readonly operator: ConditionOperator; readonly value: string };
 
 /** ADR-0085 §2, as Zendesk: every condition of `all` holds, and at least one of `any` when it has some. Both empty: every ticket the trigger reaches. */
 export interface AutomationConditions {
@@ -124,11 +128,17 @@ export type AutomationAction =
   | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
   | { readonly type: 'ADD_INTERNAL_NOTE'; readonly note: AutomationNote }
   | { readonly type: 'NOTIFY_AGENTS'; readonly recipients: AutomationNoticeRecipients; readonly text: string }
-  | { readonly type: 'SEND_CUSTOMER_NOTICE'; readonly template: string };
+  | { readonly type: 'SEND_CUSTOMER_NOTICE'; readonly template: string }
+  /** ADR-0091 §5: add or remove one tag of the product's catalog on the ticket, through `ChangeTicketTags`. Never a company's tags. */
+  | { readonly type: 'ADD_TICKET_TAG'; readonly tagId: string }
+  | { readonly type: 'REMOVE_TICKET_TAG'; readonly tagId: string };
 export type AutomationActionType = AutomationAction['type'];
 
 /** The actions a rule may hold once at most: two values for one field, or two notices to the customer, would contradict each other. */
 const SINGLE_ACTIONS: ReadonlySet<AutomationActionType> = new Set(['SET_ASSIGNEE', 'SET_PRIORITY', 'SET_TOPIC', 'SET_STATUS_CATEGORY', 'SEND_CUSTOMER_NOTICE']);
+
+/** The tag an action adds or removes (ADR-0091 §5): a rule names each tag once, since adding and removing it in one rule would contradict each other. */
+const tagOf = (action: AutomationAction): string | undefined => (action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG' ? action.tagId : undefined);
 
 export const MAX_AUTOMATION_RULE_NAME = 100;
 /** Not fixed by ADR-0085 (no limit of rules, §7): bounds so that one rule cannot grow a document without limit. */
@@ -242,7 +252,9 @@ function parseCondition(raw: AutomationCondition): AutomationCondition | undefin
       return id === undefined ? undefined : { field: condition.field, operator, value: id };
     }
     case 'OWNER_TEAM':
-    case 'STATUS': {
+    case 'STATUS':
+    case 'TICKET_TAG':
+    case 'COMPANY_TAG': {
       const id = idOrNone(value, false);
       return id === undefined || id === null ? undefined : { field: condition.field, operator, value: id };
     }
@@ -324,6 +336,11 @@ function parseAction(raw: AutomationAction, trigger: AutomationTrigger): Parsed<
       if (recipients.isErr()) return recipients;
       return parseText(action.text, MAX_AUTOMATION_AGENT_NOTICE).map((text): AutomationAction => ({ type: 'NOTIFY_AGENTS', recipients: recipients.unwrap(), text }));
     }
+    case 'ADD_TICKET_TAG':
+    case 'REMOVE_TICKET_TAG': {
+      const tagId = idOrNone(action.tagId, false);
+      return tagId === undefined || tagId === null ? invalid('actions', 'INVALID') : Ok({ type: action.type, tagId });
+    }
     case 'SEND_CUSTOMER_NOTICE': {
       if (typeof action.template !== 'string') return invalid('actions', 'INVALID');
       const template = parseAutomationNoticeTemplate(action.template, noticeFieldsOf(trigger));
@@ -345,6 +362,8 @@ function parseActions(raw: readonly AutomationAction[], trigger: AutomationTrigg
     if (action.isErr()) return action;
     const { type } = action.unwrap();
     if (SINGLE_ACTIONS.has(type) && actions.some((kept) => kept.type === type)) return invalid('actions', 'DUPLICATE');
+    const tagId = tagOf(action.unwrap());
+    if (tagId !== undefined && actions.some((kept) => tagOf(kept) === tagId)) return invalid('actions', 'DUPLICATE');
     actions.push(action.unwrap());
   }
   return Ok(actions);

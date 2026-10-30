@@ -30,6 +30,20 @@ describe('the automation rule contracts (ADR-0085)', () => {
     expect(createAutomationRuleRequestSchema.safeParse({ ...rule, conditions: { all: [{ field: 'ORIGIN', operator: 'IS', value: 'MERGED' }], any: [] } }).success).toBe(false);
   });
 
+  // ADR-0091 §5: «el ticket / la empresa del ticket tiene / no tiene la etiqueta X», and add or remove one tag of the ticket, each by its id.
+  it('takes the tag conditions of the ticket and of its company, and the actions to add and remove a ticket tag, each by id', () => {
+    const tagged = {
+      ...rule,
+      conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: ID }], any: [{ field: 'COMPANY_TAG', operator: 'IS_NOT', value: ID }] },
+      actions: [{ type: 'ADD_TICKET_TAG', tagId: ID }, { type: 'REMOVE_TICKET_TAG', tagId: ID }],
+    };
+    expect(createAutomationRuleRequestSchema.safeParse(tagged).success).toBe(true);
+    expect(createAutomationRuleRequestSchema.safeParse({ ...tagged, conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: 'Riesgo de churn' }], any: [] } }).success).toBe(false);
+    expect(createAutomationRuleRequestSchema.safeParse({ ...tagged, actions: [{ type: 'ADD_TICKET_TAG', tagId: null }] }).success).toBe(false);
+    // ADR-0091 §5: «las reglas no cambian las etiquetas de una empresa».
+    expect(createAutomationRuleRequestSchema.safeParse({ ...tagged, actions: [{ type: 'ADD_COMPANY_TAG', tagId: ID }] }).success).toBe(false);
+  });
+
   // Golden rule 5: a status is named by id; there is no way to name it by its name.
   it.each([
     ['a status by name', { conditions: { all: [{ field: 'STATUS', operator: 'IS', value: 'Resuelto' }], any: [] } }],

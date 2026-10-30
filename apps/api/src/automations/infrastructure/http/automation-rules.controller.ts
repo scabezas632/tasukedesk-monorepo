@@ -93,7 +93,7 @@ export class AutomationRulesController {
 
   /**
    * A new rule, last in the product's list, off unless `enabled` (ADR-0085 §1-§3). 422 `INVALID_AUTOMATION_RULE` names the part (`field`) and why (`reason`); a
-   * reference the product does not have is a 422 with its own code (`AUTOMATION_RULE_TOPIC_UNAVAILABLE`, `_STATUS_`, `_AGENT_`, `_TEAM_`, `_QUICK_REPLY_UNAVAILABLE`).
+   * reference the product does not have is a 422 with its own code (`AUTOMATION_RULE_TOPIC_UNAVAILABLE`, `_STATUS_`, `_AGENT_`, `_TEAM_`, `_QUICK_REPLY_`, `_TAG_UNAVAILABLE`).
    */
   @Post(':productId/automation-rules')
   @ApiOk(automationRuleCreatedSchema, { status: 201, description: 'The rule was created' })

@@ -31,6 +31,7 @@ import {
   AutomationRuleOrderMismatchError,
   AutomationRuleQuickReplyUnavailableError,
   AutomationRuleStatusUnavailableError,
+  AutomationRuleTagUnavailableError,
   AutomationRuleTeamUnavailableError,
   AutomationRuleTopicUnavailableError,
   InvalidAutomationRuleError,
@@ -542,6 +543,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleAgentUnavailableError, 422, 'Automation rule agent unavailable'],
   [AutomationRuleTeamUnavailableError, 422, 'Automation rule team unavailable'],
   [AutomationRuleQuickReplyUnavailableError, 422, 'Automation rule quick reply unavailable'],
+  [AutomationRuleTagUnavailableError, 422, 'Automation rule tag unavailable'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {
