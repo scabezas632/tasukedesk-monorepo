@@ -222,6 +222,9 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 - Formato enriquecido en los avisos de automatización, el acuse, el aviso de derivación y la encuesta CSAT (siguen siendo plantillas de texto).
 - Reescribir cuerpos ya importados (backfill de formato): igual que ADR-0073, solo mensajes nuevos salvo script operativo explícito.
 - Macros con acciones ([ADR-0080](0080-respuestas-rapidas-por-producto.md) «macros»).
+- Formato enriquecido en las notas de una derivación (decisión del dueño del producto, 2026-10-30): siguen en texto
+  plano, y una respuesta rápida insertada en una de ellas entra como su texto plano derivado. Darles formato sería un
+  ADR aparte.
 
 ## Consecuencias
 - El SDK y OpenAPI ganan `bodyFormat` en las vistas de mensajes; la firma y las respuestas rápidas pasan a documentarse como markdown del subconjunto.
