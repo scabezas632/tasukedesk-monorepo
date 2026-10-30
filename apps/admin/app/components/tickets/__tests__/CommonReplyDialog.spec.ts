@@ -25,6 +25,7 @@ const record = (overrides: Partial<CommonReply> = {}): CommonReply => ({
   group: { kind: 'RELATED', ticketId: 'tk1' },
   authorId: 'a1',
   body: 'Ya está resuelto',
+  bodyFormat: 'MARKDOWN',
   attachmentIds: [],
   requestedAt: '2026-10-21T12:00:00.000Z',
   sendAt: null,

@@ -212,7 +212,7 @@ async function send(): Promise<void> {
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
     emit('sent', sent.id);
     if (!alive) return;
-    write({ id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) });
+    write({ id: sent.id, status: 'PREPARING', group: request.group, authorId: props.me.id, body: request.body, bodyFormat: 'MARKDOWN', attachmentIds: request.attachmentIds ?? [], requestedAt: new Date().toISOString(), sendAt: null, tickets: chosen.value.map((ticketId) => ({ ticketId, status: 'PENDING', messageId: null, code: null, deliveryStatus: null })) });
     follow();
     await readProgress();
   } catch (failure) {
