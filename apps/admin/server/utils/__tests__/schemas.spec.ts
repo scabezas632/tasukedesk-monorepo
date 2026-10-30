@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -189,6 +189,14 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     expect(() => replyBody.parse({ body: '' })).toThrow(ZodError);
     expect(replyParams.parse({ id: ID, messageId: ID })).toEqual({ id: ID, messageId: ID });
     expect(() => replyParams.parse({ id: ID, messageId: 'm-1' })).toThrow(ZodError);
+  });
+
+  // ADR-0087 §1: the limit is on the stored markdown, the SDK's one number (25,000), for a reply and for a note alike.
+  it('takes the markdown of a reply or a note up to the 25,000 characters the API takes, and not one more', () => {
+    for (const schema of [replyBody, noteBody]) {
+      expect(schema.parse({ body: 'x'.repeat(25_000) }).body).toHaveLength(25_000);
+      expect(() => schema.parse({ body: 'x'.repeat(25_001) })).toThrow(ZodError);
+    }
   });
 
   it('takes the reply settings the API takes, and nothing else', () => {

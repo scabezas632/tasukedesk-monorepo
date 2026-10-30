@@ -117,4 +117,31 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect(picker.attachmentIds()).toEqual(['c1', 'c2']);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
+  // ADR-0087 §4: an image pasted or dropped in the text goes up the same way, and the editor puts it where it fell.
+  it('uploads a file the editor gives it like a chosen one, and answers what it became', async () => {
+    fetchMock.mockResolvedValueOnce(uploaded('a1', 'captura.png'));
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker & { upload: (file: File) => Promise<unknown> };
+    await expect(picker.upload(new File(['png!'], 'captura.png', { type: 'image/png' }))).resolves.toEqual({ id: 'a1', name: 'captura.png', contentType: 'image/png' });
+    expect(picker.attachmentIds()).toEqual(['a1']);
+    expect(wrapper.findAll('[data-part="attachment-item"]')).toHaveLength(1);
+  });
+
+  it('answers nothing for a file it refused, and says why next to it', async () => {
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    const picker = wrapper.vm as unknown as Picker & { upload: (file: File) => Promise<unknown> };
+    const big = new File(['x'], 'enorme.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
+    await expect(picker.upload(big)).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  it('says which file the agent removed, so the text drops it too', async () => {
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    (wrapper.vm as unknown as Picker).seed([{ id: 'c1', fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }]);
+    await flushPromises();
+    await wrapper.get('[data-part="attachment-item"] button').trigger('click');
+    expect(wrapper.emitted('removed')).toEqual([['c1']]);
+  });
 });

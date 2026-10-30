@@ -1,3 +1,4 @@
+import { MAX_MARKDOWN_MESSAGE_BODY } from '@tasuke/sdk';
 import { z } from 'zod';
 import type { ZodError } from 'zod';
 
@@ -55,11 +56,12 @@ export const ticketStatusCountsQuery = ticketListQuery
   .strict();
 
 /**
- * A note or a reply: its text and the files uploaded for it (ADR-0049); with a file the text may be empty, without one it may not. The API judges the files (how
+ * A note or a reply: its markdown (ADR-0087: the closed subset, at most the SDK's limit on the stored markdown) and the files uploaded for it (ADR-0049); with a file the
+ * text may be empty, without one it may not. The API judges the subset and the files (how
  * many, how big, whose); the visibility, the author and the signature are the API's too.
  */
 export const noteBody = z
-  .object({ body: z.string().max(20_000), attachmentIds: z.array(uuid).max(100).optional() })
+  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional() })
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /**
@@ -67,7 +69,7 @@ export const noteBody = z
  * ticket has open escalations).
  */
 export const replyBody = z
-  .object({ body: z.string().max(20_000), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional() })
+  .object({ body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: z.array(uuid).max(100).optional(), awaitCustomerReply: z.boolean().optional() })
   .strict()
   .refine((value) => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0, { path: ['body'] });
 /** ADR-0048 §8: the reply settings of a product, as the API takes them (the API judges the smart fields of the signature). */

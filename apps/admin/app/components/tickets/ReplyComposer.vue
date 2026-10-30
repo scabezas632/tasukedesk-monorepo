@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue';
-import type { CannedResponseAttachment, ContactAddressBounce, RenderedCannedResponse } from '@tasuke/sdk';
-import { useQuickReplyDraft } from '../../composables/useQuickReplyDraft';
+import type { CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse } from '@tasuke/sdk';
+import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
+import type { RichTextHandle } from '../../composables/useRichQuickReplyDraft';
 import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
 import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
 import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
+import RichTextEditor from '../editor/RichTextEditor.vue';
+import type { RichTextState, UploadedFile } from '../../utils/rich-text';
 import UiButton from '../ui/UiButton.vue';
-import { MAX_OUTBOUND_MESSAGE_BYTES } from '../../utils/attachments';
+import { MAX_OUTBOUND_MESSAGE_BYTES, attachmentUrl } from '../../utils/attachments';
+import { contentOfBody, withKnownAttachments } from '../../utils/rich-text';
 import AttachmentPicker from './AttachmentPicker.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 
@@ -18,31 +22,36 @@ import AddressBounceNotice from './AddressBounceNotice.vue';
  * `locked`: the ticket's mailbox is READ_ONLY (decision of 2026-10-12): the composer stays visible, disabled, and says why. `offerAwaitMark`: the ticket has open escalations, so the
  * composer offers «Esperar respuesta del cliente» (ADR-0058 §3): the customer's SLA clock pauses from the delivery of the marked reply until the customer writes again.
  * `addressBounce`: an earlier e-mail to the contact bounced (ADR-0061 §8): the composer says so, and sending stays as it is.
+ * The text is written in the visual editor (ADR-0087 §4) and sent as markdown of the subset; its pasted, dropped or inserted images and files are files of the reply.
  */
 const props = defineProps<{ busy: boolean; ticketId: string; locked?: boolean; offerAwaitMark?: boolean; addressBounce?: ContactAddressBounce }>();
-/** The text, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
+/** The markdown, the files that go with it (ADR-0049: with a file, the text may be empty) and whether the reply waits for the customer (never without the offer). */
 const emit = defineEmits<{ submit: [body: string, attachmentIds: string[], awaitCustomerReply: boolean] }>();
 const { t } = useI18n();
 
 const id = useId();
-const body = ref('');
-const field = useTemplateRef<HTMLTextAreaElement>('field');
-const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void }>('picker');
+const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
+const field = useTemplateRef<RichTextHandle & { clear: () => void; setContent: (content: ReturnType<typeof contentOfBody>) => void; removeAttachment: (attachmentId: string) => void }>('field');
+const picker = useTemplateRef<{ clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** The quick replies of a reply to the customer (ADR-0080 §6): only those the API offers for this composer, never an INTERNAL_ONLY one. */
 const quickTarget = computed(() => ({ composer: 'CUSTOMER_REPLY' as const, ticketId: props.ticketId }));
 const quickListId = `${id}-quick-replies`;
-const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useQuickReplyDraft(body, field, quickReplies);
-/** A chosen reply: its text at the caret, and the pending copies of its files among the draft's. */
+const { mode: quickMode, query: quickQuery, skipped, highlighted, track, toggle, close, onKey: quickKey, insert, reset } = useRichQuickReplyDraft(field, quickReplies);
+/** A chosen reply: its text at the caret, and the pending copies of its files among the draft's (its inline references already name the copies). */
 function onInsert(rendered: RenderedCannedResponse): void {
-  insert(rendered);
   picker.value?.seed(rendered.attachments);
+  insert(rendered);
 }
+/** The files of the draft show through the preview route of the ticket, as the agent's own pending uploads. */
+const imageSource = (attachmentId: string): string => attachmentUrl(props.ticketId, attachmentId, true);
+const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
+const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
 /** The mark of this reply; each reply starts without it. */
 const awaitMark = ref(false);
-/** Nothing to send: no text and no file, or a file still on its way. */
-const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
+/** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
+const blank = computed(() => (text.value.blank && files.value.ids.length === 0) || files.value.uploading || text.value.over);
 
 /** As in the note composer: set from the moment a reply is sent until the attempt is over or the text changes, so two Ctrl+Enter never send it twice. */
 const sent = ref(false);
@@ -50,33 +59,35 @@ watch(() => props.busy, (busy) => {
   if (!busy) sent.value = false;
 });
 // A change of the mark is a new attempt too: after a refusal of the mark (REPLY_MARK_NOT_APPLICABLE) the agent unchecks it and sends the same text again.
-watch([body, files, awaitMark], () => (sent.value = false));
+watch([() => text.value.markdown, files, awaitMark], () => (sent.value = false));
 
 function send(): void {
   if (blank.value || props.busy || sent.value || props.locked === true) return;
   sent.value = true;
-  emit('submit', body.value.trim(), [...files.value.ids], props.offerAwaitMark === true && awaitMark.value);
+  emit('submit', withKnownAttachments(text.value.markdown, new Set(files.value.ids)), [...files.value.ids], props.offerAwaitMark === true && awaitMark.value);
 }
 
-function onKey(event: KeyboardEvent): void {
-  if (quickKey(event)) return;
+function onKey(event: KeyboardEvent): boolean {
+  if (quickKey(event)) return true;
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     send();
+    return true;
   }
+  return false;
 }
 
 defineExpose({
   clear: (): void => {
-    body.value = '';
+    field.value?.clear();
     sent.value = false;
     awaitMark.value = false;
     picker.value?.clear();
     reset();
   },
-  /** An undone reply comes back here, to be edited and sent again. */
-  restore: (text: string): void => {
-    body.value = text;
+  /** An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4). */
+  restore: (body: string, format: MessageBodyFormat = 'PLAIN'): void => {
+    field.value?.setContent(contentOfBody(body, format, new Set(files.value.ids)));
     sent.value = false;
     field.value?.focus();
   },
@@ -91,30 +102,29 @@ defineExpose({
     data-part="reply-composer"
     @submit.prevent="send"
   >
-    <label
+    <span
+      :id="`${id}-label`"
       class="reply__label"
-      :for="id"
-    >{{ t('tickets.replyComposer.heading') }}</label>
+      data-part="reply-label"
+      @click="field?.focus()"
+    >{{ t('tickets.replyComposer.heading') }}</span>
     <AddressBounceNotice
       v-if="addressBounce"
       :bounce="addressBounce"
     />
-    <textarea
-      :id="id"
+    <RichTextEditor
       ref="field"
-      v-model="body"
-      class="reply__field"
-      rows="4"
-      maxlength="20000"
+      :labelledby="`${id}-label`"
+      :describedby="`${id}-hint`"
       :disabled="locked"
-      :aria-describedby="`${id}-hint`"
-      aria-autocomplete="list"
-      :aria-controls="quickMode === 'shortcut' ? quickListId : undefined"
-      :aria-activedescendant="quickMode === 'shortcut' ? highlighted : undefined"
-      @keydown="onKey"
-      @input="track"
-      @click="track"
-      @keyup="track"
+      :image-source="imageSource"
+      :upload="upload"
+      :known-attachment="known"
+      :keydown="onKey"
+      :controls="quickMode === 'shortcut' ? quickListId : undefined"
+      :active-descendant="quickMode === 'shortcut' ? highlighted : undefined"
+      @change="text = $event"
+      @caret="track"
     />
     <div class="reply__tools">
       <UiButton
@@ -148,6 +158,7 @@ defineExpose({
       :disabled="busy || locked"
       :max-total-bytes="MAX_OUTBOUND_MESSAGE_BYTES"
       @change="files = $event"
+      @removed="field?.removeAttachment($event)"
     />
     <div
       v-if="offerAwaitMark"
@@ -203,15 +214,6 @@ defineExpose({
 .reply__label {
   font-size: var(--text-sm);
   font-weight: 700;
-}
-
-.reply__field {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  resize: vertical;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
 }
 
 .reply__foot {

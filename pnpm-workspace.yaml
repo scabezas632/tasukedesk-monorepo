@@ -36,6 +36,12 @@ catalog:
   # Admin panel (Nuxt line pinned by the monorepo skill; patch updates only)
   nuxt: ~4.5.1
   "@playwright/test": ~1.63.0
+  # Visual editor of the panel's composers (ADR-0087 §4): TipTap on ProseMirror, serialized to the closed markdown subset by
+  # the panel itself (ProseMirror JSON is never stored). Exact pins, released together: upgrade them as a set.
+  "@tiptap/core": 3.32.1
+  "@tiptap/pm": 3.32.1
+  "@tiptap/starter-kit": 3.32.1
+  "@tiptap/vue-3": 3.32.1
   # Customer widget (packages/widget): Web Components runtime, exact pin
   lit: 3.3.3
   # Documentation and landing site (apps/site): exact pins, each release at least two weeks old when chosen

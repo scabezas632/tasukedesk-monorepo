@@ -127,7 +127,7 @@ test.describe('the quick replies of a product', () => {
 
     await test.step('Enter puts the text with its fields in place of the shortcut, and the file in the draft; nothing is sent yet', async () => {
       await field.press('Enter');
-      await expect(field).toHaveValue(`Gracias. Hola Jane, te dejamos la guía de Producto ${world.prefix}.`);
+      await expect(field).toHaveText(`Gracias. Hola Jane, te dejamos la guía de Producto ${world.prefix}.`); // the visual editor (ADR-0087 §4): its text, not a field value
       await expect(composer.getByRole('listbox')).toHaveCount(0);
       await expect(composer.locator('[data-part="attachment-item"]').filter({ hasText: 'guia.png' })).toHaveAttribute('data-state', 'ready');
       await expect(detail.getByRole('article', { name: message('tickets.message.replyOf', { author: world.agent.displayName }) })).toHaveCount(0);

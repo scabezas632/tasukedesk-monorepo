@@ -189,11 +189,17 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
     return done ? scheduled : undefined;
   }
 
-  /** The undo by its author while the reply is scheduled: answers its text, to write again, or `undefined` when it had already left. */
-  async function cancelReply(messageId: string): Promise<string | undefined> {
-    let text: string | undefined;
+  /**
+   * The undo by its author while the reply is scheduled: answers its text and the format it was written in (ADR-0087 §4: a MARKDOWN reply goes back to the editor
+   * as content, a PLAIN one as literal text), to write again, or `undefined` when it had already left.
+   */
+  async function cancelReply(messageId: string): Promise<Pick<ReplyCancelled, 'body' | 'bodyFormat'> | undefined> {
+    let text: Pick<ReplyCancelled, 'body' | 'bodyFormat'> | undefined;
     const done = await change(
-      async (id) => (text = ((await send(id, `replies/${messageId}/cancel`, 'POST')) as ReplyCancelled).body),
+      async (id) => {
+        const cancelled = (await send(id, `replies/${messageId}/cancel`, 'POST')) as ReplyCancelled;
+        text = { body: cancelled.body, bodyFormat: cancelled.bodyFormat };
+      },
       () => ok('tickets.toast.replyCancelled'),
     );
     return done ? text : undefined;

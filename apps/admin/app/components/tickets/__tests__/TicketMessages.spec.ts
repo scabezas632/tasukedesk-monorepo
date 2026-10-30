@@ -416,3 +416,46 @@ describe('a reply that belongs to a common reply', () => {
   });
 });
 
+
+// ADR-0087 §8: what an agent wrote in the subset is drawn by the safe markdown component; PLAIN messages keep the path they had.
+describe('messages written in the closed markdown subset', () => {
+  const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+  const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+  const OTHER = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e71';
+  const file = (id: string, filename: string, contentType: string) => ({ id, filename, contentType, size: 10, scanStatus: 'CLEAN' as const, expiredAt: null });
+  const messages = () => {
+    const [customer, note, reply] = ticket().messages;
+    return [
+      { ...customer!, body: 'Mi **contraseña** no anda' },
+      { ...note!, body: 'Ver **logs**', bodyFormat: 'MARKDOWN' as const },
+      {
+        ...reply!,
+        body: `Hola **Jane**\n\n![paso 1](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`,
+        bodyFormat: 'MARKDOWN' as const,
+        attachments: [file(IMAGE, 'paso1.png', 'image/png'), file(FILE, 'log.txt', 'text/plain'), file(OTHER, 'factura.pdf', 'application/pdf')],
+        reply: { ...reply!.reply!, signature: '**Ada** · Soporte' },
+      },
+    ];
+  };
+
+  it('draws a markdown reply and its signature with their formatting, and a PLAIN message as its literal text', () => {
+    const [customer, , answer] = make({ messages: messages() }).findAll('article');
+    expect(customer!.get('[data-part="body"]').text()).toBe('Mi **contraseña** no anda');
+    expect(customer!.find('strong').exists()).toBe(false);
+    expect(answer!.get('[data-part="body"] strong').text()).toBe('Jane');
+    expect(answer!.get('[data-part="signature"] strong').text()).toBe('Ada');
+  });
+
+  it('draws a markdown internal note inside its amber card', () => {
+    const note = make({ messages: messages() }).findAll('article')[1]!;
+    expect(note.classes()).toContain('note');
+    expect(note.get('[data-part="body"] strong').text()).toBe('logs');
+  });
+
+  it('shows an inline image through the preview route of its file, and lists only the files the text does not show', () => {
+    const answer = make({ messages: messages() }).findAll('article')[2]!;
+    expect(answer.get('[data-part="inline-image"]').attributes('src')).toBe(`/api/tickets/t1/attachments/${IMAGE}?disposition=inline`);
+    expect(answer.get('[data-part="inline-file"]').attributes('href')).toBe(`/api/tickets/t1/attachments/${FILE}`);
+    expect(answer.findAll('[data-part="message-attachments"] li').map((item) => item.text())).toEqual([expect.stringContaining('factura.pdf')]);
+  });
+});

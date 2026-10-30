@@ -11,6 +11,7 @@ import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import TicketActions from '../TicketActions.vue';
 import TicketDetail from '../TicketDetail.vue';
+import { fieldOf, textOf, write } from './editor-helpers';
 import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
 
 stubWorkspace();
@@ -63,7 +64,7 @@ function installApi(): void {
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve(tickets[match[1]]);
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
-    if (url.endsWith('/cancel')) return Promise.resolve({ body: 'El texto de la respuesta deshecha' });
+    if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });
     if (url === '/api/me/escalations') return Promise.resolve({ items: [], nextCursor: null });
     if (url.endsWith('/replies')) return Promise.resolve({ messageId: 'm10', sendAt: '2099-01-01T00:00:00.000Z' });
     if (url.endsWith('/activity')) return Promise.resolve({ items: [{ id: 'e1', type: 'PRIORITY_CHANGED', occurredAt: '2026-10-08T09:30:00.000Z', actor: { type: 'AGENT', id: 'a2' }, from: 'NORMAL', to: 'HIGH' }], nextCursor: null });
@@ -146,12 +147,12 @@ describe('the open ticket when another one is opened in the same place (j, k, a 
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    await wrapper.get('[data-part="note-composer"] textarea').setValue('Una nota para el ticket anterior');
+    await write(wrapper.get('[data-part="note-composer"]'), 'Una nota para el ticket anterior');
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     expect(wrapper.get('[data-part="note-composer"]').isVisible()).toBe(false); // the next ticket opens with no composer
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    expect((wrapper.get('[data-part="note-composer"] textarea').element as HTMLTextAreaElement).value).toBe('');
+    expect(textOf(wrapper.get('[data-part="note-composer"]'))).toBe('');
     wrapper.unmount();
   });
 
@@ -517,7 +518,7 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     expect(wrapper.find('#ticket-priority').exists()).toBe(true);
     expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
     expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
-    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('[data-part="rich-text-field"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="open-note"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-status').exists()).toBe(false);
@@ -542,7 +543,7 @@ describe('the reply that waits for the customer', () => {
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
-    await wrapper.get('[data-part="reply-composer"] textarea').setValue('¿Nos envías una captura?');
+    await write(wrapper.get('[data-part="reply-composer"]'), '¿Nos envías una captura?');
     await wrapper.get('[data-part="reply-composer"]').trigger('submit');
     await flushPromises();
     expect(calls).toContainEqual({ url: '/api/tickets/tk1/replies', method: 'POST', body: { body: '¿Nos envías una captura?', awaitCustomerReply: true } });
@@ -606,7 +607,7 @@ describe('a ticket whose contact has a bounced address', () => {
     expect(warnings).toHaveLength(2);
     for (const warning of warnings) expect(warning.text()).toMatch(/^Un correo anterior a este contacto rebotó \(la dirección del cliente no existe, .*2026\)/);
     expect(wrapper.text()).not.toContain('@');
-    await wrapper.get('[data-part="reply-composer"] textarea').setValue('Hola Jane');
+    await write(wrapper.get('[data-part="reply-composer"]'), 'Hola Jane');
     await wrapper.get('[data-part="reply-composer"]').trigger('submit');
     await flushPromises();
     expect(calls).toContainEqual({ url: '/api/tickets/tk4/replies', method: 'POST', body: { body: 'Hola Jane' } });
@@ -655,7 +656,7 @@ describe('a ticket read by an agent of its product (ADR-0063)', () => {
     expect(wrapper.find('#ticket-priority').exists()).toBe(true);
     expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
     expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);
-    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('[data-part="rich-text-field"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="open-note"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-status').exists()).toBe(false);
@@ -689,7 +690,7 @@ describe('a ticket worked by its assignee outside the owner team (ADR-0063 §7)'
     expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(false);
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(wrapper.find('[data-part="reply-composer"]').exists()).toBe(false);
-    expect(wrapper.find('textarea').exists()).toBe(true);
+    expect(wrapper.find('[data-part="rich-text-field"]').exists()).toBe(true);
     expect(wrapper.text()).toContain(es.tickets.actions.noMoves); // the fake workflow has no edges: the status block is there and says so
     expect(wrapper.find('[data-part="edit-subject"]').exists()).toBe(false);
     expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
@@ -812,14 +813,14 @@ describe('the composers of the open ticket', () => {
   const note = (wrapper: ReturnType<typeof mountDetail>) => wrapper.find('[data-part="note-composer"]');
   /** A closed composer stays in the page with its draft, hidden (out of the tab order and of the accessibility tree); an open one is shown. */
   const shown = (composer: ReturnType<typeof reply>): boolean => composer.exists() && composer.isVisible();
-  const text = (composer: ReturnType<typeof reply>): string => (composer.get('textarea').element as HTMLTextAreaElement).value;
+  const text = (composer: ReturnType<typeof reply>): string => textOf(composer);
 
   it('are not shown when the ticket opens; a button for each one is', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     expect(shown(reply(wrapper))).toBe(false);
     expect(shown(note(wrapper))).toBe(false);
-    expect(wrapper.findAll('textarea').filter((field) => field.isVisible())).toEqual([]);
+    expect(wrapper.findAll('[role="textbox"]').filter((field) => field.isVisible())).toEqual([]);
     expect(wrapper.get('[data-part="open-note"]').text()).toBe(es.tickets.composer.openNote);
     expect(wrapper.get('[data-part="open-reply"]').text()).toBe(es.tickets.composer.openReply);
     wrapper.unmount();
@@ -833,13 +834,13 @@ describe('the composers of the open ticket', () => {
     expect(shown(reply(wrapper))).toBe(true);
     expect(shown(note(wrapper))).toBe(false);
     expect(wrapper.get('[data-part="open-reply"]').attributes('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(reply(wrapper).get('textarea').element);
+    expect(document.activeElement).toBe(fieldOf(reply(wrapper)).element);
     await wrapper.get('[data-part="open-note"]').trigger('click');
     await flushPromises();
     expect(shown(reply(wrapper))).toBe(false);
     expect(shown(note(wrapper))).toBe(true);
     expect(wrapper.get('[data-part="open-reply"]').attributes('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(note(wrapper).get('textarea').element);
+    expect(document.activeElement).toBe(fieldOf(note(wrapper)).element);
     wrapper.unmount();
   });
 
@@ -847,7 +848,7 @@ describe('the composers of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    await note(wrapper).get('textarea').setValue('Una nota que no va');
+    await write(note(wrapper), 'Una nota que no va');
     await wrapper.get('[data-part="close-composer"]').trigger('click');
     expect(shown(note(wrapper))).toBe(false);
     expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(false);
@@ -859,13 +860,13 @@ describe('the composers of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    await note(wrapper).get('textarea').setValue('Revisar logs');
+    await write(note(wrapper), 'Revisar logs');
     await note(wrapper).trigger('submit');
     await flushPromises();
     expect(calls).toContainEqual({ url: '/api/tickets/tk1/notes', method: 'POST', body: { body: 'Revisar logs' } });
     expect(shown(note(wrapper))).toBe(false);
     await wrapper.get('[data-part="open-reply"]').trigger('click');
-    await reply(wrapper).get('textarea').setValue('Hola Jane');
+    await write(reply(wrapper), 'Hola Jane');
     await reply(wrapper).trigger('submit');
     await flushPromises();
     expect(calls).toContainEqual({ url: '/api/tickets/tk1/replies', method: 'POST', body: { body: 'Hola Jane' } });
@@ -884,7 +885,8 @@ describe('the composers of the open ticket', () => {
     await wrapper.get('[data-part="undo"]').trigger('click');
     await flushPromises();
     expect(calls).toContainEqual({ url: '/api/tickets/tk7/replies/m9/cancel', method: 'POST' });
-    expect((reply(wrapper).get('textarea').element as HTMLTextAreaElement).value).toBe('El texto de la respuesta deshecha');
+    expect(text(reply(wrapper))).toBe('El texto de la respuesta deshecha');
+    expect(fieldOf(reply(wrapper)).get('strong').text()).toBe('deshecha'); // ADR-0087 §4: a MARKDOWN reply comes back with its formatting
     wrapper.unmount();
   });
 
@@ -903,14 +905,14 @@ describe('the composers of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
-    await reply(wrapper).get('textarea').setValue('Hola Jane, a medio escribir');
+    await write(reply(wrapper), 'Hola Jane, a medio escribir');
     await wrapper.get('[data-part="close-composer"]').trigger('click');
     expect(shown(reply(wrapper))).toBe(false);
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     await flushPromises();
     expect(shown(reply(wrapper))).toBe(true);
     expect(text(reply(wrapper))).toBe('Hola Jane, a medio escribir');
-    expect(document.activeElement).toBe(reply(wrapper).get('textarea').element);
+    expect(document.activeElement).toBe(fieldOf(reply(wrapper)).element);
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
     wrapper.unmount();
   });
@@ -919,9 +921,9 @@ describe('the composers of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    await note(wrapper).get('textarea').setValue('Una nota a medias');
+    await write(note(wrapper), 'Una nota a medias');
     await wrapper.get('[data-part="open-reply"]').trigger('click');
-    await reply(wrapper).get('textarea').setValue('Una respuesta a medias');
+    await write(reply(wrapper), 'Una respuesta a medias');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(text(note(wrapper))).toBe('Una nota a medias');
     await wrapper.get('[data-part="open-reply"]').trigger('click');
@@ -933,9 +935,9 @@ describe('the composers of the open ticket', () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
-    await reply(wrapper).get('textarea').setValue('Para el primer ticket');
+    await write(reply(wrapper), 'Para el primer ticket');
     await wrapper.get('[data-part="open-note"]').trigger('click');
-    await note(wrapper).get('textarea').setValue('Nota del primer ticket');
+    await write(note(wrapper), 'Nota del primer ticket');
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');

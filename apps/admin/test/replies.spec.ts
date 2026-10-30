@@ -57,7 +57,7 @@ test.describe('replying to the customer', () => {
     await test.step('the undo opens the composer with the text back in it, and the reply never leaves', async () => {
       await replies(page).first().getByRole('button', { name: message('tickets.delivery.undo') }).click();
       await expect(delivery(replies(page).first())).toHaveAttribute('data-status', 'CANCELLED');
-      await expect(composer(page)).toHaveValue('Ya devolvimos el cobro duplicado');
+      await expect(composer(page)).toHaveText('Ya devolvimos el cobro duplicado'); // the visual editor (ADR-0087 §4): its text, not a field value
     });
 
     await test.step('replied again, it leaves once the window is over', async () => {

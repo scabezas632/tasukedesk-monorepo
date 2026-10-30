@@ -158,6 +158,21 @@ describe('a reply to the customer', () => {
     expect(await refused.json()).toMatchObject({ data: { code: 'REPLY_MARK_NOT_APPLICABLE' } });
   });
 
+  // ADR-0087 §1, §4: the markdown of a reply up to 25,000 characters reaches the API; an undone reply comes back with the format it was written in.
+  it('passes a reply up to the 25,000 characters of its markdown, and refuses one longer before it reaches the API', async () => {
+    api.stub('POST', apiReplies, { status: 201, body: scheduled });
+    expect((await mutate(jar, 'POST', replies, { body: 'x'.repeat(25_000) })).ok).toBe(true);
+    const longer = await mutate(jar, 'POST', replies, { body: 'x'.repeat(25_001) });
+    expect(longer.status).toBe(422);
+    expect(api.count(apiReplies)).toBe(1);
+  });
+
+  it('answers the undo with the text of the reply and its format', async () => {
+    api.stub('POST', `${apiReplies}/${MESSAGE}/cancel`, { status: 200, body: { id: MESSAGE, body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' } });
+    const response = await mutate(jar, 'POST', `${replies}/${MESSAGE}/cancel`);
+    expect(await response.json()).toEqual({ id: MESSAGE, body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' });
+  });
+
   it('refuses a mark that is not a boolean before it reaches the API', async () => {
     const response = await mutate(jar, 'POST', replies, { body: 'Hola', awaitCustomerReply: 'yes' });
     expect(response.status).toBe(422);

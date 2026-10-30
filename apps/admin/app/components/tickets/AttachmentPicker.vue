@@ -12,10 +12,12 @@ import UiButton from '../ui/UiButton.vue';
  * The parent reads `attachmentIds()` when it sends, and empties it with `clear()` once the message is written. `seed()` adds files already uploaded for this draft: the pending copies
  * of a quick reply's files (ADR-0080 §7), which go with the message and can be removed like any other. A copy that would take the message past its file count, or past
  * `maxTotalBytes` with the files already in it (a reply's outbound total), is shown refused and not sent.
+ * `upload()` takes a file the text editor was given (pasted, dropped, or chosen from its toolbar, ADR-0087 §4) the same way and answers what it became, for the
+ * editor to put in the text; removing a file says so with `removed`, so the text drops it too.
  */
 const props = defineProps<{ ticketId: string; disabled?: boolean; maxTotalBytes?: number }>();
 /** Every change of the list: the ids of the files that arrived, and whether one is still on its way (the message waits for it). */
-const emit = defineEmits<{ change: [state: { ids: string[]; uploading: boolean }] }>();
+const emit = defineEmits<{ change: [state: { ids: string[]; uploading: boolean }]; removed: [attachmentId: string] }>();
 const { t, locale } = useI18n();
 const api = useApi();
 
@@ -24,7 +26,7 @@ interface Item {
   readonly name: string;
   readonly size: number;
   state: 'uploading' | 'ready' | 'failed';
-  attachment?: Pick<Attachment, 'id' | 'scanStatus'>;
+  attachment?: Pick<Attachment, 'id' | 'scanStatus'> & { readonly contentType?: string };
   code?: string;
   /** The total the file did not fit in, when that is why it was refused. */
   overTotal?: number;
@@ -51,19 +53,29 @@ async function upload(item: Item, file: File): Promise<void> {
   }
 }
 
+/** One file added to the list and uploaded; what the API refused (or what is refused before asking) stays in the list with its reason. */
+function addOne(file: File): Promise<Item> {
+  const item = reactive<Item>({ key: `f${(counter += 1)}`, name: file.name, size: file.size, state: 'uploading' });
+  items.value.push(item);
+  const code = refusalOf(file, items.value.filter((other) => other.state !== 'failed').length - 1);
+  if (code !== undefined) {
+    item.state = 'failed';
+    item.code = code;
+    return Promise.resolve(item);
+  }
+  return upload(item, file).then(() => item);
+}
+
 function add(files: FileList | readonly File[] | null | undefined): void {
   if (props.disabled === true || files === null || files === undefined) return;
-  for (const file of Array.from(files)) {
-    const item = reactive<Item>({ key: `f${(counter += 1)}`, name: file.name, size: file.size, state: 'uploading' });
-    items.value.push(item);
-    const code = refusalOf(file, items.value.filter((other) => other.state !== 'failed').length - 1);
-    if (code !== undefined) {
-      item.state = 'failed';
-      item.code = code;
-      continue;
-    }
-    void upload(item, file);
-  }
+  for (const file of Array.from(files)) void addOne(file);
+}
+
+/** A file for the text: uploaded like a chosen one; answers its id, name and type once it arrived, or nothing when it was refused. */
+async function uploadForText(file: File): Promise<{ id: string; name: string; contentType: string } | undefined> {
+  if (props.disabled === true) return undefined;
+  const item = await addOne(file);
+  return item.state === 'ready' && item.attachment !== undefined ? { id: item.attachment.id, name: item.name, contentType: item.attachment.contentType ?? file.type } : undefined;
 }
 
 /** Files the API already copied as pending uploads of this ticket; one beyond the limit of a message is said and left out, as a chosen file would be. */
@@ -96,7 +108,9 @@ function onDrop(event: DragEvent): void {
 }
 
 function remove(key: string): void {
+  const removed = items.value.find((item) => item.key === key);
   items.value = items.value.filter((item) => item.key !== key);
+  if (removed?.state === 'ready' && removed.attachment !== undefined) emit('removed', removed.attachment.id);
 }
 
 const attachmentIds = (): string[] => ready.value.flatMap((item) => (item.attachment === undefined ? [] : [item.attachment.id]));
@@ -106,6 +120,7 @@ defineExpose({
   attachmentIds,
   uploading,
   seed,
+  upload: uploadForText,
   clear: (): void => void (items.value = []),
 });
 </script>

@@ -505,12 +505,12 @@ describe('replying to the customer (ADR-0008)', () => {
     expect(notify).toHaveBeenCalledWith({ kind: 'error', code: 'REPLY_NOT_ALLOWED' });
   });
 
-  it('undoes a reply and hands its text back to edit', async () => {
+  it('undoes a reply and hands its text back to edit, with the format it was written in (ADR-0087 §4)', async () => {
     const { store, api } = setup();
     api.mockImplementation(((url: string, options?: { method?: string }) =>
-      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola' } : url.startsWith('/api/products/') ? workflow : view())) as never);
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' } : url.startsWith('/api/products/') ? workflow : view())) as never);
     await store.open('t1');
-    expect(await store.cancelReply('r1')).toBe('Hola');
+    expect(await store.cancelReply('r1')).toEqual({ body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' });
     expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies/r1/cancel', { method: 'POST' });
   });
 

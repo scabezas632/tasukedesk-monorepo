@@ -3,34 +3,116 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import ReplyComposer from '../ReplyComposer.vue';
+import { editorOf, fieldOf, press, textOf, write } from './editor-helpers';
+
+const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+
+type Restore = (text: string, format: 'PLAIN' | 'MARKDOWN') => void;
+const pasteImage = (wrapper: ReturnType<typeof mount>): void => {
+  const editor = editorOf(wrapper);
+  const event = { clipboardData: { files: [new File(['png'], 'captura.png', { type: 'image/png' })], getData: () => '' }, preventDefault: vi.fn() } as unknown as ClipboardEvent;
+  editor.view.someProp('handlePaste', (handler) => handler(editor.view, event, editor.state.doc.slice(0, 0)));
+};
 
 describe('the reply composer (ADR-0008)', () => {
-  it('says the customer will read it, and is not drawn as an internal note', () => {
+  it('says the customer will read it, and is not drawn as an internal note', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
-    expect(wrapper.get('label').text()).toBe('Responder al cliente · lo verá el cliente');
+    await flushPromises();
+    const label = wrapper.get('[data-part="reply-label"]');
+    expect(label.text()).toBe('Responder al cliente · lo verá el cliente');
+    expect(fieldOf(wrapper).attributes('aria-labelledby')).toBe(label.attributes('id'));
     expect(wrapper.classes()).not.toContain('composer');
+  });
+
+  // ADR-0087 §4, §10: the visual editor replaces the plain text area.
+  it('is written in the visual editor, not in a plain text area', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('[role="toolbar"]').exists()).toBe(true);
   });
 
   // ADR-0061 §8: the warning never blocks the reply, and never shows the address.
   it('warns that an earlier e-mail to the contact bounced, with the reason and the date, and still sends', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'MAILBOX_FULL' } } });
     expect(wrapper.get('[data-part="address-bounced"]').text()).toMatch(/^Un correo anterior a este contacto rebotó \(la casilla del cliente está llena, .*2026\)/);
-    await wrapper.get('textarea').setValue('Hola Jane');
+    await write(wrapper, 'Hola Jane');
     expect(wrapper.get('[data-part="send-reply"]').attributes('disabled')).toBeUndefined();
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toEqual([['Hola Jane', [], false]]);
     expect(mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } }).find('[data-part="address-bounced"]').exists()).toBe(false);
   });
 
-  it('sends the trimmed text once, and takes an undone reply back to edit', async () => {
+  it('sends the text once, as the markdown of the subset', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
-    await wrapper.get('textarea').setValue('  Hola Jane  ');
+    await flushPromises();
+    editorOf(wrapper).commands.setContent('<p>  Hola <em>Jane</em>  </p><ul><li>uno</li></ul>', { emitUpdate: true });
+    await flushPromises();
     await wrapper.get('form').trigger('submit');
     await wrapper.get('form').trigger('submit');
-    expect(wrapper.emitted('submit')).toEqual([['Hola Jane', [], false]]);
-    (wrapper.vm as unknown as { restore: (text: string) => void }).restore('Texto deshecho');
-    await nextTick();
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Texto deshecho');
+    expect(wrapper.emitted('submit')).toEqual([['Hola *Jane*\n\n- uno', [], false]]);
+  });
+
+  // ADR-0087 §4: the undo window does not change; an undone reply comes back as content, a PLAIN one (written before) as its literal text.
+  it('takes an undone MARKDOWN reply back with its formatting, and a PLAIN one as literal text', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
+    const restore = (wrapper.vm as unknown as { restore: Restore }).restore;
+    restore('Texto **deshecho**', 'MARKDOWN');
+    await flushPromises();
+    expect(fieldOf(wrapper).get('strong').text()).toBe('deshecho');
+    restore('**no** es negrita', 'PLAIN');
+    await flushPromises();
+    expect(textOf(wrapper)).toBe('**no** es negrita');
+    expect(fieldOf(wrapper).find('strong').exists()).toBe(false);
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['\\*\\*no\\*\\* es negrita', [], false]]);
+  });
+
+  it('takes back an undone reply that showed files as their words: the undo does not bring the files back', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
+    (wrapper.vm as unknown as { restore: Restore }).restore(`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, 'MARKDOWN');
+    await flushPromises();
+    expect(textOf(wrapper)).toBe('Mirá la captura y log.txt');
+    expect(fieldOf(wrapper).find('img').exists()).toBe(false);
+  });
+
+  // ADR-0087 §4: an image pasted in the text is uploaded as a pending file of the reply and shown where it fell; the reply sends both.
+  it('uploads a pasted image as a file of the reply and sends it with its place in the text', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN' });
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await write(wrapper, 'Mirá');
+    editorOf(wrapper).commands.insertContent(' ');
+    pasteImage(wrapper);
+    await flushPromises();
+    expect(fieldOf(wrapper).get('img').attributes('src')).toBe(`/api/tickets/t1/attachments/${IMAGE}?disposition=inline`);
+    expect(wrapper.get('[data-part="attachments"]').text()).toContain('captura.png');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([[`Mirá ![captura](attachment:${IMAGE})`, [IMAGE], false]]);
+    wrapper.unmount();
+  });
+
+  it('takes a file out of the text when the agent removes it from the reply', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN' });
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await write(wrapper, 'Mirá');
+    editorOf(wrapper).commands.insertContent(' ');
+    pasteImage(wrapper);
+    await flushPromises();
+    await wrapper.get('[data-part="attachment-item"] button').trigger('click');
+    await flushPromises();
+    expect(fieldOf(wrapper).find('img').exists()).toBe(false);
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([['Mirá', [], false]]);
+    wrapper.unmount();
+  });
+
+  it('cannot be written in while the mailbox is read-only', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', locked: true } });
+    await flushPromises();
+    expect(fieldOf(wrapper).attributes()).toMatchObject({ contenteditable: 'false', 'aria-disabled': 'true' });
   });
 
   it('sends a reply that only carries a file (ADR-0049 §7), once the file arrived', async () => {
@@ -50,6 +132,7 @@ describe('the reply composer (ADR-0008)', () => {
 
   it('does not send an empty reply', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toBeUndefined();
   });
@@ -68,12 +151,12 @@ describe('the reply composer (ADR-0008)', () => {
 
   it('sends the mark only when it is checked, and starts the next reply without it', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
-    await wrapper.get('textarea').setValue('Seguimos revisando');
+    await write(wrapper, 'Seguimos revisando');
     await wrapper.get('form').trigger('submit');
     await wrapper.setProps({ busy: true });
     await wrapper.setProps({ busy: false });
     await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
-    await wrapper.get('textarea').setValue('¿Puedes enviarnos una captura?');
+    await write(wrapper, '¿Puedes enviarnos una captura?');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toEqual([['Seguimos revisando', [], false], ['¿Puedes enviarnos una captura?', [], true]]);
     (wrapper.vm as unknown as { clear: () => void }).clear();
@@ -85,7 +168,7 @@ describe('the reply composer (ADR-0008)', () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
     await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
     await wrapper.setProps({ offerAwaitMark: false });
-    await wrapper.get('textarea').setValue('Hola');
+    await write(wrapper, 'Hola');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('submit')).toEqual([['Hola', [], false]]);
   });
@@ -93,7 +176,7 @@ describe('the reply composer (ADR-0008)', () => {
   // R3-001: when the API refuses the mark (REPLY_MARK_NOT_APPLICABLE, the escalation was closed meanwhile), the agent unchecks it and sends the same text again.
   it('sends again without the mark once it is unchecked after a refusal', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1', offerAwaitMark: true } });
-    await wrapper.get('textarea').setValue('¿Nos envías una captura?');
+    await write(wrapper, '¿Nos envías una captura?');
     await wrapper.get('[data-part="await-customer-reply"] input').setValue(true);
     await wrapper.get('form').trigger('submit');
     await wrapper.get('[data-part="await-customer-reply"] input').setValue(false);
@@ -109,13 +192,7 @@ describe('the reply composer (ADR-0008)', () => {
       attachments: [{ id: 'c1', fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }],
       skipped: [{ fileName: 'virus.pdf', reason: 'INFECTED' }],
     };
-    const field = (wrapper: ReturnType<typeof mount>) => wrapper.get('textarea').element as HTMLTextAreaElement;
-    async function type(wrapper: ReturnType<typeof mount>, text: string, caret = text.length): Promise<void> {
-      field(wrapper).value = text;
-      field(wrapper).setSelectionRange(caret, caret);
-      await wrapper.get('textarea').trigger('input');
-      await flushPromises();
-    }
+    const type = write;
 
     it('refuses before sending a copy that would take the reply over its 18 MB, and sends the others', async () => {
       const MIB = 1024 * 1024;
@@ -152,8 +229,8 @@ describe('the reply composer (ADR-0008)', () => {
       await wrapper.get('[role="option"]').trigger('click');
       await flushPromises();
       expect(fetchMock).toHaveBeenLastCalledWith('/api/canned-responses/r1/render', { method: 'POST', body: { composer: 'CUSTOMER_REPLY', ticketId: 't1' } });
-      expect(field(wrapper).value).toBe('Hola Jane.Te devolvemos el dinero. Gracias');
-      expect(field(wrapper).selectionStart).toBe(34);
+      expect(textOf(wrapper)).toBe('Hola Jane.Te devolvemos el dinero. Gracias');
+      expect(editorOf(wrapper).state.selection.from).toBe(1 + 34);
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
       expect(wrapper.get('[data-part="attachments"]').text()).toContain('guia.pdf');
       expect(wrapper.get('[data-part="quick-reply-skipped"]').text()).toContain('virus.pdf: el antivirus lo bloqueó');
@@ -171,15 +248,14 @@ describe('the reply composer (ADR-0008)', () => {
       const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
       await type(wrapper, 'Hola /reem');
       expect(fetchMock).toHaveBeenCalledWith('/api/canned-responses?composer=CUSTOMER_REPLY&ticketId=t1&q=reem');
-      const textarea = wrapper.get('textarea');
-      expect(textarea.attributes('aria-controls')).toBe(wrapper.get('[role="listbox"]').attributes('id'));
-      expect(textarea.attributes('aria-activedescendant')).toBe(wrapper.get('[role="option"]').attributes('id'));
+      const field = fieldOf(wrapper);
+      expect(field.attributes('aria-controls')).toBe(wrapper.get('[role="listbox"]').attributes('id'));
+      expect(field.attributes('aria-activedescendant')).toBe(wrapper.get('[role="option"]').attributes('id'));
       expect(wrapper.find('input[role="combobox"]').exists()).toBe(false);
-      await textarea.trigger('keydown', { key: 'Enter' });
-      await flushPromises();
-      expect(field(wrapper).value).toBe('Hola Te devolvemos el dinero.');
+      await press(wrapper, 'Enter');
+      expect(textOf(wrapper)).toBe('Hola Te devolvemos el dinero.');
       expect(wrapper.emitted('submit')).toBeUndefined();
-      expect(textarea.attributes('aria-activedescendant')).toBeUndefined();
+      expect(fieldOf(wrapper).attributes('aria-activedescendant')).toBeUndefined();
       wrapper.unmount();
     });
 
@@ -190,12 +266,39 @@ describe('the reply composer (ADR-0008)', () => {
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
       await type(wrapper, 'y/o /re');
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(true);
-      await wrapper.get('textarea').trigger('keydown', { key: 'Escape' });
+      await press(wrapper, 'Escape');
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
       await type(wrapper, 'y/o /ree');
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(false);
       await type(wrapper, 'y/o /ree /');
       expect(wrapper.find('[data-part="quick-reply-picker"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    // ADR-0087 §6: a quick reply's text is markdown; one that does not parse goes in as its literal text.
+    it('inserts a quick reply with its formatting and its inline files, and one that does not parse as literal text', async () => {
+      const formatted = { ...rendered, text: `Seguí la **guía**: [guia.pdf](attachment:${FILE})`, attachments: [{ id: FILE, fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }], skipped: [] };
+      (globalThis as Record<string, unknown>).$fetch = vi
+        .fn()
+        .mockResolvedValueOnce({ items: [offered] })
+        .mockResolvedValueOnce(formatted)
+        .mockResolvedValueOnce({ items: [offered] })
+        .mockResolvedValueOnce({ ...rendered, text: '<b>hola</b>', attachments: [], skipped: [] });
+      const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+      await flushPromises();
+      await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[role="option"]').trigger('click');
+      await flushPromises();
+      expect(fieldOf(wrapper).get('strong').text()).toBe('guía');
+      expect(fieldOf(wrapper).get('[data-kind="file"]').text()).toBe('guia.pdf');
+      await wrapper.get('[data-part="open-quick-replies"]').trigger('click');
+      await flushPromises();
+      await wrapper.get('[role="option"]').trigger('click');
+      await flushPromises();
+      expect(textOf(wrapper)).toBe('Seguí la guía: guia.pdf<b>hola</b>');
+      await wrapper.get('form').trigger('submit');
+      expect(wrapper.emitted('submit')).toEqual([[`Seguí la **guía**: [guia.pdf](attachment:${FILE})\\<b\\>hola\\</b\\>`, [FILE], false]]);
       wrapper.unmount();
     });
 

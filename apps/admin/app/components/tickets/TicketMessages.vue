@@ -7,7 +7,8 @@ import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
-import { formatBytes } from '../../utils/attachments';
+import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
+import { inlineAttachmentIds } from '../../utils/rich-text';
 import { inlineSegments, splitEmailBody } from '../../utils/email-message';
 import type { BodySegment } from '../../utils/email-message';
 import { mergeTimeline } from '../../utils/ticket-activity';
@@ -17,6 +18,7 @@ import ActivityFact from './ActivityFact.vue';
 import EmailText from './EmailText.vue';
 import InternalNote from './InternalNote.vue';
 import MessageAttachments from './MessageAttachments.vue';
+import MessageMarkdown from './MessageMarkdown.vue';
 
 /**
  * The conversation. What the customer can read (a public message) and what only the team reads (an internal note) are drawn so that they cannot be mistaken for each other: a note
@@ -128,6 +130,28 @@ const bodyOf = (message: Message): MessageBody => {
 };
 const bodies = computed(() => new Map(props.messages.map((message) => [message.id, bodyOf(message)])));
 const bodyText = (message: Message): MessageBody => bodies.value.get(message.id) ?? bodyOf(message);
+/**
+ * ADR-0087 §8: what an agent wrote in the subset (`MARKDOWN`) is drawn by `MessageMarkdown`, its reply's signature too (A7: in the format of the body); a PLAIN
+ * message, including an agent's from before, keeps the path it had. An inline image shows through the preview route of the message's own file and an inline
+ * file is its download chip, while the file can be shown; the files the text shows in its place are not listed again under it.
+ */
+const isMarkdown = (message: Message): boolean => message.bodyFormat === 'MARKDOWN';
+const fileOf = (message: Message, attachmentId: string) => message.attachments.find((attachment) => attachment.id === attachmentId);
+const imageSourceOf = (message: Message) => (attachmentId: string): string | undefined => {
+  const file = fileOf(message, attachmentId);
+  return file !== undefined && !isExpired(file) && isPreviewable(file) ? attachmentUrl(props.ticketId, attachmentId, true) : undefined;
+};
+const fileHrefOf = (message: Message) => (attachmentId: string): string | undefined => {
+  const file = fileOf(message, attachmentId);
+  return file !== undefined && !isExpired(file) && isDownloadable(file) ? attachmentUrl(props.ticketId, attachmentId) : undefined;
+};
+/** A signature's images are files of the product's signature, which have no route of the ticket: they show their words. */
+const noImageSource = (): undefined => undefined;
+const inlineIds = computed(() => new Map(props.messages.map((message) => [message.id, isMarkdown(message) ? inlineAttachmentIds(message.body) : new Set<string>()])));
+const listedAttachments = (message: Message): Message['attachments'] => {
+  const inline = inlineIds.value.get(message.id);
+  return inline === undefined || inline.size === 0 ? message.attachments : message.attachments.filter((attachment) => !inline.has(attachment.id));
+};
 // ADR-0078 §4: an author imported from another help desk is only the name it had there, never an agent of the directory.
 const author = (message: Message, contactName: string, lookup: Lookup): string => {
   const { author: by } = message;
@@ -173,11 +197,22 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         :author="author(item.message, contactName, lookup)"
         :created-at="item.message.createdAt"
         :body="item.message.body"
-      />
+      >
+        <template
+          v-if="isMarkdown(item.message)"
+          #default
+        >
+          <MessageMarkdown
+            :body="item.message.body"
+            :image-source="imageSourceOf(item.message)"
+            :file-href="fileHrefOf(item.message)"
+          />
+        </template>
+      </InternalNote>
       <MessageAttachments
         v-if="item.message.visibility === 'INTERNAL'"
         :ticket-id="ticketId"
-        :attachments="item.message.attachments"
+        :attachments="listedAttachments(item.message)"
       />
       <article
         v-else
@@ -203,7 +238,19 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         >
           {{ t('tickets.email.unverified') }}
         </p>
+        <div
+          v-if="isMarkdown(item.message)"
+          class="message__body message__body--rich"
+          data-part="body"
+        >
+          <MessageMarkdown
+            :body="item.message.body"
+            :image-source="imageSourceOf(item.message)"
+            :file-href="fileHrefOf(item.message)"
+          />
+        </div>
         <p
+          v-else
           class="message__body"
           data-part="body"
         ><EmailText
@@ -251,10 +298,22 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         </ul>
         <MessageAttachments
           :ticket-id="ticketId"
-          :attachments="item.message.attachments"
+          :attachments="listedAttachments(item.message)"
         />
+        <div
+          v-if="item.message.reply?.signature && isMarkdown(item.message)"
+          class="message__signature message__signature--rich"
+          data-part="signature"
+          :aria-label="t('tickets.delivery.signature')"
+        >
+          <MessageMarkdown
+            :body="item.message.reply.signature"
+            :image-source="noImageSource"
+            compact
+          />
+        </div>
         <p
-          v-if="item.message.reply?.signature"
+          v-else-if="item.message.reply?.signature"
           class="message__signature"
           data-part="signature"
           :aria-label="t('tickets.delivery.signature')"
@@ -448,6 +507,12 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--triage-urgent-ink);
+}
+
+/* A drawn markdown body or signature keeps its own paragraphs and lists. */
+.message__body--rich,
+.message__signature--rich {
+  white-space: normal;
 }
 
 .message__quote summary,

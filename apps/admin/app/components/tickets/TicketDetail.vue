@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { AgentMe, CommonReply } from '@tasuke/sdk';
+import type { AgentMe, CommonReply, MessageBodyFormat } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
@@ -272,7 +272,7 @@ async function addNote(body: string, attachmentIds: string[]): Promise<void> {
  * Replies (ADR-0008): a reply is scheduled until the end of the product's undo window; its author undoes it from the thread and gets the text back in the composer. While one is
  * on its way the countdown moves every second and the ticket is read again every two, so the agent sees it leave (or fail, with a resend for the owner team).
  */
-const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string) => void; focus: () => void }>('replyComposer');
+const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat) => void; focus: () => void }>('replyComposer');
 const replyBusy = ref<string>();
 /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
 async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false): Promise<void> {
@@ -283,12 +283,12 @@ async function reply(body: string, attachmentIds: string[], awaitCustomerReply =
 async function undoReply(messageId: string): Promise<void> {
   replyBusy.value = messageId;
   const forTicket = props.ticketId;
-  const text = await store.cancelReply(messageId);
+  const undone = await store.cancelReply(messageId);
   replyBusy.value = undefined;
-  if (text === undefined || forTicket !== props.ticketId) return;
+  if (undone === undefined || forTicket !== props.ticketId) return;
   composing.value = 'reply';
   await nextTick();
-  replyComposer.value?.restore(text);
+  replyComposer.value?.restore(undone.body, undone.bodyFormat);
 }
 
 /** Opens a composer, the field focused; the other one closes. */

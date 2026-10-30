@@ -4,6 +4,7 @@ import { formatDateTime } from '../../utils/format';
 /**
  * An internal note: a pale amber card pinned by a blank strip of amber tape (no letters, straight ends: the zig-zag cut is the priority tape's alone) and headed by one sentence-case line that says it
  * does not reach the customer. It is the only place the panel draws private content, so it can never be taken for a message the customer reads.
+ * A note written in the markdown subset (ADR-0087 §8) gives its drawn body in the default slot; a PLAIN one is its text, as before.
  */
 const props = defineProps<{ author: string; createdAt: string; body: string; timeZone?: string }>();
 const { t, locale } = useI18n();
@@ -24,7 +25,15 @@ const { t, locale } = useI18n();
         data-part="label"
       >{{ t('tickets.note.heading') }}</span>
     </header>
+    <div
+      v-if="$slots.default"
+      class="note__body note__body--rich"
+      data-part="body"
+    >
+      <slot />
+    </div>
     <p
+      v-else
       class="note__body"
       data-part="body"
     >{{ props.body }}</p>
@@ -74,6 +83,11 @@ const { t, locale } = useI18n();
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-inline-size: 70ch;
+}
+
+/* A drawn markdown body keeps its own paragraphs and lists. */
+.note__body--rich {
+  white-space: normal;
 }
 
 .note__foot {
