@@ -3,6 +3,8 @@
 - Estado: Aceptada (2026-10-24)
 - Implementación: Completa
 - Decidida por: el dueño del producto (aceptada el 2026-10-24)
+- Modificada por: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (condiciones por etiqueta del ticket y de la
+  empresa; agregar y quitar una etiqueta del ticket como acción)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,
   cambió el estado, cambió el asignado, la prioridad o el tema, se venció el SLA y una derivación se creó; condiciones por

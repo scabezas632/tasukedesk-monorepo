@@ -24,7 +24,7 @@
   [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (historial),
   [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (tickets relacionados y copia de adjuntos),
   [ADR-0078](0078-importador-de-tickets-desde-zendesk.md) (un ticket que no dispara «ticket creado»),
-  [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (etiquetas, propuesta)
+  [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (etiquetas)
 
 ## Contexto
 Un ticket llega a veces al producto equivocado: el cliente elige otro producto en el widget, escribe al buzón de

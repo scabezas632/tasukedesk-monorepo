@@ -1,9 +1,10 @@
 # ADR-0091: Etiquetas de tickets y de empresas
 
-- Estado: Propuesta (no implementar hasta aceptar)
-- Implementación: Pendiente (propuesta sin aceptar; no existen etiquetas de tickets ni de empresas en el código)
+- Estado: Aceptada (2026-10-30)
+- Implementación: Pendiente (aceptada el 2026-10-30; no existen etiquetas de tickets ni de empresas en el código)
+- Decidida por: el dueño del producto (aceptada el 2026-10-30)
 - Fecha: 2026-10-29
-- Modifica (al aceptarse): [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y
+- Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y
   de la empresa; §3: agregar y quitar una etiqueta del ticket como acción)
 - Decisiones de producto (2026-10-29): las etiquetas son marcas internas y múltiples (por ejemplo, «riesgo de
   churn») que complementan al tema, que sigue siendo la clasificación única y estable del ticket. Un catálogo por
