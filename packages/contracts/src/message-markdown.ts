@@ -297,7 +297,7 @@ type DelimiterChar = '*' | '~' | '+';
 
 type Piece =
   | { readonly kind: 'node'; readonly node: MarkdownInline }
-  | { readonly kind: 'delimiter'; readonly char: DelimiterChar; count: number; readonly canOpen: boolean; readonly canClose: boolean }
+  | { readonly kind: 'delimiter'; readonly char: DelimiterChar; count: number; readonly length: number; readonly canOpen: boolean; readonly canClose: boolean }
   | { readonly kind: 'bracket'; readonly image: boolean; active: boolean };
 
 const flanking = (previous: string | undefined, next: string | undefined): { canOpen: boolean; canClose: boolean } => {
@@ -359,7 +359,7 @@ const parseInlines = (source: string, line: number): MarkdownInline[] => {
         continue;
       }
       flush();
-      pieces.push({ kind: 'delimiter', char, count: run, ...flanking(source[index - 1], source[index + run]) });
+      pieces.push({ kind: 'delimiter', char, count: run, length: run, ...flanking(source[index - 1], source[index + run]) });
       index += run;
       continue;
     }
@@ -460,7 +460,13 @@ const markOf = (char: DelimiterChar, use: number): MarkdownMark => {
   return use === 2 ? 'strong' : 'emphasis';
 };
 
-/** The delimiter algorithm of CommonMark (without its rule of three), over the pieces of one run of inline text. */
+const breaksRuleOfThree = (opener: Extract<Piece, { kind: 'delimiter' }>, closer: Extract<Piece, { kind: 'delimiter' }>): boolean =>
+  opener.char === '*' && (opener.canClose || closer.canOpen) && (opener.length + closer.length) % 3 === 0 && !(opener.length % 3 === 0 && closer.length % 3 === 0);
+
+/**
+ * The delimiter algorithm of CommonMark over the pieces of one run of inline text, rule of three included: when either run can both open and close, the two
+ * runs match only if their lengths do not add up to a multiple of three (unless both are), so `**a*b***` reads as bold around `a` and an italic `b`.
+ */
 const processEmphasis = (pieces: Piece[]): void => {
   let closerAt = 0;
   while (closerAt < pieces.length) {
@@ -472,7 +478,7 @@ const processEmphasis = (pieces: Piece[]): void => {
     let openerAt = closerAt - 1;
     while (openerAt >= 0) {
       const candidate = pieces[openerAt] as Piece;
-      if (candidate.kind === 'delimiter' && candidate.char === closer.char && candidate.canOpen && candidate.count > 0) break;
+      if (candidate.kind === 'delimiter' && candidate.char === closer.char && candidate.canOpen && candidate.count > 0 && !breaksRuleOfThree(candidate, closer)) break;
       openerAt -= 1;
     }
     if (openerAt < 0) {
@@ -791,8 +797,31 @@ const markdownOfList = (list: MarkdownList): string =>
 
 const MARKS: Record<MarkdownMark, string> = { strong: '**', emphasis: '*', underline: '++', strike: '~~' };
 
+const isWordChar = (char: string | undefined): boolean => char !== undefined && char !== '' && !WHITESPACE.test(char) && !PUNCTUATION.test(char);
+const EDGE_PUNCTUATION_START = /^[\p{P}\p{S}]+/u;
+const EDGE_PUNCTUATION_END = /[\p{P}\p{S}]+$/u;
+
+/**
+ * Marks that read back as written. A mark whose text starts with punctuation right after a letter, or ends with it right before one, would not open or
+ * close for the parser (CommonMark's flanking), so that punctuation goes just outside the mark: `**a.**b` is written `**a**.b`. The words never change.
+ */
+const withReadableMarks = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
+  nodes.flatMap((node, position): MarkdownInline[] => {
+    if (node.type !== 'strong' && node.type !== 'emphasis' && node.type !== 'underline' && node.type !== 'strike') return [node];
+    const neighbour = (at: number): string => (at < 0 || at >= nodes.length ? '' : plainOfInlines([nodes[at] as MarkdownInline], { linkAddresses: false }));
+    const children = [...node.children];
+    const first = children[0];
+    const lead = isWordChar(neighbour(position - 1).slice(-1)) && first?.type === 'text' ? (EDGE_PUNCTUATION_START.exec(first.value)?.[0] ?? '') : '';
+    if (lead !== '' && first?.type === 'text') children[0] = { type: 'text', value: first.value.slice(lead.length) };
+    const last = children[children.length - 1];
+    const trail = isWordChar(neighbour(position + 1).slice(0, 1)) && last?.type === 'text' ? (EDGE_PUNCTUATION_END.exec(last.value)?.[0] ?? '') : '';
+    if (trail !== '' && last?.type === 'text') children[children.length - 1] = { type: 'text', value: last.value.slice(0, last.value.length - trail.length) };
+    const marked: MarkdownInline = { type: node.type, children: children.filter((child) => child.type !== 'text' || child.value !== '') };
+    return [...(lead === '' ? [] : [{ type: 'text' as const, value: lead }]), marked, ...(trail === '' ? [] : [{ type: 'text' as const, value: trail }])];
+  });
+
 const markdownOfInlines = (nodes: readonly MarkdownInline[]): string =>
-  nodes
+  withReadableMarks(nodes)
     .map((node) => {
       switch (node.type) {
         case 'text':

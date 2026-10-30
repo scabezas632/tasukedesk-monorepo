@@ -380,6 +380,25 @@ describe('writing a document back as markdown', () => {
     expect(parsed(toMessageMarkdown(document))).toEqual(document);
   });
 
+  it.each([
+    ['bold whose last word is italic', [{ type: 'strong', children: [{ type: 'text', value: 'a ' }, { type: 'emphasis', children: [{ type: 'text', value: 'b' }] }] }]],
+    ['bold whose first word is italic', [{ type: 'strong', children: [{ type: 'emphasis', children: [{ type: 'text', value: 'a' }] }, { type: 'text', value: ' b' }] }]],
+    ['bold ending in an italic word with no space between (`**a*b***`)', [{ type: 'strong', children: [{ type: 'text', value: 'a' }, { type: 'emphasis', children: [{ type: 'text', value: 'b' }] }] }]],
+    ['italic inside a word of bold', [{ type: 'strong', children: [{ type: 'text', value: 'a' }, { type: 'emphasis', children: [{ type: 'text', value: 'b' }] }, { type: 'text', value: 'c' }] }]],
+  ] as const)('round-trips %s', (_, children) => {
+    const document = { blocks: [{ type: 'paragraph', children }] } as unknown as MarkdownDocument;
+    expect(parsed(toMessageMarkdown(document))).toEqual(document);
+  });
+
+  it.each([
+    ['ends in punctuation before a letter', [{ type: 'strong', children: [{ type: 'text', value: 'a.' }] }, { type: 'text', value: 'b' }], 'a.b'],
+    ['starts with punctuation after a letter', [{ type: 'text', value: 'a' }, { type: 'emphasis', children: [{ type: 'text', value: '¡b' }] }], 'a¡b'],
+  ] as const)('keeps the words and their marks when emphasis %s', (_, children, text) => {
+    const back = parsed(toMessageMarkdown({ blocks: [{ type: 'paragraph', children }] } as unknown as MarkdownDocument));
+    expect(toPlainText(back)).toBe(text);
+    expect(JSON.stringify(back)).toMatch(/"type":"(strong|emphasis)"/);
+  });
+
   it('moves the spaces at the edges of emphasis outside its marks', () => {
     const document: MarkdownDocument = {
       blocks: [{ type: 'paragraph', children: [{ type: 'text', value: 'a' }, { type: 'strong', children: [{ type: 'text', value: ' b ' }] }, { type: 'text', value: 'c' }] }],
