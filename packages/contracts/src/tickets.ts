@@ -494,7 +494,7 @@ function withoutRepeats(values: readonly unknown[]): unknown[] {
 /**
  * The filters of `GET /v1/tickets` (docs/04 "Consultas"): the personal inbox (`assignee=me`), the queue nobody has taken
  * (`assignee=unassigned`), the queue of a team, the tickets of a status category. They only take tickets away from what the agent may
- * see, which the API decides. `ownerTeamId`, `statusCategory`, `assignee`, `priority` and `topicId` take several values each (`oneOrMany`): a ticket matches one of
+ * see, which the API decides. `ownerTeamId`, `statusCategory`, `assignee`, `priority`, `topicId`, `tagId` and `companyTagId` take several values each (`oneOrMany`): a ticket matches one of
  * the values of a filter (OR) and every filter given (AND). A query string is text, so `limit` is read as a number; a page is 1 to 100 tickets (25 when it is not
  * given). The order is `sort` (newest first by default) and `cursor` is whatever the previous page answered as `nextCursor`, for the same sort. STRICT: a parameter
  * nobody declared is refused, not ignored.
@@ -539,6 +539,13 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   companyId: id.optional(),
   contactId: id.optional(),
+  /**
+   * ADR-0091 §4: the tickets that have any of these tags of their own (`tagId`), and the tickets whose company has any of these tags in the ticket's product
+   * (`companyTagId`), by id. Each takes several values like the other filters; they only take tickets away and never order the list. The company's tags are a
+   * reflection of the company that follows a change of its tags a moment late (the outbox relay).
+   */
+  tagId: oneOrMany(id).optional(),
+  companyTagId: oneOrMany(id).optional(),
   /**
    * `true` lists the discarded tickets instead of the ones in a workflow (ADR-0024: they are not in the normal list), with the same visibility rules. Each item says why and
    * when it was discarded (`discard`). `false` is the normal list. A query string is text, so it is the word.
@@ -601,6 +608,10 @@ export const ticketListItemSchema = z
      * discarded ticket, which is in no workflow.
      */
     workflowVersion: z.number().int().min(1).nullable(),
+    /** ADR-0091 §4: the ticket's own tags, by id (names come from the product's catalog). Internal: never in a customer contract. */
+    tagIds: z.array(id).max(50),
+    /** ADR-0091 §4: the tags of the ticket's company in its product, by id, shown apart from the ticket's own; empty without a company. */
+    companyTagIds: z.array(id).max(50),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

@@ -223,6 +223,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   it('declares no tags in what a customer reads: their ticket or their list of tickets', () => {
     expect(Object.keys(customerTicketViewSchema.shape)).not.toContain('tagIds');
     expect(Object.keys(customerTicketListItemSchema.shape)).not.toContain('tagIds');
+    for (const schema of [customerTicketViewSchema, customerTicketListItemSchema]) expect(Object.keys(schema.shape)).not.toContain('companyTagIds'); // ADR-0091 §4, §6
   });
 
   // ADR-0091 §2: the agent reads the tags of the ticket, by id, at most the 50 a ticket keeps.
@@ -490,9 +491,9 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
 
     it('takes the product and the filters of the list, and a list of statuses as comma-separated ids', () => {
       expect(ticketStatusCountsQuerySchema.parse({ productId: ID })).toEqual({ productId: ID });
-      const query = { productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: 'me', priority: 'URGENT', topicId: OTHER, topicScope: 'subtree', companyId: OTHER, contactId: ID, discarded: 'false', breached: 'true', number: 'IBU-7', statusIds: `${ID},${OTHER}` };
+      const query = { productId: ID, ownerTeamId: OTHER, statusCategory: 'OPEN', assignee: 'me', priority: 'URGENT', topicId: OTHER, topicScope: 'subtree', companyId: OTHER, contactId: ID, discarded: 'false', breached: 'true', number: 'IBU-7', statusIds: `${ID},${OTHER}`, tagId: ID, companyTagId: OTHER };
       // The filters that take several values read one as a list of one, as in the list.
-      expect(ticketStatusCountsQuerySchema.parse(query)).toEqual({ ...query, ownerTeamId: [OTHER], statusCategory: ['OPEN'], assignee: ['me'], priority: ['URGENT'], topicId: [OTHER] });
+      expect(ticketStatusCountsQuerySchema.parse(query)).toEqual({ ...query, ownerTeamId: [OTHER], statusCategory: ['OPEN'], assignee: ['me'], priority: ['URGENT'], topicId: [OTHER], tagId: [ID], companyTagId: [OTHER] });
       expect(ticketStatusCountsQuerySchema.parse({ productId: ID, statusIds: STATUSES.join(',') }).statusIds).toBe(STATUSES.join(','));
     });
 
@@ -671,6 +672,12 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
         expect(listTicketsQuerySchema.parse({ zendeskNumber: '12345' }).zendeskNumber).toBe('12345');
       });
 
+      // ADR-0091 §4: the tags of the ticket and of its company, each one value or several, like the other filters.
+      it('takes the tags of the ticket and the tags of its company, one or several each', () => {
+        expect(listTicketsQuerySchema.parse({ tagId: ID, companyTagId: [ID, OTHER] })).toEqual({ tagId: [ID], companyTagId: [ID, OTHER] });
+        for (const query of [{ tagId: 'churn' }, { companyTagId: [ID, 'churn'] }, { tagId: [] }]) expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+
       it('takes a limit of 1 and of 100, the bounds of a page', () => {
         expect(listTicketsQuerySchema.parse({ limit: '1' }).limit).toBe(1);
         expect(listTicketsQuerySchema.parse({ limit: '100' }).limit).toBe(100);
@@ -696,7 +703,21 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       excerpt: 'My invoice is wrong',
       discard: null,
       workflowVersion: 1,
+      tagIds: [OTHER],
+      companyTagIds: [],
     };
+
+    // ADR-0091 §4: a row shows the ticket's tags and, apart, its company's; both always there (empty for none), ids only.
+    it("carries the ticket's tags and its company's apart, never leaves either out, and takes ids only", () => {
+      const tagged = { ...item, tagIds: [ID, OTHER], companyTagIds: [OTHER] };
+      expect(ticketListSchema.parse({ items: [tagged], nextCursor: null }).items[0]).toMatchObject({ tagIds: [ID, OTHER], companyTagIds: [OTHER] });
+      for (const field of ['tagIds', 'companyTagIds']) {
+        const without: Record<string, unknown> = { ...item };
+        delete without[field];
+        expect(ticketListSchema.safeParse({ items: [without], nextCursor: null }).success, field).toBe(false);
+        expect(ticketListSchema.safeParse({ items: [{ ...item, [field]: ['Riesgo de churn'] }], nextCursor: null }).success, field).toBe(false);
+      }
+    });
 
     // ADR-0078 §5: an imported row says where it came from and the number it had there; a row of a ticket opened here says nothing of it.
     it('carries where an imported row came from and its number there, and nothing for a ticket opened here', () => {

@@ -73,6 +73,8 @@ const rowToWire = ({ sla, ...row }: TicketListItem): WireTicketList['items'][num
   createdAt: iso(row.createdAt),
   lastMessageAt: iso(row.lastMessageAt),
   discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: iso(row.discard.discardedAt) },
+  tagIds: [...row.tagIds], // ADR-0091 §4: the ticket's own tags and, apart, its company's
+  companyTagIds: [...row.companyTagIds],
 });
 
 /**
@@ -198,6 +200,8 @@ export class TicketsController {
         ...(query.priority === undefined ? {} : { priorities: query.priority }),
         ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
+        ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4
+        ...(query.companyTagId === undefined ? {} : { companyTagIds: query.companyTagId }),
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
@@ -235,6 +239,8 @@ export class TicketsController {
         ...(body.priority === undefined ? {} : { priorities: body.priority }),
         ...(body.topicId === undefined ? {} : { topicIds: body.topicId }),
         ...(body.topicScope === undefined ? {} : { topicScope: body.topicScope }),
+        ...(body.tagId === undefined ? {} : { tagIds: body.tagId }), // ADR-0091 §4
+        ...(body.companyTagId === undefined ? {} : { companyTagIds: body.companyTagId }),
         ...(body.companyId === undefined ? {} : { companyId: body.companyId }),
         ...(body.contactId === undefined ? {} : { contactId: body.contactId }),
         ...(body.discarded === undefined ? {} : { discarded: body.discarded }),
@@ -277,6 +283,8 @@ export class TicketsController {
         ...(query.priority === undefined ? {} : { priorities: query.priority }),
         ...(query.topicId === undefined ? {} : { topicIds: query.topicId }),
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
+        ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4
+        ...(query.companyTagId === undefined ? {} : { companyTagIds: query.companyTagId }),
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),

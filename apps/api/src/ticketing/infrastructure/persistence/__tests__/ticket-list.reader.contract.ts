@@ -20,6 +20,8 @@ export interface TicketListReaderWorld {
   readonly reader: TicketListReader;
   readonly tickets: TicketRepository;
   reset(): Promise<void>;
+  /** ADR-0091 §4: sets the read field `companyTagIds` of a stored ticket, as its keeper (`RefreshTicketCompanyTags`) would; no use case of the ticket writes it. */
+  setCompanyTagIds(ticketId: string, tagIds: readonly string[]): Promise<void>;
 }
 
 export const PRODUCT_A = '00000000-0000-7000-8000-0000000000aa';
@@ -116,6 +118,8 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         discard: null,
         sla: null,
         workflowVersion: 1, // ADR-0064 §5: the version of the workflow the ticket is in, for the board to read its edges
+        tagIds: [], // ADR-0091 §4: the ticket's own tags
+        companyTagIds: [], // and, apart, its company's (a ticket stored before them has none)
       });
       expect(rows[0]).toMatchObject({ id: second, subject: null, excerpt: 'My invoice is wrong' });
       expect(JSON.stringify(rows)).not.toContain(SECRET_EMAIL);
@@ -582,6 +586,61 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(new Set(await ids({ topicIds: [TOPIC_2.toUpperCase(), TOPIC_1] }))).toEqual(new Set([one, two]));
         expect(await ids({ topicIds: [TOPIC_1, 'billing'] })).toEqual([]); // one value that is not an id: nothing, never a fault
         expect(await ids({ topicIds: [] })).toEqual([]);
+      });
+    });
+
+    // ADR-0091 §4: the tags of the ticket and the tags of its company (the read field), with the semantics of the other filters: any of the values of one filter, every
+    // filter given. They only take tickets away.
+    describe("the tag filters: the ticket's own tags and its company's", () => {
+      const CHURN = '00000000-0000-7000-8000-0000000000a1';
+      const MIGRATION = '00000000-0000-7000-8000-0000000000a2';
+      const SALES = '00000000-0000-7000-8000-0000000000a3';
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<Set<string>> =>
+        new Set((await world.reader.page({ scope: teamScopeOf(actor), limit: 50, ...criteria })).map((r) => r.id));
+
+      it("narrows by the ticket's tags: any of them, with the other filters, never widening the scope; none or a value that is not an id is nothing", async () => {
+        const [churn, both, migration, urgentChurn] = [
+          await seed({ tagIds: [CHURN] }),
+          await seed({ tagIds: [MIGRATION, CHURN] }),
+          await seed({ tagIds: [MIGRATION] }),
+          await seed({ tagIds: [CHURN], priority: 'URGENT', ownerTeamId: TEAM_2 }),
+        ];
+        await seed({ tagIds: [] });
+        await seed({ tagIds: [SALES] });
+        expect(await ids({ tagIds: [CHURN] })).toEqual(new Set([churn, both, urgentChurn]));
+        expect(await ids({ tagIds: [CHURN, MIGRATION.toUpperCase()] })).toEqual(new Set([churn, both, migration, urgentChurn]));
+        expect(await ids({ tagIds: [CHURN], priorities: ['URGENT'] })).toEqual(new Set([urgentChurn]));
+        expect(await ids({ tagIds: [CHURN] }, agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual(new Set([churn, both]));
+        expect(await ids({ tagIds: [] })).toEqual(new Set());
+        expect(await ids({ tagIds: [CHURN, 'churn'] })).toEqual(new Set());
+      });
+
+      it("narrows by the company's tags (the read field), and by both kinds at once; each row tells its own tags and its company's apart", async () => {
+        const [a, b, c] = [await seed({ tagIds: [SALES] }), await seed({ tagIds: [] }), await seed({ tagIds: [SALES] })];
+        await seed({});
+        await world.setCompanyTagIds(a, [CHURN]);
+        await world.setCompanyTagIds(b, [MIGRATION, CHURN]);
+        await world.setCompanyTagIds(c, [MIGRATION]);
+        expect(await ids({ companyTagIds: [CHURN] })).toEqual(new Set([a, b]));
+        expect(await ids({ companyTagIds: [CHURN, MIGRATION] })).toEqual(new Set([a, b, c]));
+        expect(await ids({ companyTagIds: [CHURN], tagIds: [SALES] })).toEqual(new Set([a]));
+        expect(await ids({ companyTagIds: [SALES] })).toEqual(new Set()); // a tag of the ticket is not one of its company
+        expect(await ids({ companyTagIds: [] })).toEqual(new Set());
+        expect(await ids({ companyTagIds: ['churn'] })).toEqual(new Set());
+        const rows = await world.reader.page({ scope: teamScopeOf(everyone), limit: 50 });
+        expect(rows.find((row) => row.id === a)).toMatchObject({ tagIds: [SALES], companyTagIds: [CHURN] });
+        expect(rows.find((row) => row.id === b)).toMatchObject({ tagIds: [], companyTagIds: [MIGRATION, CHURN] });
+      });
+
+      it('applies them to the counts of the board and to the rows of a search, which share the criteria', async () => {
+        const [a, b] = [await seed({ tagIds: [CHURN] }), await seed({ tagIds: [MIGRATION] })];
+        await world.setCompanyTagIds(b, [CHURN]);
+        const scope = teamScopeOf(everyone);
+        expect(await world.reader.countByStatus({ scope, productId: PRODUCT_A, tagIds: [CHURN] }, [STATUS_NEW], 100)).toEqual([{ statusId: STATUS_NEW, count: 1 }]);
+        expect(await world.reader.countByStatus({ scope, productId: PRODUCT_A, companyTagIds: [CHURN] }, [STATUS_NEW], 100)).toEqual([{ statusId: STATUS_NEW, count: 1 }]);
+        expect((await world.reader.rowsByIds({ scope, tagIds: [CHURN] }, [a, b])).map((row) => row.id)).toEqual([a]);
+        expect((await world.reader.rowsByIds({ scope, companyTagIds: [CHURN] }, [a, b])).map((row) => row.id)).toEqual([b]);
       });
     });
 

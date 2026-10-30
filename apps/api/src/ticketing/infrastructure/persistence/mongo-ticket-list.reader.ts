@@ -100,7 +100,15 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     const companyId = canonicalUuid(criteria.companyId);
     if (companyId === undefined) return undefined;
     clauses.push({ 'contact.companyId': toBinary(companyId) });
-
+  }
+  // ADR-0091 §4: a tag of the ticket, a tag of its company (the read field). Each is an array: an equality or an `$in` matches a ticket that holds any of the values,
+  // which the multikey indexes `tenantId + tagIds` and `tenantId + companyTagIds` answer. They filter; the order stays the sort's.
+  for (const field of ['tagIds', 'companyTagIds'] as const) {
+    const asked = criteria[field];
+    if (asked === undefined) continue;
+    const tagIds = binariesOf(asked);
+    if (tagIds === null) return undefined;
+    clauses.push({ [field]: anyOf(tagIds) });
   }
   if (criteria.contactId !== undefined) {
     const contactId = canonicalUuid(criteria.contactId);
@@ -209,6 +217,9 @@ const rowOf = (doc: TicketDoc): TicketListRow => {
     // ADR-0064 §5: only a ticket in a workflow has a version; a discarded one is in none (a discard record is enough to say so, whatever the state field holds), and a
     // document written before the field lacks it.
     workflowVersion: doc.state === 'PRODUCT' && (doc.discard ?? null) === null ? (doc.workflowVersion ?? null) : null,
+    // ADR-0091 §4: the ticket's own tags and, apart, its company's (the read field); a ticket stored before them has neither.
+    tagIds: (doc.tagIds ?? []).map(fromBinary),
+    companyTagIds: (doc.companyTagIds ?? []).map(fromBinary),
   };
 };
 

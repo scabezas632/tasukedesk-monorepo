@@ -67,6 +67,10 @@ export interface TicketListCriteria {
   readonly topicIds?: readonly string[];
   /** The tickets whose snapshot of the customer has this company (ADR-0032, updated): the history of a company. */
   readonly companyId?: string;
+  /** ADR-0091 §4: the tickets that have ANY of these tags of their own. Filters, never orders. Empty: none. */
+  readonly tagIds?: readonly string[];
+  /** ADR-0091 §4: the tickets whose company has ANY of these tags in the ticket's product (the read field `companyTagIds`, kept from the outbox). Empty: none. */
+  readonly companyTagIds?: readonly string[];
   /** The tickets of this customer: the history of a customer. */
   readonly contactId?: string;
   /** The exact number people use (`IBU-1042`): at most one ticket, if the scope lets it through. */
@@ -124,6 +128,10 @@ export interface TicketListRow extends Partial<ImportedSource> {
   readonly sla: TicketSlaSnapshot | null;
   /** ADR-0064 §5: the version of the workflow the ticket is in, whose edges say where it can move; `null` for a discarded ticket, which is in none. */
   readonly workflowVersion: number | null;
+  /** ADR-0091 §4: the ticket's own tags, by id, in the order they were added. Internal: only an agent's list carries them. */
+  readonly tagIds: readonly string[];
+  /** ADR-0091 §4: the tags of the ticket's company in its product, by id, apart from the ticket's own (the read field, which follows the company a moment late). */
+  readonly companyTagIds: readonly string[];
 }
 
 /**

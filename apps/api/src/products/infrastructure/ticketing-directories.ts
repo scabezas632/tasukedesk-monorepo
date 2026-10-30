@@ -2,10 +2,12 @@ import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketi
 import type { ProductTeamDirectory } from '../../ticketing/application/ports/product-team.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
+import type { CompanyTagDirectory } from '../../ticketing/application/ports/company-tag.directory.js';
 import type { TagDirectory } from '../../ticketing/application/ports/tag.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
+import type { CompanyTagAssignments } from '../application/ports/company-tag-assignments.js';
 import type { ProductReader } from '../application/ports/product.reader.js';
 import type { TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../ticketing/application/ports/workflow.directory.js';
 import { None, Some } from '../../shared/kernel/result.js';
@@ -88,6 +90,18 @@ export class ProductsTagDirectory implements TagDirectory {
     if (found.isNone()) return new Set();
     const catalog = found.unwrap();
     return new Set(ids.filter((id) => catalog.isActive(id)));
+  }
+}
+
+/**
+ * The tags a company has in a product (ADR-0091 §3), for the inbox's read field of the tickets (§4): the row of `company_tags`, read in the caller's unit of work. A tag
+ * archived since it was given is still the company's until an admin removes it, so it is answered too.
+ */
+export class ProductsCompanyTagDirectory implements CompanyTagDirectory {
+  constructor(private readonly assignments: CompanyTagAssignments) {}
+
+  tagsOf(productId: string, companyId: string): Promise<readonly string[]> {
+    return this.assignments.tagsOf(productId, companyId); // an id that is not one reaches no store
   }
 }
 

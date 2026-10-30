@@ -70,7 +70,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -195,6 +195,10 @@ import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
+import { TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
+import { RefreshTicketCompanyTags } from './application/refresh-ticket-company-tags.js';
+import type { CompanyTagDirectory } from './application/ports/company-tag.directory.js';
+import { MongoTicketCompanyTagsStore } from './infrastructure/persistence/mongo-ticket-company-tags.store.js';
 import { MongoTicketActivityStore } from './infrastructure/persistence/mongo-ticket-activity.store.js';
 import { TicketActivitySchema } from './infrastructure/persistence/ticket-activity.schema.js';
 import type { TicketActivityDoc } from './infrastructure/persistence/ticket-activity.schema.js';
@@ -244,6 +248,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(TICKET_ACTIVITY_STORE) private readonly activity: TicketActivityStore,
     @Inject(FollowContactCompanyByDomain) private readonly followDomain: FollowContactCompanyByDomain,
+    @Inject(RefreshTicketCompanyTags) private readonly companyTags: RefreshTicketCompanyTags,
     @Optional() @Inject(METRICS) metrics?: Metrics,
   ) {
     this.storeReadiness = new AttachmentStoreReadiness(store, clock, new NestAppLogger('AttachmentStore'));
@@ -274,6 +279,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.events.register(new TicketActivityHandler(this.activity));
     // ADR-0092 §2: a contact linked by domain takes its tickets without a company along, as the system.
     this.events.register(new TicketCompanyDomainHandler(this.followDomain));
+    // ADR-0091 §4: the inbox's read field of the company tags, kept from the outbox.
+    this.events.register(new TicketCompanyTagsHandler(this.companyTags));
     this.readiness.register(this.storeReadiness);
   }
 
@@ -560,6 +567,13 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (settings: TicketSearchSettings, catalog: SearchIndexCatalog, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory, metrics: Metrics | undefined) =>
         new ChooseTicketSearchEngine(settings, catalog, ATLAS_SEARCH_INDEXES, events, uow, contexts, new NestAppLogger(ChooseTicketSearchEngine.name), metrics ?? NOOP_METRICS),
       inject: [TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
+    },
+    {
+      // ADR-0091 §4: the read field `companyTagIds` of the tickets, kept from the outbox with the tags the products context holds for each company.
+      provide: RefreshTicketCompanyTags,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext, directory: CompanyTagDirectory, uow: UnitOfWork) =>
+        new RefreshTicketCompanyTags(new MongoTicketCompanyTagsStore(new TenantScopedCollection(model, tenants)), directory, uow, new NestAppLogger(RefreshTicketCompanyTags.name)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT, TICKET_COMPANY_TAG_DIRECTORY, UNIT_OF_WORK],
     },
     {
       provide: TICKET_LIST_READER,

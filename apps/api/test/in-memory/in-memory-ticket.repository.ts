@@ -22,6 +22,8 @@ const sameSplit = (a: TicketSnapshot, b: TicketSnapshot): boolean =>
 /** Same contract as the Mongo repository, including the number and the key of idempotent intake unique per tenant (ADR-0030) and the canonical spelling of ids. */
 export class InMemoryTicketRepository implements TicketRepository {
   private readonly rows = new TenantRows<TicketSnapshot>();
+  /** ADR-0091 §4: the read field `companyTagIds` of each ticket, outside the aggregate: `save` never touches it, as the Mongo store's `$set` never names it. */
+  private readonly companyTags = new TenantRows<readonly string[]>();
   readonly outbox: DomainEvent[] = [];
 
   findById(id: string): Promise<Option<Ticket>> {
@@ -158,8 +160,19 @@ export class InMemoryTicketRepository implements TicketRepository {
     return new Set([...this.rows.values()].flatMap((r) => (r.ownerTeamId === null ? [] : [r.ownerTeamId])));
   }
 
+  /** ADR-0091 §4: the read field of a ticket, as `RefreshTicketCompanyTags` keeps it; empty for a ticket it never wrote. */
+  companyTagIdsOf(ticketId: string): readonly string[] {
+    return [...(this.companyTags.get(ticketId) ?? [])];
+  }
+
+  /** Writes the read field of a ticket (its keeper's write, or a test's). */
+  setCompanyTagIds(ticketId: string, tagIds: readonly string[]): void {
+    this.companyTags.set(ticketId, [...tagIds]);
+  }
+
   clear(): void {
     this.rows.clear();
+    this.companyTags.clear();
     this.outbox.length = 0;
   }
 }

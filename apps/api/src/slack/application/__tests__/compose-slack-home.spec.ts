@@ -33,6 +33,8 @@ const ticketItem = (n: number, overrides: Partial<TicketListItem> = {}): TicketL
     statusCategory: 'OPEN',
     priority: 'NORMAL',
     topicId: null,
+    tagIds: [],
+    companyTagIds: [],
     source: 'EMAIL',
     contact: { contactId: 'c1', displayName: 'ana@acme.example', companyId: null },
     createdAt: NOW,

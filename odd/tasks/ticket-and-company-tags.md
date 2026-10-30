@@ -43,8 +43,8 @@ tag and a "tags changed" rule trigger.
 | T0 | — | inline | done | b3172d51 (ADR accepted) |
 | T1 | S1, S6, S8 (catalog API) | inline | done | 4b2b3497 |
 | T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | 16ec5585 |
-| T3 | S3, S6, S7, S8 (company tags API) | inline | pending | |
-| T4 | S4, S8 (`GET /v1/tickets` filters) | inline | pending | |
+| T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | 210bb1a4 |
+| T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier pending | (this commit) |
 | T5 | S5 | inline | pending | |
 | T6 | S8 (panel) | inline | pending | |
 | T7 | S6 checks, ADR `Implementación` field, docs | inline | pending | |
@@ -101,3 +101,24 @@ tag and a "tags changed" rule trigger.
   `COMPANY_TAG_NOT_AVAILABLE`, past 50 is 422 `COMPANY_TAG_LIMIT_REACHED`. The audit keeps `companyId`/`productId` (it stores
   scalar facts only); the set lives in the outbox. Open: `apps/api/src/audit/__tests__/audit-contract-keys.spec.ts` does not
   register `productsTagEventSchemas` (since T1), outside T3's edit surface.
+- L10 (T4): S4 and the `GET /v1/tickets` filters of S8. `TicketListCriteria.tagIds` / `companyTagIds` (any of the values, AND across, `$in` on the
+  arrays; empty or not an id → nothing), shared by the list, the status counts (ADR-0064) and the search rows/engines (ADR-0082) through `ticketListFilter`
+  and `TicketListFilters` (refusals name `tagId` / `companyTagId`). Each `TicketListRow` carries `tagIds` and `companyTagIds`; `ticketListItemSchema`
+  requires both (agent list and search only; the customer schemas declare neither). Wire params follow the repeated-parameter convention: `tagId`,
+  `companyTagId` (search body: arrays). Indexes `{tenantId, tagIds}` and `{tenantId, companyTagIds}` (multikey, no sort suffix: they filter, never order).
+  Read field `companyTagIds` (+ `companyTagsRevision`) on the ticket document, outside the aggregate: the repository `$set` never names it (Mongo test
+  pins that a save keeps it). Consumer `ticketing-company-tags` (`TicketCompanyTagsHandler` → `RefreshTicketCompanyTags`): `products.company-tags-changed`
+  walks the company's tickets in the product (all states) by keyset `(createdAt, _id)` desc on the existing `{tenantId, contact.companyId, createdAt, _id}`
+  index (no SORT stage; paging by `_id` alone would sort the company's tickets on every page); `ticket-company-changed` recomputes one ticket.
+  Decisions not fixed by the ADR: (1) every refresh reads the company's CURRENT tags through `CompanyTagDirectory` (products adapter over
+  `company_tags`), never the event's `tagIds`: an older event handled last would otherwise overwrite a newer set; (2) besides the two events of the ADR,
+  `ticket-opened` (with a product), `ticket-imported` and `ticket-triaged` also refresh the ticket, or a new ticket of a tagged company would show none
+  until the company's tags changed again; (3) convergence of the interleaving: each refresh reads the tags and writes in ONE snapshot transaction (the
+  inbox's), the write is conditional on the product and company it read, and every write `$inc`s `companyTagsRevision` so it modifies the document even
+  with the same set (a no-op `$set` is not a write for MongoDB and would not make a stale concurrent writer conflict; a Mongo test fails without it). A
+  stale run therefore conflicts with the later one and is re-run by the driver on the newer state; the run of the last change of a ticket's inputs starts
+  after that change committed. Mongo tests reproduce both interleavings (a ticket refresh holding stale tags while the company refresh commits; a
+  company refresh that listed a ticket before it moved company). (4) A ticket without company or product is written only if its field is non-empty.
+  (5) No backfill: the feature is unreleased, so no ticket predates `company_tags`. Open: `apps/api/src/slack/application/__tests__/compose-slack-home.spec.ts`
+  builds a `TicketListItem` without the two new fields and breaks `api typecheck`; it is outside T4's edit surface. The whole company fan-out runs in the
+  inbox transaction (as ADR-0092 §2's walk does): a very large company that is written concurrently may retry it.

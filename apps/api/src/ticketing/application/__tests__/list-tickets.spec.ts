@@ -531,6 +531,32 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
+  // ADR-0091 §4: the tags of the ticket and of its company, with the semantics of the other filters of several values.
+  describe('the tag filters', () => {
+    const CHURN = '00000000-0000-7000-8000-0000000000a1';
+    const MIGRATION = '00000000-0000-7000-8000-0000000000a2';
+
+    it('hands them to the query each value once, in canonical form, and the rows carry both kinds of tags', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      const tagged = await seed({ tagIds: [CHURN] });
+      const page = expectOk(await run(supervisor, { tagIds: [CHURN.toUpperCase(), CHURN], companyTagIds: [MIGRATION, CHURN] }));
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({ tagIds: [CHURN], companyTagIds: [MIGRATION, CHURN] });
+      expect(page.items).toEqual([]); // the company of the ticket has none of them
+      expect(expectOk(await run(supervisor, { tagIds: [CHURN] })).items.map((item) => [item.id, item.tagIds, item.companyTagIds])).toEqual([[tagged, [CHURN], []]]);
+    });
+
+    it.each([
+      ['a ticket tag that is not an id, among several', { tagIds: [CHURN, 'churn'] }, 'tagId'],
+      ['an empty list of ticket tags', { tagIds: [] }, 'tagId'],
+      ['a company tag that is not an id', { companyTagIds: ['churn'] }, 'companyTagId'],
+      ['more than 20 company tags', { companyTagIds: Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'companyTagId'],
+    ])('refuses %s, reading nothing', async (_, query, field) => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(ada, query), InvalidTicketQueryError).field).toBe(field);
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   // ADR-0032 (updated): the history of a customer and of a company are the same list with one more filter each; the scope still decides what an agent sees.
   describe('the history filters: by company and by customer', () => {
     const COMPANY = '00000000-0000-7000-8000-0000000000d1';

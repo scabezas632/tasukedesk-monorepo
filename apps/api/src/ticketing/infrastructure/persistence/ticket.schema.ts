@@ -85,6 +85,13 @@ export interface TicketDoc extends VersionedDoc {
   satisfactionSurveySuppressed?: boolean;
   /** ADR-0091 §2: the ids of the ticket's tags, in the order they were added; absent on a ticket stored before it → no tags. */
   tagIds?: Binary[];
+  /**
+   * ADR-0091 §4: a READ field, outside the aggregate: the tags the ticket's company (`contact.companyId`) has in the ticket's product, for the inbox to show and filter.
+   * No use case of the ticket writes it and the repository never names it (its `$set` leaves it as it is); `RefreshTicketCompanyTags` keeps it from the outbox. Absent → none.
+   */
+  companyTagIds?: Binary[];
+  /** ADR-0091 §4: bumped by every write of `companyTagIds`, so that each one modifies the document even when the set is the same (`MongoTicketCompanyTagsStore`). */
+  companyTagsRevision?: number;
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -217,6 +224,8 @@ export const TicketSchema = new Schema<TicketDoc>(
     resolutionCycle: { type: Number, required: false, default: 0 },
     satisfactionSurveySuppressed: { type: Boolean, required: false, default: false },
     tagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: [] },
+    companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
+    companyTagsRevision: { type: Number, required: false },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -286,6 +295,10 @@ TicketSchema.index({ tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id
 // so the planner reads the company's tickets newest first (or oldest first, backwards) and stops at the limit; the visibility scope is checked on each document it reads, and a company is
 // a few hundred tickets at most. The sorts by priority read the company's tickets and sort them (a selective set). The history of a customer uses the index above.
 TicketSchema.index({ tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 });
+// ADR-0091 §4: the filters by tag of the ticket and by tag of its company (multikey: one entry per tag). They only take tickets away, never order them, so the planner may
+// answer a rare tag through them (and sort what it found) or keep reading the scope's index in order and check the tags of each document.
+TicketSchema.index({ tenantId: 1, tagIds: 1 });
+TicketSchema.index({ tenantId: 1, companyTagIds: 1 });
 // ADR-0082 §1, §4, §6: the text search of the inbox (phase A: the number, the subject and the excerpt; phase C: the name of the contact, never its address),
 // the `$text` engine and the fallback of Atlas Search, so it always exists. The tenant leads as an equality, which `$text` requires of the keys before the text
 // part and the chokepoint always adds. Spanish words, stemmed, case and accents ignored (text index version 3), every field with the same weight. A collection

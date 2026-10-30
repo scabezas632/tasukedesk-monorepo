@@ -132,6 +132,22 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot().tagIds).toEqual([]);
   });
 
+  // ADR-0091 §4: `companyTagIds` is a read field outside the aggregate. A save is a `$set` of the aggregate's fields, so it neither writes nor clears it, whatever the change.
+  it('never writes the read field of the company tags: a save of the ticket after it was set keeps it, and a new ticket has none', async () => {
+    await reset();
+    const ticket = aTicket();
+    expectOk(await repository.save(ticket));
+    const raw = async () => tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never);
+    expect(await raw()).not.toHaveProperty('companyTagIds');
+    const companyTag = new mongo.UUID('00000000-0000-7000-8000-00000000a0b1');
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $set: { companyTagIds: [companyTag], companyTagsRevision: 1 } });
+    const loaded = (await repository.findById(ticket.id)).unwrap();
+    expectOk(loaded.changePriority('URGENT', StatusCategory.NEW, system()));
+    expectOk(loaded.changeTags({ add: ['00000000-0000-7000-8000-00000000a0a1'], remove: [] }, system()));
+    expectOk(await repository.save(loaded));
+    expect(await raw()).toMatchObject({ priority: 'URGENT', companyTagIds: [companyTag], companyTagsRevision: 1 });
+  });
+
   // A ticket stored before ADR-0039 reads as excerpt '' and is written back with it by any later change: '' is a valid excerpt, an absent one is not.
   it('saves a later change to a ticket stored before ADR-0039: the empty excerpt it reads as is written back', async () => {
     await reset();

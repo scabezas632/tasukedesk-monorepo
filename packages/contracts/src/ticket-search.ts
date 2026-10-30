@@ -35,6 +35,8 @@ export const searchTicketsRequestSchema = z
     priority: list.priority,
     topicId: list.topicId,
     topicScope: list.topicScope,
+    tagId: list.tagId,
+    companyTagId: list.companyTagId,
     companyId: list.companyId,
     contactId: list.contactId,
     discarded: z.boolean().optional(),

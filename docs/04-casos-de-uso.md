@@ -325,6 +325,21 @@ consulta, con la misma regla que `GetTicket` (un test de paridad lo fija); sin `
 descartados no aparecen. Quien no puede listar recibe 403 y quien no ve un ticket nunca lo
 distingue de uno inexistente. La búsqueda de texto se describe a continuación; el historial sigue pendiente.
 
+**Etiquetas en la bandeja** ([ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md) §4): cada elemento del listado y de una búsqueda lleva
+`tagIds` (las etiquetas del ticket, en el orden en que entraron) y, aparte, `companyTagIds` (las de la empresa de su instantánea del contacto en el
+producto del ticket; vacío sin empresa), solo ids: el panel les pone el nombre y el color del catálogo. Dos filtros nuevos, `tagId` (etiquetas del
+ticket) y `companyTagId` (etiquetas de la empresa), con la semántica de los demás: cada uno acepta uno o varios ids (el parámetro repetido, hasta 20;
+en la búsqueda, una lista JSON), varios valores de un filtro son cualquiera de ellos y los filtros se combinan entre sí; un valor que no es un id es
+422 `INVALID_TICKET_QUERY` (`tagId` o `companyTagId`). Valen también en los conteos por estado y en la búsqueda, que comparten los criterios.
+**Filtran, nunca ordenan**; los sirven los índices multivalor `{tenantId, tagIds}` y `{tenantId, companyTagIds}`. Las etiquetas de la empresa son un
+**campo de lectura** del documento del ticket, fuera del agregado: ningún caso de uso del ticket lo escribe ni entra en sus eventos o su historial, y
+guardar el ticket nunca lo toca. Lo mantiene un consumidor del outbox (`ticketing-company-tags`): `products.company-tags-changed` reescribe el campo en
+todos los tickets de esa empresa en ese producto, `CLOSED` y descartados incluidos, por páginas; `ticketing.ticket-company-changed`, y también la
+apertura, la importación y el triaje de un ticket (que le dan producto), lo recalculan para ese ticket con la empresa que tiene ahora, o lo vacían si no
+tiene. Cada recálculo lee las etiquetas **vigentes** de la empresa, nunca el conjunto que traía el evento, y escribe en la misma transacción solo si el
+ticket sigue en esa empresa y ese producto; así un evento repetido, tardío o fuera de orden, o un cambio de empresa del ticket a la vez que un cambio de
+etiquetas de la empresa, terminan en el estado vigente. Hay un desfase breve (el del relay del outbox) entre el cambio en la empresa y la bandeja.
+
 **Búsqueda de texto** (`SearchTickets`, `POST /v1/tickets/search`, [ADR-0082](adr/0082-busqueda-de-texto-en-tickets.md), fases A, B y C):
 una lectura cuyo texto `q` viaja en el cuerpo JSON, nunca en una URL, en la ruta del panel ni en un log. Busca en el asunto, el
 extracto y el número del ticket, en el nombre de su contacto (el que el ticket guardó al abrirse; nunca su correo ni su

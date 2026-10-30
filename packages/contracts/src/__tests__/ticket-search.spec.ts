@@ -29,6 +29,8 @@ describe('searchTicketsRequestSchema (POST /v1/tickets/search, ADR-0082 §5: a r
       priority: ['HIGH'],
       topicId: [ID],
       topicScope: 'subtree',
+      tagId: [ID],
+      companyTagId: [ID],
       companyId: ID,
       contactId: ID,
       discarded: false,
@@ -99,6 +101,8 @@ describe('ticketSearchPageSchema (a page of the matches, as rows of the list)', 
     excerpt: 'Hola',
     discard: null,
     workflowVersion: 1,
+    tagIds: [],
+    companyTagIds: [ID],
   };
 
   it('carries the rows, where the next page begins and what the answer says of itself', () => {

@@ -8,7 +8,7 @@ import { copyTicketSla, slaBreachAtOf, slaDueKeyOf } from '../../src/ticketing/d
 import { isSlaAtRiskAsOf } from '../../src/ticketing/application/sla-at-risk.js';
 import type { InMemoryTicketRepository } from './in-memory-ticket.repository.js';
 
-const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
+const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[]): TicketListRow => {
   const { state } = snapshot;
   if (state.type === 'PENDING_TRIAGE' || snapshot.productId === null || snapshot.ownerTeamId === null) throw new Error('A list shows tickets of a product only');
   const place = state.type === 'PRODUCT' ? state : state.previous; // a discarded ticket is listed with the place it had
@@ -34,6 +34,8 @@ const rowOf = (snapshot: TicketSnapshot): TicketListRow => {
     discard: state.type === 'DISCARDED' ? { reason: state.reason, discardedAt: state.discardedAt } : null,
     sla: copyTicketSla(snapshot.sla ?? null),
     workflowVersion: state.type === 'PRODUCT' ? state.workflowVersion : null, // ADR-0064 §5: a discarded ticket is in no workflow
+    tagIds: [...snapshot.tagIds],
+    companyTagIds: [...companyTagIds], // ADR-0091 §4: the read field, kept beside the ticket
   };
 };
 
@@ -63,6 +65,9 @@ export class InMemoryTicketListReader implements TicketListReader {
     // A filter of several values lets through any of them; one value among them that is not an id makes the page nothing, like the store that would throw on it.
     const teams = criteria.ownerTeamIds?.map((id) => canonicalUuid(id));
     const topics = criteria.topicIds?.map((id) => canonicalUuid(id));
+    // ADR-0091 §4: any of the ticket's tags, any of its company's (the read field); a value that is not an id makes the page nothing, like the store.
+    const tags = criteria.tagIds?.map((id) => canonicalUuid(id));
+    const companyTags = criteria.companyTagIds?.map((id) => canonicalUuid(id));
     const status = criteria.statusId === undefined ? undefined : canonicalUuid(criteria.statusId);
     if (criteria.statusId !== undefined && status === undefined) return Promise.resolve([]); // not an id: nothing, like the store
     const statuses = criteria.statusIds?.map((id) => canonicalUuid(id));
@@ -70,7 +75,7 @@ export class InMemoryTicketListReader implements TicketListReader {
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return Promise.resolve([]);
     const assignees = criteria.assignees?.map((assignee) => (assignee === 'UNASSIGNED' ? null : canonicalUuid(assignee.agentId)));
-    if ((criteria.productId !== undefined && product === undefined) || [teams, topics, assignees].some((values) => values?.some((id) => id === undefined) === true)) return Promise.resolve([]);
+    if ((criteria.productId !== undefined && product === undefined) || [teams, topics, tags, companyTags, assignees].some((values) => values?.some((id) => id === undefined) === true)) return Promise.resolve([]);
     const { after } = criteria;
     if (after !== undefined && canonicalUuid(after.id) === undefined) return Promise.resolve([]); // a cursor whose id is not an id answers nothing, like the store
     const sort = criteria.sort ?? 'newest';
@@ -123,6 +128,8 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => criteria.imported === undefined || (s.importedFrom === criteria.imported.from && s.source === 'EMAIL' && s.externalId === criteria.imported.externalId))
       .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))
       .filter((s) => topics === undefined || (s.topicId !== null && topics.includes(s.topicId)))
+      .filter((s) => tags === undefined || s.tagIds.some((id) => tags.includes(id)))
+      .filter((s) => companyTags === undefined || this.tickets.companyTagIdsOf(s.id).some((id) => companyTags.includes(id)))
       .filter((s) => company === undefined || s.contact.companyId === company)
       .filter((s) => contact === undefined || s.contactId === contact)
       .filter((s) => {
@@ -134,7 +141,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter(afterCursor)
       .sort(order)
       .slice(0, criteria.limit);
-    return Promise.resolve(rows.map(rowOf));
+    return Promise.resolve(rows.map((s) => rowOf(s, this.tickets.companyTagIdsOf(s.id))));
   }
 
   /** ADR-0082 §5: the page's query (the same scope and filters) narrowed to the ids, in their order, each once; a value that is not an id answers nothing, like the store. */

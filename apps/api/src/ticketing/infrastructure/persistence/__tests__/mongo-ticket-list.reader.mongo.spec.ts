@@ -122,7 +122,16 @@ describe('MongoTicketListReader', () => {
     await tickets.collection.insertMany(docs);
   };
 
-  ticketListReaderContract(() => Promise.resolve({ reader, tickets: repository, reset }));
+  ticketListReaderContract(() =>
+    Promise.resolve({
+      reader,
+      tickets: repository,
+      reset,
+      setCompanyTagIds: async (ticketId: string, tagIds: readonly string[]) => {
+        await tickets.collection.updateOne({ _id: toBinary(ticketId) }, { $set: { companyTagIds: tagIds.map(toBinary) } });
+      },
+    }),
+  );
 
   describe('what it asks the store', () => {
     it('does not read the address of the requester: the projection leaves it out, and the rows have none', async () => {
@@ -323,6 +332,11 @@ describe('MongoTicketListReader', () => {
       ['the filter by topic, in one product', { scope: everything, productId: PRODUCT_A, topicIds: ['00000000-0000-7000-8000-0000000000f1'] }],
       ['the filter by a topic and its subtopics, in one product', { scope: everything, productId: PRODUCT_A, topicIds: ['00000000-0000-7000-8000-0000000000f1', '00000000-0000-7000-8000-0000000000f2'] }],
       ['the exact number', { scope: everything, number: 'IBU-7' }],
+      // ADR-0091 §4: the tags filter, never order: through the scope's index read in order, or the multikey index of the tags, never a scan.
+      ['the filter by a tag of the ticket', { scope: everything, tagIds: ['00000000-0000-7000-8000-0000000000a1'] }],
+      ['several tags of the ticket, in one product, by triage', { scope: asAgent, productId: PRODUCT_A, sort: 'triage', tagIds: ['00000000-0000-7000-8000-0000000000a1', '00000000-0000-7000-8000-0000000000a2'] }],
+      ['the filter by a tag of the company', { scope: asAgent, companyTagIds: ['00000000-0000-7000-8000-0000000000a1'] }],
+      ['both kinds of tags, a column of the board', { scope: everything, productId: PRODUCT_A, statusId: STATUS_OPEN, tagIds: ['00000000-0000-7000-8000-0000000000a1'], companyTagIds: ['00000000-0000-7000-8000-0000000000a2'] }],
       // Several values of a filter: an `$in` (or, for nobody with agents, an `$or`) that the same indexes answer.
       ['several priorities', { scope: everything, priorities: ['URGENT', 'HIGH'] }],
       ['several priorities, by priority', { scope: asAgent, sort: 'priority', priorities: ['URGENT', 'HIGH'] }],
@@ -516,6 +530,8 @@ describe('MongoTicketListReader', () => {
         { tenantId: 1, productId: 1, topicId: 1, createdAt: -1, _id: -1 }, // A5: the filter by topic
         { tenantId: 1, contactId: 1, productId: 1, createdAt: -1, _id: -1 }, // ADR-0035 section 6: "my tickets"
         { tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1 }, // ADR-0032 (updated): the history of a company
+        { tenantId: 1, tagIds: 1 }, // ADR-0091 §4: the filter by a tag of the ticket (multikey)
+        { tenantId: 1, companyTagIds: 1 }, // and by a tag of its company (the read field)
       ]) expect(keys).toContain(JSON.stringify(key));
       expect(keys).not.toContain(JSON.stringify({ ownerTeamId: 1 }));
     });

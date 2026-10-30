@@ -71,6 +71,10 @@ export interface TicketListFilterQuery {
   readonly companyId?: string;
   /** The history of a customer: their tickets. */
   readonly contactId?: string;
+  /** ADR-0091 §4: the tickets that have any of these tags of their own. */
+  readonly tagIds?: readonly string[];
+  /** ADR-0091 §4: the tickets whose company has any of these tags in the ticket's product. */
+  readonly companyTagIds?: readonly string[];
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. */
   readonly discarded?: boolean;
   /** ADR-0058 §4, «Vencidos»: only the tickets with a customer clock breached at the instant of the request. `false` is no filter. */
@@ -180,6 +184,10 @@ export class TicketListFilters {
     if (query.companyId !== undefined && companyId === undefined) return Err(new InvalidTicketQueryError('companyId'));
     const contactId = query.contactId === undefined ? undefined : canonicalUuid(query.contactId);
     if (query.contactId !== undefined && contactId === undefined) return Err(new InvalidTicketQueryError('contactId'));
+    const tagIds = query.tagIds === undefined ? undefined : valuesOf(query.tagIds, canonicalUuid);
+    if (query.tagIds !== undefined && tagIds === undefined) return Err(new InvalidTicketQueryError('tagId'));
+    const companyTagIds = query.companyTagIds === undefined ? undefined : valuesOf(query.companyTagIds, canonicalUuid);
+    if (query.companyTagIds !== undefined && companyTagIds === undefined) return Err(new InvalidTicketQueryError('companyTagId'));
 
     return Ok({
       ...(productId === undefined ? {} : { productId }),
@@ -193,6 +201,8 @@ export class TicketListFilters {
       ...(topicIds === undefined ? {} : { topicIds }),
       ...(companyId === undefined ? {} : { companyId }),
       ...(contactId === undefined ? {} : { contactId }),
+      ...(tagIds === undefined ? {} : { tagIds }),
+      ...(companyTagIds === undefined ? {} : { companyTagIds }),
       ...(query.discarded === true ? { discarded: true } : {}),
     });
   }

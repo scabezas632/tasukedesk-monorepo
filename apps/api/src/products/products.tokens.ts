@@ -39,6 +39,8 @@ export const TICKET_INTAKE_DIRECTORY = Symbol('TicketIntakeDirectory');
 export const TICKET_TOPIC_DIRECTORY = Symbol('TicketTopicDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TagDirectory` (ADR-0091 §2), the active tags of a product's catalog. */
 export const TICKET_TAG_DIRECTORY = Symbol('TicketTagDirectory');
+/** What products offers ticketing: an implementation of ticketing's `CompanyTagDirectory` (ADR-0091 §4), the tags a company has in a product now. */
+export const TICKET_COMPANY_TAG_DIRECTORY = Symbol('TicketCompanyTagDirectory');
 export const TICKET_STATUS_DIRECTORY = Symbol('TicketStatusDirectory');
 export const TICKET_TEAM_DIRECTORY = Symbol('TicketTeamDirectory');
 /** `EscalationTeamDirectory`: implements the escalations port (a team's product, level and members). */

@@ -13,6 +13,10 @@ describe('InMemoryTicketListReader', () => {
         tickets.clear();
         return Promise.resolve();
       },
+      setCompanyTagIds: (ticketId, tagIds) => {
+        tickets.setCompanyTagIds(ticketId, tagIds);
+        return Promise.resolve();
+      },
     }),
   );
 });
