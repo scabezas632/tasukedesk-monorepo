@@ -45,3 +45,19 @@ export class TagCatalogFullError extends DomainError {
     super(`A product has at most ${maxTags} tags`);
   }
 }
+
+/** A tag given to a company is an ACTIVE tag of the product's catalog (ADR-0091 §3): an archived one, another product's and an unknown one are not. Never names the tag. */
+export class CompanyTagNotAvailableError extends DomainError {
+  readonly code = 'COMPANY_TAG_NOT_AVAILABLE';
+  constructor() {
+    super('The tag does not exist in this product or is archived');
+  }
+}
+
+/** A company keeps at most `limit` tags in a product (ADR-0091 §3, the same cap as a ticket): a set with more is refused whole. */
+export class CompanyTagLimitReachedError extends DomainError {
+  readonly code = 'COMPANY_TAG_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`A company keeps at most ${limit} tags in a product`);
+  }
+}

@@ -9,7 +9,8 @@ import type { AggregateWriter } from '../shared/infrastructure/persistence/aggre
 import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
-import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import { DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { AddStatus } from './application/add-status.js';
 import { AddTopic } from './application/add-topic.js';
 import { ArchiveStatus } from './application/archive-status.js';
@@ -46,6 +47,9 @@ import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import type { TopicTreeRepository } from './domain/topic-tree.repository.js';
 import type { WorkflowRepository } from './domain/workflow.repository.js';
 import { MongoStatusCatalogRepository } from './infrastructure/persistence/mongo-status-catalog.repository.js';
+import { CompanyTagAssignmentSchema } from './infrastructure/persistence/company-tag-assignment.schema.js';
+import type { CompanyTagAssignmentDoc } from './infrastructure/persistence/company-tag-assignment.schema.js';
+import { MongoCompanyTagAssignments } from './infrastructure/persistence/mongo-company-tag-assignments.js';
 import { MongoTagCatalogRepository } from './infrastructure/persistence/mongo-tag-catalog.repository.js';
 import { MongoTopicTreeRepository } from './infrastructure/persistence/mongo-topic-tree.repository.js';
 import { MongoWorkflowRepository } from './infrastructure/persistence/mongo-workflow.repository.js';
@@ -58,6 +62,8 @@ import type { TopicTreeDoc } from './infrastructure/persistence/topic-tree.schem
 import { WorkflowSchema } from './infrastructure/persistence/workflow.schema.js';
 import type { WorkflowDoc } from './infrastructure/persistence/workflow.schema.js';
 import {
+  COMPANY_TAG_ASSIGNMENT_MODEL,
+  COMPANY_TAG_ASSIGNMENTS,
   PRODUCT_REPOSITORY,
   STATUS_CATALOG_MODEL,
   STATUS_CATALOG_REPOSITORY,
@@ -204,6 +210,14 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [TAG_CATALOG_REPOSITORY, ...COMMON],
   })),
   { provide: ListTags, useFactory: (catalogs: TagCatalogRepository, policy: ProductMemberReadPolicy) => new ListTags(catalogs, policy), inject: [TAG_CATALOG_REPOSITORY, ProductMemberReadPolicy] },
+  // ADR-0091 §3: the tags of each company in a product, their own collection (companies are many), like the SLA policy assignments. The use cases that name companies of
+  // the organization are bound in `ProductsHttpModule`, which sees the company registry.
+  { provide: COMPANY_TAG_ASSIGNMENT_MODEL, useFactory: (models: TenantModels) => models.model<CompanyTagAssignmentDoc>('CompanyTagAssignment', CompanyTagAssignmentSchema), inject: [TENANT_MODELS] },
+  {
+    provide: COMPANY_TAG_ASSIGNMENTS,
+    useFactory: (model: Model<CompanyTagAssignmentDoc>, tenants: TenantContext, ids: IdGenerator) => new MongoCompanyTagAssignments(new TenantScopedCollection(model, tenants), ids),
+    inject: [COMPANY_TAG_ASSIGNMENT_MODEL, TENANT_CONTEXT, ID_GENERATOR],
+  },
 ];
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
@@ -211,5 +225,5 @@ export const PRODUCT_CONFIGURATION_EXPORTS = [
   AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, UpdateProductSla, GetProductSla,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,
-  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY,
+  STATUS_CATALOG_REPOSITORY, WORKFLOW_REPOSITORY, TOPIC_TREE_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS,
 ];

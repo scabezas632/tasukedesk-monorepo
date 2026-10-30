@@ -21,6 +21,7 @@ import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } f
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
+import { CompanyTagLimitReachedError, CompanyTagNotAvailableError } from '../../../../products/domain/tag.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
 import { ReopenStatusNotReferencedError, SolvedTransitionRequiresValidatorError, TransitionStatusNotAvailableError } from '../../../../products/domain/workflow.errors.js';
 import {
@@ -219,6 +220,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new TagChangeNotAllowedError(), 403, 'Tag change not allowed', 'TAG_CHANGE_NOT_ALLOWED'],
     [new TagNotAvailableError(), 422, 'Tag not available', 'TAG_NOT_AVAILABLE'],
     [new TicketTagLimitReachedError(50), 422, 'Ticket tag limit reached', 'TICKET_TAG_LIMIT_REACHED'],
+    [new CompanyTagNotAvailableError(), 422, 'Company tag not available', 'COMPANY_TAG_NOT_AVAILABLE'],
+    [new CompanyTagLimitReachedError(50), 422, 'Company tag limit reached', 'COMPANY_TAG_LIMIT_REACHED'],
     [new RequesterConflictError(), 409, 'Requester conflict', 'REQUESTER_CONFLICT'],
     [new InvalidTransitionError('NOT_IN_WORKFLOW'), 409, 'Invalid transition', 'INVALID_TRANSITION'],
     [new TransitionNotAllowedError(), 403, 'Transition not allowed', 'TRANSITION_NOT_ALLOWED'],

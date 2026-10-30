@@ -159,8 +159,35 @@ export type {
 } from './workflow-canvas.js';
 export { addTopicRequestSchema, customerTopicListSchema, customerTopicSchema, listTopicsQuerySchema, MAX_TOPIC_DEPTH, moveTopicRequestSchema, renameTopicRequestSchema, topicCreatedSchema, topicListSchema, topicSchema } from './topics.js';
 export type { AddTopicRequest, CustomerTopic, CustomerTopicList, ListTopicsQuery, MoveTopicRequest, RenameTopicRequest, Topic, TopicCreated, TopicList } from './topics.js';
-export { addTagRequestSchema, recolorTagRequestSchema, renameTagRequestSchema, TAG_COLOR_VALUES, tagColorSchema, tagCreatedSchema, tagListSchema, tagSchema } from './tags.js';
-export type { AddTagRequest, RecolorTagRequest, RenameTagRequest, Tag, TagColor, TagCreated, TagList } from './tags.js';
+export {
+  addTagRequestSchema,
+  companyTagAssignmentListSchema,
+  companyTagsByProductSchema,
+  companyTagsSchema,
+  listCompanyTagAssignmentsQuerySchema,
+  recolorTagRequestSchema,
+  renameTagRequestSchema,
+  setCompanyTagsRequestSchema,
+  TAG_COLOR_VALUES,
+  tagColorSchema,
+  tagCreatedSchema,
+  tagListSchema,
+  tagSchema,
+} from './tags.js';
+export type {
+  AddTagRequest,
+  CompanyTagAssignmentList,
+  CompanyTags,
+  CompanyTagsByProduct,
+  ListCompanyTagAssignmentsQuery,
+  RecolorTagRequest,
+  RenameTagRequest,
+  SetCompanyTagsRequest,
+  Tag,
+  TagColor,
+  TagCreated,
+  TagList,
+} from './tags.js';
 export { contactListSchema, contactSchema, listContactsQuerySchema, searchContactsRequestSchema } from './contacts.js';
 export type { Contact, ContactList, ListContactsQuery, SearchContactsRequest } from './contacts.js';
 export { addCompanyDomainRequestSchema, companyCreatedSchema, companyListSchema, companySchema, createCompanyRequestSchema, linkContactCompanyRequestSchema, listCompaniesQuerySchema, renameCompanyRequestSchema } from './companies.js';

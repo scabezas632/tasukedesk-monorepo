@@ -42,7 +42,7 @@ tag and a "tags changed" rule trigger.
 |---|---|---|---|---|
 | T0 | — | inline | done | b3172d51 (ADR accepted) |
 | T1 | S1, S6, S8 (catalog API) | inline | done | 4b2b3497 |
-| T2 | S2, S6, S7, S8 (ticket tags API) | inline | pending | |
+| T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | 16ec5585 |
 | T3 | S3, S6, S7, S8 (company tags API) | inline | pending | |
 | T4 | S4, S8 (`GET /v1/tickets` filters) | inline | pending | |
 | T5 | S5 | inline | pending | |
@@ -84,3 +84,20 @@ tag and a "tags changed" rule trigger.
   records the checks run by hand. T2 checks: api typecheck and lint, admin typecheck, lint and 1596 tests, writer's 1525
   unit + 518 e2e, parent spot check `test/ticket-tags.e2e-spec.ts` 10/10. Parent fixed the admin consumer (`TAGS_CHANGED`
   told by counts until T6, fixture `tagIds: []`).
+- L9 (T3): company tags per (company, product). The event `products.company-tags-changed` (`companyId`, `productId`, `tagIds`:
+  the current set) is recorded on the `TagCatalog` aggregate, not on `Product`: the "only active tags of this product" rule lives
+  in the catalog, and saving it moves the catalog's version, so a set never races the archiving of one of its tags (a conflict is
+  retried with `retryOnTreeConflict`, deciding again on the newer catalog), exactly as the SLA assignment never races a policy
+  deletion. The rows live in `company_tags` (one per product and company with tags; an empty set deletes the row; unique
+  `{tenantId, productId, companyId}` and by-company `{tenantId, companyId, productId}`), port `CompanyTagAssignments` with Mongo
+  and in-memory adapters and a shared contract test; the row is written in the same unit of work, after the catalog is saved.
+  `SetCompanyTags` (`ProductConfigurationPolicy`), `ListCompanyTagAssignments` (`ProductMemberReadPolicy`, like the catalog:
+  the tenant mark alone reads nothing) and `GetCompanyTags` (products where the caller holds a role, like `GetCompanySlaPolicies`);
+  the company is checked through the existing `SlaCompanyDirectory` and answers the existing `COMPANY_NOT_FOUND`. Routes:
+  `PUT /v1/products/:productId/company-tags/:companyId` `{ tagIds }` → 200 `{ tagIds }`, `GET /v1/products/:productId/company-tags`
+  (page `{ companyId, companyName, tagIds }`), `GET /v1/companies/:companyId/tags` (`{ productId, productName, tagIds }` per product,
+  empty where none). Assumptions not fixed by the ADR: cap 50 per company and product (as the ticket); repeated ids count once (no
+  error); the same set in any order is a no-op; a tag the company already has may stay though archived; a new or unknown tag is 422
+  `COMPANY_TAG_NOT_AVAILABLE`, past 50 is 422 `COMPANY_TAG_LIMIT_REACHED`. The audit keeps `companyId`/`productId` (it stores
+  scalar facts only); the set lives in the outbox. Open: `apps/api/src/audit/__tests__/audit-contract-keys.spec.ts` does not
+  register `productsTagEventSchemas` (since T1), outside T3's edit surface.

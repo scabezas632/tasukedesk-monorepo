@@ -4,8 +4,9 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
-import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from './tag.errors.js';
+import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { SlaCompanyNotFoundError } from './product.errors.js';
+import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from './tag.errors.js';
 
 /** ADR-0091 §1: a fixed palette, so every tag reads in both panel themes. Kept equal to `TAG_COLOR_VALUES` of the contracts by a test there. */
 export const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
@@ -13,6 +14,9 @@ export type TagColor = (typeof TAG_COLORS)[number];
 
 /** The catalog is one document per product: a bound keeps it small enough to be read whole by the selector. Archived tags count. */
 export const MAX_TAGS_PER_PRODUCT = 500;
+
+/** ADR-0091 §3: the tags a company keeps in one product, the same cap as a ticket's (§2). */
+export const MAX_TAGS_PER_COMPANY = 50;
 
 export interface TagSnapshot {
   id: string;
@@ -42,6 +46,7 @@ export const TAG_RENAMED = 'products.tag-renamed';
 export const TAG_RECOLORED = 'products.tag-recolored';
 export const TAG_ARCHIVED = 'products.tag-archived';
 export const TAG_RESTORED = 'products.tag-restored';
+export const COMPANY_TAGS_CHANGED = 'products.company-tags-changed';
 
 const MAX_NAME = 50;
 
@@ -163,6 +168,29 @@ export class TagCatalog extends AggregateRoot<string> {
     this.replace(tagId, { archived: false });
     this.emit(TAG_RESTORED, tagId, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0091 §3: the catalog decides the whole set of tags a company has in this product and records it (the set, not the difference, so a repeated or late event
+   * converges). `current` is what the company has now (kept apart from the catalog: companies are many); `requested` is the caller's set. Each id is kept once, in the
+   * order given, canonical. A tag the company does not have yet must be ACTIVE here; one it already has may stay even if archived since. The same set, in any order,
+   * records nothing. Recording here moves the catalog's version, so a set never races the archiving of one of its tags. Answers the resulting set.
+   */
+  setCompanyTags(companyId: string, current: readonly string[], requested: readonly string[], ctx: DomainContext): Result<string[], SlaCompanyNotFoundError | CompanyTagNotAvailableError | CompanyTagLimitReachedError> {
+    const company = canonicalUuid(companyId);
+    if (company === undefined) return Err(new SlaCompanyNotFoundError());
+    const tagIds: string[] = [];
+    for (const typed of requested) {
+      const id = canonicalUuid(typed);
+      if (id === undefined) return Err(new CompanyTagNotAvailableError());
+      if (!tagIds.includes(id)) tagIds.push(id);
+    }
+    if (tagIds.length > MAX_TAGS_PER_COMPANY) return Err(new CompanyTagLimitReachedError(MAX_TAGS_PER_COMPANY));
+    const had = new Set(current);
+    if (tagIds.some((id) => !had.has(id) && !this.isActive(id))) return Err(new CompanyTagNotAvailableError());
+    if (tagIds.length === had.size && tagIds.every((id) => had.has(id))) return Ok([...current]);
+    this.record(eventOf(COMPANY_TAGS_CHANGED, { type: 'TagCatalog', id: this.id, productId: this.id }, { companyId: company, productId: this.id, tagIds }, ctx));
+    return Ok(tagIds);
   }
 
   toSnapshot(): TagCatalogSnapshot {

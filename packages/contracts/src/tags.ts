@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 
@@ -36,3 +37,32 @@ export type RenameTagRequest = z.infer<typeof renameTagRequestSchema>;
 /** `PUT /v1/tags/:tagId/color`: a color of the palette, or `null` for none. STRICT. */
 export const recolorTagRequestSchema = z.strictObject({ color: tagColorSchema.nullable() }).meta({ id: 'RecolorTagRequest' });
 export type RecolorTagRequest = z.infer<typeof recolorTagRequestSchema>;
+
+/** The tags of a company in a product: at most 50, the same cap as a ticket's (ADR-0091 §3). */
+const companyTagIds = z.array(id).max(50);
+
+/**
+ * `PUT /v1/products/:productId/company-tags/:companyId` (ADR-0091 §3): the PRODUCT_ADMIN of the product sets the WHOLE set of tags the company has in the product, by
+ * id; an empty list clears it. A tag the company does not have yet must be an active tag of the product's catalog. STRICT: the product and the company are the path's.
+ */
+export const setCompanyTagsRequestSchema = z.strictObject({ tagIds: companyTagIds }).meta({ id: 'SetCompanyTagsRequest' });
+export type SetCompanyTagsRequest = z.infer<typeof setCompanyTagsRequestSchema>;
+
+/** What setting the tags of a company answers: the set it has in the product after the change, by id (the panel names them from the catalog). */
+export const companyTagsSchema = z.object({ tagIds: companyTagIds }).meta({ id: 'CompanyTags' });
+export type CompanyTags = z.infer<typeof companyTagsSchema>;
+
+export const listCompanyTagAssignmentsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema }); // expanded into query parameters
+export type ListCompanyTagAssignmentsQuery = z.infer<typeof listCompanyTagAssignmentsQuerySchema>;
+
+/** `GET /v1/products/:productId/company-tags`: a page of the companies with at least one tag in the product, newest company first. Company names are not personal data (ADR-0060 §7). */
+export const companyTagAssignmentListSchema = z
+  .object({ items: z.array(z.object({ companyId: z.string(), companyName: z.string(), tagIds: companyTagIds })), nextCursor: z.string().nullable() })
+  .meta({ id: 'CompanyTagAssignmentList' });
+export type CompanyTagAssignmentList = z.infer<typeof companyTagAssignmentListSchema>;
+
+/** `GET /v1/companies/:companyId/tags` (ADR-0091 §3, §8): the tags the company has in each product the caller holds a role in, empty where it has none. Internal (§6). */
+export const companyTagsByProductSchema = z
+  .object({ items: z.array(z.object({ productId: z.string(), productName: z.string(), tagIds: companyTagIds })) })
+  .meta({ id: 'CompanyTagsByProduct' });
+export type CompanyTagsByProduct = z.infer<typeof companyTagsByProductSchema>;

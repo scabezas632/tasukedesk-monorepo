@@ -66,6 +66,10 @@ import type {
   CompanySlaPolicies,
   CompanySuggestionList,
   CompanySuggestionsListParams,
+  CompanyTagAssignmentList,
+  CompanyTags,
+  CompanyTagsByProduct,
+  CompanyTagsCompaniesParams,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -188,6 +192,7 @@ import type {
   SearchContactsRequest,
   SearchTicketsRequest,
   SendCommonReplyRequest,
+  SetCompanyTagsRequest,
   SetDefaultNewStatusRequest,
   SetDefaultSlaPolicyRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
@@ -1534,6 +1539,27 @@ export const getSlaPoliciesOfCompanyUrl = (companyId: string,) => {
 export const slaPoliciesOfCompany = async (companyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanySlaPolicies> => {
 
   return tasukeFetch<CompanySlaPolicies>(getSlaPoliciesOfCompanyUrl(companyId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompanyTagsOfCompanyUrl = (companyId: string,) => {
+
+
+
+
+  return `/v1/companies/${encodeURIComponent(String(companyId))}/tags`
+}
+
+export const companyTagsOfCompany = async (companyId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyTagsByProduct> => {
+
+  return tasukeFetch<CompanyTagsByProduct>(getCompanyTagsOfCompanyUrl(companyId),
   {
     ...options,
     method: 'GET'
@@ -4079,6 +4105,74 @@ export const automationRulesRuns = async (productId: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getCompanyTagsCompaniesUrl = (productId: string,
+    params?: CompanyTagsCompaniesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/company-tags?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/company-tags`
+}
+
+export const companyTagsCompanies = async (productId: string,
+    params?: CompanyTagsCompaniesParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyTagAssignmentList> => {
+
+  return tasukeFetch<CompanyTagAssignmentList>(getCompanyTagsCompaniesUrl(productId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCompanyTagsSetUrl = (productId: string,
+    companyId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/company-tags/${encodeURIComponent(String(companyId))}`
+}
+
+export const companyTagsSet = async (productId: string,
+    companyId: string,
+    setCompanyTagsRequest: SetCompanyTagsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompanyTags> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<CompanyTags>(getCompanyTagsSetUrl(productId,companyId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setCompanyTagsRequest)
   }
 );}
 

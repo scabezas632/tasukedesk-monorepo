@@ -34,7 +34,9 @@ import { SharedModule } from '../shared/shared.module.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AssignCompanySlaPolicy, GetCompanySlaPolicies, ListCompanySlaAssignments } from './application/company-sla-policies.js';
+import { GetCompanyTags, ListCompanyTagAssignments, SetCompanyTags } from './application/company-tags.js';
 import type { CompanySlaAssignments } from './application/ports/company-sla-assignments.js';
+import type { CompanyTagAssignments } from './application/ports/company-tag-assignments.js';
 import type { SlaCompanyDirectory } from './application/ports/sla-company.directory.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
 import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
@@ -50,6 +52,7 @@ import { SignatureAttachmentsController } from './infrastructure/http/signature-
 import { ExpireSignatureAttachmentsTaskHandler } from './infrastructure/signature-files/expire-signature-attachments.task-handler.js';
 import { SignatureRetentionConfiguredHandler } from './infrastructure/signature-files/signature-retention-configured.handler.js';
 import type { ProductRepository } from './domain/product.repository.js';
+import type { TagCatalogRepository } from './domain/tag-catalog.repository.js';
 import { ContactsSlaCompanyDirectory } from './infrastructure/contacts-sla-company.directory.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
 import { SlaPoliciesController } from './infrastructure/http/sla-policies.controller.js';
@@ -57,11 +60,12 @@ import { StatusesController } from './infrastructure/http/statuses.controller.js
 import { WorkflowsController } from './infrastructure/http/workflows.controller.js';
 import { WorkflowCanvasController } from './infrastructure/http/workflow-canvas.controller.js';
 import { MyTopicsController } from './infrastructure/http/my-topics.controller.js';
+import { CompanyTagsController } from './infrastructure/http/company-tags.controller.js';
 import { TagsController } from './infrastructure/http/tags.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
-import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY } from './products.tokens.js';
+import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY } from './products.tokens.js';
 
 /**
  * ADR-0072 §7, §10 for the signature files (ADR-0087 §5): the daily purge of the detached ones, brought forward when the retention is saved. Registered
@@ -85,7 +89,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
 /**
  * The HTTP side of the products context (ADR-0016): the controllers of the configuration API. They authenticate with the guards of the identity context, which imports
  * `ProductsModule` for its ports, so they live in a module of their own instead of in `ProductsModule` (that would be a cycle). For the same reason the use cases of the SLA
- * policies that name companies of the organization (ADR-0060 §3, §6) are built here: contacts imports `ProductsModule`, so only this module sees the company registry. So
+ * policies and the company tags that name companies of the organization (ADR-0060 §3, §6, ADR-0091 §3) are built here: contacts imports `ProductsModule`, so only this module sees the company registry. So
  * are the use cases of the signature's files (ADR-0087 §5): their bytes go to ticketing's attachment store, and ticketing imports `ProductsModule`; so is
  * their purge (ADR-0072 §7), which asks ticketing's `AttachmentRetentionReader` for the organization's retention.
  */
@@ -93,7 +97,7 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
   // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
   // SchedulingModule, EventingModule: the purge of the detached signature files, its task and its audit event
   imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, SchedulingModule, EventingModule, ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController, TagsController, CompanyTagsController],
   providers: [
     // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
     {
@@ -145,6 +149,22 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
       provide: GetCompanySlaPolicies,
       useFactory: (products: ProductRepository, assignments: CompanySlaAssignments, companies: SlaCompanyDirectory) => new GetCompanySlaPolicies(products, assignments, companies),
       inject: [PRODUCT_REPOSITORY, COMPANY_SLA_ASSIGNMENTS, SLA_COMPANY_DIRECTORY],
+    },
+    {
+      provide: SetCompanyTags,
+      useFactory: (products: ProductRepository, catalogs: TagCatalogRepository, assignments: CompanyTagAssignments, companies: SlaCompanyDirectory, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new SetCompanyTags(products, catalogs, assignments, companies, new ProductConfigurationPolicy(), uow, contexts),
+      inject: [PRODUCT_REPOSITORY, TAG_CATALOG_REPOSITORY, COMPANY_TAG_ASSIGNMENTS, SLA_COMPANY_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ListCompanyTagAssignments,
+      useFactory: (assignments: CompanyTagAssignments, companies: SlaCompanyDirectory) => new ListCompanyTagAssignments(assignments, companies, new ProductMemberReadPolicy()),
+      inject: [COMPANY_TAG_ASSIGNMENTS, SLA_COMPANY_DIRECTORY],
+    },
+    {
+      provide: GetCompanyTags,
+      useFactory: (products: ProductRepository, assignments: CompanyTagAssignments, companies: SlaCompanyDirectory) => new GetCompanyTags(products, assignments, companies),
+      inject: [PRODUCT_REPOSITORY, COMPANY_TAG_ASSIGNMENTS, SLA_COMPANY_DIRECTORY],
     },
   ],
 })
