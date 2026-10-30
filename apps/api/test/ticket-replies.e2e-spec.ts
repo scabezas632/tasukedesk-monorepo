@@ -32,7 +32,7 @@ describe('tickets through the app: replies to the customer', () => {
 
     // 2. Undo: the text comes back; the reply is CANCELLED and never leaves, even once its time has come.
     const undone = replyCancelledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${first.id}/cancel`), w.agent(w.ada)).expect(200)).body);
-    expect(undone).toEqual({ id: first.id, body: REPLY });
+    expect(undone).toEqual({ id: first.id, body: REPLY, bodyFormat: 'MARKDOWN' }); // ADR-0087 §4: the text comes back in the format it was written in
     w.clock.advance({ seconds: 11 });
     await runner.runDue();
     expect((await agentView(ticketId)).messages.find((m) => m.id === first.id)?.reply?.status).toBe('CANCELLED');

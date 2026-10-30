@@ -100,6 +100,8 @@ export interface Tenant {
   readonly cannedResponseId: string;
   /** A file of that quick reply (ADR-0080 §7), uploaded by the boss as `canary-<label>.pdf`. */
   readonly cannedResponseAttachmentId: string;
+  /** An image of the product's signature (ADR-0087 §5), uploaded by the boss as `canary-<label>-logo.png`. */
+  readonly signatureAttachmentId: string;
   /** An automation rule of the product (ADR-0085), created by the boss with a canary name and note. */
   readonly automationRuleId: string;
   readonly statusId: string;
@@ -226,6 +228,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         http.post('/v1/canned-responses').set(boss).send({ productId: ids.productId, scope: 'TEAM', teamId: ids.helpDeskId, usage: 'ANY', title: `Canary Quick Reply ${label}`, text: `Canary quick reply text of ${label}` }),
       );
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
+      const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
       const automationRuleId = await created(
         http.post(`/v1/products/${ids.productId}/automation-rules`).set(boss).send({
           name: `Canary Rule ${label}`,
@@ -265,6 +268,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         commonReplyId,
         cannedResponseId,
         cannedResponseAttachmentId,
+        signatureAttachmentId,
         automationRuleId,
         statusId,
         topicId,
@@ -275,7 +279,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId,
-          relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

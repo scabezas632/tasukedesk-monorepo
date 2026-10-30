@@ -301,6 +301,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'GET /v1/companies/{companyId}/sla-policies': (_, b) => [probe('attacker', 'GET', `/v1/companies/${b.companyId}/sla-policies`, NOT_FOUND)],
   'GET /v1/products/{productId}/reply-settings': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND)],
+  // The images of a product's signature (ADR-0087 §5): B's, through B's product and through A's own, are both unknown to A.
+  'GET /v1/products/{productId}/reply-settings/signature-attachments': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings/signature-attachments`, NOT_FOUND)],
+  'POST /v1/products/{productId}/reply-settings/signature-attachments': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/reply-settings/signature-attachments`, NOT_FOUND, {})],
+  'GET /v1/products/{productId}/reply-settings/signature-attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/products/${b.productId}/reply-settings/signature-attachments/${b.signatureAttachmentId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/products/${a.productId}/reply-settings/signature-attachments/${b.signatureAttachmentId}`, NOT_FOUND),
+  ],
+  'DELETE /v1/products/{productId}/reply-settings/signature-attachments/{attachmentId}': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/products/${b.productId}/reply-settings/signature-attachments/${b.signatureAttachmentId}`, NOT_FOUND),
+    probe('attacker', 'DELETE', `/v1/products/${a.productId}/reply-settings/signature-attachments/${b.signatureAttachmentId}`, NOT_FOUND),
+  ],
   'PUT /v1/products/{productId}/reply-settings': (_, b) => [
     probe('attacker', 'PUT', `/v1/products/${b.productId}/reply-settings`, NOT_FOUND, { undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en' }),
   ],
