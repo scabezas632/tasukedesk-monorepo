@@ -80,6 +80,7 @@ function isRefusalOfTheTicket(error: ReplyToCustomerError): boolean {
     case 'ATTACHMENT_NOT_AVAILABLE':
     case 'TOO_MANY_ATTACHMENTS':
     case 'ATTACHMENT_TOO_LARGE':
+    case 'INVALID_MESSAGE_MARKDOWN':
       return true;
     case 'REPLY_SETTINGS_UNAVAILABLE':
     case 'CONCURRENT_MODIFICATION':
@@ -146,7 +147,8 @@ export class RunCommonReply {
       if (fresh.isWithdrawn) return Err(new Stopped());
       if (fresh.ticket(ticketId)?.result.status !== 'PENDING' || fresh.status !== CommonReplyStatus.PREPARING) return Ok(undefined); // another run did it
       const heldBy = { commonReplyId: fresh.id, until: heldUntil };
-      const written = await this.deps.reply.execute({ actor, ticketId, body: fresh.body, attachmentIds: copies.unwrap(), heldBy, correlationId: fresh.id });
+      // PLAIN until the common reply is written in the subset and its references follow each ticket's copies of the files (ADR-0087, task T11).
+      const written = await this.deps.reply.execute({ actor, ticketId, body: fresh.body, bodyFormat: 'PLAIN', attachmentIds: copies.unwrap(), heldBy, correlationId: fresh.id });
       if (written.isErr()) return written;
       fresh.prepare(ticketId, written.unwrap().messageId);
       return this.deps.replies.save(fresh);

@@ -24,15 +24,15 @@ Assumptions (marked, not user requirements):
 - A1: the subset parser is hand-written with no dependency in `@tasuke/contracts`, mirrored byte for byte in `@tasuke/sdk` with a drift test (precedent: `automation-notice-placeholders`), because the admin may import only the SDK.
 - A2: the visual editor is TipTap (ProseMirror) with a serializer of our own to the subset; ProseMirror JSON is never stored (ADR alternatives table).
 - A3: new limits on the stored markdown: message 25 000 (was 20 000), signature 2 000 (was 1 000), quick reply 7 500 (was 5 000).
-- A4: text an agent writes in Slack stays `PLAIN` (it arrives from another system in Slack's own syntax); common replies written in the panel are `MARKDOWN`.
+- A4: text an agent writes in Slack, and an agent's e-mail in a customer thread, stay `PLAIN` (they arrive in another system's syntax). Common replies written in the panel become `MARKDOWN` in T11; until then they stay `PLAIN`.
 - A5: the customer view keeps `body` as plain text: for a `MARKDOWN` reply it is the derived plain text of S7, so the widget needs no change.
 
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S2, S7 (plain/html derivation), S9 (plain form) | inline | pending | |
-| T2 | S1, S2 (integrity), S3, S8 (customer view), S11 | inline | pending | |
+| T1 | S2, S7 (plain/html derivation), S9 (plain form) | inline | done | `15e9494d` |
+| T2 | S1, S2 (integrity), S3, S8 (customer view), S11 | inline | done | (this commit) |
 | T3 | S5, S1 (signature migration) | inline | pending | |
 | T4 | S6, S1 (quick reply migration) | inline | pending | |
 | T5 | S7 | inline | pending | |
@@ -41,6 +41,7 @@ Assumptions (marked, not user requirements):
 | T8 | S4, S10 (composers, paste, images, quick reply insertion) | inline | pending | |
 | T9 | S4, S5, S6 (signature and quick reply editors) | inline | pending | |
 | T10 | S12 (docs, ADR `Implementación`) | inline | pending | |
+| T11 | S1, S3, S6 (common replies in the subset; their files' references follow each ticket's copies) | inline | pending | |
 
 Task outline:
 - T1: `message-markdown` module in contracts (parse to a closed AST, refuse anything else with a reason, `attachment:` references, plain text, email HTML, escape of literal text) plus the SDK mirror and drift test.
@@ -79,3 +80,6 @@ Task outline:
 
 - L2: setup done (worktree, install, CodeGraph). Two read-only explorers mapped API and panel. Findings: no markdown library in the monorepo; `html-to-text` in apps/api; Zendesk already decodes `plain_body` and converts HTML `body` (`zendesk-ticket.source.ts:90`), so S11 needs a pinning test only; body is indexed raw at `pii.body`; outbound MIME is hand-built (`compose-email.ts`); no Linear code exists; composer drafts are in memory; admin has no `v-html`. RDD is on (global).
 - L3: route. Every task inline for now: units depend on T1/T2 (contracts and SDK), so no parallel writer reason yet; re-evaluate after T2 (API T5/T6 and panel T7/T8 have disjoint surfaces).
+- L4 (2026-10-30): the pre-commit hook (`pnpm test`, every package) failed on Windows-only tests that also fail on main. User's answers: «Fix the two tests first», then «Fix the rest and keep the hook». Done in `dc3fe649` (path separators in six checks, plugin-vue public assets, dev-seed POSIX skip, BFF setup timeout 600 s under the hook's load); the whole suite passes through the hook. `corepack pnpm install` on Windows rewrites `pnpm-lock.yaml` (adds `@pnpm/exe`): restored before every commit, never committed.
+- L5: T1 done in `15e9494d`. RED observed (module missing), then 107 tests green; the drift test proved failing with one byte changed. Review assessment over `0913fe25..HEAD`: risk medium, `review_due: false` (`under_budget`), pending in the slice.
+- L6: T2. RED observed for the domain spec (kernel module missing), the inline-attachment use case cases (4), the Mongo contract case (mapper stashed) and the two view cases; then green. The contract cases of the requests and of the undo were written with the schema change (no RED observed). Decisions: `bodyFormat` is optional in the domain factories (default `PLAIN`, the behaviour before) and REQUIRED in the `ReplyToCustomer` and `AddInternalNote` commands; the HTTP controllers say `MARKDOWN`, Slack, an agent's e-mail and automations `PLAIN`. The inline-image check runs BEFORE any write, on the author's own uploads only (another agent's file stays «not available», whatever its type). New error `INVALID_MESSAGE_MARKDOWN` (422, `field: body`, `reason`). The limit `MAX_MARKDOWN_MESSAGE_BODY` (25 000) lives in the shared module, so the API, contracts and the panel's counter read one number. Customer view: plain text of a markdown reply (A5). S11 needed no code: `zendesk-ticket.source.spec.ts:37-50` already pins the HTML → text normalization, and an import is `PLAIN` (domain test). OpenAPI and the SDK regenerated with `pnpm turbo run generate` (`corepack pnpm turbo` invokes pnpm 11 here and fails). Common replies moved to T11: validating their markdown at fan-out would refuse too late.

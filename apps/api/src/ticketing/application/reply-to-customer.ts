@@ -15,9 +15,10 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import type { InvalidMessageDataError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
-import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
+import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { AgentDirectory } from './ports/agent.directory.js';
@@ -34,6 +35,8 @@ export interface ReplyToCustomerCommand {
   readonly ticketId: string;
   /** What the agent wrote. Personal data: it only reaches the message. */
   readonly body: string;
+  /** ADR-0087 §3: `MARKDOWN` from the panel and the agents' API (the closed subset, checked here); `PLAIN` for a reply written in Slack. */
+  readonly bodyFormat: MessageBodyFormat;
   /** Pending uploads of this agent on this ticket that the reply sends (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
   /** ADR-0058 §3 (D11): «Esperar respuesta del cliente», only while the ticket has open escalations (`ReplyMarkNotApplicableError` otherwise). */
@@ -74,6 +77,7 @@ export type ReplyToCustomerError =
   | ReplyMarkNotApplicableError
   | TicketNotModifiableError
   | InvalidMessageDataError
+  | InvalidMessageMarkdownError
   | ReplySettingsUnavailableError
   | ConcurrencyError
   | LinkAttachmentsError;
@@ -112,9 +116,11 @@ export class ReplyToCustomer {
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
     if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }) }, ctx);
+    const created = Message.scheduleReply({ ticketId: ticket.id, productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, signature, senderName, sendAt, attachmentIds, awaitCustomerReply, ...(command.heldBy === undefined ? {} : { heldBy: command.heldBy }) }, ctx);
     if (created.isErr()) return created;
     const message = created.unwrap();
+    const inline = await checkInlineImages(this.deps.attachments, message.inlineReferences().images, { ticketId: ticket.id, agentId: command.actor.agentId });
+    if (inline.isErr()) return inline;
     const agentId = command.actor.agentId;
     return unitOfWork.run(async (): Promise<Result<{ messageId: string; sendAt: Date }, ReplyToCustomerError>> => {
       const saved = await messages.save(message);

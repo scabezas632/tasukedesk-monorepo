@@ -4,7 +4,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { checkMessageAttachments } from '../domain/attachment.js';
 import type { Attachment, AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
+import { AttachmentNotAvailableError, AttachmentNotFoundError, InvalidMessageMarkdownError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
 import type { AttachmentTooLargeError } from '../domain/ticketing.errors.js';
 
 /** What a note or a reply needs to link files: the store of their rows and the limits of the installation (ADR-0049 §2). */
@@ -56,4 +56,23 @@ export async function linkAttachments(
     if (!(await files.attachments.link(attachment))) return Err(new AttachmentNotAvailableError());
   }
   return Ok(linked);
+}
+
+/**
+ * ADR-0087 §2: every file a markdown body shows inline (`imageIds`, all among the files of the message: the message checked it) is a raster image a browser
+ * draws; a PDF or a HEIC photo may only be named inline. Asked before anything is written, of the author's own uploads on the ticket only: any other file is
+ * left to the link, which answers "not available" for all of them, so that nobody learns what kind of file another agent uploaded.
+ */
+export async function checkInlineImages(
+  attachments: AttachmentRepository | undefined,
+  imageIds: readonly string[],
+  by: { readonly ticketId: string; readonly agentId: string },
+): Promise<Result<void, InvalidMessageMarkdownError>> {
+  if (imageIds.length === 0) return Ok(undefined);
+  if (attachments === undefined) throw new Error('A message with files was wired without attachments');
+  const own = (await attachments.findByIds(imageIds)).filter((attachment) => {
+    const file = attachment.toSnapshot();
+    return file.ticketId === by.ticketId && file.uploadedBy === by.agentId;
+  });
+  return own.every((attachment) => attachment.showsInline) ? Ok(undefined) : Err(new InvalidMessageMarkdownError('ATTACHMENT_NOT_INLINE_IMAGE'));
 }

@@ -1,4 +1,5 @@
 import type { Scheduler } from '../../shared/application/scheduler.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -40,7 +41,7 @@ export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundErro
 export class CancelReplyDelivery {
   constructor(private readonly deps: CancelReplyDeliveryDeps) {}
 
-  async execute(command: CancelReplyDeliveryCommand): Promise<Result<{ messageId: string; body: string }, CancelReplyDeliveryError>> {
+  async execute(command: CancelReplyDeliveryCommand): Promise<Result<{ messageId: string; body: string; bodyFormat: MessageBodyFormat }, CancelReplyDeliveryError>> {
     const { messages, scheduler, unitOfWork, contexts } = this.deps;
     const found = await loadReplyOf(this.deps, command.actor, command.ticketId, command.messageId);
     if (found.isErr()) return found;
@@ -48,11 +49,12 @@ export class CancelReplyDelivery {
     if (command.actor.type !== 'AGENT') return Err(new ReplyCancelNotAllowedError());
     const agentId = command.actor.agentId;
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return unitOfWork.run(async (): Promise<Result<{ messageId: string; body: string }, CancelReplyDeliveryError>> => {
+    return unitOfWork.run(async (): Promise<Result<{ messageId: string; body: string; bodyFormat: MessageBodyFormat }, CancelReplyDeliveryError>> => {
       const cancelled = await moveReply(messages, reply.id, (message) => Promise.resolve(message.cancelDelivery(agentId, ctx)));
       if (cancelled.isErr()) return cancelled;
       await scheduler.cancelByKey(deliveryKeyOf(reply.id));
-      return Ok({ messageId: reply.id, body: cancelled.unwrap().toSnapshot().body });
+      const { body, bodyFormat } = cancelled.unwrap().toSnapshot();
+      return Ok({ messageId: reply.id, body, bodyFormat }); // ADR-0087 §4: the author edits it again in the format it was written in
     });
   }
 }

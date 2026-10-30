@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { MessageRepository } from '../domain/message.repository.js';
@@ -33,6 +34,8 @@ export interface TriageTicketView {
     readonly visibility: MessageVisibility;
     readonly author: { readonly type: 'CONTACT' | 'AGENT'; readonly id: string };
     readonly body: string;
+    /** ADR-0087 §1: `MARKDOWN` for a note written in the subset, `PLAIN` for the rest. */
+    readonly bodyFormat: MessageBodyFormat;
     readonly createdAt: Date;
   }>;
 }
@@ -70,11 +73,11 @@ export class GetTriageTicket {
       excerpt: s.excerpt,
       discard: s.state.type === 'DISCARDED' ? { reason: s.state.reason, discardedAt: s.state.discardedAt } : null,
       messages: thread.map((message) => {
-        const { id, visibility, author, body, createdAt } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt } = message.toSnapshot();
         // Imported messages belong to imported tickets, which always have a product (ADR-0078 §2): one here is a bug, never a view.
         // A ticket in triage has no product: neither an import (ADR-0078) nor a rule (ADR-0085) writes on one.
         if (author.type === 'IMPORTED' || author.type === 'AUTOMATION') throw new Error(`The ticket ${s.id} in triage has a message of an import or a rule`);
-        return { id, visibility, author, body, createdAt };
+        return { id, visibility, author, body, bodyFormat, createdAt };
       }),
     });
   }

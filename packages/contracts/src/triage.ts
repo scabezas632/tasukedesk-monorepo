@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { messageBodyFormatSchema } from './tickets.js';
 
 const id = z.uuid();
 
@@ -52,7 +53,7 @@ export const triageTicketViewSchema = z
     excerpt,
     /** Why and when it was discarded from triage (ADR-0024), `null` while it waits in the queue. */
     discard: z.object({ reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), discardedAt: instant }).nullable(),
-    messages: z.array(z.object({ id, visibility: z.enum(['PUBLIC', 'INTERNAL']), author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), body: z.string(), createdAt: instant })),
+    messages: z.array(z.object({ id, visibility: z.enum(['PUBLIC', 'INTERNAL']), author: z.object({ type: z.enum(['CONTACT', 'AGENT']), id }), body: z.string(), bodyFormat: messageBodyFormatSchema, createdAt: instant })),
   })
   .meta({ id: 'TriageTicketView' });
 export type TriageTicketView = z.infer<typeof triageTicketViewSchema>;

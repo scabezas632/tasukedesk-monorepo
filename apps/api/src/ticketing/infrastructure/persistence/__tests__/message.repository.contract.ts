@@ -69,6 +69,18 @@ export function messageRepositoryContract(make: () => Promise<MessageRepositoryW
       expect((await world.repository.findById(replyWithFile.id)).unwrap().attachmentIds).toEqual([files[1]]);
     });
 
+    it('persists and reloads the format of the body of a note and of a reply (ADR-0087 §1)', async () => {
+      const markdownNote = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '**ojo** con esto', bodyFormat: 'MARKDOWN' }, ctx()));
+      const markdownReply = expectOk(
+        Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '## Hola', bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ada', sendAt: clock.now() }, ctx()),
+      );
+      const plain = customer('**tal cual**');
+      for (const message of [markdownNote, markdownReply, plain]) expectOk(await world.repository.save(message));
+      expect((await world.repository.findById(markdownNote.id)).unwrap().toSnapshot()).toEqual({ ...markdownNote.toSnapshot(), version: 1 });
+      expect((await world.repository.findById(markdownReply.id)).unwrap().bodyFormat).toBe('MARKDOWN');
+      expect((await world.repository.findById(plain.id)).unwrap().bodyFormat).toBe('PLAIN');
+    });
+
     // ADR-0078 §2, §4, §7: what a new pass of the import compares (the source comment) and what threads a customer's answer (the notifications' Message-IDs).
     it('persists and reloads an imported message with its author name, its source comment and the Message-IDs sent with it', async () => {
       const imported = expectOk(

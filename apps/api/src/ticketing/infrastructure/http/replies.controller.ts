@@ -46,6 +46,7 @@ export class RepliesController {
         actor,
         ticketId: path.id,
         body: body.body,
+        bodyFormat: 'MARKDOWN', // ADR-0087 §3: what an agent writes through the API is the subset
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
         ...(body.awaitCustomerReply === undefined ? {} : { awaitCustomerReply: body.awaitCustomerReply }),
       }),
@@ -59,8 +60,8 @@ export class RepliesController {
   @ApiOk(replyCancelledSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async cancel(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyCancelled> {
-    const { messageId, body } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
-    return { id: messageId, body };
+    const { messageId, body, bodyFormat } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    return { id: messageId, body, bodyFormat };
   }
 
   /** «Reenviar» (ADR-0048 §9): a member of the owner team sends a FAILED reply again, at once. */

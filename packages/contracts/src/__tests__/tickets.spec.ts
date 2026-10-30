@@ -25,7 +25,11 @@ import {
   ticketOpenedSchema,
   ticketViewSchema,
   transitionTicketRequestSchema,
+  noteRequestSchema,
+  replyCancelledSchema,
+  replyRequestSchema,
 } from '../index.js';
+import { MAX_MARKDOWN_MESSAGE_BODY } from '../message-markdown.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 const OTHER = '00000000-0000-7000-8000-0000000000b1';
@@ -158,8 +162,33 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     excerpt: 'My invoice is wrong',
     discard: null,
     satisfactionSurveySuppressed: false,
-    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', createdAt: WHEN, reply: null, attachments: [] }],
+    messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', bodyFormat: 'MARKDOWN', createdAt: WHEN, reply: null, attachments: [] }],
   };
+
+  it('tells the agents the format of each body, and refuses a message without it (ADR-0087 §1)', () => {
+    const [message] = agentView.messages;
+    expect(agentTicketViewSchema.shape.messages.element.safeParse({ ...message, bodyFormat: 'PLAIN' }).success).toBe(true);
+    expect(agentTicketViewSchema.shape.messages.element.safeParse({ ...message, bodyFormat: 'HTML' }).success).toBe(false);
+    const withoutFormat: Record<string, unknown> = { ...message };
+    delete withoutFormat.bodyFormat;
+    expect(agentTicketViewSchema.shape.messages.element.safeParse(withoutFormat).success).toBe(false);
+  });
+
+  it('gives the customer no format: their view is plain text (ADR-0087 §8)', () => {
+    expect(customerTicketViewSchema.parse({ ...customerView, messages: customerView.messages.map((m) => ({ ...m, bodyFormat: 'MARKDOWN' })) }).messages[0]).not.toHaveProperty('bodyFormat');
+  });
+
+  it('takes a markdown body of a note or a reply up to its own limit, measured on the markdown (ADR-0087 §1)', () => {
+    for (const schema of [noteRequestSchema, replyRequestSchema]) {
+      expect(schema.safeParse({ body: 'a'.repeat(MAX_MARKDOWN_MESSAGE_BODY) }).success).toBe(true);
+      expect(schema.safeParse({ body: 'a'.repeat(MAX_MARKDOWN_MESSAGE_BODY + 1) }).success).toBe(false);
+    }
+  });
+
+  it('answers the undo with the format of the text it gives back (ADR-0087 §4)', () => {
+    expect(replyCancelledSchema.parse({ id: ID, body: '**x**', bodyFormat: 'MARKDOWN' })).toEqual({ id: ID, body: '**x**', bodyFormat: 'MARKDOWN' });
+    expect(replyCancelledSchema.safeParse({ id: ID, body: 'x' }).success).toBe(false);
+  });
 
   it('tells the two views apart by `viewer`, and parses each as itself', () => {
     expect(ticketViewSchema.parse(customerView)).toEqual(customerView);

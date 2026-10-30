@@ -48,7 +48,7 @@ describe('the triage team works a ticket in triage', () => {
 
   describe('AddInternalNote', () => {
     it('lets a member leave an internal note: the ticket counts it and the event has no product', async () => {
-      const { messageId } = expectOk(await note.execute({ actor: member, ticketId, body: 'Looks like iBuilder' }));
+      const { messageId } = expectOk(await note.execute({ bodyFormat: 'PLAIN', actor: member, ticketId, body: 'Looks like iBuilder' }));
       expect((await tickets.findById(ticketId)).unwrap().toSnapshot()).toMatchObject({ messageCount: 2, state: { type: 'PENDING_TRIAGE' } });
       expect(messages.outbox.map((e) => [e.type, e.productId, e.payload])).toEqual([['ticketing.internal-note-added', null, { ticketId, productId: null, messageId, visibility: 'INTERNAL' }]]);
     });
@@ -57,12 +57,12 @@ describe('the triage team works a ticket in triage', () => {
       ['a supervisor in no team', supervisorOutside],
       ['the administrator of the organization in no team', tenantAdmin],
     ])('answers not found to %s, writing nothing', async (_, actor) => {
-      expectErr(await note.execute({ actor, ticketId, body: 'Hello' }), TicketNotFoundError);
+      expectErr(await note.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: 'Hello' }), TicketNotFoundError);
       expect([messages.outbox, tickets.outbox]).toEqual([[], []]);
     });
 
     it('refuses the customer (a note is internal) without telling the ticket exists any more than it does', async () => {
-      expectErr(await note.execute({ actor: customer, ticketId, body: 'Hello' }), TicketNotFoundError);
+      expectErr(await note.execute({ bodyFormat: 'PLAIN', actor: customer, ticketId, body: 'Hello' }), TicketNotFoundError);
       expect(messages.outbox).toEqual([]);
     });
   });

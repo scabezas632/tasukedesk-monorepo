@@ -16,6 +16,12 @@ export const MESSAGE_BODY_FORMATS = Object.freeze(['PLAIN', 'MARKDOWN'] as const
 /** Where the text of a message comes from (ADR-0087 §1): `MARKDOWN` for what an agent writes, `PLAIN` for the rest and for messages saved before. */
 export type MessageBodyFormat = (typeof MESSAGE_BODY_FORMATS)[number];
 
+/**
+ * ADR-0087 §1: the limit of a MARKDOWN message body, measured on the markdown as it is stored (what takes room, and what the API checks the same way every
+ * time). Above the 20,000 characters of a plain body, to absorb the marks of formatting; the panel's counter shows this same number.
+ */
+export const MAX_MARKDOWN_MESSAGE_BODY = 25_000;
+
 export type MarkdownMark = 'strong' | 'emphasis' | 'underline' | 'strike';
 
 export type MarkdownInline =

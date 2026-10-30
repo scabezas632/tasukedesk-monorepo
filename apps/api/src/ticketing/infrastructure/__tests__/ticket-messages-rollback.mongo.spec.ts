@@ -158,7 +158,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
 
   it.each([
     ['a customer message', () => addCustomerMessage.execute({ actor: customer, ticketId, body: 'Any news?' })],
-    ['an internal note', () => addInternalNote.execute({ actor: ada, ticketId, body: 'Looking into it' })],
+    ['an internal note', () => addInternalNote.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'Looking into it' })],
   ])('keeps the version, the message count and the last message instant when %s comes back as an error', async (_, run) => {
     const before = await written();
     messages.mode = 'ERR';
@@ -169,7 +169,7 @@ describe('a message that cannot be saved leaves the ticket as it was (AddCustome
 
   it.each([
     ['a customer message', () => addCustomerMessage.execute({ actor: customer, ticketId, body: 'Any news?' })],
-    ['an internal note', () => addInternalNote.execute({ actor: ada, ticketId, body: 'Looking into it' })],
+    ['an internal note', () => addInternalNote.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'Looking into it' })],
   ])('keeps them too when the store throws while saving %s', async (_, run) => {
     const before = await written();
     messages.mode = 'THROWS';

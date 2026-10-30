@@ -11,8 +11,9 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentNotFoundError, NoteNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { InvalidMessageDataError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
-import { attachmentIdsOf, linkAttachments } from './link-attachments.js';
+import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
+import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -26,6 +27,11 @@ export interface AddInternalNoteCommand {
   readonly ticketId: string;
   /** What the agent wrote. Personal data: it only reaches the message. */
   readonly body: string;
+  /**
+   * ADR-0087 §3: `MARKDOWN` for a note written in the panel or through the agents' API (the closed subset, checked here); `PLAIN` for one that arrives in
+   * another system's syntax (Slack, an agent's e-mail). An automation's note is the rule's own text, whatever this says.
+   */
+  readonly bodyFormat: MessageBodyFormat;
   /** Pending uploads of this agent on this ticket that the note carries (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
   /** ADR-0048 §4: the note is an e-mail of the agent in a customer thread; its `Message-ID` makes it idempotent like any received e-mail. */
@@ -50,6 +56,7 @@ export type AddInternalNoteError =
   | TicketNotFoundError
   | NoteNotAllowedError
   | InvalidMessageDataError
+  | InvalidMessageMarkdownError
   | TicketNotModifiableError
   | TicketAlreadyExistsError
   | ConcurrencyError
@@ -101,8 +108,10 @@ export class AddInternalNote {
 
       const attachmentIds = command.received === undefined ? attachmentIdsOf(command.attachmentIds) : [...command.received.attachmentIds];
       if (attachmentIds === undefined) return Err(new AttachmentNotFoundError());
-      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }) }, ctx);
+      const note = Message.internalNote({ ticketId: ticket.id, productId: ticket.productId, agentId: command.actor.agentId, body: command.body, bodyFormat: command.bodyFormat, attachmentIds, ...(command.email === undefined ? {} : { email: command.email }) }, ctx);
       if (note.isErr()) return note;
+      const inline = await checkInlineImages(this.files?.attachments, note.unwrap().inlineReferences().images, { ticketId: ticket.id, agentId: command.actor.agentId });
+      if (inline.isErr()) return inline;
       const accepted = ticket.acceptMessage(await categoryOfTicket(this.statuses, ticket), ctx);
       if (accepted.isErr()) return accepted;
       const savedTicket = await this.tickets.save(ticket);

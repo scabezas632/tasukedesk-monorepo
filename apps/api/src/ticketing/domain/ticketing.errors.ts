@@ -1,4 +1,5 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
+import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js';
 
 // Messages name fields and ids only: never a message body, a name, an address or an external id (golden rule 7).
 
@@ -32,6 +33,17 @@ export class InvalidMessageDataError extends DomainError {
   /** Only the name of the field: the body is whatever a person typed. */
   constructor(readonly field: 'body' | 'ticketId' | 'productId' | 'authorId' | 'messageId' | 'sendAt' | 'attachmentIds' | 'email' | 'visibility' | 'author' | 'createdAt' | 'externalId' | 'knownMessageIds') {
     super(`Invalid message data: ${field}`, { problemField: { field } });
+  }
+}
+
+/**
+ * ADR-0087 §1, §2: a MARKDOWN body outside the closed subset, or one that references a file it does not carry, or shows inline a file that is no raster image
+ * a browser draws. Only the field and the rule it broke, a fixed code: never a piece of the body.
+ */
+export class InvalidMessageMarkdownError extends DomainError {
+  readonly code = 'INVALID_MESSAGE_MARKDOWN';
+  constructor(readonly reason: MarkdownBodyRejection | 'ATTACHMENT_NOT_INLINE_IMAGE') {
+    super(`The body is outside the markdown subset: ${reason}`, { problemField: { field: 'body', reason } });
   }
 }
 

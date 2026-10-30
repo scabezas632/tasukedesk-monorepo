@@ -127,7 +127,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
   describe('ReplyToCustomer', () => {
     it('creates a PUBLIC reply of the agent, SCHEDULED until the end of the product window, and its delivery task, together', async () => {
-      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY }));
+      const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY }));
 
       expect(created).toEqual({ messageId: expect.any(String), sendAt: inSeconds(10) });
       const message = await stored(created.messageId);
@@ -140,7 +140,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
     it('holds the reply of a common reply by its record until the instant it is given, its delivery task there too (ADR-0076 §5, internal only)', async () => {
       const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
-      const held = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
+      const held = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
       expect(held.sendAt).toEqual(inSeconds(3600));
       expect((await stored(held.messageId)).toSnapshot().reply).toMatchObject({ status: 'SCHEDULED', sendAt: inSeconds(3600), heldBy });
       expect(scheduler.pending().map((task) => [task.dedupeKey, task.runAt])).toEqual([[deliveryKeyOf(held.messageId), inSeconds(3600)]]);
@@ -148,7 +148,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
     });
 
     it('puts nothing personal in the task: the message id only (golden rule 7)', async () => {
-      expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY }));
+      expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY }));
       expect(JSON.stringify(scheduler.tasks)).not.toMatch(/4242|acme\.example|Ada/);
     });
 
@@ -158,13 +158,13 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       [60, 60],
     ])('uses the product window of %i s (0 sends at once)', async (window, seconds) => {
       settings.set(PRODUCT, 'Acme Billing', { undoWindowSeconds: window });
-      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       expect(created.sendAt).toEqual(inSeconds(seconds));
       expect(scheduler.pending()[0]?.runAt).toEqual(inSeconds(seconds));
     });
 
     it('resolves the product signature when the reply is written and keeps it with the reply (ADR-0048 §8)', async () => {
-      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       expect((await stored(created.messageId)).toSnapshot().reply).toMatchObject({
         signature: 'Ada Lovelace\nSoporte Acme · Acme Billing · IBU-1042',
         senderName: 'Ada Lovelace · Acme Billing',
@@ -173,7 +173,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
     it('leaves with the owner team name only, and no signature, when the product says so', async () => {
       settings.set(PRODUCT, 'Acme Billing', { senderName: 'PRODUCT_ONLY', signature: null });
-      const created = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       expect((await stored(created.messageId)).toSnapshot().reply).toMatchObject({ signature: null, senderName: 'Soporte Acme' });
     });
 
@@ -186,51 +186,51 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       ['a tenant admin without a membership', agent(LINUS, null, [], { tenantAdmin: true }), TicketNotFoundError],
       ['an agent of another product', agent(LINUS, 'PRODUCT_ADMIN', [TEAM], { productId: OTHER_PRODUCT }), TicketNotFoundError],
     ])('refuses %s, and writes nothing', async (_, actor, error) => {
-      expectErr(await reply.execute({ actor, ticketId, body: 'hi' }), error);
+      expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: 'hi' }), error);
       expect(messages.outbox).toEqual([]);
       expect(scheduler.tasks).toEqual([]);
     });
 
     it('lets a PRODUCT_ADMIN who is a member of the owner team reply', async () => {
-      expectOk(await reply.execute({ actor: agent(LINUS, 'PRODUCT_ADMIN', [TEAM]), ticketId, body: 'hi' }));
+      expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: agent(LINUS, 'PRODUCT_ADMIN', [TEAM]), ticketId, body: 'hi' }));
     });
 
     it('refuses a CLOSED ticket and writes nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
-      expect(expectErr(await reply.execute({ actor: ada, ticketId, body: 'hi' }), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect(expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }), TicketNotModifiableError).reason).toBe('CLOSED');
       expect(scheduler.tasks).toEqual([]);
     });
 
     it('replies on a SOLVED ticket: it is not closed', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.SOLVED);
-      expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
     });
 
     it('refuses an empty body', async () => {
-      expect(expectErr(await reply.execute({ actor: ada, ticketId, body: '  ' }), InvalidMessageDataError).field).toBe('body');
+      expect(expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: '  ' }), InvalidMessageDataError).field).toBe('body');
       expect(scheduler.tasks).toEqual([]);
     });
 
     it('answers "not found" for an unknown ticket or a value that is not an id', async () => {
-      expectErr(await reply.execute({ actor: ada, ticketId: '00000000-0000-7000-8000-000000000999', body: 'hi' }), TicketNotFoundError);
-      expectErr(await reply.execute({ actor: ada, ticketId: 'IBU-1042', body: 'hi' }), TicketNotFoundError);
+      expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId: '00000000-0000-7000-8000-000000000999', body: 'hi' }), TicketNotFoundError);
+      expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId: 'IBU-1042', body: 'hi' }), TicketNotFoundError);
     });
 
     it('refuses when the product of the ticket has no reply settings to read', async () => {
       settings = new FakeReplySettingsDirectory();
       reply = new ReplyToCustomer({ tickets, messages, statuses, access: new TicketAccessPolicy(), settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts });
-      expectErr(await reply.execute({ actor: ada, ticketId, body: 'hi' }), ReplySettingsUnavailableError);
+      expectErr(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }), ReplySettingsUnavailableError);
     });
   });
 
   describe('CancelReplyDelivery (the undo: the author, while SCHEDULED)', () => {
-    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ actor, ticketId, body: SECRET_BODY })).messageId;
+    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: SECRET_BODY })).messageId;
 
     it('cancels the reply and its delivery task, and hands the text back for editing', async () => {
       const messageId = await scheduledBy();
       const cancelled = expectOk(await cancel.execute({ actor: ada, ticketId, messageId }));
 
-      expect(cancelled).toEqual({ messageId, body: SECRET_BODY });
+      expect(cancelled).toEqual({ messageId, body: SECRET_BODY, bodyFormat: 'PLAIN' });
       expect((await stored(messageId)).deliveryStatus).toBe('CANCELLED');
       expect(scheduler.pending()).toEqual([]);
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled', 'ticketing.reply-cancelled']);
@@ -238,7 +238,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
     it('refuses the undo of a reply held by a common reply, which is undone as a whole (ADR-0076 §5), and leaves its delivery in place', async () => {
       const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
-      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
+      const { messageId } = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
       const before = scheduler.pending();
 
       expectErr(await cancel.execute({ actor: ada, ticketId, messageId }), ReplyInCommonReplyError);
@@ -275,7 +275,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
   });
 
   describe('SendReplyNow ("Enviar ahora": the author ends the undo window, while SCHEDULED)', () => {
-    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ actor, ticketId, body: SECRET_BODY })).messageId;
+    const scheduledBy = async (actor: ActorRef = ada): Promise<string> => expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: SECRET_BODY })).messageId;
 
     it('makes the reply due now and moves its one delivery task to now', async () => {
       const messageId = await scheduledBy();
@@ -297,7 +297,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
     it('takes «Enviar ahora» on a reply held by a common reply and leaves it due with the others: nothing moves earlier (owner decision of 2026-10-21)', async () => {
       const heldBy = { commonReplyId: '00000000-0000-7000-8000-0000000000f9', until: inSeconds(3600) };
-      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
+      const { messageId } = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY, heldBy, correlationId: 'common-1' }));
 
       expect(expectOk(await sendNow.execute({ actor: ada, ticketId, messageId }))).toEqual({ messageId, sendAt: inSeconds(3600) });
       expect((await stored(messageId)).toSnapshot().reply?.sendAt).toEqual(inSeconds(3600));
@@ -337,13 +337,13 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
     it('refuses a public reply in the use case, and schedules nothing (golden rule 1)', async () => {
       const { reply: guarded } = await readOnly();
-      expectErr(await guarded.execute({ actor: ada, ticketId, body: 'hi' }), MailboxReadOnlyError);
+      expectErr(await guarded.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }), MailboxReadOnlyError);
       expect(scheduler.pending()).toEqual([]);
       expect(messages.outbox).toEqual([]);
     });
 
     it('refuses to send a failed reply again', async () => {
-      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      const { messageId } = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       scheduler.complete(deliveryKeyOf(messageId));
       const message = await stored(messageId);
       expectOk(message.startSending());
@@ -357,7 +357,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
 
   describe('ResendReply (FAILED → SCHEDULED, ADR-0048 §9)', () => {
     const failedReply = async (): Promise<string> => {
-      const { messageId } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'hi' }));
+      const { messageId } = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
       scheduler.complete(deliveryKeyOf(messageId));
       const message = await stored(messageId);
       const ctx = contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
@@ -380,7 +380,7 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
     it('refuses whoever may not reply, and a reply that is not FAILED', async () => {
       const messageId = await failedReply();
       expectErr(await resend.execute({ actor: agent(LINUS, 'SUPERVISOR', []), ticketId, messageId }), ReplyNotAllowedError);
-      const { messageId: scheduled } = expectOk(await reply.execute({ actor: ada, ticketId, body: 'again' }));
+      const { messageId: scheduled } = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'again' }));
       expect(expectErr(await resend.execute({ actor: ada, ticketId, messageId: scheduled }), ReplyDeliveryStateError).status).toBe('SCHEDULED');
     });
 
@@ -421,21 +421,21 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
     it('keeps the mark with the scheduled reply while the ticket has an open escalation; it changes nothing else now (golden rule 4)', async () => {
       const escalations = new FakeOpenEscalationsReader();
       escalations.open(ticketId);
-      const { messageId } = expectOk(await withEscalations(escalations).execute({ actor: ada, ticketId, body: 'We asked the team: can you send the invoice?', awaitCustomerReply: true }));
+      const { messageId } = expectOk(await withEscalations(escalations).execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'We asked the team: can you send the invoice?', awaitCustomerReply: true }));
       expect((await messages.findById(messageId)).unwrap().awaitsCustomerReply).toBe(true);
       expect((await tickets.findById(ticketId)).unwrap().version).toBe(1);
     });
 
     it('refuses the mark on a ticket without open escalations with 409 REPLY_MARK_NOT_APPLICABLE, writing nothing', async () => {
       const before = [messages.outbox.length, scheduler.pending().length];
-      const refused = expectErr(await withEscalations(new FakeOpenEscalationsReader()).execute({ actor: ada, ticketId, body: 'hi', awaitCustomerReply: true }), ReplyMarkNotApplicableError);
+      const refused = expectErr(await withEscalations(new FakeOpenEscalationsReader()).execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi', awaitCustomerReply: true }), ReplyMarkNotApplicableError);
       expect(refused.code).toBe('REPLY_MARK_NOT_APPLICABLE');
       expect([messages.outbox.length, scheduler.pending().length]).toEqual(before);
     });
 
     it('asks nothing of the escalations for a reply without the mark, and keeps none', async () => {
       const escalations = new FakeOpenEscalationsReader();
-      const { messageId } = expectOk(await withEscalations(escalations).execute({ actor: ada, ticketId, body: 'hi', awaitCustomerReply: false }));
+      const { messageId } = expectOk(await withEscalations(escalations).execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi', awaitCustomerReply: false }));
       expect([escalations.asked, (await messages.findById(messageId)).unwrap().awaitsCustomerReply]).toEqual([[], false]);
     });
   });

@@ -30,7 +30,7 @@ describe('an actor of another tenant inside a tenant’s work (ADR-0030)', () =>
   it('a write: an agent of A with B’s role and team adds no note to B’s ticket', async () => {
     const { a, b } = world;
     const before = await world.snapshotOf(b.tenantId);
-    await expect(inB(b, () => b.app.app.get(AddInternalNote, { strict: false }).execute({ actor: forgedOfA(a, b), ticketId: b.ticketId, body: 'Smuggled note' }))).rejects.toThrow(TenantIsolationError);
+    await expect(inB(b, () => b.app.app.get(AddInternalNote, { strict: false }).execute({ bodyFormat: 'PLAIN', actor: forgedOfA(a, b), ticketId: b.ticketId, body: 'Smuggled note' }))).rejects.toThrow(TenantIsolationError);
     expect(await world.snapshotOf(b.tenantId)).toEqual(before);
   });
 
@@ -45,7 +45,7 @@ describe('an actor of another tenant inside a tenant’s work (ADR-0030)', () =>
   it('the same note by B’s own boss inside B is written: the refusal is the tenant, not the ids', async () => {
     const { b } = world;
     const actor: ActorRef = { type: 'AGENT', tenantId: b.tenantId, agentId: b.bossId, tenantAdmin: true, memberships: [{ productId: b.productId, role: 'PRODUCT_ADMIN' }], teamIds: [b.helpDeskId] };
-    const result = await inB(b, () => b.app.app.get(AddInternalNote, { strict: false }).execute({ actor, ticketId: b.ticketId, body: 'A note of B' }));
+    const result = await inB(b, () => b.app.app.get(AddInternalNote, { strict: false }).execute({ bodyFormat: 'PLAIN', actor, ticketId: b.ticketId, body: 'A note of B' }));
     expect(result.isOk()).toBe(true);
   });
 });

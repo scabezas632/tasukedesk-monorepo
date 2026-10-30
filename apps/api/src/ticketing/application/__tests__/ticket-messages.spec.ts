@@ -293,7 +293,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       ['a PRODUCT_ADMIN outside the owner team', agent(GRACE, 'PRODUCT_ADMIN', [])],
     ])('lets %s add an INTERNAL note, counted and announced as a note', async (_, actor) => {
       clock.advance({ minutes: 3 });
-      const { messageId } = expectOk(await addInternalNote.execute({ actor, ticketId, body: SECRET_BODY, correlationId: 'corr-3' }));
+      const { messageId } = expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: SECRET_BODY, correlationId: 'corr-3' }));
       const [stored] = await messages.findByTicket(ticketId);
       expect(stored?.toSnapshot()).toMatchObject({ id: messageId, visibility: 'INTERNAL', author: { type: 'AGENT', id: (actor as { agentId: string }).agentId }, body: SECRET_BODY, createdAt: clock.now() });
       expect(await snapshot()).toMatchObject({ version: 2, messageCount: 2, lastMessageAt: clock.now() });
@@ -303,7 +303,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     // Golden rule 2: what the customer reads is asked for as PUBLIC and the note is never in it.
     it('is never part of what the customer reads', async () => {
       expectOk(await addCustomerMessage.execute({ actor: customer(), ticketId, body: 'visible to everybody' }));
-      expectOk(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'internal only' }));
+      expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'internal only' }));
       expect((await messages.findByTicket(ticketId, { visibility: 'PUBLIC' })).map((m) => m.toSnapshot().body)).toEqual(['visible to everybody']);
     });
 
@@ -315,7 +315,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       ['the system', system],
       ['a contact that does not own the ticket', customer(JOHN)],
     ])('tells %s that the ticket does not exist', async (_, actor) => {
-      expectErr(await addInternalNote.execute({ actor, ticketId, body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor, ticketId, body: 'x' }), TicketNotFoundError);
       await nothingWritten();
     });
 
@@ -329,16 +329,16 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
         expectOk(await tickets.save(ticket));
       };
       await assignTo(GRACE);
-      expectOk(await addInternalNote.execute({ actor: grace, ticketId, body: SECRET_BODY }));
+      expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: grace, ticketId, body: SECRET_BODY }));
       await assignTo(ADA);
-      expectErr(await addInternalNote.execute({ actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
       await assignTo(null);
-      expectErr(await addInternalNote.execute({ actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: grace, ticketId, body: 'x' }), TicketNotFoundError);
       expect((await messages.findByTicket(ticketId)).map((m) => m.toSnapshot().author)).toEqual([{ type: 'AGENT', id: GRACE }]);
     });
 
     it('tells the contact who owns the ticket that notes are not theirs: they know it exists, so this is a refusal, not "not found"', async () => {
-      expectErr(await addInternalNote.execute({ actor: customer(), ticketId, body: 'x' }), NoteNotAllowedError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: customer(), ticketId, body: 'x' }), NoteNotAllowedError);
       await nothingWritten();
     });
 
@@ -346,7 +346,7 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     it('takes a note by an automation of the ticket\'s product, authored by its rule and announced as the rule', async () => {
       const RULE = '00000000-0000-7000-8000-0000000000f1';
       const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: RULE };
-      const { messageId } = expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar la factura', correlationId: 'automation:x' }));
+      const { messageId } = expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation, ticketId, body: 'Revisar la factura', correlationId: 'automation:x' }));
       const [stored] = await messages.findByTicket(ticketId);
       expect(stored?.toSnapshot()).toMatchObject({ id: messageId, visibility: 'INTERNAL', author: { type: 'AUTOMATION', id: RULE }, body: 'Revisar la factura' });
       expect(messages.outbox.map((e) => [e.type, e.actor, e.correlationId])).toEqual([['ticketing.internal-note-added', { type: 'AUTOMATION', id: RULE }, 'automation:x']]);
@@ -355,16 +355,16 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
     it('takes the note of an automation once per id it names: the same note asked again writes nothing and says so', async () => {
       const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
       const noteId = '00000000-0000-7000-8000-0000000000f8';
-      expect(expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId });
+      expect(expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId });
       messages.outbox.length = 0;
-      expect(expectOk(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId, alreadyAdded: true });
+      expect(expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation, ticketId, body: 'Revisar', noteId }))).toEqual({ messageId: noteId, alreadyAdded: true });
       expect(await messages.findByTicket(ticketId)).toHaveLength(1);
       expect(messages.outbox).toEqual([]);
     });
 
     it('refuses the note of an automation whose derived id is not a UUID, writing nothing', async () => {
       const automation: ActorRef = { type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1' };
-      expect(expectErr(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId: 'note-1' }), InvalidMessageDataError).field).toBe('messageId');
+      expect(expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation, ticketId, body: 'Revisar', noteId: 'note-1' }), InvalidMessageDataError).field).toBe('messageId');
       await nothingWritten();
     });
 
@@ -375,36 +375,36 @@ describe('the messages of a ticket: AddCustomerMessage and AddInternalNote (docs
       const ctx = contexts.create({ actor: automation });
       expectOk(await messages.save(expectOk(Message.automationNote({ id: noteId, ticketId: otherTicketId, productId: PRODUCT, ruleId: '00000000-0000-7000-8000-0000000000f1', body: 'Other' }, ctx))));
       messages.outbox.length = 0;
-      expectErr(await addInternalNote.execute({ actor: automation, ticketId, body: 'Revisar', noteId }), NoteNotAllowedError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation, ticketId, body: 'Revisar', noteId }), NoteNotAllowedError);
       await nothingWritten();
       expect((await messages.findById(noteId)).unwrap().toSnapshot()).toMatchObject({ ticketId: otherTicketId, body: 'Other', version: 1 });
     });
 
     it('does not find the ticket for an automation of another product, and refuses files or an e-mail from one', async () => {
       const automation = (productId: string): ActorRef => ({ type: 'AUTOMATION', tenantId: TEST_TENANT_ID, productId, ruleId: '00000000-0000-7000-8000-0000000000f1' });
-      expectErr(await addInternalNote.execute({ actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);
-      expectErr(await addInternalNote.execute({ actor: automation(PRODUCT), ticketId, body: 'x', attachmentIds: ['00000000-0000-7000-8000-0000000000f7'] }), NoteNotAllowedError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation(OTHER_PRODUCT), ticketId, body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: automation(PRODUCT), ticketId, body: 'x', attachmentIds: ['00000000-0000-7000-8000-0000000000f7'] }), NoteNotAllowedError);
       await nothingWritten();
     });
 
     it('refuses a note on a CLOSED ticket (it is immutable), writing nothing', async () => {
       statuses.set(PRODUCT, STATUS, StatusCategory.CLOSED);
-      expect(expectErr(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'x' }), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect(expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'x' }), TicketNotModifiableError).reason).toBe('CLOSED');
       await nothingWritten();
     });
 
     it.each([['an empty body', ''], ['a body of blanks', ' '], ['a body over the maximum', 'x'.repeat(20_001)]])('refuses %s, writing nothing', async (_, body) => {
-      expectErr(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body }), InvalidMessageDataError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body }), InvalidMessageDataError);
       await nothingWritten();
     });
 
     it('does not find an unknown ticket or an id that is not a UUID', async () => {
-      expectErr(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: '00000000-0000-7000-8000-0000000000ff', body: 'x' }), TicketNotFoundError);
-      expectErr(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: 'IBU-1', body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId: '00000000-0000-7000-8000-0000000000ff', body: 'x' }), TicketNotFoundError);
+      expectErr(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId: 'IBU-1', body: 'x' }), TicketNotFoundError);
     });
 
     it('never puts the body in an event or in an error', async () => {
-      expectOk(await addInternalNote.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: SECRET_BODY }));
+      expectOk(await addInternalNote.execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: SECRET_BODY }));
       const text = JSON.stringify([messages.outbox, tickets.outbox]);
       for (const secret of ['4242', '8765', 'jane@', SECRET_BODY]) expect(text).not.toContain(secret);
     });

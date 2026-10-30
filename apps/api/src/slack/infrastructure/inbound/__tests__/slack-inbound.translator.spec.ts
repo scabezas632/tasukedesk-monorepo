@@ -241,7 +241,7 @@ describe('translating what comes in from Slack', () => {
     it('becomes an internal note of the ticket by the mapped agent, in plain text, and is not mirrored back into its channel', async () => {
       await translator.handle(message());
 
-      expect(useCases.addNote.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Revisé el cobro: factura (https://billing.example/1) & listo' }]);
+      expect(useCases.addNote.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Revisé el cobro: factura (https://billing.example/1) & listo', bodyFormat: 'PLAIN' }]);
       expect(await echoes.cameFrom(NOTE, 'C0SUPPORT')).toBe(true);
       expect(responder.ephemerals).toEqual([]);
     });
@@ -514,7 +514,7 @@ describe('translating what comes in from Slack', () => {
     it('sends the confirmed reply through ReplyToCustomer, moves the status, and offers "Deshacer" and "Enviar ahora" for that reply', async () => {
       await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { contactName: 'Jane Customer', replyText: 'Hola Jane, ya está resuelto.', statusId: STATUS_WAITING }));
 
-      expect(useCases.reply.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Hola Jane, ya está resuelto.' }]);
+      expect(useCases.reply.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Hola Jane, ya está resuelto.', bodyFormat: 'PLAIN' }]);
       expect(useCases.transition.calls).toEqual([{ actor: ADA, ticketId: TICKET, toStatusId: STATUS_WAITING }]);
       const [said] = responder.ephemerals;
       expect(said?.text).toBe(copy.replyScheduled(10, 'Jane Customer'));

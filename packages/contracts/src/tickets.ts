@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_MARKDOWN_MESSAGE_BODY, MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { bounceCodeSchema, importedExternalNumberSchema, importSystemSchema } from './ticketing-events.js';
 
 const id = z.uuid();
@@ -6,6 +7,12 @@ const instant = z.iso.datetime();
 /** What a message may hold: generous for an e-mail, small enough that a request cannot be used to fill the store. The domain checks it again (it owns the rule). */
 const MAX_BODY = 20_000;
 const body = z.string().min(1).max(MAX_BODY);
+
+/**
+ * ADR-0087 §1: where the body of a message comes from. `MARKDOWN`: an agent wrote it in the closed subset of `@tasuke/contracts/message-markdown` (render it
+ * with that parser, never as HTML); `PLAIN`: the customer or another system wrote it, or it was stored before the format, and it is shown as text.
+ */
+export const messageBodyFormatSchema = z.enum(MESSAGE_BODY_FORMATS).meta({ id: 'MessageBodyFormat' });
 
 /**
  * What the creator says a ticket is about, and what the help desk rewrites (ADR-0039): trimmed and in NFC as the domain keeps it, so 200 characters are 200 characters however the
@@ -82,9 +89,10 @@ const attachmentIds = z.array(id).max(100);
 
 /**
  * A body that may be empty when files go with it (ADR-0049 §7, modifies ADR-0034 §4). Text and files both missing are refused here as they are by the domain
- * (422 naming `body`); the length is the same limit as any message.
+ * (422 naming `body`). What an agent writes is markdown of the closed subset (ADR-0087 §1-§3): its limit is on the markdown, and the API refuses one outside the
+ * subset with 422 `INVALID_MESSAGE_MARKDOWN` naming `body` and the rule it broke (`reason`); `attachment:<id>` references name files of `attachmentIds` only.
  */
-const textOrFiles = { body: z.string().max(MAX_BODY), attachmentIds: attachmentIds.optional() };
+const textOrFiles = { body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY), attachmentIds: attachmentIds.optional() };
 const hasTextOrFiles = (value: { readonly body: string; readonly attachmentIds?: readonly string[] | undefined }): boolean => value.body.trim() !== '' || (value.attachmentIds?.length ?? 0) > 0;
 const withFiles = () => z.strictObject(textOrFiles).refine(hasTextOrFiles, { path: ['body'], error: 'validation.required' });
 
@@ -192,7 +200,7 @@ export const replyScheduledSchema = z.object({ id, sendAt: instant }).meta({ id:
 export type ReplyScheduled = z.infer<typeof replyScheduledSchema>;
 
 /** What `POST /v1/tickets/:id/replies/:messageId/cancel` answers (the undo, ADR-0008): the text of the cancelled reply, for its author to edit. */
-export const replyCancelledSchema = z.object({ id, body: z.string() }).meta({ id: 'ReplyCancelled' });
+export const replyCancelledSchema = z.object({ id, body: z.string(), bodyFormat: messageBodyFormatSchema }).meta({ id: 'ReplyCancelled' });
 export type ReplyCancelled = z.infer<typeof replyCancelledSchema>;
 export type MessageCreated = z.infer<typeof messageCreatedSchema>;
 
@@ -351,6 +359,7 @@ export const agentTicketViewSchema = z
          */
         author: z.discriminatedUnion('type', [z.object({ type: z.enum(['CONTACT', 'AGENT', 'AUTOMATION']), id }), z.object({ type: z.literal('IMPORTED'), displayName: z.string().min(1) })]),
         body: z.string(),
+        bodyFormat: messageBodyFormatSchema,
         createdAt: instant,
         /** The delivery of an agent's reply to the customer (ADR-0008, ADR-0048 §9), with the signature it leaves with; `null` for any other message. */
         reply: replyDeliverySchema.nullable(),

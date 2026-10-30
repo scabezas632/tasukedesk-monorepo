@@ -192,6 +192,7 @@ export {
   messageCreatedSchema,
   openTicketRequestSchema,
   replyCancelledSchema,
+  messageBodyFormatSchema,
   replyDeliverySchema,
   replyFailureReasonSchema,
   replyRequestSchema,

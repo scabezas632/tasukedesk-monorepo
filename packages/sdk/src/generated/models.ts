@@ -398,6 +398,14 @@ export interface Attachment {
   size: number;
 }
 
+export type MessageBodyFormat = typeof MessageBodyFormat[keyof typeof MessageBodyFormat];
+
+
+export const MessageBodyFormat = {
+  PLAIN: 'PLAIN',
+  MARKDOWN: 'MARKDOWN',
+} as const;
+
 export type MessageEmailRejectedAttachmentsItemReason = typeof MessageEmailRejectedAttachmentsItemReason[keyof typeof MessageEmailRejectedAttachmentsItemReason];
 
 
@@ -510,6 +518,7 @@ export type AgentTicketViewMessagesItem = {
   attachments: Attachment[];
   author: AgentTicketViewMessagesItemAuthor;
   body: string;
+  bodyFormat: MessageBodyFormat;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
   email?: MessageEmail | null;
@@ -3199,7 +3208,7 @@ export interface NoteRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   attachmentIds?: string[];
-  /** @maxLength 20000 */
+  /** @maxLength 25000 */
   body: string;
 }
 
@@ -3931,6 +3940,7 @@ export interface ReorderAutomationRulesRequest {
 
 export interface ReplyCancelled {
   body: string;
+  bodyFormat: MessageBodyFormat;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
 }
@@ -3942,7 +3952,7 @@ export interface ReplyRequest {
      */
   attachmentIds?: string[];
   awaitCustomerReply?: boolean;
-  /** @maxLength 20000 */
+  /** @maxLength 25000 */
   body: string;
 }
 
@@ -5625,6 +5635,7 @@ export const TriageTicketViewMessagesItemVisibility = {
 export type TriageTicketViewMessagesItem = {
   author: TriageTicketViewMessagesItemAuthor;
   body: string;
+  bodyFormat: MessageBodyFormat;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   createdAt: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */

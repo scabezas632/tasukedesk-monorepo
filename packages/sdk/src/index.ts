@@ -9,6 +9,7 @@ export {
 export type { AutomationNoticePlaceholder } from './automation-notice-placeholders.js';
 export {
   MARKDOWN_REJECTIONS,
+  MAX_MARKDOWN_MESSAGE_BODY,
   MESSAGE_BODY_FORMATS,
   attachmentReferencesOf,
   escapeMarkdownText,
@@ -26,7 +27,6 @@ export type {
   MarkdownMark,
   MarkdownParseResult,
   MarkdownRejection,
-  MessageBodyFormat,
   PlainTextOptions,
 } from './message-markdown.js';
 export { TasukeApiError, TasukeNetworkError } from './errors.js';

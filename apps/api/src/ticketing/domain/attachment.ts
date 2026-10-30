@@ -3,7 +3,7 @@ import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
-import { MEDIA_TYPE_OF } from './attachment-type.js';
+import { INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF } from './attachment-type.js';
 import type { AttachmentType } from './attachment-type.js';
 import { AttachmentNotAvailableError, AttachmentTooLargeError, InvalidAttachmentError, TooManyAttachmentsError } from './ticketing.errors.js';
 
@@ -166,6 +166,11 @@ export class Attachment {
 
   get contentType(): string {
     return MEDIA_TYPE_OF[this.state.type];
+  }
+
+  /** A raster image a browser draws (ADR-0049 §4): the only kind a markdown body may show inline (ADR-0087 §2). */
+  get showsInline(): boolean {
+    return INLINE_ATTACHMENT_TYPES.includes(this.state.type);
   }
 
   /** Made by Tasuke from an e-mail: agents only (ADR-0048 §6). */

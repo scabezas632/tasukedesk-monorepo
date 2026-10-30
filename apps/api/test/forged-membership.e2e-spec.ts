@@ -26,7 +26,7 @@ type Attempt = (a: Tenant, b: Tenant, actor: ActorRef) => Promise<Result<unknown
  */
 const ATTEMPTS: ReadonlyArray<[string, Attempt, string]> = [
   ['GetTicket', (a, b, actor) => a.app.get(GetTicket).execute({ actor, ticketId: b.ticketId }), 'TICKET_NOT_FOUND'],
-  ['AddInternalNote', (a, b, actor) => a.app.get(AddInternalNote).execute({ actor, ticketId: b.ticketId, body: 'Forged note' }), 'TICKET_NOT_FOUND'],
+  ['AddInternalNote', (a, b, actor) => a.app.get(AddInternalNote).execute({ bodyFormat: 'PLAIN', actor, ticketId: b.ticketId, body: 'Forged note' }), 'TICKET_NOT_FOUND'],
   ['AssignTicket', (a, b, actor) => a.app.get(AssignTicket).execute({ actor, ticketId: b.ticketId, assigneeId: b.bobId }), 'TICKET_NOT_FOUND'],
   ['DiscardTicket', (a, b, actor) => a.app.get(DiscardTicket).execute({ actor, ticketId: b.ticketId, reason: 'SPAM' }), 'TICKET_NOT_FOUND'],
   ['GetProduct', (a, b, actor) => a.app.get(GetProduct).execute({ actor, productId: b.productId }), 'PRODUCT_NOT_FOUND'],

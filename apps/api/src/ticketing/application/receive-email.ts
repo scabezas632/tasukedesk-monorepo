@@ -242,7 +242,7 @@ export class ReceiveEmail {
     kept: readonly KeptFile[],
   ): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
     const noted = await this.deps.addInternalNote.execute({
-      actor: agent, ticketId: ticket.id, body, email, received: this.linker(command, ctx, kept, { joinConversation: false }), ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
+      actor: agent, ticketId: ticket.id, body, bodyFormat: 'PLAIN', email, received: this.linker(command, ctx, kept, { joinConversation: false }), ...(command.correlationId === undefined ? {} : { correlationId: command.correlationId }),
     });
     if (noted.isOk()) return Ok({ kind: 'NOTE', ticketId: ticket.id, messageId: noted.unwrap().messageId });
     if (noted.unwrapErr() instanceof EmailAlreadyReceivedError) return Ok({ kind: 'DUPLICATE' });

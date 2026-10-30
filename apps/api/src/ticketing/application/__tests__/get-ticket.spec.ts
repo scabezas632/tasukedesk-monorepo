@@ -98,7 +98,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     expectOk(await messages.save(expectOk(Message.openingMessage({ id: openingMessageId, ticketId, contactId: JANE, body: 'My invoice is wrong' }, contexts.create({ actor: customer() })))));
     // The conversation grows through the real use cases: a note, then the customer answers.
     clock.advance({ minutes: 5 });
-    expectOk(await new AddInternalNote(tickets, messages, statuses, policy, uow, contexts).execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'Looks like a duplicated charge' }));
+    expectOk(await new AddInternalNote(tickets, messages, statuses, policy, uow, contexts).execute({ bodyFormat: 'PLAIN', actor: agent(ADA, 'AGENT', [TEAM]), ticketId, body: 'Looks like a duplicated charge' }));
     clock.advance({ minutes: 5 });
     expectOk(await new AddCustomerMessage(tickets, messages, statuses, policy, uow, contexts, new FakeWorkflowDirectory(), new FakeAppLogger(), followUpPorts(ids), slaKeeper()).execute({ actor: customer(), ticketId, body: 'Any news?' }));
   });
@@ -165,9 +165,9 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     });
 
     /** A reply of ADA on the ticket, moved through its delivery up to `status`, saved. */
-    const replyIn = async (status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED', body: string): Promise<Message> => {
+    const replyIn = async (status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED', body: string, bodyFormat: 'PLAIN' | 'MARKDOWN' = 'PLAIN'): Promise<Message> => {
       const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
-      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body, signature: 'Ada · Acme', senderName: 'Ada · Acme', sendAt: clock.now() }, ctx));
+      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body, bodyFormat, signature: 'Ada · Acme', senderName: 'Ada · Acme', sendAt: clock.now() }, ctx));
       if (status === 'CANCELLED') expectOk(reply.cancelDelivery(ADA, ctx));
       if (status !== 'SCHEDULED' && status !== 'CANCELLED') expectOk(reply.startSending());
       if (status === 'SENT') expectOk(reply.markDelivered(ctx));
@@ -181,6 +181,20 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(view.viewer === 'CONTACT' && view.messages.map((m) => [m.author, m.body])).toEqual([['CUSTOMER', 'My invoice is wrong'], ['CUSTOMER', 'Any news?'], ['SUPPORT', 'We fixed it']]);
       expect(JSON.stringify(view)).not.toContain(ADA);
+    });
+
+    it('reads a markdown reply as its plain text, the widget showing no markup (ADR-0087 §8)', async () => {
+      await replyIn('SENT', '## Listo\n\nLo **arreglamos**: [detalle](https://ejemplo.cl/x)', 'MARKDOWN');
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(view.viewer === 'CONTACT' && view.messages.at(-1)?.body).toBe('Listo\n\nLo arreglamos: detalle <https://ejemplo.cl/x>');
+    });
+
+    it('lets the agents read the format of every message with its body as written (ADR-0087 §1)', async () => {
+      const reply = await replyIn('SENT', 'Lo **arreglamos**', 'MARKDOWN');
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      const read = view.viewer === 'AGENT' ? view.messages : [];
+      expect(read.find((m) => m.id === reply.id)).toMatchObject({ body: 'Lo **arreglamos**', bodyFormat: 'MARKDOWN' });
+      expect(read[0]).toMatchObject({ bodyFormat: 'PLAIN' });
     });
 
     it.each(['SCHEDULED', 'SENDING', 'FAILED', 'CANCELLED'] as const)('never sees a reply that is %s: it has not reached them (golden rule 4)', async (status) => {
@@ -355,9 +369,9 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         discard: null,
         satisfactionSurveySuppressed: false,
         messages: [
-          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
-          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },
-          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [], email: null },
+          { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
+          { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },
+          { id: expect.any(String), visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), reply: null, attachments: [], email: null },
         ],
       });
       expect(JSON.stringify(view)).not.toContain(SECRET_EMAIL); // not even the agent reads the address here: golden rule 7, minimal personal data

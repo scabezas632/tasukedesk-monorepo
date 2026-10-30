@@ -487,7 +487,7 @@ export class TicketsController {
   @ApiOk(messageCreatedSchema, { status: 201 })
   @ApiProblems(401, 403, 404, 409, 413, 422, 500)
   async addNote(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: noteRequestSchema }) body: NoteRequest, @CurrentActor() actor: AgentActorRef): Promise<MessageCreated> {
-    const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body, ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }));
+    const { messageId } = orProblem(await this.addInternalNote.execute({ actor, ticketId: path.id, body: body.body, bodyFormat: 'MARKDOWN', ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }) }));
     return { id: messageId };
   }
 }

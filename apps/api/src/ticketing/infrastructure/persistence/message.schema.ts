@@ -17,6 +17,8 @@ export interface MessageDoc extends VersionedDoc {
   ticketId: Binary;
   /** `PUBLIC` or `INTERNAL` (golden rule 2). */
   visibility: string;
+  /** ADR-0087 §1: `PLAIN` or `MARKDOWN`, where the body comes from. Absent on a message stored before it, which is `PLAIN`. */
+  bodyFormat?: string;
   /** A contact or an agent by id; an `IMPORTED` author (ADR-0078 §4) has no id, and its display name is personal data, under `pii.authorName`. */
   author: { type: string; id?: Binary };
   createdAt: Date;
@@ -132,6 +134,7 @@ export const MessageSchema = new Schema<MessageDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     ticketId: { type: Schema.Types.UUID, required: true },
     visibility: { type: String, required: true },
+    bodyFormat: { type: String, required: false, default: undefined },
     author: { type: AuthorSchema, required: true },
     createdAt: { type: Date, required: true },
     reply: { type: ReplySchema, required: false, default: null },

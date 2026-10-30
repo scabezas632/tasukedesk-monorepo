@@ -74,7 +74,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     return directory;
   };
   const note = async (attachmentIds: readonly string[]): Promise<void> => {
-    expectOk(await new AddInternalNote(tickets, messages, statuses(), access, new InMemoryUnitOfWork(), contexts, { attachments, limits: AttachmentLimits.DEFAULTS }).execute({ actor: ada, ticketId, body: 'internal', attachmentIds }));
+    expectOk(await new AddInternalNote(tickets, messages, statuses(), access, new InMemoryUnitOfWork(), contexts, { attachments, limits: AttachmentLimits.DEFAULTS }).execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'internal', attachmentIds }));
   };
   const reply = async (attachmentIds: readonly string[]): Promise<string> => {
     const settings = new FakeReplySettingsDirectory();
@@ -84,7 +84,7 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
     const agents = new FakeAgentDirectory();
     agents.set(ADA, 'Ada');
     const use = new ReplyToCustomer({ tickets, messages, statuses: statuses(), access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits: AttachmentLimits.DEFAULTS });
-    return expectOk(await use.execute({ actor: ada, ticketId, body: 'see attached', attachmentIds })).messageId;
+    return expectOk(await use.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'see attached', attachmentIds })).messageId;
   };
   const delivered = async (messageId: string): Promise<void> => {
     const message = (await messages.findById(messageId)).unwrap();

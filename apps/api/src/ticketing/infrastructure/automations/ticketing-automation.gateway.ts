@@ -145,7 +145,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
       case 'ADD_INTERNAL_NOTE': {
         const body = change.note.kind === 'TEXT' ? change.note.text : await this.render(ticketId, change.note.template, change.note.authorName);
         // One note per action of the rule on the event: its id is derived from the key, so a redelivered or retried event finds it there.
-        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
+        return outcomeOfResult(ticketId, await this.deps.addNote.execute({ ...base, body, bodyFormat: 'PLAIN', noteId: automationNoteIdOf(change.triggerEventId, command.actor.ruleId, change.actionIndex) }), (r) => r.alreadyAdded !== true);
       }
     }
   }

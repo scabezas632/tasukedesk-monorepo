@@ -33,6 +33,7 @@ describe('Message (docs/03: public or internal; the body is personal data and ne
         visibility: 'PUBLIC',
         author: { type: 'CONTACT', id: CONTACT },
         body: SECRET_BODY,
+        bodyFormat: 'PLAIN',
         createdAt: clock.now(),
         reply: null,
         attachmentIds: [],

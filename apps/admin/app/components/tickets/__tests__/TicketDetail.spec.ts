@@ -36,7 +36,7 @@ let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
 
 /** A reply of the agent at the panel still in its undo window (its send time is far ahead of the clock of the thread). */
 const scheduledReply = {
-  id: 'm9', author: { type: 'AGENT' as const, id: 'a1' }, visibility: 'PUBLIC' as const, body: 'El texto de la respuesta deshecha', createdAt: '2026-10-08T11:30:00.000Z',
+  id: 'm9', author: { type: 'AGENT' as const, id: 'a1' }, visibility: 'PUBLIC' as const, body: 'El texto de la respuesta deshecha', bodyFormat: 'PLAIN' as const, createdAt: '2026-10-08T11:30:00.000Z',
   reply: { status: 'SCHEDULED' as const, sendAt: '2099-01-01T00:00:00.000Z', sentAt: null, failureReason: null, signature: null, waitingForChannelSince: null, bounceCode: null, deliveryDelayedAt: null }, attachments: [], email: null,
 };
 

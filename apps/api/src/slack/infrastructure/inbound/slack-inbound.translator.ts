@@ -179,7 +179,7 @@ export class SlackInboundTranslator {
 
   /** The id of the internal note of the ticket, or `undefined` once the refusal was told. */
   private async ticketNote(to: EphemeralTarget, actor: AgentActorRef, ticketId: string, body: string): Promise<string | undefined> {
-    const added = await this.deps.useCases.addNote.execute({ actor, ticketId, body });
+    const added = await this.deps.useCases.addNote.execute({ actor, ticketId, body, bodyFormat: 'PLAIN' }); // Slack's own syntax, never the subset (ADR-0087 §3)
     if (added.isErr()) {
       await this.refuse(to, added.unwrapErr());
       return undefined;
@@ -326,7 +326,7 @@ export class SlackInboundTranslator {
   private async sendReply(to: EphemeralTarget, actor: AgentActorRef, inbound: Submission): Promise<void> {
     const { useCases, copy, clock } = this.deps;
     const ticketId = inbound.context.ticketId;
-    const scheduled = await useCases.reply.execute({ actor, ticketId, body: text(inbound.context['replyText']) ?? '' });
+    const scheduled = await useCases.reply.execute({ actor, ticketId, body: text(inbound.context['replyText']) ?? '', bodyFormat: 'PLAIN' }); // Slack's own syntax (ADR-0087 §3)
     if (scheduled.isErr()) return this.refuse(to, scheduled.unwrapErr());
     const { messageId, sendAt } = scheduled.unwrap();
     const seconds = Math.max(0, Math.ceil((sendAt.getTime() - clock.now().getTime()) / 1000));

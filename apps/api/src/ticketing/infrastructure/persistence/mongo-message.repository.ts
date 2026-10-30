@@ -31,6 +31,7 @@ const toAggregate = (doc: MessageDoc): Message =>
     visibility: doc.visibility as MessageVisibility,
     author: authorOf(doc),
     body: doc.pii.body,
+    bodyFormat: doc.bodyFormat === 'MARKDOWN' ? 'MARKDOWN' : 'PLAIN', // absent before ADR-0087: plain, never migrated
     createdAt: doc.createdAt,
     reply:
       doc.reply === null || doc.reply === undefined
@@ -82,6 +83,7 @@ export class MongoMessageRepository implements MessageRepository {
       _id: toBinary(s.id),
       ticketId: toBinary(s.ticketId),
       visibility: s.visibility,
+      bodyFormat: s.bodyFormat,
       author: s.author.type === 'IMPORTED' ? { type: s.author.type } : { type: s.author.type, id: toBinary(s.author.id) },
       createdAt: s.createdAt,
       reply:

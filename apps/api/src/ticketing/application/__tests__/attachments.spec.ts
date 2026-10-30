@@ -13,6 +13,7 @@ import { FILES } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import type { MessageBodyFormat } from '../../../shared/kernel/message-body.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
@@ -28,6 +29,7 @@ import {
   AttachmentUploadNotAllowedError,
   InvalidAttachmentError,
   InvalidMessageDataError,
+  InvalidMessageMarkdownError,
   TicketNotFoundError,
   TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
@@ -92,12 +94,12 @@ describe('attachments of messages (ADR-0049)', () => {
   const upload = (actor: ActorRef, filename: string, content: Uint8Array, onTicket = ticketId) =>
     new UploadAttachment({ tickets, access, attachments, store, scanner, scheduler, contexts, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES }).execute({ actor, ticketId: onTicket, filename, content });
   const uploaded = async (actor: ActorRef = ada, filename = 'captura.png', content: Uint8Array = FILES.png): Promise<string> => expectOk(await upload(actor, filename, content)).attachmentId;
-  const note = (actor: ActorRef, body: string, attachmentIds: readonly string[]) => {
+  const note = (actor: ActorRef, body: string, attachmentIds: readonly string[], bodyFormat: MessageBodyFormat = 'PLAIN') => {
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
-    return new AddInternalNote(tickets, messages, statuses, access, new InMemoryUnitOfWork(), contexts, { attachments, limits }).execute({ actor, ticketId, body, attachmentIds });
+    return new AddInternalNote(tickets, messages, statuses, access, new InMemoryUnitOfWork(), contexts, { attachments, limits }).execute({ actor, ticketId, body, bodyFormat, attachmentIds });
   };
-  const reply = (actor: ActorRef, body: string, attachmentIds: readonly string[]) => {
+  const reply = (actor: ActorRef, body: string, attachmentIds: readonly string[], bodyFormat: MessageBodyFormat = 'PLAIN') => {
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     const settings = new FakeReplySettingsDirectory();
@@ -107,7 +109,7 @@ describe('attachments of messages (ADR-0049)', () => {
     const agents = new FakeAgentDirectory();
     agents.set(ADA, 'Ada Lovelace');
     agents.set(GRACE, 'Grace Hopper');
-    return new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits }).execute({ actor, ticketId, body, attachmentIds });
+    return new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits }).execute({ actor, ticketId, body, bodyFormat, attachmentIds });
   };
   const stateOf = async (attachmentId: string) => (await attachments.findById(attachmentId)).unwrap().toSnapshot();
 
@@ -277,6 +279,50 @@ describe('attachments of messages (ADR-0049)', () => {
       const file = await uploaded();
       const { messageId } = expectOk(await note(ada, 'x', [file, file.toUpperCase()]));
       expect((await messages.findById(messageId)).unwrap().attachmentIds).toEqual([file]);
+    });
+  });
+
+  describe('files shown and named inside a markdown body (ADR-0087 §2)', () => {
+    it('shows an uploaded raster image inline in a note, which keeps its format', async () => {
+      const image = await uploaded();
+      const added = expectOk(await note(ada, `mira ![captura](attachment:${image})`, [image], 'MARKDOWN'));
+      expect((await messages.findById(added.messageId)).unwrap().toSnapshot()).toMatchObject({ bodyFormat: 'MARKDOWN', attachmentIds: [image] });
+      expect(await stateOf(image)).toMatchObject({ state: AttachmentState.LINKED, messageId: added.messageId });
+    });
+
+    it.each([
+      ['a PDF', 'factura.pdf', FILES.pdf],
+      ['a HEIC photo, which few browsers draw', 'foto.heic', FILES.heic],
+    ])('refuses to show %s inline, and writes and links nothing', async (_, filename, content) => {
+      const file = await uploaded(ada, filename, content);
+      const [messagesBefore, tasksBefore] = [messages.stored().length, scheduler.pending().length];
+      expect(expectErr(await reply(ada, `![adjunto](attachment:${file})`, [file], 'MARKDOWN'), InvalidMessageMarkdownError).reason).toBe('ATTACHMENT_NOT_INLINE_IMAGE');
+      expect(messages.stored()).toHaveLength(messagesBefore);
+      expect(await stateOf(file)).toMatchObject({ state: AttachmentState.PENDING, messageId: null });
+      expect(scheduler.pending()).toHaveLength(tasksBefore);
+    });
+
+    it('names any file inline, by its name', async () => {
+      const file = await uploaded(ada, 'factura.pdf', FILES.pdf);
+      expectOk(await reply(ada, `adjunto [factura.pdf](attachment:${file})`, [file], 'MARKDOWN'));
+    });
+
+    it('refuses a reference to a file the message does not carry', async () => {
+      const image = await uploaded();
+      expect(expectErr(await note(ada, `![x](attachment:${image})`, [], 'MARKDOWN'), InvalidMessageMarkdownError).reason).toBe('ATTACHMENT_NOT_LISTED');
+    });
+
+    it.each([
+      ['an image', 'captura.png', FILES.png],
+      ['a PDF, without saying it is none', 'factura.pdf', FILES.pdf],
+    ])("refuses to show another agent's upload, %s, as for any file it may not send", async (_, filename, content) => {
+      const graces = await uploaded(grace, filename, content);
+      expectErr(await reply(ada, `![x](attachment:${graces})`, [graces], 'MARKDOWN'), AttachmentNotAvailableError);
+    });
+
+    it('reads a plain body as it is: a reference-shaped text is no reference', async () => {
+      const image = await uploaded();
+      expectOk(await note(ada, `![x](attachment:${image}) <b>`, [], 'PLAIN'));
     });
   });
 

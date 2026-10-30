@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -118,6 +119,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
     /** A contact or an agent by id, a rule of the product by id (ADR-0085 §3: its notes), or an author imported from another help desk by the name it had there (ADR-0078 §4). */
     readonly author: { readonly type: 'CONTACT' | 'AGENT' | 'AUTOMATION'; readonly id: string } | { readonly type: 'IMPORTED'; readonly displayName: string };
     readonly body: string;
+    /** ADR-0087 §1: `MARKDOWN` for a body of the subset an agent wrote, `PLAIN` for the rest (shown as text, as before). */
+    readonly bodyFormat: MessageBodyFormat;
     readonly createdAt: Date;
     /** The delivery of a reply to the customer, with the signature it leaves with (ADR-0048 §8); `null` for any other message. */
     readonly reply: AgentReplyView | null;
@@ -224,8 +227,9 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       messages: thread.map((message) => {
-        const { id, author, body, createdAt } = message.toSnapshot();
-        return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body, createdAt, attachments: files(message) };
+        const { id, author, createdAt } = message.toSnapshot();
+        // ADR-0087 §8: the customer reads the plain text, a markdown reply's derived one; the formatted thread in the widget is Phase 8d.
+        return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body: message.plainText(), createdAt, attachments: files(message) };
       }),
     };
   }
@@ -281,12 +285,13 @@ export class GetTicket {
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),
       messages: thread.map((message: Message) => {
-        const { id, visibility, author, body, createdAt, reply, email } = message.toSnapshot();
+        const { id, visibility, author, body, bodyFormat, createdAt, reply, email } = message.toSnapshot();
         return {
           id,
           visibility,
           author,
           body,
+          bodyFormat,
           createdAt,
           reply:
             reply === null

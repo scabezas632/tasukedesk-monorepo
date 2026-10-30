@@ -3,10 +3,12 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, searchTextOf } from '../../shared/kernel/message-body.js';
+import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { cleanExternalId } from './ticket.js';
 import { isMessageVisibility, MessageVisibility } from './ticket-vocabulary.js';
-import { InvalidMessageDataError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplyInCommonReplyError, ReplySendNowNotAllowedError } from './ticketing.errors.js';
+import { InvalidMessageDataError, InvalidMessageMarkdownError, ReplyCancelNotAllowedError, ReplyDeliveryStateError, ReplyInCommonReplyError, ReplySendNowNotAllowedError } from './ticketing.errors.js';
 
 /**
  * Who wrote a message. Customers write public messages; agents write internal notes and, through `ReplyToCustomer` only, replies (golden rules 1 and 2). An
@@ -40,6 +42,12 @@ export interface MessageSnapshot {
   author: MessageAuthor;
   /** PERSONAL DATA: whatever a person typed. Never in an event, a log line or a span; stored apart under `pii` so it can be anonymized. */
   body: string;
+  /**
+   * ADR-0087 §1: where the body comes from, not a preference. `MARKDOWN` for what an agent writes in the panel or through the agents' API, a body of the
+   * closed subset (`@tasuke/contracts/message-markdown`); `PLAIN` for what reaches the ticket from the customer or another system, and for every message
+   * stored before the format (read as `PLAIN`, never migrated).
+   */
+  bodyFormat: MessageBodyFormat;
   createdAt: Date;
   /** The delivery of a reply to the customer (a PUBLIC message an agent wrote); `null` for every other message. */
   reply: ReplyDetails | null;
@@ -55,6 +63,9 @@ export interface MessageSnapshot {
    */
   knownMessageIds?: readonly string[];
 }
+
+/** A snapshot as the store may hold it: a message stored before ADR-0087 has no `bodyFormat` (it is `PLAIN`). */
+export type StoredMessageSnapshot = Omit<MessageSnapshot, 'bodyFormat'> & { bodyFormat?: MessageBodyFormat | undefined };
 
 /** Why a file of an inbound e-mail was not kept (ADR-0048 §6, ADR-0049 §2-3): the message still enters, and says so to the agents. */
 export const RejectedAttachmentReason = { TOO_LARGE: 'TOO_LARGE', TOO_MANY: 'TOO_MANY', TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED', EMPTY: 'EMPTY' } as const;
@@ -269,6 +280,8 @@ export interface ScheduleReplyInput {
   readonly productId: string;
   readonly agentId: string;
   readonly body: string;
+  /** ADR-0087 §3: `MARKDOWN` from the panel and the agents' API; `PLAIN` (the default) for a text that arrives in another system's syntax (Slack). */
+  readonly bodyFormat?: MessageBodyFormat;
   readonly signature: string | null;
   readonly senderName: string;
   readonly sendAt: Date;
@@ -311,10 +324,10 @@ export const MAX_MESSAGE_BODY = 20_000;
 const invalid = (field: ConstructorParameters<typeof InvalidMessageDataError>[0]): Result<never, InvalidMessageDataError> => Err(new InvalidMessageDataError(field));
 
 /** The body is kept exactly as it was sent (an e-mail quotes, a person indents). Only an empty one and a NUL are refused. */
-export const isAcceptableMessageBody = (body: string): boolean => body.trim() !== '' && body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
+export const isAcceptableMessageBody = (body: string, limit: number = MAX_MESSAGE_BODY): boolean => body.trim() !== '' && body.length <= limit && !body.includes('\u0000');
 
 /** ADR-0049 §7 (modifies ADR-0034 §4): a message that carries at least one file may have no text; the other rules of the body stay. */
-export const isAcceptableBodyWithFiles = (body: string): boolean => body.length <= MAX_MESSAGE_BODY && !body.includes('\u0000');
+export const isAcceptableBodyWithFiles = (body: string, limit: number = MAX_MESSAGE_BODY): boolean => body.length <= limit && !body.includes('\u0000');
 
 /**
  * A message of a ticket (docs/03): `PUBLIC` is what the customer sees, `INTERNAL` is a note that never leaves through a
@@ -370,11 +383,16 @@ export class Message extends AggregateRoot<string> {
   }
 
   /** An agent leaves a note. Whether this agent may see the ticket is the use case's to decide: the policy needs the ticket. */
-  static internalNote(input: { ticketId: string; productId: string | null; agentId: string; body: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput }, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static internalNote(
+    input: { ticketId: string; productId: string | null; agentId: string; body: string; bodyFormat?: MessageBodyFormat; attachmentIds?: readonly string[]; email?: EmailDetailsInput },
+    ctx: DomainContext,
+  ): Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError> {
     if (input.productId !== null && !isCanonicalUuid(input.productId)) return invalid('productId'); // null: a note on a ticket in triage, without a product (ADR-0018)
+    const markdown = markdownCheckOf(input.body, input.bodyFormat ?? 'PLAIN', input.attachmentIds ?? []);
+    if (markdown.isErr()) return markdown;
     const message = Message.create(
       MessageVisibility.INTERNAL,
-      { ticketId: input.ticketId, body: input.body, author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [], email: input.email },
+      { ticketId: input.ticketId, body: input.body, bodyFormat: input.bodyFormat ?? 'PLAIN', author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [], email: input.email },
       ctx.nextId(),
       ctx,
     );
@@ -399,11 +417,13 @@ export class Message extends AggregateRoot<string> {
    * An agent's reply to the customer, created `SCHEDULED` until `sendAt` (ADR-0008: the undo window). Whether this agent may reply on the ticket, the
    * window and the resolved signature are the use case's (`ReplyToCustomer`, golden rule 1); nothing else builds one.
    */
-  static scheduleReply(input: ScheduleReplyInput, ctx: DomainContext): Result<Message, InvalidMessageDataError> {
+  static scheduleReply(input: ScheduleReplyInput, ctx: DomainContext): Result<Message, InvalidMessageDataError | InvalidMessageMarkdownError> {
     if (!(input.sendAt instanceof Date) || Number.isNaN(input.sendAt.getTime())) return invalid('sendAt');
+    const markdown = markdownCheckOf(input.body, input.bodyFormat ?? 'PLAIN', input.attachmentIds ?? []);
+    if (markdown.isErr()) return markdown;
     const message = Message.create(
       MessageVisibility.PUBLIC,
-      { ticketId: input.ticketId, productId: input.productId, body: input.body, author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [] },
+      { ticketId: input.ticketId, productId: input.productId, body: input.body, bodyFormat: input.bodyFormat ?? 'PLAIN', author: { type: 'AGENT', id: input.agentId }, attachmentIds: input.attachmentIds ?? [] },
       ctx.nextId(),
       ctx,
     );
@@ -446,7 +466,8 @@ export class Message extends AggregateRoot<string> {
     return Ok(created);
   }
 
-  static fromSnapshot(snapshot: MessageSnapshot): Message {
+  /** A stored message, or one stored before ADR-0087, which has no `bodyFormat` and reads as `PLAIN`. */
+  static fromSnapshot(snapshot: StoredMessageSnapshot): Message {
     return new Message(copy(snapshot));
   }
 
@@ -495,6 +516,29 @@ export class Message extends AggregateRoot<string> {
   /** The files of the message (ADR-0049), in the order they were given. */
   get attachmentIds(): readonly string[] {
     return this.state.attachmentIds;
+  }
+
+  /** ADR-0087 §1: `MARKDOWN` for what an agent wrote in the subset, `PLAIN` for the rest. */
+  get bodyFormat(): MessageBodyFormat {
+    return this.state.bodyFormat;
+  }
+
+  /**
+   * ADR-0087 §7, §8: the plain text of the body: a PLAIN body as it is, a MARKDOWN one derived (links as `text <address>`, no emphasis marks, images by
+   * their label). PERSONAL DATA, like the body.
+   */
+  plainText(image?: (alt: string) => string): string {
+    return plainTextOf(this.state.body, this.state.bodyFormat, image === undefined ? {} : { image });
+  }
+
+  /** ADR-0087 §9: what the text search indexes: the body without marks, with the text of its images and the names of its files. PERSONAL DATA. */
+  searchText(): string {
+    return searchTextOf(this.state.body, this.state.bodyFormat);
+  }
+
+  /** ADR-0087 §2: the files the body shows inline (images) and names inline (files); none for a PLAIN body. */
+  inlineReferences(): InlineReferences {
+    return inlineReferencesOf(this.state.body, this.state.bodyFormat);
   }
 
   /** The delivery state of a reply; `undefined` for a message that is not one. */
@@ -704,7 +748,7 @@ export class Message extends AggregateRoot<string> {
 
   private static create(
     visibility: MessageVisibility,
-    input: { ticketId: string; body: string; author: MessageAuthor; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput | undefined; createdAt?: Date },
+    input: { ticketId: string; body: string; author: MessageAuthor; productId?: string; attachmentIds?: readonly string[]; email?: EmailDetailsInput | undefined; createdAt?: Date; bodyFormat?: MessageBodyFormat },
     id: string,
     ctx: DomainContext,
   ): Result<Message, InvalidMessageDataError> {
@@ -713,20 +757,30 @@ export class Message extends AggregateRoot<string> {
     if (input.productId !== undefined && !isCanonicalUuid(input.productId)) return invalid('productId');
     if (input.author.type !== 'IMPORTED' && !isCanonicalUuid(input.author.id)) return invalid('authorId');
     if (attachmentIds.some((attachmentId) => !isCanonicalUuid(attachmentId)) || new Set(attachmentIds).size !== attachmentIds.length) return invalid('attachmentIds');
-    if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body) : isAcceptableMessageBody(input.body))) return invalid('body');
+    const bodyFormat = input.bodyFormat ?? 'PLAIN';
+    const limit = bodyFormat === 'MARKDOWN' ? MAX_MARKDOWN_BODY : MAX_MESSAGE_BODY;
+    if (!(attachmentIds.length > 0 ? isAcceptableBodyWithFiles(input.body, limit) : isAcceptableMessageBody(input.body, limit))) return invalid('body');
     const email = input.email === undefined ? null : cleanEmailDetails(input.email, input.body, attachmentIds);
     if (email === undefined) return invalid('email');
     return Ok(
-      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: input.author, body: input.body, createdAt: new Date(input.createdAt ?? ctx.now), reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
+      new Message({ id, version: 0, ticketId: input.ticketId, visibility, author: input.author, body: input.body, bodyFormat, createdAt: new Date(input.createdAt ?? ctx.now), reply: null, attachmentIds, ...(email === null ? {} : { email }) }),
     );
   }
 }
 
-function copy(snapshot: MessageSnapshot): MessageSnapshot {
+/** ADR-0087 §2: a MARKDOWN body is of the subset and references only files of the message; a PLAIN body is not read. */
+function markdownCheckOf(body: string, format: MessageBodyFormat, attachmentIds: readonly string[]): Result<void, InvalidMessageMarkdownError> {
+  if (format === 'PLAIN') return Ok(undefined);
+  const checked = checkMarkdownBody(body, attachmentIds);
+  return checked.isErr() ? Err(new InvalidMessageMarkdownError(checked.unwrapErr())) : Ok(undefined);
+}
+
+function copy(snapshot: StoredMessageSnapshot): MessageSnapshot {
   const reply = snapshot.reply ?? null;
   return {
     ...snapshot,
     attachmentIds: [...(snapshot.attachmentIds ?? [])], // a message stored before ADR-0049 has none
+    bodyFormat: snapshot.bodyFormat ?? 'PLAIN', // ADR-0087 §1: a message stored before the format is plain text, never migrated
     ...(snapshot.email === undefined || snapshot.email === null
       ? {} // none before ADR-0048
       : {
