@@ -1,2 +1,4 @@
 # One package at a time: each suite already uses every core, and running them all at once made the slowest cases miss their limits.
-pnpm exec turbo run test --concurrency=1
+# Every package's tests and types, then the API's end-to-end suite (the browser suites of the panel and the widget run in CI).
+pnpm exec turbo run test typecheck --concurrency=1
+pnpm exec turbo run test:e2e --filter=api --concurrency=1
