@@ -51,6 +51,9 @@ import { MongoTeamRepository } from './infrastructure/persistence/mongo-team.rep
 import { ProductSchema } from './infrastructure/persistence/product.schema.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import { TeamSchema } from './infrastructure/persistence/team.schema.js';
+import { MongoSignatureAttachmentRepository } from './infrastructure/persistence/mongo-signature-attachment.repository.js';
+import { SignatureAttachmentSchema } from './infrastructure/persistence/signature-attachment.schema.js';
+import type { SignatureAttachmentDoc } from './infrastructure/persistence/signature-attachment.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
 import { CustomerIdentityDirectory } from './infrastructure/customer-identity.directory.js';
 import { ProductExistenceDirectory } from './infrastructure/product-existence.directory.js';
@@ -69,6 +72,8 @@ import {
   PRODUCT_EXISTENCE_DIRECTORY,
   PRODUCT_MODEL,
   PRODUCT_REPOSITORY,
+  SIGNATURE_ATTACHMENT_MODEL,
+  SIGNATURE_ATTACHMENT_REPOSITORY,
   STATUS_CATALOG_REPOSITORY,
   TEAM_MEMBERSHIP_DIRECTORY,
   TEAM_MODEL,
@@ -134,6 +139,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
   providers: [
     { provide: PRODUCT_MODEL, useFactory: (models: TenantModels) => models.model<ProductDoc>('Product', ProductSchema), inject: [TENANT_MODELS] },
     { provide: TEAM_MODEL, useFactory: (models: TenantModels) => models.model<TeamDoc>('Team', TeamSchema), inject: [TENANT_MODELS] },
+    { provide: SIGNATURE_ATTACHMENT_MODEL, useFactory: (models: TenantModels) => models.model<SignatureAttachmentDoc>('SignatureAttachment', SignatureAttachmentSchema), inject: [TENANT_MODELS] },
+    {
+      provide: SIGNATURE_ATTACHMENT_REPOSITORY,
+      useFactory: (model: Model<SignatureAttachmentDoc>, tenants: TenantContext) => new MongoSignatureAttachmentRepository(new TenantScopedCollection(model, tenants)),
+      inject: [SIGNATURE_ATTACHMENT_MODEL, TENANT_CONTEXT],
+    },
     {
       provide: PRODUCT_REPOSITORY,
       // The product and its entry in the global directory (ADR-0030 §3), written in one unit of work.
@@ -258,7 +269,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,

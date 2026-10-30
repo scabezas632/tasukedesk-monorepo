@@ -92,6 +92,7 @@ export class MongoProductRepository implements ProductRepository {
               customerLanguage: doc.replySettings.customerLanguage as CustomerLanguage,
               quoteMode: (doc.replySettings.quoteMode ?? QuoteMode.NONE) as QuoteMode, // stored before ADR-0073: quoted nothing is the default now
             },
+      signatureFiles: (doc.signatureFiles ?? []).map((file) => ({ id: fromBinary(file.id), size: file.size })), // none before ADR-0087
       acknowledgement: doc.acknowledgement === null || doc.acknowledgement === undefined ? null : { enabled: doc.acknowledgement.enabled, template: doc.acknowledgement.template ?? null },
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
@@ -115,7 +116,9 @@ export class MongoProductRepository implements ProductRepository {
             prefix: s.prefix,
             active: s.active,
             customerIdentity: s.customerIdentity === null ? null : { ...s.customerIdentity, publicKeys: s.customerIdentity.publicKeys.map((key) => ({ ...key })) },
-            replySettings: s.replySettings === null ? null : { ...s.replySettings },
+            // ADR-0087 §1: every signature this build writes was checked as markdown of the subset, so it carries the marker the migration looks for.
+            replySettings: s.replySettings === null ? null : { ...s.replySettings, signatureFormat: 'MARKDOWN' },
+            signatureFiles: s.signatureFiles.map((file) => ({ id: toBinary(file.id), size: file.size })),
             acknowledgement: s.acknowledgement === null ? null : { ...s.acknowledgement },
             escalationNotice: s.escalationNotice === null ? null : { ...s.escalationNotice },
             satisfactionSurvey:

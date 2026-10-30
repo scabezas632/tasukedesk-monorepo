@@ -23,6 +23,10 @@ import type { ProductSlaSettings, SlaTimeline } from './product-sla.js';
 import { copySlaPolicySet, initialSlaPolicySet, MAX_SLA_POLICIES, parseSlaPolicyName, slaPolicyNameKey } from './sla-policy.js';
 import type { SlaPolicy, SlaPolicySet, SlaPolicyTargets } from './sla-policy.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { AttachmentNotFoundError, AttachmentTooLargeError, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
+import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
+import { MAX_SIGNATURE_FILE_BYTES, MAX_SIGNATURE_FILES } from './signature-files.js';
+import type { SignatureFileRef } from './signature-files.js';
 
 export interface ProductSnapshot {
   id: string;
@@ -35,6 +39,8 @@ export interface ProductSnapshot {
   customerIdentity: StoredCustomerIdentity | null;
   /** How its replies to the customer leave (ADR-0048 §8). `null` until a PRODUCT_ADMIN configures them: `DEFAULT_REPLY_SETTINGS` apply. Configuration, not personal data. */
   replySettings: ReplySettings | null;
+  /** ADR-0087 §5: the files of its signature, in the order they were added (the images the template may show). None on a product stored before. */
+  signatureFiles: readonly SignatureFileRef[];
   /** The acknowledgement of new e-mail tickets (ADR-0050). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
   acknowledgement: AcknowledgementSettings | null;
   /** The notice to the customer when the ticket is escalated (ADR-0053). `null` until a PRODUCT_ADMIN configures it: off. Configuration, not personal data. */
@@ -70,6 +76,8 @@ export interface StoredCustomerIdentity {
   /** ADR-0044: the origins whose pages may call the customer routes for this product. */
   allowedOrigins: string[];
 }
+
+const copyFiles = (files: readonly SignatureFileRef[]): SignatureFileRef[] => files.map((file) => ({ id: file.id, size: file.size }));
 
 const copyIdentity = (identity: StoredCustomerIdentity | null): StoredCustomerIdentity | null =>
   identity === null ? null : { ...identity, publicKeys: identity.publicKeys.map((key) => ({ ...key })), algorithms: [...identity.algorithms], allowedOrigins: [...identity.allowedOrigins] };
@@ -127,7 +135,7 @@ export class Product extends AggregateRoot<string> {
     const id = ctx.nextId();
     // ADR-0060 §8.1: born with one policy, «Estándar», the default, with the default targets; it takes the product's id, as a product stored before the policies does.
     const slaPolicies = initialSlaPolicySet(id, sla.unwrap());
-    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
+    const product = new Product({ id, version: 0, name, prefix: input.prefix, active: true, customerIdentity: null, replySettings: null, signatureFiles: [], acknowledgement: null, escalationNotice: null, satisfactionSurvey: null, sla: sla.unwrap(), slaTimeline: { enabledAt: new Date(ctx.now), calendarHistory: [] }, slaPolicies });
     product.record(eventOf(PRODUCT_CREATED, { type: 'Product', id: product.id, productId: product.id }, { productId: product.id, prefix: input.prefix }, ctx));
     return Ok(product);
   }
@@ -137,11 +145,12 @@ export class Product extends AggregateRoot<string> {
    * before ADR-0048, ADR-0050, ADR-0053 and ADR-0058) use the defaults, with the SLA off.
    */
   static fromSnapshot(
-    snapshot: Omit<ProductSnapshot, 'replySettings' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
+    snapshot: Omit<ProductSnapshot, 'replySettings' | 'signatureFiles' | 'acknowledgement' | 'escalationNotice' | 'satisfactionSurvey' | 'sla' | 'slaTimeline' | 'slaPolicies'> & {
       readonly sla?: ProductSlaSettings | null;
       readonly slaPolicies?: SlaPolicySet | null;
       readonly slaTimeline?: SlaTimeline | null;
       readonly replySettings?: ReplySettings | null;
+      readonly signatureFiles?: readonly SignatureFileRef[];
       readonly acknowledgement?: AcknowledgementSettings | null;
       readonly escalationNotice?: EscalationNoticeSettings | null;
       readonly satisfactionSurvey?: SatisfactionSurveySettings | null;
@@ -151,6 +160,7 @@ export class Product extends AggregateRoot<string> {
       ...snapshot,
       customerIdentity: copyIdentity(snapshot.customerIdentity),
       replySettings: snapshot.replySettings === null || snapshot.replySettings === undefined ? null : { ...snapshot.replySettings },
+      signatureFiles: copyFiles(snapshot.signatureFiles ?? []),
       acknowledgement: snapshot.acknowledgement === null || snapshot.acknowledgement === undefined ? null : { ...snapshot.acknowledgement },
       escalationNotice: snapshot.escalationNotice === null || snapshot.escalationNotice === undefined ? null : { ...snapshot.escalationNotice },
       satisfactionSurvey: snapshot.satisfactionSurvey === null || snapshot.satisfactionSurvey === undefined ? null : { ...snapshot.satisfactionSurvey, lowRatingReasons: [...snapshot.satisfactionSurvey.lowRatingReasons] },
@@ -203,11 +213,45 @@ export class Product extends AggregateRoot<string> {
     if (!isSenderNameOption(input.senderName)) return Err(new InvalidReplySettingsError('senderName'));
     if (!isCustomerLanguage(input.customerLanguage)) return Err(new InvalidReplySettingsError('customerLanguage'));
     if (!isQuoteMode(input.quoteMode)) return Err(new InvalidReplySettingsError('quoteMode'));
-    const signature = parseSignatureTemplate(input.signature ?? '');
+    const signature = parseSignatureTemplate(input.signature ?? '', this.state.signatureFiles.map((file) => file.id));
     if (signature.isErr()) return Err(new InvalidReplySettingsError('signature', signature.unwrapErr()));
     const next: ReplySettings = { undoWindowSeconds: input.undoWindowSeconds, senderName: input.senderName, signature: signature.unwrap(), customerLanguage: input.customerLanguage, quoteMode: input.quoteMode };
     if (JSON.stringify(this.replySettings) === JSON.stringify(next) && this.state.replySettings !== null) return Ok(undefined);
     this.state = { ...this.state, replySettings: next };
+    this.record(eventOf(REPLY_SETTINGS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
+  /** ADR-0087 §5: the files of the signature, in the order they were added. */
+  get signatureFiles(): readonly SignatureFileRef[] {
+    return copyFiles(this.state.signatureFiles);
+  }
+
+  /**
+   * ADR-0087 §5 and assumption A6: one more file of the signature, at most `MAX_SIGNATURE_FILES` of at most `MAX_SIGNATURE_FILE_BYTES` each. Checked here with the
+   * product's version, so two uploads at once cannot both pass the cap. The event says that the settings changed, never what the file is.
+   */
+  attachSignatureFile(file: SignatureFileRef, ctx: DomainContext): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
+    if (file.size > MAX_SIGNATURE_FILE_BYTES) return Err(new AttachmentTooLargeError('FILE'));
+    if (this.state.signatureFiles.length >= MAX_SIGNATURE_FILES) return Err(new TooManyAttachmentsError());
+    this.state = { ...this.state, signatureFiles: [...this.state.signatureFiles, { id: file.id, size: file.size }] };
+    this.record(eventOf(REPLY_SETTINGS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0087 §5: the signature stops having one of its files (any letter case of its id). A file the signature still shows stays (`ATTACHMENT_IN_USE`): the
+   * template would refer to a file it no longer has. Only the reference goes; its bytes are the caller's to keep, since stored replies may show them.
+   */
+  detachSignatureFile(fileId: string, ctx: DomainContext): Result<void, AttachmentNotFoundError | InvalidReplySettingsError> {
+    const id = canonicalUuid(fileId);
+    if (id === undefined || !this.state.signatureFiles.some((file) => file.id === id)) return Err(new AttachmentNotFoundError());
+    const template = this.replySettings.signature;
+    if (template !== null) {
+      const shown = inlineReferencesOf(template, 'MARKDOWN');
+      if ([...shown.images, ...shown.files].includes(id)) return Err(new InvalidReplySettingsError('signature', 'ATTACHMENT_IN_USE'));
+    }
+    this.state = { ...this.state, signatureFiles: this.state.signatureFiles.filter((file) => file.id !== id) };
     this.record(eventOf(REPLY_SETTINGS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
     return Ok(undefined);
   }
@@ -440,6 +484,6 @@ export class Product extends AggregateRoot<string> {
   }
 
   toSnapshot(): ProductSnapshot {
-    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : this.sla, slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline), slaPolicies: this.state.slaPolicies === null ? null : copySlaPolicySet(this.state.slaPolicies) };
+    return { ...this.state, version: this.version, customerIdentity: copyIdentity(this.state.customerIdentity), replySettings: this.state.replySettings === null ? null : { ...this.state.replySettings }, signatureFiles: copyFiles(this.state.signatureFiles), acknowledgement: this.state.acknowledgement === null ? null : { ...this.state.acknowledgement }, escalationNotice: this.state.escalationNotice === null ? null : { ...this.state.escalationNotice }, sla: this.state.sla === null ? null : this.sla, slaTimeline: this.state.slaTimeline === null ? null : copySlaTimeline(this.state.slaTimeline), slaPolicies: this.state.slaPolicies === null ? null : copySlaPolicySet(this.state.slaPolicies) };
   }
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { attachmentScanStatusSchema } from './tickets.js';
 
 const id = z.uuid();
 
@@ -117,11 +118,12 @@ const quoteMode = z.enum(['NONE', 'LAST_CUSTOMER_MESSAGE']).meta({ id: 'QuoteMod
 /** The undo window (ADR-0008) in whole seconds: 0 disables it, a minute at most. */
 const undoWindowSeconds = z.number().int().min(0).max(60);
 /**
- * The signature is plain text with smart fields (`{{agent.displayName}}`, `{{product.name}}`, `{{team.name}}`, `{{ticket.number}}`); the domain refuses any other field.
- * Its limit is in CHARACTERS, the code points of the trimmed NFC text (the unit of `characterCount` in the domain and of Zod's `.max()`): never UTF-16 units, so an emoji
- * counts once and an accent typed in two parts counts once.
+ * The signature is markdown of the closed subset of ADR-0087 §2 (`message-markdown`) with smart fields (`{{agent.displayName}}`, `{{product.name}}`, `{{team.name}}`,
+ * `{{ticket.number}}`) where text goes, and images only of its own files (`![alt](attachment:<id>)`, ADR-0087 §5); the domain refuses anything else, naming the reason.
+ * Its limit is on the stored markdown (ADR-0087 §1), in CHARACTERS, the code points of the trimmed NFC text (the unit of `characterCount` in the domain and of Zod's
+ * `.max()`): never UTF-16 units, so an emoji counts once and an accent typed in two parts counts once. Twice the 1,000 of the plain signature (assumption A3).
  */
-export const MAX_SIGNATURE_LENGTH = 1000;
+export const MAX_SIGNATURE_LENGTH = 2000;
 const signature = z.string().trim().normalize('NFC').max(MAX_SIGNATURE_LENGTH);
 
 /**
@@ -135,14 +137,32 @@ export const replySettingsSchema = z
 export type ReplySettings = z.infer<typeof replySettingsSchema>;
 
 /**
- * `PUT /v1/products/:productId/reply-settings`: the PRODUCT_ADMIN replaces them, all at once. STRICT. The wire bounds the signature; whether its smart fields exist is the
- * domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature`, never the text). An empty signature is none. `quoteMode` (ADR-0073 §3) may be left out: a
+ * `PUT /v1/products/:productId/reply-settings`: the PRODUCT_ADMIN replaces them, all at once. STRICT. The wire bounds the signature; whether its smart fields exist, whether
+ * it is markdown of the subset and whether its images are its own files is the domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature` and a fixed `reason`:
+ * `UNKNOWN_FIELD`, `MALFORMED`, `TOO_LONG`, `FIELD_OUTSIDE_TEXT`, `ATTACHMENT_NOT_LISTED` or a rejection of the subset such as `HTML_NOT_ALLOWED`; never the text). An empty signature is none. `quoteMode` (ADR-0073 §3) may be left out: a
  * client that predates it keeps the product's current mode.
  */
 export const configureReplySettingsRequestSchema = z
   .strictObject({ undoWindowSeconds, senderName: senderNameOption, signature: signature.nullable(), customerLanguage, quoteMode: quoteMode.optional() })
   .meta({ id: 'ConfigureReplySettingsRequest' });
 export type ConfigureReplySettingsRequest = z.infer<typeof configureReplySettingsRequestSchema>;
+
+/** ADR-0087 §5 and assumption A6: a signature has at most three files of its own, of at most 1 MiB each, only raster images a browser draws. */
+export const MAX_SIGNATURE_ATTACHMENTS = 3;
+export const MAX_SIGNATURE_ATTACHMENT_BYTES = 1024 * 1024;
+
+/**
+ * One file of the signature (ADR-0087 §5): its id (what the template references as `attachment:<id>`), the name it was uploaded with, its size and what the scanner said.
+ * `POST /v1/products/:productId/reply-settings/signature-attachments` answers it (201). Never its hash nor where its bytes are.
+ */
+export const signatureAttachmentSchema = z
+  .object({ id, fileName: z.string(), size: z.number().int().min(0), scanStatus: attachmentScanStatusSchema })
+  .meta({ id: 'SignatureAttachment' });
+export type SignatureAttachment = z.infer<typeof signatureAttachmentSchema>;
+
+/** `GET /v1/products/:productId/reply-settings/signature-attachments`: the files of the signature, in the order they were added, for its PRODUCT_ADMIN. */
+export const signatureAttachmentListSchema = z.object({ items: z.array(signatureAttachmentSchema) }).meta({ id: 'SignatureAttachmentList' });
+export type SignatureAttachmentList = z.infer<typeof signatureAttachmentListSchema>;
 
 /** ADR-0050 §2: the body of the acknowledgement, in CHARACTERS (code points of the trimmed NFC text), as the domain counts. */
 export const MAX_ACKNOWLEDGEMENT_LENGTH = 2000;

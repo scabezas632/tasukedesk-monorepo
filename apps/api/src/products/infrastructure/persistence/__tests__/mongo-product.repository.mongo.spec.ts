@@ -75,7 +75,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'satisfactionSurvey', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey and of the SLA is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'customerIdentity', 'escalationNotice', 'name', 'prefix', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'version']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey and of the SLA is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
@@ -176,6 +176,20 @@ describe('MongoProductRepository', () => {
 
     const reloaded = (await repository.findById(product.id)).unwrap();
     expect(reloaded.replySettings).toEqual({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: null, customerLanguage: 'en', quoteMode: 'NONE' });
+  });
+
+  it('marks a stored signature as markdown (ADR-0087 §1, the marker of migration 2026-10-30-001) and keeps the ids of its files as BSON UUIDs', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    const logo = '01900000-0000-7000-8000-00000000f001';
+    expectOk(product.attachSignatureFile({ id: logo, size: 2048 }, system()));
+    expectOk(product.configureReplySettings({ undoWindowSeconds: 30, senderName: 'PRODUCT_ONLY', signature: `![Acme](attachment:${logo})`, customerLanguage: 'en', quoteMode: 'NONE' }, system()));
+    expectOk(await repository.save(product));
+    const raw = await products.collection.findOne({});
+    expect(raw?.['replySettings']).toMatchObject({ signature: `![Acme](attachment:${logo})`, signatureFormat: 'MARKDOWN' });
+    const files = raw?.['signatureFiles'] as { id: { sub_type: number }; size: number }[];
+    expect(files.map((file) => [file.id.sub_type, file.size])).toEqual([[4, 2048]]);
+    expect((await repository.findById(product.id)).unwrap().signatureFiles).toEqual([{ id: logo, size: 2048 }]);
   });
 
   it('has exactly one unique index besides _id, the prefix per tenant: the customer issuer is unique in the global directory instead (ADR-0030 §3, §6)', async () => {

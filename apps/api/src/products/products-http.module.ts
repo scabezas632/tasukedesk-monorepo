@@ -1,4 +1,14 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { MalwareScanner } from '../ticketing/application/ports/malware.scanner.js';
+import type { AttachmentStore } from '../ticketing/application/ports/attachment.store.js';
+import { INLINE_ATTACHMENT_TYPES } from '../ticketing/domain/attachment-type.js';
+import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import { TicketingCannedResponseFiles } from '../ticketing/infrastructure/canned-response-files.js';
+import { AttachmentUploadInterceptor } from '../ticketing/infrastructure/http/attachment-upload.interceptor.js';
+import { TicketingModule } from '../ticketing/ticketing.module.js';
+import { ATTACHMENT_STORE, MALWARE_SCANNER } from '../ticketing/ticketing.tokens.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { COMPANY_REPOSITORY } from '../contacts/contacts.tokens.js';
@@ -14,7 +24,14 @@ import { AssignCompanySlaPolicy, GetCompanySlaPolicies, ListCompanySlaAssignment
 import type { CompanySlaAssignments } from './application/ports/company-sla-assignments.js';
 import type { SlaCompanyDirectory } from './application/ports/sla-company.directory.js';
 import { ProductConfigurationPolicy } from './application/product-configuration.policy.js';
+import { ProductMemberReadPolicy } from './application/product-member-read.policy.js';
 import { ProductReadPolicy } from './application/product-read.policy.js';
+import type { SignatureFileStore } from './application/ports/signature-file.store.js';
+import { AddSignatureAttachment, ListSignatureAttachments, OpenSignatureAttachment, RemoveSignatureAttachment } from './application/signature-attachments.js';
+import type { SignatureAttachmentDeps } from './application/signature-attachments.js';
+import type { SignatureAttachmentRepository } from './domain/signature-attachment.repository.js';
+import { MAX_SIGNATURE_FILE_BYTES } from './domain/signature-files.js';
+import { SignatureAttachmentsController } from './infrastructure/http/signature-attachments.controller.js';
 import type { ProductRepository } from './domain/product.repository.js';
 import { ContactsSlaCompanyDirectory } from './infrastructure/contacts-sla-company.directory.js';
 import { ProductsController } from './infrastructure/http/products.controller.js';
@@ -26,17 +43,44 @@ import { MyTopicsController } from './infrastructure/http/my-topics.controller.j
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
-import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SLA_COMPANY_DIRECTORY } from './products.tokens.js';
+import { COMPANY_SLA_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY } from './products.tokens.js';
 
 /**
  * The HTTP side of the products context (ADR-0016): the controllers of the configuration API. They authenticate with the guards of the identity context, which imports
  * `ProductsModule` for its ports, so they live in a module of their own instead of in `ProductsModule` (that would be a cycle). For the same reason the use cases of the SLA
- * policies that name companies of the organization (ADR-0060 §3, §6) are built here: contacts imports `ProductsModule`, so only this module sees the company registry.
+ * policies that name companies of the organization (ADR-0060 §3, §6) are built here: contacts imports `ProductsModule`, so only this module sees the company registry. So
+ * are the use cases of the signature's files (ADR-0087 §5): their bytes go to ticketing's attachment store, and ticketing imports `ProductsModule`.
  */
 @Module({
-  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, MongoModule, SharedModule], // ContactsModule: the customer guard of `MyTopicsController` and the company registry
-  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController],
+  // ContactsModule: the customer guard of `MyTopicsController` and the company registry; TicketingModule: the attachment store and the scanner of the signature's files
+  imports: [IdentityModule, ProductsModule, AnalyticsModule, ContactsModule, TicketingModule, MongoModule, SharedModule, ConfigModule.forFeature(attachmentsConfig)],
+  controllers: [ProductsController, TeamsController, StatusesController, WorkflowsController, WorkflowCanvasController, TopicsController, MyTopicsController, SlaPoliciesController, SignatureAttachmentsController],
   providers: [
+    // ADR-0087 §5, assumption A6: the checks of an upload of ADR-0049 (type sniffed from the content, scanner), only the raster types a browser draws, 1 MiB each.
+    {
+      provide: SIGNATURE_FILE_STORE,
+      useFactory: (store: AttachmentStore, scanner: MalwareScanner, config: AttachmentsConfig): SignatureFileStore =>
+        new TicketingCannedResponseFiles(store, scanner, { ...config.limits, maxFileBytes: Math.min(config.limits.maxFileBytes, MAX_SIGNATURE_FILE_BYTES) }, INLINE_ATTACHMENT_TYPES),
+      inject: [ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY],
+    },
+    {
+      provide: SIGNATURE_ATTACHMENT_DEPS,
+      useFactory: (products: ProductRepository, files: SignatureAttachmentRepository, fileStore: SignatureFileStore, unitOfWork: UnitOfWork, contexts: DomainContextFactory): SignatureAttachmentDeps => ({
+        products,
+        files,
+        fileStore,
+        unitOfWork,
+        contexts,
+        configuration: new ProductConfigurationPolicy(),
+        reads: new ProductMemberReadPolicy(),
+      }),
+      inject: [PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    { provide: AddSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new AddSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
+    { provide: ListSignatureAttachments, useFactory: (deps: SignatureAttachmentDeps) => new ListSignatureAttachments(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
+    { provide: RemoveSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new RemoveSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
+    { provide: OpenSignatureAttachment, useFactory: (deps: SignatureAttachmentDeps) => new OpenSignatureAttachment(deps), inject: [SIGNATURE_ATTACHMENT_DEPS] },
+    AttachmentUploadInterceptor,
     { provide: SLA_COMPANY_DIRECTORY, useFactory: (companies: CompanyRepository) => new ContactsSlaCompanyDirectory(companies), inject: [COMPANY_REPOSITORY] },
     {
       provide: AssignCompanySlaPolicy,

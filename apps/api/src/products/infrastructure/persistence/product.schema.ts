@@ -50,6 +50,8 @@ export interface ProductDoc extends VersionedDoc {
   customerIdentity: CustomerIdentityDoc | null;
   /** ADR-0048 §8: how the replies of the product leave; absent or `null` until a PRODUCT_ADMIN configures them (the defaults apply). Configuration, not personal data. */
   replySettings?: ReplySettingsDoc | null;
+  /** ADR-0087 §5: the files of the signature (id and size), in the order they were added; absent on a product stored before it (none). Ids only, no name. */
+  signatureFiles?: SignatureFileDoc[];
   /** ADR-0050: the acknowledgement of new e-mail tickets; absent or `null` until a PRODUCT_ADMIN configures it (off). Configuration, not personal data. */
   acknowledgement?: AcknowledgementDoc | null;
   /** ADR-0053: the notice to the customer when a ticket is escalated; absent or `null` until a PRODUCT_ADMIN configures it (off). Same shape as the acknowledgement. */
@@ -180,7 +182,20 @@ export interface ReplySettingsDoc {
   customerLanguage: string;
   /** ADR-0073 §3. Missing in the settings stored before it: read as `NONE`, no migration. */
   quoteMode?: string;
+  /**
+   * ADR-0087 §1: `MARKDOWN`, written with every signature this build stores. A signature without it is plain text of before, which migration
+   * `2026-10-30-001-signature-markdown` escapes once and marks, so a second run changes nothing.
+   */
+  signatureFormat?: 'MARKDOWN';
 }
+
+/** One file of the signature (ADR-0087 §5): its bytes are in the attachment store, its facts in `product_signature_attachments`. */
+export interface SignatureFileDoc {
+  id: Binary;
+  size: number;
+}
+
+const SignatureFileSchema = new Schema<SignatureFileDoc>({ id: { type: Schema.Types.UUID, required: true }, size: { type: Number, required: true } }, { _id: false });
 
 const ReplySettingsSchema = new Schema<ReplySettingsDoc>(
   {
@@ -189,6 +204,7 @@ const ReplySettingsSchema = new Schema<ReplySettingsDoc>(
     signature: { type: String, required: false, default: null },
     customerLanguage: { type: String, required: true },
     quoteMode: { type: String, required: false },
+    signatureFormat: { type: String, required: false },
   },
   { _id: false },
 );
@@ -214,6 +230,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     active: { type: Boolean, required: true },
     customerIdentity: { type: CustomerIdentitySchema, required: false, default: null },
     replySettings: { type: ReplySettingsSchema, required: false, default: null },
+    signatureFiles: { type: [SignatureFileSchema], required: false, default: [] },
     acknowledgement: { type: AcknowledgementSchema, required: false, default: null },
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },

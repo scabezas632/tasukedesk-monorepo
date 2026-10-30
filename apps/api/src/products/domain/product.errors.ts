@@ -1,5 +1,6 @@
 import type { BusinessCalendarProblem } from '../../shared/kernel/business-calendar.js';
 import { DomainError } from '../../shared/kernel/domain-error.js';
+import type { SignatureTemplateProblem } from '../../shared/kernel/reply-signature.js';
 import type { SatisfactionSurveySettingsField } from '../../shared/kernel/satisfaction-survey-settings.js';
 
 // Messages name fields, ids and prefixes only: never a rejected value or a free-text name (golden rule 7).
@@ -112,7 +113,7 @@ export class InvalidReplySettingsError extends DomainError {
   readonly code = 'INVALID_REPLY_SETTINGS';
   constructor(
     readonly field: 'undoWindowSeconds' | 'senderName' | 'signature' | 'customerLanguage' | 'quoteMode',
-    readonly reason?: 'UNKNOWN_FIELD' | 'MALFORMED' | 'TOO_LONG',
+    readonly reason?: SignatureTemplateProblem | 'ATTACHMENT_IN_USE',
   ) {
     super(`Invalid reply settings: ${field}${reason === undefined ? '' : ` (${reason})`}`, { problemField: reason === undefined ? { field } : { field, reason } });
   }

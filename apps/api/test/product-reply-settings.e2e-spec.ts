@@ -52,6 +52,27 @@ describe('products through the app: /v1/products/:productId/reply-settings', () 
     expect(JSON.stringify(res.body)).not.toContain('agent.email');
   });
 
+  // ADR-0087 §1, §2, §5: the signature is markdown of the subset, up to 2,000 characters; what is outside it is refused naming a fixed reason, never the text.
+  it('keeps a markdown signature of up to 2,000 characters as it was written', async () => {
+    const admin = await world.productAdminOf(w.productA);
+    const markdown = '**{{agent.displayName}}**\n*{{team.name}}* · [Acme](https://acme.example)\n- Ticket {{ticket.number}}';
+    await configure(admin, w.productA, { ...settings, signature: markdown }).expect(204);
+    expect(replySettingsSchema.parse((await read(w.agent(w.ada), w.productA).expect(200)).body).signature).toBe(markdown);
+    await configure(admin, w.productA, { ...settings, signature: 'x'.repeat(2000) }).expect(204);
+    expect(w.problem(await configure(admin, w.productA, { ...settings, signature: 'x'.repeat(2001) }).expect(422)).code).toBe('VALIDATION_FAILED');
+  });
+
+  it.each([
+    ['HTML', '<b>{{agent.displayName}}</b> secret-canary', 'HTML_NOT_ALLOWED'],
+    ['a link that is not https', '[web](http://secret-canary.example)', 'LINK_SCHEME_NOT_ALLOWED'],
+    ['a remote image', '![logo](https://secret-canary.example/logo.png)', 'IMAGE_SOURCE_NOT_ALLOWED'],
+    ['a smart field in a link address', '[t](https://acme.example/{{ticket.number}}?secret-canary)', 'FIELD_OUTSIDE_TEXT'],
+  ])('refuses a signature with %s, naming the reason and never the text', async (_, signature, reason) => {
+    const res = await configure(await world.productAdminOf(w.productA), w.productA, { ...settings, signature }).expect(422);
+    expect(w.problem(res)).toMatchObject({ code: 'INVALID_REPLY_SETTINGS', field: 'signature', reason });
+    expect(JSON.stringify(res.body)).not.toContain('secret-canary');
+  });
+
   it('tells an agent of another product that it may not read them, and refuses a customer token or no credentials at the door', async () => {
     expect(w.problem(await read(w.agent(w.bob), w.productA).expect(403)).code).toBe('PRODUCT_ADMINISTRATION_NOT_ALLOWED');
     await read(await w.customer(), w.productA).expect(401);

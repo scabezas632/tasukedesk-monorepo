@@ -163,6 +163,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Builds the suggestions of companies (ADR-0092 §3) once, in every organization location, from the contacts and companies: each row takes the tenant of the contacts it counts.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-30-001-signature-markdown.ts',
+    classes: [],
+    reason: 'Escapes the stored signature of every product to the markdown subset (ADR-0087 §1) once, in every organization location: each product keeps its tenant, in its own document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

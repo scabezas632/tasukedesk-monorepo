@@ -171,6 +171,27 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       });
     });
 
+    // ADR-0087 §5 and assumption A7: the signature is markdown with every value escaped, stored in the format of the reply's body.
+    describe('a markdown signature', () => {
+      const LOGO = '00000000-0000-7000-8000-00000000f001';
+      beforeEach(() => {
+        settings.set(PRODUCT, 'Acme Billing', { signature: `![Acme](attachment:${LOGO})\n**{{agent.displayName}}**\n[{{team.name}}](https://acme.example) · {{ticket.number}}` });
+        agents.set(ADA, 'Ada **[x](https://evil.example)**');
+      });
+
+      it('keeps the rendered markdown, values as literal text, with a MARKDOWN reply', async () => {
+        const created = expectOk(await reply.execute({ bodyFormat: 'MARKDOWN', actor: ada, ticketId, body: '**hi**' }));
+        expect((await stored(created.messageId)).toSnapshot().reply?.signature).toBe(
+          `![Acme](attachment:${LOGO})\n**Ada \\*\\*\\[x\\](https://evil.example)\\*\\***\n[Soporte Acme](https://acme.example) · IBU-1042`,
+        );
+      });
+
+      it('keeps its plain text with a PLAIN reply (written in Slack): no marks, the image by its label, the link with its address', async () => {
+        const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
+        expect((await stored(created.messageId)).toSnapshot().reply?.signature).toBe('[image: Acme]\nAda **[x](https://evil.example)**\nSoporte Acme <https://acme.example> · IBU-1042');
+      });
+    });
+
     it('leaves with the owner team name only, and no signature, when the product says so', async () => {
       settings.set(PRODUCT, 'Acme Billing', { senderName: 'PRODUCT_ONLY', signature: null });
       const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));

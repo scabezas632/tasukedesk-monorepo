@@ -51,3 +51,10 @@ export const SLA_COMPANY_DIRECTORY = Symbol('SlaCompanyDirectory');
 export const TICKET_WORKFLOW_DIRECTORY = Symbol('TicketWorkflowDirectory');
 /** What products offers ticketing: an implementation of ticketing's `TriageDirectory` (the products a triage ticket can go to). */
 export const TICKET_TRIAGE_DIRECTORY = Symbol('TicketTriageDirectory');
+export const SIGNATURE_ATTACHMENT_MODEL = Symbol('SignatureAttachmentModel');
+/** `SignatureAttachmentRepository` (ADR-0087 §5): the rows of the files of a product's signature; exported for ticketing's delivery of a reply (task T5). */
+export const SIGNATURE_ATTACHMENT_REPOSITORY = Symbol('SignatureAttachmentRepository');
+/** `SignatureFileStore` (ADR-0087 §5): the bytes of the signature's files, over ticketing's attachment store (bound in `ProductsHttpModule`, which imports it). */
+export const SIGNATURE_FILE_STORE = Symbol('SignatureFileStore');
+/** `SignatureAttachmentDeps`: what the use cases of the signature's files share (bound in `ProductsHttpModule`). */
+export const SIGNATURE_ATTACHMENT_DEPS = Symbol('SignatureAttachmentDeps');

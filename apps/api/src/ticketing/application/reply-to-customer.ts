@@ -16,6 +16,7 @@ import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyMarkNotApplicableEr
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
+import { plainTextOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-attachments.js';
@@ -111,7 +112,7 @@ export class ReplyToCustomer {
     const found = await settings.replySettingsFor(productId);
     if (found.isNone()) return Err(new ReplySettingsUnavailableError());
     const product = found.unwrap();
-    const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId);
+    const { signature, senderName } = await this.signatureOf(ticket, product, command.actor.agentId, command.bodyFormat);
     const sendAt = command.heldBy === undefined ? new Date(ctx.now.getTime() + product.undoWindowSeconds * 1000) : new Date(command.heldBy.until);
 
     const attachmentIds = attachmentIdsOf(command.attachmentIds);
@@ -142,16 +143,23 @@ export class ReplyToCustomer {
     return this.deps.escalations.hasOpenEscalations(ticket.id);
   }
 
-  /** The signature and the sender name the reply leaves with (ADR-0048 §8), from the smart fields only: never the agent's e-mail. */
-  private async signatureOf(ticket: Ticket, product: ProductReplySettings, agentId: string): Promise<{ signature: string | null; senderName: string }> {
+  /**
+   * The signature and the sender name the reply leaves with (ADR-0048 §8), from the smart fields only: never the agent's e-mail. The signature is markdown with
+   * every value escaped (ADR-0087 §5) and is kept in the format of the reply's body (assumption A7): as markdown with a MARKDOWN reply, as its plain text with a
+   * PLAIN one (written in Slack), so the one discriminator says how to read both.
+   */
+  private async signatureOf(ticket: Ticket, product: ProductReplySettings, agentId: string, bodyFormat: MessageBodyFormat): Promise<{ signature: string | null; senderName: string }> {
     const [agentName, teamName] = await Promise.all([this.deps.agents.displayNameOf(agentId), this.deps.teams.nameOf(ticket.ownerTeamId as string)]);
     // The guard loaded this agent and the ticket's owner team is a team of the product: either missing is a broken directory, a fault and not an outcome.
     if (agentName.isNone()) throw new Error('The agent replying is not in the directory');
     if (teamName.isNone()) throw new Error('The owner team of the ticket is not in the directory');
     const values = { agentDisplayName: agentName.unwrap(), productName: product.productName, teamName: teamName.unwrap(), ticketNumber: ticket.number };
     return {
-      signature: product.signature === null ? null : renderSignature(product.signature, values),
+      signature: product.signature === null ? null : signatureIn(bodyFormat, renderSignature(product.signature, values)),
       senderName: product.senderName === SenderNameOption.PRODUCT_ONLY ? values.teamName : `${values.agentDisplayName} · ${values.productName}`,
     };
   }
 }
+
+/** A rendered signature in the format of the reply's body: the markdown itself, or its plain text (ADR-0087 §7: links as `text <url>`, images by their label). */
+const signatureIn = (format: MessageBodyFormat, markdown: string): string => (format === 'MARKDOWN' ? markdown : plainTextOf(markdown, 'MARKDOWN'));

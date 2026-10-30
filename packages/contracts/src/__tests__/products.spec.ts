@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, listProductsQuerySchema, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema, replySettingsSchema } from '../index.js';
+import { configureCustomerIdentityRequestSchema, configureReplySettingsRequestSchema, createProductRequestSchema, listProductsQuerySchema, MAX_SIGNATURE_ATTACHMENTS, MAX_SIGNATURE_ATTACHMENT_BYTES, MAX_SIGNATURE_LENGTH, productCreatedSchema, productListSchema, productSchema, renameProductRequestSchema, replySettingsSchema, signatureAttachmentListSchema, signatureAttachmentSchema } from '../index.js';
 
 const ID = '00000000-0000-7000-8000-0000000000a1';
 
@@ -187,5 +187,29 @@ describe('the reply settings of a product (ADR-0048 §8, ADR-0073 §3)', () => {
     expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quoteMode: 'EVERYTHING' }).success).toBe(false);
     expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quoteMode: null }).success).toBe(false);
     expect(configureReplySettingsRequestSchema.safeParse({ ...replies, quote: 'NONE' }).success).toBe(false);
+  });
+});
+
+/** ADR-0087 §5, assumptions A3 and A6: the signature is markdown of the subset, with its own images. */
+describe('the markdown signature and its files', () => {
+  const replies = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', customerLanguage: 'es' } as const;
+
+  it('bounds the stored markdown at 2,000 characters, as the domain counts them; the domain checks the subset (422 INVALID_REPLY_SETTINGS with its reason)', () => {
+    expect(MAX_SIGNATURE_LENGTH).toBe(2000);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...replies, signature: 'x'.repeat(2000) }).success).toBe(true);
+    expect(configureReplySettingsRequestSchema.safeParse({ ...replies, signature: 'x'.repeat(2001) }).success).toBe(false);
+    expect(configureReplySettingsRequestSchema.parse({ ...replies, signature: '**{{agent.displayName}}**' }).signature).toBe('**{{agent.displayName}}**');
+  });
+
+  it('says how many files a signature takes and how big each may be', () => {
+    expect([MAX_SIGNATURE_ATTACHMENTS, MAX_SIGNATURE_ATTACHMENT_BYTES]).toEqual([3, 1024 * 1024]);
+  });
+
+  it('reads a file of the signature by its id, name, size and scan, and never its hash nor where its bytes are', () => {
+    const file = { id: ID, fileName: 'Logo Acme.png', size: 2048, scanStatus: 'NOT_SCANNED' };
+    expect(signatureAttachmentSchema.parse({ ...file, sha256: 'canary', storageKey: 'canary' })).toEqual(file);
+    expect(signatureAttachmentListSchema.parse({ items: [file] })).toEqual({ items: [file] });
+    expect(signatureAttachmentSchema.safeParse({ ...file, id: 'not-an-id' }).success).toBe(false);
+    expect(z.toJSONSchema(signatureAttachmentListSchema)).toBeTruthy();
   });
 });

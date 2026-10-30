@@ -139,6 +139,24 @@ export function productRepositoryContract(make: () => Promise<ProductRepositoryW
       expect((await stored(configured)).replySettings).toEqual({ undoWindowSeconds: 45, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE' });
     });
 
+    it('persists the files of the signature in their order (ADR-0087 §5), removes one, and keeps a product that never had them without any', async () => {
+      const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
+      const [logo, seal] = ['01900000-0000-7000-8000-00000000f001', '01900000-0000-7000-8000-00000000f002'];
+      expectOk(configured.attachSignatureFile({ id: logo, size: 2048 }, ctx));
+      expectOk(configured.attachSignatureFile({ id: seal, size: 512 }, ctx));
+      expectOk(configured.configureReplySettings({ undoWindowSeconds: 0, senderName: 'PRODUCT_ONLY', signature: `![Acme](attachment:${logo})\n{{team.name}}`, customerLanguage: 'en', quoteMode: 'NONE' }, ctx));
+      expectOk(await world.repository.save(configured));
+      expectOk(await world.repository.save(plain));
+      expect((await stored(configured)).signatureFiles).toEqual([{ id: logo, size: 2048 }, { id: seal, size: 512 }]);
+      expect((await stored(configured)).replySettings.signature).toBe(`![Acme](attachment:${logo})\n{{team.name}}`);
+      expect((await stored(plain)).signatureFiles).toEqual([]);
+
+      const reloaded = await stored(configured);
+      expectOk(reloaded.detachSignatureFile(seal, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(configured)).signatureFiles).toEqual([{ id: logo, size: 2048 }]);
+    });
+
     it('persists the acknowledgement of a product (ADR-0050), replaces it, and keeps a product that never set it off', async () => {
       const [configured, plain] = [aProduct('IBU'), aProduct('FIN')];
       expectOk(configured.configureAcknowledgement({ enabled: true, template: 'Ticket {{ticket.number}}\n{{product.name}}' }, ctx));
