@@ -61,6 +61,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   { method: 'GET', path: /^\/v1\/tickets\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0080 §7: the own file of a quick reply (`cannedResponsesDownloadAttachment`).
   { method: 'GET', path: /^\/v1\/canned-responses\/[^/?#]+\/attachments\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0087 §5: an image of the product's signature (`signatureAttachmentsDownload`).
+  { method: 'GET', path: /^\/v1\/products\/[^/?#]+\/reply-settings\/signature-attachments\/[^/?#]+(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

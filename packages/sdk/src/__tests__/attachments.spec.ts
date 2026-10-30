@@ -63,6 +63,22 @@ describe('attachments (ADR-0049)', () => {
   });
 });
 
+describe('the images of a product signature (ADR-0087 §5)', () => {
+  it('answers a download as a Blob with its exact bytes, never as text', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    const blob = await client.signatureAttachmentsDownload('p1', 'f1', { disposition: 'inline' });
+    expect(blob).toBeInstanceOf(Blob);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdf);
+  });
+
+  it('keeps reading the list of the signature files as JSON', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response('{"items":[]}', { status: 200, headers: { 'content-type': 'application/json' } })));
+    const client = createClient({ baseUrl: 'https://desk.example.com', auth: { type: 'bearer', getToken: () => 't' }, fetch });
+    await expect(client.signatureAttachmentsList('p1')).resolves.toEqual({ items: [] });
+  });
+});
+
 describe('the own files of a quick reply (ADR-0080 §7)', () => {
   it('answers a download as a Blob with its exact bytes, never as text', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(fileResponse()));

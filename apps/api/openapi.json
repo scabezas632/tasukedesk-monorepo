@@ -2538,6 +2538,9 @@
           "body": {
             "type": "string"
           },
+          "bodyFormat": {
+            "$ref": "#/components/schemas/MessageBodyFormat"
+          },
           "group": {
             "$ref": "#/components/schemas/CommonReplyGroup"
           },
@@ -2573,6 +2576,7 @@
           "group",
           "authorId",
           "body",
+          "bodyFormat",
           "attachmentIds",
           "requestedAt",
           "sendAt",
@@ -8077,7 +8081,7 @@
             "type": "array"
           },
           "body": {
-            "maxLength": 20000,
+            "maxLength": 25000,
             "type": "string"
           },
           "group": {
