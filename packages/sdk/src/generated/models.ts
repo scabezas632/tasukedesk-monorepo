@@ -1583,7 +1583,7 @@ export interface ConfigureReplySettingsRequest {
   quoteMode?: QuoteMode;
   senderName: SenderNameOption;
   /**
-     * @maxLength 1000
+     * @maxLength 2000
      * @nullable
      */
   signature: string | null;
@@ -3917,12 +3917,21 @@ export type RenderedCannedResponseSkippedItem = {
   reason: CannedResponseSkipReason;
 };
 
+export type RenderedCannedResponseTextFormat = typeof RenderedCannedResponseTextFormat[keyof typeof RenderedCannedResponseTextFormat];
+
+
+export const RenderedCannedResponseTextFormat = {
+  PLAIN: 'PLAIN',
+  MARKDOWN: 'MARKDOWN',
+} as const;
+
 export interface RenderedCannedResponse {
   attachments: CannedResponseAttachment[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   cannedResponseId: string;
   skipped: RenderedCannedResponseSkippedItem[];
   text: string;
+  textFormat: RenderedCannedResponseTextFormat;
 }
 
 export interface ReorderAutomationRulesRequest {
@@ -4252,6 +4261,22 @@ export type SignInOptionsItemsItem = {
 
 export interface SignInOptions {
   items: SignInOptionsItemsItem[];
+}
+
+export interface SignatureAttachment {
+  fileName: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  scanStatus: AttachmentScanStatus;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  size: number;
+}
+
+export interface SignatureAttachmentList {
+  items: SignatureAttachment[];
 }
 
 export type SlaPolicyCustomerTargetsHIGH = {
@@ -6999,6 +7024,23 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type SignatureAttachmentsAddBody = {
+  /** The image, with its name */
+  file: Blob | File;
+};
+
+export type SignatureAttachmentsDownloadParams = {
+disposition?: SignatureAttachmentsDownloadDisposition;
+};
+
+export type SignatureAttachmentsDownloadDisposition = typeof SignatureAttachmentsDownloadDisposition[keyof typeof SignatureAttachmentsDownloadDisposition];
+
+
+export const SignatureAttachmentsDownloadDisposition = {
+  attachment: 'attachment',
+  inline: 'inline',
+} as const;
 
 export type ProductsSatisfactionSurveyMetricsParams = {
 /**

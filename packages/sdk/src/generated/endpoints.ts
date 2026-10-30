@@ -188,6 +188,10 @@ import type {
   SetDefaultSlaPolicyRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
   SignInOptions,
+  SignatureAttachment,
+  SignatureAttachmentList,
+  SignatureAttachmentsAddBody,
+  SignatureAttachmentsDownloadParams,
   SlaPoliciesCompaniesParams,
   SlaPolicyCreated,
   SlaPolicyList,
@@ -4336,6 +4340,106 @@ return tasukeFetch<void>(getProductsConfigureRepliesUrl(productId),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureReplySettingsRequest)
+  }
+);}
+
+
+
+export const getSignatureAttachmentsListUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reply-settings/signature-attachments`
+}
+
+export const signatureAttachmentsList = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<SignatureAttachmentList> => {
+
+  return tasukeFetch<SignatureAttachmentList>(getSignatureAttachmentsListUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSignatureAttachmentsAddUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reply-settings/signature-attachments`
+}
+
+export const signatureAttachmentsAdd = async (productId: string,
+    signatureAttachmentsAddBody: SignatureAttachmentsAddBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<SignatureAttachment> => {
+    const formData = new FormData();
+formData.append(`file`, signatureAttachmentsAddBody.file);
+
+  return tasukeFetch<SignatureAttachment>(getSignatureAttachmentsAddUrl(productId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+export const getSignatureAttachmentsRemoveUrl = (productId: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/reply-settings/signature-attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const signatureAttachmentsRemove = async (productId: string,
+    attachmentId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getSignatureAttachmentsRemoveUrl(productId,attachmentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getSignatureAttachmentsDownloadUrl = (productId: string,
+    attachmentId: string,
+    params?: SignatureAttachmentsDownloadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/reply-settings/signature-attachments/${encodeURIComponent(String(attachmentId))}?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/reply-settings/signature-attachments/${encodeURIComponent(String(attachmentId))}`
+}
+
+export const signatureAttachmentsDownload = async (productId: string,
+    attachmentId: string,
+    params?: SignatureAttachmentsDownloadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getSignatureAttachmentsDownloadUrl(productId,attachmentId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
