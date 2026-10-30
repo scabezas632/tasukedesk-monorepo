@@ -53,7 +53,7 @@ test.describe('the common reply', () => {
 
     await test.step('sent again with the same text, every reply leaves at the shared instant', async () => {
       await dialog(page).getByRole('button', { name: message('tickets.commonReply.sendAgain') }).click();
-      await expect(dialog(page).getByRole('textbox', { name: message('tickets.commonReply.body') })).toHaveValue('Ya restablecimos el portal');
+      await expect(dialog(page).getByRole('textbox', { name: message('tickets.commonReply.body') })).toHaveText('Ya restablecimos el portal'); // the visual editor (ADR-0087 §4)
       await expect(dialog(page).locator(`[data-recipient="${third.id}"] input[type="checkbox"]`)).toBeChecked(); // the group was read again
       const sent = page.waitForResponse(isCommonReplyCall('POST', (path) => path === '/api/common-replies'));
       await dialog(page).getByRole('button', { name: message('tickets.commonReply.submit', { count: 3 }).split(' | ')[1]! }).click();

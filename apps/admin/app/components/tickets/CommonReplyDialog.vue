@@ -8,14 +8,19 @@ import type { Recipient } from '../../utils/common-replies';
 import { secondsUntil } from '../../utils/delivery';
 import type { Lookup } from '../../utils/directory';
 import { problemCode, problemReason } from '../../utils/problem';
-import { previewSignature } from '../../utils/reply-settings';
+import { attachmentUrl } from '../../utils/attachments';
+import { previewSignature, signatureFileUrl } from '../../utils/reply-settings';
+import { withKnownAttachments } from '../../utils/rich-text';
+import type { RichTextState, UploadedFile } from '../../utils/rich-text';
 import { relatedTicketsUrl } from '../../utils/ticket-relations';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiState from '../ui/UiState.vue';
+import RichTextEditor from '../editor/RichTextEditor.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
+import MessageMarkdown from './MessageMarkdown.vue';
 
 /**
  * «Responder a los relacionados» (ADR-0076 §3-5, §8): one public text for the open ticket and the tickets related directly with it. Before sending it lists EXACTLY who receives it: one
@@ -23,6 +28,9 @@ import AttachmentPicker from './AttachmentPicker.vue';
  * the product's signature and the dialog says each customer gets only their own copy. After sending it follows the progress of each ticket (`GET /v1/common-replies/:id`, every two
  * seconds until every ticket has its outcome) and offers ONE «Deshacer» while the shared window is open; a cancelled or failed common reply offers to send it again with the same text.
  * The API decides who may send it and which tickets take it.
+ *
+ * The text is written in the visual editor and sent as markdown of the subset (ADR-0087 §3); its pasted, dropped or inserted images and files are files of the origin
+ * ticket, like the others. The signature preview is drawn from its markdown, with sample values as literal text and the images of the product's signature.
  *
  * With `escalation` instead of `origin` it is «Responder a todos los tickets» of the escalation page: the group is the tickets linked to the escalation, read again when it opens; the
  * first one is the origin ticket the files are uploaded to (the API's).
@@ -45,9 +53,10 @@ const loadError = ref<unknown>();
 const recipients = ref<Recipient[]>([]);
 const selected = ref<string[]>([]);
 const settings = ref<Pick<ReplySettings, 'signature' | 'undoWindowSeconds'>>();
-const body = ref('');
+const body = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
-const picker = useTemplateRef<{ clear: () => void }>('picker');
+const picker = useTemplateRef<{ clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const field = useTemplateRef<{ clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
 const busy = ref(false);
 const errorKey = ref<string>();
 /** The common reply on its way, once sent; `undefined` while the agent writes it. */
@@ -111,7 +120,14 @@ function toggle(ticketId: string, checked: boolean): void {
 }
 /** The tickets checked, in the order of the list. */
 const chosen = computed(() => recipients.value.filter((recipient) => isSelectable(recipient) && selected.value.includes(recipient.id)).map((recipient) => recipient.id));
-const blank = computed(() => (body.value.trim() === '' && files.value.ids.length === 0) || files.value.uploading);
+/** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
+const blank = computed(() => (body.value.blank && files.value.ids.length === 0) || files.value.uploading || body.value.over);
+/** The files of the text are pending files of the origin ticket, shown through its preview route. */
+const imageSource = (attachmentId: string): string => attachmentUrl(source.value.originTicketId, attachmentId, true);
+const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
+const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
+/** A signature's images are the product's signature files (ADR-0087 §5). */
+const signatureImageSource = (attachmentId: string): string => signatureFileUrl(source.value.productId, attachmentId, true);
 const canSend = computed(() => status.value === 'ready' && chosen.value.length > 0 && !blank.value && !busy.value);
 
 const signaturePreview = computed(() => {
@@ -189,7 +205,8 @@ async function send(): Promise<void> {
   if (!canSend.value) return;
   busy.value = true;
   errorKey.value = undefined;
-  const request = { group: source.value.group, ticketIds: chosen.value, body: body.value.trim(), ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
+  const text = withKnownAttachments(body.value.markdown, new Set(files.value.ids));
+  const request = { group: source.value.group, ticketIds: chosen.value, body: text, ...(files.value.ids.length === 0 ? {} : { attachmentIds: [...files.value.ids] }) };
   try {
     const sent = await api<CommonReplySent>(COMMON_REPLIES_URL, { method: 'POST', body: request });
     pushToast({ kind: 'success', message: t('tickets.commonReply.toast.sent') });
@@ -241,7 +258,7 @@ watch(
     if (!open) return;
     write(undefined);
     errorKey.value = undefined;
-    body.value = '';
+    field.value?.clear();
     picker.value?.clear();
     void load();
   },
@@ -343,19 +360,22 @@ const recipientLabel = (recipient: Recipient): string =>
         </div>
       </fieldset>
       <template v-if="hasGroup">
-      <label
-        class="common__field-label"
-        :for="`${id}-body`"
-      >{{ t('tickets.commonReply.body') }}</label>
-      <textarea
+      <span
         :id="`${id}-body`"
-        v-model="body"
-        class="common__field"
-        data-part="common-reply-body"
-        rows="5"
-        maxlength="20000"
-        :aria-describedby="`${id}-hint`"
-      />
+        class="common__field-label"
+      >{{ t('tickets.commonReply.body') }}</span>
+      <div data-part="common-reply-body">
+        <RichTextEditor
+          ref="field"
+          :labelledby="`${id}-body`"
+          :describedby="`${id}-hint`"
+          :disabled="busy"
+          :image-source="imageSource"
+          :upload="upload"
+          :known-attachment="known"
+          @change="body = $event"
+        />
+      </div>
       <p
         :id="`${id}-hint`"
         class="common__muted"
@@ -367,6 +387,7 @@ const recipientLabel = (recipient: Recipient): string =>
         :ticket-id="source.originTicketId"
         :disabled="busy"
         @change="files = $event"
+        @removed="field?.removeAttachment($event)"
       />
       <section
         class="common__signature"
@@ -375,8 +396,18 @@ const recipientLabel = (recipient: Recipient): string =>
         <p class="common__field-label">
           {{ t('tickets.commonReply.signature') }}
         </p>
-        <p class="common__signature-text">
-          {{ signaturePreview ?? t('tickets.commonReply.noSignature') }}
+        <MessageMarkdown
+          v-if="signaturePreview"
+          class="common__signature-text"
+          :body="signaturePreview"
+          :image-source="signatureImageSource"
+          compact
+        />
+        <p
+          v-else
+          class="common__signature-text"
+        >
+          {{ t('tickets.commonReply.noSignature') }}
         </p>
       </section>
       <p
@@ -563,15 +594,6 @@ const recipientLabel = (recipient: Recipient): string =>
   font-weight: 700;
 }
 
-.common__field {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  resize: vertical;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-}
-
 .common__signature {
   display: grid;
   gap: var(--space-1);
@@ -582,7 +604,6 @@ const recipientLabel = (recipient: Recipient): string =>
 
 .common__signature-text {
   margin: 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

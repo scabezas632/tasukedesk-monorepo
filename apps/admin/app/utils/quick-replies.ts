@@ -3,7 +3,7 @@ import { MAX_FILE_BYTES, MAX_FILES, MAX_OUTBOUND_MESSAGE_BYTES } from './attachm
 import { teamRows } from './product-config';
 import type { ScreenState } from './product-config';
 import { problemCode, problemField, problemReason } from './problem';
-import { fillTemplate, templateTooLong, unknownTemplateFields } from './template-fields';
+import { fillTemplateAsText, templateTooLong, unknownTemplateFields } from './template-fields';
 
 /**
  * The quick replies of a product (ADR-0080) as their configuration pages edit them: one owner per page (the product, a team, the agent), a closed set of fields, the limits
@@ -15,7 +15,8 @@ import { fillTemplate, templateTooLong, unknownTemplateFields } from './template
 export const QUICK_REPLY_FIELDS = ['contact.firstName', 'ticket.number', 'product.name', 'agent.displayName'] as const;
 export type QuickReplyField = (typeof QUICK_REPLY_FIELDS)[number];
 
-export const MAX_QUICK_REPLY_TEXT = 5000;
+/** ADR-0087 A3: characters of the stored markdown, the API's limit. */
+export const MAX_QUICK_REPLY_TEXT = 10_000;
 export const MAX_QUICK_REPLY_TITLE = 80;
 export const MAX_QUICK_REPLY_SHORTCUT = 30;
 export const MAX_QUICK_REPLY_TOPICS = 20;
@@ -86,8 +87,8 @@ export function quickReplyValues(form: QuickReplyForm, options: { readonly hasFi
   return { ok: true, values: { title, shortcut: shortcut === '' ? null : shortcut, usage: options.forcedInternal ? 'INTERNAL_ONLY' : form.usage, topicIds: [...form.topicIds], text } };
 }
 
-/** The text with sample values, filled in one pass as the API fills it at insert time (ADR-0080 §5). */
-export const previewQuickReply = (text: string, values: Readonly<Record<QuickReplyField, string>>): string => fillTemplate(text, values);
+/** The markdown with sample values, filled in one pass as the API fills it at insert time (ADR-0080 §5): each value as literal text (ADR-0087 §6). */
+export const previewQuickReply = (text: string, values: Readonly<Record<QuickReplyField, string>>): string => fillTemplateAsText(text, values);
 
 /** A refusal of the API: its code, the field of the form it names (when it is one) and the fixed reason of an invalid one. */
 export interface QuickReplyRefusal {

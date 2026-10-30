@@ -192,3 +192,62 @@ describe('the quick replies of a configuration page (ADR-0080)', () => {
     expect(api.calls).toHaveLength(0);
   });
 });
+
+/**
+ * The signature's own files (ADR-0087 §5), beside the quick replies' because the editor uploads both the same way: listed, added and removed by the product's
+ * administrator, read by any agent of the product for the preview and a reply's signature. The API judges who and what.
+ */
+describe('the files of the product signature (ADR-0087 §5)', () => {
+  const files = `/reply-settings/signature-attachments`;
+  const v1 = `/v1/products/${PRODUCT}${files}`;
+  const bff = `/api/products/${PRODUCT}${files}`;
+
+  it('lists the files of the signature as the API answers them', async () => {
+    const list = { items: [{ id: FILE, fileName: 'logo.png', size: 3, scanStatus: 'CLEAN' }] };
+    api.stub('GET', v1, { status: 200, body: list });
+    const response = await send(jar, bff);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(list);
+    expect(callTo('GET', v1)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('shows a file inline as an image that can neither run nor be cached, asking the API for the preview', async () => {
+    api.stub('GET', `${v1}/${FILE}?disposition=inline`, { status: 200, body: 'PNG-BYTES', contentType: 'image/png' });
+    const response = await send(jar, `${bff}/${FILE}?disposition=inline`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(await response.text()).toBe('PNG-BYTES');
+  });
+
+  it('removes a file, and forwards the refusal of one the signature still shows with its reason', async () => {
+    api.stub('DELETE', `${v1}/${FILE}`, { status: 204 });
+    expect((await mutate(jar, 'DELETE', `${bff}/${FILE}`)).status).toBe(204);
+    expect(callTo('DELETE', `${v1}/${FILE}`)).toBeDefined();
+    api.stub('DELETE', `${v1}/${FILE}`, { status: 422, code: 'INVALID_REPLY_SETTINGS', field: 'signature', reason: 'ATTACHMENT_IN_USE' });
+    const refused = await mutate(jar, 'DELETE', `${bff}/${FILE}`);
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ data: { code: 'INVALID_REPLY_SETTINGS', field: 'signature', reason: 'ATTACHMENT_IN_USE' } });
+  });
+
+  it('forwards a file the scanner holds back as a problem, with no file headers', async () => {
+    api.stub('GET', `${v1}/${FILE}?disposition=inline`, { status: 409, code: 'ATTACHMENT_NOT_AVAILABLE' });
+    const held = await send(jar, `${bff}/${FILE}?disposition=inline`);
+    expect(held.status).toBe(409);
+    expect(held.headers.get('content-disposition')).toBeNull();
+    expect(await held.json()).toMatchObject({ data: { code: 'ATTACHMENT_NOT_AVAILABLE' } });
+  });
+
+  it('refuses ids that are not ids, an unknown disposition and an upload without a file before asking the API', async () => {
+    expect((await send(jar, `/api/products/acme${files}`)).status).toBe(422);
+    expect((await send(jar, `${bff}/logo`)).status).toBe(422);
+    expect((await send(jar, `${bff}/${FILE}?disposition=raw`)).status).toBe(422);
+    expect((await mutate(jar, 'DELETE', `${bff}/logo`)).status).toBe(422);
+    const upload = await mutate(jar, 'POST', bff, {});
+    expect(upload.status).toBe(422);
+    expect(await upload.json()).toMatchObject({ data: { code: 'INVALID_ATTACHMENT' } });
+    expect(api.calls).toHaveLength(0);
+  });
+});

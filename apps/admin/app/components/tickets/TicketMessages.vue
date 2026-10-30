@@ -8,6 +8,7 @@ import type { Lookup } from '../../utils/directory';
 import { bounceReasonKey, secondsUntil } from '../../utils/delivery';
 import { formatDateTime } from '../../utils/format';
 import { attachmentUrl, formatBytes, isDownloadable, isExpired, isPreviewable } from '../../utils/attachments';
+import { signatureFileUrl } from '../../utils/reply-settings';
 import { inlineAttachmentIds } from '../../utils/rich-text';
 import { inlineSegments, splitEmailBody } from '../../utils/email-message';
 import type { BodySegment } from '../../utils/email-message';
@@ -47,8 +48,10 @@ const props = withDefaults(
     automationRuleName?: (id: string) => string | undefined;
     /** The customer of the ticket, to name them in a fact. */
     contactId?: string;
+    /** The product of the ticket: a reply's signature shows the images of that product's signature (ADR-0087 §5); without it they show their words. */
+    productId?: string;
   }>(),
-  { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined, facts: () => [], contactId: '' },
+  { splitting: undefined, now: () => Date.now(), meId: undefined, canReply: false, replyBusy: undefined, facts: () => [], contactId: '', productId: undefined },
 );
 defineEmits<{ split: [messageId: string]; undo: [messageId: string]; resend: [messageId: string] }>();
 const { t, locale } = useI18n();
@@ -145,8 +148,11 @@ const fileHrefOf = (message: Message) => (attachmentId: string): string | undefi
   const file = fileOf(message, attachmentId);
   return file !== undefined && !isExpired(file) && isDownloadable(file) ? attachmentUrl(props.ticketId, attachmentId) : undefined;
 };
-/** A signature's images are files of the product's signature, which have no route of the ticket: they show their words. */
-const noImageSource = (): undefined => undefined;
+/**
+ * A signature's images are files of the product's signature, never of the ticket (ADR-0087 §5): shown inline through the product's route, which any agent of the
+ * product may read; a file the scanner holds back or removed since shows its words (`MessageMarkdown` falls back on a broken image).
+ */
+const signatureImageSource = (attachmentId: string): string | undefined => (props.productId === undefined || props.productId === '' ? undefined : signatureFileUrl(props.productId, attachmentId, true));
 const inlineIds = computed(() => new Map(props.messages.map((message) => [message.id, isMarkdown(message) ? inlineAttachmentIds(message.body) : new Set<string>()])));
 const listedAttachments = (message: Message): Message['attachments'] => {
   const inline = inlineIds.value.get(message.id);
@@ -308,7 +314,7 @@ const writtenByMe = (message: Message, meId: string | undefined): boolean => mes
         >
           <MessageMarkdown
             :body="item.message.reply.signature"
-            :image-source="noImageSource"
+            :image-source="signatureImageSource"
             compact
           />
         </div>

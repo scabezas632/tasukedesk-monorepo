@@ -11,6 +11,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiState from '../ui/UiState.vue';
+import { wordsOfMarkdown } from '../../utils/rich-text';
 import UiDialog from '../ui/UiDialog.vue';
 import QuickReplyEditor from './QuickReplyEditor.vue';
 import QuickReplyHistory from './QuickReplyHistory.vue';
@@ -252,7 +253,7 @@ async function confirmDelete(): Promise<void> {
             {{ t('config.quickReplies.topicsOf', { topics: topicsOf(reply).join(', ') }) }}
           </p>
           <p class="qr__text">
-            {{ reply.text === '' ? t('config.quickReplies.noText') : reply.text }}
+            {{ reply.text === '' ? t('config.quickReplies.noText') : wordsOfMarkdown(reply.text) }}
           </p>
         </li>
       </ul>

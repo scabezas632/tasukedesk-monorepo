@@ -4,6 +4,7 @@ import type { CannedResponse, CannedResponseAttachment } from '@tasuke/sdk';
 import type { QuickReplyActions } from '../../composables/useQuickReplies';
 import { downloadAttachment, formatBytes } from '../../utils/attachments';
 import { problemMessageKey } from '../../utils/problem';
+import { bodyReasonKey } from '../../utils/rich-text';
 import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFileUrl } from '../../utils/quick-replies';
 import UiButton from '../ui/UiButton.vue';
 
@@ -18,6 +19,9 @@ const id = useId();
 
 const busy = ref(false);
 const error = ref<string>();
+/** The fixed reason of a refusal: a file the text still shows cannot be removed (ADR-0087 §6). */
+const reason = ref<string>();
+const errorKey = (code: string): string => bodyReasonKey(reason.value, 'config.quickReplies.reasons', (key) => te(key)) ?? problemMessageKey(code, (key) => te(key));
 const input = ref<HTMLInputElement>();
 
 const blocked = (file: CannedResponseAttachment): boolean => file.scanStatus === 'PENDING' || file.scanStatus === 'INFECTED';
@@ -27,6 +31,7 @@ async function add(event: Event): Promise<void> {
   const file = target.files?.[0];
   target.value = '';
   if (file === undefined || busy.value) return;
+  reason.value = undefined;
   error.value = fileRefusalOf(file, props.reply.attachments);
   if (error.value !== undefined) return;
   busy.value = true;
@@ -41,6 +46,7 @@ async function add(event: Event): Promise<void> {
 /** The download through the BFF: fetched first and saved only when it arrived, so a refusal (a file held back meanwhile) is said in words. */
 async function download(file: CannedResponseAttachment): Promise<void> {
   error.value = undefined;
+  reason.value = undefined;
   const outcome = await downloadAttachment(quickReplyFileUrl(props.reply.id, file.id), file.fileName);
   if (!outcome.ok) error.value = outcome.code;
 }
@@ -48,10 +54,14 @@ async function download(file: CannedResponseAttachment): Promise<void> {
 async function remove(file: CannedResponseAttachment): Promise<void> {
   if (busy.value) return;
   error.value = undefined;
+  reason.value = undefined;
   busy.value = true;
   try {
     const outcome = await props.actions.removeFile(props.reply.id, file.id);
-    if (!outcome.ok) error.value = outcome.code;
+    if (!outcome.ok) {
+      error.value = outcome.code;
+      reason.value = outcome.reason;
+    }
   } finally {
     busy.value = false;
   }
@@ -145,7 +155,7 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
       role="alert"
       data-part="quick-reply-files-error"
     >
-      {{ t(problemMessageKey(error, (key) => te(key))) }}
+      {{ t(errorKey(error)) }}
     </p>
   </section>
 </template>

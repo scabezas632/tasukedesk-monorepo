@@ -1,4 +1,4 @@
-import { attachmentReferencesOf, escapeMarkdownText, parseMessageMarkdown, toMessageMarkdown, toPlainText } from '@tasuke/sdk';
+import { MARKDOWN_REJECTIONS, attachmentReferencesOf, escapeMarkdownText, parseMessageMarkdown, toMessageMarkdown, toPlainText } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList, MarkdownListItem, MarkdownMark } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 
@@ -418,6 +418,12 @@ export function attachmentsAsText(document: MarkdownDocument, known: ReadonlySet
   return { blocks: document.blocks.map((block) => mapInlines(block, map)) };
 }
 
+/** A stored markdown body as its words (a list's excerpt): links without their address, images by their alt; one that does not parse as it is. */
+export function wordsOfMarkdown(markdown: string): string {
+  const parsed = parseMessageMarkdown(markdown);
+  return parsed.ok ? toPlainText(parsed.document, { linkAddresses: false, image: (alt) => alt }) : markdown;
+}
+
 /** The files a stored markdown body shows in its place (images and files); none for one that does not parse. */
 export function inlineAttachmentIds(markdown: string): Set<string> {
   const parsed = parseMessageMarkdown(markdown);
@@ -537,4 +543,19 @@ export function emojisMatching(query: string): Emoji[] {
   const wanted = query.trim().toLowerCase().replace(/^:|:$/g, '');
   if (wanted === '') return [...EMOJIS];
   return [...EMOJIS.filter((emoji) => emoji.name.startsWith(wanted)), ...EMOJIS.filter((emoji) => !emoji.name.startsWith(wanted) && emoji.name.includes(wanted))];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Refusals
+
+/** Why the API refuses a body of the subset (ADR-0087 §2): outside the subset, or a reference to a file that is not the body's own, no inline image or not available. */
+export const BODY_REJECTIONS: readonly string[] = [...MARKDOWN_REJECTIONS, 'ATTACHMENT_NOT_LISTED', 'ATTACHMENT_NOT_INLINE_IMAGE', 'ATTACHMENT_NOT_AVAILABLE'];
+
+/**
+ * The copy of the reason a body was refused: the surface's own (`scope`, a signature's field in code, a quick reply's file still in its text) first, then the
+ * editor's (`tickets.editor.reasons`); `undefined` for a reason with no copy, which the caller says by its code.
+ */
+export function bodyReasonKey(reason: string | undefined, scope: string, hasMessage: (key: string) => boolean): string | undefined {
+  if (reason === undefined) return undefined;
+  return [`${scope}.${reason}`, `tickets.editor.reasons.${reason}`].find(hasMessage);
 }

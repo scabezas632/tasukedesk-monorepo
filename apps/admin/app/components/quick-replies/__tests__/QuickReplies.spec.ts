@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CannedResponse } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { QuickReplyActions } from '../../../composables/useQuickReplies';
+import { contentOfPlainText } from '../../../utils/rich-text';
+import RichTextEditor from '../../editor/RichTextEditor.vue';
 import QuickReplies from '../QuickReplies.vue';
 
 const copy = es.config.quickReplies;
@@ -88,6 +91,12 @@ describe('the quick replies of one owner (ADR-0080 §6, §8, §9)', () => {
     expect(wrapper.text()).toContain(copy.noMatch);
   });
 
+  // ADR-0087 §6: the text is markdown of the subset; the list reads it as its words, never its marks.
+  it('shows the text of each reply as its words, without the marks of its formatting', () => {
+    const { wrapper } = make({ replies: [{ ...ACTIVE, text: '**Hola** {{contact.firstName}}, [aquí](https://e.com)' }] });
+    expect(wrapper.get('.qr__text').text()).toBe('Hola {{contact.firstName}}, aquí');
+  });
+
   it('says the owner has none yet', () => {
     const { wrapper } = make({ replies: [] });
     expect(wrapper.text()).toContain(copy.empty.title);
@@ -139,7 +148,8 @@ describe('the quick replies of one owner (ADR-0080 §6, §8, §9)', () => {
     (calls.save as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, id: 'r1' });
     await wrapper.get('[data-part="quick-reply-add"]').trigger('click');
     await wrapper.get('[data-part="quick-reply-title"] input').setValue('Nueva');
-    await wrapper.get('[data-part="quick-reply-text"] textarea').setValue('Hola');
+    // The text is written in the visual editor (ADR-0087 §4).
+    (wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor }).editor.commands.setContent(contentOfPlainText('Hola'), { emitUpdate: true });
     await wrapper.get('form[data-part="quick-reply-form"]').trigger('submit');
     await flushPromises();
     expect(wrapper.find('[data-part="quick-reply-files"]').exists()).toBe(true);

@@ -98,8 +98,8 @@ export const replySettingsBody = z
   .object({
     undoWindowSeconds: z.number().int().min(0).max(60),
     senderName: z.enum(['AGENT_AND_PRODUCT', 'PRODUCT_ONLY']),
-    /** Characters of the trimmed NFC text (code points), as the API counts them. */
-    signature: z.string().trim().normalize('NFC').max(1000).nullable(),
+    /** Characters of the trimmed NFC markdown (code points), as the API counts them (ADR-0087 A3). */
+    signature: z.string().trim().normalize('NFC').max(2000).nullable(),
     customerLanguage: z.enum(['es', 'en']),
     /** ADR-0073 §3: optional, as the API takes it; a product that never chose reads as `NONE`. */
     quoteMode: z.enum(['NONE', 'LAST_CUSTOMER_MESSAGE']).optional(),
@@ -338,6 +338,8 @@ export const MAX_UPLOAD_REQUEST_BYTES = 11 * 1024 * 1024;
 export const splitParams = z.object({ id: uuid, messageId: uuid });
 export const replyParams = splitParams;
 export const productParams = z.object({ productId: uuid });
+/** ADR-0087 §5: one of the signature's own files, by its product. */
+export const signatureFileParams = z.object({ productId: uuid, attachmentId: uuid });
 /** `GET /api/products/:productId/satisfaction-survey/metrics`: the period of the CSAT report, two ISO instants (`to` excluded); whether `from` comes first is the API's to judge. */
 export const satisfactionSurveyMetricsQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).strict();
 /** `GET /api/products/:productId/satisfaction-survey/metrics/breakdown`: the same period and the dimension to break it down by; who may ask for which is the API's to judge. */
@@ -349,7 +351,7 @@ export const cannedResponseParams = z.object({ id: uuid });
 export const cannedResponseFileParams = z.object({ id: uuid, attachmentId: uuid });
 const cannedResponseScope = z.enum(['PRODUCT', 'TEAM', 'PERSONAL']);
 const cannedResponseUsage = z.enum(['ANY', 'INTERNAL_ONLY']);
-// Coarse bounds, the API's on the wire: the API counts characters (80 for a title, 30 for a shortcut, 5,000 for a text) and names the field it refuses.
+// Coarse bounds, the API's on the wire: the API counts characters (80 for a title, 30 for a shortcut, 10,000 for the markdown of a text, ADR-0087 A3) and names the field it refuses.
 const cannedResponseTitle = z.string().max(400);
 const cannedResponseShortcut = z.string().max(100).nullable();
 const cannedResponseTopics = z.array(uuid).max(20);
@@ -440,7 +442,8 @@ export const commonReplyBody = z
   .object({
     group: z.discriminatedUnion('kind', [z.object({ kind: z.literal('RELATED'), ticketId: uuid }).strict(), z.object({ kind: z.literal('ESCALATION'), escalationId: uuid }).strict()]),
     ticketIds: z.array(uuid).min(1).max(200),
-    body: z.string().max(20_000),
+    /** ADR-0087 §3: markdown of the subset, written in the panel's editor; the API checks it and its references. */
+    body: z.string().max(MAX_MARKDOWN_MESSAGE_BODY),
     attachmentIds: z.array(uuid).max(100).optional(),
   })
   .strict()

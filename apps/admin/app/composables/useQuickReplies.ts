@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
-import type { CannedResponse, CannedResponseHistory } from '@tasuke/sdk';
+import type { CannedResponse, CannedResponseAttachment, CannedResponseHistory } from '@tasuke/sdk';
 import { problemCode } from '../utils/problem';
 import { archiveQuickReply, createQuickReply, deleteQuickReply, managedUrl, removeQuickReplyFile, restoreQuickReply, updateQuickReply, uploadQuickReplyFile } from '../utils/quick-replies';
 import type { QuickReplyOutcome, QuickReplyOwner, QuickReplyValues } from '../utils/quick-replies';
@@ -13,7 +13,8 @@ export interface QuickReplyActions {
   readonly archive: (id: string) => Promise<QuickReplyOutcome>;
   readonly restore: (id: string) => Promise<QuickReplyOutcome>;
   readonly remove: (id: string) => Promise<QuickReplyOutcome>;
-  readonly upload: (id: string, file: File) => Promise<QuickReplyOutcome>;
+  /** One more file of a saved reply: the file the API kept, for the editor to put in the text (ADR-0087 §6). */
+  readonly upload: (id: string, file: File) => Promise<QuickReplyOutcome<{ readonly attachment: CannedResponseAttachment }>>;
   readonly removeFile: (id: string, fileId: string) => Promise<QuickReplyOutcome>;
   /** ADR-0080 §10: who changed a product or team reply and when. */
   readonly history: (id: string) => Promise<CannedResponseHistory>;

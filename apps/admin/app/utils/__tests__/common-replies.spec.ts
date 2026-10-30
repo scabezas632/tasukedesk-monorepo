@@ -123,4 +123,11 @@ describe('the progress of a common reply (ADR-0076 §5)', () => {
     expect(commonReplyErrorKey('COMMON_REPLY_TICKETS_REFUSED', 'NEW_REASON', known)).toBe('errors.UNKNOWN');
     expect(commonReplyErrorKey('COMMON_REPLY_NOT_ALLOWED', undefined, known)).toBe('errors.COMMON_REPLY_NOT_ALLOWED');
   });
+
+  // ADR-0087 §2: the text is markdown of the subset; a refused one says why by its reason, else by its code.
+  it('says why the API refused the markdown of the text by its reason', () => {
+    const known = has(['tickets.editor.reasons.IMAGE_IN_LINK', 'errors.INVALID_MESSAGE_MARKDOWN']);
+    expect(commonReplyErrorKey('INVALID_MESSAGE_MARKDOWN', 'IMAGE_IN_LINK', known)).toBe('tickets.editor.reasons.IMAGE_IN_LINK');
+    expect(commonReplyErrorKey('INVALID_MESSAGE_MARKDOWN', 'NEW_REASON', known)).toBe('errors.INVALID_MESSAGE_MARKDOWN');
+  });
 });

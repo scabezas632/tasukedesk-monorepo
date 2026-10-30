@@ -33,6 +33,15 @@ describe('the state of a dialog that sends an action', () => {
     await first;
   });
 
+  it('keeps the reason of a refusal next to its code, and forgets both on the next try', async () => {
+    const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockResolvedValueOnce({ ok: false, code: 'INVALID_REPLY_SETTINGS', reason: 'UNKNOWN_FIELD' }).mockResolvedValueOnce({ ok: true });
+    const dialog = useDialogAction(submit);
+    await dialog.run(action);
+    expect([dialog.error.value, dialog.reason.value]).toEqual(['INVALID_REPLY_SETTINGS', 'UNKNOWN_FIELD']);
+    await dialog.run(action);
+    expect([dialog.error.value, dialog.reason.value]).toEqual([undefined, undefined]);
+  });
+
   it('keeps the code of a refusal for the dialog to say, answers false, and can be sent again', async () => {
     const submit = vi.fn<(a: ConfigAction) => Promise<ConfigOutcome>>().mockResolvedValueOnce({ ok: false, code: 'TOPIC_NOT_FOUND' }).mockResolvedValueOnce({ ok: true });
     const dialog = useDialogAction(submit);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, assigneeBody, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTopicBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -199,14 +199,28 @@ describe('replies to the customer and their settings (ADR-0008, ADR-0048)', () =
     }
   });
 
+  // ADR-0087 §3, T11: a common reply is written in the same editor, so its markdown takes the same limit.
+  it('takes the markdown of a common reply up to the 25,000 characters the API takes, and not one more', () => {
+    const request = { group: { kind: 'RELATED', ticketId: ID }, ticketIds: [ID] };
+    expect(commonReplyBody.parse({ ...request, body: 'x'.repeat(25_000) }).body).toHaveLength(25_000);
+    expect(() => commonReplyBody.parse({ ...request, body: 'x'.repeat(25_001) })).toThrow(ZodError);
+  });
+
+  it('names a file of the signature by its product and its id', () => {
+    expect(signatureFileParams.parse({ productId: ID, attachmentId: ID })).toEqual({ productId: ID, attachmentId: ID });
+    expect(() => signatureFileParams.parse({ productId: ID, attachmentId: 'logo' })).toThrow(ZodError);
+  });
+
   it('takes the reply settings the API takes, and nothing else', () => {
     const settings = { undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: '{{agent.displayName}}', customerLanguage: 'es' };
     expect(replySettingsBody.parse(settings)).toEqual(settings);
     expect(replySettingsBody.parse({ ...settings, signature: null })).toEqual({ ...settings, signature: null });
+    // ADR-0087 A3: the markdown of the signature, up to 2,000 characters.
+    expect(replySettingsBody.parse({ ...settings, signature: 'x'.repeat(2000) }).signature).toHaveLength(2000);
     // Characters of the trimmed NFC text, as the API counts them: never what a UTF-16 length would say.
     expect(replySettingsBody.parse({ ...settings, signature: '\u{1F600}'.repeat(1000) }).signature).toHaveLength(2000);
     expect(replySettingsBody.parse({ ...settings, signature: `  ${'e\u0301'.repeat(1000)}  ` }).signature).toBe('\u00e9'.repeat(1000));
-    for (const change of [{ undoWindowSeconds: 61 }, { undoWindowSeconds: 1.5 }, { senderName: 'AGENT' }, { customerLanguage: 'pt' }, { signature: 'x'.repeat(1001) }, { replyTo: 'x' }]) {
+    for (const change of [{ undoWindowSeconds: 61 }, { undoWindowSeconds: 1.5 }, { senderName: 'AGENT' }, { customerLanguage: 'pt' }, { signature: 'x'.repeat(2001) }, { replyTo: 'x' }]) {
       expect(() => replySettingsBody.parse({ ...settings, ...change })).toThrow(ZodError);
     }
   });

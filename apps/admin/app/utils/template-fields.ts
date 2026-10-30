@@ -1,3 +1,5 @@
+import { escapeMarkdownText } from '@tasuke/sdk';
+
 /**
  * What the templates of the automatic notices to the customer share (the acknowledgement, ADR-0050 §2, and the escalation notice, ADR-0053 §2): `{{field}}` placeholders
  * from a fixed list, filled in one pass, and a limit in characters. Each notice names its own fields; the API is the authority and refuses any other one.
@@ -7,6 +9,13 @@ const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
 /** The template filled in one pass, as the API fills it: a value that looks like a field is never expanded, a field without a value stays as written. */
 export const fillTemplate = (template: string, values: Readonly<Record<string, string>>): string =>
   template.replace(FIELD, (match, name: string) => (Object.hasOwn(values, name) ? (values[name] ?? match) : match));
+
+/**
+ * A template of the markdown subset (a signature, a quick reply, ADR-0087 §5-§6) filled in one pass as the API fills it: each value goes in as LITERAL text
+ * (escaped), so a name with `**` or `[` never produces formatting or a link.
+ */
+export const fillTemplateAsText = (template: string, values: Readonly<Record<string, string>>): string =>
+  fillTemplate(template, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, escapeMarkdownText(value)])));
 
 /** The fields of a template outside the allowed ones, in the order they appear: the screen says so before the admin saves. */
 export const unknownTemplateFields = (template: string, allowed: readonly string[]): string[] =>

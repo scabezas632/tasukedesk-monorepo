@@ -143,6 +143,13 @@ describe('running an action', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  // ADR-0087 §5: a refused signature says why (an unknown field, a field in a link, a file not its own...), so the settings screen can say it in words.
+  it('reports the fixed reason of a refusal along with its code', async () => {
+    const api = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { statusCode: 422, data: { data: { code: 'INVALID_REPLY_SETTINGS', field: 'signature', reason: 'FIELD_OUTSIDE_TEXT' } } }));
+    const settings = { undoWindowSeconds: 10, senderName: 'PRODUCT_ONLY' as const, signature: '`{{agent.displayName}}`', customerLanguage: 'es' as const };
+    expect(await runConfigAction({ kind: 'replies.configure', productId: P, settings }, { api, refresh: vi.fn(), notify: vi.fn() })).toEqual({ ok: false, code: 'INVALID_REPLY_SETTINGS', reason: 'FIELD_OUTSIDE_TEXT' });
+  });
+
   it('still reports success when the write went through and the new reading failed: the change is not lost', async () => {
     const outcome = await runConfigAction(
       { kind: 'topic.archive', topicId: 'tp' },

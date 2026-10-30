@@ -1,8 +1,10 @@
-import { parseMessageMarkdown, toPlainText } from '@tasuke/sdk';
+import { MARKDOWN_REJECTIONS, parseMessageMarkdown, toPlainText } from '@tasuke/sdk';
 import type { MarkdownDocument } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
-import { attachmentsAsText, contentOfDocument, contentOfMarkdown, contentOfPlainText, editorMarkdown, emojiFor, emojisMatching, pastedHtmlForSubset, pastedImageSources } from '../rich-text';
+import en from '../../../i18n/locales/en.json';
+import es from '../../../i18n/locales/es.json';
+import { BODY_REJECTIONS, attachmentsAsText, bodyReasonKey, contentOfDocument, contentOfMarkdown, contentOfPlainText, editorMarkdown, emojiFor, emojisMatching, pastedHtmlForSubset, pastedImageSources } from '../rich-text';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
@@ -146,5 +148,23 @@ describe('emojis', () => {
     expect(emojiFor('smile')).toBe('😄');
     expect(emojiFor('nope')).toBeUndefined();
     expect(emojisMatching('thumbs').map((emoji) => emoji.name)).toEqual(['thumbsup', 'thumbsdown']);
+  });
+});
+
+// ADR-0087 §2, §5, §6: why the API refused a body of the subset is said in words, the surface's own copy first, else the editor's.
+describe('the reason a body of the subset was refused', () => {
+  const catalog = (messages: unknown, key: string): unknown => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], messages);
+
+  it('has copy in both languages for every reason the API gives for a body', () => {
+    expect(BODY_REJECTIONS).toEqual([...MARKDOWN_REJECTIONS, 'ATTACHMENT_NOT_LISTED', 'ATTACHMENT_NOT_INLINE_IMAGE', 'ATTACHMENT_NOT_AVAILABLE']);
+    for (const messages of [es, en]) for (const reason of BODY_REJECTIONS) expect(typeof catalog(messages, `tickets.editor.reasons.${reason}`), reason).toBe('string');
+  });
+
+  it('takes the copy of the surface first, then the copy of the editor, and nothing for an unknown reason', () => {
+    const has = (key: string): boolean => typeof catalog(es, key) === 'string';
+    expect(bodyReasonKey('FIELD_OUTSIDE_TEXT', 'config.replies.reasons', has)).toBe('config.replies.reasons.FIELD_OUTSIDE_TEXT');
+    expect(bodyReasonKey('LINK_SCHEME_NOT_ALLOWED', 'config.replies.reasons', has)).toBe('tickets.editor.reasons.LINK_SCHEME_NOT_ALLOWED');
+    expect(bodyReasonKey('SOMETHING_NEW', 'config.replies.reasons', has)).toBeUndefined();
+    expect(bodyReasonKey(undefined, 'config.replies.reasons', has)).toBeUndefined();
   });
 });

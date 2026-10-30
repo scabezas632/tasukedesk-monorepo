@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { parseMessageMarkdown } from '@tasuke/sdk';
 import type { CannedResponse } from '@tasuke/sdk';
 import {
+  MAX_QUICK_REPLY_TEXT,
   QUICK_REPLY_FIELDS,
   QUICK_REPLY_LIMITS,
   canAddQuickReply,
@@ -55,6 +57,19 @@ describe('the fields of a quick reply (ADR-0080 §4)', () => {
     const values = { 'contact.firstName': 'Ana', 'ticket.number': 'ACM-1042', 'product.name': 'Acme', 'agent.displayName': 'Ada' };
     expect(previewQuickReply('Hola {{ contact.firstName }}, soy {{agent.displayName}} ({{ticket.number}}, {{product.name}})', values)).toBe('Hola Ana, soy Ada (ACM-1042, Acme)');
   });
+
+  it('puts each sample value in the markdown as literal text, never as formatting or a link (ADR-0087 §6)', () => {
+    const values = { 'contact.firstName': '**Ana** [x](https://e.com)', 'ticket.number': 'ACM-1042', 'product.name': 'Acme', 'agent.displayName': 'Ada' };
+    const preview = previewQuickReply('Hola **{{contact.firstName}}**', values);
+    expect(preview).toBe('Hola **\\*\\*Ana\\*\\* \\[x\\](https://e.com)**');
+    const parsed = parseMessageMarkdown(preview);
+    expect(parsed.ok && parsed.document.blocks).toEqual([{ type: 'paragraph', children: [{ type: 'text', value: 'Hola ' }, { type: 'strong', children: [{ type: 'text', value: '**Ana** [x](https://e.com)' }] }] }]);
+  });
+
+  it('keeps up to 10,000 characters of markdown, the limit of the API (ADR-0087 A3)', () => {
+    expect(MAX_QUICK_REPLY_TEXT).toBe(10_000);
+    expect(quickReplyValues({ ...emptyQuickReplyForm(), title: 'T', text: 'x'.repeat(10_000) }, { hasFiles: false, forcedInternal: false }).ok).toBe(true);
+  });
 });
 
 describe('the form of a quick reply', () => {
@@ -75,7 +90,7 @@ describe('the form of a quick reply', () => {
     ['a shortcut with capitals or spaces', { shortcut: 'Re embolso' }, 'shortcut', 'config.quickReplies.errors.shortcutInvalid'],
     ['a shortcut over 30 characters', { shortcut: 'a'.repeat(31) }, 'shortcut', 'config.quickReplies.errors.shortcutTooLong'],
     ['a field outside the closed set', { text: 'Hola {{contact.email}}' }, 'text', 'config.quickReplies.errors.textUnknown'],
-    ['a text over 5,000 characters', { text: 'x'.repeat(5001) }, 'text', 'config.quickReplies.errors.textTooLong'],
+    ['a text over 10,000 characters', { text: 'x'.repeat(10_001) }, 'text', 'config.quickReplies.errors.textTooLong'],
     ['no text and no files', { text: '  ' }, 'text', 'config.quickReplies.errors.textRequired'],
     ['more than 20 topics', { topicIds: Array.from({ length: 21 }, (_, index) => `t${index}`) }, 'topicIds', 'config.quickReplies.errors.topicsTooMany'],
   ])('says what is wrong with %s, on its field', (_label, change, field, key) => {

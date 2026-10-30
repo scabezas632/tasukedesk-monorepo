@@ -456,7 +456,32 @@
       "emojiInsert": "Insertar :{name}:",
       "remoteImageDropped": "Se descartó una imagen remota del texto pegado: solo se intercalan imágenes subidas como adjunto. | Se descartaron {count} imágenes remotas del texto pegado: solo se intercalan imágenes subidas como adjunto.",
       "counter": "{length} de {max} caracteres con formato",
-      "counterOver": "El mensaje pasa de {max} caracteres con su formato: acórtalo para enviarlo."
+      "counterOver": "El mensaje pasa de {max} caracteres con su formato: acórtalo para enviarlo.",
+      "reasons": {
+        "HTML_NOT_ALLOWED": "Tiene HTML, que no se admite: da formato al texto con la barra del editor.",
+        "HTML_ENTITY_NOT_ALLOWED": "Tiene un código de carácter de HTML, que no se admite.",
+        "TABLE_NOT_ALLOWED": "Tiene una tabla, que no se admite.",
+        "THEMATIC_BREAK_NOT_ALLOWED": "Tiene una línea separadora, que no se admite.",
+        "SETEXT_HEADING_NOT_ALLOWED": "Tiene un título subrayado, que no se admite: usa los títulos de la barra.",
+        "HEADING_TOO_DEEP": "Tiene un título de un nivel que no se admite.",
+        "EMPTY_HEADING": "Tiene un título vacío.",
+        "UNCLOSED_CODE_BLOCK": "Tiene un bloque de código sin cerrar.",
+        "INVALID_CODE_BLOCK": "Tiene un bloque de código mal formado.",
+        "QUOTE_TOO_DEEP": "Tiene una cita dentro de otra, que no se admite.",
+        "LIST_TOO_DEEP": "Tiene listas de más de dos niveles.",
+        "UNSUPPORTED_LIST_MARKER": "Tiene una lista con un marcador que no se admite.",
+        "UNSUPPORTED_LIST_CONTENT": "Tiene un elemento de lista con contenido que no se admite.",
+        "UNEXPECTED_INDENTATION": "Tiene una sangría que no se admite.",
+        "LINK_DEFINITION_NOT_ALLOWED": "Tiene una definición de enlace, que no se admite.",
+        "LINK_SCHEME_NOT_ALLOWED": "Tiene un enlace que no empieza con https o mailto.",
+        "LINK_TEXT_REQUIRED": "Tiene un enlace sin texto visible.",
+        "INVALID_LINK": "Tiene un enlace mal formado.",
+        "IMAGE_SOURCE_NOT_ALLOWED": "Tiene una imagen que no es un archivo propio: no se admiten imágenes de otra página.",
+        "IMAGE_IN_LINK": "Tiene una imagen dentro de un enlace, que no se admite.",
+        "ATTACHMENT_NOT_LISTED": "Muestra un archivo que no es suyo.",
+        "ATTACHMENT_NOT_INLINE_IMAGE": "Muestra como imagen un archivo que no es una imagen PNG, JPEG, GIF o WEBP.",
+        "ATTACHMENT_NOT_AVAILABLE": "Muestra un archivo que no se puede usar: el antivirus lo bloqueó o todavía lo revisa."
+      }
     },
     "delivery": {
       "SCHEDULED": "Se envía en {seconds} s",
@@ -1940,7 +1965,7 @@
       },
       "senderPreview": "El cliente verá: {name}",
       "signature": "Firma",
-      "signatureHint": "Una sola firma para todo el producto, en texto plano. Campos que puedes usar: {fields}. Nunca incluye el correo del agente.",
+      "signatureHint": "Una sola firma para todo el producto, con formato y hasta {max} imágenes propias (un logo). Inserta los campos con sus botones: al responder se completan como texto. Nunca incluye el correo del agente.",
       "signatureUnknown": "Estos campos no existen: {fields}",
       "preview": "Vista previa",
       "noSignature": "Sin firma",
@@ -1968,6 +1993,33 @@
       },
       "save": "Guardar",
       "signatureTooLong": "La firma admite hasta {max} caracteres.",
+      "insertField": "Insertar un campo",
+      "field": {
+        "agentDisplayName": "Nombre del agente",
+        "productName": "Nombre del producto",
+        "teamName": "Nombre del equipo",
+        "ticketNumber": "Número del ticket"
+      },
+      "reasons": {
+        "FIELD_OUTSIDE_TEXT": "Un campo está dentro de un código o en la dirección de un enlace: ponlo en el texto.",
+        "ATTACHMENT_IN_USE": "La firma todavía muestra esa imagen: quítala del texto y guarda antes de borrarla.",
+        "UNKNOWN_FIELD": "La firma usa un campo que no existe.",
+        "MALFORMED": "La firma tiene un campo mal escrito: revisa sus llaves dobles.",
+        "TOO_LONG": "La firma es demasiado larga con su formato."
+      },
+      "files": {
+        "title": "Imágenes de la firma",
+        "hint": "Hasta {max} imágenes PNG, JPEG, GIF o WEBP de 1 MB cada una. Agrégalas con el botón Imagen del editor.",
+        "none": "Sin imágenes.",
+        "remove": "Quitar",
+        "removeOf": "Quitar {name}",
+        "removed": "Imagen quitada de la firma.",
+        "errors": {
+          "TOO_MANY_ATTACHMENTS": "La firma lleva como máximo {max} imágenes.",
+          "ATTACHMENT_TOO_LARGE": "Cada imagen de la firma pesa como máximo 1 MB.",
+          "ATTACHMENT_TYPE_NOT_ALLOWED": "La firma solo lleva imágenes PNG, JPEG, GIF o WEBP."
+        }
+      },
       "customerNotices": {
         "title": "Avisos al cliente",
         "purpose": "Correos automáticos al cliente cuando se crea un ticket por correo o cuando se deriva.",
@@ -2500,7 +2552,9 @@
         "TOO_LONG": "Es demasiado largo.",
         "INVALID": "No tiene una forma válida.",
         "UNKNOWN_FIELD": "Usa un campo que no existe.",
-        "MALFORMED": "Tiene un campo mal escrito: revisa sus llaves dobles."
+        "MALFORMED": "Tiene un campo mal escrito: revisa sus llaves dobles.",
+        "FIELD_IN_LINK_ADDRESS": "Un campo está en la dirección de un enlace: ponlo en el texto.",
+        "ATTACHMENT_IN_TEXT": "El texto todavía muestra ese archivo: quítalo del texto y guarda antes de borrarlo."
       },
       "listTitle": "Respuestas rápidas",
       "add": "Nueva respuesta rápida",
@@ -2566,7 +2620,7 @@
       },
       "fieldHelpNever": "Nunca el correo, el teléfono ni el nombre completo del cliente, el asunto del ticket ni nada de una derivación. Los campos se completan al insertar la respuesta, y el texto se puede editar antes de enviarlo.",
       "text": "Texto",
-      "textHint": "Texto plano, hasta {max} caracteres. La firma la agrega cada respuesta al enviarse.",
+      "textHint": "Con formato, hasta {max} caracteres. Las imágenes y los archivos del texto son los de la respuesta rápida. La firma la agrega cada respuesta al enviarse.",
       "preview": "Así lo verá quien la inserte (datos de ejemplo)",
       "sample": {
         "firstName": "Ana"

@@ -456,7 +456,32 @@
       "emojiInsert": "Insert :{name}:",
       "remoteImageDropped": "A remote image in the pasted text was dropped: only images uploaded as attachments go inline. | {count} remote images in the pasted text were dropped: only images uploaded as attachments go inline.",
       "counter": "{length} of {max} characters with formatting",
-      "counterOver": "The message is over {max} characters with its formatting: shorten it to send it."
+      "counterOver": "The message is over {max} characters with its formatting: shorten it to send it.",
+      "reasons": {
+        "HTML_NOT_ALLOWED": "It has HTML, which is not allowed: format the text with the editor toolbar.",
+        "HTML_ENTITY_NOT_ALLOWED": "It has an HTML character code, which is not allowed.",
+        "TABLE_NOT_ALLOWED": "It has a table, which is not allowed.",
+        "THEMATIC_BREAK_NOT_ALLOWED": "It has a separator line, which is not allowed.",
+        "SETEXT_HEADING_NOT_ALLOWED": "It has an underlined heading, which is not allowed: use the headings of the toolbar.",
+        "HEADING_TOO_DEEP": "It has a heading of a level that is not allowed.",
+        "EMPTY_HEADING": "It has an empty heading.",
+        "UNCLOSED_CODE_BLOCK": "It has a code block that is not closed.",
+        "INVALID_CODE_BLOCK": "It has a malformed code block.",
+        "QUOTE_TOO_DEEP": "It has a quote inside another one, which is not allowed.",
+        "LIST_TOO_DEEP": "It has lists more than two levels deep.",
+        "UNSUPPORTED_LIST_MARKER": "It has a list with a marker that is not allowed.",
+        "UNSUPPORTED_LIST_CONTENT": "It has a list item with content that is not allowed.",
+        "UNEXPECTED_INDENTATION": "It has an indentation that is not allowed.",
+        "LINK_DEFINITION_NOT_ALLOWED": "It has a link definition, which is not allowed.",
+        "LINK_SCHEME_NOT_ALLOWED": "It has a link that does not start with https or mailto.",
+        "LINK_TEXT_REQUIRED": "It has a link without visible words.",
+        "INVALID_LINK": "It has a malformed link.",
+        "IMAGE_SOURCE_NOT_ALLOWED": "It has an image that is not one of its own files: images from another page are not allowed.",
+        "IMAGE_IN_LINK": "It has an image inside a link, which is not allowed.",
+        "ATTACHMENT_NOT_LISTED": "It shows a file that is not its own.",
+        "ATTACHMENT_NOT_INLINE_IMAGE": "It shows as an image a file that is no PNG, JPEG, GIF or WEBP image.",
+        "ATTACHMENT_NOT_AVAILABLE": "It shows a file that cannot be used: the antivirus blocked it or is still checking it."
+      }
     },
     "delivery": {
       "SCHEDULED": "Sends in {seconds} s",
@@ -1940,7 +1965,7 @@
       },
       "senderPreview": "The customer will see: {name}",
       "signature": "Signature",
-      "signatureHint": "One signature for the whole product, in plain text. Fields you can use: {fields}. It never includes the agent e-mail.",
+      "signatureHint": "One signature for the whole product, with formatting and up to {max} images of its own (a logo). Insert the fields with their buttons: they are filled as text when replying. It never includes the agent e-mail.",
       "signatureUnknown": "These fields do not exist: {fields}",
       "preview": "Preview",
       "noSignature": "No signature",
@@ -1968,6 +1993,33 @@
       },
       "save": "Save",
       "signatureTooLong": "The signature takes up to {max} characters.",
+      "insertField": "Insert a field",
+      "field": {
+        "agentDisplayName": "Agent name",
+        "productName": "Product name",
+        "teamName": "Team name",
+        "ticketNumber": "Ticket number"
+      },
+      "reasons": {
+        "FIELD_OUTSIDE_TEXT": "A field is inside code or in the address of a link: put it in the text.",
+        "ATTACHMENT_IN_USE": "The signature still shows that image: take it out of the text and save before removing it.",
+        "UNKNOWN_FIELD": "The signature uses a field that does not exist.",
+        "MALFORMED": "The signature has a badly written field: check its double braces.",
+        "TOO_LONG": "The signature is too long with its formatting."
+      },
+      "files": {
+        "title": "Signature images",
+        "hint": "Up to {max} PNG, JPEG, GIF or WEBP images of 1 MB each. Add them with the Image button of the editor.",
+        "none": "No images.",
+        "remove": "Remove",
+        "removeOf": "Remove {name}",
+        "removed": "Image removed from the signature.",
+        "errors": {
+          "TOO_MANY_ATTACHMENTS": "The signature takes up to {max} images.",
+          "ATTACHMENT_TOO_LARGE": "Each image of the signature is 1 MB at most.",
+          "ATTACHMENT_TYPE_NOT_ALLOWED": "The signature only takes PNG, JPEG, GIF or WEBP images."
+        }
+      },
       "customerNotices": {
         "title": "Customer notices",
         "purpose": "Automatic e-mails to the customer when a ticket is created by e-mail or when it is escalated.",
@@ -2500,7 +2552,9 @@
         "TOO_LONG": "It is too long.",
         "INVALID": "It does not have a valid form.",
         "UNKNOWN_FIELD": "It uses a field that does not exist.",
-        "MALFORMED": "It has a badly written field: check its double braces."
+        "MALFORMED": "It has a badly written field: check its double braces.",
+        "FIELD_IN_LINK_ADDRESS": "A field is in the address of a link: put it in the text.",
+        "ATTACHMENT_IN_TEXT": "The text still shows that file: take it out of the text and save before removing it."
       },
       "listTitle": "Quick replies",
       "add": "New quick reply",
@@ -2566,7 +2620,7 @@
       },
       "fieldHelpNever": "Never the customer's e-mail, phone or full name, the ticket's subject or anything about an escalation. The fields are filled when the reply is inserted, and the text can be edited before it is sent.",
       "text": "Text",
-      "textHint": "Plain text, up to {max} characters. Each reply adds the signature when it is sent.",
+      "textHint": "With formatting, up to {max} characters. The images and files of the text are the quick reply's own. Each reply adds the signature when it is sent.",
       "preview": "What whoever inserts it will see (sample data)",
       "sample": {
         "firstName": "Ana"

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import type { Editor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMe, CommonReply, CommonReplyTicket, Escalation, RelatedTicket } from '@tasuke/sdk';
 import { escalation as anEscalation } from '../../escalations/__tests__/fixtures';
 import es from '../../../../i18n/locales/es.json';
+import { contentOfPlainText } from '../../../utils/rich-text';
+import RichTextEditor from '../../editor/RichTextEditor.vue';
 import CommonReplyDialog from '../CommonReplyDialog.vue';
 import { lookup, ticket } from './fixtures';
 
@@ -81,8 +84,18 @@ const dialog = (props: Record<string, unknown> = {}) =>
   mount(CommonReplyDialog, { props: { open: true, origin: ticket({ statusCategory: 'OPEN' }), me, lookup, productName: 'Portal de obras', ...props }, attachTo: document.body });
 const checkbox = (wrapper: ReturnType<typeof dialog>, id: string) => wrapper.find(`[data-recipient="${id}"] input[type="checkbox"]`);
 
+type Dialog = ReturnType<typeof dialog>;
+const editorOf = (wrapper: Dialog): Editor => (wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor }).editor;
+/** The markdown the visual editor holds (ADR-0087 §4). */
+const bodyOf = (wrapper: Dialog): string => (wrapper.findComponent(RichTextEditor).vm as unknown as { state: { markdown: string } }).state.markdown;
+/** The agent writes in the visual editor, as they would type it. */
+async function write(wrapper: Dialog, text: string): Promise<void> {
+  editorOf(wrapper).commands.setContent(contentOfPlainText(text), { emitUpdate: true });
+  await flushPromises();
+}
+
 async function send(wrapper: ReturnType<typeof dialog>): Promise<void> {
-  await wrapper.get('[data-part="common-reply-body"]').setValue('Ya está resuelto');
+  await write(wrapper, 'Ya está resuelto');
   await wrapper.get('form').trigger('submit');
   await flushPromises();
 }
@@ -142,7 +155,57 @@ describe('who receives a common reply (ADR-0076 §3)', () => {
     await flushPromises();
     await send(wrapper);
     expect(wrapper.get('[data-part="common-reply-error"]').text()).toBe(es.tickets.commonReply.refused.CLOSED);
-    expect((wrapper.get('[data-part="common-reply-body"]').element as HTMLTextAreaElement).value).toBe('Ya está resuelto');
+    expect(bodyOf(wrapper)).toBe('Ya está resuelto');
+    wrapper.unmount();
+  });
+});
+
+// ADR-0087 §3, T11: a common reply is written in the same visual editor and sent as markdown of the subset, with the product's signature as it will read.
+describe('the text of a common reply in the visual editor', () => {
+  it('sends the markdown the editor writes, and nothing over the 25,000 characters of the API', async () => {
+    const wrapper = dialog();
+    await flushPromises();
+    expect(wrapper.find('[data-part="common-reply-body"] textarea').exists()).toBe(false);
+    await write(wrapper, 'Ya está resuelto');
+    editorOf(wrapper).chain().selectAll().toggleBold().run();
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ body: '**Ya está resuelto**' });
+    wrapper.unmount();
+    const long = dialog();
+    await flushPromises();
+    await write(long, 'x'.repeat(25_001));
+    expect(long.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
+    long.unmount();
+  });
+
+  it('offers images and files in the text, uploaded to the origin ticket', async () => {
+    const wrapper = dialog();
+    await flushPromises();
+    expect(wrapper.find('[data-part="common-reply-body"] [data-tool="image"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('previews a markdown signature with its formatting, its values as literal text and its images from the product', async () => {
+    const LOGO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e72';
+    settings = { signature: `**{{agent.displayName}}** · {{product.name}} ![logo](attachment:${LOGO})`, undoWindowSeconds: 10 };
+    const wrapper = dialog({ productName: 'Obras **[beta]**' });
+    await flushPromises();
+    const signature = wrapper.get('[data-part="common-reply-signature"]');
+    expect(signature.get('strong').text()).toBe('Ada Agent');
+    expect(signature.text()).toContain('Obras **[beta]**');
+    expect(signature.get('img').attributes('src')).toBe(`/api/products/p/reply-settings/signature-attachments/${LOGO}?disposition=inline`);
+    wrapper.unmount();
+  });
+
+  it('says in words why the API refused the markdown, and keeps the text', async () => {
+    sendAnswer = () => Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'INVALID_MESSAGE_MARKDOWN', reason: 'LINK_SCHEME_NOT_ALLOWED' } } }));
+    const wrapper = dialog();
+    await flushPromises();
+    await send(wrapper);
+    expect(wrapper.get('[data-part="common-reply-error"]').text()).toBe(es.tickets.editor.reasons.LINK_SCHEME_NOT_ALLOWED);
+    expect(bodyOf(wrapper)).toBe('Ya está resuelto');
     wrapper.unmount();
   });
 });
@@ -183,7 +246,7 @@ describe('after sending (ADR-0076 §5)', () => {
     expect(wrapper.findAll('[data-common-reply-ticket]').map((row) => row.attributes('data-outcome'))).toEqual(['CANCELLED', 'CANCELLED']);
     expect(wrapper.find('[data-part="common-undo"]').exists()).toBe(false);
     await wrapper.get('[data-part="common-send-again"]').trigger('click');
-    expect((wrapper.get('[data-part="common-reply-body"]').element as HTMLTextAreaElement).value).toBe('Ya está resuelto');
+    expect(bodyOf(wrapper)).toBe('Ya está resuelto');
     wrapper.unmount();
   });
 

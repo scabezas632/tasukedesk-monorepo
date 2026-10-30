@@ -1,12 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import type { JSONContent } from '@tiptap/core';
 import type { CannedResponse, Topic } from '@tasuke/sdk';
 import type { QuickReplyActions } from '../../composables/useQuickReplies';
 import { problemMessageKey } from '../../utils/problem';
-import { emptyQuickReplyForm, MAX_QUICK_REPLY_SHORTCUT, MAX_QUICK_REPLY_TEXT, previewQuickReply, QUICK_REPLY_FIELDS, quickReplyForm, quickReplyValues } from '../../utils/quick-replies';
+import {
+  emptyQuickReplyForm,
+  isPreviewableFile,
+  MAX_QUICK_REPLY_SHORTCUT,
+  MAX_QUICK_REPLY_TEXT,
+  previewQuickReply,
+  QUICK_REPLY_FIELDS,
+  quickReplyFileUrl,
+  quickReplyForm,
+  quickReplyValues,
+} from '../../utils/quick-replies';
 import type { FieldError, QuickReplyErrors, QuickReplyField, QuickReplyForm, QuickReplyFormField, QuickReplyRefusal } from '../../utils/quick-replies';
-import { insertField } from '../../utils/template-fields';
+import { bodyReasonKey, contentOfMarkdown } from '../../utils/rich-text';
+import type { RichTextState, UploadedFile } from '../../utils/rich-text';
 import { topicRows } from '../../utils/topic-tree';
+import RichTextEditor from '../editor/RichTextEditor.vue';
+import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -17,6 +31,9 @@ import QuickReplyFiles from './QuickReplyFiles.vue';
  * The form of a quick reply (ADR-0080 §3-§7): its title, an optional shortcut, its usage (forced to internal notes for a specialist team), the topics of the product it
  * belongs to, and its text with the fields it may use, inserted from a picker and previewed with sample values as the agent will see them when inserting it. The files go
  * to a saved reply. The form checks only the shape; the API judges the rest and its refusal is said on the field it names.
+ *
+ * The text is written in the visual editor and saved as markdown of the subset (ADR-0087 §6); a field goes in as its token at the caret, and the preview fills it
+ * with a sample value as literal text. The images and files of the text are the reply's own: uploaded from the editor once the reply is saved, shown through the BFF.
  */
 const props = defineProps<{ reply?: CannedResponse | undefined; forcedInternal: boolean; topics: readonly Topic[]; productName: string; agentName: string; actions: QuickReplyActions }>();
 const emit = defineEmits<{ created: [id: string]; done: []; cancel: [] }>();
@@ -36,7 +53,39 @@ const localErrors = ref<QuickReplyErrors>({});
 const refusal = ref<QuickReplyRefusal>();
 const busy = ref(false);
 const heading = ref<HTMLElement>();
-const root = ref<HTMLElement>();
+const editor = useTemplateRef<{ insert: (content: JSONContent) => void }>('editor');
+/** The saved text opens in the editor once; what the agent writes comes back as markdown on every change. */
+const initialText: JSONContent = contentOfMarkdown(form.value.text);
+const textState = ref<RichTextState>();
+const onText = (state: RichTextState): void => {
+  textState.value = state;
+  form.value.text = state.markdown;
+};
+
+/** The reply's own files: an image shows inline through the BFF once the scanner let it through; a file is its download chip. */
+const fileOf = (attachmentId: string) => props.reply?.attachments.find((file) => file.id === attachmentId);
+const imageSource = (attachmentId: string): string | undefined => {
+  const file = fileOf(attachmentId);
+  return props.reply !== undefined && file !== undefined && isPreviewableFile(file) ? quickReplyFileUrl(props.reply.id, attachmentId, true) : undefined;
+};
+const fileHref = (attachmentId: string): string | undefined => {
+  const file = fileOf(attachmentId);
+  return props.reply !== undefined && file !== undefined && file.scanStatus !== 'PENDING' && file.scanStatus !== 'INFECTED' ? quickReplyFileUrl(props.reply.id, attachmentId) : undefined;
+};
+const known = (attachmentId: string): boolean => fileOf(attachmentId) !== undefined;
+const uploadError = ref<string>();
+/** A file put in the text goes to the saved reply first; a refusal is said under the text. */
+async function upload(file: File): Promise<UploadedFile | undefined> {
+  const reply = props.reply;
+  if (reply === undefined) return undefined;
+  uploadError.value = undefined;
+  const outcome = await props.actions.upload(reply.id, file);
+  if (!outcome.ok) {
+    uploadError.value = t(problemMessageKey(outcome.code, (key) => te(key)));
+    return undefined;
+  }
+  return { id: outcome.attachment.id, name: outcome.attachment.fileName, contentType: file.type };
+}
 onMounted(() => void nextTick(() => heading.value?.focus()));
 
 /** vue-i18n reads a dot as a level: the labels of the fields are kept under keys without one. */
@@ -67,8 +116,8 @@ function fieldError(name: QuickReplyFormField): string | undefined {
   if (local !== undefined) return local;
   const refused = refusal.value;
   if (refused?.field !== name) return undefined;
-  if (refused.code === 'INVALID_CANNED_RESPONSE' && refused.reason !== undefined && te(`config.quickReplies.reasons.${refused.reason}`)) return t(`config.quickReplies.reasons.${refused.reason}`);
-  return t(problemMessageKey(refused.code, (key) => te(key)));
+  const reasonKey = refused.code === 'INVALID_CANNED_RESPONSE' ? bodyReasonKey(refused.reason, 'config.quickReplies.reasons', (key) => te(key)) : undefined;
+  return t(reasonKey ?? problemMessageKey(refused.code, (key) => te(key)));
 }
 const formError = computed(() => {
   if (Object.keys(localErrors.value).length > 0) return t('config.quickReplies.fixErrors');
@@ -84,19 +133,11 @@ const preview = computed(() =>
   }),
 );
 
-async function insert(field: QuickReplyField): Promise<void> {
-  const area = root.value?.querySelector<HTMLTextAreaElement>('[data-part="quick-reply-text"] textarea');
-  const inserted = insertField(form.value.text, field, area?.selectionStart);
-  form.value.text = inserted.text;
-  if (area === undefined || area === null) return;
-  area.value = inserted.text;
-  await nextTick();
-  area.focus();
-  area.setSelectionRange(inserted.caret, inserted.caret);
-}
+/** A field goes in as its token where the caret is. */
+const insert = (field: QuickReplyField): void => editor.value?.insert({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: token(field) }] }] });
 
 async function submit(): Promise<void> {
-  if (busy.value) return;
+  if (busy.value || textState.value?.over === true) return;
   refusal.value = undefined;
   const result = quickReplyValues(form.value, { hasFiles: (props.reply?.attachments.length ?? 0) > 0, forcedInternal: props.forcedInternal && props.reply === undefined });
   if (!result.ok) {
@@ -117,10 +158,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div
-    ref="root"
-    class="qr-editor"
-  >
+  <div class="qr-editor">
     <form
       class="qr-editor__form"
       data-part="quick-reply-form"
@@ -222,15 +260,40 @@ async function submit(): Promise<void> {
           {{ t(`config.quickReplies.field.${FIELD_KEY[field]}`) }}
         </UiButton>
       </div>
-      <UiInput
-        v-model="form.text"
-        :label="t('config.quickReplies.text')"
-        :hint="t('config.quickReplies.textHint', { max: MAX_QUICK_REPLY_TEXT })"
-        :error="fieldError('text')"
-        :rows="8"
-        multiline
+      <div
+        class="qr-editor__text"
         data-part="quick-reply-text"
-      />
+      >
+        <span
+          :id="`${id}-text`"
+          class="qr-editor__label"
+        >{{ t('config.quickReplies.text') }}</span>
+        <p
+          :id="`${id}-text-hint`"
+          class="qr-editor__note"
+        >
+          {{ t('config.quickReplies.textHint', { max: MAX_QUICK_REPLY_TEXT }) }}
+        </p>
+        <RichTextEditor
+          ref="editor"
+          :labelledby="`${id}-text`"
+          :describedby="`${id}-text-hint`"
+          :max="MAX_QUICK_REPLY_TEXT"
+          :content="initialText"
+          :image-source="imageSource"
+          :upload="reply === undefined ? undefined : upload"
+          :known-attachment="known"
+          :invalid="fieldError('text') !== undefined"
+          @change="onText"
+        />
+        <p
+          v-if="fieldError('text') || uploadError"
+          class="qr-editor__field-error"
+          role="alert"
+        >
+          {{ fieldError('text') ?? uploadError }}
+        </p>
+      </div>
       <details
         class="qr-editor__help"
         data-part="quick-reply-fields-help"
@@ -253,8 +316,18 @@ async function submit(): Promise<void> {
         data-part="quick-reply-preview"
       >
         <figcaption>{{ t('config.quickReplies.preview') }}</figcaption>
-        <p class="qr-editor__body">
-          {{ preview === '' ? t('config.quickReplies.noText') : preview }}
+        <MessageMarkdown
+          v-if="preview !== ''"
+          class="qr-editor__body"
+          :body="preview"
+          :image-source="imageSource"
+          :file-href="fileHref"
+        />
+        <p
+          v-else
+          class="qr-editor__body"
+        >
+          {{ t('config.quickReplies.noText') }}
         </p>
       </figure>
 
@@ -397,8 +470,18 @@ async function submit(): Promise<void> {
 
 .qr-editor__body {
   margin: var(--space-1) 0 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.qr-editor__text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.qr-editor__label {
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 
 .qr-editor__actions {

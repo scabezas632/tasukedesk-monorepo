@@ -11,14 +11,20 @@ export type SubmitAction = (action: ConfigAction) => Promise<ConfigOutcome>;
 export function useDialogAction(submit: SubmitAction) {
   const busy = ref(false);
   const error = ref<string>();
+  /** The fixed reason of the last refusal, when the API named one. */
+  const reason = ref<string>();
 
   async function run(action: ConfigAction): Promise<boolean> {
     if (busy.value) return false;
     busy.value = true;
     error.value = undefined;
+    reason.value = undefined;
     try {
       const outcome = await submit(action);
-      if (!outcome.ok) error.value = outcome.code;
+      if (!outcome.ok) {
+        error.value = outcome.code;
+        reason.value = outcome.reason;
+      }
       return outcome.ok;
     } catch (failure) {
       // A submit answers a refusal as a value; one that rejects is a fault the dialog cannot name (or a problem with a code): it says that, stays usable and never throws into its handler.
@@ -29,5 +35,14 @@ export function useDialogAction(submit: SubmitAction) {
     }
   }
 
-  return { busy, error, run, reset: (): void => void (error.value = undefined) };
+  return {
+    busy,
+    error,
+    reason,
+    run,
+    reset: (): void => {
+      error.value = undefined;
+      reason.value = undefined;
+    },
+  };
 }

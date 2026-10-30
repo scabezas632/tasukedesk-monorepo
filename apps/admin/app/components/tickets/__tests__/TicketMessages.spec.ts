@@ -458,4 +458,15 @@ describe('messages written in the closed markdown subset', () => {
     expect(answer.get('[data-part="inline-file"]').attributes('href')).toBe(`/api/tickets/t1/attachments/${FILE}`);
     expect(answer.findAll('[data-part="message-attachments"] li').map((item) => item.text())).toEqual([expect.stringContaining('factura.pdf')]);
   });
+
+  // ADR-0087 §5: a signature's images are files of the product's signature, shown inline through its BFF route; never a file of the ticket.
+  it('shows the images of a reply signature from the signature files of the ticket product', () => {
+    const LOGO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e72';
+    const withLogo = messages().map((message, index) => (index === 2 ? { ...message, reply: { ...message.reply!, signature: `Ada ![logo](attachment:${LOGO})` } } : message));
+    const answer = make({ messages: withLogo, productId: 'p 1' }).findAll('article')[2]!;
+    expect(answer.get('[data-part="signature"] img[data-part="inline-image"]').attributes()).toMatchObject({ src: `/api/products/p%201/reply-settings/signature-attachments/${LOGO}?disposition=inline`, alt: 'logo' });
+    const unknownProduct = make({ messages: withLogo }).findAll('article')[2]!;
+    expect(unknownProduct.find('[data-part="signature"] img').exists()).toBe(false);
+    expect(unknownProduct.get('[data-part="signature"]').text()).toContain('logo');
+  });
 });

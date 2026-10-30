@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
+import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CannedResponse } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { QuickReplyActions } from '../../../composables/useQuickReplies';
+import { contentOfPlainText } from '../../../utils/rich-text';
+import RichTextEditor from '../../editor/RichTextEditor.vue';
 import QuickReplyEditor from '../QuickReplyEditor.vue';
 
 const copy = es.config.quickReplies;
@@ -31,15 +34,16 @@ const REPLY: CannedResponse = {
   updatedAt: '2026-10-22T12:00:00.000Z',
 };
 
-function actions(save: QuickReplyActions['save'] = vi.fn(() => Promise.resolve({ ok: true as const, id: 'r9' }))): QuickReplyActions {
+function actions(save: QuickReplyActions['save'] = vi.fn(() => Promise.resolve({ ok: true as const, id: 'r9' })), overrides: Partial<QuickReplyActions> = {}): QuickReplyActions {
   return {
     save,
     archive: vi.fn(),
     restore: vi.fn(),
     remove: vi.fn(),
-    upload: vi.fn(() => Promise.resolve({ ok: true as const })),
+    upload: vi.fn(() => Promise.resolve({ ok: true as const, attachment: { id: 'f8', fileName: 'otro.pdf', size: 3, scanStatus: 'NOT_SCANNED' as const } })),
     removeFile: vi.fn(() => Promise.resolve({ ok: true as const })),
     history: vi.fn(),
+    ...overrides,
   };
 }
 function make(options: { reply?: CannedResponse; forcedInternal?: boolean; calls?: QuickReplyActions } = {}) {
@@ -52,6 +56,13 @@ function make(options: { reply?: CannedResponse; forcedInternal?: boolean; calls
 }
 type W = ReturnType<typeof make>['wrapper'];
 const field = (wrapper: W, part: string) => wrapper.get(`[data-part="${part}"] input, [data-part="${part}"] textarea, [data-part="${part}"] select`);
+const editorOf = (wrapper: W): Editor => (wrapper.findComponent(RichTextEditor).vm as unknown as { editor: Editor }).editor;
+const markdownOf = (wrapper: W): string => (wrapper.findComponent(RichTextEditor).vm as unknown as { state: { markdown: string } }).state.markdown;
+/** The agent writes in the visual editor (ADR-0087 §4): the text goes in as they would type it, literally. */
+const write = async (wrapper: W, text: string): Promise<void> => {
+  editorOf(wrapper).commands.setContent(contentOfPlainText(text), { emitUpdate: true });
+  await flushPromises();
+};
 const submit = async (wrapper: W): Promise<void> => {
   await wrapper.get('form[data-part="quick-reply-form"]').trigger('submit');
   await flushPromises();
@@ -67,7 +78,7 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     await field(wrapper, 'quick-reply-title').setValue('  Saludo ');
     await field(wrapper, 'quick-reply-shortcut').setValue('saludo');
     await field(wrapper, 'quick-reply-usage').setValue('INTERNAL_ONLY');
-    await field(wrapper, 'quick-reply-text').setValue('Hola {{contact.firstName}}');
+    await write(wrapper, 'Hola {{contact.firstName}}');
     await submit(wrapper);
     expect(calls.save).toHaveBeenCalledWith(undefined, { title: 'Saludo', shortcut: 'saludo', usage: 'INTERNAL_ONLY', topicIds: [], text: 'Hola {{contact.firstName}}' });
     expect(wrapper.emitted('created')).toEqual([['r9']]);
@@ -81,22 +92,24 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
 
   it('previews the text with sample values, as the agent will see it when inserting it', async () => {
     const { wrapper } = make();
-    await field(wrapper, 'quick-reply-text').setValue('Hola {{contact.firstName}}, soy {{agent.displayName}} de {{product.name}} ({{ticket.number}})');
+    await write(wrapper, 'Hola {{contact.firstName}}, soy {{agent.displayName}} de {{product.name}} ({{ticket.number}})');
     expect(wrapper.get('[data-part="quick-reply-preview"]').text()).toContain(`Hola ${copy.sample.firstName}, soy Ada Lovelace de Acme (${es.config.replies.sample.ticket})`);
   });
 
   it('inserts a field at the end of the text and lists the fields it may use', async () => {
     const { wrapper } = make();
-    await field(wrapper, 'quick-reply-text').setValue('Hola ');
+    await write(wrapper, 'Hola');
+    editorOf(wrapper).commands.focus('end');
     await wrapper.get('[data-part="quick-reply-field-contact.firstName"]').trigger('click');
-    expect((field(wrapper, 'quick-reply-text').element as HTMLTextAreaElement).value).toBe('Hola {{contact.firstName}}');
+    await flushPromises();
+    expect(markdownOf(wrapper)).toBe('Hola{{contact.firstName}}');
     expect(wrapper.get('[data-part="quick-reply-fields-help"]').text()).toContain(copy.fieldHelp.agentDisplayName);
   });
 
   it('says what is wrong before saving, on the field, and sends nothing', async () => {
     const { wrapper, calls } = make();
     await field(wrapper, 'quick-reply-shortcut').setValue('Con Espacios');
-    await field(wrapper, 'quick-reply-text').setValue('Tu correo es {{contact.email}}');
+    await write(wrapper, 'Tu correo es {{contact.email}}');
     await submit(wrapper);
     expect(calls.save).not.toHaveBeenCalled();
     expect(wrapper.get('[data-part="quick-reply-title"]').text()).toContain(copy.errors.titleRequired);
@@ -117,7 +130,7 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
   it('says a refusal without a field on the form as a whole', async () => {
     const { wrapper } = make({ calls: actions(vi.fn(() => Promise.resolve({ ok: false as const, code: 'CANNED_RESPONSE_LIMIT_REACHED' }))) });
     await field(wrapper, 'quick-reply-title').setValue('Uno');
-    await field(wrapper, 'quick-reply-text').setValue('x');
+    await write(wrapper, 'x');
     await submit(wrapper);
     expect(wrapper.get('[data-part="quick-reply-error"]').text()).toBe(es.errors.CANNED_RESPONSE_LIMIT_REACHED);
   });
@@ -137,7 +150,7 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     expect(field(wrapper, 'quick-reply-usage').attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain(copy.usageForced);
     await field(wrapper, 'quick-reply-title').setValue('Nota');
-    await field(wrapper, 'quick-reply-text').setValue('Revisado');
+    await write(wrapper, 'Revisado');
     await submit(wrapper);
     expect(calls.save).toHaveBeenCalledWith(undefined, expect.objectContaining({ usage: 'INTERNAL_ONLY' }));
   });
@@ -168,6 +181,69 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     expect((field(wrapper, 'quick-reply-usage').element as HTMLSelectElement).value).toBe('INTERNAL_ONLY');
     await submit(wrapper);
     expect(save).toHaveBeenCalledWith('r1', expect.objectContaining({ usage: 'ANY' }));
+  });
+
+  // ADR-0087 §4, §6: the same visual editor, the markdown subset, the reply's own files in its text.
+  it('opens a saved reply in the visual editor with its formatting, and saves the markdown it writes', async () => {
+    const save = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const { wrapper } = make({ reply: { ...REPLY, text: '**Hola** {{contact.firstName}}' }, calls: actions(save) });
+    await flushPromises();
+    const box = wrapper.get('[data-part="quick-reply-text"] [role="textbox"]');
+    expect(document.getElementById(box.attributes('aria-labelledby') ?? '')?.textContent).toBe(copy.text);
+    expect(box.find('strong').text()).toBe('Hola');
+    await submit(wrapper);
+    expect(save).toHaveBeenCalledWith('r1', expect.objectContaining({ text: '**Hola** {{contact.firstName}}' }));
+  });
+
+  it('previews the markdown with each sample value as literal text', async () => {
+    const { wrapper } = make();
+    await wrapper.setProps({ agentName: 'Ada **L**' });
+    await write(wrapper, 'Soy {{agent.displayName}}');
+    editorOf(wrapper).chain().selectAll().toggleBold().run();
+    await flushPromises();
+    expect(wrapper.get('[data-part="quick-reply-preview"] strong').text()).toBe('Soy Ada **L**');
+  });
+
+  it('puts an image in the text of a saved reply as a file of its own, and shows its images through the BFF', async () => {
+    const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+    const UPLOADED = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+    const png = { id: IMAGE, fileName: 'captura.png', size: 10, scanStatus: 'CLEAN' as const };
+    const calls = actions(undefined, { upload: vi.fn(() => Promise.resolve({ ok: true as const, attachment: { id: UPLOADED, fileName: 'logo.png', size: 3, scanStatus: 'NOT_SCANNED' as const } })) });
+    const { wrapper } = make({ reply: { ...REPLY, text: `![captura](attachment:${IMAGE})`, attachments: [png] }, calls });
+    await flushPromises();
+    expect(wrapper.get('[data-part="quick-reply-text"] img.rich__image').attributes('src')).toBe(`/api/canned-responses/r1/attachments/${IMAGE}?disposition=inline`);
+    expect(wrapper.get('[data-part="quick-reply-preview"] img').attributes('src')).toBe(`/api/canned-responses/r1/attachments/${IMAGE}?disposition=inline`);
+    const input = wrapper.get('[data-part="rich-image-input"]');
+    const file = new File(['png'], 'logo.png', { type: 'image/png' });
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+    expect(calls.upload).toHaveBeenCalledWith('r1', file);
+    expect(markdownOf(wrapper)).toContain(`](attachment:${UPLOADED})`);
+  });
+
+  it('offers no image or file in the text of a reply not yet created', () => {
+    expect(make().wrapper.find('[data-part="quick-reply-text"] [data-tool="image"]').exists()).toBe(false);
+  });
+
+  it('says in words why the API refused the markdown of the text', async () => {
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'FIELD_IN_LINK_ADDRESS' })
+      .mockResolvedValueOnce({ ok: false, code: 'INVALID_CANNED_RESPONSE', field: 'text', reason: 'ATTACHMENT_NOT_LISTED' });
+    const { wrapper } = make({ reply: REPLY, calls: actions(save) });
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="quick-reply-text"]').text()).toContain(copy.reasons.FIELD_IN_LINK_ADDRESS);
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="quick-reply-text"]').text()).toContain(es.tickets.editor.reasons.ATTACHMENT_NOT_LISTED);
+  });
+
+  it('says why a file still shown in the text cannot be removed', async () => {
+    const calls = actions(undefined, { removeFile: vi.fn(() => Promise.resolve({ ok: false as const, code: 'INVALID_CANNED_RESPONSE', field: 'text' as const, reason: 'ATTACHMENT_IN_TEXT' })) });
+    const { wrapper } = make({ reply: { ...REPLY, attachments: [{ id: 'f1', fileName: 'guia.pdf', size: 3, scanStatus: 'CLEAN' }] }, calls });
+    await wrapper.get('[data-part="quick-reply-file-remove"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="quick-reply-files-error"]').text()).toBe(copy.reasons.ATTACHMENT_IN_TEXT);
   });
 
   it('adds files only to a saved reply, and shows each one with what the scanner said', () => {

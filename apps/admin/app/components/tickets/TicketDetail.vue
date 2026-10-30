@@ -595,6 +595,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           <template #default="{ facts }">
             <TicketMessages
               :ticket-id="ticket.id"
+              :product-id="ticket.productId"
               :messages="ticket.messages"
               :contact-name="ticket.contact.displayName"
               :lookup="lookup"

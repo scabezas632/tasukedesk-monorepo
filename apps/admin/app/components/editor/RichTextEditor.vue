@@ -39,6 +39,10 @@ const props = withDefaults(
     /** The listbox the field drives, and its active option (a quick reply picker opened by a shortcut). */
     controls?: string;
     activeDescendant?: string;
+    /** The parent says the text is refused (a field it does not know, a refusal of the API): the field says so to assistive technology. */
+    invalid?: boolean;
+    /** What the field starts with (a saved signature or quick reply, ADR-0087 §5-§6), read once when it is made; the focus stays where it is. */
+    content?: JSONContent;
   }>(),
   {
     describedby: undefined,
@@ -50,6 +54,8 @@ const props = withDefaults(
     keydown: undefined,
     controls: undefined,
     activeDescendant: undefined,
+    content: undefined,
+    invalid: false,
   },
 );
 const emit = defineEmits<{ change: [state: RichTextState]; caret: [] }>();
@@ -69,6 +75,7 @@ const attributes = (): Record<string, string> => ({
   ...(props.controls === undefined ? {} : { 'aria-controls': props.controls }),
   ...(props.activeDescendant === undefined ? {} : { 'aria-activedescendant': props.activeDescendant }),
   ...(props.disabled ? { 'aria-disabled': 'true' } : {}),
+  ...(props.invalid ? { 'aria-invalid': 'true' } : {}),
   class: 'rich__field',
   'data-part': 'rich-text-field',
 });
@@ -158,6 +165,7 @@ function refresh(): void {
 const editor = useEditor({
   extensions: richTextExtensions({ headingLevels: props.headingLevels, imageSource: (attachmentId) => props.imageSource(attachmentId), imageLabel: (alt) => t('tickets.markdown.image', { alt }) }),
   editable: !props.disabled,
+  ...(props.content === undefined ? {} : { content: props.content }),
   editorProps: editorProps(),
   onCreate: refresh,
   onUpdate: () => {
@@ -168,7 +176,7 @@ const editor = useEditor({
 });
 
 watch(
-  () => [props.disabled, props.labelledby, props.describedby, props.controls, props.activeDescendant],
+  () => [props.disabled, props.invalid, props.labelledby, props.describedby, props.controls, props.activeDescendant],
   () => {
     const current = editor.value;
     if (current === undefined || current.isDestroyed) return;

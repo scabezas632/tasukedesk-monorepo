@@ -15,6 +15,8 @@ const { data: settings, error: settingsError, refresh: refreshSettings } = useAs
   () => (productId.value === undefined ? Promise.resolve(null) : api<ReplySettings>(`/api/products/${productId.value}/reply-settings`)),
   { watch: [productId] },
 );
+// ADR-0087 §5: the signature's own images, listed for its administrator and changed from the panel.
+const { files: signatureFiles, actions: signatureFileActions } = useSignatureFiles(productId);
 const { productName, state: baseState, code: baseCode, retry, submit: send } = useConfigScreen({ alsoRefresh: refreshSettings });
 
 const failed = computed(() => settingsError.value);
@@ -36,10 +38,13 @@ useHead({ title: () => t('config.replies.title') });
   >
     <RepliesPanel
       v-if="productId && settings"
+      :key="productId"
       :product-id="productId"
       :product-name="productName"
       :settings="settings"
       :submit="submit"
+      :files="signatureFiles"
+      :file-actions="signatureFileActions"
     />
     <CustomerNoticeRulesRedirect v-if="productId && settings" />
   </ConfigPage>

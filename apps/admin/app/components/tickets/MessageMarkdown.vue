@@ -11,7 +11,7 @@ import { isAllowedLink } from '../../utils/rich-text';
  * A body written in the closed markdown subset (ADR-0087 §8): parsed with the SDK's parser and drawn as Vue nodes, one per element of the subset, so no HTML
  * is ever interpreted. Headings are real headings, below the ticket's own outline (`#` is an `h4`); lists, quotes and code are the elements a screen reader
  * expects; a link shows its words and opens in a new tab with no way back to the panel. An inline image takes its address from `imageSource`, an inline file is
- * a download chip through `fileHref`; without one (a file the message does not carry, or a signature image before it has its route) the image shows its alt in
+ * a download chip through `fileHref`; without one (a file the message does not carry, or a signature image where the product is not known) the image shows its alt in
  * words and the file its name. A body that does not parse (it never should: the API refuses one) is shown as its plain text.
  */
 const props = defineProps<{

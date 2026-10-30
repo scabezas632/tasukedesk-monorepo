@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core';
 import { Slice } from '@tiptap/pm/model';
 import { describe, expect, it, vi } from 'vitest';
 import RichTextEditor from '../RichTextEditor.vue';
+import { contentOfMarkdown } from '../../../utils/rich-text';
 import type { RichTextState, UploadedFile } from '../../../utils/rich-text';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
@@ -172,6 +173,24 @@ describe('the visual editor (ADR-0087 §4)', () => {
     (wrapper.vm as unknown as { removeAttachment: (id: string) => void }).removeAttachment(IMAGE);
     await flushPromises();
     expect(lastState(wrapper).markdown).toBe('a');
+    wrapper.unmount();
+  });
+
+  // ADR-0087 §5-§6: a saved signature or quick reply opens in the editor with its formatting, and the page does not jump to it.
+  it('starts with the content it is given, says it in its first change, and leaves the focus where it was', async () => {
+    const wrapper = make({ content: contentOfMarkdown('**Ana** · *Soporte*') });
+    await flushPromises();
+    expect(lastState(wrapper)).toMatchObject({ markdown: '**Ana** · *Soporte*', blank: false });
+    expect(editorOf(wrapper).isFocused).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says to assistive technology when its parent finds the text refused', async () => {
+    const wrapper = make();
+    await flushPromises();
+    expect(wrapper.get('[role="textbox"]').attributes('aria-invalid')).toBeUndefined();
+    await wrapper.setProps({ invalid: true });
+    expect(wrapper.get('[role="textbox"]').attributes('aria-invalid')).toBe('true');
     wrapper.unmount();
   });
 

@@ -1,5 +1,6 @@
 import type { CommonReply, CommonReplyTicket, Escalation } from '@tasuke/sdk';
 import { problemMessageKey } from './problem';
+import { bodyReasonKey } from './rich-text';
 
 /** The BFF routes of a common reply (ADR-0076 §7): sent to the collection, read and undone by its id. */
 export const COMMON_REPLIES_URL = '/api/common-replies';
@@ -112,5 +113,7 @@ export function commonReplyErrorKey(code: string, reason: string | undefined, ha
     const key = `tickets.commonReply.refused.${reason}`;
     return hasMessage(key) ? key : 'errors.UNKNOWN';
   }
-  return problemMessageKey(code, hasMessage);
+  // ADR-0087 §2: a text outside the subset, or a reference to a file it does not carry, says why.
+  const reasonKey = code === 'INVALID_MESSAGE_MARKDOWN' ? bodyReasonKey(reason, 'tickets.commonReply.reasons', hasMessage) : undefined;
+  return reasonKey ?? problemMessageKey(code, hasMessage);
 }

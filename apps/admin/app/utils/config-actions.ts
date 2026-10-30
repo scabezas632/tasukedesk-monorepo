@@ -2,7 +2,7 @@ import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
 import type { MailboxMode, StatusCategory } from '@tasuke/sdk';
-import { problemCode } from './problem';
+import { problemCode, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
 export type ConfigAction =
@@ -175,7 +175,8 @@ export function requestOf(action: ConfigAction): ConfigRequest {
   }
 }
 
-export type ConfigOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
+/** A refusal's code, and its fixed `reason` when the API names one (why a signature was refused, ADR-0087 §5). */
+export type ConfigOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string; readonly reason?: string };
 
 export interface ConfigDeps {
   readonly api: (url: string, options: { method: string; body?: unknown }) => Promise<unknown>;
@@ -194,7 +195,8 @@ export async function runConfigAction(action: ConfigAction, { api, refresh, noti
   try {
     await api(request.url, request.body === undefined ? { method: request.method } : { method: request.method, body: request.body });
   } catch (error) {
-    return { ok: false, code: problemCode(error) };
+    const reason = problemReason(error);
+    return { ok: false, code: problemCode(error), ...(reason === undefined ? {} : { reason }) };
   }
   try {
     await refresh();
