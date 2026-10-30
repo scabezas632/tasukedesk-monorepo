@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { generateOpenApi } from '../generate-openapi.js';
 
-describe('generateOpenApi', () => {
+// Each case builds the whole application to read its document: about a second alone, more than the 5 s default under the pre-commit hook's load.
+describe('generateOpenApi', { timeout: 60_000 }, () => {
   it('documents the health endpoint with the HealthStatus component, without infrastructure', async () => {
     const document = JSON.parse(await generateOpenApi()) as {
       paths: Record<string, { get: { responses: Record<string, { content: Record<string, { schema: unknown }> }> } }>;

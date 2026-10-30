@@ -444,10 +444,11 @@ const fixtures = new Map([...CAUGHT.map(([, code], index) => [fixturePath(index)
 describe('architecture: repositories and readers reach MongoDB only through the tenant chokepoint (ADR-0030)', () => {
   let program: ts.Program;
   let fixtureProgram: ts.Program;
+  // Type-checking every source of the API takes a few seconds alone and minutes under the pre-commit hook's load: the limits only say how long to wait.
   beforeAll(() => {
     program = programOf(productionFiles.map((file) => `${SRC}${file}`));
     fixtureProgram = programOf([...fixtures.keys()], fixtures);
-  }, 120_000);
+  }, 600_000);
 
   it('scans the production sources of the API', () => {
     expect(productionFiles.length).toBeGreaterThan(200);
@@ -456,7 +457,7 @@ describe('architecture: repositories and readers reach MongoDB only through the 
 
   it('finds no raw model, collection or connection access outside the chokepoint and its listed exceptions', () => {
     expect(rawAccessesIn(program, productionFiles.filter((file) => !exceptionFiles.has(file)).map((file) => `${SRC}${file}`))).toEqual([]);
-  }, 60_000);
+  }, 300_000);
 
   it('keeps no exception for a file that is gone, and explains every one', () => {
     expect(RAW_ACCESS_EXCEPTIONS.filter((entry) => !existsSync(`${SRC}${entry.file}`))).toEqual([]);
@@ -467,7 +468,7 @@ describe('architecture: repositories and readers reach MongoDB only through the 
     const fixture = fixtureProgram.getSourceFile(fixturePath(0));
     expect(fixture).toBeDefined();
     expect(fixtureProgram.getSemanticDiagnostics(fixture).filter((d) => d.category === ts.DiagnosticCategory.Error && /Cannot find module/.test(ts.flattenDiagnosticMessageText(d.messageText, '\n')))).toEqual([]);
-  }, 60_000);
+  }, 300_000);
 
   /** The line where a fixture's own code starts: a report from the prelude would prove nothing. */
   const ownCodeFrom = PRELUDE.split('\n').length;

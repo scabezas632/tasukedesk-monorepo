@@ -172,10 +172,11 @@ describe('the claim of a held reply against the undo (MongoDB)', () => {
     expect((await replies.findById(id)).unwrap().toSnapshot().tickets[0]?.result).toEqual({ status: 'SENT', messageId: reply.id });
   });
 
+  // About 8 s alone; the pre-commit hook runs every package's suite at once, and under that load it took more than 60 s. The limit says how long to wait only.
   it('converges when 200 replies of one common reply are claimed at once (the conflicts on the record are retried)', async () => {
     const { replies: written } = await released(200);
     const claims = await Promise.all(written.map((reply) => holds.claim(reply, ctx())));
     expect(claims.every((claim) => claim.kind === 'CLAIMED')).toBe(true);
     expect(await messageDocs.countDocuments({ 'reply.status': 'SENDING' })).toBe(200);
-  }, 60_000);
+  }, 240_000);
 });
