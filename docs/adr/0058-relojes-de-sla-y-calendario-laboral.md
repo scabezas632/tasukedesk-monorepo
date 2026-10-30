@@ -1,6 +1,7 @@
 # ADR-0058: Relojes de SLA y calendario laboral
 
 - Estado: Aceptada (2026-10-15)
+- Implementación: Completa
 - Fecha: 2026-10-14
 - Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§8: un ticket
   recibe reloj solo si se creó con el SLA ya activado, también al llegar por triage; las metas quedan fijas en cada reloj

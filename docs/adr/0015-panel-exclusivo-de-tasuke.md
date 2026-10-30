@@ -1,6 +1,7 @@
 # ADR-0015: El panel es exclusivo de Tasuke Desk; el backoffice de la empresa es otra aplicación
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (modelo de varias organizaciones)
 - Fecha: 2026-10-03
 

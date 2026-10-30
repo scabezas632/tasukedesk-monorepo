@@ -1,6 +1,7 @@
 # ADR-0040: Sesión del panel en el servidor, con refresh token rotativo
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-08
 - Modificación 2026-10-08 (segunda): ver la nota al final (el sucesor de un refresh token se deriva de un secreto del servidor, de modo que repetir un refresco dentro de la gracia devuelve el mismo par)
 - Modificada por: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (el refresco también comprueba que el proveedor de la sesión siga habilitado; deshabilitarlo revoca sus sesiones)

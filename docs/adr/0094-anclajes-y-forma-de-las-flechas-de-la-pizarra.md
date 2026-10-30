@@ -1,6 +1,7 @@
 # ADR-0094: Anclajes y forma de las flechas de la pizarra del flujo
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-29
 - Aceptada: 2026-10-29 (dueño del producto, tras probar la pizarra en modal)
 - Modifica: [ADR-0093](0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md) (§3 y §6: el layout del producto guarda también el estilo de cada flecha)

@@ -1,6 +1,7 @@
 # ADR-0054: Modelo de instalación de Slack para la instalación autohospedada
 
 - Estado: Aceptada (2026-10-13)
+- Implementación: Completa
 - Fecha: 2026-10-13
 - Modificada por: [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: solicitar información, devolver y redirigir una derivación también entran en el piloto),
   [ADR-0074](0074-app-home-de-slack-como-bandeja-personal.md) (§2: el manifiesto suma el App Home; §6: el App Home entra en el piloto),

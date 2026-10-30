@@ -1,6 +1,7 @@
 # ADR-0006: Trabajo programado con scheduler en Mongo, no con delays del broker
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

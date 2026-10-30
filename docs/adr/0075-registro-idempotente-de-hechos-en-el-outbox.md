@@ -1,6 +1,7 @@
 # ADR-0075: Registro idempotente de hechos en el outbox
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto, 2026-10-21
 - Fecha: 2026-10-21
 - Complementa: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (el outbox y la auditoría: un hecho que se registra

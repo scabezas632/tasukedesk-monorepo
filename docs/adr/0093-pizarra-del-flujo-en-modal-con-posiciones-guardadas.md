@@ -1,6 +1,7 @@
 # ADR-0093: Pizarra del flujo en un modal, con nodos libres y posiciones guardadas en el producto
 
 - Estado: Aceptada (ampliada por [ADR-0094](0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md): anclajes y forma de las flechas)
+- Implementación: Completa
 - Fecha: 2026-10-29
 - Aceptada: 2026-10-29 (dueño del producto, tras probar la primera versión de la pizarra)
 - Modifica: [ADR-0088](0088-editor-visual-del-flujo-estilo-pizarra.md) (§1 alcance UX, §2 representación, §3 layout, §4 interacción, §6 implementación)

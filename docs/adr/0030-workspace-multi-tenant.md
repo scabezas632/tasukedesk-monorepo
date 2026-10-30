@@ -1,6 +1,8 @@
 # ADR-0030: Organización (`Tenant`) como límite de aislamiento por encima de Producto
 
 - Estado: Aceptada (2026-10-09; reemplaza la propuesta del 2026-10-04)
+- Implementación: Parcial (falta el operador del servicio: no hay API ni consola para crear y suspender
+  organizaciones, fijar cuotas o designar administradores)
 - Modifica: [ADR-0015](0015-panel-exclusivo-de-tasuke.md) (modelo de una sola empresa), [ADR-0017](0017-roles-y-permisos.md)
   (`PLATFORM_ADMIN` y `ActorRef`), [ADR-0018](0018-triage-y-numeracion.md) (prefijo, numeración y triage),
   [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (emisores), [ADR-0026](0026-sin-autoadministracion-de-roles.md)

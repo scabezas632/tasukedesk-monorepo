@@ -1,6 +1,8 @@
 # ADR-0031: Perfiles de instalación liviano y estándar
 
 - Estado: Aceptada (2026-10-09; reemplaza la propuesta del 2026-10-04)
+- Implementación: Parcial (solo existe el perfil liviano: faltan RabbitMQ, ver ADR-0007, los roles
+  api/worker/scheduler de la imagen y el Compose de producción con ambos perfiles)
 - Modifica: [ADR-0007](0007-rabbitmq.md) (RabbitMQ pasa a ser del perfil estándar),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (el despachador en proceso deja de ser transitorio),
   [ADR-0022](0022-entorno-local-y-ci.md) (Compose de producción e imagen de la aplicación)

@@ -1,6 +1,7 @@
 # ADR-0080: Respuestas rápidas por producto, con alcance de producto, de equipo o personal
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-22, que incluye la aceptación del ADR): los tres
   alcances dentro de un producto y que una respuesta rápida pertenece siempre a un solo producto; los adjuntos dentro
   del alcance (punto 7), que cualquier miembro activo de un equipo administra sus respuestas (punto 2), los topes y el

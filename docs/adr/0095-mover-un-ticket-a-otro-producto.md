@@ -1,6 +1,8 @@
 # ADR-0095: Mover un ticket a otro producto
 
 - Estado: Propuesta (no implementar hasta aceptar)
+- Implementación: Pendiente (propuesta sin aceptar; no hay ningún caso de uso ni ruta para mover un ticket a otro
+  producto)
 - Fecha: 2026-10-29
 - Modifica (al aceptarse): [ADR-0024](0024-descarte-de-tickets.md) (motivo de descarte `MOVED`, que no se restaura),
   [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) §3 y [ADR-0048](0048-canal-de-correo.md)

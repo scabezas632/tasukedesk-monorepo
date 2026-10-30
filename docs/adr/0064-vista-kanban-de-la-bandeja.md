@@ -1,6 +1,7 @@
 # ADR-0064: Vista kanban de la bandeja
 
 - Estado: Aceptada (2026-10-17)
+- Implementación: Completa
 - Fecha: 2026-10-17
 - Modificada por: [ADR-0081](0081-menu-contextual-del-ticket-en-la-bandeja.md) (el botón «Mover a…» pasa a ser
   «Cambiar estado» en el menú del ticket)

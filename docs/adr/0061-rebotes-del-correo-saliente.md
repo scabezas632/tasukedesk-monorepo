@@ -1,6 +1,7 @@
 # ADR-0061: Rebotes del correo saliente
 
 - Estado: Aceptada (2026-10-16)
+- Implementación: Completa
 - Fecha: 2026-10-16
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: el `Message-ID` de un reenvío lleva el número de envío; §9: los
   rebotes dejan de ignorarse y hay una transición nueva `SENT → FAILED`),

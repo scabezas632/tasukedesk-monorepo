@@ -1,6 +1,7 @@
 # ADR-0065: Desasignar los tickets y liberar las derivaciones de un agente desactivado
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-17)
 - Fecha: 2026-10-17
 - Complementa a: [ADR-0017](0017-roles-y-permisos.md) («Alta y baja de agentes»: «se desasignan sus tickets», que hasta ahora

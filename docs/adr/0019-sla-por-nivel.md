@@ -1,6 +1,8 @@
 # ADR-0019: Metas de SLA por nivel de derivación
 
 - Estado: Aceptada
+- Implementación: Parcial (existen las metas por nivel y sus relojes, pero faltan los reportes de cumplimiento por
+  nivel, previstos para la Fase 4)
 - Modificada por: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (calendario y relojes en el piloto, no en la Fase 4; pausa en `ON_HOLD`
   desactivada por defecto)
 - Fecha: 2026-10-03

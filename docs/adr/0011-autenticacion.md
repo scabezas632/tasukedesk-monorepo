@@ -1,6 +1,7 @@
 # ADR-0011: Autenticación por tipo de actor con proveedores de agentes enchufables
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

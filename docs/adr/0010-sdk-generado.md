@@ -1,6 +1,7 @@
 # ADR-0010: SDK en TypeScript generado desde OpenAPI
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

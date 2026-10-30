@@ -1,6 +1,7 @@
 # ADR-0060: Políticas de SLA por empresa
 
 - Estado: Aceptada (2026-10-16)
+- Implementación: Completa
 - Fecha: 2026-10-16
 - Modifica a: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (§1 y §6: las metas dejan de ser una sola
   configuración por producto y pasan a ser de una política del producto),

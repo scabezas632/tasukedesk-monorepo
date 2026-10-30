@@ -1,6 +1,7 @@
 # ADR-0085: Automatizaciones de tickets por evento y por tiempo
 
 - Estado: Aceptada (2026-10-24)
+- Implementación: Completa
 - Decidida por: el dueño del producto (aceptada el 2026-10-24)
 - Fecha: 2026-10-24
 - Decisiones de producto (2026-10-24): reglas por evento y por tiempo; eventos: ticket creado, el cliente respondió,

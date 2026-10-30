@@ -1,6 +1,7 @@
 # ADR-0044: Orígenes permitidos del widget por producto (CORS)
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-09
 
 ## Contexto

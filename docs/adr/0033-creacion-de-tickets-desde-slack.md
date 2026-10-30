@@ -1,6 +1,8 @@
 # ADR-0033: Creación de tickets desde Slack con `/tasuke`
 
 - Estado: Propuesta
+- Implementación: Pendiente (propuesta sin aceptar; no existe el comando `/tasuke` ni el shortcut o la reacción, y el
+  manifiesto de Slack excluye `commands`)
 - Relacionada con: [01 Visión y alcance](../01-vision-y-alcance.md) y [03 Modelo de dominio](../03-modelo-de-dominio.md) (revierte la decisión de que Slack no es una fuente de ingreso); [ADR-0005](0005-slack-interfaz-principal.md) (Slack como adaptador de entrada); [ADR-0032](0032-contactos-resolucion-y-administracion.md) (resolución de contactos)
 - Fecha: 2026-10-04
 

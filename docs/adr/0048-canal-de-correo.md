@@ -1,6 +1,7 @@
 # ADR-0048: Canal de correo: casilla de Gmail, hilado, contenido entrante y respuestas al cliente
 
 - Estado: Aceptada (2026-10-11)
+- Implementación: Completa
 - Modifica: [ADR-0018](0018-triage-y-numeracion.md) (el número del ticket deja de ir en el asunto de las respuestas),
   [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (§3, el correo a un ticket `DISCARDED` solo
   se hila con un remitente autenticado)

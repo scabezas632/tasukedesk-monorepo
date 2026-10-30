@@ -1,6 +1,7 @@
 # ADR-0046: Proveedores de identidad de agentes por organización
 
 - Estado: Aceptada (2026-10-10)
+- Implementación: Completa
 - Modifica: [ADR-0016](0016-api-first-y-consumidores.md) (la audiencia `tasuke-agent` como única audiencia aceptada),
   [ADR-0030](0030-workspace-multi-tenant.md) (§7 y la consecuencia sobre los proveedores de identidad),
   [ADR-0040](0040-sesion-del-panel-con-refresh-en-el-servidor.md) (el refresco también comprueba que el proveedor

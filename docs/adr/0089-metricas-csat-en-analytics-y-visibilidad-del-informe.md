@@ -1,6 +1,7 @@
 # ADR-0089: Métricas de CSAT en `analytics`, motivos archivables y visibilidad del informe
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-28
 - Aceptada: 2026-10-28 (dueño del producto)
 - Modifica: [ADR-0086](0086-encuesta-csat.md) (§7: dónde viven las métricas y quién ve el informe; §8: los motivos se

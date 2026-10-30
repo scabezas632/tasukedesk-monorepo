@@ -1,6 +1,7 @@
 # ADR-0057: Lectura de contactos en el panel
 
 - Estado: Aceptada (2026-10-15)
+- Implementación: Completa
 - Fecha: 2026-10-14
 - Modifica a: [ADR-0032](0032-contactos-resolucion-y-administracion.md) (Actualización del 2026-10-08: «No hay lista de
   clientes ni lectura de contactos») y [ADR-0055](0055-reglas-de-las-derivaciones-del-piloto.md) (§6: lo que ve el

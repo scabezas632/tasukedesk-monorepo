@@ -1,6 +1,7 @@
 # ADR-0012: Panel como SPA sin renderizado en el servidor
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

@@ -1,6 +1,7 @@
 # ADR-0021: Outbox y auditoría desde la Fase 1
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (el despachador en proceso es el adaptador del perfil liviano)
 - Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (la línea de tiempo del ticket es
   el historial de su área «Actividad», con su propia proyección), [ADR-0075](0075-registro-idempotente-de-hechos-en-el-outbox.md)

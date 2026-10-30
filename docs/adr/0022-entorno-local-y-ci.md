@@ -1,6 +1,7 @@
 # ADR-0022: Entorno local y CI
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (Compose de producción e imagen con roles)
 - Fecha: 2026-10-03
 

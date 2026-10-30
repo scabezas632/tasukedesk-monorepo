@@ -1,6 +1,7 @@
 # ADR-0090: La API sirve el bundle del widget desde su propio dominio
 
 - Estado: Propuesta (revisión del dueño del producto **pendiente**; no implementar hasta aceptar)
+- Implementación: Pendiente (propuesta sin aceptar; no hay código que sirva el bundle del widget desde la API)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2: una ruta pública más responde CORS, sin credenciales
   y sin datos)

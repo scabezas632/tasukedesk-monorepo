@@ -1,6 +1,7 @@
 # ADR-0047: Cuentas personales de Google
 
 - Estado: Aceptada (2026-10-10)
+- Implementación: Completa
 - Modifica: [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§1, los tipos de proveedor; §13, el alta
   automática)
 - Fecha: 2026-10-10

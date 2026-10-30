@@ -1,6 +1,7 @@
 # ADR-0037: Slack es opcional; el panel es el espacio de trabajo completo
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-07
 - Modifica a: [ADR-0005](0005-slack-interfaz-principal.md) (Slack deja de ser la interfaz principal y pasa a ser un adaptador de entrada opcional)
 - Relacionada con: [ADR-0015](0015-panel-exclusivo-de-tasuke.md) (el panel solo contiene funciones de Tasuke Desk), [ADR-0016](0016-api-first-y-consumidores.md) (el panel es un cliente más de la API), [12 Modelo de producto](../12-modelo-de-producto.md) (instalaciones autohospedadas)

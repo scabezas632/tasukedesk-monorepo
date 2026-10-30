@@ -1,6 +1,7 @@
 # ADR-0068: Vista ampliada del ticket
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
 - Relacionada con: [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio

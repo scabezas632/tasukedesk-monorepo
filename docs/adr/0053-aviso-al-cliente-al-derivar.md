@@ -1,6 +1,7 @@
 # ADR-0053: Aviso al cliente cuando su ticket se deriva
 
 - Estado: Aceptada (2026-10-13)
+- Implementación: Completa
 - Modificada por: [ADR-0085](0085-automatizaciones-de-tickets.md) (§9: el aviso pasa a ser una regla de automatización
   precreada, con la misma configuración y sin revelar el equipo, el motivo ni datos internos)
 - Fecha: 2026-10-13

@@ -1,6 +1,8 @@
 # ADR-0002: Estados custom sobre categorías de estado fijas
 
 - Estado: Aceptada
+- Implementación: Parcial (las transiciones del flujo tienen condiciones y validadores, pero aún no existen las
+  post-acciones)
 - Fecha: 2026-10-03
 
 ## Contexto

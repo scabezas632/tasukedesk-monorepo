@@ -1,6 +1,7 @@
 # ADR-0088: Editor visual del flujo (pizarra estilo Jira)
 
 - Estado: Aceptada (modificada por [ADR-0093](0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md): modal, nodos libres y posiciones guardadas)
+- Implementación: Completa
 - Fecha: 2026-10-27
 - Aceptada: 2026-10-29 (dueño del producto; preguntas abiertas resueltas en «Decisión»)
 - Origen: deseo de editar flujos con una **pizarra** (nodos y aristas) como en Jira Service Management, en lugar de — o además de — el editor actual por listas

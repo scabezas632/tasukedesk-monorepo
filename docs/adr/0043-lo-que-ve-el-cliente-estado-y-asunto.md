@@ -2,6 +2,7 @@
 
 - Estado: Aceptada (resuelve el conflicto C14 de [11](../11-oportunidades-y-paridad.md); modifica la sección 1 de
   [ADR-0039](0039-asunto-y-extracto-del-ticket.md))
+- Implementación: Completa
 - Fecha: 2026-10-09
 - Modificada por: [ADR-0053](0053-aviso-al-cliente-al-derivar.md) (§7: los estados con rol `INTERNAL_REVIEW` o `PENDING_COMMUNICATION` se muestran al cliente como `OPEN`)
 

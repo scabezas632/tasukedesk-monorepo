@@ -1,6 +1,7 @@
 # ADR-0066: Vincular varios tickets a una derivación
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
 - Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (§6: vincular y desvincular se

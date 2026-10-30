@@ -1,6 +1,7 @@
 # ADR-0023: Identidad del cliente en el widget
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (emisor único en toda la instalación, en el directorio global)
 - Fecha: 2026-10-03
 

@@ -1,6 +1,7 @@
 # ADR-0024: Filtro de correo automático y descarte de tickets
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0059](0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md) (§3: los relojes
   del SLA se pausan mientras el ticket está descartado)
 - Modificada por: [ADR-0061](0061-rebotes-del-correo-saliente.md) (§1: un `DELIVERY_STATUS` se lee antes de ignorarse

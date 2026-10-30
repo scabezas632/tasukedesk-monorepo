@@ -1,6 +1,7 @@
 # ADR-0069: Enlace de invitación para vincular la identidad de un agente
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-19, punto por punto)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0026](0026-sin-autoadministracion-de-roles.md)
   (nadie se otorga permisos), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3, el flujo de código;

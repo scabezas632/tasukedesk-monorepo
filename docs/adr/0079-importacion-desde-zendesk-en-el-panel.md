@@ -1,6 +1,7 @@
 # ADR-0079: Importación desde Zendesk en el panel
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión del 2026-10-23: las cuatro preguntas abiertas y la aceptación del
   ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-23

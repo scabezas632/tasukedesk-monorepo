@@ -1,6 +1,8 @@
 # ADR-0028: Producto open source autohospedable; se cobra el servicio gestionado
 
 - Estado: Aceptada
+- Implementación: Parcial (el repositorio aún no tiene archivo de licencia; la licencia concreta depende de ADR-0029,
+  que sigue en propuesta)
 - Relacionada con: [01 Visión y alcance](../01-vision-y-alcance.md) (amplía el alcance, que sigue vigente para el primer despliegue); [ADR-0015](0015-panel-exclusivo-de-tasuke.md) y [ADR-0016](0016-api-first-y-consumidores.md) (se apoya en el carácter agnóstico y API-first)
 - Fecha: 2026-10-04
 

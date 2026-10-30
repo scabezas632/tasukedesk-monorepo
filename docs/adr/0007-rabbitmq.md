@@ -1,6 +1,7 @@
 # ADR-0007: RabbitMQ como broker de mensajería
 
 - Estado: Aceptada
+- Implementación: Pendiente (RabbitMQ no está implementado; está previsto para la Fase 2, en el perfil estándar)
 - Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (RabbitMQ es del perfil estándar)
 - Fecha: 2026-10-03
 

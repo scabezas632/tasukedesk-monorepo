@@ -1,6 +1,7 @@
 # ADR-0008: Envío diferido de respuestas al cliente con opción de deshacer
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

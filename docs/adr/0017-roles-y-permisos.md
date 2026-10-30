@@ -1,6 +1,7 @@
 # ADR-0017: Roles y permisos de Tasuke Desk
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0026](0026-sin-autoadministracion-de-roles.md) (nadie administra su propia cuenta; el último administrador no se quita),
   [ADR-0030](0030-workspace-multi-tenant.md) (administrador de la organización y operador del servicio),
   [ADR-0036](0036-lectura-de-agentes-y-empresas-para-product-admin.md) (un `PRODUCT_ADMIN` lee los agentes de su producto),

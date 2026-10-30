@@ -1,6 +1,7 @@
 # ADR-0032: Contactos y empresas: resolución, unicidad, administración y datos personales
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (contactos y empresas por organización),
   [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (lectura, búsqueda y listado de contactos en el panel),
   [ADR-0092](0092-vinculo-de-contactos-por-dominio-y-sugerencia-de-empresas.md) (paso 4: el contacto sin empresa también

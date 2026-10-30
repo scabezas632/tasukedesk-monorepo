@@ -1,6 +1,7 @@
 # ADR-0055: Reglas de las derivaciones del piloto
 
 - Estado: Aceptada (2026-10-13)
+- Implementación: Completa
 - Fecha: 2026-10-13
 - Modifica a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§6: las acciones de la derivación en
   Slack dentro del piloto)

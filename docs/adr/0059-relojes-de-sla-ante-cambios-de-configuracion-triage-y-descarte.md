@@ -1,6 +1,7 @@
 # ADR-0059: Relojes de SLA ante cambios de configuración, triage y descarte
 
 - Estado: Aceptada (2026-10-15)
+- Implementación: Completa
 - Fecha: 2026-10-15
 - Modifica a: [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (§8: «Ticket que llega por triage» y «Cambios de
   configuración»), [ADR-0024](0024-descarte-de-tickets.md) (§3 y sus consecuencias: el tiempo descartado deja de contar

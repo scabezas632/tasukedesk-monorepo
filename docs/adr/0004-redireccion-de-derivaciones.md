@@ -1,6 +1,8 @@
 # ADR-0004: Redirección dentro de la misma derivación
 
 - Estado: Aceptada (metas internas refinadas por ADR-0019)
+- Implementación: Parcial (el límite de redirecciones está fijo en 2 en el código, `MAX_REDIRECTS`, y no es
+  configurable; ADR-0055 lo deja fijo para el piloto)
 - Fecha: 2026-10-03
 
 ## Contexto

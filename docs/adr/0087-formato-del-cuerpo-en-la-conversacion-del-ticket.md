@@ -1,6 +1,8 @@
 # ADR-0087: Formato enriquecido en la conversación, la firma y las respuestas rápidas
 
 - Estado: Aceptada (2026-10-29)
+- Implementación: Pendiente (aceptada el 2026-10-29; la conversación, la firma y las respuestas rápidas siguen en
+  texto plano)
 - Fecha: 2026-10-26; ampliada y aceptada el 2026-10-29
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: la firma pasa a markdown con imágenes; la respuesta sale como
   `multipart/alternative`), [ADR-0080](0080-respuestas-rapidas-por-producto.md) (el formato enriquecido deja de estar

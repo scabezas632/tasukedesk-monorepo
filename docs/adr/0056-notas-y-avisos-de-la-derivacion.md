@@ -1,6 +1,7 @@
 # ADR-0056: Notas y avisos de la derivación entre la mesa de ayuda y el especialista
 
 - Estado: Aceptada (2026-10-14)
+- Implementación: Completa
 - Modificada por: [ADR-0062](0062-vistas-de-mis-derivaciones.md) (§5: tres vistas, «Todas» por defecto, y «Derivé yo»
   con las cerradas)
 - Fecha: 2026-10-14

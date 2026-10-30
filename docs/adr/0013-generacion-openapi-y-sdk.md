@@ -1,6 +1,7 @@
 # ADR-0013: Generación del OpenAPI desde Zod y del SDK con orval
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

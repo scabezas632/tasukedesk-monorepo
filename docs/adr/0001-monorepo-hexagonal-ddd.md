@@ -1,6 +1,7 @@
 # ADR-0001: Monorepo con backend hexagonal + DDD y núcleo agnóstico al framework
 
 - Estado: Aceptada (monorepo con Turborepo, ver ADR-0022)
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

@@ -1,6 +1,7 @@
 # ADR-0092: Vínculo de contactos por dominio al agregar un dominio y sugerencia de empresas
 
 - Estado: Aceptada (2026-10-29)
+- Implementación: Completa
 - Fecha: 2026-10-29
 - Modifica a: [ADR-0060](0060-politicas-de-sla-por-empresa.md) (§4: un cambio de empresa por dominio sí
   toca los tickets abiertos sin empresa; §5: suma ese cambio a los que recalculan los relojes) y

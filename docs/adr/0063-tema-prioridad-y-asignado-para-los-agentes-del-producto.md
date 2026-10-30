@@ -1,6 +1,7 @@
 # ADR-0063: Tema, prioridad y asignado del ticket para todos los agentes del producto
 
 - Estado: Aceptada (modifica ADR-0017, ADR-0025 y ADR-0042)
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-17)
 - Fecha: 2026-10-17
 - Modifica a: [ADR-0017](0017-roles-y-permisos.md) («Roles de producto»: ver los tickets y reasignar dejan de depender del

@@ -1,6 +1,7 @@
 # ADR-0073: Firma y limpieza del correo entrante, y cita configurable en la respuesta
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)

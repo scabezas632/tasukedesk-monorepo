@@ -1,6 +1,7 @@
 # ADR-0041: Vínculo de empresa hecho desde el ticket
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-08
 - Modifica a: [ADR-0034](0034-nucleo-de-tickets.md) §5 (la instantánea del contacto no cambia), solo para el campo de la empresa
 - Relacionada con: [ADR-0032](0032-contactos-resolucion-y-administracion.md) (quién administra el vínculo de un contacto), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría por ids), [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo completo)

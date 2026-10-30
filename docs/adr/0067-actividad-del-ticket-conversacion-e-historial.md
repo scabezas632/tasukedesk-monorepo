@@ -1,6 +1,7 @@
 # ADR-0067: Actividad del ticket: conversación e historial
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
 - Complementa a: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (la «línea de tiempo del ticket» que nombra y

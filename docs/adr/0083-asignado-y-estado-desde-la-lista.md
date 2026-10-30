@@ -1,6 +1,7 @@
 # ADR-0083: Asignado y estado desde la lista de la bandeja
 
 - Estado: Aceptada (2026-10-23)
+- Implementación: Completa
 - Fecha: 2026-10-23
 - Decidida por: el dueño del producto (pedido del 2026-10-23: cambiar el asignado y el estado directamente en la tabla
   y en el kanban, desde la celda y desde el menú del ticket; la tarjeta del kanban no gana un selector de estado)

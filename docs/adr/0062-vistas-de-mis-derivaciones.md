@@ -1,6 +1,7 @@
 # ADR-0062: Vistas de «Mis derivaciones»
 
 - Estado: Aceptada (2026-10-17)
+- Implementación: Completa
 - Fecha: 2026-10-17
 - Modifica a: [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (§5: la vista por defecto pasa a ser la de todos los
   tickets de los equipos de mesa de ayuda del agente, se agrega la vista «Derivé yo» con derivaciones cerradas, y cambia

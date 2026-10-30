@@ -1,6 +1,7 @@
 # ADR-0051: Triage para todos los agentes de la organización
 
 - Estado: Aceptada (2026-10-12)
+- Implementación: Completa
 - Decidida por: el usuario (decisión de producto del 2026-10-12)
 - Modifica: [ADR-0018](0018-triage-y-numeracion.md) («Quién atiende triage»)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles), [ADR-0024](0024-descarte-de-tickets.md) (descarte),

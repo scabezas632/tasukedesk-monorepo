@@ -1,6 +1,7 @@
 # ADR-0074: App Home de Slack como bandeja personal del agente
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-20, la prioridad del App Home antes que el widget,
   las cinco preguntas abiertas y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-20

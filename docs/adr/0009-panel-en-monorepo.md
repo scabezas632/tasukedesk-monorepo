@@ -1,6 +1,7 @@
 # ADR-0009: Panel dentro del monorepo como consumidor externo
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

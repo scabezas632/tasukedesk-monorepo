@@ -1,6 +1,7 @@
 # ADR-0081: Menú contextual del ticket en la bandeja
 
 - Estado: Aceptada (2026-10-23)
+- Implementación: Completa
 - Fecha: 2026-10-23
 - Decidida por: el dueño del producto (pedido del 2026-10-23: un menú por ticket en la tabla y en el kanban, con las
   tres formas de abrirlo)

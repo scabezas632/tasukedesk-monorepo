@@ -1,6 +1,7 @@
 # ADR-0078: Importador de tickets desde Zendesk
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión del 2026-10-22: las cuatro preguntas abiertas, que por ahora solo se
   migran tickets abiertos y la aceptación del ADR; ver «Preguntas abiertas»)
 - Fecha: 2026-10-22

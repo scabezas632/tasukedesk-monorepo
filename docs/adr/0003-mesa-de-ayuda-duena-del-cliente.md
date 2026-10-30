@@ -1,6 +1,7 @@
 # ADR-0003: La mesa de ayuda es dueña de la comunicación con el cliente
 
 - Estado: Aceptada (metas internas refinadas por ADR-0019; equipo dueño explícito en ADR-0025)
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

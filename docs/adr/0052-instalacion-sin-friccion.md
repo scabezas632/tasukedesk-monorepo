@@ -1,6 +1,7 @@
 # ADR-0052: Instalación propia sin fricción
 
 - Estado: Aceptada (2026-10-12)
+- Implementación: Completa
 - Decidida por: el usuario (decisión de producto P14 del 2026-10-12)
 - Modifica: [ADR-0030](0030-workspace-multi-tenant.md) (§7, solo para el modo `single`),
   [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§10, el primer administrador de la instalación propia)

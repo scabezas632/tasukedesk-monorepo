@@ -1,6 +1,7 @@
 # ADR-0070: Contenido de los mensajes de la derivación en las integraciones
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-19, punto por punto)
 - Modifica a: [ADR-0054](0054-modelo-de-instalacion-de-slack-autohospedado.md) (§8: datos mínimos en Slack) y la
   descripción de los pasos de la derivación en [06](../06-integraciones.md) («como hecho y sin textos»)

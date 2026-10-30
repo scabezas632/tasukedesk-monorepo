@@ -1,6 +1,7 @@
 # ADR-0086: Encuesta de satisfacción (CSAT) al resolver un ticket
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-24
 - Aceptada: 2026-10-27 (dueño del producto)
 - Modifica: la regla de oro 1 de `CLAUDE.md` (§10)

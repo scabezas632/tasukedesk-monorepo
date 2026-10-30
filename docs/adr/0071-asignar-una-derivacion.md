@@ -1,6 +1,7 @@
 # ADR-0071: Asignar, reasignar y soltar una derivación
 
 - Estado: Aceptada
+- Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-20: quién puede tener una derivación, «Tomar» en
   Slack, asignar y reasignar desde el panel; soltar una derivación)
 - Fecha: 2026-10-20

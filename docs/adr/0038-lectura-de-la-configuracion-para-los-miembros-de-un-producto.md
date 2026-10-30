@@ -1,6 +1,7 @@
 # ADR-0038: Lectura de la configuración de un producto para todos sus miembros
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-07
 - Extiende a: [ADR-0036](0036-lectura-de-agentes-y-empresas-para-product-admin.md) (lectura de agentes y empresas para `PRODUCT_ADMIN`)
 - Relacionada con: [ADR-0017](0017-roles-y-permisos.md) (roles y permisos; la marca de plataforma no da acceso a un producto), [ADR-0037](0037-slack-opcional-y-panel-como-espacio-de-trabajo-completo.md) (el panel es el espacio de trabajo completo)

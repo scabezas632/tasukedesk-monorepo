@@ -1,6 +1,7 @@
 # ADR-0014: Result/Option con oxide.ts y errores HTTP como Problem Details (RFC 9457)
 
 - Estado: Aceptada
+- Implementación: Completa
 - Fecha: 2026-10-03
 
 ## Contexto

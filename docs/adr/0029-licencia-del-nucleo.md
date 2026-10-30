@@ -1,6 +1,7 @@
 # ADR-0029: Licencia del núcleo
 
 - Estado: Propuesta
+- Implementación: Pendiente (propuesta sin aceptar)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (afectaría el registro del SDK, hoy privado)
 - Fecha: 2026-10-04
 

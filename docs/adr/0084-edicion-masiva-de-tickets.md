@@ -1,6 +1,7 @@
 # ADR-0084: Edición masiva de tickets en la bandeja
 
 - Estado: Aceptada (2026-10-23)
+- Implementación: Completa
 - Fecha: 2026-10-23
 - Decidida por: el dueño del producto (aceptada el 2026-10-23). Decisiones de producto (2026-10-23, una por una): se aplica lo que se pueda y se informa ticket por ticket; entran
   solo los tickets marcados; tope de 100; el estado se elige por categoría; todos los tickets de una acción son del

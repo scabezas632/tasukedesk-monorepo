@@ -1,6 +1,7 @@
 # ADR-0026: Nadie administra sus propios roles
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (último administrador por organización y dueño inicial del producto)
 - Fecha: 2026-10-04
 

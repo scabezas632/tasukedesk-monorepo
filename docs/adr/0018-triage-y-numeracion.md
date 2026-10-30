@@ -1,6 +1,7 @@
 # ADR-0018: Cola de triage y numeración de tickets
 
 - Estado: Aceptada
+- Implementación: Completa
 - Modificada por: [ADR-0030](0030-workspace-multi-tenant.md) (prefijo, numeración y triage por organización),
   [ADR-0048](0048-canal-de-correo.md) (el número no va en el asunto de las respuestas por correo),
   [ADR-0050](0050-acuse-de-recibo-configurable.md) (no se envía acuse de recibo durante el triage),
