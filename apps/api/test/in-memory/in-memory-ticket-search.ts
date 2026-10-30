@@ -1,3 +1,4 @@
+import { searchTextOf } from '../../src/shared/kernel/message-body.js';
 import type { TicketListRow } from '../../src/ticketing/application/ports/ticket-list.reader.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchResult } from '../../src/ticketing/application/ports/ticket-search.js';
 import { isSearchableMessage, rankTicketMatches } from '../../src/ticketing/infrastructure/persistence/ticket-search-ranking.js';
@@ -51,7 +52,7 @@ export class InMemoryTicketSearch implements TicketSearch {
     const messageMatches = this.messages
       .stored()
       .filter(isSearchableMessage)
-      .map((message) => ({ ticketId: message.ticketId, score: relevanceOf(message.body) }))
+      .map((message) => ({ ticketId: message.ticketId, score: relevanceOf(searchTextOf(message.body, message.bodyFormat)) })) // ADR-0087 §9: the search form, as the stores index it
       .filter((match) => match.score > 0);
     const created = new Map(candidates.map((row) => [row.id, row.createdAt.getTime()]));
     const ticketIds = rankTicketMatches({ ticketMatches: byFields.map((hit) => hit.id), messageMatches, newestOf: (ticketId) => created.get(ticketId), limit });

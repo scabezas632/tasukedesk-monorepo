@@ -59,7 +59,7 @@ describe('MongoTextTicketSearch', () => {
     await Promise.all([tickets.deleteMany({}), messages.deleteMany({}), outbox.deleteMany({})]);
   };
 
-  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, messages: messageRepository, reset }), { engine: 'text', stemming: true, accentedStems: false, prefixesAndTypos: false, messages: true });
+  ticketSearchContract(() => Promise.resolve({ search, tickets: repository, messages: messageRepository, reset }), { engine: 'text', stemming: true, accentedStems: false, prefixesAndTypos: false, messages: true, markdownSearchForm: true });
 
   describe('the text index (ADR-0082 §1, §4)', () => {
     it('is the one text index of the collection: the tenant first, then number, subject, excerpt and the name of the contact, in Spanish', async () => {

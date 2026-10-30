@@ -122,6 +122,38 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 �
     });
   });
 
+  // ADR-0087 §9: Slack never interprets the panel's markdown; it gets the text derived from the plain form, which the thread composer escapes.
+  describe('a message written in the panel (ADR-0087 §9)', () => {
+    const aMarkdownMessage = (body: string): Promise<unknown> =>
+      run(() =>
+        messages.save(
+          Message.fromSnapshot({ id: MESSAGE, version: 0, ticketId, visibility: 'INTERNAL', author: { type: 'AGENT', id: AGENT }, body, bodyFormat: 'MARKDOWN', createdAt: new Date('2026-10-20T10:00:00Z'), reply: null, attachmentIds: [FILE_1, FILE_2] }),
+        ),
+      );
+    const MARKDOWN = `## Factura\n\nRevisá la **factura** de [marzo](https://portal.example/f) con ${SNAPSHOT_EMAIL}\n\n![el recibo](attachment:${FILE_1}) y [contrato.pdf](attachment:${FILE_2})`;
+
+    it('mirrors its plain text: no marks, links as text and address, images by their label and files by their name, with the e-mail still replaced', async () => {
+      await aMarkdownMessage(MARKDOWN);
+
+      expect((await run(() => digests.messageOf(MESSAGE)))?.body).toBe(
+        'Factura\n\nRevisá la factura de marzo <https://portal.example/f> con [correo del cliente]\n\n[imagen: el recibo] y contrato.pdf',
+      );
+    });
+
+    it('labels an image in the installation language', async () => {
+      const english = new StoreTicketDigests({ tickets, messages, products: new InMemoryProductRepository(), companies: new InMemoryCompanyRepository(), agents, escalations, contacts, attachments }, 'en');
+      await aMarkdownMessage(`![the receipt](attachment:${FILE_1})`);
+
+      expect((await run(() => english.messageOf(MESSAGE)))?.body).toBe('[image: the receipt]');
+    });
+
+    it('mirrors a plain message as it is, marks included', async () => {
+      await aMessage('Mi **factura** no llegó');
+
+      expect((await run(() => digests.messageOf(MESSAGE)))?.body).toBe('Mi **factura** no llegó');
+    });
+  });
+
   it('replaces it in the subject the parent shows', async () => {
     expect((await run(() => digests.ticketOf(ticketId)))?.subject).toBe('Escribe a [correo del cliente]');
   });

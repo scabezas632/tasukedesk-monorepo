@@ -32,8 +32,14 @@ export interface MessageDoc extends VersionedDoc {
   /**
    * `signature` and `senderName` belong to a reply only: they may name the agent, so they live with the body. `rejectedAttachments`: the files of an e-mail that
    * were not kept, with their names (ADR-0048 §6).
+   *
+   * ADR-0087 §9: `body` is what the text indexes read, the search form of the body: a `PLAIN` body as it is (it is its own search form, so it is stored once),
+   * and for a `MARKDOWN` one its text without marks (`Message.searchText()`), while the markdown itself is `markdown`, present on a `MARKDOWN` message only.
+   * Laid out this way, rather than a copy of the search form for every message, so a plain body (every message stored before ADR-0087, and every customer's)
+   * is not stored twice, and the indexes on `pii.body` stay as they were: no index is rebuilt and search never stops. A `MARKDOWN` message stored before its
+   * search form had its markdown in `body` and no `markdown`; it reads as that markdown (`2026-10-30-003-message-search-text` moves it).
    */
-  pii: { body: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string };
+  pii: { body: string; markdown?: string; signature?: string | null; senderName?: string; rejectedAttachments?: Array<{ filename: string; size: number; reason: string }>; authorName?: string };
   /** ADR-0078 §2: the comment an imported message was in its source help desk (`zendesk:<id>`), unique in its ticket. Absent for every other message. */
   externalId?: string;
   /** ADR-0078 §7: the `Message-ID`s the source help desk sent the imported comment with, which thread a customer's answer. Absent for every other message, and when none. */
@@ -84,6 +90,7 @@ function bodyMissing(this: { body?: unknown }): boolean {
 const PiiSchema = new Schema<MessageDoc['pii']>(
   {
     body: { type: String, required: bodyMissing },
+    markdown: { type: String, required: false },
     signature: { type: String, required: false },
     senderName: { type: String, required: false },
     authorName: { type: String, required: false },
@@ -160,7 +167,7 @@ MessageSchema.index({ tenantId: 1, ticketId: 1, externalId: 1 }, { unique: true,
 // source names them, and a repeat must not refuse an import; PARTIAL, so only the imported messages that have some are in it (the field is never stored empty).
 // `$exists` rather than `$type`: a plain `{ knownMessageIds: { $in: [...] } }` implies it, so the lookup uses the index without repeating the filter.
 MessageSchema.index({ tenantId: 1, knownMessageIds: 1 }, { partialFilterExpression: { knownMessageIds: { $exists: true } } });
-// ADR-0082 §6 phase B: the text search of the inbox reads the bodies too, through the `$text` engine (the fallback of Atlas Search, so it always exists). The
+// ADR-0082 §6 phase B: the text search of the inbox reads the bodies too (their search form, ADR-0087 §9: `MessageDoc.pii`), through the `$text` engine (the fallback of Atlas Search, so it always exists). The
 // tenant leads as an equality, which `$text` requires before the text part and the chokepoint always adds; Spanish words, stemmed, case and accents ignored,
 // like the tickets' (`ticket.schema.ts`), with the same `language_override`, so a `language` field never switches the analyzer. ONE text index per collection.
 // Built when the app starts over the messages already stored (a deployment note).

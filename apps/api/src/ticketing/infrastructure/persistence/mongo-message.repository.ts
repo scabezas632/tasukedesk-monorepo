@@ -23,6 +23,16 @@ const authorOf = (doc: MessageDoc): MessageAuthor =>
     ? { type: 'IMPORTED', displayName: doc.pii.authorName === undefined || doc.pii.authorName === '' ? IMPORTED_AUTHOR_WITHOUT_NAME : doc.pii.authorName }
     : { type: doc.author.type as 'CONTACT' | 'AGENT' | 'AUTOMATION', id: fromBinary(doc.author.id) };
 
+/**
+ * ADR-0087 §9: the body of a stored message (`MessageDoc.pii`): the markdown of a `MARKDOWN` one, apart from the search form `pii.body` holds; a `PLAIN` one is
+ * `pii.body` itself. A `MARKDOWN` message stored before its search form has its markdown in `pii.body` and no `pii.markdown`.
+ */
+const bodyOf = (doc: MessageDoc): string => (doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? doc.pii.markdown : doc.pii.body);
+
+/** What `MessageDoc.pii` holds of a body: the search form in `body`, which the text indexes read, and the markdown of a `MARKDOWN` body in `markdown`. */
+const bodyFieldsOf = (message: Message): { body: string; markdown?: string } =>
+  message.bodyFormat === 'MARKDOWN' ? { body: message.searchText(), markdown: message.toSnapshot().body } : { body: message.toSnapshot().body };
+
 const toAggregate = (doc: MessageDoc): Message =>
   Message.fromSnapshot({
     id: fromBinary(doc._id),
@@ -30,7 +40,7 @@ const toAggregate = (doc: MessageDoc): Message =>
     ticketId: fromBinary(doc.ticketId),
     visibility: doc.visibility as MessageVisibility,
     author: authorOf(doc),
-    body: doc.pii.body,
+    body: bodyOf(doc),
     bodyFormat: doc.bodyFormat === 'MARKDOWN' ? 'MARKDOWN' : 'PLAIN', // absent before ADR-0087: plain, never migrated
     createdAt: doc.createdAt,
     reply:
@@ -104,7 +114,7 @@ export class MongoMessageRepository implements MessageRepository {
             },
           }),
       pii: {
-        body: s.body,
+        ...bodyFieldsOf(message),
         ...(s.reply === null ? {} : { signature: s.reply.signature, senderName: s.reply.senderName }),
         ...(s.email === undefined || s.email.rejectedAttachments.length === 0 ? {} : { rejectedAttachments: s.email.rejectedAttachments.map((file) => ({ ...file })) }),
         ...(s.author.type === 'IMPORTED' ? { authorName: s.author.displayName } : {}),

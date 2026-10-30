@@ -157,6 +157,14 @@ describe('tickets through the app: the text search', () => {
       expect(JSON.stringify(res.body)).not.toContain('tercer piso');
     });
 
+    // ADR-0087 §9: a note written in the panel is markdown; the search reads its text without marks, never a link address.
+    it('finds a ticket by a word of a markdown note split by marks, and never by the address of its link', async () => {
+      const ticket = await open('Consulta general');
+      await w.as(w.http.post(`/v1/tickets/${ticket.id}/notes`), w.agent(w.ada)).send({ body: 'Revisar el **marca**canaria y [los pasos](https://enlacecanario.example/guia)' }).expect(201);
+      expect(((await search(w.agent(w.ada), { q: 'marcacanaria' }).expect(200)).body as Page).items.map((item) => item.id)).toEqual([ticket.id]);
+      expect(((await search(w.agent(w.ada), { q: 'enlacecanario' }).expect(200)).body as Page).items).toEqual([]);
+    });
+
     it('never finds a ticket by a reply that was undone or is still scheduled (golden rule 4)', async () => {
       const undone = await open('Consulta general');
       const reply = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${undone.id}/replies`), w.agent(w.ada)).send({ body: `Listo, ${UNDONE_WORD}` }).expect(201)).body);

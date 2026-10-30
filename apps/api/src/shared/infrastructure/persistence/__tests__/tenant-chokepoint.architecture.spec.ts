@@ -173,6 +173,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Escapes the stored text of every quick reply to the markdown subset (ADR-0087 §1) once, in every organization location: each quick reply keeps its tenant, in its own document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-10-30-003-message-search-text.ts',
+    classes: [],
+    reason: 'Moves the markdown messages stored before their search form to the layout of ADR-0087 §9 once, in every organization location: each message keeps its tenant, in its own document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

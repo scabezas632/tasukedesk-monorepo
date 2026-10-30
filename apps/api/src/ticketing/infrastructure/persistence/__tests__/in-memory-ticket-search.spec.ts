@@ -20,6 +20,6 @@ describe('InMemoryTicketSearch', () => {
           return Promise.resolve();
         },
       }),
-    { engine: 'text', stemming: false, accentedStems: false, prefixesAndTypos: false, messages: true },
+    { engine: 'text', stemming: false, accentedStems: false, prefixesAndTypos: false, messages: true, markdownSearchForm: true },
   );
 });

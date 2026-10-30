@@ -4,7 +4,8 @@
  *
  * - `tenantId` is a filter of the index (a BSON UUID, so `uuid`), so the tenant is never a post-filter. Messages have no product of their own: the scope and
  *   the filters of the list apply when the tickets they name are read back.
- * - `pii.body` is Spanish words, stemmed with accents folded, searched with one typo per word. No autocomplete: prefixes of every body would make the index
+ * - `pii.body` is Spanish words, stemmed with accents folded, searched with one typo per word. It is the search form of the body (ADR-0087 §9,
+ *   `MessageDoc.pii`): the body of a `PLAIN` message, the text without marks of a `MARKDOWN` one, never its markdown, link addresses or file references. No autocomplete: prefixes of every body would make the index
  *   much larger than the tickets', for a search whose prefixes the subject and the excerpt already serve.
  *
  * Atlas Search indexes are not in `listIndexes`, so the index audit never sees this one: its unit spec pins the definition.

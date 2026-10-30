@@ -84,6 +84,38 @@ describe('MongoMessageRepository', () => {
     expect(JSON.stringify(await outbox.find({}).lean())).not.toMatch(/canary/i);
   });
 
+  describe('the body of a markdown message (ADR-0087 §9)', () => {
+    const FILE = '00000000-0000-7000-8000-0000000000f7';
+    const MARKDOWN = `La **factura** de [marzo](https://portal.example/facturas) y ![el recibo](attachment:${FILE})`;
+    const note = () => expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: MARKDOWN, bodyFormat: 'MARKDOWN', attachmentIds: [FILE] }, system()));
+    const rawOf = async (id: string) => (await messages.collection.findOne({ _id: new mongo.UUID(id) } as never)) as unknown as MessageDoc;
+
+    it('stores what the text indexes read, its search form, in `pii.body`, and the markdown apart in `pii.markdown`, both personal data', async () => {
+      await reset();
+      const message = note();
+      expectOk(await repository.save(message));
+      const raw = await rawOf(message.id);
+      expect(raw.pii).toEqual({ body: 'La factura de marzo y el recibo', markdown: MARKDOWN });
+      expect(raw.pii.body).toBe(message.searchText());
+      expect((await repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
+    });
+
+    it('stores a plain body once, as it is: it is its own search form', async () => {
+      await reset();
+      const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'Mi **factura** <https://x.example>' }, system()));
+      expectOk(await repository.save(message));
+      expect((await rawOf(message.id)).pii).toEqual({ body: 'Mi **factura** <https://x.example>' });
+    });
+
+    it('reads a markdown message stored with its markdown in `pii.body` (before its search form) as that markdown', async () => {
+      await reset();
+      const message = note();
+      expectOk(await repository.save(message));
+      await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $set: { 'pii.body': MARKDOWN }, $unset: { 'pii.markdown': '' } });
+      expect((await repository.findById(message.id)).unwrap().toSnapshot().body).toBe(MARKDOWN);
+    });
+  });
+
   it('stores the ids as BSON UUIDs (binary subtype 4), never as text, and the visibility as written', async () => {
     await reset();
     const note = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'x' }, system()));

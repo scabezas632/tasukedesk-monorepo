@@ -40,6 +40,11 @@ export interface TicketSearchCapabilities {
    * The text of the messages finds their ticket (ADR-0082 §6 phase B): every adapter (in-memory, `$text` and Atlas Search).
    */
   readonly messages: boolean;
+  /**
+   * ADR-0087 §9: a `MARKDOWN` message is found by its search form (the text without marks, with the text of its images and the names of its files), never by
+   * its marks, a link address or a file reference: the stores (`$text` and Atlas Search) index that form.
+   */
+  readonly markdownSearchForm: boolean;
 }
 
 /** What a message of the contract is: a customer's, an internal note, or a reply in a delivery state. */
@@ -320,6 +325,51 @@ export function ticketSearchContract(make: () => Promise<TicketSearchWorld>, cap
           const answer = await world.search.search({ scope: scopeOf(supervisorOfA), text: 'impresora', limit: 50 });
           expect(Object.keys(answer).sort()).toEqual(['engine', 'ticketIds', ...('capped' in answer ? ['capped'] : [])].sort());
           expect(JSON.stringify(answer)).not.toMatch(/impresora|piso/i);
+        });
+      });
+    }
+
+    if (capabilities.messages && capabilities.markdownSearchForm) {
+      describe('the search form of a markdown message (ADR-0087 §9)', () => {
+        const IMAGE = '00000000-0000-7000-8000-0000000001f1';
+        const FILE = '00000000-0000-7000-8000-0000000001f2';
+        /** An internal note written in the panel's subset, with an inline image and an inline file of its own. */
+        const note = async (ticket: { id: string }, body: string): Promise<void> => {
+          const messages = world.messages;
+          if (messages === undefined) throw new Error('A world with the `messages` capability hands its message repository over');
+          expectOk(await messages.save(expectOk(Message.internalNote({ ticketId: ticket.id, productId: PRODUCT_A, agentId: ADA, body, bodyFormat: 'MARKDOWN', attachmentIds: [IMAGE, FILE] }, ctxHere()))));
+        };
+
+        it('finds a word in bold, a word split by marks, a word next to an escaped mark, the text of an image and the name of a file', async () => {
+          const bold = await seed();
+          await note(bold, 'Revisá la **factura** del mes');
+          const split = await seed();
+          await note(split, 'El re**embol**so sigue pendiente');
+          const escaped = await seed();
+          await note(escaped, 'Marcado como \\*urgente\\* por el cliente');
+          const image = await seed();
+          await note(image, `Mirá esto: ![comprobante de pago](attachment:${IMAGE})`);
+          const file = await seed();
+          await note(file, `Adjunto el [contrato-firmado.pdf](attachment:${FILE})`);
+          expect(await find('factura')).toEqual([bold.id]);
+          expect(await find('reembolso')).toEqual([split.id]);
+          expect(await find('urgente')).toEqual([escaped.id]);
+          expect(await find('comprobante')).toEqual([image.id]);
+          expect(await find('contrato')).toEqual([file.id]);
+        });
+
+        it('never finds a markdown message by the address of a link nor by the reference of a file', async () => {
+          await note(await seed(), `Seguí [estos pasos](https://portal.example/devoluciones) y mirá ![captura](attachment:${IMAGE})`);
+          expect(await find('devoluciones')).toEqual([]);
+          expect(await find('portal')).toEqual([]);
+          expect(await find('attachment')).toEqual([]);
+          expect(await find('0000000001f1')).toEqual([]);
+        });
+
+        it('still finds a plain message by its body as it is, marks included', async () => {
+          const plain = await seed();
+          await say(plain, 'Mi **factura** no llegó');
+          expect(await find('factura')).toEqual([plain.id]);
         });
       });
     }

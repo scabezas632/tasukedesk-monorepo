@@ -121,5 +121,6 @@ describeWithAtlas('AtlasTicketSearch against Atlas Search (set ATLAS_SEARCH_MONG
     accentedStems: true,
     prefixesAndTypos: true,
     messages: true,
+    markdownSearchForm: true,
   });
 });

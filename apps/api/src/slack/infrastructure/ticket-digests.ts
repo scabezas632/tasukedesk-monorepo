@@ -26,6 +26,9 @@ export interface TicketDigestSources {
 /** ADR-0070 §6: what stands for the customer's e-mail in a text posted to Slack, in the installation's language. */
 const EMAIL_MARK: Record<SlackLocale, string> = { es: '[correo del cliente]', en: "[customer's e-mail]" };
 
+/** ADR-0087 §9: how an inline image of a message written in the panel reads in Slack (never the image), in the installation's language. */
+const IMAGE_LABEL: Record<SlackLocale, (alt: string) => string> = { es: (alt) => `[imagen: ${alt}]`, en: (alt) => `[image: ${alt}]` };
+
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -75,12 +78,14 @@ function stepTextOf(escalation: EscalationSnapshot, step: EscalationStep, exact:
  */
 export class StoreTicketDigests implements TicketDigests {
   private readonly mark: string;
+  private readonly imageLabel: (alt: string) => string;
 
   constructor(
     private readonly sources: TicketDigestSources,
     locale: SlackLocale,
   ) {
     this.mark = EMAIL_MARK[locale];
+    this.imageLabel = IMAGE_LABEL[locale];
   }
 
   async ticketOf(ticketId: string): Promise<TicketDigest | undefined> {
@@ -148,8 +153,10 @@ export class StoreTicketDigests implements TicketDigests {
     const found = await this.sources.messages.findById(messageId);
     if (found.isNone()) return undefined;
     const message = found.unwrap().toSnapshot();
-    // ADR-0073 §2: a customer e-mail is mirrored without its detected signature, cut in ticketing before the address replacement of what stays.
-    const text = found.unwrap().textWithoutSignature();
+    // ADR-0073 §2: a customer e-mail is mirrored without its detected signature, cut in ticketing before the address replacement of what stays. ADR-0087 §9:
+    // Slack never interprets the panel's markdown: a MARKDOWN message is mirrored as its plain text (no marks, links as `text <address>`, files by their
+    // name, images by a label), which the thread composer escapes like any text; the thread already links the ticket in the panel.
+    const text = found.unwrap().bodyFormat === 'MARKDOWN' ? found.unwrap().plainText(this.imageLabel) : found.unwrap().textWithoutSignature();
     const foundTicket = await this.sources.tickets.findById(message.ticketId);
     const ticket = foundTicket.isSome() ? foundTicket.unwrap().toSnapshot() : undefined;
     let authorName: string | null;
