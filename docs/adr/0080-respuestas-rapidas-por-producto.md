@@ -21,6 +21,9 @@
   campos permitidos), [ADR-0056](0056-notas-y-avisos-de-la-derivacion.md) (notas de la derivación),
   [ADR-0070](0070-contenido-de-los-mensajes-en-las-integraciones.md) (contenido en las integraciones),
   [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (respuesta común)
+- Modificada por: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§6: las respuestas rápidas se
+  guardan en markdown del subconjunto, con imágenes y archivos intercalados; el formato enriquecido deja de estar fuera
+  de alcance)
 
 ## Contexto
 Las respuestas rápidas figuran en la Fase 2 de [08](../08-roadmap.md) y en el modelo de [03](../03-modelo-de-dominio.md)
@@ -96,6 +99,8 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 ### 4. Campos permitidos
 - Texto plano, de hasta 5.000 caracteres contados como en ADR-0050 (puntos de código del texto recortado y en NFC).
   Puede estar vacío si la respuesta rápida tiene al menos un adjunto, como un mensaje (ADR-0049 §7).
+  > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §1 y §6: el texto es markdown del
+  > subconjunto, de hasta 10.000 caracteres medidos sobre el markdown guardado, y los campos se insertan escapados.
 - Un **conjunto cerrado de campos** *(propuesto)*:
   - `{{contact.firstName}}`: la regla de ADR-0053 (primera palabra del nombre del contacto, hasta 40 caracteres, vacío si
     no hay nombre).

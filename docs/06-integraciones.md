@@ -84,7 +84,9 @@ notificaciones, trabajo en el hilo, las acciones de la derivación y el App Home
   una redirección y el texto de cierre al resolverse o devolverse. El hilo del canal del equipo destino recibe, sin
   botones, la apertura y la redirección hacia él (motivo y resumen de la derivación, y el motivo de la redirección), la
   pregunta y la respuesta. Los adjuntos de los mensajes del ticket se listan por nombre, con enlace al ticket en el
-  panel, nunca el archivo. Todo texto va escapado, citado y
+  panel, nunca el archivo. Un mensaje escrito en markdown llega como su texto plano derivado, sin formato: los
+  enlaces como `texto <url>`, las imágenes intercaladas como `[imagen: alt]` y los archivos por su nombre ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §9).
+  Todo texto va escapado, citado y
   recortado con «(continúa en Tasuke Desk)» y el enlace al ticket. La configuración se lee al armar cada publicación y
   no edita lo ya publicado. En todo texto que llega a Slack se reemplaza el correo exacto del contacto del ticket por
   «[correo del cliente]», se encienda o no. Cada nota
@@ -244,7 +246,10 @@ Lo que sigue es el resumen.
 - **Respuestas (ADR-0048):** sale de la casilla del producto con el nombre de remitente que elige el producto (agente y
   producto, o solo producto), la firma del producto con campos inteligentes y el idioma del cliente del producto. Cita
   el último mensaje del cliente, sin su firma, solo si el producto lo pide; por defecto, sin cita
-  ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §3). Un
+  ([ADR-0073](adr/0073-firma-y-limpieza-del-correo-entrante.md) §3). Una respuesta escrita en el panel (`MARKDOWN`)
+  sale como `multipart/alternative`: `text/plain` derivado del markdown y `text/html` de un renderizador propio del
+  subconjunto, con las imágenes intercaladas como partes `cid:`; la firma y la cita van en ambas partes. Una `PLAIN`
+  sale solo como `text/plain` ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §7). Un
   fallo de entrega pasa a `FAILED` tras 3 reintentos (4 intentos en total) y el panel ofrece reenviar.
 - **Adjuntos (ADR-0049):** de entrada y de salida, con límites de tamaño y lista de tipos permitidos; se descargan solo
   a través de la API, con la autorización del mensaje. La entrega de una respuesta ya entrega al canal sus propios

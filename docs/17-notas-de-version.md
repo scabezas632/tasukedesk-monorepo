@@ -62,11 +62,43 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   (alta, no ruptura): `PUT /v1/products/{productId}/workflow-canvas/edges/{fromStatusId}/{toStatusId}` y el `GET` de la
   pizarra suma `edges`; sin migración. El SDK se regeneró.
 
+**Formato en la conversación, la firma y las respuestas rápidas**
+([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md))
+
+- **Editor visual** en lugar del cuadro de texto en la respuesta al cliente, la nota interna y la respuesta común: títulos, negrita,
+  cursiva, subrayado, tachado, listas, cita, código, enlaces, emojis e imágenes y archivos intercalados, con sus atajos
+  de teclado. Lo escrito se guarda como markdown de un subconjunto cerrado y el hilo lo muestra con formato. Al pegar
+  desde Gmail, Outlook o Docs se conserva lo que el subconjunto admite; una imagen pegada o arrastrada se sube como
+  adjunto y se intercala donde cayó, y una imagen remota se descarta con un aviso. Los mensajes guardados antes, lo que
+  escribe el cliente y lo que llega de Slack, del correo o de una importación siguen en texto plano, como hasta ahora.
+- **Correo con formato:** una respuesta escrita en el panel sale como `multipart/alternative`, con una parte
+  `text/plain` derivada del markdown y una `text/html` con estilos en línea; las imágenes intercaladas viajan como
+  partes `cid:` y la firma y la cita van en las dos partes. Una respuesta agendada antes de actualizar sale como antes,
+  solo `text/plain`.
+- **Firma con imágenes:** la firma del producto se escribe con el mismo formato y admite hasta 3 imágenes propias (un
+  logo) de hasta 1 MiB cada una; los campos inteligentes se insertan como texto literal, nunca como formato.
+- **Respuestas rápidas con formato:** se guardan en markdown con imágenes y archivos intercalados; al insertarlas en un
+  borrador, sus archivos se copian al ticket y el texto apunta a las copias.
+- **Búsqueda y Slack** leen el texto sin marcas: buscar «factura» encuentra un mensaje con **factura** en negrita, y
+  Slack recibe el texto plano derivado, con las imágenes como `[imagen: alt]` y los archivos por su nombre.
+- API (altas): las vistas de mensajes suman `bodyFormat` (`PLAIN` o `MARKDOWN`); límites sobre el markdown guardado de
+  25.000 caracteres por mensaje, 2.000 por firma y 10.000 por respuesta rápida; los archivos de la firma en
+  `/v1/products/{productId}/reply-settings/signature-attachments`. El SDK se regeneró.
+
 ### Cambios que rompen
 
 - **`INVALID_ZENDESK_IMPORT_RUN` responde 422 en vez de 400.** El error de `POST /v1/imports/zendesk/runs` usa ahora el
   mismo estado que los demás errores de validación de la importación desde Zendesk, para cualquier campo. Un cliente
   debe tratar cualquier Problem 4xx por su `code`, no por el estado.
+- **El cuerpo de una respuesta o una nota de la API de agentes es markdown**
+  ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §1-§3). `POST /v1/tickets/{id}/replies` y
+  `POST /v1/tickets/{id}/notes` guardan el `body` como `MARKDOWN`: `*`, `#` o `[texto](url)` se leen como formato, y lo
+  que está fuera del subconjunto (HTML, entidades HTML, tablas, enlaces que no son `https` o `mailto`, un
+  `attachment:<id>` que no está en `attachmentIds`) responde `422 INVALID_MESSAGE_MARKDOWN` con `field: body` y
+  `reason`. La firma, el texto de las respuestas rápidas y el cuerpo de `POST /v1/common-replies` (que se comprueba al
+  crearla; una respuesta común creada antes de actualizar sale en texto plano) también se leen y se escriben como
+  markdown del subconjunto.
+  Un cliente que envía texto plano con esos caracteres debe escaparlos.
 
 ### Actualizar desde 0.5.0
 
@@ -76,6 +108,25 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   derivar por producto, con el estado y la plantilla que ya tenía cada uno. Los campos antiguos de configuración del
   producto dejan de usarse para esos avisos; no hace falta reconfigurarlos a mano si ya estaban bien.
 - **Sin variables nuevas obligatorias** para el panel de automatizaciones.
+- **Migraciones del formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §1,
+  §9), hacia adelante, idempotentes y en cada base de organización:
+  - `2026-10-30-001-signature-markdown`: escapa a markdown la firma guardada de cada producto y la marca con
+    `replySettings.signatureFormat: 'MARKDOWN'`.
+  - `2026-10-30-002-quick-replies-markdown`: escapa a markdown el texto de cada respuesta rápida y la marca con
+    `textFormat: 'MARKDOWN'`.
+  - `2026-10-30-003-message-search-text`: en un mensaje `MARKDOWN` sin `pii.markdown`, pasa el markdown a
+    `pii.markdown` y escribe en `pii.body` su forma de búsqueda. Los mensajes `PLAIN`, que son todos los guardados antes
+    de esta versión, no se tocan; los índices de texto no cambian y la búsqueda sigue funcionando mientras corre.
+
+  Tienen que correr **antes de que la versión nueva acepte escrituras**: con `MIGRATIONS_AUTO_RUN=true` (lo
+  predeterminado) la API las aplica al arrancar, antes de atender; con `MIGRATIONS_AUTO_RUN=false`, correr `migrate`
+  primero, como indica [Actualizar](14-operacion/01-actualizar.md). El escape conserva el texto visible, salvo dos
+  detalles: varias líneas en blanco seguidas quedan en una sola y un tabulador pasa a cuatro espacios de no separación.
+  Volver a 0.5.0 después de aplicarlas es restaurar el respaldo.
+- **Datos nuevos:** colección `product_signature_attachments` (los archivos de la firma; su contenido va al almacén de
+  adjuntos vigente). Un mensaje `MARKDOWN` guarda en `pii.body` su forma de búsqueda (el texto sin marcas, con el `alt`
+  de las imágenes y el nombre de los archivos) y en `pii.markdown` su markdown; un mensaje `PLAIN` sigue con su texto en
+  `pii.body`. Una anonimización que borra `pii` alcanza los dos campos.
 
 ### Limitaciones conocidas (0.6.0)
 
@@ -84,6 +135,15 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 - Regla configurable «un gracias no reabre» y aviso previo al cierre automático siguen **fuera de alcance** (conflicto
   C13 en [11 §5](11-oportunidades-y-paridad.md)).
 - Las automatizaciones de Zendesk no se importan con el importador ([08](14-operacion/08-importar-tickets-desde-zendesk.md)).
+- **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): los archivos de la
+  firma todavía no tienen retención ni los copia `attachments copy-store` al cambiar de almacén
+  ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)); el widget muestra una
+  respuesta con formato como su texto plano, con sus adjuntos listados (el render enriquecido queda para la Fase 8d);
+  el correo generado todavía no se verificó en Gmail, Outlook y Apple Mail. Al deshacer una respuesta, sus archivos
+  intercalados vuelven al borrador como palabras; el texto alternativo de una imagen es el nombre del archivo y no se
+  edita; los compositores de respuesta y de nota no muestran el motivo de un `INVALID_MESSAGE_MARKDOWN` (la firma, las
+  respuestas rápidas y la respuesta común sí). Una respuesta rápida insertada en una nota de
+  la derivación entra como texto plano.
 
 ## 0.5.0 — 2026-10-25
 

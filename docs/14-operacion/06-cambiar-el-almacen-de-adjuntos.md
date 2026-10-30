@@ -31,6 +31,10 @@ Sirve para cualquier cambio: GridFS → S3, S3 → GridFS, un bucket S3 → otro
 endpoint (por ejemplo, de MinIO a AWS). Cambiar `ATTACHMENT_STORE` sin este procedimiento deja los adjuntos existentes sin
 contenido: descargarlos da un error 500.
 
+> **Pendiente:** `attachments copy-store` todavía no copia las imágenes de la firma del producto (colección
+> `product_signature_attachments`, [ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5):
+> después del cierre (paso 4), las que solo estaban en el almacén anterior quedan sin contenido.
+
 ## Antes de empezar
 
 - [ ] **Respaldo reciente** de la base ([Respaldo y restauración](02-respaldo-y-restauracion.md)); con GridFS, ese

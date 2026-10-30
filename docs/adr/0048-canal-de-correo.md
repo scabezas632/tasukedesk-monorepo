@@ -17,7 +17,8 @@
   respuesta lleva el número de envío; §9: un rebote autenticado se correlaciona con la respuesta y la lleva de `SENT` a
   `FAILED`), [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) (§6: el cuerpo se limpia de artefactos de Gmail y
   se marca dónde empieza la firma; §8: la cita del último mensaje del cliente es configurable por producto, por defecto
-  sin cita)
+  sin cita), [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§8: la firma pasa a markdown del
+  subconjunto, con imágenes propias; la respuesta sale como `multipart/alternative`)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11

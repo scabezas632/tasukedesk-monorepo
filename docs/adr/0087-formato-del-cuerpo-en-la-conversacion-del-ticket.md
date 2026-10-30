@@ -1,8 +1,9 @@
 # ADR-0087: Formato enriquecido en la conversación, la firma y las respuestas rápidas
 
 - Estado: Aceptada (2026-10-29)
-- Implementación: Pendiente (aceptada el 2026-10-29; la conversación, la firma y las respuestas rápidas siguen en
-  texto plano)
+- Implementación: Parcial (falta: retención y copia entre almacenes de los archivos de la firma (ADR-0072 §4 y §5–§8); el
+  render enriquecido en el widget queda para la Fase 8d como fija el §8; la verificación en Gmail, Outlook y Apple Mail
+  sigue pendiente)
 - Fecha: 2026-10-26; ampliada y aceptada el 2026-10-29
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: la firma pasa a markdown con imágenes; la respuesta sale como
   `multipart/alternative`), [ADR-0080](0080-respuestas-rapidas-por-producto.md) (el formato enriquecido deja de estar
@@ -75,6 +76,12 @@ además qué implica para el correo saliente, el widget, las importaciones, la b
   producto, 2026-10-29): es lo que ocupa espacio y lo que la API valida de forma predecible. El límite sube lo
   suficiente para absorber las marcas de formato *(propuesto)*, y el contador del editor muestra ese mismo número.
 
+> Fijado al implementar (2026-10-30): `bodyFormat` se llama así y toma `PLAIN` o `MARKDOWN`; un mensaje guardado antes
+> de este cambio, sin el campo, se lee como `PLAIN`. Los límites sobre el markdown guardado son 25.000 caracteres para un
+> mensaje `MARKDOWN` (un mensaje `PLAIN` sigue en 20.000), 2.000 para la firma (antes 1.000) y 10.000 para la respuesta
+> rápida (antes 5.000): el doble de los anteriores en las dos superficies que la migración escapa, así que un texto
+> escapado siempre entra. Un mensaje fuera del subconjunto se rechaza con `INVALID_MESSAGE_MARKDOWN` (422).
+
 **Datos existentes (piloto en staging):** no se borra nada. Una migración hacia adelante convierte la firma y las
 respuestas rápidas guardadas a markdown **escapando** su texto (un `*` o un `#` del texto original siguen siendo
 literales), así que se ven exactamente igual. Los mensajes ya guardados quedan como `PLAIN` sin tocarse: son historia
@@ -96,6 +103,10 @@ del ticket y se muestran como hoy.
 | Archivo intercalado | `[nombre](attachment:<id>)` | Un adjunto del mismo dueño; se muestra como una ficha con nombre, tamaño y descarga |
 
 Sin HTML embebido, sin tablas, colores ni tamaños de fuente libres.
+
+> Fijado al implementar (2026-10-30): el subconjunto es el de la tabla, sin cambios. Lo lee un parser propio, sin
+> dependencias, en `@tasuke/contracts` (`message-markdown`), con una copia en `@tasuke/sdk` que un test mantiene idéntica;
+> la API, el panel y el correo saliente leen el mismo subconjunto.
 
 **Integridad de adjuntos:** al guardar, cada `attachment:<id>` del cuerpo debe estar en los adjuntos del mismo dueño
 (`attachmentIds` del mensaje, de la firma o de la respuesta rápida); una referencia a un adjunto ajeno, borrado o sin
@@ -130,6 +141,9 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 ### 5. Firma del producto
 - El `PRODUCT_ADMIN` la escribe con el mismo editor; admite el subconjunto, incluidas **imágenes intercaladas** (un logo)
   desde la primera entrega (decisión del dueño del producto, 2026-10-29), que se guardan como adjuntos de la firma en el almacén de ADR-0072, con un tope de cantidad y tamaño.
+  > Fijado al implementar (2026-10-30): hasta 3 imágenes de hasta 1 MiB cada una, solo de los tipos raster que un
+  > navegador muestra en línea (ADR-0049 §4), en la colección `product_signature_attachments`. Falta su retención y su
+  > copia entre almacenes (ADR-0072 §4, §8).
 - **Campos inteligentes:** el conjunto sigue cerrado (ADR-0048 §8). Al resolverse, el valor se inserta como **texto
   literal escapado**: un nombre de agente con `**` o `[` nunca produce formato ni un enlace.
 - Se resuelve y se guarda con la respuesta como hoy, ya en markdown.
@@ -156,6 +170,11 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
   partes.
 - Una respuesta `PLAIN` guardada antes de este cambio y todavía agendada sale como hoy, solo `text/plain`.
 
+> Fijado al implementar (2026-10-30): la estructura es la propuesta. Una respuesta `MARKDOWN` sale como
+> `multipart/alternative` (`text/plain` y `text/html`); con imágenes intercaladas, la parte HTML va en un
+> `multipart/related` con una parte `cid:` por imagen, y con adjuntos todo queda dentro de un `multipart/mixed`. Una
+> respuesta `PLAIN` sigue saliendo solo como `text/plain`.
+
 ### 8. Render en el panel y en el widget
 - Sustituir la interpolación cruda por un componente que **parsea markdown del subconjunto** y emite solo nodos seguros (sin `v-html` de HTML libre). Las imágenes intercaladas usan la URL de vista previa de adjuntos del panel; los archivos, la ficha de descarga.
 - Los mensajes `PLAIN` siguen el camino actual (`EmailText`, `InternalNote`), también los de agentes guardados antes de
@@ -166,6 +185,8 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 
 ### 9. Búsqueda, eventos e integraciones
 - El índice de texto ([ADR-0082](0082-busqueda-de-texto-en-tickets.md)) indexa una **forma normalizada a texto plano** derivada del cuerpo (markdown sin markup, con el `alt` de las imágenes y el nombre de los archivos), no el markdown crudo, para que «factura» encuentre `**factura**`.
+  > Fijado al implementar (2026-10-30): en un mensaje `MARKDOWN`, `pii.body` guarda esa forma de búsqueda y
+  > `pii.markdown` el markdown; un mensaje `PLAIN` sigue con su texto en `pii.body`. Los índices no cambian.
 - Los eventos de dominio **no** incluyen el cuerpo (como hoy); el formato no cambia los contratos de eventos.
 - Slack y Linear **no** interpretan markdown del panel: reciben texto escapado derivado del plain normalizado (regla 7); las imágenes y archivos intercalados aparecen solo por su nombre, con enlace al ticket.
 

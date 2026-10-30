@@ -60,7 +60,8 @@ afuera con `curl -I <PUBLIC_URL>/v1/health`.
 
 La bandeja busca tickets por su asunto, su extracto, su número, el nombre de su contacto (nunca su correo) y lo escrito
 en su conversación (mensajes y notas internas; [ADR-0082](../adr/0082-busqueda-de-texto-en-tickets.md)). Los resultados muestran el ticket, nunca el texto de
-un mensaje.
+un mensaje. Un mensaje escrito con formato se busca por su texto sin marcas, que guarda en `pii.body` (su markdown va
+en `pii.markdown`; [ADR-0087](../adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §9): los índices no cambian.
 Hay dos motores, y cada organización elige el suyo:
 
 - **Índices de texto de MongoDB** (por defecto): funcionan en cualquier MongoDB, también en el replica set del kit. La
