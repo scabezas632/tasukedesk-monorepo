@@ -103,7 +103,7 @@ reemplaza una empresa vinculada), así que no se adoptan.
   que usa ADR-0041, sus relojes en curso se recalculan desde su inicio con la política de la empresa para la prioridad
   actual, los de los tramos abiertos de sus derivaciones también, y cada ticket emite
   `ticketing.ticket-company-changed` (`ticketId`, `productId`, `from: null`, `to`). Los avisos de en riesgo y vencido
-  se reagendan, y el campo `companyTagIds` de ADR-0091 se recalcula si esa propuesta se acepta.
+  se reagendan, y el campo `companyTagIds` de ADR-0091 se recalcula con el consumidor de `ticketing.ticket-company-changed`.
 - **Actor:** un actor de sistema (`SYSTEM`, motivo `company-domain`), no el administrador que agregó el dominio: el
   cambio es una consecuencia automática que alcanza tickets que ese administrador no lee (ADR-0057 §2).
 - Repetir el evento no cambia nada: un ticket que ya tiene la empresa deja de cumplir «sin empresa». El recorrido va

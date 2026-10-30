@@ -1,16 +1,10 @@
 # ADR-0091: Etiquetas de tickets y de empresas
 
 - Estado: Aceptada (2026-10-30)
-- Implementación: Parcial (existen el catálogo de etiquetas del producto, §1; las etiquetas del ticket con su evento,
-  su historial y `POST /v1/tickets/:id/tags`, §2, §7; y las etiquetas de la empresa por producto, con su colección
-  `company_tags`, su evento auditado y `PUT|GET /v1/products/:productId/company-tags`, `GET /v1/companies/:companyId/tags`,
-  §3, §7; y en la API de la bandeja, §4: el campo de lectura `companyTagIds` con su consumidor del outbox, los índices, las etiquetas de cada fila y
-  los filtros `tagId` y `companyTagId` de `GET /v1/tickets`, de los conteos por estado y de la búsqueda; y en las automatizaciones, §5: las
-  condiciones `TICKET_TAG` y `COMPANY_TAG`, las acciones `ADD_TICKET_TAG` y `REMOVE_TICKET_TAG` por `ChangeTicketTags`, `TAG_NOT_AVAILABLE` en el
-  historial de la regla y el rearmado de las reglas por tiempo; y el panel, §8: el catálogo en Producto › Etiquetas, el selector del detalle del
-  ticket (el administrador crea una etiqueta desde él y restaura la archivada que tiene el nombre), la pestaña «Etiquetas» de la empresa, las
-  etiquetas y los dos filtros de la bandeja, las condiciones y acciones del editor de reglas y los nombres de las etiquetas en el historial; falta
-  solo la comprobación de privacidad, §6)
+- Implementación: Completa (catálogo por producto, §1; etiquetas del ticket, §2; etiquetas de la empresa por producto, §3;
+  campo de lectura `companyTagIds` y filtros de la bandeja, §4; condiciones y acciones de las automatizaciones, §5;
+  privacidad comprobada, §6: solo las vistas de agente las llevan, nunca el widget, las vistas del cliente, los correos y
+  avisos, Slack ni Linear; historial y auditoría solo con ids, §7; API y panel, §8)
 - Decidida por: el dueño del producto (aceptada el 2026-10-30)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y

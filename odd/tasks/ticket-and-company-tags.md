@@ -46,8 +46,8 @@ tag and a "tags changed" rule trigger.
 | T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | 210bb1a4 |
 | T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier PASS (no blockers) | 31adde9d |
 | T5 | S5 | delegated (context backstop) | done, verifier PASS (no blockers) | 51906c68 |
-| T6 | S8 (panel) | delegated (context backstop) | done | (this commit) |
-| T7 | S6 checks, ADR `Implementación` field, docs | inline | pending | |
+| T6 | S8 (panel) | delegated (context backstop) | done | c7aac5cf (rebased from 17fe56f5) |
+| T7 | S6 checks, ADR `Implementación` field, docs | inline | done | (this commit) |
 
 ## Log
 
@@ -151,3 +151,4 @@ tag and a "tags changed" rule trigger.
   «tiene» / «no tiene», defaults to the first active tag, keeps an archived one it names (marked), and refuses one tag in two tag actions before
   sending (`tagRepeated`, the API's DUPLICATE); (7) `TAGS_CHANGED` in the history lists names (`, `), an archived one marked, an unknown id as «—»,
   «ninguna» for an empty side.
+- L13 (2026-10-30): user: "dale, cuanto termine t6, haz el commit y rebase". Rebased onto origin/main 90c17cb6 (ADR-0087); hashes after rebase: T0 7912cfe2, Windows fixes b1f08689 (duplicated fixes dropped for main's), T1 6e636af8, T2 a26e4c82, T3 ecfda605, T4 3ad8c793, T5 212d6a57, T6 c7aac5cf, SDK regenerated 4a886b59; backup branch backup/ticketing-tags-pre-rebase. Known failures from main, not this branch (reported to the ADR-0087 session): admin typecheck on CommonReply `bodyFormat` (3 places), e2e cross-tenant-routes and tenant-index-audit missing signature-attachment rows. T7 S6 evidence: `git grep` finds no tag field in packages/widget, apps/api/src/slack, notifications, email, satisfaction, escalations; `tagIds` only in agentTicketViewSchema and ticketListItemSchema; test/ticket-tags.e2e-spec.ts asserts the customer view and list carry no tags and events/audit/history hold ids only.
