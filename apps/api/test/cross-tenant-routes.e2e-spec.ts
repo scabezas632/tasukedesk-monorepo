@@ -507,6 +507,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/topic`, NOT_FOUND, { topicId: b.topicId }),
     probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/topic`, UNKNOWN_REFERENCE, { topicId: b.topicId }),
   ],
+  // ADR-0091 §2: B's ticket is not there, and B's tag is not one of A's product, so it is not available on A's ticket.
+  'POST /v1/tickets/{id}/tags': (a, b) => [
+    probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/tags`, NOT_FOUND, { add: [b.tagId], remove: [] }),
+    probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/tags`, UNKNOWN_REFERENCE, { add: [b.tagId], remove: [] }),
+  ],
   'POST /v1/tickets/{id}/transitions': (a, b) => [
     probe('attacker', 'POST', `/v1/tickets/${b.ticketId}/transitions`, NOT_FOUND, { statusId: b.statusId }),
     probe('attacker', 'POST', `/v1/tickets/${a.ticketId}/transitions`, 409, { statusId: b.statusId }), // not a status of A's workflow

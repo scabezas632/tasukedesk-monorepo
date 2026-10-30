@@ -346,6 +346,8 @@ export const agentTicketViewSchema = z
     assigneeAccess: z.literal(true).optional(),
     /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. Agents only. */
     satisfactionSurveySuppressed: z.boolean(),
+    /** ADR-0091 §2: the tags of the ticket by id, in the order they were added (the panel names them from the product's catalog). Internal marks: agents only (§6). */
+    tagIds: z.array(id).max(50),
     /** ADR-0058 §4: the SLA badge of the detail, with the policy of its clocks (ADR-0060 §8.6); absent without clocks or while the product's SLA is off. */
     sla: ticketSlaDetailSchema.optional(),
     messages: z.array(
@@ -423,6 +425,18 @@ export type ChangeTicketPriorityRequest = z.infer<typeof changeTicketPriorityReq
 export const changeTicketTopicRequestSchema = z.strictObject({ topicId: z.uuid() }).meta({ id: 'ChangeTicketTopicRequest' });
 export type ChangeTicketTopicRequest = z.infer<typeof changeTicketTopicRequestSchema>;
 export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
+
+/**
+ * `POST /v1/tickets/:id/tags` (ADR-0091 §2, docs/04 `ChangeTicketTags`): the tags of the product's catalog to add to the ticket and the ones to remove, by id. A change, never the
+ * whole set, so that two agents tagging at once never undo each other. Both lists are required and either may be empty; at most 50 each, the tags a ticket keeps. STRICT: the
+ * product is the ticket's.
+ */
+export const changeTicketTagsRequestSchema = z.strictObject({ add: z.array(id).max(50), remove: z.array(id).max(50) }).meta({ id: 'ChangeTicketTagsRequest' });
+export type ChangeTicketTagsRequest = z.infer<typeof changeTicketTagsRequestSchema>;
+
+/** What `POST /v1/tickets/:id/tags` answers: the tags the ticket has after the change, by id, in the order they were added. */
+export const ticketTagsSchema = z.object({ tagIds: z.array(id).max(50) }).meta({ id: 'TicketTags' });
+export type TicketTags = z.infer<typeof ticketTagsSchema>;
 
 /**
  * `PUT /v1/tickets/:id/customer-company` (ADR-0041): a PRODUCT_ADMIN links the customer of a ticket to a company, or unlinks them with `null`, from the ticket. The customer is the one of

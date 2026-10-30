@@ -1,8 +1,9 @@
 # ADR-0091: Etiquetas de tickets y de empresas
 
 - Estado: Aceptada (2026-10-30)
-- Implementación: Parcial (existe el catálogo de etiquetas del producto, §1; faltan las etiquetas del ticket y de la
-  empresa, los filtros de la bandeja, las automatizaciones y el panel)
+- Implementación: Parcial (existen el catálogo de etiquetas del producto, §1, y las etiquetas del ticket con su evento,
+  su historial y `POST /v1/tickets/:id/tags`, §2, §7; faltan las etiquetas de la empresa, los filtros de la bandeja, las
+  automatizaciones y el panel)
 - Decidida por: el dueño del producto (aceptada el 2026-10-30)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y

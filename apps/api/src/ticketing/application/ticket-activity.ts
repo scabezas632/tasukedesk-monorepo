@@ -27,6 +27,8 @@ export type TicketActivityFact =
   | { readonly type: 'SUBJECT_CHANGED' }
   | { readonly type: 'COMPANY_CHANGED'; readonly fromCompanyId: string | null; readonly toCompanyId: string | null }
   | { readonly type: 'TOPIC_CHANGED'; readonly fromTopicId: string | null; readonly toTopicId: string }
+  /** ADR-0091 §7: the tags that entered and the ones that left the ticket, by id. */
+  | { readonly type: 'TAGS_CHANGED'; readonly addedTagIds: string[]; readonly removedTagIds: string[] }
   | { readonly type: 'TICKET_DISCARDED'; readonly reason: DiscardReason; readonly previousStatusId: string | null }
   | { readonly type: 'TICKET_RESTORED'; readonly statusId: string }
   | { readonly type: 'TICKET_TRIAGED'; readonly productId: string; readonly ownerTeamId: string; readonly statusId: string }

@@ -70,7 +70,7 @@ import { SYSTEM_NOTICE_PROVIDERS } from './system-notices.providers.js';
 import { COMMON_REPLY_PROVIDERS } from './common-replies.providers.js';
 import { SendSystemNotice } from './application/send-system-notice.js';
 import { SendSystemNoticeTaskHandler } from './infrastructure/notices/send-system-notice.task-handler.js';
-import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
+import { AGENT_PRODUCT_ACCESS, PRODUCT_POLICY_SLA_READER, SIGNATURE_ATTACHMENT_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_TEAM_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_WORKFLOW_DIRECTORY } from '../products/products.tokens.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -115,6 +115,7 @@ import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { ChangeTicketPriority } from './application/change-ticket-priority.js';
 import { ChangeTicketTopic } from './application/change-ticket-topic.js';
+import { ChangeTicketTags } from './application/change-ticket-tags.js';
 import { CountCustomerOpenTickets } from './application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
 import { FollowContactCompanyByDomain } from './application/follow-contact-company-by-domain.js';
@@ -138,6 +139,7 @@ import type { StatusDirectory } from './application/ports/status.directory.js';
 import type { TeamDirectory } from './application/ports/team.directory.js';
 import type { TicketNumberSequence } from './application/ports/ticket-number-sequence.js';
 import type { TopicDirectory } from './application/ports/topic.directory.js';
+import type { TagDirectory } from './application/ports/tag.directory.js';
 import type { WorkflowDirectory } from './application/ports/workflow.directory.js';
 import { RestoreDiscardedTicket } from './application/restore-discarded-ticket.js';
 import { SplitTicket } from './application/split-ticket.js';
@@ -512,6 +514,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, topics: TopicDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new ChangeTicketTopic(tickets, statuses, topics, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ChangeTicketTags,
+      useFactory: (tickets: TicketRepository, tags: TagDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new ChangeTicketTags(tickets, tags, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_TAG_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: LinkTicketCustomerToCompany,
@@ -914,6 +921,6 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
   ],
   // ATTACHMENT_REPOSITORY: the Slack threads list the names of a message's files (ADR-0070 §2), never the files.
   // TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER: the import command builds `ImportHistoricalTicket` with them (ADR-0078, ZendeskImportModule).
-  exports: [TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
+  exports: [TICKET_ACTIVITY_STORE, AUTOMATION_TICKET_GATEWAY, TICKET_NUMBER_SEQUENCE, ATTACHMENT_STORE, MALWARE_SCANNER, OPEN_ESCALATIONS_READER, CANNED_RESPONSE_TARGET_DIRECTORY, CANNED_RESPONSE_FILE_STORE, CANNED_RESPONSE_ATTACHMENT_COPIER, TICKET_RELATION_MODEL, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SyncTicketWithEscalations, ReceiveEmail, RecordReplyDeliveryReport, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, CUSTOMER_REPLY_CHANNEL, MAILBOX_MODE_GATE, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, SUPPORT_ADDRESS_DIRECTORY, SendSystemNotice, OpenTicket, AddCustomerMessage, AddInternalNote, ReplyToCustomer, CancelReplyDelivery, SendReplyNow, ResendReply, SplitTicket, AssignTicket, ChangeTicketSubject, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketTags, LinkTicketCustomerToCompany, CountCustomerOpenTickets, TransitionTicket, DiscardTicket, RestoreDiscardedTicket, ListTickets, CountTicketsByStatus, GetTicket, GetTicketSearchEngine, ChooseTicketSearchEngine, SearchTickets],
 })
 export class TicketingModule {}

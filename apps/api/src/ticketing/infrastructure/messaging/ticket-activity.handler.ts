@@ -28,7 +28,7 @@ type EscalationStep = keyof typeof ESCALATION_STEPS;
 
 /**
  * Every event the history tells (ADR-0067 §3): the facts of the ticket, the steps of its escalations with linking and unlinking, assigning (ADR-0071) and the
- * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), and the import of a ticket (ADR-0078 §2). Never a message or a note (they are the conversation), a reply delivery
+ * release of one by an agent or because its agent was deactivated (ADR-0065), and the system's notices, SLA marks, bounces and expired attachments (ADR-0072 §9), relating and unrelating tickets (ADR-0076 §1), the import of a ticket (ADR-0078 §2) and the change of its tags (ADR-0091 §7). Never a message or a note (they are the conversation), a reply delivery
  * nor any technical event.
  */
 const TICKET_ACTIVITY_EVENT_TYPES = [
@@ -42,6 +42,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-subject-changed',
   'ticketing.ticket-company-changed',
   'ticketing.ticket-topic-changed',
+  'ticketing.ticket-tags-changed',
   'ticketing.ticket-discarded',
   'ticketing.ticket-restored',
   'ticketing.ticket-triaged',
@@ -116,6 +117,10 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-topic-changed': {
       const changed = parse(type, payload);
       return [[changed.ticketId, { type: 'TOPIC_CHANGED', fromTopicId: changed.from, toTopicId: changed.to }]];
+    }
+    case 'ticketing.ticket-tags-changed': {
+      const changed = parse(type, payload);
+      return [[changed.ticketId, { type: 'TAGS_CHANGED', addedTagIds: changed.added, removedTagIds: changed.removed }]];
     }
     case 'ticketing.ticket-discarded': {
       const discarded = parse(type, payload);

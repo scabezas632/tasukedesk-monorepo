@@ -83,6 +83,8 @@ export interface TicketDoc extends VersionedDoc {
   resolutionCycle?: number;
   /** ADR-0086 §4: skip satisfaction surveys for this ticket; absent → `false`. */
   satisfactionSurveySuppressed?: boolean;
+  /** ADR-0091 §2: the ids of the ticket's tags, in the order they were added; absent on a ticket stored before it → no tags. */
+  tagIds?: Binary[];
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -214,6 +216,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     slaBreachAt: { type: Date, required: false, default: null },
     resolutionCycle: { type: Number, required: false, default: 0 },
     satisfactionSurveySuppressed: { type: Boolean, required: false, default: false },
+    tagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: [] },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );

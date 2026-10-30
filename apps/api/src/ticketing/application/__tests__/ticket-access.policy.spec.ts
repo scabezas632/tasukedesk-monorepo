@@ -237,6 +237,30 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
     });
   });
 
+  // ADR-0091 §2: the same readers who change the topic and the priority tag the ticket; a tag is a mark of context, not work.
+  describe('canChangeTags (ADR-0091 §2: every agent with a role in the product, as for the topic)', () => {
+    it.each([
+      ['an AGENT of the owner team', helpDeskAgent, true],
+      ['a SUPERVISOR outside the owner team', supervisorOutside, true],
+      ['a PRODUCT_ADMIN outside the owner team', adminOutside, true],
+      ['an AGENT of another team of the product (a specialist team)', specialist, true],
+      ['a member of the owner team without a role in the product', agent(ADA, null, [TEAM]), false],
+      ['a platform admin without a membership', tenantAdmin, false],
+      ['an AGENT of another product, even in a team with the same id', agentOfAnotherProduct, false],
+      ['the contact who opened the ticket: tags are internal marks', contact(CONTACT), false],
+      ['a service', service, false],
+      ['the system', system, false],
+    ])('%s: %s', (_, actor, allowed) => {
+      expect(policy.canChangeTags(actor, ticket())).toBe(allowed);
+      expect(policy.canChangeTags(actor, ticket())).toBe(policy.canChangeTopic(actor, ticket()));
+    });
+
+    it('is no for a ticket in triage, whoever asks', () => {
+      const triage = ticket({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      for (const actor of [helpDeskAgent, supervisorInside, adminOutside, tenantAdmin]) expect(policy.canChangeTags(actor, triage)).toBe(false);
+    });
+  });
+
   describe('canDiscard (discard and restore: members of the owner team, at least AGENT in the product)', () => {
     it.each([
       ['an AGENT of the owner team', helpDeskAgent, true],
@@ -323,6 +347,7 @@ describe('TicketAccessPolicy (ADR-0017, ADR-0025: the owner team of the ticket, 
       expect(policy.canAssign(automation(), ticket({ assigneeId: ADA }))).toBe(true);
       expect(policy.canChangePriority(automation(), ticket())).toBe(true);
       expect(policy.canChangeTopic(automation(), ticket())).toBe(true);
+      expect(policy.canChangeTags(automation(), ticket())).toBe(true); // ADR-0091 §5: a rule adds and removes tags
       expect(policy.canTransition(automation(), ticket(), open)).toBe(true);
     });
 

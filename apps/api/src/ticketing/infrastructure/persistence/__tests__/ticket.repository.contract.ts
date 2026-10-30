@@ -332,6 +332,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot().satisfactionSurveySuppressed).toBe(false);
     });
 
+    // ADR-0091 §2: the tags of a ticket survive a reload, in their order, and taking them all out sticks.
+    it('persists the tags of a ticket in their order, and their removal', async () => {
+      const [churn, migration] = ['00000000-0000-7000-8000-00000000a0a1', '00000000-0000-7000-8000-00000000a0a2'];
+      const ticket = aTicket();
+      expectOk(ticket.changeTags({ add: [migration, churn], remove: [] }, ctx));
+      expectOk(await world.repository.save(ticket));
+      const loaded = await stored(ticket);
+      expect(loaded.toSnapshot().tagIds).toEqual([migration, churn]);
+      expectOk(loaded.changeTags({ add: [], remove: [churn, migration] }, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(ticket)).toSnapshot().tagIds).toEqual([]);
+    });
+
     // ADR-0072 §6: the start of the retention of the attachments survives a reload, and a move back to work clears it in the store too.
     it('persists when the retention of a ticket started, and its clearing when the ticket goes back to work', async () => {
       const ticket = aTicket();

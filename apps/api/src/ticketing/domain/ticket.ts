@@ -14,7 +14,7 @@ import type { SlaNotice, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.
 import { DEFAULT_PRIORITY, isDiscardReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
 import type { DiscardReason, ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from './ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
 /**
@@ -95,6 +95,26 @@ export interface TicketSnapshot {
   resolutionCycle: number;
   /** ADR-0086 §4: when true, `SendSatisfactionSurvey` skips this ticket (`SURVEY_SUPPRESSED`). */
   satisfactionSurveySuppressed: boolean;
+  /**
+   * The tags of the ticket (ADR-0091 §2): ids of tags of its product's catalog, without repeats, in the order they were added, at most `MAX_TAGS_PER_TICKET`. Internal marks: never
+   * in a customer view, a notice or an integration (§6). A tag archived later stays until somebody removes it.
+   */
+  tagIds: string[];
+}
+
+/** How many tags a ticket keeps (ADR-0091 §2). */
+export const MAX_TAGS_PER_TICKET = 50;
+
+/** What a change of tags asks (ADR-0091 §2): the tags to add and the tags to remove, so that two agents tagging at once never undo each other. */
+export interface TicketTagsChange {
+  readonly add: readonly string[];
+  readonly remove: readonly string[];
+}
+
+/** What a change of tags did: the tags that entered and the ones that left, both empty when it changed nothing. */
+export interface TicketTagsChanged {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
 }
 
 /** What the customer reads as the subject of their ticket (ADR-0043): their own words, the original subject or else the excerpt of their first message. Never the working subject. */
@@ -211,6 +231,8 @@ export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
 export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
 export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
+/** ADR-0091 §2: tags entered or left the ticket. The tags by id, never a name (§6). */
+export const TICKET_TAGS_CHANGED = 'ticketing.ticket-tags-changed';
 export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
 /** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
 export const SLA_AT_RISK = 'ticketing.sla-at-risk';
@@ -400,6 +422,7 @@ export class Ticket extends AggregateRoot<string> {
       sla: null,
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
+      tagIds: [],
     });
     ticket.record(
       eventOf(
@@ -470,6 +493,7 @@ export class Ticket extends AggregateRoot<string> {
       sla: null,
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
+      tagIds: [],
     });
     ticket.record(
       eventOf(
@@ -550,6 +574,7 @@ export class Ticket extends AggregateRoot<string> {
       sla: null,
       resolutionCycle,
       satisfactionSurveySuppressed: false,
+      tagIds: [],
     });
     ticket.record(
       eventOf(
@@ -782,6 +807,31 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, topicId };
     this.record(eventOf(TICKET_TOPIC_CHANGED, { type: 'Ticket', id: this.id, productId: this.state.productId }, { ticketId: this.id, productId: this.state.productId, from, to: topicId }, ctx));
     return Ok(undefined);
+  }
+
+  /**
+   * The tags of the ticket (ADR-0091 §2): the ones to add enter after the ones it has, the ones to remove leave, so that two agents tagging at once never undo each other.
+   * Tagging is not work: a CLOSED or discarded ticket takes it too, and it never reopens the ticket, moves its status or touches its clocks (product decision, 2026-10-29). A ticket
+   * in triage has no product, so no catalog. Ids in their canonical form only, and a tag both added and removed is invalid data. Idempotent: a tag it has, one it does not have to
+   * remove and repeated ids change nothing; a change that changes nothing records nothing. More than `MAX_TAGS_PER_TICKET` is refused whole. The event carries the tags by id
+   * (golden rule 7). Whether an added tag is an active one of the product, and who may tag, are the use case's.
+   */
+  changeTags(change: TicketTagsChange, ctx: DomainContext): Result<TicketTagsChanged, InvalidTicketDataError | TicketNotModifiableError | TicketTagLimitReachedError> {
+    const isIds = (ids: unknown): ids is readonly string[] => Array.isArray(ids) && ids.every((id) => typeof id === 'string' && isCanonicalUuid(id));
+    if (!isIds(change.add) || !isIds(change.remove)) return invalid('tagIds');
+    const [add, remove] = [new Set(change.add), new Set(change.remove)];
+    if ([...add].some((id) => remove.has(id))) return invalid('tagIds');
+    const productId = this.state.productId;
+    if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // no product, so no catalog
+    const current = this.state.tagIds;
+    const removed = current.filter((id) => remove.has(id));
+    const added = [...add].filter((id) => !current.includes(id));
+    if (added.length === 0 && removed.length === 0) return Ok({ added: [], removed: [] });
+    const tagIds = [...current.filter((id) => !remove.has(id)), ...added];
+    if (tagIds.length > MAX_TAGS_PER_TICKET) return Err(new TicketTagLimitReachedError(MAX_TAGS_PER_TICKET));
+    this.state = { ...this.state, tagIds };
+    this.record(eventOf(TICKET_TAGS_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, added, removed }, ctx));
+    return Ok({ added: [...added], removed: [...removed] });
   }
 
   /**
@@ -1265,5 +1315,6 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     sla: copyTicketSla(snapshot.sla ?? null),
     resolutionCycle: snapshot.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,
+    tagIds: [...(snapshot.tagIds ?? [])], // a snapshot of before ADR-0091 has no tags
   };
 }

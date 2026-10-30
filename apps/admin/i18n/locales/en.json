@@ -672,6 +672,10 @@
         "summary": "{actor} changed the topic to {to}",
         "detail": "{from} → {to}"
       },
+      "TAGS_CHANGED": {
+        "summary": "{actor} changed the tags",
+        "detail": "Added: {added}. Removed: {removed}."
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} discarded the ticket",
         "detail": "Reason: {reason}."

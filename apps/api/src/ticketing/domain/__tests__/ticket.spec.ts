@@ -9,7 +9,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { cleanExternalId, cleanSubject, excerptOf, Ticket } from '../ticket.js';
 import type { OpenTicketInput, TicketSnapshot } from '../ticket.js';
 import { TicketNumber } from '../ticket-number.js';
-import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError } from '../ticketing.errors.js';
+import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from '../ticketing.errors.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
@@ -92,6 +92,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         sla: null, // no clock until the use case starts them (ADR-0058 §8)
         resolutionCycle: 0,
         satisfactionSurveySuppressed: false,
+        tagIds: [], // ADR-0091 §2: a ticket opens without tags
       });
     });
 
@@ -481,6 +482,70 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       const discarded = loaded({ state: DISCARDED_STATE });
       expect(expectErr(discarded.changeTopic(TOPIC_A, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
       expect(discarded.toSnapshot().topicId).toBeNull();
+    });
+  });
+
+  describe('changeTags (ADR-0091 §2: tags to add and to remove, without duplicates, up to 50, also on a CLOSED or discarded ticket)', () => {
+    const TAG_A = '00000000-0000-7000-8000-00000000a0a1';
+    const TAG_B = '00000000-0000-7000-8000-00000000a0a2';
+    const TAG_C = '00000000-0000-7000-8000-00000000a0a3';
+    const tagsOf = (count: number): string[] => Array.from({ length: count }, (_, i) => `00000000-0000-7000-8000-${(0xb00000000000 + i).toString(16)}`);
+
+    it('adds and removes tags, keeping their order, and records what entered and what left by id', () => {
+      const ticket = loaded({ tagIds: [TAG_A, TAG_B] });
+      expect(expectOk(ticket.changeTags({ add: [TAG_C], remove: [TAG_A] }, ctx()))).toEqual({ added: [TAG_C], removed: [TAG_A] });
+      expect(ticket.toSnapshot().tagIds).toEqual([TAG_B, TAG_C]);
+      expect(eventsOf(ticket)).toEqual([['ticketing.ticket-tags-changed', { ticketId: ticket.id, productId: PRODUCT, added: [TAG_C], removed: [TAG_A] }]]);
+      expect(ticketingEventSchemas['ticketing.ticket-tags-changed'].safeParse(eventsOf(ticket)[0]?.[1]).success).toBe(true);
+    });
+
+    it('is idempotent: a tag it already has, one it does not have to remove and repeated ids change nothing more, and nothing at all records nothing', () => {
+      const ticket = loaded({ tagIds: [TAG_A] });
+      expect(expectOk(ticket.changeTags({ add: [TAG_A], remove: [TAG_B] }, ctx()))).toEqual({ added: [], removed: [] });
+      expect(ticket.peekEvents()).toEqual([]);
+      expect(expectOk(ticket.changeTags({ add: [TAG_B, TAG_B], remove: [] }, ctx()))).toEqual({ added: [TAG_B], removed: [] });
+      expect(ticket.toSnapshot().tagIds).toEqual([TAG_A, TAG_B]);
+    });
+
+    // ADR-0091 §2: tagging is not work. A CLOSED or discarded ticket takes it, and nothing of its state, status or clocks moves.
+    it.each<[string, Partial<TicketSnapshot>]>([
+      ['a CLOSED ticket', { state: { type: 'PRODUCT', statusId: STATUS, statusCategory: StatusCategory.CLOSED, workflowVersion: 1 } }],
+      ['a discarded ticket', { state: DISCARDED_STATE }],
+    ])('tags %s without reopening it or touching its status, retention or clocks', (_, override) => {
+      const ticket = loaded(override);
+      const before = ticket.toSnapshot();
+      expectOk(ticket.changeTags({ add: [TAG_A], remove: [] }, ctx()));
+      expect(ticket.toSnapshot()).toEqual({ ...before, tagIds: [TAG_A] });
+    });
+
+    it('takes the ids in their canonical form only: anything else, and the same tag added and removed at once, is invalid data', () => {
+      const ticket = loaded({ tagIds: [TAG_A] });
+      for (const change of [{ add: ['Churn'], remove: [] }, { add: [], remove: [TAG_B.toUpperCase()] }, { add: [TAG_B], remove: [TAG_B] }, { add: null as unknown as string[], remove: [] }]) {
+        expect(expectErr(ticket.changeTags(change, ctx()), InvalidTicketDataError).field).toBe('tagIds');
+      }
+      expect(ticket.toSnapshot().tagIds).toEqual([TAG_A]);
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('keeps at most 50 tags: one more is refused, changing nothing, unless as many leave in the same change', () => {
+      const ticket = loaded({ tagIds: tagsOf(49) });
+      expectOk(ticket.changeTags({ add: [TAG_A], remove: [] }, ctx()));
+      expect(ticket.toSnapshot().tagIds).toHaveLength(50);
+      expectErr(ticket.changeTags({ add: [TAG_B], remove: [] }, ctx()), TicketTagLimitReachedError);
+      expect(ticket.toSnapshot().tagIds).toHaveLength(50);
+      expectOk(ticket.changeTags({ add: [TAG_B], remove: [TAG_A] }, ctx()));
+      expect(ticket.toSnapshot().tagIds).toHaveLength(50);
+    });
+
+    it('refuses a ticket in triage: without a product there is no catalog', () => {
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.changeTags({ add: [TAG_A], remove: [] }, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
+    });
+
+    it('reads a snapshot stored before ADR-0091, which has no tags, as a ticket without tags', () => {
+      const legacy: Partial<TicketSnapshot> = loaded().toSnapshot();
+      delete legacy.tagIds;
+      expect(Ticket.fromSnapshot(legacy as TicketSnapshot).toSnapshot().tagIds).toEqual([]);
     });
   });
 

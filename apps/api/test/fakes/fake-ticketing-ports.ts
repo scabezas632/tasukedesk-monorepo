@@ -26,6 +26,7 @@ import type { TeamDirectory } from '../../src/ticketing/application/ports/team.d
 import type { ProductAgentDirectory } from '../../src/ticketing/application/ports/product-agent.directory.js';
 import type { ProductRole } from '../../src/shared/kernel/actor-ref.js';
 import type { TopicDirectory } from '../../src/ticketing/application/ports/topic.directory.js';
+import type { TagDirectory } from '../../src/ticketing/application/ports/tag.directory.js';
 import type { TransitionConditions, TransitionRule, TransitionValidatorName, WorkflowDirectory } from '../../src/ticketing/application/ports/workflow.directory.js';
 import type { TicketContactSnapshot } from '../../src/ticketing/domain/ticket.js';
 import type { ActorRef } from '../../src/shared/kernel/actor-ref.js';
@@ -73,6 +74,21 @@ export class FakeTopicDirectory implements TopicDirectory {
   subtreeOf(topicId: string): Promise<readonly string[]> {
     this.asked.push(topicId);
     return Promise.resolve(this.subtrees.get(topicId) ?? []);
+  }
+}
+
+/** The active tags of each product, set by the test (ADR-0091): a tag never allowed is archived, another product's or unknown. `asked` records every tag asked about. */
+export class FakeTagDirectory implements TagDirectory {
+  private readonly active = new Set<string>();
+  readonly asked: string[] = [];
+
+  allow(productId: string, tagId: string): void {
+    this.active.add(`${productId}|${tagId}`);
+  }
+
+  activeTagsOf(productId: string, tagIds: readonly string[]): Promise<ReadonlySet<string>> {
+    this.asked.push(...tagIds);
+    return Promise.resolve(new Set(tagIds.filter((tagId) => this.active.has(`${productId}|${tagId}`))));
   }
 }
 

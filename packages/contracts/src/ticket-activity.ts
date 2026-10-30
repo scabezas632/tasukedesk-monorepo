@@ -44,6 +44,8 @@ export const ticketActivityEntrySchema = z
     fact('SUBJECT_CHANGED', {}),
     fact('COMPANY_CHANGED', { fromCompanyId: id.nullable(), toCompanyId: id.nullable() }),
     fact('TOPIC_CHANGED', { fromTopicId: id.nullable(), toTopicId: id }),
+    /** ADR-0091 §7: tags entered or left the ticket, by id (at most the 50 a ticket keeps); the panel shows each with its current name, archived ones marked. */
+    fact('TAGS_CHANGED', { addedTagIds: z.array(id).max(50), removedTagIds: z.array(id).max(50) }),
     /** ADR-0024: why, by a closed set, and the status it was in (none for a ticket discarded from triage). */
     fact('TICKET_DISCARDED', { reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), previousStatusId: id.nullable() }),
     fact('TICKET_RESTORED', { statusId: id }),

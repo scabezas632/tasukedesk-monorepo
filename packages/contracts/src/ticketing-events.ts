@@ -150,6 +150,11 @@ export const ticketingEventSchemas = {
   /** The owner team changed the topic of the ticket (ADR-0042): any topic of the product's tree, by id; `from` is `null` for a ticket that had none, `to` is always a topic. No name of a topic travels. */
   'ticketing.ticket-topic-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
   /**
+   * Tags entered or left the ticket (ADR-0091 §2): the ones that entered and the ones that left, by id, each at most the 50 a ticket keeps. Never a name of a tag (§6): the
+   * panel shows each with its current name. Recorded on a CLOSED or discarded ticket too: tagging is not work.
+   */
+  'ticketing.ticket-tags-changed': z.strictObject({ ticketId: id, productId: id, added: z.array(id).max(50), removed: z.array(id).max(50) }),
+  /**
    * A customer message moved a SOLVED ticket to the OPEN category, as the system, outside the edges of its workflow (ADR-0035). The two statuses
    * by id (the target is the status that holds the REOPEN role), their categories, the workflow version the ticket runs on (which does not change)
    * and the customer message that caused it, by id: never a word of it. The actor of the event is `SYSTEM`; the message's own event has the customer.

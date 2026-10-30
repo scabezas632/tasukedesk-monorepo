@@ -121,6 +121,17 @@ describe('MongoTicketRepository', () => {
     expect((await repository.findById(ticket.id)).unwrap().toSnapshot()).toMatchObject({ subject: null, excerpt: '' });
   });
 
+  it('stores the tags of a ticket as ids, and reads a ticket stored before ADR-0091, which has no tags, as one without tags', async () => {
+    await reset();
+    const ticket = aTicket();
+    const tag = '00000000-0000-7000-8000-00000000a0a1';
+    expectOk(ticket.changeTags({ add: [tag], remove: [] }, system()));
+    expectOk(await repository.save(ticket));
+    expect(await tickets.collection.findOne({ _id: new mongo.UUID(ticket.id) } as never)).toMatchObject({ tagIds: [new mongo.UUID(tag)] });
+    await tickets.collection.updateOne({ _id: new mongo.UUID(ticket.id) } as never, { $unset: { tagIds: '' } });
+    expect((await repository.findById(ticket.id)).unwrap().toSnapshot().tagIds).toEqual([]);
+  });
+
   // A ticket stored before ADR-0039 reads as excerpt '' and is written back with it by any later change: '' is a valid excerpt, an absent one is not.
   it('saves a later change to a ticket stored before ADR-0039: the empty excerpt it reads as is written back', async () => {
     await reset();

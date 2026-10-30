@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -17,6 +17,7 @@ import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
+import { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import { SetTicketSatisfactionSurveySuppressed } from '../../application/set-ticket-satisfaction-survey-suppressed.js';
 import { CountCustomerOpenTickets } from '../../application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from '../../application/link-ticket-customer-to-company.js';
@@ -89,6 +90,7 @@ function toWire(view: TicketView): WireTicketView {
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),
     contact: contactToWire(view.contact),
+    tagIds: [...view.tagIds],
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
     messages: view.messages.map((m) => ({
       ...m,
@@ -127,6 +129,7 @@ export class TicketsController {
     private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly changeTicketPriority: ChangeTicketPriority,
     private readonly changeTicketTopic: ChangeTicketTopic,
+    private readonly changeTicketTags: ChangeTicketTags,
     private readonly setTicketSatisfactionSurveySuppressed: SetTicketSatisfactionSurveySuppressed,
     private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
     private readonly countOpenTickets: CountCustomerOpenTickets,
@@ -389,6 +392,23 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeTopic(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketTopicRequestSchema }) body: ChangeTicketTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketTopic.execute({ actor, ticketId: path.id, topicId: body.topicId }));
+  }
+
+  /**
+   * ADR-0091 §2 (docs/04 `ChangeTicketTags`): every agent with a role in the ticket's product, as for its topic, adds tags of the product's catalog to the ticket and removes
+   * others. A change, never the whole set, so that two agents tagging at once never undo each other; answers the tags the ticket has after it. A CLOSED or discarded ticket takes it
+   * too, and nothing else of the ticket moves. Internal: the customer never reads tags. Audited and told in the history by ids only (golden rule 7). Idempotent: a change that
+   * changes nothing answers 200 and writes nothing. 403 to one who sees the ticket and may not; 404 to whoever does not see it (a ticket in triage included); 422 `TAG_NOT_AVAILABLE`
+   * for a tag to add that is not an active tag of the product, `TICKET_TAG_LIMIT_REACHED` past 50 tags, `INVALID_TICKET_DATA` for a tag both added and removed.
+   */
+  @Post(':id/tags')
+  @HttpCode(200)
+  @UseGuards(AgentAuthGuard)
+  @ApiOk(ticketTagsSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changeTags(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketTagsRequestSchema }) body: ChangeTicketTagsRequest, @CurrentActor() actor: AgentActorRef): Promise<TicketTags> {
+    const { tagIds } = orProblem(await this.changeTicketTags.execute({ actor, ticketId: path.id, add: body.add, remove: body.remove }));
+    return { tagIds: [...tagIds] };
   }
 
   /**

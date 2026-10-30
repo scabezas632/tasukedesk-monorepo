@@ -672,6 +672,10 @@
         "summary": "{actor} cambió el tema a {to}",
         "detail": "{from} → {to}"
       },
+      "TAGS_CHANGED": {
+        "summary": "{actor} cambió las etiquetas",
+        "detail": "Agregadas: {added}. Quitadas: {removed}."
+      },
       "TICKET_DISCARDED": {
         "summary": "{actor} descartó el ticket",
         "detail": "Motivo: {reason}."

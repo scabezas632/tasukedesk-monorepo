@@ -120,6 +120,17 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       });
     });
 
+    // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
+    it('reads nothing of the tags of the ticket, which the agent reads by id', async () => {
+      const TAG = '00000000-0000-7000-8000-00000000a0a1';
+      const stored = (await tickets.findById(ticketId)).unwrap();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), tagIds: [TAG] })));
+      const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(Object.keys(mine)).not.toContain('tagIds');
+      expect(JSON.stringify(mine)).not.toContain(TAG);
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', tagIds: [TAG] });
+    });
+
     // Golden rule 2: an internal note never reaches a customer-facing query, and nothing of it hints that it exists.
     it('learns nothing of the internal notes: not their text, not their count, not when the last activity was', async () => {
       const text = JSON.stringify(expectOk(await get.execute({ actor: customer(), ticketId })));
@@ -368,6 +379,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         excerpt: 'My invoice is wrong',
         discard: null,
         satisfactionSurveySuppressed: false,
+        tagIds: [],
         messages: [
           { id: openingMessageId, visibility: 'PUBLIC', author: { type: 'CONTACT', id: JANE }, body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), reply: null, attachments: [], email: null },
           { id: expect.any(String), visibility: 'INTERNAL', author: { type: 'AGENT', id: ADA }, body: 'Looks like a duplicated charge', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:05:00.000Z'), reply: null, attachments: [], email: null },

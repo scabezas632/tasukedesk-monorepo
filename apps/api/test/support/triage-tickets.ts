@@ -40,6 +40,7 @@ export function aTriageTicket(override: Partial<TicketSnapshot> & { minutes?: nu
     sla: null,
     resolutionCycle: 0,
     satisfactionSurveySuppressed: false,
+    tagIds: [],
     ...rest,
   };
 }

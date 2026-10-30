@@ -24,6 +24,7 @@ const TOLD: Record<FactType, true> = {
   SUBJECT_CHANGED: true,
   COMPANY_CHANGED: true,
   TOPIC_CHANGED: true,
+  TAGS_CHANGED: true,
   TICKET_DISCARDED: true,
   TICKET_RESTORED: true,
   TICKET_TRIAGED: true,
@@ -146,6 +147,9 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       const to = t(`tickets.priority.${entry.to}`);
       return said(entry.type, { from: t(`tickets.priority.${entry.from}`), to }, { to });
     }
+    case 'TAGS_CHANGED':
+      // ADR-0091 §7: told by counts until the panel reads the tag catalog (the history keeps the ids).
+      return said(entry.type, { added: String(entry.addedTagIds.length), removed: String(entry.removedTagIds.length) });
     case 'COMPANY_CHANGED': {
       const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));
       return said(entry.type, { from: company(entry.fromCompanyId), to: company(entry.toCompanyId) });

@@ -103,6 +103,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     sla: slaOf(doc),
     resolutionCycle: doc.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
+    tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -150,6 +151,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
         : { policyId: optionalBinary(s.sla.policyId), pausedForCustomerReply: s.sla.pausedForCustomerReply, firstResponse: clockDocOf(s.sla.firstResponse), resolution: clockDocOf(s.sla.resolution), noticesSent: [...s.sla.noticesSent], suspended: s.sla.suspended },
     resolutionCycle: s.resolutionCycle,
     satisfactionSurveySuppressed: s.satisfactionSurveySuppressed,
+    tagIds: s.tagIds.map(toBinary), // the whole set, never absent: removing every tag is an update that must stick
     // ADR-0058 §4: the keys of the inbox's `triage` order and of its «Vencidos» filter, kept with the clocks they come from.
     slaDueKey: slaDueKeyOf(s.sla),
     slaBreachAt: slaBreachAtOf(s.sla),

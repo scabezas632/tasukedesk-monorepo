@@ -32,6 +32,8 @@ const valid = {
   // ADR-0078 §2: an imported ticket, with its new number and its Zendesk number namespaced; ids, closed sets and patterns only.
   'ticketing.ticket-imported': { ticketId: TICKET, number: 'IBU-42', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 3, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' },
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
+  // ADR-0091 §2: tags entered or left the ticket, by id only.
+  'ticketing.ticket-tags-changed': { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [] },
   // ADR-0018: a ticket in triage got its product, its owner help desk and the NEW status it starts in, on that workflow version.
   'ticketing.ticket-triaged': { ticketId: TICKET, productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 2 },
   'ticketing.ticket-reopened': { ticketId: TICKET, productId: PRODUCT, fromStatusId: STATUS, toStatusId: OTHER_STATUS, from: 'SOLVED', to: 'OPEN', workflowVersion: 2, messageId: MESSAGE, resolutionCycle: 1 },
@@ -335,6 +337,29 @@ describe('ticketingEventSchemas (outbox payload contracts, ADR-0021)', () => {
       ['a starting topic that is a name', { from: 'Aplicación Mobile' }],
       ['no final topic at all', { to: undefined }],
       ['the name of the topic riding along', { name: 'Problema de Login' }],
+    ])('refuses %s', (_, change) => {
+      expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
+    });
+  });
+
+  // ADR-0091 §2, §6: tags entered or left the ticket. Ids only: no name of a tag travels (golden rule 7).
+  describe('ticket-tags-changed (the ticket, its product and the tags that entered and left, by id)', () => {
+    const schema = ticketingEventSchemas['ticketing.ticket-tags-changed'];
+    const event = valid['ticketing.ticket-tags-changed'];
+
+    it('takes tags that entered, tags that left, or both', () => {
+      expect(schema.safeParse(event).success).toBe(true);
+      expect(schema.safeParse({ ...event, added: [], removed: [TOPIC] }).success).toBe(true);
+      expect(schema.safeParse({ ...event, added: [COMPANY], removed: [TOPIC] }).success).toBe(true);
+    });
+
+    it.each([
+      ['a tag that is a name', { added: ['Riesgo de churn'] }],
+      ['a removed tag that is a name', { removed: ['Riesgo de churn'] }],
+      ['no list of removed tags', { removed: undefined }],
+      ['more than 50 tags at once', { added: Array.from({ length: 51 }, () => TOPIC) }],
+      ['no product', { productId: null }],
+      ['the names of the tags riding along', { names: ['Riesgo de churn'] }],
     ])('refuses %s', (_, change) => {
       expect(schema.safeParse({ ...event, ...change }).success).toBe(false);
     });

@@ -6,7 +6,7 @@ import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js'
 /** A field of a ticket that the model refuses. Only its name travels: the value may be personal data. */
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
-  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId';
+  | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -309,6 +309,33 @@ export class TicketListNotAllowedError extends DomainError {
 }
 
 /** A product takes tickets once it is active and has its level-1 team (ADR-0020, ADR-0025). */
+/**
+ * Who changes the tags of a ticket (ADR-0091 §2): every agent with a role in its product, the same who change its topic and priority (ADR-0063 §2). The ones who see the ticket and
+ * may not (the customer) get this; whoever does not see it is told it does not exist.
+ */
+export class TagChangeNotAllowedError extends DomainError {
+  readonly code = 'TAG_CHANGE_NOT_ALLOWED';
+  constructor() {
+    super('This actor cannot change the tags of this ticket');
+  }
+}
+
+/** A tag added to a ticket is an ACTIVE tag of the ticket's product (ADR-0091 §2): an archived one, another product's and an unknown one are not. Never names the tag. */
+export class TagNotAvailableError extends DomainError {
+  readonly code = 'TAG_NOT_AVAILABLE';
+  constructor() {
+    super('The tag does not exist in this product or is archived');
+  }
+}
+
+/** A ticket keeps at most `MAX_TAGS_PER_TICKET` tags (ADR-0091 §2): a change that would leave it with more is refused whole. */
+export class TicketTagLimitReachedError extends DomainError {
+  readonly code = 'TICKET_TAG_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`A ticket keeps at most ${limit} tags`);
+  }
+}
+
 export class ProductNotAcceptingTicketsError extends DomainError {
   readonly code = 'PRODUCT_NOT_ACCEPTING_TICKETS';
   constructor(productId: string) {

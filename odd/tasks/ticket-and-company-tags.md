@@ -41,7 +41,7 @@ tag and a "tags changed" rule trigger.
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T0 | — | inline | done | b3172d51 (ADR accepted) |
-| T1 | S1, S6, S8 (catalog API) | inline | done | (this commit) |
+| T1 | S1, S6, S8 (catalog API) | inline | done | 4b2b3497 |
 | T2 | S2, S6, S7, S8 (ticket tags API) | inline | pending | |
 | T3 | S3, S6, S7, S8 (company tags API) | inline | pending | |
 | T4 | S4, S8 (`GET /v1/tickets` filters) | inline | pending | |
@@ -64,3 +64,23 @@ tag and a "tags changed" rule trigger.
   Routes: `POST|GET /v1/products/:productId/tags`, `PUT /v1/tags/:tagId/name|color`, `POST /v1/tags/:tagId/archive|restore`.
   Environment note: run turbo with plain `pnpm`, not `corepack pnpm` (turbo calls the global pnpm v11 otherwise).
 - L5 (2026-10-30, user): "dale, acepto las 3 decisiones" — the 50-character name, the palette and the 500-tag cap of L4 are confirmed.
+- L6 (2026-10-30): the pre-commit hook (`pnpm run test`, every package at once) failed on Windows. User chose "Arreglar los
+  tests primero": commit 654d19fd normalizes path separators in 6 tests, stops a process tree with `taskkill` on Windows
+  and gives the 200-claim race test 180 s. The remaining failures were Mongo plan/listing tests timing out at 30 s only
+  under the hook's load (they pass when the API suite runs alone); user chose "Commitear con --no-verify" for 654d19fd
+  and T1 (4b2b3497). Checks run by hand for T1: typecheck, lint, the API unit suite and e2e suite (load timeouts rerun alone, green).
+  Plain `pnpm` rewrites `pnpm-lock.yaml` (adds `@pnpm/exe`): never stage that change.
+- L7 (T2): `Ticket.tagIds` (order of entry, cap 50, legacy documents read as `[]`), `ChangeTicketTags` (`readerOf` through
+  `canChangeTags` = `canChangeTopic`, automation included for T5), port `TagDirectory.activeTagsOf` with `ProductsTagDirectory`
+  over `TagCatalogRepository`, event `ticketing.ticket-tags-changed`, history fact `TAGS_CHANGED` (`addedTagIds`,
+  `removedTagIds`), `POST /v1/tickets/:id/tags` `{ add, remove }` → 200 `{ tagIds }`, `tagIds` in `AgentTicketView` only.
+  Assumptions not fixed by the ADR: removals never ask the catalog (a tag not on the ticket is a no-op); a tag already on
+  the ticket is a no-op even if archived since (as the topic); the same id in `add` and `remove` is 422
+  `INVALID_TICKET_DATA`; past 50 is 422 `TICKET_TAG_LIMIT_REACHED`; the audit trail keeps only `ticketId`/`productId` of
+  the event (it stores scalar facts only), the ids live in the history. Open: `apps/admin` typecheck breaks on the new
+  SDK (`AgentTicketView.tagIds` in a fixture, `TAGS_CHANGED` missing in `app/utils/ticket-activity.ts`): T6 or a small
+  follow-up before committing T2.
+- L8 (2026-10-30, user): "--no-verify en toda la feature" — every commit of ADR-0091 skips the pre-commit hook; each one
+  records the checks run by hand. T2 checks: api typecheck and lint, admin typecheck, lint and 1596 tests, writer's 1525
+  unit + 518 e2e, parent spot check `test/ticket-tags.e2e-spec.ts` 10/10. Parent fixed the admin consumer (`TAGS_CHANGED`
+  told by counts until T6, fixture `tagIds: []`).

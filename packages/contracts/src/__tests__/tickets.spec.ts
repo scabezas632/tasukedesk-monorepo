@@ -5,6 +5,9 @@ import {
   changeTicketPriorityRequestSchema,
   changeTicketSubjectRequestSchema,
   changeTicketTopicRequestSchema,
+  changeTicketTagsRequestSchema,
+  ticketTagsSchema,
+  customerTicketListItemSchema,
   customerOpenTicketsSchema,
   linkTicketCustomerCompanyRequestSchema,
   customerTicketListSchema,
@@ -162,6 +165,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     excerpt: 'My invoice is wrong',
     discard: null,
     satisfactionSurveySuppressed: false,
+    tagIds: [OTHER],
     messages: [{ id: OTHER, visibility: 'INTERNAL', author: { type: 'AGENT', id: ID }, body: 'note', bodyFormat: 'MARKDOWN', createdAt: WHEN, reply: null, attachments: [] }],
   };
 
@@ -209,9 +213,24 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       email: 'jane@acme.example.com',
       originalSubject: 'An agent field',
       excerpt: 'hola',
+      tagIds: [ID], // ADR-0091 §6: tags are internal marks
       messages: [{ id: OTHER, author: 'CUSTOMER', body: 'hola', createdAt: WHEN, visibility: 'INTERNAL', authorId: ID }],
     };
     expect(ticketViewSchema.parse(leaky)).toEqual(customerView);
+  });
+
+  // ADR-0091 §6: the customer contract does not expose tags, not even as an optional field a later change could fill.
+  it('declares no tags in what a customer reads: their ticket or their list of tickets', () => {
+    expect(Object.keys(customerTicketViewSchema.shape)).not.toContain('tagIds');
+    expect(Object.keys(customerTicketListItemSchema.shape)).not.toContain('tagIds');
+  });
+
+  // ADR-0091 §2: the agent reads the tags of the ticket, by id, at most the 50 a ticket keeps.
+  it('answers an agent the tags of the ticket by id, and refuses a view without them or with a name', () => {
+    expect(agentTicketViewSchema.parse({ ...agentView, tagIds: [] }).tagIds).toEqual([]);
+    for (const tagIds of [undefined, ['Riesgo de churn'], Array.from({ length: 51 }, () => ID)]) {
+      expect(agentTicketViewSchema.safeParse({ ...agentView, tagIds }).success).toBe(false);
+    }
   });
 
   // ADR-0039: the subject the help desk writes is internal (golden rule 2), and the excerpt is a derivation for agents' lists.
@@ -386,6 +405,29 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { topicId: ID, productId: ID }],
     ])('refuses %s', (_, body) => {
       expect(changeTicketTopicRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('changing the tags of a ticket (POST /v1/tickets/:id/tags, ADR-0091 §2)', () => {
+    it('takes the tags to add and the tags to remove by id, either list possibly empty', () => {
+      expect(changeTicketTagsRequestSchema.parse({ add: [ID], remove: [OTHER] })).toEqual({ add: [ID], remove: [OTHER] });
+      expect(changeTicketTagsRequestSchema.parse({ add: [], remove: [] })).toEqual({ add: [], remove: [] });
+    });
+
+    it.each([
+      ['no list of tags to remove', { add: [ID] }],
+      ['no list of tags to add', { remove: [ID] }],
+      ['a tag that is a name', { add: ['Riesgo de churn'], remove: [] }],
+      ['more than 50 tags at once', { add: Array.from({ length: 51 }, () => ID), remove: [] }],
+      ['the whole set instead of a change', { tagIds: [ID] }],
+      ['anything next to it', { add: [ID], remove: [], productId: ID }],
+    ])('refuses %s', (_, body) => {
+      expect(changeTicketTagsRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('answers the tags the ticket has after the change, by id', () => {
+      expect(ticketTagsSchema.parse({ tagIds: [ID, OTHER] })).toEqual({ tagIds: [ID, OTHER] });
+      expect(ticketTagsSchema.safeParse({ tagIds: ['Riesgo de churn'] }).success).toBe(false);
     });
   });
 

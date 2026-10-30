@@ -95,6 +95,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   /** ADR-0086 §4: when true, the ticket never receives a satisfaction survey while the flag is on. */
   readonly satisfactionSurveySuppressed: boolean;
+  /** ADR-0091 §2: the tags of the ticket by id, in the order they were added. Internal marks: the customer's view never carries them (§6). */
+  readonly tagIds: readonly string[];
   /** Present (true) only when the ticket's mailbox is READ_ONLY (decision of 2026-10-12): nothing can be sent to the customer, notes still can. */
   readonly mailboxReadOnly?: true;
   /** Present (true) only when automation rules reached the limit of automatic changes on this ticket (ADR-0085 §4): the panel should review the rules. */
@@ -281,6 +283,7 @@ export class GetTicket {
       excerpt: snapshot.excerpt,
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
+      tagIds: snapshot.tagIds,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),
       ...(reviewAutomationRules ? { reviewAutomationRules: true as const } : {}),
       ...(sla === undefined ? {} : { sla }),

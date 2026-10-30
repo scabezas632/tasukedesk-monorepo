@@ -2,6 +2,7 @@ import type { ProductReplySettings, ReplySettingsDirectory } from '../../ticketi
 import type { ProductTeamDirectory } from '../../ticketing/application/ports/product-team.directory.js';
 import type { ProductIntake, ProductIntakeDirectory } from '../../ticketing/application/ports/product-intake.directory.js';
 import type { StatusDirectory } from '../../ticketing/application/ports/status.directory.js';
+import type { TagDirectory } from '../../ticketing/application/ports/tag.directory.js';
 import type { TeamDirectory } from '../../ticketing/application/ports/team.directory.js';
 import type { TopicDirectory } from '../../ticketing/application/ports/topic.directory.js';
 import type { TriageDirectory, TriageProduct } from '../../ticketing/application/ports/triage.directory.js';
@@ -15,6 +16,7 @@ import type { ProductReadiness } from '../application/product-readiness.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { SyncRole } from '../domain/status-catalog.js';
 import type { StatusCatalogRepository } from '../domain/status-catalog.repository.js';
+import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
 import type { TeamRepository } from '../domain/team.repository.js';
 import type { TopicTreeRepository } from '../domain/topic-tree.repository.js';
 import type { WorkflowRepository } from '../domain/workflow.repository.js';
@@ -68,6 +70,24 @@ export class ProductsTopicDirectory implements TopicDirectory {
     if (id === undefined) return [];
     const found = await this.trees.findByTopic(id);
     return found.isSome() ? found.unwrap().subtreeOf(id) : [];
+  }
+}
+
+/**
+ * The tags that may be added to a ticket of the product (ADR-0091 §2): the ACTIVE tags of its catalog. Another product's, an archived one and an unknown one are not; a product
+ * that never had a tag has none. One read of the catalog answers every tag of the change.
+ */
+export class ProductsTagDirectory implements TagDirectory {
+  constructor(private readonly catalogs: TagCatalogRepository) {}
+
+  async activeTagsOf(productId: string, tagIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const product = canonicalUuid(productId);
+    const ids = tagIds.map((tagId) => canonicalUuid(tagId)).filter((id): id is string => id !== undefined);
+    if (product === undefined || ids.length === 0) return new Set();
+    const found = await this.catalogs.findByProduct(product);
+    if (found.isNone()) return new Set();
+    const catalog = found.unwrap();
+    return new Set(ids.filter((id) => catalog.isActive(id)));
   }
 }
 

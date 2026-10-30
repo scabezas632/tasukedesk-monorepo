@@ -32,6 +32,8 @@ const valid: Record<string, Record<string, unknown>> = {
   SUBJECT_CHANGED: {},
   COMPANY_CHANGED: { fromCompanyId: null, toCompanyId: COMPANY },
   TOPIC_CHANGED: { fromTopicId: null, toTopicId: TOPIC },
+  // ADR-0091 §7: the tags that entered and left, by id; the panel shows each with its current name.
+  TAGS_CHANGED: { addedTagIds: [TOPIC], removedTagIds: [] },
   TICKET_DISCARDED: { reason: 'SPAM', previousStatusId: STATUS },
   TICKET_RESTORED: { statusId: STATUS },
   TICKET_TRIAGED: { productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS },

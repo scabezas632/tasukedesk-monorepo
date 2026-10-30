@@ -40,6 +40,7 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   statusId: 's-new',
   statusCategory: 'NEW',
   topicId: 't1',
+  tagIds: [],
   assigneeId: 'a1',
   subject: 'No puedo entrar al panel',
   originalSubject: 'No puedo entrar al panel',
