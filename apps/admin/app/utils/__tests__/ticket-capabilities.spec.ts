@@ -65,14 +65,28 @@ describe('what the panel offers on a ticket', () => {
 });
 
 // ADR-0063 §1-§3, §6: an agent of the product outside the owner team reads the ticket and changes its topic, priority and assignee, nothing else.
+describe('the tags of a ticket (ADR-0091 §2)', () => {
+  it('are changed by every agent who sees the ticket, as its topic, and also on a closed or discarded one', () => {
+    for (const facts of [ticket(), ticket({ productAccess: true }), ticket({ escalationAccess: true }), ticket({ statusCategory: 'CLOSED' }), ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' } })]) {
+      expect(capabilitiesOf(me(), facts).tags).toBe(true);
+    }
+  });
+
+  it('are created from the ticket by the administrator of its product only (ADR-0091 §1)', () => {
+    expect(capabilitiesOf(me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] }), ticket({ statusCategory: 'CLOSED' })).createTag).toBe(true);
+    expect(capabilitiesOf(me({ memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }] }), ticket()).createTag).toBe(false);
+    expect(capabilitiesOf(me({ memberships: [{ productId: 'other', role: 'PRODUCT_ADMIN' }] }), ticket()).createTag).toBe(false);
+  });
+});
+
 describe('a ticket read by an agent of its product (ADR-0063)', () => {
   const colleague = me({ teamIds: [OTHER_TEAM] });
   const read = ticket({ productAccess: true as const });
 
-  it('offers the topic, the priority and the assignee, and nothing else', () => {
+  it('offers the topic, the priority, the assignee and the tags (ADR-0091 §2), and nothing else', () => {
     const offered = capabilitiesOf(colleague, read);
     expect(offered.triage).toBe(true);
-    expect(Object.entries(offered).filter(([, value]) => value).map(([key]) => key)).toEqual(['triage']);
+    expect(Object.entries(offered).filter(([, value]) => value).map(([key]) => key)).toEqual(['triage', 'tags']);
   });
 
   it('offers no triage on a ticket that is closed or discarded', () => {
@@ -100,7 +114,7 @@ describe('a ticket seen through an escalation (ADR-0055 §6)', () => {
   const escalated = ticket({ escalationAccess: true as const });
 
   it('offers the triage only (ADR-0063 §1): a specialist has a role in the product, so they change the topic, the priority and the assignee', () => {
-    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false, surveySuppress: false });
+    expect(capabilitiesOf(specialist, escalated)).toEqual({ subject: false, triage: true, tags: true, createTag: false, reply: false, replyLocked: false, note: false, split: false, transition: false, discard: false, restore: false, escalate: false, linkCompany: false, surveySuppress: false });
   });
 
   it('offers no triage once the ticket is discarded or closed', () => {

@@ -18,9 +18,10 @@ import AssigneePicker from './AssigneePicker.vue';
 import StatusPicker from './StatusPicker.vue';
 import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
+import ListItemTags from '../tags/ListItemTags.vue';
 
 /**
- * One ticket in the inbox, one line of the planner, on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
+ * One ticket in the inbox, one line of the planner (its tags and its company's under the client, ADR-0091 §4), on the shell of a queue row (`QueueRow`): the tape leads (priority and waiting time), then the number (the link that opens the ticket, its hit area stretches over the row) with the subject, one
  * "Cliente" cell (the company, with the contact muted under it), the status seal with its name, and the assignee. Names come from the directory: an id the directory does not know reads as a dash, never as the
  * id. The SLA badge (ADR-0058 §4) follows the number, so the ellipsis of the subject never hides it; a row shows nothing for targets met or stopped. `hideCompany` leaves the company out on a page that is about one company, and the contact leads; `hideClient` leaves the whole cell out on a page about one customer. A discarded ticket wears the word of its stamp in the place of the seal and its restore deadline, one muted line, under the assignee.
  * Outside the inbox the rows come from every product of the viewer: `productName` adds a cell with the product, and `statusFallback: 'category'` names a status no directory knows (yet) by its
@@ -146,6 +147,11 @@ const rowListeners = computed(() =>
           :title="item.contact.displayName"
         >{{ item.contact.displayName }}</span>
       </div>
+      <ListItemTags
+        :tag-ids="item.tagIds"
+        :company-tag-ids="item.companyTagIds"
+        :lookup="lookup"
+      />
     </td>
     <td class="row__seal" role="cell">
       <DiscardStamp

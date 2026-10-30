@@ -44,6 +44,9 @@ const automationConditionSchema = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('SLA'), operator, clock: z.enum(['FIRST_RESPONSE', 'RESOLUTION']), value: z.enum(['ON_TIME', 'AT_RISK', 'BREACHED', 'PAUSED', 'MET', 'STOPPED']) }),
   z.strictObject({ field: z.literal('STATUS_CATEGORY'), operator, value: statusCategory }),
   z.strictObject({ field: z.literal('STATUS'), operator, value: id }),
+  // ADR-0091 §5: IS reads "has the tag", IS_NOT "has not".
+  z.strictObject({ field: z.literal('TICKET_TAG'), operator, value: id }),
+  z.strictObject({ field: z.literal('COMPANY_TAG'), operator, value: id }),
 ]);
 
 const automationConditionsSchema = z.strictObject({ all: z.array(automationConditionSchema).max(100), any: z.array(automationConditionSchema).max(100) });
@@ -68,6 +71,8 @@ const automationActionSchema = z.discriminatedUnion('type', [
     text: agentNoticeText,
   }),
   z.strictObject({ type: z.literal('SEND_CUSTOMER_NOTICE'), template }),
+  z.strictObject({ type: z.literal('ADD_TICKET_TAG'), tagId: id }),
+  z.strictObject({ type: z.literal('REMOVE_TICKET_TAG'), tagId: id }),
 ]);
 
 const definition = {

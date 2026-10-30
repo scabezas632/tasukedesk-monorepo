@@ -23,6 +23,10 @@ const lookup = createLookup({
     { id: 'a2', displayName: 'Bruno', active: true },
   ],
   companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+  tags: [
+    { id: 'tg1', productId: 'p', name: 'Riesgo de churn', color: 'red', archived: false },
+    { id: 'tg2', productId: 'p', name: 'Migración', color: null, archived: true },
+  ],
 });
 const products: Record<string, string> = { p: 'Portal de obras' };
 const context: ActivityContext = { lookup, contactId: 'ct1', contactName: 'Jane Customer', productName: (id) => products[id], t: (key, params) => i18n.global.t(key, params ?? {}) };
@@ -41,6 +45,9 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     ['a priority change', { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'URGENT' }, 'Samuel cambió la prioridad a Urgente', 'Normal → Urgente'],
     ['a company change', { type: 'COMPANY_CHANGED', fromCompanyId: null, toCompanyId: 'c1' }, 'Samuel cambió la empresa', 'Sin empresa → Acme'],
     ['a topic change', { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: 't1' }, 'Samuel cambió el tema a Acceso', 'Sin tema → Acceso'],
+    // ADR-0091 §7: the history keeps ids; the line names each tag by its current name, an archived one marked, one the catalog does not know as a dash.
+    ['a tags change', { type: 'TAGS_CHANGED', addedTagIds: ['tg1', 'gone'], removedTagIds: ['tg2'] }, 'Samuel cambió las etiquetas', 'Agregadas: Riesgo de churn, —. Quitadas: Migración (archivada).'],
+    ['a tags change that only adds', { type: 'TAGS_CHANGED', addedTagIds: ['tg1'], removedTagIds: [] }, 'Samuel cambió las etiquetas', 'Agregadas: Riesgo de churn. Quitadas: ninguna.'],
     ['a discard', { type: 'TICKET_DISCARDED', reason: 'SPAM', previousStatusId: 's-new' }, 'Samuel descartó el ticket', 'Motivo: Spam.'],
     ['a restore', { type: 'TICKET_RESTORED', statusId: 's-prog' }, 'Samuel restauró el ticket', 'Volvió al estado En progreso.'],
     ['a triage', { type: 'TICKET_TRIAGED', productId: 'p', ownerTeamId: 'help', statusId: 's-new' }, 'Samuel sacó el ticket de triage', 'Quedó en Portal de obras, en Mesa de ayuda, en el estado Nuevo.'],

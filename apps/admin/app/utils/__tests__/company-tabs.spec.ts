@@ -3,15 +3,15 @@ import type { AgentMe } from '@tasuke/sdk';
 import { companyTabQuery, companyTabs, selectedCompanyTab } from '../company-tabs';
 
 const me = (overrides: Partial<AgentMe> = {}): AgentMe => ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [{ productId: 'p1', role: 'AGENT' }], teamIds: [], tenant: { id: '00000000-0000-7000-a000-000000000001', slug: 'default', name: 'Default organization' }, ...overrides });
-const ALL = new Set(['tickets', 'contacts', 'policies', 'settings'] as const);
+const ALL = new Set(['tickets', 'contacts', 'policies', 'tags', 'settings'] as const);
 
 describe('the tabs of a company page', () => {
-  it('gives a member of a product the tickets, the contacts and the policies, and no settings', () => {
-    expect(companyTabs(me(), ALL)).toEqual(['tickets', 'contacts', 'policies']);
+  it('gives a member of a product the tickets, the contacts, the policies and the tags (ADR-0091 §3), and no settings', () => {
+    expect(companyTabs(me(), ALL)).toEqual(['tickets', 'contacts', 'policies', 'tags']);
   });
 
   it('gives the platform admin with a role every tab, the settings last', () => {
-    expect(companyTabs(me({ platformAdmin: true }), ALL)).toEqual(['tickets', 'contacts', 'policies', 'settings']);
+    expect(companyTabs(me({ platformAdmin: true }), ALL)).toEqual(['tickets', 'contacts', 'policies', 'tags', 'settings']);
   });
 
   it('gives the platform admin without a role only the settings: tickets, contacts and policies are seen through a product', () => {

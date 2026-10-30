@@ -25,9 +25,9 @@ const labels = (wrapper: ReturnType<typeof fields>) => wrapper.findAll('.fields_
 
 // T7: the header holds each fact of the ticket once, as its control for who may change it and as text for who may not.
 describe('the facts of the ticket', () => {
-  it('are Tema, Equipo, Prioridad, Asignado a and Estado, each named once, in that order', () => {
-    expect(labels(fields())).toEqual(['Tema', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
-    expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+  it('are Tema, Etiquetas, Equipo, Prioridad, Asignado a and Estado, each named once, in that order', () => {
+    expect(labels(fields())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+    expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
   });
 
   it('are read as text by who may change none of them', () => {
@@ -260,5 +260,31 @@ describe('«Asignado a» (ADR-0063 §3)', () => {
     expect(wrapper.find('#ticket-assignee').exists()).toBe(false);
     expect(wrapper.get('[data-part="assignee"]').text()).toBe('Ada Agent');
     wrapper.unmount();
+  });
+});
+
+// ADR-0091 §2: the tags sit under the topic, as chips named from the catalog; whoever may change them removes one from its chip and opens the choice for the rest.
+describe('the tags of the ticket', () => {
+  it('are named from the catalog in the order they were added, an archived one marked, as text', () => {
+    const wrapper = fields({ tagIds: ['tg-old', 'tg-churn'] });
+    expect(wrapper.findAll('[data-part="tag-name"]').map((name) => name.text())).toEqual(['Migración', 'Riesgo de churn']);
+    expect(wrapper.findAll('[data-part="tag"]')[0]!.text()).toContain(es.tags.archivedSuffix);
+  });
+
+  it('take one away from its chip and open the choice, for an agent who may change them', async () => {
+    const wrapper = fields({ tagIds: ['tg-churn'] });
+    await wrapper.get('[data-part="remove-tag"]').trigger('click');
+    expect(wrapper.emitted('remove-tag')).toEqual([['tg-churn']]);
+    expect(wrapper.get('[data-part="remove-tag"]').attributes('aria-label')).toBe(es.tags.remove.replace('{name}', 'Riesgo de churn'));
+    await wrapper.get('[data-part="edit-tags"]').trigger('click');
+    expect(wrapper.emitted('edit-tags')).toHaveLength(1);
+  });
+
+  it('are only read by who may not change them, «Sin etiquetas» when there are none', () => {
+    const quiet = { ...readOnly, tags: false };
+    const wrapper = fields({ tagIds: ['tg-churn'] }, { capabilities: quiet });
+    expect(wrapper.find('[data-part="remove-tag"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="edit-tags"]').exists()).toBe(false);
+    expect(fields({}, { capabilities: quiet }).get('[data-part="ticket-tags"]').text()).toBe(es.tags.ticket.none);
   });
 });

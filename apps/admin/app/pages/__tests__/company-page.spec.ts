@@ -40,6 +40,7 @@ const directory: Directory = {
   teams: [],
   agents: [],
   companies: [{ id: COMPANY, name: 'Acme', domains: [] }],
+  tags: [{ id: 'tg-vip', productId: 'p', name: 'VIP', color: null, archived: false }],
 };
 
 type Agent = { platformAdmin: boolean; memberships: unknown[] } | undefined;
@@ -79,6 +80,7 @@ beforeEach(() => {
       const next = contactsOutcome.shift();
       return Promise.resolve().then(() => (next === undefined ? { items: [], nextCursor: null } : next()));
     }
+    if (url === `/api/companies/${COMPANY}/tags`) return Promise.resolve({ items: [{ productId: 'p', productName: 'Producto Uno', tagIds: ['tg-vip'] }] });
     if (url.endsWith('/sla-policies')) {
       const next = policiesOutcome.shift();
       return Promise.resolve().then(() => (next === undefined ? POLICIES : next()));
@@ -407,10 +409,10 @@ describe('the tabs of the page of a company', () => {
     wrapper.unmount();
   });
 
-  it('shows a member the tabs that have a panel: «Tickets», «Contactos» and «Políticas»', async () => {
+  it('shows a member the tabs that have a panel: «Tickets», «Contactos», «Políticas» and «Etiquetas»', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies]);
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies, es.companies.tabs.tags]);
     wrapper.unmount();
   });
 
@@ -473,7 +475,22 @@ describe('the tabs of the page of a company', () => {
     expect(selectedTab(wrapper)).toBe(es.companies.tabs.contacts);
     await wrapper.get('[role="tab"][aria-selected="true"]').trigger('keydown', { key: 'End' });
     await flushPromises();
-    expect(selectedTab(wrapper)).toBe(es.companies.tabs.policies);
+    expect(selectedTab(wrapper)).toBe(es.companies.tabs.tags);
+    wrapper.unmount();
+  });
+
+  // ADR-0091 §3: «Etiquetas» reads the tags of the company in each product of the viewer when it opens, named from each product's catalog.
+  it('reads the tags of the company only when «Etiquetas» opens, and names them from the catalog of each product', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(calls.some((call) => call.url.endsWith('/tags'))).toBe(false);
+    await clickTab(wrapper, es.companies.tabs.tags);
+    await flushPromises();
+    expect(calls.filter((call) => call.url === `/api/companies/${COMPANY}/tags`)).toHaveLength(1);
+    const section = wrapper.get('[data-part="company-tags"]');
+    expect(section.attributes('role')).toBe('tabpanel');
+    expect(section.get('[data-product-id="p"]').findAll('[data-part="tag-name"]').map((name) => name.text())).toEqual(['VIP']);
+    expect(section.find('[data-part="edit-company-tags"]').exists()).toBe(false); // an AGENT reads them only
     wrapper.unmount();
   });
 
@@ -505,7 +522,7 @@ describe('the tabs of the page of a company', () => {
     agent.value = { platformAdmin: true, memberships: [{ productId: 'p', role: 'AGENT' }] };
     const wrapper = mountPage();
     await flushPromises();
-    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies, es.companies.tabs.settings]);
+    expect(tabNames(wrapper)).toEqual([es.companies.tabs.tickets, es.companies.tabs.contacts, es.companies.tabs.policies, es.companies.tabs.tags, es.companies.tabs.settings]);
     wrapper.unmount();
   });
 });

@@ -7,7 +7,10 @@
   §3, §7; y en la API de la bandeja, §4: el campo de lectura `companyTagIds` con su consumidor del outbox, los índices, las etiquetas de cada fila y
   los filtros `tagId` y `companyTagId` de `GET /v1/tickets`, de los conteos por estado y de la búsqueda; y en las automatizaciones, §5: las
   condiciones `TICKET_TAG` y `COMPANY_TAG`, las acciones `ADD_TICKET_TAG` y `REMOVE_TICKET_TAG` por `ChangeTicketTags`, `TAG_NOT_AVAILABLE` en el
-  historial de la regla y el rearmado de las reglas por tiempo; faltan el panel, §8, y las comprobaciones de privacidad, §6)
+  historial de la regla y el rearmado de las reglas por tiempo; y el panel, §8: el catálogo en Producto › Etiquetas, el selector del detalle del
+  ticket (el administrador crea una etiqueta desde él y restaura la archivada que tiene el nombre), la pestaña «Etiquetas» de la empresa, las
+  etiquetas y los dos filtros de la bandeja, las condiciones y acciones del editor de reglas y los nombres de las etiquetas en el historial; falta
+  solo la comprobación de privacidad, §6)
 - Decidida por: el dueño del producto (aceptada el 2026-10-30)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y

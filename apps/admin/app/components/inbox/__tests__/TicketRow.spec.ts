@@ -31,6 +31,10 @@ const lookup = createLookup({
     { id: 'a2', displayName: 'Bruno Baja', active: false },
   ],
   companies: [{ id: 'c1', name: 'Acme', domains: [] }],
+  tags: [
+    { id: 'tg1', productId: 'p', name: 'Riesgo de churn', color: 'red', archived: false },
+    { id: 'tg2', productId: 'p', name: 'VIP', color: null, archived: true },
+  ],
 });
 const item = (overrides: Partial<TicketListItem> = {}): TicketListItem => ({
   id: 'tk1',
@@ -77,6 +81,18 @@ describe('a row of the inbox', () => {
     const cell = wrapper.get('.row__client-line');
     expect(cell.element.children[0]?.getAttribute('data-part')).toBe('company');
     expect(cell.element.children[1]?.getAttribute('data-part')).toBe('contact');
+  });
+
+  // ADR-0091 §4: the row shows the ticket's tags and, apart and named as such, its company's.
+  it('shows the tags of the ticket and, apart, the tags of its company, by name', () => {
+    const wrapper = row({ tagIds: ['tg1'], companyTagIds: ['tg2'] });
+    expect(wrapper.get('[data-part="item-ticket-tags"]').attributes('aria-label')).toBe('Etiquetas del ticket');
+    expect(wrapper.get('[data-part="item-ticket-tags"]').text()).toBe('Riesgo de churn');
+    const company = wrapper.get('[data-part="item-company-tags"]');
+    expect(company.get('ul').attributes('aria-label')).toBe('Etiquetas de la empresa');
+    expect(company.findAll('[data-part="tag-name"]').map((name) => name.text())).toEqual(['VIP']);
+    expect(company.get('[data-part="tag"]').text()).toContain('(archivada)');
+    expect(row().find('[data-part="item-tags"]').exists()).toBe(false);
   });
 
   it('leaves the company out when the page is already about it, and the contact leads', () => {

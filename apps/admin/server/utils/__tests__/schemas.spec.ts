@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { addTopicBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
+import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
 
@@ -306,5 +306,32 @@ describe('the company suggestions', () => {
     expect(companySuggestionParams.parse({ domain: 'acme.cl' })).toEqual({ domain: 'acme.cl' });
     expect(() => companySuggestionParams.parse({ domain: '' })).toThrow(ZodError);
     expect(() => companySuggestionParams.parse({ domain: 'a'.repeat(513) })).toThrow(ZodError);
+  });
+});
+
+describe('the tags (ADR-0091)', () => {
+  it('filters the list by tags of the ticket and of its company, each as the parameter repeated or one value', () => {
+    expect(ticketListQuery.parse({ tagId: [ID, ID], companyTagId: ID })).toMatchObject({ tagId: [ID, ID], companyTagId: [ID] });
+    expect(ticketListQuery.safeParse({ tagId: 'churn' }).success).toBe(false);
+    expect(ticketStatusCountsQuery.parse({ productId: ID, tagId: ID, companyTagId: ID })).toMatchObject({ tagId: [ID], companyTagId: [ID] });
+    expect(ticketSearchBody.parse({ q: 'login', tagId: [ID], companyTagId: [ID] })).toMatchObject({ tagId: [ID], companyTagId: [ID] });
+  });
+
+  it('takes a name of 1 to 50 characters and a color of the palette or none, and nothing else', () => {
+    expect(addTagBody.parse({ name: '  Riesgo de churn ', color: 'red' })).toEqual({ name: 'Riesgo de churn', color: 'red' });
+    expect(addTagBody.parse({ name: '😀'.repeat(50) }).name).toHaveLength(100);
+    expect(addTagBody.safeParse({ name: 'a'.repeat(51) }).success).toBe(false);
+    expect(addTagBody.safeParse({ name: '  ' }).success).toBe(false);
+    expect(addTagBody.safeParse({ name: 'VIP', color: 'black' }).success).toBe(false);
+    expect(addTagBody.safeParse({ name: 'VIP', productId: ID }).success).toBe(false);
+    expect(tagColorBody.parse({ color: null })).toEqual({ color: null });
+  });
+
+  it('changes the tags of a ticket by ids to add and to remove, and sets the whole set of a company', () => {
+    expect(ticketTagsBody.parse({ add: [ID], remove: [] })).toEqual({ add: [ID], remove: [] });
+    expect(ticketTagsBody.safeParse({ add: [ID] }).success).toBe(false);
+    expect(ticketTagsBody.safeParse({ add: ['VIP'], remove: [] }).success).toBe(false);
+    expect(companyTagsBody.parse({ tagIds: [] })).toEqual({ tagIds: [] });
+    expect(companyTagsBody.safeParse({ tagIds: Array.from({ length: 51 }, () => ID) }).success).toBe(false);
   });
 });

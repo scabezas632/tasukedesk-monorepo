@@ -138,3 +138,21 @@ describe('automation-rule-draft', () => {
     ).toEqual({ type: 'TIME', after: { amount: 2, unit: 'MINUTES' }, status: null });
   });
 });
+
+// ADR-0091 §5: a tag condition or action needs a tag before the rule is sent.
+describe('a draft that names tags', () => {
+  it('asks for a tag in a tag condition and in a tag action', () => {
+    const draft = { ...emptyRuleDraft(), name: 'Churn' };
+    expect(ruleDraftValidationIssue({ ...draft, conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: '' }], any: [] } })).toBe('condition');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: '' }] })).toBe('tag');
+    expect(ruleDraftValidationIssue({ ...draft, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS_NOT', value: 'tg' }], any: [] }, actions: [{ type: 'REMOVE_TICKET_TAG', tagId: 'tg' }] })).toBeUndefined();
+  });
+});
+
+describe('a draft that names one tag in two tag actions (ADR-0091 §5, L11)', () => {
+  it('is refused before it is sent: the API answers DUPLICATE', () => {
+    const draft = { ...emptyRuleDraft(), name: 'Churn' };
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: 'tg' }, { type: 'REMOVE_TICKET_TAG', tagId: 'tg' }] })).toBe('tagRepeated');
+    expect(ruleDraftValidationIssue({ ...draft, actions: [{ type: 'ADD_TICKET_TAG', tagId: 'tg' }, { type: 'ADD_TICKET_TAG', tagId: 'other' }] })).toBeUndefined();
+  });
+});

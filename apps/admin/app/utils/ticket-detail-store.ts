@@ -228,6 +228,16 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
         () => ok('tickets.toast.topicChanged'),
         () => true,
       ),
+    /**
+     * ADR-0091 §2: the tags to add and to take away, in one change (two agents tagging at once do not undo each other). It works on a closed or discarded ticket too. The refusal stays
+     * in `state.failure` for the dialog that asked; a chip removed from the header says it in a toast.
+     */
+    changeTags: (tags: { readonly add: readonly string[]; readonly remove: readonly string[] }, quiet = false) =>
+      change(
+        (id) => send(id, 'tags', 'POST', { add: [...tags.add], remove: [...tags.remove] }),
+        () => ok('tickets.toast.tagsChanged'),
+        () => quiet,
+      ),
     changeSubject: (subject: string | null) =>
       change(
         (id) => send(id, 'subject', 'PUT', { subject }),

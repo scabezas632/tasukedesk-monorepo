@@ -20,6 +20,7 @@ import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import TopicDialog from './TopicDialog.vue';
+import TicketTagsDialog from './TicketTagsDialog.vue';
 import NoteComposer from './NoteComposer.vue';
 import AddressBounceNotice from './AddressBounceNotice.vue';
 import ReplyComposer from './ReplyComposer.vue';
@@ -47,8 +48,8 @@ import { canRelateTickets } from '../../utils/ticket-relations';
  * `workflows` is the page's loader of workflow versions, shared with the board so a version is read once per page; without it the detail reads its own.
  */
 const props = withDefaults(
-  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean }>(),
-  { focusEscalations: false, workflows: undefined, canExpand: false, expanded: false },
+  defineProps<{ ticketId: string; me: AgentMe; lookup: Lookup; now: number; canGoPrevious: boolean; canGoNext: boolean; showBack: boolean; focusEscalations?: boolean; workflows?: WorkflowVersions; canExpand?: boolean; expanded?: boolean; refreshDirectory?: () => Promise<unknown> }>(),
+  { focusEscalations: false, workflows: undefined, canExpand: false, expanded: false, refreshDirectory: () => Promise.resolve() },
 );
 /**
  * `back` leaves the ticket: the back button where the ticket replaces the list, the close button where it sits beside it (both do what Escape does on the page). `expand` asks the page
@@ -123,6 +124,25 @@ async function changeTopic(topicId: string): Promise<void> {
   if (done) changingTopic.value = false;
   else topicFailure.value = store.state.failure ?? 'UNKNOWN';
 }
+/**
+ * The tags of the open ticket (ADR-0091 §2): the dialog belongs to the ticket it was opened on and keeps the reason of a refusal; a chip's button takes its tag away at once, and a refusal
+ * of that is a toast. A tag created or restored from the dialog reads the product's catalog again (`refreshDirectory`), so it is named.
+ */
+const changingTags = ref(false);
+const tagsFailure = ref<string>();
+const openTags = (): void => {
+  tagsFailure.value = undefined;
+  changingTags.value = true;
+};
+async function changeTags(change: { add: string[]; remove: string[] }): Promise<void> {
+  const forTicket = props.ticketId;
+  tagsFailure.value = undefined;
+  const done = await store.changeTags(change, true);
+  if (forTicket !== props.ticketId) return;
+  if (done) changingTags.value = false;
+  else tagsFailure.value = store.state.failure ?? 'UNKNOWN';
+}
+const removeTag = (tagId: string): Promise<boolean> => store.changeTags({ add: [], remove: [tagId] });
 const askSplit = (messageId: string): void => {
   splitting.value = messageId;
   splittingFor.value = props.ticketId;
@@ -166,6 +186,7 @@ watch(
     confirmingSplit.value = false;
     linkingCompany.value = false;
     changingTopic.value = false;
+    changingTags.value = false;
     replyingRelated.value = false;
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
@@ -478,6 +499,8 @@ const onTouchEnd = (event: TouchEvent): void => {
           :assign-targets="targets"
           :busy="store.state.busy"
           @change-topic="openTopic"
+          @edit-tags="openTags"
+          @remove-tag="removeTag"
           @change-priority="store.changePriority"
           @assign="store.assign"
           @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
@@ -690,6 +713,19 @@ const onTouchEnd = (event: TouchEvent): void => {
         :error="topicFailure"
         @submit="changeTopic"
         @close="changingTopic = false"
+      />
+      <TicketTagsDialog
+        :key="`tags-${ticketId}`"
+        :open="changingTags"
+        :product-id="ticket.productId"
+        :tags="lookup.tags()"
+        :current="ticket.tagIds"
+        :can-create="capabilities.createTag"
+        :busy="store.state.busy"
+        :error="tagsFailure"
+        :refresh="refreshDirectory"
+        @submit="changeTags"
+        @close="changingTags = false"
       />
       <CompanyLinkDialog
         :key="`company-${ticketId}`"

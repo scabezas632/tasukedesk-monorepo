@@ -14,6 +14,7 @@ import SlaBadge from '../sla/SlaBadge.vue';
 import AssigneePicker from './AssigneePicker.vue';
 import TicketCheckbox from './TicketCheckbox.vue';
 import TicketContextMenu from './TicketContextMenu.vue';
+import ListItemTags from '../tags/ListItemTags.vue';
 
 /**
  * One ticket on the kanban board (ADR-0064 §6): the row's data without the status, which the column already says. The tape leads (priority and waiting time), then the number (the
@@ -131,6 +132,11 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
           :title="item.contact.displayName"
         >{{ item.contact.displayName }}</span>
       </p>
+      <ListItemTags
+        :tag-ids="item.tagIds"
+        :company-tag-ids="item.companyTagIds"
+        :lookup="lookup"
+      />
       <div class="card__foot">
         <AssigneePicker
           v-if="assigneePicker !== undefined"

@@ -154,3 +154,33 @@ describe('AutomationRuleActionEditor', () => {
     });
   });
 });
+
+// ADR-0091 §5: a rule adds or removes a tag of the ticket; only active tags are chosen, and one the rule names that was archived since stays, marked.
+describe('a tag action', () => {
+  const CHURN = '00000000-0000-7000-8000-0000000000c1';
+  const OLD = '00000000-0000-7000-8000-0000000000c2';
+  const tagged = createLookup({
+    ...EMPTY_DIRECTORY,
+    tags: [
+      { id: CHURN, productId: 'p', name: 'Riesgo de churn', color: 'red', archived: false },
+      { id: OLD, productId: 'p', name: 'Migración', color: null, archived: true },
+    ],
+  });
+  const make = (modelValue: AutomationAction) => mount(AutomationRuleActionEditor, { props: { index: 0, productId: 'p', lookup: tagged, modelValue } });
+
+  it('is offered as «Agregar etiqueta al ticket» and «Quitar etiqueta del ticket», starting on the first active tag', async () => {
+    const wrapper = make({ type: 'SET_PRIORITY', priority: 'NORMAL' });
+    const type = wrapper.get('select');
+    expect(type.findAll('option').map((o) => o.text())).toEqual(expect.arrayContaining([es.config.automations.runs.action.ADD_TICKET_TAG, es.config.automations.runs.action.REMOVE_TICKET_TAG]));
+    await type.setValue('REMOVE_TICKET_TAG');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ type: 'REMOVE_TICKET_TAG', tagId: CHURN });
+  });
+
+  it('chooses among the active tags and keeps an archived one it names, marked', async () => {
+    const wrapper = make({ type: 'ADD_TICKET_TAG', tagId: OLD });
+    const tag = wrapper.findAll('select')[1]!;
+    expect(tag.findAll('option').map((o) => o.text())).toEqual(['Riesgo de churn', es.tags.archivedName.replace('{name}', 'Migración')]);
+    await tag.setValue(CHURN);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ type: 'ADD_TICKET_TAG', tagId: CHURN });
+  });
+});

@@ -393,3 +393,27 @@ describe('the breached filter', () => {
     expect(box(make({ view: 'discarded' })).exists()).toBe(false);
   });
 });
+
+// ADR-0091 §4: the tags of the ticket and those of its company are two filters, each of several values; an archived tag stays a choice (tickets keep it), marked.
+describe('the tag filters', () => {
+  const CHURN = '3d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+  const OLD = '4d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+  const tags = [{ id: CHURN, name: 'Riesgo de churn', archived: false }, { id: OLD, name: 'Migración', archived: true }];
+
+  it('offer every tag of the catalog, an archived one marked, and filter by the tags of the ticket and of its company apart', async () => {
+    const wrapper = make({ tags });
+    expect(await openFilter(wrapper, 'tag')).toEqual(['Riesgo de churn', 'Migración (archivada)']);
+    await pick(wrapper, 'tag', 'Migración (archivada)');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', tagIds: [OLD] });
+    expect(await openFilter(wrapper, 'company-tag')).toEqual(['Riesgo de churn', 'Migración (archivada)']);
+    await pick(wrapper, 'company-tag', 'Riesgo de churn');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', companyTagIds: [CHURN] });
+  });
+
+  it('show a chip per tag that says which filter it is and takes only that tag off', async () => {
+    const wrapper = make({ tags, filters: { sort: 'triage', tagIds: [CHURN], companyTagIds: [OLD] } });
+    expect(wrapper.findAll('[data-part="chip"]').map((chip) => chip.text())).toEqual(['Etiqueta del ticket: Riesgo de churn', 'Etiqueta de la empresa: Migración (archivada)']);
+    await wrapper.findAll('[data-part="chip-remove"]')[0]!.trigger('click');
+    expect(lastUpdate(wrapper)).toEqual({ sort: 'triage', companyTagIds: [OLD] });
+  });
+});

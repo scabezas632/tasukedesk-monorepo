@@ -233,7 +233,17 @@
     "TICKETS_OF_SEVERAL_PRODUCTS": "Los tickets seleccionados son de varios productos. Una acción en bloque cambia tickets de un solo producto.",
     "NO_TRANSITION_TO_CATEGORY": "Su flujo no lleva desde su estado a ningún estado de esa categoría.",
     "SEVERAL_TRANSITIONS_TO_CATEGORY": "Su flujo lleva a más de un estado de esa categoría: cámbialo desde el ticket.",
-    "INTERNAL_ERROR": "Algo falló al cambiar este ticket; no se cambió. Inténtalo de nuevo."
+    "INTERNAL_ERROR": "Algo falló al cambiar este ticket; no se cambió. Inténtalo de nuevo.",
+    "TAG_NAME_TAKEN": "Ya hay una etiqueta con ese nombre en el producto, activa o archivada.",
+    "TAG_CATALOG_FULL": "El producto ya tiene el máximo de 500 etiquetas (las archivadas cuentan).",
+    "TAG_NOT_FOUND": "Esa etiqueta no existe en este producto.",
+    "TAG_ARCHIVED": "Esa etiqueta está archivada: restáurala antes de cambiarla.",
+    "TAG_NOT_AVAILABLE": "Esa etiqueta ya no está activa en este producto.",
+    "TAG_CHANGE_NOT_ALLOWED": "No puedes cambiar las etiquetas de este ticket.",
+    "TICKET_TAG_LIMIT_REACHED": "Un ticket tiene como máximo 50 etiquetas.",
+    "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
+    "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
+    "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa."
   },
   "tickets": {
     "priority": {
@@ -373,7 +383,8 @@
       "topicChanged": "Tema cambiado.",
       "replyScheduled": "Respuesta programada: puedes deshacerla durante unos segundos",
       "replyCancelled": "Respuesta deshecha: el texto volvió al editor",
-      "replyResent": "Respuesta reenviada"
+      "replyResent": "Respuesta reenviada",
+      "tagsChanged": "Etiquetas actualizadas."
     },
     "company": {
       "title": "Empresa de {name}",
@@ -816,7 +827,8 @@
         "NOTICE_NOT_SENT": "No se envió el correo de la encuesta",
         "EXCLUDED_COMPANY": "La empresa del contacto está excluida de la encuesta",
         "EXCLUDED_TOPIC": "El tema del ticket está excluido de la encuesta"
-      }
+      },
+      "noTags": "ninguna"
     },
     "imported": {
       "label": "{system} #{number}",
@@ -1035,7 +1047,8 @@
       "automations": "Automatizaciones",
       "mailbox": "Casilla de correo",
       "slack": "Slack",
-      "quickReplies": "Respuestas rápidas"
+      "quickReplies": "Respuestas rápidas",
+      "tags": "Etiquetas"
     },
     "platform": {
       "title": "Organización",
@@ -1182,7 +1195,11 @@
       "subtopics": "Incluir subtemas",
       "withSubtopics": "{topic} (con subtemas)",
       "breached": "Vencidos",
-      "breachedChip": "SLA vencido"
+      "breachedChip": "SLA vencido",
+      "tag": "Etiqueta del ticket",
+      "tagAll": "Etiqueta",
+      "companyTag": "Etiqueta de la empresa",
+      "companyTagAll": "Etiqueta de empresa"
     },
     "table": {
       "label": "Tickets",
@@ -1395,7 +1412,8 @@
       "tickets": "Tickets",
       "contacts": "Contactos",
       "policies": "Políticas",
-      "settings": "Configuración"
+      "settings": "Configuración",
+      "tags": "Etiquetas"
     },
     "history": {
       "title": "Tickets de la empresa",
@@ -1419,6 +1437,17 @@
       "description": "La política de SLA que se aplica a esta empresa en cada producto en el que tienes un rol. La cambia el administrador de cada producto en Producto › SLA.",
       "default": "Por defecto ({name})",
       "edit": "Cambiar las políticas en Producto › SLA"
+    },
+    "tags": {
+      "description": "Las etiquetas de la empresa en cada producto. Todo agente del producto las ve en la bandeja y las reglas pueden usarlas; solo el administrador del producto las cambia.",
+      "none": "Sin etiquetas",
+      "edit": "Cambiar etiquetas",
+      "editOf": "Cambiar las etiquetas en {product}",
+      "editTitle": "Etiquetas en {product}",
+      "choices": "Etiquetas del producto",
+      "emptyCatalog": "El producto aún no tiene etiquetas activas. Créalas en Producto › Etiquetas.",
+      "full": "Ya hay {max} etiquetas elegidas, el máximo de una empresa en un producto.",
+      "noProducts": "No tienes un rol en ningún producto."
     }
   },
   "contacts": {
@@ -1666,7 +1695,13 @@
       "teamRenamed": "Equipo renombrado.",
       "productRenamed": "Producto renombrado.",
       "suggestionDismissed": "Sugerencia descartada.",
-      "suggestionRestored": "Sugerencia restaurada."
+      "suggestionRestored": "Sugerencia restaurada.",
+      "tagAdded": "Etiqueta creada.",
+      "tagRenamed": "Etiqueta renombrada.",
+      "tagRecolored": "Color de la etiqueta cambiado.",
+      "tagArchived": "Etiqueta archivada.",
+      "tagRestored": "Etiqueta restaurada.",
+      "companyTagsChanged": "Etiquetas de la empresa actualizadas."
     },
     "roles": {
       "AGENT": "Agente",
@@ -2139,7 +2174,9 @@
           "COMPANY": "Empresa",
           "SLA": "SLA",
           "STATUS_CATEGORY": "Categoría de estado",
-          "STATUS": "Estado"
+          "STATUS": "Estado",
+          "TICKET_TAG": "Etiqueta del ticket",
+          "COMPANY_TAG": "Etiqueta de la empresa"
         },
         "origin": {
           "NEW": "Solicitud nueva",
@@ -2154,6 +2191,10 @@
           "PAUSED": "Pausado",
           "MET": "Cumplido",
           "STOPPED": "Detenido"
+        },
+        "operatorHas": {
+          "IS": "tiene",
+          "IS_NOT": "no tiene"
         }
       },
       "editor": {
@@ -2221,8 +2262,11 @@
           "quickReply": "Elige una respuesta rápida.",
           "notifyTeam": "Elige un equipo.",
           "notifyAgents": "Elige al menos un agente.",
-          "condition": "Completa cada condición (equipo y estado necesitan un valor)."
-        }
+          "condition": "Completa cada condición (equipo, estado y etiqueta necesitan un valor).",
+          "tag": "Elige una etiqueta activa.",
+          "tagRepeated": "Una regla nombra cada etiqueta una sola vez entre sus acciones de etiqueta."
+        },
+        "tag": "Etiqueta"
       }
     },
     "satisfactionSurvey": {
@@ -2702,6 +2746,46 @@
           "DELETED": "Eliminada"
         }
       }
+    },
+    "tags": {
+      "title": "Etiquetas",
+      "description": "Marcas internas que los agentes aplican a tickets y empresas, además del tema. Nunca las ve el cliente. Una etiqueta archivada deja de ofrecerse, pero sigue donde está aplicada y en los filtros.",
+      "add": "Nueva etiqueta",
+      "addTitle": "Nueva etiqueta",
+      "empty": {
+        "title": "Aún no hay etiquetas",
+        "text": "Las etiquetas marcan contexto, como «riesgo de churn», y filtran la bandeja. Crea la primera."
+      },
+      "table": "Etiquetas del producto",
+      "columns": {
+        "tag": "Etiqueta",
+        "state": "Estado"
+      },
+      "active": "Activa",
+      "color": "Color",
+      "colors": {
+        "none": "Sin color",
+        "gray": "Gris",
+        "red": "Rojo",
+        "orange": "Naranja",
+        "yellow": "Amarillo",
+        "green": "Verde",
+        "teal": "Turquesa",
+        "blue": "Azul",
+        "purple": "Morado",
+        "pink": "Rosa"
+      },
+      "nameTooLong": "El nombre admite hasta {max} caracteres.",
+      "edit": "Editar",
+      "editTitle": "Editar {tag}",
+      "archive": "Archivar",
+      "archiveTitle": "Archivar {tag}",
+      "archiveText": "Las etiquetas no se borran: sigue en los tickets y empresas que la tienen y en los filtros, marcada como archivada, pero deja de ofrecerse. Su nombre sigue ocupado.",
+      "archiveSubmit": "Archivar etiqueta",
+      "restore": "Restaurar",
+      "restoreTitle": "Restaurar {tag}",
+      "restoreText": "La etiqueta vuelve a ofrecerse con su nombre y su color.",
+      "restoreSubmit": "Restaurar etiqueta"
     }
   },
   "platform": {
@@ -4389,6 +4473,32 @@
       "connected": "Cuenta de Zendesk conectada.",
       "tested": "Prueba terminada: {outcome}.",
       "disconnected": "Cuenta de Zendesk desconectada."
+    }
+  },
+  "tags": {
+    "remove": "Quitar la etiqueta {name}",
+    "archivedSuffix": "(archivada)",
+    "archivedName": "{name} (archivada)",
+    "noPersonalData": "Todos los agentes del producto ven los nombres de las etiquetas: no escribas datos personales.",
+    "restoreOffer": "La etiqueta «{name}» está archivada. Puedes restaurarla en lugar de crear otra con el mismo nombre.",
+    "restoreAndChoose": "Restaurar y elegir",
+    "ticket": {
+      "label": "Etiquetas",
+      "listLabel": "Etiquetas del ticket",
+      "none": "Sin etiquetas",
+      "edit": "Editar etiquetas",
+      "title": "Etiquetas del ticket",
+      "search": "Buscar etiqueta",
+      "searchOrCreate": "Buscar o crear etiqueta",
+      "create": "Crear la etiqueta «{name}»",
+      "choices": "Etiquetas del producto",
+      "emptyCatalog": "El producto aún no tiene etiquetas.",
+      "noMatch": "Ninguna etiqueta activa coincide.",
+      "full": "Ya hay {max} etiquetas elegidas, el máximo de un ticket."
+    },
+    "company": {
+      "listLabel": "Etiquetas de la empresa",
+      "short": "Empresa"
     }
   }
 }

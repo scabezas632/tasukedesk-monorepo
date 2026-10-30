@@ -45,3 +45,20 @@ describe('createAutomationRuleBody (ADR-0085 BFF)', () => {
     expect(createAutomationRuleBody.safeParse(time(8_761, 'HOURS')).success).toBe(false);
   });
 });
+
+describe('tag conditions and actions (ADR-0091 §5)', () => {
+  const TAG = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+  it('accepts the conditions on the tags of the ticket and of its company, and the actions that add or remove a ticket tag', () => {
+    const body = {
+      ...base,
+      conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: TAG }], any: [{ field: 'COMPANY_TAG', operator: 'IS_NOT', value: TAG }] },
+      actions: [{ type: 'ADD_TICKET_TAG', tagId: TAG }, { type: 'REMOVE_TICKET_TAG', tagId: TAG }],
+    };
+    expect(createAutomationRuleBody.safeParse(body).success).toBe(true);
+  });
+
+  it('refuses a tag condition or action without a tag id', () => {
+    expect(createAutomationRuleBody.safeParse({ ...base, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: null }], any: [] } }).success).toBe(false);
+    expect(createAutomationRuleBody.safeParse({ ...base, actions: [{ type: 'ADD_TICKET_TAG', tagId: '' }] }).success).toBe(false);
+  });
+});

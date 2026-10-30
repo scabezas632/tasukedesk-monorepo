@@ -12,6 +12,8 @@ export const CONDITION_FIELDS = [
   'SLA',
   'STATUS_CATEGORY',
   'STATUS',
+  'TICKET_TAG',
+  'COMPANY_TAG',
 ] as const satisfies readonly AutomationCondition['field'][];
 
 export type ConditionField = (typeof CONDITION_FIELDS)[number];
@@ -38,6 +40,9 @@ export function emptyCondition(field: ConditionField = 'PRIORITY'): AutomationCo
       return { field, operator: 'IS', value: 'OPEN' };
     case 'STATUS':
       return { field, operator: 'IS', value: '' };
+    case 'TICKET_TAG':
+    case 'COMPANY_TAG':
+      return { field, operator: 'IS', value: '' };
   }
 }
 
@@ -61,10 +66,16 @@ export interface ChoiceOption {
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /**
- * How the editor names a status, topic or agent a rule still references (ADR-0085): one archived or deactivated since keeps its
+ * How the editor names a status, topic, agent or tag a rule still references (ADR-0085): one archived or deactivated since keeps its
  * name with a mark, an id the directory no longer has reads as unavailable. Live items keep their plain name.
  */
-export function referenceLabel(lookup: Lookup, kind: 'status' | 'topic' | 'agent', id: string, t: Translate): string {
+export function referenceLabel(lookup: Lookup, kind: 'status' | 'topic' | 'agent' | 'tag', id: string, t: Translate): string {
+  if (kind === 'tag') {
+    // ADR-0091 §5: a tag archived since keeps its name, marked; the rule's run history says when it could not apply.
+    const tag = lookup.tag(id);
+    if (tag === undefined) return t('config.automations.editor.referenceMissing');
+    return tag.archived ? t('tags.archivedName', { name: tag.name }) : tag.name;
+  }
   if (kind === 'agent') {
     const agent = lookup.agent(id);
     if (agent === undefined) return t('config.automations.editor.referenceMissing');

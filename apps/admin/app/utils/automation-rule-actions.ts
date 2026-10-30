@@ -14,6 +14,10 @@ export function defaultAutomationAction(type: string): AutomationAction {
       return { type: 'NOTIFY_AGENTS', recipients: { kind: 'ASSIGNEE' }, text: '' };
     case 'SET_TOPIC':
       return { type: 'SET_TOPIC', topicId: '' };
+    case 'ADD_TICKET_TAG':
+      return { type: 'ADD_TICKET_TAG', tagId: '' };
+    case 'REMOVE_TICKET_TAG':
+      return { type: 'REMOVE_TICKET_TAG', tagId: '' };
     default:
       return { type: 'SET_PRIORITY', priority: 'NORMAL' };
   }
@@ -23,6 +27,8 @@ export const ACTION_TYPES = [
   'SET_PRIORITY',
   'SET_ASSIGNEE',
   'SET_TOPIC',
+  'ADD_TICKET_TAG',
+  'REMOVE_TICKET_TAG',
   'SET_STATUS_CATEGORY',
   'ADD_INTERNAL_NOTE',
   'NOTIFY_AGENTS',

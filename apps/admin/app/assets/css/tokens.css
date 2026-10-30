@@ -95,6 +95,20 @@
   --color-state-configured-line: var(--color-state-on-line);
   --color-state-configured-mark: var(--color-success-line); /* the check */
 
+  /*
+   * ADR-0091 §1: the fixed palette of a tag, drawn only as the small mark before its name (the name carries the meaning, never the color alone). Each mark is at least 3:1 on white and
+   * on the sunken chip. None is a triage or a seal colour: a tag never looks like a priority or a status.
+   */
+  --color-tag-gray: #6b7280;
+  --color-tag-red: #d14343;
+  --color-tag-orange: #c2620c;
+  --color-tag-yellow: #9c7c06;
+  --color-tag-green: #2f8a4a;
+  --color-tag-teal: #0f8282;
+  --color-tag-blue: #2563eb;
+  --color-tag-purple: #7c3aed;
+  --color-tag-pink: #c0347d;
+
   /* Type */
   --font-ui: 'Zen Kaku Gothic New', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-title: 'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif; /* titles, ticket numbers, tape codes */

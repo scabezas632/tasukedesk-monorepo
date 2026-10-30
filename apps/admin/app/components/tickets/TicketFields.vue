@@ -9,6 +9,8 @@ import { PRIORITIES } from '../../utils/ticket-query';
 import type { PriorityName } from '../../utils/ticket-query';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
 import UiSelect from '../ui/UiSelect.vue';
+import TagChips from '../tags/TagChips.vue';
+import { tagViews } from '../../utils/tags';
 
 /**
  * The facts of an open ticket, each once, as label and value rows in its header: Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control, changed in
@@ -33,6 +35,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** Opens the choice of the topic (the dialog of the hierarchy, ADR-0042). */
   'change-topic': [];
+  /** Opens the choice of the tags (ADR-0091 §2); a chip's button takes its tag away at once. */
+  'edit-tags': [];
+  'remove-tag': [tagId: string];
   'change-priority': [priority: PriorityName];
   /** `null` takes the ticket away from who has it (ADR-0063 §3). */
   assign: [agentId: string | null];
@@ -45,6 +50,8 @@ const refusedId = useId();
 
 /** ADR-0042: the whole path of the topic («Aplicación Mobile › Problema de Login»). */
 const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPath(props.ticket.topicId)?.join(t('common.pathSeparator')), t('inbox.row.noTopic')));
+/** ADR-0091 §2: the tags in the order they were added, named from the catalog; an archived one stays, marked. */
+const tags = computed(() => tagViews(props.ticket.tagIds, props.lookup));
 const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
 const priorityOptions = computed(() => PRIORITIES.map((value) => ({ value, label: t(`tickets.priority.${value}`) })));
@@ -111,6 +118,37 @@ function pickStatus(value: string): void {
         class="fields__value"
         data-part="topic"
       >{{ topic }}</span>
+    </div>
+
+    <div class="fields__row">
+      <span class="fields__label">{{ t('tags.ticket.label') }}</span>
+      <div
+        class="fields__tags"
+        data-part="ticket-tags"
+      >
+        <TagChips
+          :tags="tags"
+          :label="t('tags.ticket.listLabel')"
+          :removable="capabilities.tags"
+          :disabled="busy"
+          @remove="(tagId) => emit('remove-tag', tagId)"
+        />
+        <span
+          v-if="tags.length === 0 && !capabilities.tags"
+          class="fields__muted"
+        >{{ t('tags.ticket.none') }}</span>
+        <button
+          v-if="capabilities.tags"
+          type="button"
+          class="fields__add-tag"
+          data-part="edit-tags"
+          aria-haspopup="dialog"
+          :disabled="busy || undefined"
+          @click="emit('edit-tags')"
+        >
+          {{ t('tags.ticket.edit') }}
+        </button>
+      </div>
     </div>
 
     <div class="fields__row">
@@ -266,6 +304,41 @@ function pickStatus(value: string): void {
 }
 
 .fields__picker:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fields__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  min-height: var(--control-height);
+}
+
+.fields__muted {
+  color: var(--color-ink-muted);
+}
+
+/* «Editar etiquetas» is a quiet link-like button: the chips are the value, the button only opens the choice. */
+.fields__add-tag {
+  min-height: 1.75rem;
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-action);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.fields__add-tag:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
+.fields__add-tag:disabled {
   opacity: 0.6;
   cursor: default;
 }

@@ -28,7 +28,10 @@ const action = computed({
 const type = computed({
   get: () => action.value.type,
   set: (value: string) => {
-    action.value = defaultAutomationAction(value);
+    const next = defaultAutomationAction(value);
+    // ADR-0091 §5: a tag action starts on the first active tag, as a status condition starts on a status.
+    const tag = props.lookup.activeTags()[0];
+    action.value = (next.type === 'ADD_TICKET_TAG' || next.type === 'REMOVE_TICKET_TAG') && tag !== undefined ? { ...next, tagId: tag.id } : next;
   },
 });
 
@@ -49,6 +52,13 @@ const topicOptions = computed(() =>
   })),
 );
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
+/** ADR-0091 §5: only active tags are chosen; one the rule names that was archived since stays, marked (the API refuses to save it: `AUTOMATION_RULE_TAG_UNAVAILABLE`). */
+const tagOptions = computed(() => props.lookup.activeTags().map((tag) => ({ value: tag.id, label: tag.name })));
+const heldTag = (id: string): string => referenceLabel(props.lookup, 'tag', id, t);
+const setTag = (tagId: string): void => {
+  const current = action.value;
+  if (current.type === 'ADD_TICKET_TAG' || current.type === 'REMOVE_TICKET_TAG') action.value = { type: current.type, tagId };
+};
 
 /** A topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
 const held = (kind: 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
@@ -183,6 +193,13 @@ const setNotifyText = (text: string): void => {
       :label="t('config.automations.editor.topic')"
       :options="withReferenced(topicOptions, action.topicId, held('topic'))"
       @update:model-value="(topicId) => (action = { type: 'SET_TOPIC', topicId })"
+    />
+    <UiSelect
+      v-else-if="action.type === 'ADD_TICKET_TAG' || action.type === 'REMOVE_TICKET_TAG'"
+      :model-value="action.tagId"
+      :label="t('config.automations.editor.tag')"
+      :options="withReferenced(tagOptions, action.tagId, heldTag)"
+      @update:model-value="setTag"
     />
     <UiSelect
       v-else-if="action.type === 'SET_STATUS_CATEGORY'"

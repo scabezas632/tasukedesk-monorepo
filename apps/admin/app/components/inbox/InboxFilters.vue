@@ -11,7 +11,8 @@ import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import SortSelect from './SortSelect.vue';
 
 /**
- * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic and team, so one search combines several values of
+ * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic, team, ticket tag and company tag (ADR-0091 §4, shown
+ * once the product has tags), so one search combines several values of
  * each (OR within a filter, AND across them; the API decides), the «Vencidos» toggle (ADR-0058 §4) and, on a phone, the order of the list. A multi-select's button says what it
  * filters and what is chosen; its group of checkboxes is named in full. When the row does not fit (a phone, or the list beside an open ticket) the controls fold behind a "Filters"
  * button, and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond what is being typed: each change is a new `Filters`.
@@ -26,6 +27,8 @@ const props = withDefaults(defineProps<{
   /** The active topics, each named by its path; `hasChildren` says whether the filter can bring its subtopics in (ADR-0042). */
   topics: ReadonlyArray<{ id: string; name: string; hasChildren?: boolean }>;
   teams: ReadonlyArray<{ id: string; name: string }>;
+  /** ADR-0091 §4: every tag of the product's catalog; an archived one is still a choice (tickets and companies keep it), marked. */
+  tags?: ReadonlyArray<{ id: string; name: string; archived: boolean }>;
   agents: ReadonlyArray<{ id: string; displayName: string }>;
   /** The name the rows show for the customer of the history (never their address); `undefined` until a row is known. */
   customerName?: string | undefined;
@@ -33,7 +36,7 @@ const props = withDefaults(defineProps<{
   withSort?: boolean;
   /** The text search on, held by the page (ADR-0082 §5); `undefined` when there is none. */
   searchText?: string | undefined;
-}>(), { customerName: undefined, withSort: false, searchText: undefined });
+}>(), { tags: () => [], customerName: undefined, withSort: false, searchText: undefined });
 const emit = defineEmits<{ 'update:filters': [filters: Filters]; search: [text: string | undefined] }>();
 const { t } = useI18n();
 
@@ -44,7 +47,7 @@ const tooShort = ref(false);
 watch([() => props.filters.number, () => props.searchText], ([number, text]) => (typed.value = number ?? text ?? ''));
 
 /** The filters that take several values, and the single ones. */
-type ListKey = 'statuses' | 'assignees' | 'priorities' | 'topicIds' | 'teamIds';
+type ListKey = 'statuses' | 'assignees' | 'priorities' | 'topicIds' | 'teamIds' | 'tagIds' | 'companyTagIds';
 type Key = ListKey | 'number' | 'contactId' | 'breached' | 'text';
 const showAssignee = computed(() => props.view !== 'assigned' && props.view !== 'unassigned');
 /** No clock runs on a discarded ticket, so the discarded list does not offer «Vencidos». */
@@ -53,6 +56,14 @@ const count = computed(() => chips.value.length);
 
 const assigneeName = (value: string): string =>
   value === 'me' ? t('inbox.filters.me') : value === 'unassigned' ? t('inbox.row.unassigned') : (props.agents.find((agent) => agent.id === value)?.displayName ?? '—');
+
+/** The tags as choices: the active ones by name, then the archived ones, marked. */
+const tagOptions = computed(() =>
+  [...props.tags]
+    .sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name))
+    .map((tag) => ({ value: tag.id, label: tag.archived ? t('tags.archivedName', { name: tag.name }) : tag.name })),
+);
+const tagName = (id: string): string => tagOptions.value.find((option) => option.value === id)?.label ?? '—';
 
 const topicOf = (id: string) => props.topics.find((topic) => topic.id === id);
 
@@ -74,6 +85,8 @@ const chips = computed(() => {
     return f.topicScope === 'subtree' && topic?.hasChildren === true ? t('inbox.filters.withSubtopics', { topic: name }) : name;
   });
   each('teamIds', f.teamIds, t('inbox.filters.team'), (value) => props.teams.find((team) => team.id === value)?.name ?? '—');
+  each('tagIds', f.tagIds, t('inbox.filters.tag'), tagName);
+  each('companyTagIds', f.companyTagIds, t('inbox.filters.companyTag'), tagName);
   if (f.contactId !== undefined) list.push({ key: 'contactId', text: `${t('inbox.filters.customer')}: ${props.customerName ?? t('inbox.filters.thisCustomer')}` });
   if (f.breached === true && showBreached.value) list.push({ key: 'breached', text: t('inbox.filters.breachedChip') });
   return list;
@@ -249,6 +262,26 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           :options="teams.map((team) => ({ value: team.id, label: team.name }))"
           :max="MAX_FILTER_VALUES"
           @update:model-value="change('teamIds', $event)"
+        />
+        <UiMultiSelect
+          v-if="tags.length > 0 || (filters.tagIds?.length ?? 0) > 0"
+          id="filter-tag"
+          :label="t('inbox.filters.tag')"
+          :placeholder="t('inbox.filters.tagAll')"
+          :model-value="filters.tagIds ?? []"
+          :options="tagOptions"
+          :max="MAX_FILTER_VALUES"
+          @update:model-value="change('tagIds', $event)"
+        />
+        <UiMultiSelect
+          v-if="tags.length > 0 || (filters.companyTagIds?.length ?? 0) > 0"
+          id="filter-company-tag"
+          :label="t('inbox.filters.companyTag')"
+          :placeholder="t('inbox.filters.companyTagAll')"
+          :model-value="filters.companyTagIds ?? []"
+          :options="tagOptions"
+          :max="MAX_FILTER_VALUES"
+          @update:model-value="change('companyTagIds', $event)"
         />
         <div
           v-if="showBreached"

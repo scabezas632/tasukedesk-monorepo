@@ -283,7 +283,7 @@ describe('the products of the agent', () => {
 describe('the directory of a product', () => {
   const dir = `/v1/products/${PRODUCT}`;
 
-  it('gathers statuses, topics, teams, agents and companies, following every cursor', async () => {
+  it('gathers statuses, topics, teams, agents, companies and the tag catalog (ADR-0091), following every cursor', async () => {
     const catalog = { productId: PRODUCT, defaultNewStatusId: STATUS, statuses: [{ id: STATUS, name: 'Nuevo', category: 'NEW', archived: false, syncRole: null }] };
     api.stub('GET', `${dir}/statuses`, { status: 200, body: catalog });
     api.stub('GET', `${dir}/topics?limit=100`, { status: 200, body: { items: [{ id: 't1', name: 'Acceso', archived: false }], nextCursor: 'p2' } });
@@ -291,6 +291,8 @@ describe('the directory of a product', () => {
     api.stub('GET', `${dir}/teams?limit=100`, { status: 200, body: { items: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [AGENT] }], nextCursor: null } });
     api.stub('GET', `${dir}/agents?limit=100`, { status: 200, body: { items: [{ id: AGENT, displayName: 'Ada Agent', active: true }], nextCursor: null } });
     api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [{ id: 'c1', name: 'Acme', domains: ['acme.test'] }], nextCursor: null } });
+    const tags = [{ id: 'tg1', productId: PRODUCT, name: 'Riesgo de churn', color: 'red', archived: false }, { id: 'tg2', productId: PRODUCT, name: 'Migración', color: null, archived: true }];
+    api.stub('GET', `${dir}/tags`, { status: 200, body: { items: tags } });
     const response = await send(jar, `/api/products/${PRODUCT}/directory`);
     expect(response.status).toBe(200);
     expect((await response.json()) as unknown).toEqual({
@@ -303,6 +305,7 @@ describe('the directory of a product', () => {
       teams: [{ id: 'team1', name: 'Mesa de ayuda', level: 1, helpDesk: true, memberIds: [AGENT] }],
       agents: [{ id: AGENT, displayName: 'Ada Agent', active: true }],
       companies: [{ id: 'c1', name: 'Acme', domains: ['acme.test'] }],
+      tags,
     });
   });
 
@@ -314,6 +317,7 @@ describe('the directory of a product', () => {
     api.stub('GET', `${dir}/teams?limit=100`, { status: 200, body: { items: [], nextCursor: null } });
     api.stub('GET', `${dir}/agents?limit=100`, { status: 200, body: { items: [], nextCursor: null } });
     api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [], nextCursor: null } });
+    api.stub('GET', `${dir}/tags`, { status: 200, body: { items: [] } });
     const response = await send(jar, `/api/products/${PRODUCT}/directory`);
     expect(response.status).toBe(500);
   });
@@ -324,6 +328,7 @@ describe('the directory of a product', () => {
     api.stub('GET', `${dir}/teams?limit=100`, { status: 200, body: { items: [], nextCursor: null } });
     api.stub('GET', `${dir}/agents?limit=100`, { status: 403, code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' });
     api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [], nextCursor: null } });
+    api.stub('GET', `${dir}/tags`, { status: 200, body: { items: [] } });
     const response = await send(jar, `/api/products/${PRODUCT}/directory`);
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ data: { code: 'PRODUCT_ADMINISTRATION_NOT_ALLOWED' } });

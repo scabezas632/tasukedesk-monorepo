@@ -45,8 +45,8 @@ tag and a "tags changed" rule trigger.
 | T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | 16ec5585 |
 | T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | 210bb1a4 |
 | T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier PASS (no blockers) | 31adde9d |
-| T5 | S5 | delegated (context backstop) | done, verifier pending | (this commit) |
-| T6 | S8 (panel) | inline | pending | |
+| T5 | S5 | delegated (context backstop) | done, verifier PASS (no blockers) | 51906c68 |
+| T6 | S8 (panel) | delegated (context backstop) | done | (this commit) |
 | T7 | S6 checks, ADR `Implementación` field, docs | inline | pending | |
 
 ## Log
@@ -136,3 +136,18 @@ tag and a "tags changed" rule trigger.
   existing unique index) and forgetting those of tickets of that company whose condition no longer holds. Admin: only run-history labels for the two
   actions (en/es); the editor is T6. Also fixed six inbox test fixtures that lacked T4's `tagIds`/`companyTagIds` (admin typecheck failed on a fresh SDK
   build).
+- L12 (T6): S8, panel part. The product directory (`GET /api/products/:id/directory`) now carries the tag catalog (`tags`, archived included), so every
+  screen names tags from the data it already shares; `createLookup` gains `tag`, `tags`, `activeTags`. Decisions not fixed by S8 or the ADR: (1) the catalog is
+  its own page, Producto › Etiquetas (`/product/tags`, section «Tickets», admin only like topics), with one edit dialog for name and color; (2) a tag is a
+  chip with a dot of its palette color (tokens `--color-tag-*`, DESIGN.md «Tag marks»), the name always as text; an archived tag is a hollow dot, muted,
+  with «(archivada)»; (3) the ticket detail shows a «Etiquetas» row under the topic: chips that remove at once (one request) and «Editar etiquetas»,
+  a dialog of checkboxes that sends only `{add, remove}`; it is offered to every agent who sees the ticket, closed and discarded included
+  (`capabilitiesOf().tags`), and its search box creates a tag for the product admin (`createTag`), with the reminder about personal data; on a typed
+  name held by an archived tag, or on `TAG_NAME_TAKEN` (the holder looked for in the catalog on screen, then in the catalog read again), it offers
+  «Restaurar y elegir»; the catalog page offers the same restore from its create dialog; (4) the company page gets a fifth tab «Etiquetas» (members
+  read, the product admin of each product changes its whole set in a dialog); (5) inbox rows and board cards show the ticket's tags, then the
+  company's after the word «Empresa»; the bar gets two multi-selects («Etiqueta», «Etiqueta de empresa», shown once the product has tags, archived
+  tags marked), in the address as `tag` / `companyTag`, sent to the list, the counts and the search; (6) the rule editor reads tag operators as
+  «tiene» / «no tiene», defaults to the first active tag, keeps an archived one it names (marked), and refuses one tag in two tag actions before
+  sending (`tagRepeated`, the API's DUPLICATE); (7) `TAGS_CHANGED` in the history lists names (`, `), an archived one marked, an unknown id as «—»,
+  «ninguna» for an empty side.

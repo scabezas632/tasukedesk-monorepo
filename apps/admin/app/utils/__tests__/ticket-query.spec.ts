@@ -247,3 +247,20 @@ describe('the body of a text search (POST /api/tickets/search)', () => {
     expect(searchBody('discarded', { sort: 'triage', breached: true }, 'p1', 'factura', 'c2')).toEqual({ q: 'factura', productId: 'p1', discarded: true, pageSize: 30, cursor: 'c2' });
   });
 });
+
+// ADR-0091 §4: the tags of the ticket and the tags of its company are two filters of their own, kept in the address and sent to the list, the counts and the search.
+describe('the tag filters', () => {
+  it('read the tags of the ticket and of its company from the address and write them back, each a filter', () => {
+    const filters = filtersFromRoute({ tag: [ID, 'churn', ID.toUpperCase()], companyTag: OTHER });
+    expect(filters).toMatchObject({ tagIds: [ID], companyTagIds: [OTHER] });
+    expect(filtersToRoute(filters)).toEqual({ tag: ID, companyTag: OTHER });
+    expect(hasFilters({ sort: 'triage', companyTagIds: [OTHER] })).toBe(true);
+  });
+
+  it('ask the API for any of the tags of each filter, the list and the search alike', () => {
+    const filters = { sort: 'triage' as const, tagIds: [ID, OTHER], companyTagIds: [OTHER] };
+    expect(listParams('inbox', filters, 'p1')).toMatchObject({ tagId: [ID, OTHER], companyTagId: [OTHER] });
+    expect(searchBody('inbox', filters, 'p1', 'factura')).toMatchObject({ tagId: [ID, OTHER], companyTagId: [OTHER] });
+    expect(listParams('inbox', { sort: 'triage' }, 'p1')).not.toHaveProperty('tagId');
+  });
+});

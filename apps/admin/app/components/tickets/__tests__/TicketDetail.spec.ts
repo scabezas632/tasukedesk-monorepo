@@ -48,7 +48,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -351,6 +351,33 @@ describe('linking the customer to a company', () => {
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     expect((dialogEl(wrapper).element as HTMLDialogElement).open).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// ADR-0091 §2: the tags change from the header, also on a ticket read through the product, in one request with the tags to add and to remove.
+describe('changing the tags of the ticket', () => {
+  it('takes a tag away from its chip with one request', async () => {
+    const wrapper = mountDetail('tk9');
+    await flushPromises();
+    await wrapper.get('[data-part="remove-tag"]').trigger('click');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk9/tags', method: 'POST', body: { add: [], remove: ['tg-churn'] } });
+    wrapper.unmount();
+  });
+
+  it('adds the chosen tags from the dialog and closes it', async () => {
+    const wrapper = mountDetail('tk9');
+    await flushPromises();
+    await wrapper.get('[data-part="edit-tags"]').trigger('click');
+    const dialog = wrapper.findAll('dialog').find((d) => d.text().includes(es.tags.ticket.title))!;
+    expect((dialog.element as HTMLDialogElement).open).toBe(true);
+    const vip = dialog.findAll('.check').find((row) => row.text() === 'VIP')!;
+    await vip.get('input').setValue(true);
+    await dialog.get('[data-part="submit"]').trigger('click');
+    await flushPromises();
+    expect(calls).toContainEqual({ url: '/api/tickets/tk9/tags', method: 'POST', body: { add: ['tg-vip'], remove: [] } });
+    expect((dialog.element as HTMLDialogElement).open).toBe(false);
     wrapper.unmount();
   });
 });

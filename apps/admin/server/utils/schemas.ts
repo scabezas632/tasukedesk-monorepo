@@ -32,6 +32,9 @@ export const ticketListQuery = z
     priority: oneOrMany(z.enum(PRIORITIES)).optional(),
     topicId: oneOrMany(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
+    /** ADR-0091 §4: tickets with any of these tags, and tickets whose company has any of these tags in the product. */
+    tagId: oneOrMany(uuid).optional(),
+    companyTagId: oneOrMany(uuid).optional(),
     companyId: uuid.optional(),
     contactId: uuid.optional(),
     discarded: z.literal('true').optional(),
@@ -173,6 +176,20 @@ export const nameBody = z.object({ name: configName }).strict();
 /** A topic of the tree (ADR-0042): under a parent, or a root without one. Whether the parent is an active topic of the product and the level is allowed is the API's. */
 export const addTopicBody = z.object({ name: configName, parentTopicId: uuid.nullable().optional() }).strict();
 export const moveTopicBody = z.object({ parentTopicId: uuid.nullable() }).strict();
+/**
+ * ADR-0091 §1: a tag of the product's catalog, its name (1 to 50 characters, as the API counts them) and a color of the fixed palette or none. A unique name, the cap of the catalog
+ * and who may change it are the API's.
+ */
+export const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
+const tagName = freeText(50);
+export const addTagBody = z.object({ name: tagName, color: z.enum(TAG_COLORS).nullable().optional() }).strict();
+export const tagNameBody = z.object({ name: tagName }).strict();
+export const tagColorBody = z.object({ color: z.enum(TAG_COLORS).nullable() }).strict();
+export const tagParams = z.object({ tagId: uuid });
+/** ADR-0091 §2: the tags to add to a ticket and the ones to take away, by id (at most 50 each). Whether a tag is active, and the cap of a ticket, are the API's. */
+export const ticketTagsBody = z.object({ add: z.array(uuid).max(50), remove: z.array(uuid).max(50) }).strict();
+/** ADR-0091 §3: the WHOLE set of tags a company has in a product (empty clears it). */
+export const companyTagsBody = z.object({ tagIds: z.array(uuid).max(50) }).strict();
 export const defaultStatusBody = z.object({ statusId: uuid }).strict();
 export const customerIdentityBody = z
   .object({
@@ -252,6 +269,8 @@ export const ticketSearchBody = z
     priority: manyOf(z.enum(PRIORITIES)).optional(),
     topicId: manyOf(uuid).optional(),
     topicScope: z.enum(['topic', 'subtree']).optional(),
+    tagId: manyOf(uuid).optional(),
+    companyTagId: manyOf(uuid).optional(),
     companyId: uuid.optional(),
     contactId: uuid.optional(),
     discarded: z.boolean().optional(),

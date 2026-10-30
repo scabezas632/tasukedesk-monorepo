@@ -14,7 +14,7 @@ export type Sort = (typeof SORTS)[number];
 export const MAX_FILTER_VALUES = 20;
 
 /**
- * What the filter bar holds. Status, assignee, priority, topic and team take several values each: a ticket with any of the values of a filter, and every filter given (the API
+ * What the filter bar holds. Status, assignee, priority, topic, team and the two tag filters take several values each: a ticket with any of the values of a filter, and every filter given (the API
  * decides). A filter that is off is absent, never an empty list. An assignee is `me`, `unassigned` or an agent id; the ids of the rest are the ones of the directory.
  */
 export interface Filters {
@@ -25,6 +25,9 @@ export interface Filters {
   /** ADR-0042: `subtree` also lists the tickets of every topic under each of `topicIds`. Only meaningful with a topic. */
   readonly topicScope?: 'subtree';
   readonly teamIds?: readonly string[];
+  /** ADR-0091 §4: tickets with any of these tags; `companyTagIds`, tickets whose company has any of these tags in the product. Kept in the address as `tag` and `companyTag`. */
+  readonly tagIds?: readonly string[];
+  readonly companyTagIds?: readonly string[];
   readonly sort: Sort;
   /** The search: a Tasuke number (`IBU-1042`) or the Zendesk number of an imported ticket (`Zendesk #12345`, ADR-0078 §5), as `normalizeSearch` keeps it. */
   readonly number?: string;
@@ -95,6 +98,8 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
   const topicIds = many(query.topic, id);
   const topicScope = topicIds === undefined ? undefined : oneOf(query.topicScope, ['subtree'] as const);
   const teamIds = many(query.team, id);
+  const tagIds = many(query.tag, id);
+  const companyTagIds = many(query.companyTag, id);
   const number = typedNumber === undefined ? undefined : normalizeSearch(typedNumber);
   const contactId = id(query.customer);
   const breached = query.breached === 'true' && view !== 'discarded' ? true : undefined;
@@ -106,6 +111,8 @@ export function filtersFromRoute(query: Record<string, unknown>, view?: View): F
     ...(topicIds === undefined ? {} : { topicIds }),
     ...(topicScope === undefined ? {} : { topicScope }),
     ...(teamIds === undefined ? {} : { teamIds }),
+    ...(tagIds === undefined ? {} : { tagIds }),
+    ...(companyTagIds === undefined ? {} : { companyTagIds }),
     ...(number === undefined ? {} : { number }),
     ...(contactId === undefined ? {} : { contactId }),
     ...(breached === undefined ? {} : { breached }),
@@ -126,6 +133,8 @@ export function filtersToRoute(filters: Filters): Record<string, string | string
     ...routeValue('topic', filters.topicIds),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...routeValue('team', filters.teamIds),
+    ...routeValue('tag', filters.tagIds),
+    ...routeValue('companyTag', filters.companyTagIds),
     ...(filters.number === undefined ? {} : { q: filters.number }),
     ...(filters.contactId === undefined ? {} : { customer: filters.contactId }),
     ...(filters.breached === true ? { breached: 'true' } : {}),
@@ -158,6 +167,8 @@ export function listParams(view: View, filters: Filters, productId: string, curs
     ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
+    ...(on(filters.tagIds) ? { tagId: [...filters.tagIds] } : {}),
+    ...(on(filters.companyTagIds) ? { companyTagId: [...filters.companyTagIds] } : {}),
     ...searchParam(filters.number),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: 'true' as const } : {}),
@@ -201,6 +212,8 @@ export function searchBody(view: View, filters: Filters, productId: string, text
     ...(on(filters.topicIds) ? { topicId: [...filters.topicIds] } : {}),
     ...(!on(filters.topicIds) || filters.topicScope === undefined ? {} : { topicScope: filters.topicScope }),
     ...(on(filters.teamIds) ? { ownerTeamId: [...filters.teamIds] } : {}),
+    ...(on(filters.tagIds) ? { tagId: [...filters.tagIds] } : {}),
+    ...(on(filters.companyTagIds) ? { companyTagId: [...filters.companyTagIds] } : {}),
     ...(filters.contactId === undefined ? {} : { contactId: filters.contactId }),
     ...(filters.breached === true && view !== 'discarded' ? { breached: true } : {}),
     ...(view === 'discarded' ? { discarded: true } : {}),

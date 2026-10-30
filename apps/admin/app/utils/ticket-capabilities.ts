@@ -43,6 +43,13 @@ export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
      * the product, ADR-0055 §6; docs/04 «Ver el ticket derivado»).
      */
     triage: open && (worker || ticket.productAccess === true || ticket.escalationAccess === true),
+    /**
+     * The tags (ADR-0091 §2): the same agents who change the topic, everyone who sees the ticket through a role in its product (`readerOf`). Unlike the topic, a closed or discarded
+     * ticket takes them too: tagging is not work and never reopens it.
+     */
+    tags: worker || ticket.productAccess === true || ticket.escalationAccess === true,
+    /** ADR-0091 §1: the administrator of the ticket's product may also create a tag from the ticket's selector, by typing a new name. */
+    createTag: administersProduct(me, ticket.productId),
     /** Golden rule 1: only the members of the owner help desk team write to the customer, whatever their role. The API decides; this hides what it would refuse. */
     reply: open && ownerTeam && ticket.mailboxReadOnly !== true,
     /** The owner team would reply, but the ticket's mailbox is READ_ONLY: the composer is shown locked, with why. The API refuses (409 `MAILBOX_READ_ONLY`). */

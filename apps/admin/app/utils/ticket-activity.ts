@@ -147,9 +147,16 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
       const to = t(`tickets.priority.${entry.to}`);
       return said(entry.type, { from: t(`tickets.priority.${entry.from}`), to }, { to });
     }
-    case 'TAGS_CHANGED':
-      // ADR-0091 §7: told by counts until the panel reads the tag catalog (the history keeps the ids).
-      return said(entry.type, { added: String(entry.addedTagIds.length), removed: String(entry.removedTagIds.length) });
+    case 'TAGS_CHANGED': {
+      // ADR-0091 §7: the history keeps the ids; each tag is told by its CURRENT name (a rename shows here too), an archived one marked, one the catalog does not know as a dash.
+      const tag = (id: string): string => {
+        const known = lookup.tag(id);
+        if (known === undefined) return '—';
+        return known.archived ? t('tags.archivedName', { name: known.name }) : known.name;
+      };
+      const names = (ids: readonly string[]): string => (ids.length === 0 ? t(`${PREFIX}.noTags`) : ids.map(tag).join(', '));
+      return said(entry.type, { added: names(entry.addedTagIds), removed: names(entry.removedTagIds) });
+    }
     case 'COMPANY_CHANGED': {
       const company = (id: string | null): string => (id === null ? t(`${PREFIX}.noCompany`) : (lookup.companyName(id) ?? '—'));
       return said(entry.type, { from: company(entry.fromCompanyId), to: company(entry.toCompanyId) });

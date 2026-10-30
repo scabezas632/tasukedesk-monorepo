@@ -116,3 +116,33 @@ describe('a condition that names something archived or inactive since (ADR-0085)
     expect(values(2)).not.toContain(INACTIVE_AGENT);
   });
 });
+
+// ADR-0091 §5: «the ticket has / has not tag X» and «the ticket's company has / has not tag X».
+describe('a tag condition', () => {
+  const CHURN = '00000000-0000-7000-8000-0000000000c1';
+  const OLD = '00000000-0000-7000-8000-0000000000c2';
+  const tagged = createLookup({
+    ...EMPTY_DIRECTORY,
+    tags: [
+      { id: CHURN, productId: 'p', name: 'Riesgo de churn', color: 'red', archived: false },
+      { id: OLD, productId: 'p', name: 'Migración', color: null, archived: true },
+    ],
+  });
+
+  it('defaults to the first active tag, for the ticket and for its company', async () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup: tagged, modelValue: { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] } } });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('TICKET_TAG');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'TICKET_TAG', operator: 'IS', value: CHURN }], any: [] });
+    await wrapper.get('[data-part="condition-all-0"] select').setValue('COMPANY_TAG');
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({ all: [{ field: 'COMPANY_TAG', operator: 'IS', value: CHURN }], any: [] });
+  });
+
+  it('reads its operators as «tiene» and «no tiene», and offers the active tags only, keeping an archived one it names, marked', () => {
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup: tagged, modelValue: { all: [{ field: 'COMPANY_TAG', operator: 'IS_NOT', value: OLD }], any: [] } } });
+    const selects = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(selects[0]!.findAll('option').map((o) => o.text())).toContain(es.config.automations.conditions.field.COMPANY_TAG);
+    expect(selects[1]!.findAll('option').map((o) => o.text())).toEqual([es.config.automations.conditions.operatorHas.IS, es.config.automations.conditions.operatorHas.IS_NOT]);
+    expect(selects[2]!.findAll('option').map((o) => o.text())).toEqual(['Riesgo de churn', es.tags.archivedName.replace('{name}', 'Migración')]);
+    expect((selects[2]!.element as HTMLSelectElement).value).toBe(OLD);
+  });
+});

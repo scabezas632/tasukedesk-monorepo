@@ -1,7 +1,7 @@
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
-import type { MailboxMode, StatusCategory } from '@tasuke/sdk';
+import type { MailboxMode, StatusCategory, TagColor } from '@tasuke/sdk';
 import { problemCode, problemReason } from './problem';
 
 /** Everything a product administrator can change on the configuration screens. Each one is a request to the BFF and a sentence that says it worked. */
@@ -21,6 +21,12 @@ export type ConfigAction =
   | { readonly kind: 'topic.archive'; readonly topicId: string }
   | { readonly kind: 'topic.restore'; readonly topicId: string }
   | { readonly kind: 'topic.move'; readonly topicId: string; readonly parentTopicId: string | null }
+  | { readonly kind: 'tag.add'; readonly productId: string; readonly name: string; readonly color: TagColor | null }
+  | { readonly kind: 'tag.rename'; readonly tagId: string; readonly name: string }
+  | { readonly kind: 'tag.recolor'; readonly tagId: string; readonly color: TagColor | null }
+  | { readonly kind: 'tag.archive'; readonly tagId: string }
+  | { readonly kind: 'tag.restore'; readonly tagId: string }
+  | { readonly kind: 'companyTags.set'; readonly productId: string; readonly companyId: string; readonly tagIds: readonly string[] }
   | { readonly kind: 'company.create'; readonly name: string }
   | { readonly kind: 'company.rename'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'company.addDomain'; readonly companyId: string; readonly domain: string }
@@ -96,6 +102,18 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'POST', url: `/api/topics/${id(action.topicId)}/restore`, successKey: 'config.toast.topicRestored' };
     case 'topic.move':
       return { method: 'PUT', url: `/api/topics/${id(action.topicId)}/parent`, body: { parentTopicId: action.parentTopicId }, successKey: 'config.toast.topicMoved' };
+    case 'tag.add':
+      return { method: 'POST', url: `/api/products/${id(action.productId)}/tags`, body: { name: action.name, color: action.color }, successKey: 'config.toast.tagAdded' };
+    case 'tag.rename':
+      return { method: 'PUT', url: `/api/tags/${id(action.tagId)}/name`, body: { name: action.name }, successKey: 'config.toast.tagRenamed' };
+    case 'tag.recolor':
+      return { method: 'PUT', url: `/api/tags/${id(action.tagId)}/color`, body: { color: action.color }, successKey: 'config.toast.tagRecolored' };
+    case 'tag.archive':
+      return { method: 'POST', url: `/api/tags/${id(action.tagId)}/archive`, successKey: 'config.toast.tagArchived' };
+    case 'tag.restore':
+      return { method: 'POST', url: `/api/tags/${id(action.tagId)}/restore`, successKey: 'config.toast.tagRestored' };
+    case 'companyTags.set':
+      return { method: 'PUT', url: `/api/products/${id(action.productId)}/company-tags/${id(action.companyId)}`, body: { tagIds: [...action.tagIds] }, successKey: 'config.toast.companyTagsChanged' };
     case 'company.create':
       return { method: 'POST', url: '/api/companies', body: { name: action.name }, successKey: 'config.toast.companyCreated' };
     case 'company.rename':

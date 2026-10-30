@@ -42,6 +42,10 @@ const setField = (group: 'all' | 'any', index: number, field: string): void => {
     const team = props.lookup.teams()[0];
     if (team !== undefined) next = { ...next, value: team.id };
   }
+  if (next.field === 'TICKET_TAG' || next.field === 'COMPANY_TAG') {
+    const tag = props.lookup.activeTags()[0];
+    if (tag !== undefined) next = { ...next, value: tag.id };
+  }
   if (next.field === 'STATUS') {
     const status = props.lookup.statuses().find((row) => !row.archived);
     if (status !== undefined) next = { ...next, value: status.id };
@@ -53,6 +57,13 @@ const operatorOptions = [
   { value: 'IS', label: t('config.automations.conditions.operator.IS') },
   { value: 'IS_NOT', label: t('config.automations.conditions.operator.IS_NOT') },
 ];
+/** ADR-0091 §5: a tag condition reads «tiene» / «no tiene» (the API's IS / IS_NOT). */
+const tagOperatorOptions = [
+  { value: 'IS', label: t('config.automations.conditions.operatorHas.IS') },
+  { value: 'IS_NOT', label: t('config.automations.conditions.operatorHas.IS_NOT') },
+];
+const isTagField = (field: string): boolean => field === 'TICKET_TAG' || field === 'COMPANY_TAG';
+const tagOptions = computed(() => props.lookup.activeTags().map((tag) => ({ value: tag.id, label: tag.name })));
 
 const channelOptions = ['WEB', 'EMAIL', 'API'].map((value) => ({ value, label: t(`tickets.activity.source.${value}`) }));
 const originOptions = ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED'].map((value) => ({ value, label: t(`config.automations.conditions.origin.${value}`) }));
@@ -94,7 +105,7 @@ const statusOptions = computed(() =>
 );
 
 /** A status, topic or agent the rule still names after it was archived or deactivated stays selected with a mark (ADR-0085). */
-const held = (kind: 'status' | 'topic' | 'agent') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
+const held = (kind: 'status' | 'topic' | 'agent' | 'tag') => (id: string): string => referenceLabel(props.lookup, kind, id, t);
 
 const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${index}`;
 </script>
@@ -126,11 +137,18 @@ const rowKey = (group: 'all' | 'any', index: number): string => `${group}-${inde
         <UiSelect
           :model-value="condition.operator"
           :label="t('config.automations.conditions.operatorLabel')"
-          :options="operatorOptions"
+          :options="isTagField(condition.field) ? tagOperatorOptions : operatorOptions"
           @update:model-value="(operator) => replace(group, index, { ...condition, operator: operator as 'IS' | 'IS_NOT' })"
         />
         <UiSelect
-          v-if="condition.field === 'CHANNEL'"
+          v-if="condition.field === 'TICKET_TAG' || condition.field === 'COMPANY_TAG'"
+          :model-value="condition.value"
+          :label="t('config.automations.editor.tag')"
+          :options="withReferenced(tagOptions, condition.value, held('tag'))"
+          @update:model-value="(value) => replace(group, index, { ...condition, value })"
+        />
+        <UiSelect
+          v-else-if="condition.field === 'CHANNEL'"
           :model-value="condition.value"
           :label="t('config.automations.conditions.valueLabel')"
           :options="channelOptions"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { Company, CompanySlaPolicies, Contact, ContactList, TicketList, TicketListItem } from '@tasuke/sdk';
+import type { Company, CompanySlaPolicies, CompanyTagsByProduct, Contact, ContactList, TicketList, TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import CompanySettings from '../../components/companies/CompanySettings.vue';
+import CompanyTagsPanel from '../../components/companies/CompanyTagsPanel.vue';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ContactsTable from '../../components/contacts/ContactsTable.vue';
 import InboxTable from '../../components/inbox/InboxTable.vue';
@@ -60,7 +61,7 @@ useHead({ title: () => shown.value?.name ?? t('config.companies.title') });
 const available = computed<CompanyTab[]>(() => (agent.value === undefined ? [] : companyTabs(agent.value)));
 /** The tab the address names, or the default one: a value that is unknown, or names a tab this viewer lacks, opens the default without a word. */
 const tab = computed(() => selectedCompanyTab(route.query.tab, available.value));
-const tabLabels: Record<CompanyTab, string> = { tickets: 'companies.tabs.tickets', contacts: 'companies.tabs.contacts', policies: 'companies.tabs.policies', settings: 'companies.tabs.settings' };
+const tabLabels: Record<CompanyTab, string> = { tickets: 'companies.tabs.tickets', contacts: 'companies.tabs.contacts', policies: 'companies.tabs.policies', tags: 'companies.tabs.tags', settings: 'companies.tabs.settings' };
 const tabs = computed(() => available.value.map((id) => ({ id, label: t(tabLabels[id]) })));
 /** A tab replaces the address instead of adding to the history, like the filters of the inbox: «back» leaves the company. */
 const selectTab = (next: string): void => {
@@ -85,6 +86,21 @@ const policies = useAsyncData(
   () => (policiesWanted.value ? api<CompanySlaPolicies>(`/api/companies/${encodeURIComponent(companyId.value)}/sla-policies`) : Promise.resolve(null)),
   { watch: [policiesWanted, companyId] },
 );
+/**
+ * ADR-0091 §3: «Etiquetas», the tags the company has in each product of the viewer, read when the tab first opens, named from each product's catalog (its directory, read once per
+ * product). The administrator of a product changes that product's set from here; a change reads the tags again.
+ */
+const tagsWanted = computed(() => seesTickets.value && opened.value.has('tags'));
+const companyTags = useAsyncData(
+  () => `company-tags-${companyId.value}`,
+  () => (tagsWanted.value ? api<CompanyTagsByProduct>(`/api/companies/${encodeURIComponent(companyId.value)}/tags`) : Promise.resolve(null)),
+  { watch: [tagsWanted, companyId] },
+);
+const tagProductIds = computed(() => (companyTags.data.value?.items ?? []).map((entry) => entry.productId));
+const { lookups: tagLookups } = useProductDirectories(tagProductIds);
+const administersTags = (product: string): boolean => agent.value !== undefined && administersProduct(agent.value, product);
+const submitTags = useConfigSubmit(() => companyTags.refresh());
+
 /** Producto › SLA is offered to who can change the policies there: the administrator of the product in use (ADR-0017). */
 const editsSla = computed(() => agent.value !== undefined && administersProduct(agent.value, productId.value));
 
@@ -382,6 +398,41 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), company.refresh
               {{ t('companies.slaPolicies.edit') }}
             </NuxtLink>
           </p>
+        </section>
+        <section
+          v-else-if="tab === 'tags'"
+          class="company__tags"
+          role="tabpanel"
+          :aria-label="t('companies.tabs.tags')"
+          data-part="company-tags"
+        >
+          <UiState
+            v-if="companyTags.error.value"
+            kind="error"
+            :code="problemCode(companyTags.error.value)"
+          >
+            <template #actions>
+              <UiButton
+                variant="secondary"
+                @click="companyTags.refresh()"
+              >
+                {{ t('common.retry') }}
+              </UiButton>
+            </template>
+          </UiState>
+          <UiState
+            v-else-if="!companyTags.data.value"
+            kind="loading"
+            :title="t('common.loading')"
+          />
+          <CompanyTagsPanel
+            v-else
+            :company-id="companyId"
+            :entries="companyTags.data.value.items"
+            :lookups="tagLookups"
+            :administers="administersTags"
+            :submit="submitTags"
+          />
         </section>
         <section
           v-else-if="tab === 'settings' && shown"

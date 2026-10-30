@@ -28,6 +28,11 @@ export const lookup = createLookup({
     { id: 'a2', displayName: 'Bruno Baja', active: true },
   ],
   companies: [{ id: 'c1', name: 'Acme', domains: [] }, { id: 'c2', name: 'Globex', domains: [] }],
+  tags: [
+    { id: 'tg-churn', productId: 'p', name: 'Riesgo de churn', color: 'red', archived: false },
+    { id: 'tg-vip', productId: 'p', name: 'VIP', color: null, archived: false },
+    { id: 'tg-old', productId: 'p', name: 'Migración', color: null, archived: true },
+  ],
 });
 
 export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketView => ({

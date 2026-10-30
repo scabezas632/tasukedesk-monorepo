@@ -1,8 +1,8 @@
-import type { Company, ProductAgent, Status, Team, Topic } from '@tasuke/sdk';
+import type { Company, ProductAgent, Status, Tag, Team, Topic } from '@tasuke/sdk';
 import { sortedCompanies } from './companies';
 import { topicPath, topicRows } from './topic-tree';
 
-/** What `GET /api/products/{id}/directory` returns: the names behind the ids of one product's tickets (ADR-0038). */
+/** What `GET /api/products/{id}/directory` returns: the names behind the ids of one product's tickets (ADR-0038), its tags included (ADR-0091). */
 export interface Directory {
   readonly defaultNewStatusId: string;
   readonly statuses: readonly Status[];
@@ -10,6 +10,8 @@ export interface Directory {
   readonly teams: readonly Team[];
   readonly agents: readonly ProductAgent[];
   readonly companies: readonly Company[];
+  /** ADR-0091 §1: the tag catalog of the product, archived tags included. Absent in a directory built without it (a test fixture): read as none. */
+  readonly tags?: readonly Tag[];
 }
 
 /** A directory with nothing in it: every id reads as unknown. */
@@ -58,6 +60,12 @@ export function createLookup(directory: Directory) {
     /** Every topic of the product, archived ones included: what the topic of a ticket is chosen and named from. */
     topics: (): readonly Topic[] => directory.topics,
     teams: (): Team[] => byName(directory.teams),
+    /** ADR-0091 §1: a tag of the catalog, archived ones included (tickets and companies keep them, marked). */
+    tag: (id: MaybeId): Tag | undefined => find(directory.tags ?? [], id),
+    /** Every tag of the catalog, archived ones included, by name: the choices of a filter. */
+    tags: (): Tag[] => byName(directory.tags ?? []),
+    /** The active tags by name: what can be added to a ticket, a company or a rule. */
+    activeTags: (): Tag[] => byName((directory.tags ?? []).filter((tag) => !tag.archived)),
   };
 }
 

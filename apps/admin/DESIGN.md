@@ -279,6 +279,9 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Off Neutral** (state-off-*): «Apagado». White, the line edge, a hollow dot and the word in muted ink.
 - **Configured** (state-configured-*): «Configurado». The On Green fill, edge and word, with a green check instead of the dot (decided 2026-10-22: done and on read alike as good; the mark tells them apart).
 
+### Tag marks (ADR-0091, tags only)
+- **Tag palette** (`--color-tag-gray`, `-red`, `-orange`, `-yellow`, `-green`, `-teal`, `-blue`, `-purple`, `-pink`): the fixed palette of a tag, drawn only as the small dot before its name inside a chip (`components/tags/TagChips.vue`), each at least 3:1 on white and on the sunken chip. The name carries the meaning; the colour never stands alone. A tag without colour has a Control Edge dot. An archived tag keeps its chip with a hollow dot and muted ink, and says «archivada» to assistive technology. None of the marks is a triage or a seal colour, and a tag chip never takes tape or seal form. In a list row the ticket's tags come first and the company's follow, introduced by the word «Empresa» (`ListItemTags.vue`).
+
 ### Note amber (internal notes only)
 - **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
