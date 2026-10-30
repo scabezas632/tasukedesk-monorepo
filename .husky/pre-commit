@@ -1,1 +1,2 @@
-pnpm run --if-present test
+# One package at a time: each suite already uses every core, and running them all at once made the slowest cases miss their limits.
+pnpm exec turbo run test --concurrency=1
