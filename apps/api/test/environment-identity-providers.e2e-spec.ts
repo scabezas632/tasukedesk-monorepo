@@ -42,7 +42,7 @@ describe('the providers of the environment (single mode)', () => {
     expect(await stateOf(renamed)).toEqual([['dev-idp', 'ENVIRONMENT', false], ['local-idp', 'ENVIRONMENT', true]]);
     const back = await boot(auth(DEV), uriFor(first.dbName));
     expect(await stateOf(back)).toEqual([['dev-idp', 'ENVIRONMENT', true], ['local-idp', 'ENVIRONMENT', false]]);
-  });
+  }, 120_000); // three boots of the whole application: past the suite's 30 s on a loaded machine
 
   it('fail the boot, naming the variable only, when an entry takes the slug of a provider the organization manages', async () => {
     const first = await boot(auth());
