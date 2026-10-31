@@ -1,7 +1,7 @@
 import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
+import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, isServableScan } from '../../shared/kernel/attachment-file.js';
 import type { AttachmentTooLargeError, ScanStatus, TooManyAttachmentsError } from '../../shared/kernel/attachment-file.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -221,12 +221,12 @@ export interface SignatureAttachmentDownload {
   readonly content: AsyncIterable<Uint8Array>;
 }
 
-export type OpenSignatureAttachmentError = ProductAdministrationNotAllowedError | AttachmentNotFoundError | AttachmentNotAvailableError;
+export type OpenSignatureAttachmentError = ProductAdministrationNotAllowedError | AttachmentNotFoundError | AttachmentNotAvailableError | AttachmentExpiredError;
 
 /**
  * ADR-0087 §5: the bytes of one file of the signature, for every agent with a role in the product (ADR-0038 reads): the preview of the panel and the signature
- * of a stored reply, which may show a file the signature has since dropped, so detached files are served too. 404 for a file that is not the product's or
- * whose retention purged it (the reply then shows the image's label); 409 for one the scanner holds back. The bytes come from the store of the
+ * of a stored reply, which may show a file the signature has since dropped, so detached files are served too. 404 for a file that is not the product's,
+ * 410 for one its retention purged or is purging (as a ticket's file, ADR-0072 §8: the reply then shows the image's label); 409 for one the scanner holds back. The bytes come from the store of the
  * organization; a kept row whose bytes are gone is a fault (500), not an outcome.
  */
 export class OpenSignatureAttachment {
@@ -237,7 +237,7 @@ export class OpenSignatureAttachment {
     const allowed = this.deps.reads.check(query.actor, productId);
     if (allowed.isErr()) return allowed;
     const found = await this.deps.files.find(productId, query.attachmentId);
-    if (found.isNone()) return Err(new AttachmentNotFoundError());
+    if (found.isNone()) return Err(await this.deps.files.isPurged(productId, query.attachmentId) ? new AttachmentExpiredError() : new AttachmentNotFoundError());
     const file = found.unwrap();
     if (!isServableScan(file.scanStatus)) return Err(new AttachmentNotAvailableError());
     const opened = await this.deps.fileStore.open(query.actor.tenantId, file.id, file.type);
@@ -258,15 +258,15 @@ export interface SignatureAttachmentContent {
 /**
  * ADR-0087 §7 (task T5): what the delivery of a reply reads to attach the images of its stored signature as `cid:` parts: the media type and the bytes of one
  * file of the product's signature, attached or detached (the signature was resolved when the reply was written). No actor: the delivery is the system's, and
- * golden rule 1 is `ReplyToCustomer`'s, which wrote the reply. 404 for a file that is not the product's or that its retention purged (the e-mail then
- * writes the image's label), 409 for one the scanner holds back; a kept row whose bytes are gone is a fault.
+ * golden rule 1 is `ReplyToCustomer`'s, which wrote the reply. 404 for a file that is not the product's, 410 for one its retention purged or is purging
+ * (the e-mail then writes the image's label for both), 409 for one the scanner holds back; a kept row whose bytes are gone is a fault.
  */
 export class ReadSignatureAttachmentContent {
   constructor(private readonly deps: Pick<SignatureAttachmentDeps, 'files' | 'fileStore'>) {}
 
-  async execute(query: { readonly tenantId: TenantId; readonly productId: string; readonly attachmentId: string }): Promise<Result<SignatureAttachmentContent, AttachmentNotFoundError | AttachmentNotAvailableError>> {
+  async execute(query: { readonly tenantId: TenantId; readonly productId: string; readonly attachmentId: string }): Promise<Result<SignatureAttachmentContent, AttachmentNotFoundError | AttachmentNotAvailableError | AttachmentExpiredError>> {
     const found = await this.deps.files.find(query.productId, query.attachmentId);
-    if (found.isNone()) return Err(new AttachmentNotFoundError());
+    if (found.isNone()) return Err(await this.deps.files.isPurged(query.productId, query.attachmentId) ? new AttachmentExpiredError() : new AttachmentNotFoundError());
     const file = found.unwrap();
     if (!isServableScan(file.scanStatus)) return Err(new AttachmentNotAvailableError());
     const opened = await this.deps.fileStore.open(query.tenantId, file.id, file.type);

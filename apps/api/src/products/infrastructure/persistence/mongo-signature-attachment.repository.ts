@@ -8,7 +8,7 @@ import type { SignatureAttachment } from '../../domain/signature-attachment.js';
 import type { ExpirableSignatureTotals, SignatureAttachmentRepository } from '../../domain/signature-attachment.repository.js';
 import type { SignatureAttachmentDoc } from './signature-attachment.schema.js';
 
-/** A row no run claimed nor expired: the only rows `listOf`, `find` and the claim see. */
+/** A row no run claimed nor expired: the only rows `listOf`, `find` and the claim see (`isPurged` sees the others). */
 const KEPT = { expiryState: { $exists: false } } as const;
 const EXPIRING = 'EXPIRING';
 const EXPIRED = 'EXPIRED';
@@ -61,6 +61,12 @@ export class MongoSignatureAttachmentRepository implements SignatureAttachmentRe
     if (product === undefined || id === undefined) return None;
     const doc = await this.files.findOne({ _id: toBinary(id), productId: toBinary(product), ...KEPT });
     return doc === null ? None : Some(toEntity(doc));
+  }
+
+  async isPurged(productId: string, attachmentId: string): Promise<boolean> {
+    const [product, id] = [canonicalUuid(productId), canonicalUuid(attachmentId)];
+    if (product === undefined || id === undefined) return false;
+    return (await this.files.findOne({ _id: toBinary(id), productId: toBinary(product), expiryState: { $in: [EXPIRING, EXPIRED] } })) !== null;
   }
 
   async markDetached(productId: string, attachmentId: string, at: Date): Promise<void> {

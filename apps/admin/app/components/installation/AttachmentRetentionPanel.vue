@@ -118,6 +118,12 @@ function confirm(): void {
         >
           {{ t('retention.defaultPreview', { count: currentPreview.count, size: size(currentPreview.bytes) }, currentPreview.count) }}
         </p>
+        <p
+          v-if="currentPreview?.signatureFiles?.count"
+          data-part="retention-default-signature-files"
+        >
+          {{ t('retention.signatureFiles', { count: currentPreview.signatureFiles.count }, currentPreview.signatureFiles.count) }}
+        </p>
         <UiButton
           v-if="editable"
           variant="secondary"
@@ -211,6 +217,12 @@ function confirm(): void {
         data-part="retention-confirm"
       >
         {{ t('retention.confirm.text', { count: pending.preview.count, size: size(pending.preview.bytes) }, pending.preview.count) }}
+      </p>
+      <p
+        v-if="pending?.preview.signatureFiles?.count"
+        data-part="retention-confirm-signature-files"
+      >
+        {{ t('retention.signatureFiles', { count: pending.preview.signatureFiles.count }, pending.preview.signatureFiles.count) }}
       </p>
       <template #footer>
         <UiButton

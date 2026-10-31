@@ -76,6 +76,15 @@ export function signatureAttachmentRepositoryContract(make: () => Promise<Signat
       expect(await world.repository.countExpirable(LATER)).toEqual({ count: 0, bytes: 0 });
       expect(await world.repository.claimForExpiry(aSignatureFile(1).id)).toBe(false);
     });
+
+    it('never tells another organization that a file of its own was purged (ADR-0030)', async () => {
+      await inTenant(OTHER_TENANT_ID, async () => {
+        await world.repository.add(aSignatureFile(1, { detachedAt: EARLIER }));
+        await world.repository.claimForExpiry(aSignatureFile(1).id);
+        await world.repository.markExpired(aSignatureFile(1).id, LATER);
+      });
+      expect(await world.repository.isPurged(PRODUCT, aSignatureFile(1).id)).toBe(false);
+    });
   });
 
   describe('the retention of detached files (ADR-0072 §7-§8, ADR-0087 §5)', () => {
@@ -131,6 +140,19 @@ export function signatureAttachmentRepositoryContract(make: () => Promise<Signat
       expect(await world.repository.claimForExpiry(aSignatureFile(1).id)).toBe(false);
       await world.repository.markDetached(PRODUCT, aSignatureFile(1).id, LATER); // nothing to detach any more
       expect((await world.repository.find(PRODUCT, aSignatureFile(1).id)).isNone()).toBe(true);
+    });
+
+    it('tells the purged file of a product, claimed or expired, apart from a kept one, one of another product and one that never existed', async () => {
+      await seed();
+      expect(await world.repository.isPurged(PRODUCT, aSignatureFile(1).id)).toBe(false); // kept
+      expect(await world.repository.claimForExpiry(aSignatureFile(1).id)).toBe(true);
+      expect(await world.repository.isPurged(PRODUCT, aSignatureFile(1).id)).toBe(true); // claimed: its bytes are going
+      expect(await world.repository.markExpired(aSignatureFile(1).id, LATER)).toBe(true);
+      expect(await world.repository.isPurged(PRODUCT, aSignatureFile(1).id.toUpperCase())).toBe(true);
+      expect(await world.repository.isPurged(OTHER_PRODUCT, aSignatureFile(1).id)).toBe(false); // another product's
+      expect(await world.repository.isPurged(PRODUCT, '01900000-0000-7000-8000-0000000000f9')).toBe(false); // never existed
+      expect(await world.repository.isPurged(PRODUCT, 'not-an-id')).toBe(false);
+      expect(await world.repository.isPurged('not-an-id', aSignatureFile(1).id)).toBe(false);
     });
   });
 }

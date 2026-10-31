@@ -3556,6 +3556,7 @@
     "configuredAt": "Saved on {date}.",
     "notConfigured": "No attachment is deleted yet: the retention applies once the organization administrator saves it.",
     "defaultPreview": "With the default values, {count} attachment ({size}) would expire. | With the default values, {count} attachments ({size}) would expire.",
+    "signatureFiles": "Includes {count} image removed from a product's signature: its period counts from its removal. | Includes {count} images removed from a product's signature: their period counts from their removal.",
     "start": "Set up the retention",
     "days": {
       "label": "Days attachments are kept",

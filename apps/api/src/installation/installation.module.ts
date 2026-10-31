@@ -13,7 +13,7 @@ import type { AgentRepository } from '../identity/domain/agent.repository.js';
 import { AGENT_REPOSITORY } from '../identity/identity.tokens.js';
 import { ListProducts } from '../products/application/list-products.js';
 import { ProductsModule } from '../products/products.module.js';
-import { TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
+import { SIGNATURE_FILE_EXPIRY_PREVIEW, TEAM_MEMBERSHIP_DIRECTORY } from '../products/products.tokens.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -39,6 +39,7 @@ import { IntegrationSettingsModule } from './integration-settings.module.js';
 import { RetentionSettingsModule } from './retention-settings.module.js';
 import { PreviewAttachmentRetention } from './application/attachment-retention.js';
 import type { AttachmentExpiryPreview } from './application/ports/attachment-expiry-preview.js';
+import type { SignatureFileExpiryPreview } from './application/ports/signature-file-expiry-preview.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ATTACHMENT_EXPIRY_PREVIEW } from '../ticketing/ticketing.tokens.js';
 import { installationAddressesOf } from './infrastructure/installation-addresses.js';
@@ -105,8 +106,12 @@ const STATUS_READS_PER_MINUTE = 20;
       useFactory: (client: InstallationGmailClient, mailboxes: ConnectedMailboxes, clock: Clock) => new ConfigureGmailClient(client, mailboxes, clock),
       inject: [INSTALLATION_GMAIL_CLIENT, CONNECTED_MAILBOXES, CLOCK],
     },
-    // ADR-0072 §10: the preview of the retention, counted by ticketing with the count its expiry uses.
-    { provide: PreviewAttachmentRetention, useFactory: (preview: AttachmentExpiryPreview, clock: Clock) => new PreviewAttachmentRetention(preview, clock), inject: [ATTACHMENT_EXPIRY_PREVIEW, CLOCK] },
+    // ADR-0072 §10: the preview of the retention, counted by ticketing and by products (the signatures' dropped files) with the counts their purges use.
+    {
+      provide: PreviewAttachmentRetention,
+      useFactory: (preview: AttachmentExpiryPreview, signatureFiles: SignatureFileExpiryPreview, clock: Clock) => new PreviewAttachmentRetention(preview, signatureFiles, clock),
+      inject: [ATTACHMENT_EXPIRY_PREVIEW, SIGNATURE_FILE_EXPIRY_PREVIEW, CLOCK],
+    },
     { provide: DismissFirstSteps, useFactory: (dismissal: FirstStepsDismissal, clock: Clock) => new DismissFirstSteps(dismissal, clock), inject: [FIRST_STEPS_DISMISSAL, CLOCK] },
   ],
 })

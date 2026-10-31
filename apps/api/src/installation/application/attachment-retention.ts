@@ -12,6 +12,7 @@ import { InvalidAttachmentRetentionDataError } from './installation.errors.js';
 import type { AttachmentExpiryPreview, AttachmentExpiryTerms, AttachmentExpiryTotals } from './ports/attachment-expiry-preview.js';
 import { RetentionStartsFrom } from './ports/retention-settings.js';
 import type { RetentionSettings } from './ports/retention-settings.js';
+import type { SignatureFileExpiryPreview } from './ports/signature-file-expiry-preview.js';
 
 export const ATTACHMENT_RETENTION_CONFIGURED = 'installation.attachment-retention-configured';
 
@@ -61,21 +62,32 @@ export interface PreviewAttachmentRetentionQuery extends AttachmentExpiryTerms {
   readonly actor: ActorRef;
 }
 
+/** Everything the next runs would delete (`count`, `bytes`: the total the administrator confirms), and how much of it are the signatures' dropped files. */
+export interface AttachmentRetentionPreviewTotals extends AttachmentExpiryTotals {
+  readonly signatureFiles: AttachmentExpiryTotals;
+}
+
 /**
- * ADR-0072 §6, §10: how many files, and how many bytes, the next run would delete with these values, counted now by ticketing with the count its expiry uses.
- * What the panel shows before a save, and the number the administrator confirms. Reads only: whoever may read the setting may preview it.
+ * ADR-0072 §6, §10: how many files, and how many bytes, the next run would delete with these values, counted now: the tickets' files by ticketing with the
+ * count its expiry uses, and the files the products' signatures dropped by products with the count of their purge (ADR-0087 §5, from the detachment: the
+ * start mode does not reach them). What the panel shows before a save, and the number the administrator confirms. Reads only: whoever may read the setting
+ * may preview it.
  */
 export class PreviewAttachmentRetention {
   constructor(
     private readonly preview: AttachmentExpiryPreview,
+    private readonly signatureFiles: SignatureFileExpiryPreview,
     private readonly clock: Clock,
   ) {}
 
-  async execute(query: PreviewAttachmentRetentionQuery): Promise<Result<AttachmentExpiryTotals, InsufficientRoleError | InvalidAttachmentRetentionDataError>> {
+  async execute(query: PreviewAttachmentRetentionQuery): Promise<Result<AttachmentRetentionPreviewTotals, InsufficientRoleError | InvalidAttachmentRetentionDataError>> {
     if (!mayRead(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
     const invalid = invalidField(query);
     if (invalid !== undefined) return Err(invalid);
-    return Ok(await this.preview.countFor({ days: query.days, startsFrom: query.startsFrom }, this.clock.now()));
+    const now = this.clock.now();
+    const tickets = await this.preview.countFor({ days: query.days, startsFrom: query.startsFrom }, now);
+    const signatureFiles = await this.signatureFiles.countFor(query.days, now);
+    return Ok({ count: tickets.count + signatureFiles.count, bytes: tickets.bytes + signatureFiles.bytes, signatureFiles });
   }
 }
 

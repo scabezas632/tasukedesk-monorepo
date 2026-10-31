@@ -3556,6 +3556,7 @@
     "configuredAt": "Guardada el {date}.",
     "notConfigured": "Todavía no se borra ningún adjunto: la retención empieza a aplicarse cuando el administrador de la organización la guarda.",
     "defaultPreview": "Con los valores por defecto expiraría {count} adjunto ({size}). | Con los valores por defecto expirarían {count} adjuntos ({size}).",
+    "signatureFiles": "Incluye {count} imagen que se quitó de la firma de un producto: su plazo cuenta desde que se quitó. | Incluye {count} imágenes que se quitaron de la firma de un producto: su plazo cuenta desde que se quitaron.",
     "start": "Configurar la retención",
     "days": {
       "label": "Días que se conservan los adjuntos",

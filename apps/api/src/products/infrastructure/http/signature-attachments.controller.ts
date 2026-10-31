@@ -74,11 +74,12 @@ export class SignatureAttachmentsController {
   /**
    * ADR-0087 §5: the bytes of one file of the signature, for every agent with a role in the product, also one the signature has since dropped (stored replies show it).
    * Served like a ticket's file (ADR-0049 §4): streamed, `Content-Disposition: attachment` (`inline` for an image asked for with `disposition=inline`), `nosniff`,
-   * `CSP: sandbox` and `Cache-Control: private, no-store`. 404 `ATTACHMENT_NOT_FOUND` for a file that is not the product's.
+   * `CSP: sandbox` and `Cache-Control: private, no-store`. 404 `ATTACHMENT_NOT_FOUND` for a file that is not the product's, 410 `ATTACHMENT_EXPIRED` for one
+   * its retention purged (ADR-0072 §8).
    */
   @Get(':attachmentId')
   @ApiResponse({ status: 200, description: 'The bytes of the file', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
+  @ApiProblems(401, 403, 404, 409, 410, 422, 500)
   async download(@Param({ schema: filePath }) path: FilePath, @Query({ schema: downloadQuery }) query: DownloadQuery, @CurrentActor() actor: AgentActorRef, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
     const file = orProblem(await this.openSignatureAttachment.execute({ actor, productId: path.productId, attachmentId: path.attachmentId }));
     const inline = query.disposition === 'inline' && file.inlinable;

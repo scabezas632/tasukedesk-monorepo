@@ -46,14 +46,14 @@ describe('the attachment retention: /v1/installation/attachment-retention', () =
     const eightDaysAgo = new Date(w.clock.now().getTime() - 8 * 86_400_000); // moved in the store: the agent's token would not outlive a jump of the clock
     await w.connection.collection('attachments').updateMany({}, { $set: { uploadedAt: eightDaysAgo } });
 
-    expect(attachmentRetentionPreviewSchema.parse((await preview(7, 'UPLOADED').expect(200)).body)).toEqual({ count: 1, bytes: FILES.pdf.length });
-    expect((await preview(9, 'UPLOADED').expect(200)).body).toEqual({ count: 0, bytes: 0 });
-    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 0, bytes: 0 }); // an open ticket keeps its files
+    expect(attachmentRetentionPreviewSchema.parse((await preview(7, 'UPLOADED').expect(200)).body)).toEqual({ count: 1, bytes: FILES.pdf.length, signatureFiles: { count: 0, bytes: 0 } });
+    expect((await preview(9, 'UPLOADED').expect(200)).body).toEqual({ count: 0, bytes: 0, signatureFiles: { count: 0, bytes: 0 } });
+    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 0, bytes: 0, signatureFiles: { count: 0, bytes: 0 } }); // an open ticket keeps its files
 
     await w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
-    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 0, bytes: 0 }); // resolved just now
+    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 0, bytes: 0, signatureFiles: { count: 0, bytes: 0 } }); // resolved just now
     await w.connection.collection('tickets').updateOne({ _id: toBinary(ticketId) }, { $set: { retentionStartsAt: eightDaysAgo } });
-    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 1, bytes: FILES.pdf.length });
+    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual({ count: 1, bytes: FILES.pdf.length, signatureFiles: { count: 0, bytes: 0 } });
     expect(await w.count('attachments', { state: 'LINKED' })).toBe(1); // a preview deletes nothing
   });
 

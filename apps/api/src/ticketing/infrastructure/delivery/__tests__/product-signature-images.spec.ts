@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
-import { AttachmentNotAvailableError, AttachmentNotFoundError } from '../../../../shared/kernel/attachment-file.js';
+import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError } from '../../../../shared/kernel/attachment-file.js';
 import { Err, Ok } from '../../../../shared/kernel/result.js';
 import { ProductSignatureImages } from '../product-signature-images.js';
 
@@ -18,6 +18,7 @@ describe('ProductSignatureImages (ADR-0087 §7: the signature images of a reply 
   it.each([
     ['a file that is not the product\'s', new AttachmentNotFoundError()],
     ['a file the scanner holds back', new AttachmentNotAvailableError()],
+    ['a file its retention purged (the label of the image is written)', new AttachmentExpiredError()],
   ])('has nothing for %s', async (_, error) => {
     const images = new ProductSignatureImages({ execute: () => Promise.resolve(Err(error)) });
     expect((await images.read(query)).isNone()).toBe(true);

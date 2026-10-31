@@ -58,3 +58,5 @@ export const SIGNATURE_ATTACHMENT_REPOSITORY = Symbol('SignatureAttachmentReposi
 export const SIGNATURE_FILE_STORE = Symbol('SignatureFileStore');
 /** `SignatureAttachmentDeps`: what the use cases of the signature's files share (bound in `ProductsHttpModule`). */
 export const SIGNATURE_ATTACHMENT_DEPS = Symbol('SignatureAttachmentDeps');
+/** What products offers installation: an implementation of its `SignatureFileExpiryPreview` (ADR-0072 §10: the signature files the retention preview counts). */
+export const SIGNATURE_FILE_EXPIRY_PREVIEW = Symbol('SignatureFileExpiryPreview');

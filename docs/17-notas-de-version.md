@@ -79,7 +79,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   logo) de hasta 1 MiB cada una; los campos inteligentes se insertan como texto literal, nunca como formato.
 - **Retención y copia de las imágenes de la firma:** una imagen que la firma usa se conserva; una que se quitó de la
   firma se borra cuando pasa el plazo «Conservar los adjuntos» de la organización, contado desde que se quitó (tarea
-  diaria `products.expire-signature-attachments`; hasta que la organización guarda su retención solo informa). Las
+  diaria `products.expire-signature-attachments`; hasta que la organización guarda su retención solo informa). El
+  conteo que se confirma en «Retención de datos» las incluye y dice cuántas son. Pedir una imagen ya borrada responde
+  410 `ATTACHMENT_EXPIRED`, como un adjunto expirado de un ticket. Las
   respuestas viejas del panel muestran entonces el texto alternativo de la imagen; los correos ya enviados no cambian.
   `attachments copy-store` y `--verify` copian, verifican y cuentan también estas imágenes al cambiar de almacén
   ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).

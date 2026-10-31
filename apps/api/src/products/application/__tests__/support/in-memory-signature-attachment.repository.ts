@@ -7,7 +7,7 @@ import type { SignatureAttachment } from '../../../domain/signature-attachment.j
 import type { ExpirableSignatureTotals, SignatureAttachmentRepository } from '../../../domain/signature-attachment.repository.js';
 
 /** A row as the collection keeps it: the file, and where its purge is (`undefined`: kept). An expired row keeps no name nor hash, so the file is dropped. */
-type Row = { readonly file: SignatureAttachment; readonly expiry?: 'EXPIRING' } | { readonly file?: undefined; readonly expiry: 'EXPIRED'; readonly expiredAt: Date };
+type Row = { readonly file: SignatureAttachment; readonly expiry?: 'EXPIRING' } | { readonly file?: undefined; readonly productId: string; readonly expiry: 'EXPIRED'; readonly expiredAt: Date };
 
 const byDetachment = (a: SignatureAttachment, b: SignatureAttachment): number =>
   (a.detachedAt?.getTime() ?? 0) - (b.detachedAt?.getTime() ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -31,6 +31,12 @@ export class InMemorySignatureAttachmentRepository implements SignatureAttachmen
     const product = canonicalUuid(productId);
     const file = this.keptRow(attachmentId)?.file;
     return Promise.resolve(file === undefined || file.productId !== product ? None : Some(copySignatureAttachment(file)));
+  }
+
+  isPurged(productId: string, attachmentId: string): Promise<boolean> {
+    const row = this.rowOf(attachmentId);
+    const owner = row?.expiry === 'EXPIRED' ? row.productId : row?.expiry === 'EXPIRING' ? row.file.productId : undefined;
+    return Promise.resolve(owner !== undefined && owner === canonicalUuid(productId));
   }
 
   markDetached(productId: string, attachmentId: string, at: Date): Promise<void> {
@@ -71,7 +77,7 @@ export class InMemorySignatureAttachmentRepository implements SignatureAttachmen
   markExpired(attachmentId: string, at: Date): Promise<boolean> {
     const row = this.rowOf(attachmentId);
     if (row?.expiry !== 'EXPIRING') return Promise.resolve(false);
-    this.rows.set(row.file.id, { expiry: 'EXPIRED', expiredAt: new Date(at) });
+    this.rows.set(row.file.id, { productId: row.file.productId, expiry: 'EXPIRED', expiredAt: new Date(at) });
     return Promise.resolve(true);
   }
 

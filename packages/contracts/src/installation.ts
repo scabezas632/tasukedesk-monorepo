@@ -143,8 +143,17 @@ export type AttachmentRetention = z.infer<typeof attachmentRetentionSchema>;
 export const attachmentRetentionPreviewQuerySchema = z.strictObject({ days: z.coerce.number().int().min(7).max(3650), startsFrom: attachmentRetentionStartsFromSchema }); // no component of its own: the document expands the properties of a query schema into the parameters
 export type AttachmentRetentionPreviewQuery = z.infer<typeof attachmentRetentionPreviewQuerySchema>;
 
-/** ADR-0072 §10: how many files, and how many bytes, the next run would delete with those values. Counts only. */
-export const attachmentRetentionPreviewSchema = z.object({ count: z.number().int().min(0), bytes: z.number().int().min(0) }).meta({ id: 'AttachmentRetentionPreview' });
+const fileTotalsSchema = { count: z.number().int().min(0), bytes: z.number().int().min(0) };
+
+/**
+ * ADR-0072 §10: how many files, and how many bytes, the next runs would delete with those values. Counts only. `count` and `bytes` are the total of everything
+ * that would be deleted, the number the administrator confirms: the tickets' attachments and the files the products' signatures dropped (ADR-0087 §5).
+ * `signatureFiles` is the part of that total that are signature files, which count from their detachment whatever `startsFrom` says (optional: an older API
+ * leaves it out, and then the total has none).
+ */
+export const attachmentRetentionPreviewSchema = z
+  .object({ ...fileTotalsSchema, signatureFiles: z.object(fileTotalsSchema).optional() })
+  .meta({ id: 'AttachmentRetentionPreview' });
 export type AttachmentRetentionPreview = z.infer<typeof attachmentRetentionPreviewSchema>;
 
 /** ADR-0072 §5, §10: saves the retention (TENANT_ADMIN only, decided by the API) with the count the administrator saw and confirmed. */

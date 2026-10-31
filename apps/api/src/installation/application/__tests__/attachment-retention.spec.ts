@@ -18,6 +18,7 @@ import {
 import { InvalidAttachmentRetentionDataError } from '../installation.errors.js';
 import type { AttachmentExpiryPreview, AttachmentExpiryTerms, AttachmentExpiryTotals } from '../ports/attachment-expiry-preview.js';
 import type { AttachmentRetentionSetting, RetentionSettings } from '../ports/retention-settings.js';
+import type { SignatureFileExpiryPreview } from '../ports/signature-file-expiry-preview.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -41,12 +42,21 @@ class FakeExpiryPreview implements AttachmentExpiryPreview {
   }
 }
 
+class FakeSignatureFilePreview implements SignatureFileExpiryPreview {
+  readonly asked: Array<{ days: number; now: Date }> = [];
+  countFor(days: number, now: Date): Promise<AttachmentExpiryTotals> {
+    this.asked.push({ days, now });
+    return Promise.resolve({ count: 2, bytes: 1000 });
+  }
+}
+
 /** ADR-0072 §5, §6, §9, §10: «Conservar los adjuntos», per organization; defaults without a document; only a TENANT_ADMIN saves it, with the count confirmed. */
 describe('the attachment retention setting', () => {
   let clock: FakeClock;
   let settings: InMemoryRetentionSettings;
   let events: InMemoryEventRecorder;
   let preview: FakeExpiryPreview;
+  let signatureFiles: FakeSignatureFilePreview;
   let get: GetAttachmentRetention;
   let previewRetention: PreviewAttachmentRetention;
   let configure: ConfigureAttachmentRetention;
@@ -56,8 +66,9 @@ describe('the attachment retention setting', () => {
     settings = new InMemoryRetentionSettings();
     events = new InMemoryEventRecorder();
     preview = new FakeExpiryPreview();
+    signatureFiles = new FakeSignatureFilePreview();
     get = new GetAttachmentRetention(settings);
-    previewRetention = new PreviewAttachmentRetention(preview, clock);
+    previewRetention = new PreviewAttachmentRetention(preview, signatureFiles, clock);
     configure = new ConfigureAttachmentRetention(settings, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
   });
 
@@ -111,14 +122,16 @@ describe('the attachment retention setting', () => {
     expect(events.events).toHaveLength(0);
   });
 
-  it('previews how many files and bytes the next run would delete with the values asked, now', async () => {
-    expect(expectOk(await previewRetention.execute({ actor: admin, days: 7, startsFrom: 'UPLOADED' }))).toEqual({ count: 3, bytes: 4096 });
+  it('previews how many files and bytes the next run would delete with the values asked, now: the files of the tickets and the detached files of the signatures, in one total', async () => {
+    expect(expectOk(await previewRetention.execute({ actor: admin, days: 7, startsFrom: 'UPLOADED' }))).toEqual({ count: 5, bytes: 5096, signatureFiles: { count: 2, bytes: 1000 } });
     expect(preview.asked).toEqual([{ terms: { days: 7, startsFrom: 'UPLOADED' }, now: clock.now() }]);
+    expect(signatureFiles.asked).toEqual([{ days: 7, now: clock.now() }]); // A1: a signature file counts from its detachment, whatever the start mode
   });
 
   it('previews only values within the range', async () => {
     expectErr(await previewRetention.execute({ actor: admin, days: 3651, startsFrom: 'UPLOADED' }), InvalidAttachmentRetentionDataError);
     expect(preview.asked).toHaveLength(0);
+    expect(signatureFiles.asked).toHaveLength(0);
   });
 
   it('is read and previewed, never changed, by a product administrator (golden rule 9: decided here)', async () => {
@@ -135,5 +148,6 @@ describe('the attachment retention setting', () => {
     expectErr(await previewRetention.execute({ actor: agent, days: 30, startsFrom: 'UPLOADED' }), InsufficientRoleError);
     expectErr(await configure.execute({ actor: agent, days: 30, startsFrom: 'UPLOADED', confirmedCount: 0 }), InsufficientRoleError);
     expect(preview.asked).toHaveLength(0);
+    expect(signatureFiles.asked).toHaveLength(0);
   });
 });

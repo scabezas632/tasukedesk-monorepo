@@ -6,7 +6,7 @@ import type { SignatureImage, SignatureImages } from '../../application/ports/si
 
 /**
  * The images of a product's signature for the e-mail of a reply (ADR-0087 §5, §7), read through the products context's own use case: a file that is not the
- * product's, or one the scanner holds back, is `None`. A store that fails throws, and the delivery treats it the same way (the image's label is written).
+ * product's, one its retention purged (410) or one the scanner holds back, is `None`. A store that fails throws, and the delivery treats it the same way (the image's label is written).
  */
 export class ProductSignatureImages implements SignatureImages {
   constructor(private readonly content: Pick<ReadSignatureAttachmentContent, 'execute'>) {}

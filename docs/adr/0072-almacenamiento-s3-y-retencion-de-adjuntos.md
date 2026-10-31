@@ -218,8 +218,12 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
 > producto tienen su propia tarea diaria, `products.expire-signature-attachments`, una por organización y con los pasos
 > de este punto. Toma el plazo «Conservar los adjuntos» del punto 5, pero lo cuenta siempre desde que el archivo se quitó
 > de la firma (el modo del punto 6 no aplica); un archivo que la firma usa nunca se borra. Lo purgado queda como en el
-> punto 8 (sin contenido, nombre ni SHA-256) y responde 404; la auditoría es
-> `products.signature-attachments-expired` por producto, con los ids, la cantidad y los bytes (punto 9).
+> punto 8 (sin contenido, nombre ni SHA-256) y responde 410 `ATTACHMENT_EXPIRED`, como un adjunto expirado (uno de otro
+> producto sigue siendo 404); la auditoría es
+> `products.signature-attachments-expired` por producto, con los ids, la cantidad y los bytes (punto 9). El conteo que la
+> página «Retención de datos» muestra y que el administrador confirma (punto 10) los incluye: con los días propuestos,
+> contados desde que se quitaron, se suman a los adjuntos de los tickets en el total (`count`, `bytes`, que es lo que
+> registra `confirmedCount`), y la vista previa dice aparte cuántos son (`signatureFiles`).
 
 ### 8. Qué queda de un adjunto expirado
 - **Decisión:** al expirar se borran el contenido **y el nombre del archivo** (el campo bajo `pii`), sin esperar al
@@ -255,6 +259,10 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   tarea solo informa, y la página «Retención de datos» muestra cuántos adjuntos y bytes expirarían con los valores por
   defecto. Al guardar, el panel muestra cuántos archivos se borrarán en la siguiente corrida y pide confirmación; recién
   entonces se guarda el documento y la tarea empieza a borrar.
+
+  > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5: ese número incluye las
+  > imágenes quitadas de la firma de un producto que su purga borraría con los días propuestos (punto 7), y el panel
+  > dice cuántas de ellas son.
 - **Cambios:** el plazo y el modo vigentes se leen en cada corrida. **Acortar el plazo o cambiar de modo** muestra el
   mismo conteo y pide confirmación. **Alargar el plazo** no recupera lo ya borrado.
 - **Conservación por excepción (retención legal):** fuera de esta versión. Evolución posible, registrada aquí: una marca

@@ -8,7 +8,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { expectErr } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
-import { AttachmentNotFoundError } from '../../../shared/kernel/attachment-file.js';
+import { AttachmentExpiredError, AttachmentNotFoundError } from '../../../shared/kernel/attachment-file.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { SignatureAttachment } from '../../domain/signature-attachment.js';
@@ -16,6 +16,7 @@ import type { SignatureFileRetentionPolicy, SignatureFileRetentionReader } from 
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
 import { OpenSignatureAttachment, ReadSignatureAttachmentContent } from '../signature-attachments.js';
 import {
+  CountExpirableSignatureFiles,
   EXPIRE_SIGNATURE_ATTACHMENTS_TASK,
   ExpireSignatureAttachments,
   SIGNATURE_ATTACHMENTS_EXPIRED,
@@ -147,13 +148,28 @@ describe('ExpireSignatureAttachments (the retention of the signature files a pro
     expect(retention.asked).toEqual([null, PRODUCT]);
   });
 
-  it('answers a purged file as gone: the panel gets 404 (the reply shows its label) and the e-mail of a reply gets no image', async () => {
+  it('answers a purged file as expired, as a ticket file is (410): the panel shows its label and the e-mail of a reply gets no image', async () => {
     saved(90);
     await file(1, daysAgo(91));
+    await file(2, daysAgo(91), OTHER_PRODUCT);
     await run();
-    const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
-    expectErr(await new OpenSignatureAttachment({ files, fileStore: store, reads: new ProductMemberReadPolicy() }).execute({ actor: reader, productId: PRODUCT, attachmentId: fileIdOf(1) }), AttachmentNotFoundError);
-    expectErr(await new ReadSignatureAttachmentContent({ files, fileStore: store }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT, attachmentId: fileIdOf(1) }), AttachmentNotFoundError);
+    const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER_PRODUCT, role: 'AGENT' }], teamIds: [] };
+    const open = (productId: string, attachmentId: string) => new OpenSignatureAttachment({ files, fileStore: store, reads: new ProductMemberReadPolicy() }).execute({ actor: reader, productId, attachmentId });
+    const read = (productId: string, attachmentId: string) => new ReadSignatureAttachmentContent({ files, fileStore: store }).execute({ tenantId: TEST_TENANT_ID, productId, attachmentId });
+
+    expectErr(await open(PRODUCT, fileIdOf(1)), AttachmentExpiredError);
+    expectErr(await read(PRODUCT, fileIdOf(1)), AttachmentExpiredError);
+    // Another product's purged file, and one that never existed, stay not found.
+    expectErr(await open(PRODUCT, fileIdOf(2)), AttachmentNotFoundError);
+    expectErr(await read(PRODUCT, fileIdOf(2)), AttachmentNotFoundError);
+    expectErr(await open(PRODUCT, fileIdOf(9)), AttachmentNotFoundError);
+    expectErr(await read(PRODUCT, fileIdOf(9)), AttachmentNotFoundError);
+  });
+
+  it('answers a file a run claimed as expired too: its bytes are being deleted', async () => {
+    await file(1, daysAgo(91));
+    expect(await files.claimForExpiry(fileIdOf(1))).toBe(true);
+    expectErr(await new ReadSignatureAttachmentContent({ files, fileStore: store }).execute({ tenantId: TEST_TENANT_ID, productId: PRODUCT, attachmentId: fileIdOf(1) }), AttachmentExpiredError);
   });
 
   it('purges a batch per run and runs again at once while a batch was full', async () => {
@@ -229,5 +245,18 @@ describe('ExpireSignatureAttachments (the retention of the signature files a pro
   it('is the daily task of the organization, one at a time (dedupe key), with an empty payload', () => {
     expect(expireSignatureAttachmentsTaskOf(NOW)).toEqual({ type: EXPIRE_SIGNATURE_ATTACHMENTS_TASK, payload: {}, runAt: NOW, dedupeKey: EXPIRE_SIGNATURE_ATTACHMENTS_TASK });
     expect(EXPIRE_SIGNATURE_ATTACHMENTS_TASK).toBe('products.expire-signature-attachments');
+  });
+
+  it('counts for the retention preview what a run with the days asked would purge, from the detachment and whatever is saved now (ADR-0072 §10, A1)', async () => {
+    await file(1, daysAgo(31));
+    await file(2, daysAgo(60), OTHER_PRODUCT);
+    await file(3, daysAgo(29)); // detached, not yet due with 30 days
+    await file(4, null); // still in the signature
+    const counter = new CountExpirableSignatureFiles(files);
+
+    expect(await counter.count(30, NOW)).toEqual({ count: 2, bytes: 300 });
+    expect(await counter.count(90, NOW)).toEqual({ count: 0, bytes: 0 });
+    expect(retention.asked).toEqual([]); // the preview asks for the values the administrator types, not the saved ones
+    expect(store.deleted).toEqual([]);
   });
 });

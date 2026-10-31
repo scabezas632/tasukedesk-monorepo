@@ -148,9 +148,12 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
   > quitó, sin importar el modo de ADR-0072 §6. La purga es la tarea diaria `products.expire-signature-attachments`, una por
   > organización, con la misma forma que la de ADR-0072 §7–§10: sin configuración guardada solo informa; con ella reclama
   > el archivo (`EXPIRING`), vuelve a leer el plazo, borra el contenido y deja la fila `EXPIRED` sin nombre ni SHA-256, y
-  > registra `products.signature-attachments-expired` por producto con los ids, la cantidad y los bytes. Un archivo
-  > purgado responde 404: el panel muestra el texto alternativo de la imagen en las respuestas viejas, y los correos ya
-  > enviados no cambian. `attachments copy-store` y `--verify` copian, verifican y cuentan también estos archivos, y
+  > registra `products.signature-attachments-expired` por producto con los ids, la cantidad y los bytes. El conteo que el
+  > administrador de la organización confirma al guardar la retención (ADR-0072 §10) incluye estos archivos, y el panel
+  > dice cuántos son. Un archivo
+  > purgado (o que la purga ya reclamó) responde 410 `ATTACHMENT_EXPIRED`, como un adjunto expirado de un ticket; uno que
+  > nunca existió o que es de otro producto sigue respondiendo 404. El panel muestra el texto alternativo de la imagen en
+  > las respuestas viejas, y los correos ya enviados no cambian. `attachments copy-store` y `--verify` copian, verifican y cuentan también estos archivos, y
   > saltan los reclamados o purgados (ADR-0072 §4).
 - **Campos inteligentes:** el conjunto sigue cerrado (ADR-0048 §8). Al resolverse, el valor se inserta como **texto
   literal escapado**: un nombre de agente con `**` o `[` nunca produce formato ni un enlace.

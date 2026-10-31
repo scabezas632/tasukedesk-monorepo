@@ -10,7 +10,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { SignatureAttachment } from '../domain/signature-attachment.js';
-import type { SignatureAttachmentRepository } from '../domain/signature-attachment.repository.js';
+import type { ExpirableSignatureTotals, SignatureAttachmentRepository } from '../domain/signature-attachment.repository.js';
 import type { SignatureFileStore } from './ports/signature-file.store.js';
 import type { SignatureFileRetentionPolicy, SignatureFileRetentionReader } from './ports/signature-file-retention.reader.js';
 
@@ -48,6 +48,18 @@ const cutoffOf = (policy: Pick<SignatureFileRetentionPolicy, 'days'>, now: Date)
 const isStillDue = (file: SignatureAttachment, policy: SignatureFileRetentionPolicy, now: Date): boolean =>
   policy.configured && file.detachedAt !== null && file.detachedAt < cutoffOf(policy, now);
 
+/**
+ * ADR-0072 §10: what a run of the purge with `days` would delete at `now`, for the preview the organization's administrator confirms before saving the retention.
+ * The days asked, not the saved ones (the administrator sees the count before saving); the same cutoff and the same count as the purge.
+ */
+export class CountExpirableSignatureFiles {
+  constructor(private readonly files: Pick<SignatureAttachmentRepository, 'countExpirable'>) {}
+
+  count(days: number, now: Date): Promise<ExpirableSignatureTotals> {
+    return this.files.countExpirable(cutoffOf({ days }, now));
+  }
+}
+
 export interface ExpireSignatureAttachmentsDeps {
   readonly files: SignatureAttachmentRepository;
   readonly fileStore: Pick<SignatureFileStore, 'open' | 'delete'>;
@@ -70,7 +82,8 @@ export interface ExpireSignatureAttachmentsDeps {
  * skipped), and per product reads the policy again right before deleting: a file the policy saved now no longer makes due is given back, unless it is a
  * leftover whose bytes a run that died already deleted. The bytes go first, then the rows are marked `EXPIRED` (no name, no SHA-256) and
  * `products.signature-attachments-expired` is recorded in ONE unit of work, so the event is recorded at least once and never for a file still in the store.
- * A purged file reads as not found: the panel shows the image's alt label, and an e-mail gets none (e-mails already sent keep theirs).
+ * A purged file reads as expired (410 ATTACHMENT_EXPIRED, as a ticket's file): the panel shows the image's alt label, and an e-mail gets none (e-mails already
+ * sent keep theirs).
  */
 export class ExpireSignatureAttachments {
   private readonly batch: number;

@@ -1,4 +1,4 @@
-import { replyScheduledSchema, signatureAttachmentListSchema, signatureAttachmentSchema } from '@tasuke/contracts';
+import { attachmentRetentionPreviewSchema, replyScheduledSchema, signatureAttachmentListSchema, signatureAttachmentSchema } from '@tasuke/contracts';
 import type request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
@@ -111,7 +111,7 @@ describe('products through the app: /v1/products/:productId/reply-settings/signa
     await remove(admin, id).expect(204);
   });
 
-  it('purges a file detached longer ago than the retention once it is saved: its bytes and name go, it reads as not found, the audit says how many', async () => {
+  it('purges a file detached longer ago than the retention once it is saved: its bytes and name go, it reads as expired (410), the audit says how many', async () => {
     const DAY_MS = 86_400_000;
     const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
     const admin = await world.productAdminOf(w.productA);
@@ -128,12 +128,22 @@ describe('products through the app: /v1/products/:productId/reply-settings/signa
     await download(w.agent(w.ada), detached).expect(200);
     expect(await storedBytes(detached)).toBe(1);
 
-    await w.as(w.http.put('/v1/installation/attachment-retention'), w.agent(w.root)).send({ days: 7, startsFrom: 'UPLOADED', confirmedCount: 0 }).expect(200);
+    // ADR-0072 §10: the count the administrator confirms includes the detached file, from its detachment whatever the start mode (A1); never the attached one.
+    const preview = (days: number, startsFrom: string) => w.as(w.http.get('/v1/installation/attachment-retention/preview').query({ days, startsFrom }), w.agent(w.root));
+    const due = { count: 1, bytes: FILES.png.length, signatureFiles: { count: 1, bytes: FILES.png.length } };
+    expect(attachmentRetentionPreviewSchema.parse((await preview(7, 'UPLOADED').expect(200)).body)).toEqual(due);
+    expect((await preview(7, 'TICKET_RESOLVED').expect(200)).body).toEqual(due);
+    expect((await preview(9, 'UPLOADED').expect(200)).body).toEqual({ count: 0, bytes: 0, signatureFiles: { count: 0, bytes: 0 } });
+
+    await w.as(w.http.put('/v1/installation/attachment-retention'), w.agent(w.root)).send({ days: 7, startsFrom: 'UPLOADED', confirmedCount: 1 }).expect(200);
     await w.dispatcher.drain(); // the save brings the run forward
     await runner.runDue();
     await w.dispatcher.drain();
 
-    expect(w.problem(await download(w.agent(w.ada), detached).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND');
+    expect(w.problem(await download(w.agent(w.ada), detached).expect(410)).code).toBe('ATTACHMENT_EXPIRED'); // as a ticket's file (ADR-0072 §8)
+    expect(w.problem(await download(w.agent(w.ada), detached, 'inline').expect(410)).code).toBe('ATTACHMENT_EXPIRED');
+    expect(w.problem(await w.as(w.http.get(`${base(w.productB)}/${detached}`), w.agent(w.bob)).expect(404)).code).toBe('ATTACHMENT_NOT_FOUND'); // asked under another product, by its agent: never said to exist
+    expect(w.problem(await download(w.agent(w.ada), '01900000-0000-7000-8000-0000000000f9').expect(404)).code).toBe('ATTACHMENT_NOT_FOUND');
     expect(await storedBytes(detached)).toBe(0);
     const row = await w.connection.collection('product_signature_attachments').findOne({ _id: toBinary(detached) });
     expect(row).toMatchObject({ expiryState: 'EXPIRED', detachedAt: longAgo });

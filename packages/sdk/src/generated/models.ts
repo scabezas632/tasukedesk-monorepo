@@ -776,6 +776,19 @@ export interface AttachmentRetention {
   startsFrom: AttachmentRetentionStartsFrom;
 }
 
+export type AttachmentRetentionPreviewSignatureFiles = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  bytes: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+};
+
 export interface AttachmentRetentionPreview {
   /**
      * @minimum 0
@@ -787,6 +800,7 @@ export interface AttachmentRetentionPreview {
      * @maximum 9007199254740991
      */
   count: number;
+  signatureFiles?: AttachmentRetentionPreviewSignatureFiles;
 }
 
 export type AutomationAction = {

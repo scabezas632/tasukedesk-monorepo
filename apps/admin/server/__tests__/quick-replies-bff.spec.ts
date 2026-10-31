@@ -240,6 +240,14 @@ describe('the files of the product signature (ADR-0087 §5)', () => {
     expect(await held.json()).toMatchObject({ data: { code: 'ATTACHMENT_NOT_AVAILABLE' } });
   });
 
+  it('forwards a file its retention purged as a 410 problem, with no file headers (the thread then shows the image\'s label)', async () => {
+    api.stub('GET', `${v1}/${FILE}?disposition=inline`, { status: 410, code: 'ATTACHMENT_EXPIRED' });
+    const gone = await send(jar, `${bff}/${FILE}?disposition=inline`);
+    expect(gone.status).toBe(410);
+    expect(gone.headers.get('content-disposition')).toBeNull();
+    expect(await gone.json()).toMatchObject({ data: { code: 'ATTACHMENT_EXPIRED' } });
+  });
+
   it('refuses ids that are not ids, an unknown disposition and an upload without a file before asking the API', async () => {
     expect((await send(jar, `/api/products/acme${files}`)).status).toBe(422);
     expect((await send(jar, `${bff}/logo`)).status).toBe(422);

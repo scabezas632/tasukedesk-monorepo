@@ -68,3 +68,15 @@ export class AttachmentNotAvailableError extends DomainError {
     super('The attachment is not available');
   }
 }
+
+/**
+ * ADR-0072 §8: a file whose retention ran out (or is running out), for whoever may read its message: its bytes and its name are gone. Whoever may not read the
+ * message is told it was not found instead (nobody learns it exists). The message never carries the name. Also a product signature's file that its purge
+ * deleted (ADR-0087 §5), for an agent of the product.
+ */
+export class AttachmentExpiredError extends DomainError {
+  readonly code = 'ATTACHMENT_EXPIRED';
+  constructor() {
+    super('The attachment expired under the retention policy');
+  }
+}

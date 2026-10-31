@@ -91,6 +91,37 @@ describe('the attachment retention', () => {
     wrapper.unmount();
   });
 
+  it('says how many of the files to delete are images a product dropped from its signature, and confirms the total', async () => {
+    const previewOf = vi.fn(() => Promise.resolve({ count: 4, bytes: 2 * MB, signatureFiles: { count: 1, bytes: MB } }));
+    const wrapper = make({ retention: SAVED, previewOf });
+    await wrapper.get('[data-part="retention-days"] input').setValue('30');
+    await wrapper.get('[data-part="retention-form"]').trigger('submit');
+    await flushPromises();
+
+    expect(dialog()?.textContent).toContain('En la siguiente corrida se borrarán 4 adjuntos (2 MB).');
+    expect(document.body.querySelector('[data-part="retention-confirm-signature-files"]')?.textContent?.trim()).toBe(
+      'Incluye 1 imagen que se quitó de la firma de un producto: su plazo cuenta desde que se quitó.',
+    );
+    await press('retention-confirm-save');
+    expect(wrapper.emitted('save')).toEqual([[{ days: 30, startsFrom: 'UPLOADED', confirmedCount: 4 }]]);
+    wrapper.unmount();
+
+    const defaults = make({ retention: DEFAULTS, currentPreview: { count: 3, bytes: MB, signatureFiles: { count: 2, bytes: 10 } } });
+    expect(defaults.get('[data-part="retention-default-signature-files"]').text()).toBe('Incluye 2 imágenes que se quitaron de la firma de un producto: su plazo cuenta desde que se quitaron.');
+    defaults.unmount();
+  });
+
+  it('adds no word about the signatures while none of their files would go', async () => {
+    const wrapper = make({ retention: SAVED, previewOf: vi.fn(() => Promise.resolve({ count: 4, bytes: 2 * MB, signatureFiles: { count: 0, bytes: 0 } })) });
+    await wrapper.get('[data-part="retention-days"] input').setValue('30');
+    await wrapper.get('[data-part="retention-form"]').trigger('submit');
+    await flushPromises();
+
+    expect(dialog()).not.toBeNull();
+    expect(document.body.querySelector('[data-part="retention-confirm-signature-files"]')).toBeNull();
+    wrapper.unmount();
+  });
+
   it('saves nothing when the confirmation is cancelled', async () => {
     const wrapper = make({ retention: SAVED, previewOf: vi.fn(() => Promise.resolve({ count: 1, bytes: 10 })) });
     await wrapper.get('[data-part="retention-days"] input').setValue('60');

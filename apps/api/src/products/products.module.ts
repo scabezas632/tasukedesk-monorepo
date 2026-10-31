@@ -52,6 +52,10 @@ import { ProductSchema } from './infrastructure/persistence/product.schema.js';
 import type { ProductDoc } from './infrastructure/persistence/product.schema.js';
 import { TeamSchema } from './infrastructure/persistence/team.schema.js';
 import { MongoSignatureAttachmentRepository } from './infrastructure/persistence/mongo-signature-attachment.repository.js';
+import { ProductsSignatureFileExpiryPreview } from './infrastructure/signature-files/signature-file-expiry-preview.js';
+import { CountExpirableSignatureFiles } from './application/signature-attachment-expiry.js';
+import type { SignatureAttachmentRepository } from './domain/signature-attachment.repository.js';
+import type { SignatureFileExpiryPreview } from '../installation/application/ports/signature-file-expiry-preview.js';
 import { SignatureAttachmentSchema } from './infrastructure/persistence/signature-attachment.schema.js';
 import type { SignatureAttachmentDoc } from './infrastructure/persistence/signature-attachment.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
@@ -74,6 +78,7 @@ import {
   PRODUCT_REPOSITORY,
   SIGNATURE_ATTACHMENT_MODEL,
   SIGNATURE_ATTACHMENT_REPOSITORY,
+  SIGNATURE_FILE_EXPIRY_PREVIEW,
   STATUS_CATALOG_REPOSITORY,
   TEAM_MEMBERSHIP_DIRECTORY,
   TEAM_MODEL,
@@ -144,6 +149,12 @@ class ProductsHandlerRegistration implements OnModuleInit {
       provide: SIGNATURE_ATTACHMENT_REPOSITORY,
       useFactory: (model: Model<SignatureAttachmentDoc>, tenants: TenantContext) => new MongoSignatureAttachmentRepository(new TenantScopedCollection(model, tenants)),
       inject: [SIGNATURE_ATTACHMENT_MODEL, TENANT_CONTEXT],
+    },
+    // ADR-0072 §10: the detached signature files the retention preview counts, with the count of their purge.
+    {
+      provide: SIGNATURE_FILE_EXPIRY_PREVIEW,
+      useFactory: (files: SignatureAttachmentRepository): SignatureFileExpiryPreview => new ProductsSignatureFileExpiryPreview(new CountExpirableSignatureFiles(files)),
+      inject: [SIGNATURE_ATTACHMENT_REPOSITORY],
     },
     {
       provide: PRODUCT_REPOSITORY,
@@ -269,7 +280,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,
