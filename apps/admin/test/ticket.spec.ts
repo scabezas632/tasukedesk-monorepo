@@ -425,8 +425,8 @@ test.describe('on a phone', () => {
 
     await test.step('each fact is a label and its value on one row, the values lined up', async () => {
       const labels = detail(page).locator('[data-part="fields"]').locator('.fields__label, .field__label');
-      await expect(labels).toHaveText([message('tickets.detail.topic'), message('tickets.detail.team'), message('tickets.actions.priority'), message('tickets.actions.assignee'), message('tickets.actions.status')]);
-      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
+      await expect(labels).toHaveText([message('tickets.detail.topic'), message('tags.ticket.label'), message('tickets.detail.team'), message('tickets.actions.priority'), message('tickets.actions.assignee'), message('tickets.actions.status')]);
+      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="ticket-tags"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
       const valueBoxes = await Promise.all(values.map((value) => box(value)));
       for (const [index, value] of valueBoxes.entries()) {
         const label = await box(labels.nth(index));
