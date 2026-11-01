@@ -36,7 +36,7 @@ export interface ReplyToCustomerCommand {
   readonly ticketId: string;
   /** What the agent wrote. Personal data: it only reaches the message. */
   readonly body: string;
-  /** ADR-0087 §3: `MARKDOWN` from the panel and the agents' API (the closed subset, checked here); `PLAIN` for a reply written in Slack. */
+  /** ADR-0087 §3: `MARKDOWN` (the closed subset, checked here) from the panel, the agents' API and Slack (escaped, decision D2); `PLAIN` for a common reply stored before the format. */
   readonly bodyFormat: MessageBodyFormat;
   /** Pending uploads of this agent on this ticket that the reply sends (ADR-0049); with one, the body may be empty. */
   readonly attachmentIds?: readonly string[];
@@ -146,7 +146,7 @@ export class ReplyToCustomer {
   /**
    * The signature and the sender name the reply leaves with (ADR-0048 §8), from the smart fields only: never the agent's e-mail. The signature is markdown with
    * every value escaped (ADR-0087 §5) and is kept in the format of the reply's body (assumption A7): as markdown with a MARKDOWN reply, as its plain text with a
-   * PLAIN one (written in Slack), so the one discriminator says how to read both.
+   * PLAIN one, so the one discriminator says how to read both.
    */
   private async signatureOf(ticket: Ticket, product: ProductReplySettings, agentId: string, bodyFormat: MessageBodyFormat): Promise<{ signature: string | null; senderName: string }> {
     const [agentName, teamName] = await Promise.all([this.deps.agents.displayNameOf(agentId), this.deps.teams.nameOf(ticket.ownerTeamId as string)]);

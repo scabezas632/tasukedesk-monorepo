@@ -1,3 +1,4 @@
+import { escapeMarkdownText } from '@tasuke/contracts/message-markdown';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import type { EscalateTicket } from '../../../escalations/application/escalate-ticket.js';
 import type { AddEscalationNote, ProvideEscalationInformation, RedirectEscalation, RequestEscalationInformation, ReturnEscalation, TakeEscalation } from '../../../escalations/application/escalation-actions.js';
@@ -8,6 +9,7 @@ import type { ListTeams } from '../../../products/application/list-teams.js';
 import type { AppLogger } from '../../../shared/application/app-logger.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { plainTextOf } from '../../../shared/kernel/message-body.js';
 import type { Result } from '../../../shared/kernel/result.js';
 import type { AddInternalNote } from '../../../ticketing/application/add-internal-note.js';
 import type { AssignTicket } from '../../../ticketing/application/assign-ticket.js';
@@ -314,7 +316,8 @@ export class SlackInboundTranslator {
   private async undo(inbound: Action, to: EphemeralTarget, actor: AgentActorRef, context: ViewContext): Promise<void> {
     const cancelled = await this.deps.useCases.cancelReply.execute({ actor, ticketId: inbound.value.ticketId, messageId: inbound.value.messageId ?? '' });
     if (cancelled.isErr()) return this.refuse(to, cancelled.unwrapErr());
-    const text = cancelled.unwrap().body;
+    const { body, bodyFormat } = cancelled.unwrap();
+    const text = plainTextOf(body, bodyFormat); // what the agent reads and types again in the modal, never the escaped markdown it left as
     const opened = await this.openReply(inbound, to, actor, context, text);
     await this.say(to, opened ? this.deps.copy.replyUndone : this.deps.copy.replyUndoneText(escapeMrkdwn(text)));
   }
@@ -326,7 +329,9 @@ export class SlackInboundTranslator {
   private async sendReply(to: EphemeralTarget, actor: AgentActorRef, inbound: Submission): Promise<void> {
     const { useCases, copy, clock } = this.deps;
     const ticketId = inbound.context.ticketId;
-    const scheduled = await useCases.reply.execute({ actor, ticketId, body: text(inbound.context['replyText']) ?? '', bodyFormat: 'PLAIN' }); // Slack's own syntax (ADR-0087 §3)
+    // Decision D2 (2026-11-01): escaped markdown, so the reply leaves with HTML and the whole signature, and what was typed reads literally: Slack's own syntax
+    // is not interpreted. `REPLY_MAX` keeps it far below `MAX_MARKDOWN_BODY` however much the escape adds.
+    const scheduled = await useCases.reply.execute({ actor, ticketId, body: escapeMarkdownText(text(inbound.context['replyText']) ?? ''), bodyFormat: 'MARKDOWN' });
     if (scheduled.isErr()) return this.refuse(to, scheduled.unwrapErr());
     const { messageId, sendAt } = scheduled.unwrap();
     const seconds = Math.max(0, Math.ceil((sendAt.getTime() - clock.now().getTime()) / 1000));

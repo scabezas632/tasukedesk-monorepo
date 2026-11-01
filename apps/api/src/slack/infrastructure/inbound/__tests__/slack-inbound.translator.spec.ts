@@ -17,6 +17,9 @@ import type { InboundEnvelope } from '../slack-inbound-payloads.js';
 import type { EphemeralTarget, OpenedView, SlackActors, SlackResponder, ViewUpdateOutcome } from '../slack-inbound-ports.js';
 import type { HomeInbound } from '../slack-home-interactions.js';
 import { SlackInboundTranslator } from '../slack-inbound.translator.js';
+import { REPLY_MAX } from '../slack-modals.js';
+import { escapeMarkdownText } from '@tasuke/contracts/message-markdown';
+import { checkMarkdownBody, MAX_MARKDOWN_BODY, plainTextOf } from '../../../../shared/kernel/message-body.js';
 
 const NOW = new Date('2026-10-13T12:00:00.000Z');
 const TICKET = '00000000-0000-7000-8000-0000000000c1';
@@ -124,7 +127,7 @@ const useCasesOf = () => ({
   assign: new Recorded({ assigneeId: ADA.agentId }),
   transition: new Recorded({ statusId: STATUS_WAITING, statusCategory: 'WAITING_CUSTOMER' }),
   reply: new Recorded({ messageId: REPLY, sendAt: new Date(NOW.getTime() + 10_000) }),
-  cancelReply: new Recorded({ messageId: REPLY, body: 'Hola Jane, ya está resuelto.' }),
+  cancelReply: new Recorded({ messageId: REPLY, body: 'Hola Jane, ya está resuelto.', bodyFormat: 'MARKDOWN', attachments: [] }),
   sendReplyNow: new Recorded({ messageId: REPLY, sendAt: NOW }),
   getTicket: new Recorded<unknown, unknown>(agentView()),
   escalate: new Recorded({ escalationId: ESCALATION }),
@@ -514,7 +517,7 @@ describe('translating what comes in from Slack', () => {
     it('sends the confirmed reply through ReplyToCustomer, moves the status, and offers "Deshacer" and "Enviar ahora" for that reply', async () => {
       await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { contactName: 'Jane Customer', replyText: 'Hola Jane, ya está resuelto.', statusId: STATUS_WAITING }));
 
-      expect(useCases.reply.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Hola Jane, ya está resuelto.', bodyFormat: 'PLAIN' }]);
+      expect(useCases.reply.calls).toEqual([{ actor: ADA, ticketId: TICKET, body: 'Hola Jane, ya está resuelto.', bodyFormat: 'MARKDOWN' }]);
       expect(useCases.transition.calls).toEqual([{ actor: ADA, ticketId: TICKET, toStatusId: STATUS_WAITING }]);
       const [said] = responder.ephemerals;
       expect(said?.text).toBe(copy.replyScheduled(10, 'Jane Customer'));
@@ -524,6 +527,29 @@ describe('translating what comes in from Slack', () => {
         [SlackAction.UNDO_REPLY, { ticketId: TICKET, messageId: REPLY }],
         [SlackAction.SEND_REPLY_NOW, { ticketId: TICKET, messageId: REPLY }],
       ]);
+    });
+
+    // Decision D2 (2026-11-01): a reply written in Slack leaves with HTML and the whole signature, and its text reads literally: Slack's formatting is not interpreted.
+    it.each([
+      ['marks of markdown', '*negrita* _cursiva_ `código` ~tachado~ [enlace](https://x.example) ![foto](attachment:1)'],
+      ['marks at the start of a line', '# título\n- uno\n1. dos\n> cita\n---'],
+      ['paragraphs', 'uno\n\ndos\n\n\ntres'],
+      ['Slack\'s own syntax', '<https://x.example|enlace> <@U0ADA> &amp; :smile:'],
+      ['html', '<b>hola</b> <script>alert(1)</script>'],
+      ['a final exclamation mark', '¡Listo!'],
+      ['indentation and control characters', 'uno\u0001 dos\u000b\ttres'],
+    ])('sends %s as escaped markdown, a body of the subset that reads as what was typed', async (_, typed) => {
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: typed }));
+
+      const [call] = useCases.reply.calls as Array<{ body: string; bodyFormat: string }>;
+      expect(call?.bodyFormat).toBe('MARKDOWN');
+      expect(call?.body).toBe(escapeMarkdownText(typed));
+      expect(checkMarkdownBody(call?.body ?? '', []).isOk()).toBe(true);
+      expect(plainTextOf(call?.body ?? '', 'MARKDOWN').replace(/\n{2,}/g, '\n\n')).toBe(typed.replace(/\n{2,}/g, '\n\n'));
+    });
+
+    it('fits the longest reply Slack takes within the limit of a markdown body, whatever the escape adds', () => {
+      expect(escapeMarkdownText('*'.repeat(REPLY_MAX)).length).toBeLessThanOrEqual(MAX_MARKDOWN_BODY);
     });
 
     it('moves no status when the reply is refused, and says why', async () => {
@@ -549,6 +575,22 @@ describe('translating what comes in from Slack', () => {
       const view = viewOf(responder);
       expect(view.callback_id).toBe(SlackView.REPLY_COMPOSE);
       expect(JSON.stringify(view.blocks)).toContain('Hola Jane, ya está resuelto.');
+    });
+
+    it('opens the modal of an undone reply with the text as it was typed, not its escaped markdown', async () => {
+      useCases.cancelReply.next = Ok({ messageId: REPLY, body: escapeMarkdownText('Hola *Jane*, 1. listo!'), bodyFormat: 'MARKDOWN' as const, attachments: [] });
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      const blocks = JSON.stringify(viewOf(responder).blocks);
+      expect(blocks).toContain('Hola *Jane*, 1. listo!');
+      expect(blocks).not.toContain('\\\\');
+    });
+
+    it('opens the modal of a reply stored as plain text with its text as it is', async () => {
+      useCases.cancelReply.next = Ok({ messageId: REPLY, body: 'Hola *Jane*', bodyFormat: 'PLAIN' as const, attachments: [] });
+      await translator.handle(press(SlackAction.UNDO_REPLY, { value: { ticketId: TICKET, messageId: REPLY } }));
+
+      expect(JSON.stringify(viewOf(responder).blocks)).toContain('Hola *Jane*');
     });
 
     // Slack's trigger id expires about 3 seconds after the click: the modal opens before anything else is said, reading the ticket once.

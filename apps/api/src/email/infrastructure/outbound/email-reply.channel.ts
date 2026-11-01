@@ -185,7 +185,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       files.push({ attachmentId: file.attachmentId, filename: file.filename, contentType: file.contentType, content: Buffer.concat(chunks) });
     }
     const quote = quotes ? (conversation?.quote ?? null) : null;
-    // ADR-0087 §7: a PLAIN reply (stored before, or written in Slack) leaves as before, text only; a MARKDOWN one as text and HTML.
+    // ADR-0087 §7: a PLAIN reply (stored before, or written in Slack before decision D2) leaves as before, text only; a MARKDOWN one as text and HTML.
     const content =
       reply.bodyFormat === 'MARKDOWN'
         ? markdownContentOf(reply, files, { language, quote, messageId })

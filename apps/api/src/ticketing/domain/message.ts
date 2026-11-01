@@ -280,7 +280,7 @@ export interface ScheduleReplyInput {
   readonly productId: string;
   readonly agentId: string;
   readonly body: string;
-  /** ADR-0087 §3: `MARKDOWN` from the panel and the agents' API; `PLAIN` (the default) for a text that arrives in another system's syntax (Slack). */
+  /** ADR-0087 §3: `MARKDOWN` from the panel, the agents' API and Slack (escaped, decision D2); `PLAIN` (the default) only for a common reply stored before the format. */
   readonly bodyFormat?: MessageBodyFormat;
   readonly signature: string | null;
   readonly senderName: string;
