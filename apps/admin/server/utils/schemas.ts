@@ -1,4 +1,4 @@
-import { MAX_MARKDOWN_MESSAGE_BODY } from '@tasuke/sdk';
+import { MAX_MARKDOWN_MESSAGE_BODY, TagColor } from '@tasuke/sdk';
 import { z } from 'zod';
 import type { ZodError } from 'zod';
 
@@ -180,11 +180,11 @@ export const moveTopicBody = z.object({ parentTopicId: uuid.nullable() }).strict
  * ADR-0091 §1: a tag of the product's catalog, its name (1 to 50 characters, as the API counts them) and a color of the fixed palette or none. A unique name, the cap of the catalog
  * and who may change it are the API's.
  */
-export const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
+const tagColor = z.enum(TagColor);
 const tagName = freeText(50);
-export const addTagBody = z.object({ name: tagName, color: z.enum(TAG_COLORS).nullable().optional() }).strict();
+export const addTagBody = z.object({ name: tagName, color: tagColor.nullable().optional() }).strict();
 export const tagNameBody = z.object({ name: tagName }).strict();
-export const tagColorBody = z.object({ color: z.enum(TAG_COLORS).nullable() }).strict();
+export const tagColorBody = z.object({ color: tagColor.nullable() }).strict();
 export const tagParams = z.object({ tagId: uuid });
 /** ADR-0091 §2: the tags to add to a ticket and the ones to take away, by id (at most 50 each). Whether a tag is active, and the cap of a ticket, are the API's. */
 export const ticketTagsBody = z.object({ add: z.array(uuid).max(50), remove: z.array(uuid).max(50) }).strict();

@@ -33,4 +33,5 @@ export type {
 export { TasukeApiError, TasukeNetworkError } from './errors.js';
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
+export { TagColor } from './generated/models.js';
 export type * from './generated/models.js';

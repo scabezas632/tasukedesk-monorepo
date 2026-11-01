@@ -1,3 +1,4 @@
+import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, validationProblem, workflowParams } from '../schemas';
@@ -315,6 +316,14 @@ describe('the tags (ADR-0091)', () => {
     expect(ticketListQuery.safeParse({ tagId: 'churn' }).success).toBe(false);
     expect(ticketStatusCountsQuery.parse({ productId: ID, tagId: ID, companyTagId: ID })).toMatchObject({ tagId: [ID], companyTagId: [ID] });
     expect(ticketSearchBody.parse({ q: 'login', tagId: [ID], companyTagId: [ID] })).toMatchObject({ tagId: [ID], companyTagId: [ID] });
+  });
+
+  it('takes every color of the palette the SDK publishes', () => {
+    expect(Object.values(TagColor)).toEqual(['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
+    for (const color of Object.values(TagColor)) {
+      expect(addTagBody.parse({ name: 'VIP', color }).color).toBe(color);
+      expect(tagColorBody.parse({ color }).color).toBe(color);
+    }
   });
 
   it('takes a name of 1 to 50 characters and a color of the palette or none, and nothing else', () => {
