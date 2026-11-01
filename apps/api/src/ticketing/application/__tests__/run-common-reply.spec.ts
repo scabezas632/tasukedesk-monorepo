@@ -18,7 +18,7 @@ import {
 import { DELIVER_REPLY_TASK, deliveryKeyOf } from '../reply-delivery-task.js';
 import type { ReplyToCustomer, ReplyToCustomerError } from '../reply-to-customer.js';
 import { COMMON_REPLY_HOLD_MS, NOT_PROCESSED, RunCommonReply } from '../run-common-reply.js';
-import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0 } from './common-reply.world.js';
+import { ada, ADA, CLOSED, CommonReplyWorld, SECRET_BODY, T0, PRODUCT } from './common-reply.world.js';
 
 const at = (ms: number): Date => new Date(T0.getTime() + ms);
 
@@ -51,6 +51,17 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
   });
 
   const record = () => world.replies.snapshotOf(commonReplyId);
+
+  it('leaves out, saying why, a ticket whose reply would not fit with the images of the signature: the fan-out reads the product, the request does not', async () => {
+    const LOGO = '00000000-0000-7000-8000-00000000f001';
+    world.settings.set(PRODUCT, 'Acme Billing', { signature: `![Acme](attachment:${LOGO})`, signatureFiles: [{ id: LOGO, size: 1024 }] });
+    const big = await world.upload(tickets[0] as string, { size: world.limits.maxOutboundMessageBytes });
+    const { commonReplyId: id } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN', attachmentIds: [big] }));
+
+    await world.run().execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false });
+
+    expect(world.replies.snapshotOf(id)?.tickets.map((ticket) => ticket.result)).toEqual(tickets.map(() => ({ status: 'SKIPPED', code: 'ATTACHMENT_TOO_LARGE' })));
+  });
   const run = (runner: RunCommonReply = world.run(), closing = false) => runner.execute({ tenantId: TEST_TENANT_ID, commonReplyId, closing });
   const repliesOf = async (ticketId: string) => (await world.messages.findByTicket(ticketId)).filter((message) => message.deliveryStatus !== undefined);
   const deliveries = () => world.scheduler.pending().filter((task) => task.type === DELIVER_REPLY_TASK);

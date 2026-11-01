@@ -245,11 +245,11 @@ export class Attachment {
 
 /**
  * What a message may carry together (ADR-0049 §2): at most `maxFilesPerMessage` files, each once, and at most the total of its direction (a reply that goes
- * out: 18 MB; anything else: the inbound total).
+ * out: 18 MB; anything else: the inbound total). `alsoBytes`: what leaves with the files without being one (the images of a reply's signature, ADR-0087 §7).
  */
-export function checkMessageAttachments(attachments: readonly Attachment[], direction: 'OUTBOUND' | 'INBOUND', limits: AttachmentLimitsConfig): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
+export function checkMessageAttachments(attachments: readonly Attachment[], direction: 'OUTBOUND' | 'INBOUND', limits: AttachmentLimitsConfig, alsoBytes = 0): Result<void, TooManyAttachmentsError | AttachmentTooLargeError> {
   if (attachments.length > limits.maxFilesPerMessage) return Err(new TooManyAttachmentsError());
-  const total = attachments.reduce((sum, attachment) => sum + attachment.size, 0);
+  const total = attachments.reduce((sum, attachment) => sum + attachment.size, alsoBytes);
   const max = direction === 'OUTBOUND' ? limits.maxOutboundMessageBytes : limits.maxInboundMessageBytes;
   return total > max ? Err(new AttachmentTooLargeError('MESSAGE')) : Ok(undefined);
 }

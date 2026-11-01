@@ -15,6 +15,8 @@ export interface ProductReplySettings extends ReplySettings {
   readonly escalationNotice: EscalationNoticeSettings;
   /** ADR-0086 §1: CSAT settings; defaults when never configured. */
   readonly satisfactionSurvey: SatisfactionSurveySettings;
+  /** ADR-0087 §5: the files the signature may show and their sizes, which count toward the total of a reply that shows them (ADR-0049 §2). */
+  readonly signatureFiles: ReadonlyArray<{ readonly id: string; readonly size: number }>;
 }
 
 export const DEFAULT_PRODUCT_REPLY_SETTINGS = (productName: string): ProductReplySettings => ({
@@ -23,6 +25,7 @@ export const DEFAULT_PRODUCT_REPLY_SETTINGS = (productName: string): ProductRepl
   acknowledgement: { enabled: false, template: null },
   escalationNotice: { enabled: false, template: null },
   satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS,
+  signatureFiles: [],
 });
 
 /**

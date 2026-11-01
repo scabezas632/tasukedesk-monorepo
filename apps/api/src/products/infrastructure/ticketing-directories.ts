@@ -308,6 +308,7 @@ export class ProductsReplySettingsDirectory implements ReplySettingsDirectory {
       acknowledgement: product.acknowledgement,
       escalationNotice: product.escalationNotice,
       satisfactionSurvey: product.satisfactionSurvey,
+      signatureFiles: product.signatureFiles,
     }));
   }
 }

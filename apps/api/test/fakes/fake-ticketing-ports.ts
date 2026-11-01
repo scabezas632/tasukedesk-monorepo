@@ -276,10 +276,12 @@ export class FakeReplySettingsDirectory implements ReplySettingsDirectory {
       readonly acknowledgement?: AcknowledgementSettings;
       readonly escalationNotice?: EscalationNoticeSettings;
       readonly satisfactionSurvey?: SatisfactionSurveySettings;
+      readonly signatureFiles?: ProductReplySettings['signatureFiles'];
     } = {},
   ): void {
     this.settings.set(productId, {
       ...DEFAULT_REPLY_SETTINGS,
+      signatureFiles: [],
       acknowledgement: DEFAULT_ACKNOWLEDGEMENT_SETTINGS,
       escalationNotice: DEFAULT_ESCALATION_NOTICE_SETTINGS,
       satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS,

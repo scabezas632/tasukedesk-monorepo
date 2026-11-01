@@ -453,7 +453,16 @@ describe('what the products context offers ticketing', () => {
     it('answers the name of the product and the default settings of a product that never set them', async () => {
       const { productId } = await seedProduct();
       const settings = (await new ProductsReplySettingsDirectory(products).replySettingsFor(productId.toUpperCase())).unwrap();
-      expect(settings).toEqual({ productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE', acknowledgement: { enabled: false, template: null }, escalationNotice: { enabled: false, template: null }, satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS });
+      expect(settings).toEqual({ signatureFiles: [], productName: 'iBuilder', undoWindowSeconds: 10, senderName: 'AGENT_AND_PRODUCT', signature: null, customerLanguage: 'es', quoteMode: 'NONE', acknowledgement: { enabled: false, template: null }, escalationNotice: { enabled: false, template: null }, satisfactionSurvey: DEFAULT_SATISFACTION_SURVEY_SETTINGS });
+    });
+
+    it('answers the files of the signature with their sizes, which count toward the total of a reply (ADR-0049 §2, ADR-0087 §7)', async () => {
+      const { productId } = await seedProduct();
+      const product = (await products.findById(productId)).unwrap();
+      const logo = { id: '00000000-0000-7000-8000-00000000f001', size: 2048 };
+      expectOk(product.attachSignatureFile(logo, ctx()));
+      expectOk(await products.save(product));
+      expect((await new ProductsReplySettingsDirectory(products).replySettingsFor(productId)).unwrap().signatureFiles).toEqual([logo]);
     });
 
     it('answers the acknowledgement of new e-mail tickets as the PRODUCT_ADMIN configured it (ADR-0050)', async () => {

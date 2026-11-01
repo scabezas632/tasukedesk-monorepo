@@ -14,10 +14,11 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentNotFoundError, MailboxReadOnlyError, ReplyMarkNotApplicableError, ReplyNotAllowedError, ReplySettingsUnavailableError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { checkMessageAttachments } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
-import { plainTextOf } from '../../shared/kernel/message-body.js';
+import { inlineReferencesOf, plainTextOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-attachments.js';
@@ -90,7 +91,7 @@ export type ReplyToCustomerError =
  * and `SCHEDULED` until the end of the product's undo window (ADR-0008; 0 sends at once), with the product's signature resolved now and kept with it
  * (ADR-0048 §8), and its delivery task is scheduled in the SAME unit of work: both commit or neither does. Nothing else happens here: the status, the SLA
  * first response and the notifications follow `ReplyDelivered` (golden rule 4). Its files (ADR-0049) are linked in that unit of work too: only uploads of the
- * author on this ticket, at most 10 and 18 MB together (an e-mail of 25 MB once encoded).
+ * author on this ticket, at most 10 and 18 MB together with the images of the signature (an e-mail of 25 MB once encoded).
  */
 export class ReplyToCustomer {
   constructor(private readonly deps: ReplyToCustomerDeps) {}
@@ -132,6 +133,9 @@ export class ReplyToCustomer {
         if (attachments === undefined || limits === undefined) throw new Error('ReplyToCustomer was wired without attachments');
         const linked = await linkAttachments({ attachments, limits }, attachmentIds, { messageId: message.id, ticketId: ticket.id, agentId, direction: 'OUTBOUND' });
         if (linked.isErr()) return linked;
+        // The total of a reply fails here, before the undo window, and an `Err` rolls the link back. Only with files: a signature alone is nothing the agent can fix.
+        const total = checkMessageAttachments(linked.unwrap(), 'OUTBOUND', limits, signatureImagesBytes(product, signature, command.bodyFormat));
+        if (total.isErr()) return total;
       }
       await scheduler.schedule(deliveryTaskOf(message.id, sendAt));
       return Ok({ messageId: message.id, sendAt });
@@ -160,6 +164,13 @@ export class ReplyToCustomer {
       senderName: product.senderName === SenderNameOption.PRODUCT_ONLY ? values.teamName : `${values.agentDisplayName} · ${values.productName}`,
     };
   }
+}
+
+/** The bytes of the images a reply's signature shows (ADR-0087 §7): they leave with a MARKDOWN reply only, and with its files they must fit in one e-mail. */
+function signatureImagesBytes(product: ProductReplySettings, signature: string | null, format: MessageBodyFormat): number {
+  if (signature === null || format !== 'MARKDOWN') return 0;
+  const shown = new Set(inlineReferencesOf(signature, 'MARKDOWN').images);
+  return product.signatureFiles.reduce((sum, file) => (shown.has(file.id) ? sum + file.size : sum), 0);
 }
 
 /** A rendered signature in the format of the reply's body: the markdown itself, or its plain text (ADR-0087 §7: links as `text <url>`, images by their label). */

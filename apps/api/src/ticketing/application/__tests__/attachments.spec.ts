@@ -37,6 +37,7 @@ import {
 import { AddInternalNote } from '../add-internal-note.js';
 import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
 import { GetTicket } from '../get-ticket.js';
+import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
 import { Message } from '../../domain/message.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
@@ -93,6 +94,7 @@ describe('attachments of messages (ADR-0049)', () => {
   let scheduler: InMemoryScheduler;
   let logger: FakeAppLogger;
   let limits: AttachmentLimitsConfig;
+  let productSettings: Parameters<FakeReplySettingsDirectory['set']>[2];
   let ticketId: string;
 
   const upload = (actor: ActorRef, filename: string, content: Uint8Array, onTicket = ticketId) =>
@@ -107,7 +109,7 @@ describe('attachments of messages (ADR-0049)', () => {
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
     const settings = new FakeReplySettingsDirectory();
-    settings.set(PRODUCT, 'Acme Billing');
+    settings.set(PRODUCT, 'Acme Billing', productSettings);
     const teams = new FakeTeamDirectory();
     teams.name(TEAM, 'Soporte Acme');
     const agents = new FakeAgentDirectory();
@@ -127,6 +129,7 @@ describe('attachments of messages (ADR-0049)', () => {
     scheduler = new InMemoryScheduler(ids);
     logger = new FakeAppLogger();
     limits = AttachmentLimits.DEFAULTS;
+    productSettings = {};
     const opened = expectOk(
       Ticket.open(
         {
@@ -278,6 +281,47 @@ describe('attachments of messages (ADR-0049)', () => {
       expectOk(await note(ada, 'the same files fit in a note', files));
       limits = { ...AttachmentLimits.DEFAULTS, maxFilesPerMessage: 1 };
       expectErr(await reply(ada, 'x', [await uploaded(), await uploaded()]), TooManyAttachmentsError);
+    });
+
+    describe('the images of the signature count toward the total of a reply, where the total fails (ADR-0049 §2, ADR-0087 §7)', () => {
+      const LOGO = '00000000-0000-7000-8000-00000000f001';
+      const UNUSED = '00000000-0000-7000-8000-00000000f002';
+      const signedWith = (size: number): void => {
+        productSettings = { signature: `![Acme](attachment:${LOGO})`, signatureFiles: [{ id: LOGO, size }, { id: UNUSED, size: 50 * MIB }] };
+      };
+      const fittingOnlyWithRoomFor = (room: number): void => {
+        limits = { ...AttachmentLimits.DEFAULTS, maxOutboundMessageBytes: FILES.pdf.length + room };
+      };
+
+      it('refuses a reply whose files fit only without the images, at scheduling and with nothing written', async () => {
+        fittingOnlyWithRoomFor(100);
+        signedWith(101);
+        const file = await uploaded(ada, 'a.pdf', FILES.pdf);
+
+        expect(expectErr(await reply(ada, 'x', [file], 'MARKDOWN'), AttachmentTooLargeError).scope).toBe('MESSAGE');
+        expect(scheduler.pending().filter((task) => task.type === DELIVER_REPLY_TASK)).toEqual([]);
+      });
+
+      it('takes a reply that fits exactly, counting only the images the signature shows', async () => {
+        fittingOnlyWithRoomFor(100);
+        signedWith(100);
+
+        expectOk(await reply(ada, 'x', [await uploaded(ada, 'a.pdf', FILES.pdf)], 'MARKDOWN'));
+      });
+
+      it('counts no image for a PLAIN reply, whose signature leaves as text', async () => {
+        fittingOnlyWithRoomFor(100);
+        signedWith(101);
+
+        expectOk(await reply(ada, 'x', [await uploaded(ada, 'a.pdf', FILES.pdf)]));
+      });
+
+      it('never refuses a reply without files for its signature: the agent could do nothing about it', async () => {
+        limits = { ...AttachmentLimits.DEFAULTS, maxOutboundMessageBytes: 1 };
+        signedWith(100);
+
+        expectOk(await reply(ada, 'x', [], 'MARKDOWN'));
+      });
     });
 
     it('links a file named twice once', async () => {
