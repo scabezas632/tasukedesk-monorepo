@@ -79,6 +79,35 @@ describe('CancelCommonReply and GetCommonReply', () => {
     });
   });
 
+  describe('sending it again after the undo, with its text and files (ADR-0076 §4)', () => {
+    const sendWith = (attachmentIds: readonly string[]) => world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN', attachmentIds });
+    const prepared = async (id: string) => statuses(expectOk(await world.get().execute({ actor: ada, commonReplyId: id })));
+
+    it.each([
+      ['before the fan-out ran', false, false],
+      ['after the fan-out, before the settling', true, false],
+      ['after the settling', true, true],
+    ])('takes the same files %s: the fan-out copies them, so the uploads stay pending', async (_, ran, settled) => {
+      const file = await world.upload(tickets[0] as string);
+      const first = expectOk(await sendWith([file])).commonReplyId;
+      const runOf = (id: string) => world.run().execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false });
+      if (ran) await runOf(first);
+      expectOk(await world.cancel().execute({ actor: ada, commonReplyId: first }));
+      if (settled) await world.settle().execute({ tenantId: TEST_TENANT_ID, commonReplyId: first });
+      expect((await world.attachments.findById(file)).unwrap().toSnapshot().state).toBe('PENDING');
+
+      const second = expectOk(await sendWith([file])).commonReplyId;
+      await runOf(second);
+
+      expect(await prepared(second)).toEqual(tickets.map(() => ['PREPARED', 'SCHEDULED']));
+      const copies = world.replies.snapshotOf(second)?.tickets.map((ticket) => ticket.attachmentIds[0]);
+      for (const [index, ticketId] of tickets.entries()) {
+        const reply = (await world.messages.findByTicket(ticketId)).find((message) => message.heldBy?.commonReplyId === second);
+        expect(reply?.attachmentIds).toEqual([copies?.[index]]);
+      }
+    });
+  });
+
   describe('the write of the undo races the fan-out on the record version', () => {
     /** The repository whose save loses the race `times` times: each time another writer saved the record first. */
     const racing = (times: number) => {
