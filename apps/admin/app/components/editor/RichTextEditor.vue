@@ -2,6 +2,7 @@
 import { MAX_MARKDOWN_MESSAGE_BODY } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
@@ -241,6 +242,33 @@ function removeLink(): void {
   linking.value = undefined;
 }
 
+// The alternative text of the selected image: the file's name until the agent writes what it shows; never empty (ADR-0087 §8, `alt` on images).
+const selectedImage = computed((): { at: number; alt: string } | undefined => {
+  const selection = editor.value?.state.selection;
+  return selection instanceof NodeSelection && selection.node.type.name === EDITOR_NODES.image ? { at: selection.from, alt: String(selection.node.attrs.alt ?? '') } : undefined;
+});
+const describing = ref<{ at: number; alt: string; error?: string }>();
+function openImageAlt(): void {
+  const image = selectedImage.value;
+  if (image === undefined) return;
+  closePanels();
+  describing.value = { ...image };
+}
+function applyImageAlt(): void {
+  const current = editor.value;
+  const form = describing.value;
+  if (current === undefined || form === undefined) return;
+  const alt = form.alt.trim();
+  if (alt === '') return void (form.error = t('tickets.editor.imageAltRequired'));
+  current.chain().focus().command(({ tr }) => {
+    const node = tr.doc.nodeAt(form.at);
+    if (node?.type.name !== EDITOR_NODES.image) return false;
+    tr.setNodeMarkup(form.at, undefined, { ...node.attrs, alt });
+    return true;
+  }).run();
+  describing.value = undefined;
+}
+
 // Emojis: a small picker by short name; the character goes in, never the name.
 const picking = ref(false);
 const emojiQuery = ref('');
@@ -257,6 +285,7 @@ function insertEmoji(char: string): void {
 }
 function closePanels(): void {
   linking.value = undefined;
+  describing.value = undefined;
   picking.value = false;
 }
 
@@ -398,6 +427,18 @@ defineExpose({
         >
           {{ t('tickets.editor.file') }}
         </button>
+        <button
+          type="button"
+          class="rich__tool"
+          data-tool="imageAlt"
+          :title="t('tickets.editor.imageAlt')"
+          :aria-expanded="describing ? 'true' : 'false'"
+          :disabled="disabled || selectedImage === undefined"
+          @mousedown.prevent
+          @click="openImageAlt"
+        >
+          {{ t('tickets.editor.imageAlt') }}
+        </button>
         <input
           ref="imageInput"
           class="rich__input"
@@ -470,6 +511,46 @@ defineExpose({
           @click="removeLink"
         >
           {{ t('tickets.editor.linkRemove') }}
+        </button>
+        <button
+          type="button"
+          class="rich__tool"
+          @click="closePanels(); editor?.commands.focus()"
+        >
+          {{ t('tickets.editor.linkCancel') }}
+        </button>
+      </div>
+    </form>
+    <form
+      v-if="describing"
+      class="rich__panel"
+      data-part="image-alt-form"
+      @submit.prevent="applyImageAlt"
+    >
+      <label class="rich__panel-field">
+        <span>{{ t('tickets.editor.imageAltText') }}</span>
+        <input
+          v-model="describing.alt"
+          type="text"
+          data-part="image-alt-text"
+          @keydown.esc.prevent="closePanels(); editor?.commands.focus()"
+        >
+      </label>
+      <p
+        v-if="describing.error"
+        class="rich__error"
+        role="alert"
+        data-part="image-alt-error"
+      >
+        {{ describing.error }}
+      </p>
+      <div class="rich__panel-actions">
+        <button
+          type="submit"
+          class="rich__tool"
+          data-part="image-alt-apply"
+        >
+          {{ t('tickets.editor.imageAltApply') }}
         </button>
         <button
           type="button"

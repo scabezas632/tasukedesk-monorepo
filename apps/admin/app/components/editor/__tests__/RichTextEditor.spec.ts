@@ -125,6 +125,30 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it('lets the agent rewrite the alternative text of the selected image, never leaving it empty', async () => {
+    const upload = vi.fn((file: File): Promise<UploadedFile> => Promise.resolve({ id: IMAGE, name: file.name, contentType: file.type }));
+    const wrapper = make({ upload });
+    const editor = editorOf(wrapper);
+    type(editor, 'Mirá ');
+    paste(editor, { files: [new File(['x'], 'captura.png', { type: 'image/png' })] });
+    await flushPromises();
+    expect(wrapper.get('[data-tool="imageAlt"]').attributes('disabled')).toBeDefined();
+    editor.commands.setNodeSelection(6); // the image, after the paragraph opens (1) and «Mirá » (5)
+    await flushPromises();
+    expect(wrapper.get('[data-tool="imageAlt"]').attributes('disabled')).toBeUndefined();
+    await wrapper.get('[data-tool="imageAlt"]').trigger('click');
+    expect((wrapper.get('[data-part="image-alt-text"]').element as HTMLInputElement).value).toBe('captura');
+    await wrapper.get('[data-part="image-alt-text"]').setValue('  ');
+    await wrapper.get('[data-part="image-alt-form"]').trigger('submit');
+    expect(wrapper.get('[data-part="image-alt-error"]').text()).toBe('La imagen necesita un texto alternativo.');
+    await wrapper.get('[data-part="image-alt-text"]').setValue('Pantalla de inicio con el error');
+    await wrapper.get('[data-part="image-alt-form"]').trigger('submit');
+    expect(wrapper.find('[data-part="image-alt-form"]').exists()).toBe(false);
+    expect(lastState(wrapper).markdown).toBe(`Mirá ![Pantalla de inicio con el error](attachment:${IMAGE})`);
+    expect(wrapper.get('[role="textbox"] img').attributes('alt')).toBe('Pantalla de inicio con el error');
+    wrapper.unmount();
+  });
+
   it('inserts a pasted file that is no inline image as a file of the text', async () => {
     const upload = vi.fn((file: File): Promise<UploadedFile> => Promise.resolve({ id: IMAGE, name: file.name, contentType: file.type }));
     const wrapper = make({ upload });
