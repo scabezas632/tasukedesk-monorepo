@@ -1,6 +1,9 @@
+# Only the packages the commit affects and their dependents. [HEAD] compares against the files on disk, so staged, unstaged and untracked changes all
+# count: the suites run on those files too. A commit of docs selects nothing and runs nothing; neither do root configuration files turbo does not treat
+# as global (eslint.config.mjs, package.json), for which CI runs every job. The filters are quoted so the shell never reads the brackets as a glob.
 # One package at a time: each suite already uses every core, and running them all at once made the slowest cases miss their limits.
-# Every package's tests and types, then the API's end-to-end suite (the browser suites of the panel and the widget run in CI).
-pnpm exec turbo run test typecheck --concurrency=1
-# The end-to-end suite boots the whole application: under a loaded machine a case can miss its time limit and pass alone. One retry here keeps
-# a real breakage (it fails twice) blocking the commit; CI runs the suite without retries.
-pnpm exec turbo run test:e2e --filter=api --concurrency=1 -- --retry=1
+# The affected packages' tests, types and lint, then the API's end-to-end suite (the browser suites of the panel and the widget run in CI).
+pnpm exec turbo run test typecheck lint '--filter=...[HEAD]' --concurrency=1
+# Selects the API only when it or a package it depends on changed. The end-to-end suite boots the whole application: under a loaded machine a case can
+# miss its time limit and pass alone. One retry here keeps a real breakage (it fails twice) blocking the commit; CI runs the suite without retries.
+pnpm exec turbo run test:e2e '--filter=api...[HEAD]' --concurrency=1 -- --retry=1
