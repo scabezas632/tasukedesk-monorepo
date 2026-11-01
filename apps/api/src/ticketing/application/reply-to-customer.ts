@@ -4,7 +4,8 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { renderSignature } from '../../shared/kernel/reply-signature.js';
-import { SenderNameOption } from '../../shared/kernel/reply-settings.js';
+import { imageLabelOf, SenderNameOption } from '../../shared/kernel/reply-settings.js';
+import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { Message } from '../domain/message.js';
@@ -155,11 +156,11 @@ export class ReplyToCustomer {
     if (teamName.isNone()) throw new Error('The owner team of the ticket is not in the directory');
     const values = { agentDisplayName: agentName.unwrap(), productName: product.productName, teamName: teamName.unwrap(), ticketNumber: ticket.number };
     return {
-      signature: product.signature === null ? null : signatureIn(bodyFormat, renderSignature(product.signature, values)),
+      signature: product.signature === null ? null : signatureIn(bodyFormat, renderSignature(product.signature, values), product.customerLanguage),
       senderName: product.senderName === SenderNameOption.PRODUCT_ONLY ? values.teamName : `${values.agentDisplayName} · ${values.productName}`,
     };
   }
 }
 
 /** A rendered signature in the format of the reply's body: the markdown itself, or its plain text (ADR-0087 §7: links as `text <url>`, images by their label). */
-const signatureIn = (format: MessageBodyFormat, markdown: string): string => (format === 'MARKDOWN' ? markdown : plainTextOf(markdown, 'MARKDOWN'));
+const signatureIn = (format: MessageBodyFormat, markdown: string, language: CustomerLanguage): string => (format === 'MARKDOWN' ? markdown : plainTextOf(markdown, 'MARKDOWN', { image: imageLabelOf(language) }));

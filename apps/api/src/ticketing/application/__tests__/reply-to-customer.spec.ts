@@ -186,9 +186,15 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
         );
       });
 
-      it('keeps its plain text with a PLAIN reply (written in Slack): no marks, the image by its label, the link with its address', async () => {
+      it('keeps its plain text with a PLAIN reply: no marks, the image by its label in the product\'s language, the link with its address', async () => {
         const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
-        expect((await stored(created.messageId)).toSnapshot().reply?.signature).toBe('[image: Acme]\nAda **[x](https://evil.example)**\nSoporte Acme <https://acme.example> · IBU-1042');
+        expect((await stored(created.messageId)).toSnapshot().reply?.signature).toBe('[imagen: Acme]\nAda **[x](https://evil.example)**\nSoporte Acme <https://acme.example> · IBU-1042');
+      });
+
+      it('labels the image in English for a product that writes to its customers in English', async () => {
+        settings.set(PRODUCT, 'Acme Billing', { customerLanguage: 'en', signature: `![Acme](attachment:${LOGO})` });
+        const created = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: 'hi' }));
+        expect((await stored(created.messageId)).toSnapshot().reply?.signature).toBe('[image: Acme]');
       });
     });
 

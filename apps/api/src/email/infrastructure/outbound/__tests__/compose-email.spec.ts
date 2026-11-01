@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import PostalMime from 'postal-mime';
-import { composeEmail, imageLabelOf, replyHtmlOf, replyTextOf } from '../compose-email.js';
+import { imageLabelOf } from '../../../../shared/kernel/reply-settings.js';
+import { composeEmail, replyHtmlOf, replyTextOf } from '../compose-email.js';
 
 const base = {
   from: { name: 'Ana Pérez · Producto X', address: 'soporte@acme.example.com' },

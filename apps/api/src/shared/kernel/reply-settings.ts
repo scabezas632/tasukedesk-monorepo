@@ -16,6 +16,14 @@ export const CustomerLanguage = { ES: 'es', EN: 'en' } as const;
 export type CustomerLanguage = (typeof CustomerLanguage)[keyof typeof CustomerLanguage];
 export const CUSTOMER_LANGUAGES: readonly CustomerLanguage[] = Object.freeze(Object.values(CustomerLanguage));
 
+const IMAGE_WORD: Readonly<Record<CustomerLanguage, string>> = { es: 'imagen', en: 'image' };
+
+/** ADR-0087 §7, §8: how an inline image reads where it cannot be shown (a text part, a client that draws no markdown, an image without its bytes), in the customer's language. */
+export const imageLabelOf = (language: CustomerLanguage): ((alt: string) => string) => {
+  const word = IMAGE_WORD[language];
+  return (alt) => `[${word}: ${alt}]`;
+};
+
 /**
  * What a reply quotes of the conversation (ADR-0073 §3): nothing (default; the customer's mail program already shows its history), or the last customer
  * message cut where its signature or its quoted history starts.

@@ -1,5 +1,7 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
+import { DEFAULT_REPLY_SETTINGS, imageLabelOf } from '../../shared/kernel/reply-settings.js';
+import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -16,6 +18,7 @@ import type { DiscardReason, TicketPriority, TicketSource } from '../domain/tick
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
 import type { EscalatedTeamsReader } from './ports/escalated-teams.reader.js';
+import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy, TicketReader } from './ticket-access.policy.js';
 import { readerOfTicket } from './ticket-reader.js';
@@ -183,6 +186,8 @@ export class GetTicket {
     private readonly contacts?: Pick<ContactDirectory, 'addressBounceOf'>,
     /** ADR-0085 §4: the automatic-change limit of the ticket, for agents; without it, no view shows one. */
     private readonly automationLimit?: AutomationTicketLimitReader,
+    /** ADR-0087 §8: the language of the product, for the label of an image in a customer's view; without it, the default language. */
+    private readonly settings?: Pick<ReplySettingsDirectory, 'replySettingsFor'>,
   ) {}
 
   async execute(query: GetTicketQuery): Promise<Result<TicketView, TicketNotFoundError>> {
@@ -221,6 +226,7 @@ export class GetTicket {
     // ADR-0053 §7: an escalated ticket reads «En curso» for its customer, by the role of its status.
     const statusCategory = customerStatusCategoryOf(place.statusCategory, place.statusId, await this.statuses.escalationStatusIdsOf(snapshot.productId));
     const files = await this.filesOf(thread, 'CONTACT');
+    const image = thread.some((message) => message.bodyFormat === 'MARKDOWN') ? imageLabelOf(await this.customerLanguageOf(ticket.id, snapshot.productId)) : undefined;
     return {
       viewer: 'CONTACT',
       id: ticket.id,
@@ -235,7 +241,7 @@ export class GetTicket {
         return {
           id,
           author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const),
-          body: message.plainText(),
+          body: message.plainText(image),
           bodyFormat,
           ...(bodyFormat === 'MARKDOWN' ? { markdown: body } : {}),
           createdAt,
@@ -243,6 +249,17 @@ export class GetTicket {
         };
       }),
     };
+  }
+
+  /** ADR-0087 §8, for the view only, like `readOnly`: the products context failing to answer never takes the ticket down. The default language then, logged with the ticket id. */
+  private async customerLanguageOf(ticketId: string, productId: string): Promise<CustomerLanguage> {
+    try {
+      const found = await this.settings?.replySettingsFor(productId);
+      return found?.isSome() === true ? found.unwrap().customerLanguage : DEFAULT_REPLY_SETTINGS.customerLanguage;
+    } catch {
+      this.logger?.warn('ticket_customer_language_unavailable', { ticketId });
+      return DEFAULT_REPLY_SETTINGS.customerLanguage;
+    }
   }
 
   /** The SLA of the agent's detail (ADR-0058 §4) with the policy its clocks kept (ADR-0060 §8.6, §8.8). */

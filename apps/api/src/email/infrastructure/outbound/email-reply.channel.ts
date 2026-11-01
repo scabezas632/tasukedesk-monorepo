@@ -3,7 +3,7 @@ import type { AppLogger } from '../../../shared/application/app-logger.js';
 import { documentOf } from '../../../shared/kernel/message-body.js';
 import type { Clock } from '../../../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { CustomerLanguage, QuoteMode } from '../../../shared/kernel/reply-settings.js';
+import { CustomerLanguage, imageLabelOf, QuoteMode } from '../../../shared/kernel/reply-settings.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
@@ -14,7 +14,7 @@ import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-d
 import { domainOfAddress } from '../../domain/email-address.js';
 import type { SupportMailbox } from '../../domain/support-mailbox.js';
 import type { SupportMailboxRepository } from '../../domain/support-mailbox.repository.js';
-import { composeEmail, imageLabelOf, replyHtmlOf, replySubjectOf, replyTextOf } from './compose-email.js';
+import { composeEmail, replyHtmlOf, replySubjectOf, replyTextOf } from './compose-email.js';
 import type { ComposedEmail, InlinePart } from './compose-email.js';
 
 /** What a send left in the mailbox, kept by delivery the moment the provider answered (ADR-0048 §9: a retry never sends twice). */

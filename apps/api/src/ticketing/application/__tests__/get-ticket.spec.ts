@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
-import { DEFAULT_SLA_POLICY, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { DEFAULT_SLA_POLICY, FakeReplySettingsDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -20,6 +20,7 @@ import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { AddCustomerMessage } from '../add-customer-message.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { GetTicket } from '../get-ticket.js';
+import type { ReplySettingsDirectory } from '../ports/reply-settings.directory.js';
 import { TicketSlaReadout } from '../ticket-sla-readout.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -198,6 +199,49 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       await replyIn('SENT', '## Listo\n\nLo **arreglamos**: [detalle](https://ejemplo.cl/x)', 'MARKDOWN');
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(view.viewer === 'CONTACT' && view.messages.at(-1)?.body).toBe('Listo\n\nLo arreglamos: detalle <https://ejemplo.cl/x>');
+    });
+
+    describe('the label of an image in the plain text of a markdown reply (ADR-0087 §7, §8)', () => {
+      const FILE = '00000000-0000-7000-8000-0000000000f9';
+      const readerWith = (settings: Pick<ReplySettingsDirectory, 'replySettingsFor'>, logger?: FakeAppLogger) =>
+        new GetTicket(tickets, messages, statuses, new TicketAccessPolicy(), undefined, undefined, logger, undefined, undefined, undefined, undefined, settings);
+      const sentWithImage = async (): Promise<void> => {
+        const ctx = contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) });
+        const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: `Mira ![logo](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachmentIds: [FILE], signature: null, senderName: 'Ada', sendAt: clock.now() }, ctx));
+        expectOk(reply.startSending());
+        expectOk(reply.markDelivered(ctx));
+        expectOk(await messages.save(reply));
+      };
+      const lastBody = async (reader: GetTicket) => {
+        const view = expectOk(await reader.execute({ actor: customer(), ticketId }));
+        return view.viewer === 'CONTACT' ? view.messages.at(-1)?.body : undefined;
+      };
+
+      it.each([
+        ['es', 'Mira [imagen: logo]'],
+        ['en', 'Mira [image: logo]'],
+      ] as const)('reads it in the language of the product (%s), as the e-mail does', async (customerLanguage, text) => {
+        await sentWithImage();
+        const settings = new FakeReplySettingsDirectory();
+        settings.set(PRODUCT, 'Acme', { customerLanguage });
+
+        expect(await lastBody(readerWith(settings))).toBe(text);
+      });
+
+      it('reads it in the default language when the settings fail to answer, which never takes the ticket down', async () => {
+        await sentWithImage();
+        const logger = new FakeAppLogger();
+
+        expect(await lastBody(readerWith({ replySettingsFor: () => Promise.reject(new Error('down')) }, logger))).toBe('Mira [imagen: logo]');
+        expect(logger.warnings.map((warning) => warning.event)).toEqual(['ticket_customer_language_unavailable']);
+      });
+
+      it('does not ask for the language of a thread without a markdown message', async () => {
+        const replySettingsFor = vi.fn(() => Promise.resolve(None));
+        expectOk(await readerWith({ replySettingsFor }).execute({ actor: customer(), ticketId }));
+
+        expect(replySettingsFor).not.toHaveBeenCalled();
+      });
     });
 
     it('reads a markdown reply with its format and its markdown, for a client that draws it (ADR-0087 §8, Phase 8d)', async () => {

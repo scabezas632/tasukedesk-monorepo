@@ -143,9 +143,9 @@ const inlinePart = (file: InlinePart): string =>
   ].join(CRLF);
 
 /** The system texts the customer reads under a reply (ADR-0048 §8), in the language of the product. */
-const TEXTS: Readonly<Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string; readonly image: string }>> = {
-  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud', image: 'imagen' },
-  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request', image: 'image' },
+const TEXTS: Readonly<Record<CustomerLanguage, { readonly footer: (number: string) => string; readonly quoted: (when: string) => string; readonly noSubject: string }>> = {
+  es: { footer: (number) => `Ticket ${number} · Para seguir la conversación, responde a este correo.`, quoted: (when) => `Mensaje del ${when}:`, noSubject: 'Tu solicitud' },
+  en: { footer: (number) => `Ticket ${number} · To continue the conversation, reply to this email.`, quoted: (when) => `Message of ${when}:`, noSubject: 'Your request' },
 };
 
 const whenOf = (at: Date, language: CustomerLanguage): string =>
@@ -187,12 +187,6 @@ export function replyHtmlOf(input: { readonly body: string; readonly signature: 
     blocks.push(`<p style="${HTML_STYLE.quoted}">${escapeHtml(texts.quoted(whenOf(input.quote.at, input.language)))}</p><blockquote style="${HTML_STYLE.quote}">${quoted}</blockquote>`);
   }
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="${HTML_STYLE.body}">${blocks.join('')}</body></html>`;
-}
-
-/** ADR-0087 §7: how an inline image reads where it cannot be shown (the text part, an image whose bytes could not be read), in the customer's language. */
-export function imageLabelOf(language: CustomerLanguage): (alt: string) => string {
-  const label = TEXTS[language].image;
-  return (alt) => `[${label}: ${alt}]`;
 }
 
 /** ADR-0048 §8: the customer's subject with only `Re:` in front (never repeated), never the ticket number. */
