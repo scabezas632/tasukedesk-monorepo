@@ -25,6 +25,8 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/tickets', 'GET'],
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee', 'GET'],
       ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/messages', 'POST'],
+      // ADR-0049 §4: the widget downloads a file of the conversation through the API with the customer's token (ADR-0087 §8: and shows its images).
+      ['/v1/tickets/00000000-0000-7000-8000-0000000000ee/attachments/00000000-0000-7000-8000-0000000000ef', 'GET'],
       ['/v1/me/topics', 'GET'],
     ])('allows %s %s from an origin a product allows, with the headers the widget sends and for ten minutes', async (path, method) => {
       await w.allowOrigins(w.productA, [APP]);

@@ -138,8 +138,8 @@ describe('tickets through the app: open and read', () => {
         subject: excerptOf(SECRET_BODY), // opened without a subject: their own first words (ADR-0043)
         statusCategory: 'NEW',
         messages: [
-          { id: expect.any(String), author: 'CUSTOMER', body: SECRET_BODY, createdAt: START.toISOString(), attachments: [] },
-          { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', createdAt: new Date(START.getTime() + 300_000).toISOString(), attachments: [] },
+          { id: expect.any(String), author: 'CUSTOMER', body: SECRET_BODY, bodyFormat: 'PLAIN', createdAt: START.toISOString(), attachments: [] },
+          { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date(START.getTime() + 300_000).toISOString(), attachments: [] },
         ],
       });
       const text = JSON.stringify(res.body);

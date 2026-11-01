@@ -200,7 +200,18 @@ export const replyScheduledSchema = z.object({ id, sendAt: instant }).meta({ id:
 export type ReplyScheduled = z.infer<typeof replyScheduledSchema>;
 
 /** What `POST /v1/tickets/:id/replies/:messageId/cancel` answers (the undo, ADR-0008): the text of the cancelled reply, for its author to edit. */
-export const replyCancelledSchema = z.object({ id, body: z.string(), bodyFormat: messageBodyFormatSchema }).meta({ id: 'ReplyCancelled' });
+export const replyCancelledSchema = z
+  .object({
+    id,
+    body: z.string(),
+    bodyFormat: messageBodyFormatSchema,
+    /**
+     * The files of the cancelled reply, pending again so that its author can send them with the edited text: the `attachment:<id>` references of
+     * `body` point at them (ADR-0087). Optional in the contract so that clients built before keep compiling; the API always sends it.
+     */
+    attachments: z.array(attachmentSchema).optional(),
+  })
+  .meta({ id: 'ReplyCancelled' });
 export type ReplyCancelled = z.infer<typeof replyCancelledSchema>;
 export type MessageCreated = z.infer<typeof messageCreatedSchema>;
 
@@ -232,7 +243,12 @@ export const customerTicketViewSchema = z
       z.object({
         id,
         author: z.enum(['CUSTOMER', 'SUPPORT']),
+        /** The text of the message; for a `MARKDOWN` reply of an agent, its plain text (ADR-0087 §7), for clients that do not render markdown. */
         body: z.string(),
+        /** `MARKDOWN` when the agent wrote it in the subset of ADR-0087; absent or `PLAIN` otherwise. Optional so that clients built before keep compiling. */
+        bodyFormat: messageBodyFormatSchema.optional(),
+        /** The markdown of a `MARKDOWN` reply (ADR-0087 §8, Phase 8d): its `attachment:<id>` references point at `attachments`. Absent for `PLAIN`. */
+        markdown: z.string().optional(),
         createdAt: instant,
         /**
          * The files the customer may download (ADR-0049 §4), through `GET /v1/tickets/{id}/attachments/{attachmentId}`. Optional in the contract so that

@@ -14,13 +14,15 @@ interface CustomerRoute {
   readonly methods: readonly string[];
 }
 
-/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, and the customer topics. */
+/** The customer routes of ADR-0044: open a ticket, my tickets, read a ticket, write in it, download its files, and the customer topics. */
 export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
   { path: /^\/v1\/tickets\/?$/, methods: ['POST'] },
   { path: /^\/v1\/me\/tickets\/?$/, methods: ['GET'] },
   { path: /^\/v1\/me\/topics\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/?$/, methods: ['GET'] },
   { path: /^\/v1\/tickets\/[^/]+\/messages\/?$/, methods: ['POST'] },
+  // A file of the conversation, downloaded by the widget with the customer's token (ADR-0049 §4) and shown inline when it is an image (ADR-0087 §8).
+  { path: /^\/v1\/tickets\/[^/]+\/attachments\/[^/]+\/?$/, methods: ['GET'] },
 ];
 
 /** What the widget sends: its token, a JSON body and the key of its product. Nothing else is allowed across origins. */

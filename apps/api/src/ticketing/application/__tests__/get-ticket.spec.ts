@@ -114,8 +114,8 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         subject: 'Duplicate charge on my card',
         statusCategory: 'OPEN',
         messages: [
-          { id: openingMessageId, author: 'CUSTOMER', body: 'My invoice is wrong', createdAt: new Date('2026-06-01T12:00:00.000Z'), attachments: [] },
-          { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', createdAt: new Date('2026-06-01T12:10:00.000Z'), attachments: [] },
+          { id: openingMessageId, author: 'CUSTOMER', body: 'My invoice is wrong', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:00:00.000Z'), attachments: [] },
+          { id: expect.any(String), author: 'CUSTOMER', body: 'Any news?', bodyFormat: 'PLAIN', createdAt: new Date('2026-06-01T12:10:00.000Z'), attachments: [] },
         ],
       });
     });
@@ -198,6 +198,21 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       await replyIn('SENT', '## Listo\n\nLo **arreglamos**: [detalle](https://ejemplo.cl/x)', 'MARKDOWN');
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));
       expect(view.viewer === 'CONTACT' && view.messages.at(-1)?.body).toBe('Listo\n\nLo arreglamos: detalle <https://ejemplo.cl/x>');
+    });
+
+    it('reads a markdown reply with its format and its markdown, for a client that draws it (ADR-0087 §8, Phase 8d)', async () => {
+      const markdown = '## Listo\n\nLo **arreglamos**: [detalle](https://ejemplo.cl/x)';
+      await replyIn('SENT', markdown, 'MARKDOWN');
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      expect(view.viewer === 'CONTACT' && view.messages.at(-1)).toMatchObject({ author: 'SUPPORT', body: 'Listo\n\nLo arreglamos: detalle <https://ejemplo.cl/x>', bodyFormat: 'MARKDOWN', markdown });
+    });
+
+    it('reads a plain message with its format and no markdown', async () => {
+      await replyIn('SENT', 'We **fixed** it');
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+      const last = view.viewer === 'CONTACT' ? view.messages.at(-1) : undefined;
+      expect(last).toMatchObject({ body: 'We **fixed** it', bodyFormat: 'PLAIN' });
+      expect(last).not.toHaveProperty('markdown');
     });
 
     it('lets the agents read the format of every message with its body as written (ADR-0087 §1)', async () => {

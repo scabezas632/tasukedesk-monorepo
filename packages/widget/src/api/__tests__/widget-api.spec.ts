@@ -82,6 +82,16 @@ describe('WidgetApi', () => {
     expect(sent(0).method).toBe('POST');
   });
 
+  it('downloads a file of a ticket as its bytes, with the product key and the customer token', async () => {
+    const attachmentId = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1c07';
+    const { api, sent } = apiWith([new Response(new Blob(['%PDF-1.7']), { status: 200, headers: { 'content-type': 'application/pdf' } })]);
+    const file = await api.downloadAttachment(customerView.id, attachmentId);
+    expect(await file.text()).toBe('%PDF-1.7');
+    expect(sent(0).url).toBe(`https://desk.example.test/v1/tickets/${customerView.id}/attachments/${attachmentId}`);
+    expect(sent(0).headers.get('product-key')).toBe('prod-1');
+    expect(sent(0).headers.get('authorization')).toBe('Bearer t1');
+  });
+
   it('reports the host\'s failure to give a fresh token, and asks the host again on the next call', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'))

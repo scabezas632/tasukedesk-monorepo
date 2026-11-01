@@ -12,6 +12,9 @@ const BY_CODE: Readonly<Record<string, MessageKey>> = {
   INVALID_TICKET_DATA: 'errors.VALIDATION_FAILED',
   INVALID_MESSAGE_DATA: 'errors.VALIDATION_FAILED',
   RATE_LIMITED: 'errors.RATE_LIMITED',
+  // ADR-0072 §8: a file whose retention ran out since the thread was read; a file that is no longer offered reads the same.
+  ATTACHMENT_EXPIRED: 'errors.ATTACHMENT_UNAVAILABLE',
+  ATTACHMENT_NOT_FOUND: 'errors.ATTACHMENT_UNAVAILABLE',
 };
 
 /** The copy for a failure, chosen by the Problem Details `code`, never by its `title` or `detail` (ADR-0014). */

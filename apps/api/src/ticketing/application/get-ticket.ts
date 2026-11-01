@@ -229,9 +229,18 @@ export class GetTicket {
       subject: customerSubjectOf(snapshot),
       statusCategory,
       messages: thread.map((message) => {
-        const { id, author, createdAt } = message.toSnapshot();
-        // ADR-0087 §8: the customer reads the plain text, a markdown reply's derived one; the formatted thread in the widget is Phase 8d.
-        return { id, author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const), body: message.plainText(), createdAt, attachments: files(message) };
+        const { id, author, createdAt, body, bodyFormat } = message.toSnapshot();
+        // ADR-0087 §8: `body` is the plain text (a markdown reply's derived one) for a client that does not draw markdown; a markdown reply also carries its
+        // markdown, whose `attachment:<id>` references point at `attachments` (the widget draws it, Phase 8d). Only PUBLIC messages reach this view.
+        return {
+          id,
+          author: author.type === 'CONTACT' ? ('CUSTOMER' as const) : ('SUPPORT' as const),
+          body: message.plainText(),
+          bodyFormat,
+          ...(bodyFormat === 'MARKDOWN' ? { markdown: body } : {}),
+          createdAt,
+          attachments: files(message),
+        };
       }),
     };
   }
@@ -372,8 +381,10 @@ export class GetTicket {
     return (message) =>
       message.attachmentIds.flatMap((id) => {
         const row = byId.get(id);
+        // A file belongs to the message it is linked to: an undone reply keeps the ids of the files it gave back (ADR-0087), which may now go with another.
+        if (row === undefined || row.toSnapshot().messageId !== message.id) return [];
         // A derived file (ADR-0048 §6) is the agents' only: the customer never even learns it exists.
-        return row === undefined || (reader === 'CONTACT' && (!row.isAvailable || row.isDerived)) ? [] : [view(row)];
+        return reader === 'CONTACT' && (!row.isAvailable || row.isDerived) ? [] : [view(row)];
       });
   }
 }

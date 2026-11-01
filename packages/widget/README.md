@@ -43,7 +43,7 @@ What the page must provide:
 |---|---|
 | `<tasuke-launcher>` | A floating button that opens «Soporte» as a modal panel (about 380 px; the whole screen below 480 px) with the three views below. Escape or the close button closes it and focus returns to the button. |
 | `<tasuke-my-tickets>` | «Mis consultas»: the customer's requests in the product, newest first, each with its subject and status label, with older pages on request. Reopening the launcher reads it again. |
-| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», headed by its number, status label and subject (the hanko seal when solved), and the reply box. Shows only what the API returns to the customer (public messages, never agent names). |
+| `<tasuke-ticket-thread ticket-id="…">` | One request as letters from «Tú» and «Soporte», headed by its number, status label and subject (the hanko seal when solved), and the reply box. Shows only what the API returns to the customer (public messages, never agent names). Each letter lists its files (name and size; an expired file is named «Adjunto expirado» and offers no download), downloaded through the API with the customer's token. A reply that Support wrote with formatting (ADR-0087) is drawn with its headings, lists, quotes, code, emphasis, links (`https` and `mailto` only, in a new tab) and inline images; a reference to a file the letter does not carry shows its words. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: an optional topic of the product (a cascade of up to three levels, any level may be chosen), an optional one-line subject and the message. |
 
 The status label is fixed per status category (ADR-0043): Recibido, En curso, Esperamos tu respuesta, En pausa, Resuelto,
@@ -110,7 +110,7 @@ Style what the properties do not reach with `::part(...)` on the element that ow
 |---|---|
 | `tasuke-launcher` | `launcher-button`, `panel`, `panel-header`, `title`, `close`, `back`, `panel-body` |
 | `tasuke-my-tickets` | `header`, `new-ticket`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`, `ticket-meta`, `status`, `load-more`, `state`, `error`, `tasu` |
-| `tasuke-ticket-thread` | `header`, `ticket-number`, `status`, `seal`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
+| `tasuke-ticket-thread` | `header`, `ticket-number`, `status`, `seal`, `notice`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `letter-files`, `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `reply`, `reply-input`, `send`, `state`, `error`, `tasu` |
 | `tasuke-new-ticket` | `form`, `topic`, `topic-1`, `topic-2`, `topic-3`, `topic-path`, `subject`, `message`, `submit`, `status` |
 
 Each status label also has a part of its category (`status-new`, `status-open`, `status-waiting-customer`, `status-on-hold`,
@@ -131,7 +131,7 @@ custom properties are inherited by them.
   origin of another product is refused (403 `ORIGIN_NOT_ALLOWED`).
 - **Keys.** A product verifies the tokens with its key set URL (public `https`) or with public keys configured in the panel
   (ADR-0023, ADR-0044), which suits a local or test environment.
-- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attachments.
+- Not yet: Support's public replies from the API (`ReplyToCustomer` arrives in a later phase), attaching files from the widget (the letters only list the files they carry), and formatting in what the customer writes.
 
 ## Development
 

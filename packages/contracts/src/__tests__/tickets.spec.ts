@@ -178,8 +178,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     expect(agentTicketViewSchema.shape.messages.element.safeParse(withoutFormat).success).toBe(false);
   });
 
-  it('gives the customer no format: their view is plain text (ADR-0087 §8)', () => {
-    expect(customerTicketViewSchema.parse({ ...customerView, messages: customerView.messages.map((m) => ({ ...m, bodyFormat: 'MARKDOWN' })) }).messages[0]).not.toHaveProperty('bodyFormat');
+  it('gives the customer the format and the markdown of a reply next to its plain text, and nothing else of it (ADR-0087 §8)', () => {
+    const view = customerTicketViewSchema.parse({ ...customerView, messages: customerView.messages.map((m) => ({ ...m, bodyFormat: 'MARKDOWN', markdown: '**Hola**', pii: { body: 'x' } })) });
+    expect(view.messages[0]).toMatchObject({ body: customerView.messages[0]?.body, bodyFormat: 'MARKDOWN', markdown: '**Hola**' });
+    expect(view.messages[0]).not.toHaveProperty('pii');
+    expect(customerTicketViewSchema.parse(customerView).messages[0]).not.toHaveProperty('markdown'); // optional: a client built before keeps parsing
   });
 
   it('takes a markdown body of a note or a reply up to its own limit, measured on the markdown (ADR-0087 §1)', () => {
@@ -192,6 +195,11 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
   it('answers the undo with the format of the text it gives back (ADR-0087 §4)', () => {
     expect(replyCancelledSchema.parse({ id: ID, body: '**x**', bodyFormat: 'MARKDOWN' })).toEqual({ id: ID, body: '**x**', bodyFormat: 'MARKDOWN' });
     expect(replyCancelledSchema.safeParse({ id: ID, body: 'x' }).success).toBe(false);
+  });
+
+  it('answers the undo with the files of the reply, pending again for its author (ADR-0087)', () => {
+    const file = { id: ID, filename: 'captura.png', contentType: 'image/png', size: 10, scanStatus: 'CLEAN', expiredAt: null };
+    expect(replyCancelledSchema.parse({ id: ID, body: 'x', bodyFormat: 'PLAIN', attachments: [file] }).attachments).toEqual([file]);
   });
 
   it('tells the two views apart by `viewer`, and parses each as itself', () => {

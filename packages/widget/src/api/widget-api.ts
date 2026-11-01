@@ -76,6 +76,14 @@ export class WidgetApi {
     return this.call(() => this.client.ticketsAddMessage(ticketId, { body }));
   }
 
+  /**
+   * The bytes of a file of the ticket that the customer may download (ADR-0049 §4). The route asks for the token and the product key like any other, so the
+   * widget never hands the browser a bare address: the caller turns the `Blob` into an object URL and lets it go after use.
+   */
+  downloadAttachment(ticketId: string, attachmentId: string): Promise<Blob> {
+    return this.call(() => this.client.attachmentsDownload(ticketId, attachmentId));
+  }
+
   private async call<T>(request: () => Promise<T>): Promise<T> {
     try {
       return await request();

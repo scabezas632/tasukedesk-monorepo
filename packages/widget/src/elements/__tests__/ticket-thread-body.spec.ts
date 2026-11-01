@@ -1,0 +1,236 @@
+import { html, render } from 'lit';
+import type { Attachment, CustomerTicketViewMessagesItem, MarkdownDocument } from '@tasuke/sdk';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../ticket-thread.js';
+import type { TasukeTicketThread } from '../ticket-thread.js';
+import { renderMarkdown } from '../message-body.js';
+import { ids, mount, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
+
+// ADR-0087 §8 (Phase 8d): the letters show their files, and an agent's MARKDOWN reply is drawn from the subset with Lit templates only.
+
+const files = {
+  pdf: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e01',
+  png: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e02',
+  gone: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e03',
+  other: '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e04',
+};
+
+const attachment = (id: string, filename: string | null, contentType: string, size: number, expiredAt: string | null = null): Attachment => ({ id, filename, contentType, size, scanStatus: 'CLEAN', expiredAt });
+
+const support = (overrides: Partial<CustomerTicketViewMessagesItem>): CustomerTicketViewMessagesItem => ({
+  id: ids.m2,
+  author: 'SUPPORT',
+  body: 'plain',
+  createdAt: '2026-10-13T11:02:00.000Z',
+  ...overrides,
+});
+
+const markdownReply = (markdown: string, body: string, attachments: Attachment[] = []): CustomerTicketViewMessagesItem => support({ body, bodyFormat: 'MARKDOWN', markdown, attachments });
+
+const bytes = (contentType: string, content = 'bytes'): Response => new Response(new Blob([content], { type: contentType }), { status: 200, headers: { 'content-type': contentType } });
+
+async function showing(messages: CustomerTicketViewMessagesItem[], routes: Parameters<typeof stubApi>[0] = {}) {
+  const api = stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'OPEN', messages })), ...routes });
+  const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a });
+  await settle(element);
+  const letter = shadow(element).querySelector('[part~="letter"]') as HTMLElement;
+  return { api, element, letter, body: letter.querySelector('[part~="letter-body"]') as HTMLElement };
+}
+
+let urls: string[];
+let revoked: string[];
+let saved: Array<{ href: string | null; download: string }>;
+
+beforeAll(() => {
+  process.env['TZ'] = 'UTC';
+});
+beforeEach(() => {
+  urls = [];
+  revoked = [];
+  saved = [];
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+    const url = `blob:https://host.example.test/${urls.length + 1}`;
+    urls.push(url);
+    return url;
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => {
+    revoked.push(url);
+  });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ href: this.getAttribute('href'), download: this.download });
+  });
+});
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('<tasuke-ticket-thread> bodies and files', () => {
+  it('draws a PLAIN message exactly as before: its text in one paragraph, no markup, no files', async () => {
+    const { letter, body } = await showing([support({ body: '**Hola**\n<b>x</b>', bodyFormat: 'PLAIN' })]);
+    expect(body.tagName).toBe('P');
+    expect(body.getAttribute('class')).toBe('letter-body');
+    expect(body.getAttribute('part')).toBe('letter-body');
+    expect(body.textContent).toBe('**Hola**\n<b>x</b>');
+    expect(body.children).toHaveLength(0);
+    expect(letter.querySelector('[part~="letter-files"]')).toBeNull();
+  });
+
+  it('lists the files of a message with name and size, and a file whose retention ran out without a name or a download', async () => {
+    const { letter } = await showing([
+      support({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 1_258_291), attachment(files.gone, null, 'image/png', 0, '2026-10-20T00:00:00.000Z')] }),
+    ]);
+    const items = [...letter.querySelectorAll('[part~="letter-file"]')];
+    expect(items).toHaveLength(2);
+    expect(text(items[0]?.querySelector('[part~="file-download"]'))).toBe('factura.pdf');
+    expect(text(items[0]?.querySelector('[part~="file-size"]'))).toBe('1,2 MB');
+    expect(items[1]?.querySelector('button')).toBeNull();
+    expect(text(items[1])).toBe('Adjunto expirado');
+    expect(letter.querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Archivos adjuntos');
+  });
+
+  it('downloads a listed file through the API with the customer token, under its name, and lets its address go', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true });
+    const { api, letter, element } = await showing([support({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830)] })], {
+      [`GET /v1/tickets/${ids.a}/attachments/${files.pdf}`]: bytes('application/pdf'),
+    });
+    (letter.querySelector('[part~="file-download"]') as HTMLButtonElement).click();
+    await settle(element);
+    const urlOf = (input: RequestInfo | URL | undefined): string => (input instanceof Request ? input.url : (input?.toString() ?? ''));
+    const call = api.fetch.mock.calls.find(([input]) => urlOf(input).includes('/attachments/'));
+    expect(urlOf(call?.[0])).toBe(`https://desk.example.test/v1/tickets/${ids.a}/attachments/${files.pdf}`);
+    expect(new Headers(call?.[1]?.headers).get('authorization')).toBe('Bearer customer-token');
+    expect(new Headers(call?.[1]?.headers).get('product-key')).toBe('prod-1');
+    expect(saved).toEqual([{ href: urls[0], download: 'factura.pdf' }]);
+    vi.runAllTimers();
+    expect(revoked).toEqual([urls[0]]);
+  });
+
+  it('says so when a file cannot be downloaded, by the code of the answer', async () => {
+    const { letter, element } = await showing([support({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830)] })], {
+      [`GET /v1/tickets/${ids.a}/attachments/${files.pdf}`]: respond.problem(410, 'ATTACHMENT_EXPIRED'),
+    });
+    (letter.querySelector('[part~="file-download"]') as HTMLButtonElement).click();
+    await settle(element);
+    expect(text(letter.querySelector('[part~="file-error"]'))).toBe('Este archivo ya no está disponible.');
+    expect(saved).toEqual([]);
+  });
+
+  it('draws every kind of node of the subset as real elements', async () => {
+    const markdown = [
+      '# Uno',
+      '## Dos',
+      '### Tres',
+      '',
+      'Texto **fuerte**, *cursiva*, ++subrayado++, ~~tachado~~ y `código`.',
+      '',
+      '- a',
+      '  - a.1',
+      '- b',
+      '',
+      '3. tercero',
+      '4. cuarto',
+      '',
+      '> citado',
+      '',
+      '```',
+      'npm run x',
+      '```',
+      '',
+      '[docs](https://example.test/docs) o [escríbenos](mailto:help@example.test)',
+    ].join('\n');
+    const { body } = await showing([markdownReply(markdown, 'plain text')]);
+    expect(body.getAttribute('part')).toBe('letter-body');
+    expect([...body.querySelectorAll('h4, h5, h6')].map((heading) => [heading.tagName, text(heading)])).toEqual([
+      ['H4', 'Uno'],
+      ['H5', 'Dos'],
+      ['H6', 'Tres'],
+    ]);
+    expect(text(body.querySelector('strong'))).toBe('fuerte');
+    expect(text(body.querySelector('em'))).toBe('cursiva');
+    expect(text(body.querySelector('u'))).toBe('subrayado');
+    expect(text(body.querySelector('s'))).toBe('tachado');
+    expect(text(body.querySelector('p code'))).toBe('código');
+    const bullets = body.querySelector('ul') as HTMLElement;
+    expect([...bullets.children].map((item) => item.tagName)).toEqual(['LI', 'LI']);
+    expect(text(bullets.children[1])).toBe('b');
+    expect([...(bullets.children[0]?.querySelectorAll('ul > li') ?? [])].map((item) => text(item))).toEqual(['a.1']);
+    const ordered = body.querySelector('ol') as HTMLElement;
+    expect(ordered.getAttribute('start')).toBe('3');
+    expect([...ordered.querySelectorAll('li')].map((item) => text(item))).toEqual(['tercero', 'cuarto']);
+    expect(text(body.querySelector('blockquote'))).toBe('citado');
+    expect(body.querySelector('pre code')?.textContent).toBe('npm run x');
+    const links = [...body.querySelectorAll('a')];
+    expect(links.map((link) => [text(link), link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])).toEqual([
+      ['docs', 'https://example.test/docs', '_blank', 'noopener noreferrer'],
+      ['escríbenos', 'mailto:help@example.test', '_blank', 'noopener noreferrer'],
+    ]);
+    expect(text(body)).not.toContain('plain text');
+  });
+
+  it('draws a link of any other scheme as its words, never as a link', () => {
+    const container = document.createElement('div');
+    const document_: MarkdownDocument = {
+      blocks: [{ type: 'paragraph', children: [{ type: 'link', href: 'javascript:alert(1)', children: [{ type: 'text', value: 'clic' }] }, { type: 'link', href: 'http://example.test', children: [{ type: 'text', value: ' http' }] }] }],
+    };
+    render(html`${renderMarkdown(document_, { imageSource: () => undefined, canDownload: () => false, download: () => undefined, failure: () => undefined, imageLabel: (alt) => alt })}`, container);
+    expect(container.querySelector('a')).toBeNull();
+    expect(text(container)).toBe('clic http');
+  });
+
+  it('shows an inline image of the message from its bytes, with its alt, and the label of a reference to a file it does not carry', async () => {
+    const { body, element } = await showing([markdownReply(`Mira: ![la pantalla](attachment:${files.png}) y ![otra](attachment:${files.other})`, 'plain', [attachment(files.png, 'pantalla.png', 'image/png', 2048)])], {
+      [`GET /v1/tickets/${ids.a}/attachments/${files.png}`]: bytes('image/png'),
+    });
+    await settle(element);
+    const images = [...body.querySelectorAll('img')];
+    expect(images.map((image) => [image.getAttribute('src'), image.getAttribute('alt'), image.getAttribute('part')])).toEqual([[urls[0], 'la pantalla', 'inline-image']]);
+    expect(text(body.querySelector('[part~="inline-image-label"]'))).toBe('[imagen: otra]');
+  });
+
+  it('lets the addresses of its inline images go when it leaves the page', async () => {
+    const { element } = await showing([markdownReply(`![x](attachment:${files.png})`, 'plain', [attachment(files.png, 'x.png', 'image/png', 10)])], {
+      [`GET /v1/tickets/${ids.a}/attachments/${files.png}`]: bytes('image/png'),
+    });
+    expect(urls).toHaveLength(1);
+    element.remove();
+    expect(revoked).toEqual(urls);
+  });
+
+  it('names an inline file with a download, a reference to a file it does not carry as words, and does not list inline files again', async () => {
+    const { letter, body, element } = await showing(
+      [markdownReply(`Te dejo [la factura](attachment:${files.pdf}) y [el contrato](attachment:${files.other}).`, 'plain', [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830)])],
+      { [`GET /v1/tickets/${ids.a}/attachments/${files.pdf}`]: bytes('application/pdf') },
+    );
+    const inline = [...body.querySelectorAll('[part~="inline-file"]')];
+    expect(inline.map((node) => [node.tagName, text(node)])).toEqual([
+      ['BUTTON', 'la factura'],
+      ['SPAN', 'el contrato'],
+    ]);
+    expect(letter.querySelector('[part~="letter-files"]')).toBeNull();
+    (inline[0] as HTMLButtonElement).click();
+    await settle(element);
+    expect(saved).toEqual([{ href: urls[0], download: 'factura.pdf' }]);
+  });
+
+  it('falls back to the plain text of a markdown that does not parse', async () => {
+    const { body } = await showing([markdownReply('<b>hola</b>', 'hola, en texto')]);
+    expect(body.tagName).toBe('P');
+    expect(body.textContent).toBe('hola, en texto');
+    expect(body.querySelector('b')).toBeNull();
+  });
+
+  it('writes its copy in English when asked', async () => {
+    stubApi({
+      [`GET /v1/tickets/${ids.a}`]: respond.json(
+        ticketView({ statusCategory: 'OPEN', messages: [markdownReply(`![chart](attachment:${files.other})`, 'plain', [attachment(files.gone, null, 'image/png', 0, '2026-10-20T00:00:00.000Z')])] }),
+      ),
+    });
+    const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, lang: 'en' });
+    expect(text(shadow(element).querySelector('[part~="inline-image-label"]'))).toBe('[image: chart]');
+    expect(text(shadow(element).querySelector('[part~="file-expired"]'))).toBe('Expired attachment');
+    expect(shadow(element).querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Attached files');
+  });
+});
