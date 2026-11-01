@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attachmentReferencesOf,
   escapeMarkdownText,
+  isAllowedHref,
   mapAttachmentReferences,
   parseMessageMarkdown,
   type MarkdownDocument,
@@ -473,6 +474,16 @@ describe('an inline image without alternative text (ADR-0087 §8)', () => {
     ['[x](https://a.b) sin imagen', undefined],
   ])('is what writing %j is refused for', (source, reason) => {
     expect(writeRejectionOf(parsed(source))).toBe(reason);
+  });
+});
+
+describe('where a link may go (ADR-0087 §2)', () => {
+  it.each(['https://a.b', 'HTTPS://a.b/c?d=e', 'mailto:ana@a.b'])('allows %s', (href) => {
+    expect(isAllowedHref(href)).toBe(true);
+  });
+
+  it.each(['http://a.b', 'javascript:alert(1)', 'data:text/html,x', '/relativa', 'https://', ' https://a.b', 'https://a.b/c d', 'https://a.b\n', 'mailto:a b@c.d', 'mailto:a<b@c.d', ''])('refuses %j', (href) => {
+    expect(isAllowedHref(href)).toBe(false);
   });
 });
 

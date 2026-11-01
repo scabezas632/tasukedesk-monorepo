@@ -1,4 +1,4 @@
-import { MARKDOWN_REJECTIONS, attachmentReferencesOf, escapeMarkdownText, parseMessageMarkdown, toMessageMarkdown, toPlainText } from '@tasuke/sdk';
+import { MARKDOWN_REJECTIONS, attachmentReferencesOf, escapeMarkdownText, isAllowedHref, parseMessageMarkdown, toMessageMarkdown, toPlainText } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList, MarkdownListItem, MarkdownMark } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 
@@ -19,7 +19,7 @@ export const EDITOR_NODES = { image: 'attachmentImage', file: 'attachmentFile' }
 export const INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /** Only these addresses become links (ADR-0087 §2). */
-export const isAllowedLink = (href: string): boolean => /^(?:https:\/\/[^\s]+|mailto:[^\s]+)$/i.test(href.trim());
+export const isAllowedLink = (href: string): boolean => isAllowedHref(href.trim());
 
 export type HeadingLevel = 1 | 2 | 3;
 

@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { attachmentReferencesOf, parseMessageMarkdown } from '@tasuke/sdk';
+import { attachmentReferencesOf, isAllowedHref, parseMessageMarkdown } from '@tasuke/sdk';
 import type { CustomerTicketViewMessagesItem, MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList } from '@tasuke/sdk';
 
 /** What a drawn body needs from its letter: the files of that message only, never another's. */
@@ -15,9 +15,6 @@ export interface BodyFiles {
   /** The words of an image that is not drawn, such as «[imagen: alt]». */
   readonly imageLabel: (alt: string) => string;
 }
-
-/** ADR-0087 §2: a link opens only for `https` and `mailto`. The parser already refuses the rest; the drawing does not trust that. */
-export const isAllowedLink = (href: string): boolean => /^(?:https:\/\/[^\s]+|mailto:[^\s]+)$/i.test(href.trim());
 
 const documents = new WeakMap<CustomerTicketViewMessagesItem, MarkdownDocument | null>();
 
@@ -95,7 +92,7 @@ function inline(node: MarkdownInline, files: BodyFiles): TemplateResult | string
     case 'strike':
       return html`<s>${inlines(node.children, files)}</s>`;
     case 'link':
-      return isAllowedLink(node.href)
+      return isAllowedHref(node.href)
         ? html`<a part="link" href=${node.href} target="_blank" rel="noopener noreferrer">${inlines(node.children, files)}</a>`
         : html`<span>${inlines(node.children, files)}</span>`;
     case 'image': {

@@ -13,6 +13,7 @@ export {
   MESSAGE_BODY_FORMATS,
   attachmentReferencesOf,
   escapeMarkdownText,
+  isAllowedHref,
   mapAttachmentReferences,
   parseMessageMarkdown,
   toMessageMarkdown,

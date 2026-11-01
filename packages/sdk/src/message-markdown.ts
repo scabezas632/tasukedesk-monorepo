@@ -442,8 +442,10 @@ const linkOf = (image: boolean, destination: string, children: readonly Markdown
   return { type: 'link', href: destination, children };
 };
 
-const isAllowedHref = (href: string): boolean => {
-  if (/^mailto:[^\s<>"]+$/i.test(href)) return true;
+/** ADR-0087 §2: the one rule of where a link may go: `https` with a host, or `mailto`, and no whitespace anywhere. The parser, the panel and the widget ask here. */
+export const isAllowedHref = (href: string): boolean => {
+  if (/\s/.test(href)) return false;
+  if (/^mailto:[^<>"]+$/i.test(href)) return true;
   if (!/^https:\/\//i.test(href)) return false;
   try {
     return new URL(href).hostname !== '';
