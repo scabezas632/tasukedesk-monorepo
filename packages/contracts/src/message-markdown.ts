@@ -514,43 +514,21 @@ const inlinesOf = (pieces: readonly Piece[]): MarkdownInline[] => {
   return nodes;
 };
 
-/** The images and the files a document references, each once, in the order they appear. */
-export const attachmentReferencesOf = (document: MarkdownDocument): { images: string[]; files: string[] } => {
-  const images: string[] = [];
-  const files: string[] = [];
-  const visit = (nodes: readonly MarkdownInline[]): void => {
-    for (const node of nodes) {
-      if (node.type === 'image' && !images.includes(node.attachmentId)) images.push(node.attachmentId);
-      if (node.type === 'file' && !files.includes(node.attachmentId)) files.push(node.attachmentId);
-      if ('children' in node) visit(node.children);
-    }
-  };
-  forEachInlineRun(document.blocks, visit);
-  return { images, files };
-};
+/** How `mapMarkdownDocument` rewrites a document: each one left out keeps what it would have rewritten. */
+export interface MarkdownMapper {
+  /** Rewrites a leaf, or a link once its children were rewritten. A mark is never passed: it only holds its children. */
+  readonly inline?: (node: MarkdownInline) => MarkdownInline;
+  readonly codeBlock?: (value: string) => string;
+}
 
-const forEachInlineRun = (blocks: readonly MarkdownBlock[], visit: (nodes: readonly MarkdownInline[]) => void): void => {
-  const visitList = (list: MarkdownList): void => {
-    for (const item of list.items) {
-      visit(item.children);
-      if (item.list !== null) visitList(item.list);
-    }
-  };
-  for (const block of blocks) {
-    if (block.type === 'paragraph' || block.type === 'heading') visit(block.children);
-    else if (block.type === 'list') visitList(block);
-    else if (block.type === 'quote') forEachInlineRun(block.children, visit);
-  }
-};
-
-/** The same document with every `attachment:` reference given a new id (a quick reply's files copied into a ticket, ADR-0087 §6). */
-export const mapAttachmentReferences = (document: MarkdownDocument, map: (attachmentId: string) => string): MarkdownDocument => {
+/** The same document with its inline leaves, its links and the text of its code blocks rewritten, in reading order. */
+export const mapMarkdownDocument = (document: MarkdownDocument, mapper: MarkdownMapper): MarkdownDocument => {
+  const inline = mapper.inline ?? ((node: MarkdownInline): MarkdownInline => node);
   const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
     nodes.map((node): MarkdownInline => {
-      if (node.type === 'image' || node.type === 'file') return { ...node, attachmentId: map(node.attachmentId) };
-      if (node.type === 'link') return { ...node, children: inlines(node.children) };
+      if (node.type === 'link') return inline({ ...node, children: inlines(node.children) });
       if ('children' in node) return { type: node.type, children: inlines(node.children) };
-      return node;
+      return inline(node);
     });
   const list = (value: MarkdownList): MarkdownList => ({
     ...value,
@@ -558,13 +536,51 @@ export const mapAttachmentReferences = (document: MarkdownDocument, map: (attach
   });
   const blocks = (values: readonly MarkdownBlock[]): MarkdownBlock[] =>
     values.map((block): MarkdownBlock => {
-      if (block.type === 'paragraph' || block.type === 'heading') return { ...block, children: inlines(block.children) };
-      if (block.type === 'list') return list(block);
-      if (block.type === 'quote') return { type: 'quote', children: blocks(block.children) };
-      return block;
+      switch (block.type) {
+        case 'paragraph':
+        case 'heading':
+          return { ...block, children: inlines(block.children) };
+        case 'list':
+          return list(block);
+        case 'quote':
+          return { type: 'quote', children: blocks(block.children) };
+        case 'codeBlock':
+          return mapper.codeBlock === undefined ? block : { ...block, value: mapper.codeBlock(block.value) };
+      }
     });
   return { blocks: blocks(document.blocks) };
 };
+
+/** Reads what `mapMarkdownDocument` would rewrite, in the same order, and changes nothing. */
+export const visitMarkdownDocument = (document: MarkdownDocument, visitor: { readonly inline?: (node: MarkdownInline) => void; readonly codeBlock?: (value: string) => void }): void => {
+  mapMarkdownDocument(document, {
+    inline: (node) => {
+      visitor.inline?.(node);
+      return node;
+    },
+    codeBlock: (value) => {
+      visitor.codeBlock?.(value);
+      return value;
+    },
+  });
+};
+
+/** The images and the files a document references, each once, in the order they appear. */
+export const attachmentReferencesOf = (document: MarkdownDocument): { images: string[]; files: string[] } => {
+  const images: string[] = [];
+  const files: string[] = [];
+  visitMarkdownDocument(document, {
+    inline: (node) => {
+      if (node.type === 'image' && !images.includes(node.attachmentId)) images.push(node.attachmentId);
+      if (node.type === 'file' && !files.includes(node.attachmentId)) files.push(node.attachmentId);
+    },
+  });
+  return { images, files };
+};
+
+/** The same document with every `attachment:` reference given a new id (a quick reply's files copied into a ticket, ADR-0087 §6). */
+export const mapAttachmentReferences = (document: MarkdownDocument, map: (attachmentId: string) => string): MarkdownDocument =>
+  mapMarkdownDocument(document, { inline: (node) => (node.type === 'image' || node.type === 'file' ? { ...node, attachmentId: map(node.attachmentId) } : node) });
 
 export interface PlainTextOptions {
   /** How an inline image reads; `[image: <alt>]` by default (the email's own label goes here). */
@@ -666,7 +682,8 @@ const STYLE = {
  */
 export const toEmailHtml = (document: MarkdownDocument, options: EmailHtmlOptions): string => htmlOfBlocks(document.blocks, options);
 
-const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** Text safe as HTML content or as a quoted attribute value. */
+export const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const htmlOfBlocks = (blocks: readonly MarkdownBlock[], options: EmailHtmlOptions): string =>
   blocks

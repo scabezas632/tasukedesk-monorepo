@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { escapeHtml } from '@tasuke/contracts/message-markdown';
 import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
 
 /** A reply as an e-mail (ADR-0048 §8). PERSONAL DATA: the addresses, the names and the text. `Message-ID`s without angle brackets. */
@@ -162,8 +163,6 @@ export function replyTextOf(input: { readonly body: string; readonly signature: 
   if (input.quote !== null && input.quote.body.trim() !== '') blocks.push(`${texts.quoted(whenOf(input.quote.at, input.language))}\n${input.quote.body.split('\n').map((quoted) => `> ${quoted}`).join('\n')}`);
   return blocks.join('\n\n');
 }
-
-const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const HTML_STYLE = {
   body: 'font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222222',

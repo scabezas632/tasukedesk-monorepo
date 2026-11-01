@@ -1,5 +1,5 @@
-import { escapeMarkdownText } from '@tasuke/contracts/message-markdown';
-import type { MarkdownBlock, MarkdownInline } from '@tasuke/contracts/message-markdown';
+import { escapeMarkdownText, visitMarkdownDocument } from '@tasuke/contracts/message-markdown';
+import type { MarkdownDocument } from '@tasuke/contracts/message-markdown';
 import { checkMarkdownBody } from './message-body.js';
 import type { MarkdownBodyRejection } from './message-body.js';
 import { Err, Ok } from './result.js';
@@ -37,37 +37,17 @@ const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const HAS_FIELD = /\{\{[^{}]*\}\}/;
 
 /** Whether a smart field sits where its value would not read as literal text: in code, or in the address of a link. */
-const fieldOutsideText = (blocks: readonly MarkdownBlock[]): boolean => blocks.some(blockHasFieldOutsideText);
-
-function blockHasFieldOutsideText(block: MarkdownBlock): boolean {
-  switch (block.type) {
-    case 'codeBlock':
-      return HAS_FIELD.test(block.value);
-    case 'quote':
-      return fieldOutsideText(block.children);
-    case 'list':
-      return block.items.some((item) => inlinesHaveFieldOutsideText(item.children) || (item.list !== null && blockHasFieldOutsideText(item.list)));
-    default:
-      return inlinesHaveFieldOutsideText(block.children);
-  }
-}
-
-function inlinesHaveFieldOutsideText(inlines: readonly MarkdownInline[]): boolean {
-  return inlines.some((node) => {
-    switch (node.type) {
-      case 'code':
-        return HAS_FIELD.test(node.value);
-      case 'link':
-        return HAS_FIELD.test(node.href) || inlinesHaveFieldOutsideText(node.children);
-      case 'strong':
-      case 'emphasis':
-      case 'underline':
-      case 'strike':
-        return inlinesHaveFieldOutsideText(node.children);
-      default:
-        return false;
-    }
+function fieldOutsideText(document: MarkdownDocument): boolean {
+  let found = false;
+  visitMarkdownDocument(document, {
+    inline: (node) => {
+      if ((node.type === 'code' && HAS_FIELD.test(node.value)) || (node.type === 'link' && HAS_FIELD.test(node.href))) found = true;
+    },
+    codeBlock: (value) => {
+      if (HAS_FIELD.test(value)) found = true;
+    },
   });
+  return found;
 }
 
 /**
@@ -88,7 +68,7 @@ export function parseSignatureTemplate(raw: string, attachmentIds: readonly stri
   if (/\{\{|\}\}/.test(template.replace(FIELD, ''))) return Err('MALFORMED');
   const markdown = checkMarkdownBody(template, attachmentIds);
   if (markdown.isErr()) return Err(markdown.unwrapErr());
-  if (fieldOutsideText(markdown.unwrap().document.blocks)) return Err('FIELD_OUTSIDE_TEXT');
+  if (fieldOutsideText(markdown.unwrap().document)) return Err('FIELD_OUTSIDE_TEXT');
   return Ok(template);
 }
 

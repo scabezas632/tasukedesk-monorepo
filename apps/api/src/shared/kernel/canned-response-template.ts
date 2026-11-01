@@ -1,5 +1,5 @@
-import { toMessageMarkdown } from '@tasuke/contracts/message-markdown';
-import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList } from '@tasuke/contracts/message-markdown';
+import { mapMarkdownDocument, toMessageMarkdown, visitMarkdownDocument } from '@tasuke/contracts/message-markdown';
+import type { MarkdownInline } from '@tasuke/contracts/message-markdown';
 import { checkMarkdownBody, documentOf } from './message-body.js';
 import type { InlineReferences, MarkdownBodyRejection } from './message-body.js';
 import { Err, Ok } from './result.js';
@@ -37,32 +37,6 @@ export function parseCannedResponseTemplate(raw: string): Result<string | null, 
 /** Why the markdown of a quick reply is refused: a rule of the subset, a file it does not carry, a field where no text goes, or a field outside the set. */
 export type CannedResponseMarkdownProblem = MarkdownBodyRejection | NoticeTemplateProblem | 'FIELD_IN_LINK_ADDRESS';
 
-/** Rewrites the leaves of a document: its inline nodes (a link after its children) and the text of its code blocks. */
-function mapDocument(document: MarkdownDocument, inline: (node: MarkdownInline) => MarkdownInline, codeBlock: (value: string) => string): MarkdownDocument {
-  const inlines = (nodes: readonly MarkdownInline[]): MarkdownInline[] =>
-    nodes.map((node): MarkdownInline => {
-      if (node.type === 'link') return inline({ ...node, children: inlines(node.children) });
-      if ('children' in node) return { type: node.type, children: inlines(node.children) };
-      return inline(node);
-    });
-  const list = (value: MarkdownList): MarkdownList => ({ ...value, items: value.items.map((item) => ({ children: inlines(item.children), list: item.list === null ? null : list(item.list) })) });
-  const blocks = (values: readonly MarkdownBlock[]): MarkdownBlock[] =>
-    values.map((block): MarkdownBlock => {
-      switch (block.type) {
-        case 'paragraph':
-        case 'heading':
-          return { ...block, children: inlines(block.children) };
-        case 'list':
-          return list(block);
-        case 'quote':
-          return { type: 'quote', children: blocks(block.children) };
-        case 'codeBlock':
-          return { ...block, value: codeBlock(block.value) };
-      }
-    });
-  return { blocks: blocks(document.blocks) };
-}
-
 /** What a reader sees of an inline leaf as written: where a field of the template can stand. */
 const literalOf = (node: MarkdownInline): string | undefined => {
   switch (node.type) {
@@ -93,19 +67,14 @@ export function checkCannedResponseMarkdown(text: string, attachmentIds: readonl
     const fields = parseNoticeTemplate(literal, CANNED_RESPONSE_FIELDS, Number.MAX_SAFE_INTEGER);
     if (fields.isErr()) problem ??= fields.unwrapErr();
   };
-  mapDocument(
-    document,
-    (node) => {
+  visitMarkdownDocument(document, {
+    inline: (node) => {
       if (node.type === 'link' && /\{\{|\}\}/.test(node.href)) problem ??= 'FIELD_IN_LINK_ADDRESS';
       const literal = literalOf(node);
       if (literal !== undefined) fieldsOf(literal);
-      return node;
     },
-    (value) => {
-      fieldsOf(value);
-      return value;
-    },
-  );
+    codeBlock: fieldsOf,
+  });
   return problem === undefined ? Ok(references) : Err(problem);
 }
 
@@ -124,9 +93,8 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
     'agent.displayName': values.agentDisplayName,
   };
   const fill = (literal: string): string => renderNoticeTemplate(literal, byField);
-  const rendered = mapDocument(
-    documentOf(template),
-    (node): MarkdownInline => {
+  const rendered = mapMarkdownDocument(documentOf(template), {
+    inline: (node): MarkdownInline => {
       switch (node.type) {
         case 'text':
         case 'code':
@@ -143,7 +111,7 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
           return node;
       }
     },
-    fill,
-  );
+    codeBlock: fill,
+  });
   return toMessageMarkdown(rendered);
 }
