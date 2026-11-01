@@ -10,6 +10,11 @@ describe('reply signature template (ADR-0048 §8: one per product, smart fields 
     expect([...SIGNATURE_FIELDS].sort()).toEqual(['agent.displayName', 'product.name', 'team.name', 'ticket.number']);
   });
 
+  it('renders a name ending in an exclamation mark before a link as markdown that still parses', () => {
+    const rendered = renderSignature('{{agent.displayName}}[web](https://a.b)', { ...values, agentDisplayName: 'Ada!' });
+    expect(parseMessageMarkdown(rendered).ok).toBe(true);
+  });
+
   it('accepts plain text with the smart fields, normalized to NFC with its edges trimmed', () => {
     expect(parseSignatureTemplate('  {{agent.displayName}}\n{{ team.name }} · {{product.name}}\nTicket {{ticket.number}}  ').unwrap()).toBe(
       '{{agent.displayName}}\n{{ team.name }} · {{product.name}}\nTicket {{ticket.number}}',

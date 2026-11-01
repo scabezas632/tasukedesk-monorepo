@@ -413,6 +413,23 @@ describe('writing a document back as markdown', () => {
     expect(toMessageMarkdown(document)).toBe('[wiki](https://es.wikipedia.org/wiki/A_%28b%29)');
   });
 
+  it.each([
+    ['a link', [{ type: 'text', value: 'Hola!' }, { type: 'link', href: 'https://a.b', children: [{ type: 'text', value: 'x' }] }]],
+    ['a file', [{ type: 'text', value: 'Mira!' }, { type: 'file', attachmentId: ID_A, name: 'a.pdf' }]],
+    ['a link after a mark that hands it its punctuation', [{ type: 'strong', children: [{ type: 'text', value: 'Hola!' }] }, { type: 'link', href: 'https://a.b', children: [{ type: 'text', value: 'x' }] }]],
+  ] as const)('does not read text ending in an exclamation mark before %s as an image', (_case, children) => {
+    const document = { blocks: [{ type: 'paragraph', children }] } as unknown as MarkdownDocument;
+    const back = parsed(toMessageMarkdown(document));
+    expect(toPlainText(back, { linkAddresses: false })).toBe(toPlainText(document, { linkAddresses: false }));
+    expect(attachmentReferencesOf(back)).toEqual(attachmentReferencesOf(document));
+    expect(JSON.stringify(back)).not.toContain('"type":"image"');
+  });
+
+  it('keeps an exclamation mark elsewhere unescaped, so the markdown stays readable', () => {
+    const document: MarkdownDocument = { blocks: [{ type: 'paragraph', children: [{ type: 'text', value: '¡Hola! Qué tal!' }] }] };
+    expect(toMessageMarkdown(document)).toBe('¡Hola! Qué tal!');
+  });
+
   it('writes a code block whose text holds a fence with a longer fence', () => {
     const document: MarkdownDocument = { blocks: [{ type: 'codeBlock', language: '', value: '```\nx' }] };
     expect(parsed(toMessageMarkdown(document))).toEqual(document);
@@ -433,6 +450,13 @@ describe('escaping literal text (ADR-0087 §1 migration, §5 smart fields)', () 
     const document = parsed(escapeMarkdownText(text));
     expect(toPlainText(document)).toBe(text.replace(/^ {4}/gm, ' '.repeat(4)).replace(/^\t/gm, ' '.repeat(4)));
     expect(JSON.stringify(document)).not.toMatch(/"type":"(strong|link|heading|list|quote|codeBlock|underline|strike)"/);
+  });
+});
+
+describe('escaping a literal value that a template continues', () => {
+  it('reads a value ending in an exclamation mark as text when a link follows it', () => {
+    const document = parsed(`${escapeMarkdownText('Ada!')}[x](https://a.b)`);
+    expect(toPlainText(document, { linkAddresses: false })).toBe('Ada!x');
   });
 });
 

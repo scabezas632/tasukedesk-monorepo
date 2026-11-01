@@ -750,9 +750,9 @@ const escapeLines = (markdown: string): string =>
 
 /**
  * Text written as markdown that reads back as the same literal text (ADR-0087 §1, §5): the migration of plain signatures and quick replies, and the
- * value of a smart field, which must never produce formatting or a link.
+ * value of a smart field, which must never produce formatting or a link. A final `!` is escaped too: in a template, the next thing may be a link's `[`.
  */
-export const escapeMarkdownText = (text: string): string => escapeLines(escapeInline(text.replace(/\r\n?/g, '\n')));
+export const escapeMarkdownText = (text: string): string => escapeLines(escapeInline(text.replace(/\r\n?/g, '\n'))).replace(/!$/, '\\!');
 
 /** A document written in the subset; parsing what it writes gives the same document back. The panel's editor serializes with it. */
 export const toMessageMarkdown = (document: MarkdownDocument): string => markdownOfBlocks(document.blocks);
@@ -853,4 +853,5 @@ const markdownOfInlines = (nodes: readonly MarkdownInline[]): string =>
         }
       }
     })
-    .join('');
+    // A text ends where the next inline begins, and only a text can end in `!`: right before the `[` of a link or a file it would read back as an image.
+    .reduceRight((after, written) => `${written.endsWith('!') && after.startsWith('[') ? `${written.slice(0, -1)}\\!` : written}${after}`, '');
