@@ -286,6 +286,18 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
     expect(await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 2, note: { kind: 'TEXT', text: 'x' } })).toEqual({ outcome: 'REFUSED', code: 'TICKET_NOT_MODIFIABLE' });
   });
 
+  it.each([
+    ['nothing but an empty field', '{{agent.displayName}}'],
+    ['nothing but empty fields and blanks', '{{agent.displayName}}\n\n  {{agent.displayName}}'],
+    ['a line of marks around an empty field', '**{{agent.displayName}}**'],
+  ])('refuses a quick reply of the rule that renders empty, %s, as any refused action, and leaves no note', async (_, template) => {
+    const outcome = await change({ type: 'ADD_INTERNAL_NOTE', triggerEventId: '00000000-0000-7000-8000-0000000000a9', actionIndex: 0, note: { kind: 'QUICK_REPLY', template, authorName: '' } });
+
+    expect(outcome).toEqual({ outcome: 'REFUSED', code: 'INVALID_MESSAGE_DATA' });
+    expect(await messages.findByTicket(ticketId)).toEqual([]);
+    expect(messages.outbox).toEqual([]);
+  });
+
   it('schedules the notice of the rule to the customer through the system notice task, once per rule and event (golden rule 1)', async () => {
     const EVENT = '00000000-0000-7000-8000-0000000000a9';
     expect(await gateway.noticeCustomer({ actor: rule, ticketId, triggerEventId: EVENT, event: 'TICKET_CREATED' })).toEqual({ outcome: 'DONE' });
