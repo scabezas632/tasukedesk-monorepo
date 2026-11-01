@@ -338,6 +338,9 @@ export const isAcceptableBodyWithFiles = (body: string, limit: number = MAX_MESS
  * The body is personal data. The events it records carry ids, the visibility and closed sets, never a character of it.
  */
 export class Message extends AggregateRoot<string> {
+  /** The form `searchText` answers once derived, or the one the store brought: a body is never edited, so it never goes stale. Not state: derived from it. */
+  private searchForm: string | undefined;
+
   private constructor(private readonly state: MessageSnapshot) {
     super(state.id, state.version);
   }
@@ -479,9 +482,14 @@ export class Message extends AggregateRoot<string> {
     return Ok(created);
   }
 
-  /** A stored message, or one stored before ADR-0087, which has no `bodyFormat` and reads as `PLAIN`. */
-  static fromSnapshot(snapshot: StoredMessageSnapshot): Message {
-    return new Message(copy(snapshot));
+  /**
+   * A stored message, or one stored before ADR-0087, which has no `bodyFormat` and reads as `PLAIN`. `stored.searchText` is its search form when the store holds
+   * one (ADR-0087 §9), so that saving a transition does not parse a body that cannot have changed.
+   */
+  static fromSnapshot(snapshot: StoredMessageSnapshot, stored: { readonly searchText?: string } = {}): Message {
+    const message = new Message(copy(snapshot));
+    message.searchForm = stored.searchText;
+    return message;
   }
 
   get ticketId(): string {
@@ -546,7 +554,8 @@ export class Message extends AggregateRoot<string> {
 
   /** ADR-0087 §9: what the text search indexes: the body without marks, with the text of its images and the names of its files. PERSONAL DATA. */
   searchText(): string {
-    return searchTextOf(this.state.body, this.state.bodyFormat);
+    this.searchForm ??= searchTextOf(this.state.body, this.state.bodyFormat);
+    return this.searchForm;
   }
 
   /** ADR-0087 §2: the files the body shows inline (images) and names inline (files); none for a PLAIN body. */

@@ -34,52 +34,55 @@ const bodyFieldsOf = (message: Message): { body: string; markdown?: string } =>
   message.bodyFormat === 'MARKDOWN' ? { body: message.searchText(), markdown: message.toSnapshot().body } : { body: message.toSnapshot().body };
 
 const toAggregate = (doc: MessageDoc): Message =>
-  Message.fromSnapshot({
-    id: fromBinary(doc._id),
-    version: doc.version,
-    ticketId: fromBinary(doc.ticketId),
-    visibility: doc.visibility as MessageVisibility,
-    author: authorOf(doc),
-    body: bodyOf(doc),
-    bodyFormat: doc.bodyFormat === 'MARKDOWN' ? 'MARKDOWN' : 'PLAIN', // absent before ADR-0087: plain, never migrated
-    createdAt: doc.createdAt,
-    reply:
-      doc.reply === null || doc.reply === undefined
-        ? null
+  Message.fromSnapshot(
+    {
+      id: fromBinary(doc._id),
+      version: doc.version,
+      ticketId: fromBinary(doc.ticketId),
+      visibility: doc.visibility as MessageVisibility,
+      author: authorOf(doc),
+      body: bodyOf(doc),
+      bodyFormat: doc.bodyFormat === 'MARKDOWN' ? 'MARKDOWN' : 'PLAIN', // absent before ADR-0087: plain, never migrated
+      createdAt: doc.createdAt,
+      reply:
+        doc.reply === null || doc.reply === undefined
+          ? null
+          : {
+              productId: fromBinary(doc.reply.productId),
+              status: doc.reply.status as DeliveryStatus,
+              sendAt: doc.reply.sendAt,
+              sentAt: doc.reply.sentAt ?? null,
+              failureReason: (doc.reply.failureReason ?? null) as ReplyFailureReason | null,
+              effectsAppliedAt: doc.reply.effectsAppliedAt ?? null,
+              channelWaitSince: doc.reply.channelWaitSince ?? null,
+              channelWarnedAt: doc.reply.channelWarnedAt ?? null,
+              signature: doc.pii.signature ?? null,
+              senderName: doc.pii.senderName ?? '',
+              awaitCustomerReply: doc.reply.awaitCustomerReply === true,
+              sendNumber: doc.reply.sendNumber ?? 1,
+              deliveryDelayedAt: doc.reply.deliveryDelayedAt ?? null,
+              bounceCode: (doc.reply.bounceCode ?? null) as BounceCode | null,
+              ...(doc.reply.heldBy === null || doc.reply.heldBy === undefined ? {} : { heldBy: { commonReplyId: fromBinary(doc.reply.heldBy.commonReplyId), until: doc.reply.heldBy.until } }),
+            },
+      attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
+      ...(doc.email === undefined || doc.email === null
+        ? {}
         : {
-            productId: fromBinary(doc.reply.productId),
-            status: doc.reply.status as DeliveryStatus,
-            sendAt: doc.reply.sendAt,
-            sentAt: doc.reply.sentAt ?? null,
-            failureReason: (doc.reply.failureReason ?? null) as ReplyFailureReason | null,
-            effectsAppliedAt: doc.reply.effectsAppliedAt ?? null,
-            channelWaitSince: doc.reply.channelWaitSince ?? null,
-            channelWarnedAt: doc.reply.channelWarnedAt ?? null,
-            signature: doc.pii.signature ?? null,
-            senderName: doc.pii.senderName ?? '',
-            awaitCustomerReply: doc.reply.awaitCustomerReply === true,
-            sendNumber: doc.reply.sendNumber ?? 1,
-            deliveryDelayedAt: doc.reply.deliveryDelayedAt ?? null,
-            bounceCode: (doc.reply.bounceCode ?? null) as BounceCode | null,
-            ...(doc.reply.heldBy === null || doc.reply.heldBy === undefined ? {} : { heldBy: { commonReplyId: fromBinary(doc.reply.heldBy.commonReplyId), until: doc.reply.heldBy.until } }),
-          },
-    attachmentIds: (doc.attachmentIds ?? []).map(fromBinary),
-    ...(doc.email === undefined || doc.email === null
-      ? {}
-      : {
-          email: {
-            messageId: doc.email.messageId,
-            senderAuthenticated: doc.email.senderAuthenticated,
-            quoteStart: doc.email.quoteStart ?? null,
-            truncated: doc.email.truncated,
-            rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
-            signatureStart: doc.email.signatureStart ?? null, // none before ADR-0073
-            inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
-          },
-        }),
-    ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
-    ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
-  });
+            email: {
+              messageId: doc.email.messageId,
+              senderAuthenticated: doc.email.senderAuthenticated,
+              quoteStart: doc.email.quoteStart ?? null,
+              truncated: doc.email.truncated,
+              rejectedAttachments: (doc.pii.rejectedAttachments ?? []).map((file) => ({ filename: file.filename, size: file.size, reason: file.reason as RejectedAttachmentReason })),
+              signatureStart: doc.email.signatureStart ?? null, // none before ADR-0073
+              inlineImages: (doc.email.inlineImages ?? []).map((marker) => ({ start: marker.start, length: marker.length, attachmentId: fromBinary(marker.attachmentId) })),
+            },
+          }),
+      ...(typeof doc.externalId === 'string' ? { externalId: doc.externalId } : {}),
+      ...(doc.knownMessageIds === undefined || doc.knownMessageIds === null || doc.knownMessageIds.length === 0 ? {} : { knownMessageIds: [...doc.knownMessageIds] }),
+    },
+    doc.bodyFormat === 'MARKDOWN' && typeof doc.pii.markdown === 'string' ? { searchText: doc.pii.body } : {}, // none before its search form: derived when saved
+  );
 
 export class MongoMessageRepository implements MessageRepository {
   constructor(

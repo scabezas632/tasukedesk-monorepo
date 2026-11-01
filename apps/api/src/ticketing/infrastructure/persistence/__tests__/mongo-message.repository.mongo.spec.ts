@@ -112,6 +112,31 @@ describe('MongoMessageRepository', () => {
       expect((await repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
     });
 
+    it('keeps the stored search form through a state transition, never deriving it again from a body that cannot change', async () => {
+      await reset();
+      const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '**Ya** salió', bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));
+      expectOk(await repository.save(reply));
+      expect((await rawOf(reply.id)).pii.body).toBe('Ya salió');
+      await messages.collection.updateOne({ _id: new mongo.UUID(reply.id) } as never, { $set: { 'pii.body': 'the form as stored' } }); // a derivation would overwrite it
+
+      const stored = (await repository.findById(reply.id)).unwrap();
+      expectOk(stored.startSending());
+      expectOk(await repository.save(stored));
+
+      expect((await rawOf(reply.id)).pii).toMatchObject({ body: 'the form as stored', markdown: '**Ya** salió' });
+    });
+
+    it('derives the search form of a markdown message stored before it, when that message is saved again', async () => {
+      await reset();
+      const message = note();
+      expectOk(await repository.save(message));
+      await messages.collection.updateOne({ _id: new mongo.UUID(message.id) } as never, { $set: { 'pii.body': MARKDOWN }, $unset: { 'pii.markdown': '' } });
+
+      expectOk(await repository.save((await repository.findById(message.id)).unwrap()));
+
+      expect((await rawOf(message.id)).pii).toEqual({ body: 'La factura de marzo y el recibo', markdown: MARKDOWN });
+    });
+
     it('stores a plain body once, as it is: it is its own search form', async () => {
       await reset();
       const message = expectOk(Message.customerMessage({ ticketId: TICKET, productId: PRODUCT, contactId: CONTACT, body: 'Mi **factura** <https://x.example>' }, system()));
