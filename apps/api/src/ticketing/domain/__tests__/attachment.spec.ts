@@ -68,6 +68,16 @@ describe('an attachment (ADR-0049)', () => {
     expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
   });
 
+  it('is given back pending by the reply its author cancelled (the undo, ADR-0087), and may be linked again', () => {
+    const attachment = expectOk(upload());
+    expectErr(attachment.unlinkFrom(MESSAGE), AttachmentNotAvailableError); // a pending upload belongs to no message
+    expectOk(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }));
+    expectErr(attachment.unlinkFrom('00000000-0000-7000-8000-0000000000f2'), AttachmentNotAvailableError); // another message's file
+    expectOk(attachment.unlinkFrom(MESSAGE));
+    expect(attachment.toSnapshot()).toMatchObject({ state: AttachmentState.PENDING, messageId: null, uploadedAt: new Date('2026-10-11T12:00:00.000Z') }); // the purge's clock is still the upload's
+    expectOk(attachment.linkTo('00000000-0000-7000-8000-0000000000f2', { ticketId: TICKET, agentId: ADA }));
+  });
+
   it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('is neither linked nor served while the scanner says %s (ADR-0049 §5)', (scanStatus) => {
     const attachment = expectOk(upload({ scanStatus }));
     expect(attachment.isAvailable).toBe(false);
@@ -184,6 +194,7 @@ describe('the expiry of a file (ADR-0072 §7, §8)', () => {
     const attachment = linkedOne();
     expectOk(attachment.claimForExpiry());
     expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
+    expectErr(attachment.unlinkFrom(MESSAGE), AttachmentNotAvailableError); // nor is it given back pending: the expiry has it
     expectOk(attachment.expire(EXPIRED_AT));
     expectErr(attachment.linkTo(MESSAGE, { ticketId: TICKET, agentId: ADA }), AttachmentNotAvailableError);
   });

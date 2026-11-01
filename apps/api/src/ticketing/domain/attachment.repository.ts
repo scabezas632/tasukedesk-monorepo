@@ -34,6 +34,11 @@ export interface AttachmentRepository {
    */
   link(attachment: Attachment): Promise<boolean>;
   /**
+   * The undo (ADR-0087): `LINKED → PENDING` for a file of the cancelled reply `messageId`, in the unit of work that cancels it; `messageId` goes back to
+   * `null`. A conditional update on `LINKED` and on that message: false when it was not (the expiry claimed it, or it is another message's).
+   */
+  unlink(attachmentId: string, messageId: string): Promise<boolean>;
+  /**
    * What the cleanup deletes, oldest first, at most `limit`: uploads still pending that were uploaded at or before `uploadedBefore`, and any it claimed before
    * and did not finish (`DELETING`, a run that died).
    */

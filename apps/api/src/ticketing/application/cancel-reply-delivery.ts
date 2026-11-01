@@ -6,11 +6,13 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { ReplyCancelNotAllowedError } from '../domain/ticketing.errors.js';
 import type { MessageNotFoundError, ReplyDeliveryStateError, ReplyInCommonReplyError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadReplyOf, moveReply } from './load-reply.js';
+import type { AttachmentView } from './get-ticket.js';
 import { deliveryKeyOf } from './reply-delivery-task.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
@@ -28,6 +30,16 @@ export interface CancelReplyDeliveryDeps {
   readonly scheduler: Scheduler;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  /** The files of the replies (ADR-0049): needed to undo a reply that carries any. */
+  readonly attachments?: AttachmentRepository;
+}
+
+/** What the undo hands back: the text, in the format it was written in, and the files given back pending (ADR-0087). */
+export interface CancelledReply {
+  readonly messageId: string;
+  readonly body: string;
+  readonly bodyFormat: MessageBodyFormat;
+  readonly attachments: readonly AttachmentView[];
 }
 
 export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
@@ -35,13 +47,14 @@ export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundErro
 /**
  * The undo (ADR-0008, docs/04): the author of a reply cancels it while it is `SCHEDULED`. Cancel and send race on the same conditional update (the message
  * version): the scheduler's claim and this cancel cannot both win, and the loser decides again on what the winner left. The pending delivery task is
- * cancelled in the same unit of work (the handler would find the reply CANCELLED anyway). The text comes back for the author to edit and send again. A reply
- * a common reply holds is refused (`ReplyInCommonReplyError`, ADR-0076 §5): its undo is the common reply's.
+ * cancelled in the same unit of work (the handler would find the reply CANCELLED anyway). The text comes back for the author to edit and send again, and its
+ * files come back pending in the same unit of work (ADR-0087), so that the `attachment:<id>` references of the text still name files the author may send;
+ * an undo that lost its race changes no file. A reply a common reply holds is refused (`ReplyInCommonReplyError`, ADR-0076 §5): its undo is the common reply's.
  */
 export class CancelReplyDelivery {
   constructor(private readonly deps: CancelReplyDeliveryDeps) {}
 
-  async execute(command: CancelReplyDeliveryCommand): Promise<Result<{ messageId: string; body: string; bodyFormat: MessageBodyFormat }, CancelReplyDeliveryError>> {
+  async execute(command: CancelReplyDeliveryCommand): Promise<Result<CancelledReply, CancelReplyDeliveryError>> {
     const { messages, scheduler, unitOfWork, contexts } = this.deps;
     const found = await loadReplyOf(this.deps, command.actor, command.ticketId, command.messageId);
     if (found.isErr()) return found;
@@ -49,12 +62,32 @@ export class CancelReplyDelivery {
     if (command.actor.type !== 'AGENT') return Err(new ReplyCancelNotAllowedError());
     const agentId = command.actor.agentId;
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return unitOfWork.run(async (): Promise<Result<{ messageId: string; body: string; bodyFormat: MessageBodyFormat }, CancelReplyDeliveryError>> => {
+    return unitOfWork.run(async (): Promise<Result<CancelledReply, CancelReplyDeliveryError>> => {
       const cancelled = await moveReply(messages, reply.id, (message) => Promise.resolve(message.cancelDelivery(agentId, ctx)));
       if (cancelled.isErr()) return cancelled;
       await scheduler.cancelByKey(deliveryKeyOf(reply.id));
-      const { body, bodyFormat } = cancelled.unwrap().toSnapshot();
-      return Ok({ messageId: reply.id, body, bodyFormat }); // ADR-0087 §4: the author edits it again in the format it was written in
+      const { body, bodyFormat, attachmentIds } = cancelled.unwrap().toSnapshot();
+      const attachments = await this.giveBack(reply.id, attachmentIds);
+      return Ok({ messageId: reply.id, body, bodyFormat, attachments }); // ADR-0087 §4: the author edits it again in the format it was written in
     });
+  }
+
+  /**
+   * `LINKED → PENDING` for each file of the cancelled reply, in the order it carried them. A file the expiry of the retention claimed meanwhile (ADR-0072 §7)
+   * is not given back: it is gone, and the author learns it when it is not among the files.
+   */
+  private async giveBack(messageId: string, attachmentIds: readonly string[]): Promise<AttachmentView[]> {
+    if (attachmentIds.length === 0) return [];
+    const { attachments } = this.deps;
+    if (attachments === undefined) throw new Error('CancelReplyDelivery was wired without attachments');
+    const rows = await attachments.findByMessages([messageId]);
+    const given: AttachmentView[] = [];
+    for (const id of attachmentIds) {
+      const attachment = rows.find((row) => row.id === id);
+      if (attachment === undefined || attachment.unlinkFrom(messageId).isErr() || !(await attachments.unlink(id, messageId))) continue;
+      const { filename, size, scanStatus, expiredAt } = attachment.toSnapshot();
+      given.push({ id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus });
+    }
+    return given;
   }
 }

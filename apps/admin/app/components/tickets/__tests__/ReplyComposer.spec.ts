@@ -8,7 +8,8 @@ import { editorOf, fieldOf, press, textOf, write } from './editor-helpers';
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 
-type Restore = (text: string, format: 'PLAIN' | 'MARKDOWN') => void;
+type RestoredFile = { id: string; filename: string | null; contentType: string; size: number; scanStatus: 'NOT_SCANNED' | 'CLEAN'; expiredAt: null };
+type Restore = (text: string, format: 'PLAIN' | 'MARKDOWN', attachments?: readonly RestoredFile[]) => Promise<void> | void;
 const pasteImage = (wrapper: ReturnType<typeof mount>): void => {
   const editor = editorOf(wrapper);
   const event = { clipboardData: { files: [new File(['png'], 'captura.png', { type: 'image/png' })], getData: () => '' }, preventDefault: vi.fn() } as unknown as ClipboardEvent;
@@ -70,13 +71,29 @@ describe('the reply composer (ADR-0008)', () => {
     expect(wrapper.emitted('submit')).toEqual([['\\*\\*no\\*\\* es negrita', [], false]]);
   });
 
-  it('takes back an undone reply that showed files as their words: the undo does not bring the files back', async () => {
+  it('takes back as their words the files of an undone reply that did not come back with it', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
     await flushPromises();
     (wrapper.vm as unknown as { restore: Restore }).restore(`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, 'MARKDOWN');
     await flushPromises();
     expect(textOf(wrapper)).toBe('Mirá la captura y log.txt');
     expect(fieldOf(wrapper).find('img').exists()).toBe(false);
+  });
+
+  it('takes an undone reply back with its files, pending again: its images stay images and its file references stay files, and they are sent again', async () => {
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
+    await flushPromises();
+    const files: RestoredFile[] = [
+      { id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN', expiredAt: null },
+      { id: FILE, filename: 'log.txt', contentType: 'text/plain', size: 5, scanStatus: 'NOT_SCANNED', expiredAt: null },
+    ];
+    await (wrapper.vm as unknown as { restore: Restore }).restore(`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, 'MARKDOWN', files);
+    await flushPromises();
+    expect(fieldOf(wrapper).get('img').attributes('src')).toBe(`/api/tickets/t1/attachments/${IMAGE}?disposition=inline`);
+    expect(textOf(wrapper)).toContain('log.txt');
+    expect(wrapper.findAll('[data-part="attachment-item"]').map((item) => item.text())).toEqual([expect.stringContaining('captura.png'), expect.stringContaining('log.txt')]);
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([[`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, [IMAGE, FILE], false]]);
   });
 
   // ADR-0087 §4: an image pasted in the text is uploaded as a pending file of the reply and shown where it fell; the reply sends both.

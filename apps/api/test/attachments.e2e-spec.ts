@@ -1,4 +1,4 @@
-import { agentTicketViewSchema, attachmentSchema, messageCreatedSchema, replyScheduledSchema } from '@tasuke/contracts';
+import { agentTicketViewSchema, attachmentSchema, messageCreatedSchema, replyCancelledSchema, replyScheduledSchema } from '@tasuke/contracts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
@@ -76,6 +76,32 @@ describe('tickets through the app: attachments', () => {
       const messages = await w.count('messages', { ticketId: toBinary(ticketId) });
       expect(w.problem(await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: 'again', attachmentIds: [file] }).expect(409)).code).toBe('ATTACHMENT_NOT_AVAILABLE');
       expect(await w.count('messages', { ticketId: toBinary(ticketId) })).toBe(messages); // rolled back with its link
+    });
+
+    it('gives the files of an undone reply back pending, with the text, so that its author sends them again (ADR-0087)', async () => {
+      const ticketId = await openAsCustomer();
+      const [png, pdf] = [await uploaded(ticketId, FILES.png, 'captura.png'), await uploaded(ticketId)];
+      const body = `mira ![captura](attachment:${png}) y [la cotización](attachment:${pdf})`;
+      const reply = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body, attachmentIds: [png, pdf] }).expect(201)).body);
+
+      const undone = replyCancelledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies/${reply.id}/cancel`), w.agent(w.ada)).expect(200)).body);
+      expect(undone).toEqual({
+        id: reply.id,
+        body,
+        bodyFormat: 'MARKDOWN',
+        attachments: [
+          { id: png, filename: 'captura.png', contentType: 'image/png', size: FILES.png.length, scanStatus: 'NOT_SCANNED', expiredAt: null },
+          { id: pdf, filename: FILE_NAME, contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'NOT_SCANNED', expiredAt: null },
+        ],
+      });
+      expect(await w.count('attachments', { _id: { $in: [toBinary(png), toBinary(pdf)] }, state: 'PENDING', messageId: null })).toBe(2);
+      const again = replyScheduledSchema.parse((await w.as(w.http.post(`/v1/tickets/${ticketId}/replies`), w.agent(w.ada)).send({ body: `${body}.`, attachmentIds: [png, pdf] }).expect(201)).body);
+      expect(await w.count('attachments', { messageId: toBinary(again.id), state: 'LINKED' })).toBe(2);
+      // The agent's thread shows each file under the reply it went with, never under the undone one too.
+      const thread = agentTicketViewSchema.parse((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body).messages;
+      const filesOf = (messageId: string) => (thread.find((message) => message.id === messageId)?.attachments ?? []).map((file) => file.id);
+      expect(filesOf(reply.id)).toEqual([]);
+      expect(filesOf(again.id)).toEqual([png, pdf]);
     });
 
     it('answers 404 for a file that does not exist and 422 for no text and no file', async () => {

@@ -199,6 +199,18 @@ export class Attachment {
     return Ok(undefined);
   }
 
+  /**
+   * The undo (ADR-0008, ADR-0087): `LINKED → PENDING` for a file of the reply `messageId` its author cancelled, so that the author may send it again with the
+   * edited text. Only a file linked to that message: any other is "not available". The purge's clock is still the upload's (ADR-0049 §1): a reply leaves
+   * within its undo window, so a file given back has the rest of the day an upload has.
+   */
+  unlinkFrom(messageId: string): Result<void, AttachmentNotAvailableError> {
+    const s = this.state;
+    if (s.state !== AttachmentState.LINKED || s.messageId !== messageId) return Err(new AttachmentNotAvailableError());
+    this.state = { ...s, state: AttachmentState.PENDING, messageId: null };
+    return Ok(undefined);
+  }
+
   /** ADR-0072 §7: `LINKED → EXPIRING`, the expiry's claim before it deletes the bytes. Any other state is "not available": the cleanup's, or already taken. */
   claimForExpiry(): Result<void, AttachmentNotAvailableError> {
     const s = this.state;

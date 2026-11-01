@@ -92,6 +92,13 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     return matchedCount === 1;
   }
 
+  async unlink(attachmentId: string, messageId: string): Promise<boolean> {
+    const [id, message] = [canonicalUuid(attachmentId), canonicalUuid(messageId)];
+    if (id === undefined || message === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), state: AttachmentState.LINKED, messageId: toBinary(message) }, { $set: { state: AttachmentState.PENDING, messageId: null } });
+    return matchedCount === 1;
+  }
+
   async findPurgeable(uploadedBefore: Date, limit: number): Promise<readonly Attachment[]> {
     const docs = await this.attachments.find(
       { $or: [{ state: AttachmentState.PENDING, uploadedAt: { $lte: uploadedBefore } }, { state: AttachmentState.DELETING }] },

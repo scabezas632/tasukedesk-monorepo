@@ -1,6 +1,7 @@
 import { reactive } from 'vue';
 import type { AgentTicketView, MessageCreated, ReplyCancelled, ReplyScheduled, TicketOpened, WorkflowVersion } from '@tasuke/sdk';
-import { problemCode, problemReason } from './problem';
+import { problemCode, problemMessageKey, problemReason } from './problem';
+import { bodyReasonKey } from './rich-text';
 import type { createTicketCache } from './ticket-cache';
 import type { PriorityName } from './ticket-query';
 import { BLOCKING_CODES } from './transitions';
@@ -8,7 +9,14 @@ import type { MoveRefusal } from './transitions';
 import { createWorkflowVersions, workflowVersionUrl } from './workflow-versions';
 import type { WorkflowVersions } from './workflow-versions';
 
-export type Notice = { readonly kind: 'success'; readonly key: string; readonly params?: Record<string, unknown> } | { readonly kind: 'error'; readonly code: string };
+/** `reason`: the fixed code the API added to the refusal, when it gave one (why a body is outside the subset, ADR-0087 §2). */
+export type Notice = { readonly kind: 'success'; readonly key: string; readonly params?: Record<string, unknown> } | { readonly kind: 'error'; readonly code: string; readonly reason?: string };
+
+/** The words of a refused change: a body outside the subset by its reason (`tickets.editor.reasons.*`, ADR-0087 §2), anything else by its code (`errors.<code>`). */
+export function changeErrorKey(notice: Extract<Notice, { kind: 'error' }>, hasMessage: (key: string) => boolean): string {
+  const reasonKey = notice.code === 'INVALID_MESSAGE_MARKDOWN' ? bodyReasonKey(notice.reason, 'tickets.editor.reasons', hasMessage) : undefined;
+  return reasonKey ?? problemMessageKey(notice.code, hasMessage);
+}
 type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
 
 export interface TicketDetailDeps {
@@ -121,11 +129,13 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
       return true;
     } catch (error) {
       const code = problemCode(error);
+      const reason = problemReason(error);
+      const refused: Notice = reason === undefined ? { kind: 'error', code } : { kind: 'error', code, reason };
       if (stillOpen()) {
         state.failure = code;
-        if (onRefused?.(code, error) !== true) notify({ kind: 'error', code });
+        if (onRefused?.(code, error) !== true) notify(refused);
       } else {
-        notify({ kind: 'error', code });
+        notify(refused);
       }
       return false;
     } finally {
@@ -191,14 +201,14 @@ export function createTicketDetailStore({ api, cache, notify, onChanged, workflo
 
   /**
    * The undo by its author while the reply is scheduled: answers its text and the format it was written in (ADR-0087 §4: a MARKDOWN reply goes back to the editor
-   * as content, a PLAIN one as literal text), to write again, or `undefined` when it had already left.
+   * as content, a PLAIN one as literal text) and its files, pending again (none from an API that does not say them), to write again, or `undefined` when it had already left.
    */
-  async function cancelReply(messageId: string): Promise<Pick<ReplyCancelled, 'body' | 'bodyFormat'> | undefined> {
-    let text: Pick<ReplyCancelled, 'body' | 'bodyFormat'> | undefined;
+  async function cancelReply(messageId: string): Promise<Required<Omit<ReplyCancelled, 'id'>> | undefined> {
+    let text: Required<Omit<ReplyCancelled, 'id'>> | undefined;
     const done = await change(
       async (id) => {
         const cancelled = (await send(id, `replies/${messageId}/cancel`, 'POST')) as ReplyCancelled;
-        text = { body: cancelled.body, bodyFormat: cancelled.bodyFormat };
+        text = { body: cancelled.body, bodyFormat: cancelled.bodyFormat, attachments: cancelled.attachments ?? [] };
       },
       () => ok('tickets.toast.replyCancelled'),
     );

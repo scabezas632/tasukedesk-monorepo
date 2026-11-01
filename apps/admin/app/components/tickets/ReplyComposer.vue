@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch } from 'vue';
-import type { CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse } from '@tasuke/sdk';
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import type { Attachment, CannedResponseAttachment, ContactAddressBounce, MessageBodyFormat, RenderedCannedResponse } from '@tasuke/sdk';
 import { useRichQuickReplyDraft } from '../../composables/useRichQuickReplyDraft';
 import type { RichTextHandle } from '../../composables/useRichQuickReplyDraft';
 import type { QuickReplyPickerHandle } from '../../composables/useQuickReplyDraft';
@@ -85,8 +85,14 @@ defineExpose({
     picker.value?.clear();
     reset();
   },
-  /** An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4). */
-  restore: (body: string, format: MessageBodyFormat = 'PLAIN'): void => {
+  /**
+   * An undone reply comes back here, to be edited and sent again: a MARKDOWN one with its formatting, a PLAIN one as its literal text (ADR-0087 §4), and its files, pending
+   * again, among the draft's. Its text is set once they are (the list says its ids a tick later), so its images and file references stay what they were; one the
+   * list refused (over the count or the total of a message) comes back as its words.
+   */
+  restore: async (body: string, format: MessageBodyFormat = 'PLAIN', attachments: readonly Attachment[] = []): Promise<void> => {
+    picker.value?.seed(attachments.map((file) => ({ id: file.id, fileName: file.filename ?? '', size: file.size, scanStatus: file.scanStatus })));
+    await nextTick();
     field.value?.setContent(contentOfBody(body, format, new Set(files.value.ids)));
     sent.value = false;
     field.value?.focus();

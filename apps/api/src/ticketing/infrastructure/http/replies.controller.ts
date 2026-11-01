@@ -54,14 +54,14 @@ export class RepliesController {
     return { id: messageId, sendAt: sendAt.toISOString() };
   }
 
-  /** The undo: the author cancels a reply while it is SCHEDULED, and gets its text back to edit. */
+  /** The undo: the author cancels a reply while it is SCHEDULED, and gets its text back to edit, with its files pending again (ADR-0087). */
   @Post(':id/replies/:messageId/cancel')
   @HttpCode(200)
   @ApiOk(replyCancelledSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async cancel(@Param({ schema: replyPath }) path: ReplyPath, @CurrentActor() actor: AgentActorRef): Promise<ReplyCancelled> {
-    const { messageId, body, bodyFormat } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
-    return { id: messageId, body, bodyFormat };
+    const { messageId, body, bodyFormat, attachments } = orProblem(await this.cancelReplyDelivery.execute({ actor, ticketId: path.id, messageId: path.messageId }));
+    return { id: messageId, body, bodyFormat, attachments: attachments.map((file) => ({ ...file, expiredAt: file.expiredAt === null ? null : file.expiredAt.toISOString() })) };
   }
 
   /** «Reenviar» (ADR-0048 §9): a member of the owner team sends a FAILED reply again, at once. */

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { AgentMe, CommonReply, MessageBodyFormat } from '@tasuke/sdk';
+import type { AgentMe, Attachment, CommonReply, MessageBodyFormat } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { UNKNOWN, cellText } from '../../utils/directory';
 import { canLinkTicket } from '../../utils/escalations';
 import { administersProduct } from '../../utils/navigation';
 import { PRODUCT_PARAMETER } from '../../utils/product-address';
-import { problemCode, problemMessageKey } from '../../utils/problem';
+import { problemCode } from '../../utils/problem';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
 import { capabilitiesOf, assignTargets as targetsOf } from '../../utils/ticket-capabilities';
-import { createTicketDetailStore } from '../../utils/ticket-detail-store';
+import { changeErrorKey, createTicketDetailStore } from '../../utils/ticket-detail-store';
 import { pushToast } from '../../utils/toasts';
 import { transitionsFrom } from '../../utils/transitions';
 import type { WorkflowVersions } from '../../utils/workflow-versions';
@@ -168,7 +168,7 @@ const store = createTicketDetailStore({
   api: <T>(url: string, options?: { method?: string; body?: unknown }) => api<T>(url, options as never) as Promise<T>,
   cache: useTicketCache(),
   notify: (notice) =>
-    pushToast(notice.kind === 'success' ? { kind: 'success', message: t(notice.key, notice.params ?? {}) } : { kind: 'error', message: t(problemMessageKey(notice.code, (key) => te(key))) }),
+    pushToast(notice.kind === 'success' ? { kind: 'success', message: t(notice.key, notice.params ?? {}) } : { kind: 'error', message: t(changeErrorKey(notice, (key) => te(key))) }),
   onChanged: () => {
     activityRevision.value += 1;
     emit('changed');
@@ -293,7 +293,7 @@ async function addNote(body: string, attachmentIds: string[]): Promise<void> {
  * Replies (ADR-0008): a reply is scheduled until the end of the product's undo window; its author undoes it from the thread and gets the text back in the composer. While one is
  * on its way the countdown moves every second and the ticket is read again every two, so the agent sees it leave (or fail, with a resend for the owner team).
  */
-const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat) => void; focus: () => void }>('replyComposer');
+const replyComposer = useTemplateRef<{ clear: () => void; restore: (text: string, format: MessageBodyFormat, attachments: readonly Attachment[]) => Promise<void>; focus: () => void }>('replyComposer');
 const replyBusy = ref<string>();
 /** ADR-0058 §3: the mark «Esperar respuesta del cliente» is offered while the ticket has open escalations, and travels with the reply. */
 async function reply(body: string, attachmentIds: string[], awaitCustomerReply = false): Promise<void> {
@@ -309,7 +309,7 @@ async function undoReply(messageId: string): Promise<void> {
   if (undone === undefined || forTicket !== props.ticketId) return;
   composing.value = 'reply';
   await nextTick();
-  replyComposer.value?.restore(undone.body, undone.bodyFormat);
+  await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments);
 }
 
 /** Opens a composer, the field focused; the other one closes. */

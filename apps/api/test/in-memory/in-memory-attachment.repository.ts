@@ -43,6 +43,11 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
     return Promise.resolve(true);
   }
 
+  unlink(attachmentId: string, messageId: string): Promise<boolean> {
+    const message = canonicalUuid(messageId);
+    return Promise.resolve(message !== undefined && this.transition(attachmentId, (attachment) => attachment.unlinkFrom(message).isOk()));
+  }
+
   findPurgeable(uploadedBefore: Date, limit: number): Promise<readonly Attachment[]> {
     const due = this.rows
       .values()

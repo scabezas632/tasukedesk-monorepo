@@ -30,10 +30,12 @@ import {
   InvalidAttachmentError,
   InvalidMessageDataError,
   InvalidMessageMarkdownError,
+  ReplyDeliveryStateError,
   TicketNotFoundError,
   TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
 import { AddInternalNote } from '../add-internal-note.js';
+import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
@@ -111,6 +113,7 @@ describe('attachments of messages (ADR-0049)', () => {
     agents.set(GRACE, 'Grace Hopper');
     return new ReplyToCustomer({ tickets, messages, statuses, access, settings, teams, agents, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments, limits }).execute({ actor, ticketId, body, bodyFormat, attachmentIds });
   };
+  const cancel = (actor: ActorRef, messageId: string) => new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts, attachments }).execute({ actor, ticketId, messageId });
   const stateOf = async (attachmentId: string) => (await attachments.findById(attachmentId)).unwrap().toSnapshot();
 
   beforeEach(async () => {
@@ -323,6 +326,44 @@ describe('attachments of messages (ADR-0049)', () => {
     it('reads a plain body as it is: a reference-shaped text is no reference', async () => {
       const image = await uploaded();
       expectOk(await note(ada, `![x](attachment:${image}) <b>`, [], 'PLAIN'));
+    });
+  });
+
+  describe('the undo of a reply with files (ADR-0008, ADR-0087)', () => {
+    it('gives its files back pending, in the order the reply carried them, with what the panel shows, so that they are sent again with the edited text', async () => {
+      const [image, invoice] = [await uploaded(), await uploaded(ada, 'factura.pdf', FILES.pdf)];
+      const body = `mira ![captura](attachment:${image}) y [factura.pdf](attachment:${invoice})`;
+      const { messageId } = expectOk(await reply(ada, body, [invoice, image], 'MARKDOWN'));
+
+      const cancelled = expectOk(await cancel(ada, messageId));
+      expect(cancelled).toEqual({
+        messageId,
+        body,
+        bodyFormat: 'MARKDOWN',
+        attachments: [
+          { id: invoice, filename: 'factura.pdf', expiredAt: null, contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: ScanStatus.NOT_SCANNED },
+          { id: image, filename: 'captura.png', expiredAt: null, contentType: 'image/png', size: FILES.png.length, scanStatus: ScanStatus.NOT_SCANNED },
+        ],
+      });
+      for (const file of [image, invoice]) expect(await stateOf(file)).toMatchObject({ state: AttachmentState.PENDING, messageId: null });
+      const again = expectOk(await reply(ada, `${body} (editado)`, [invoice, image], 'MARKDOWN'));
+      expect(await stateOf(image)).toMatchObject({ state: AttachmentState.LINKED, messageId: again.messageId });
+    });
+
+    it('changes no file when the undo lost its race: the reply already left', async () => {
+      const file = await uploaded(ada, 'factura.pdf', FILES.pdf);
+      const { messageId } = expectOk(await reply(ada, 'Adjunto la factura', [file]));
+      const claimed = (await messages.findById(messageId)).unwrap();
+      expectOk(claimed.startSending());
+      expectOk(await messages.save(claimed));
+
+      expectErr(await cancel(ada, messageId), ReplyDeliveryStateError);
+      expect(await stateOf(file)).toMatchObject({ state: AttachmentState.LINKED, messageId });
+    });
+
+    it('answers no files for a reply without any', async () => {
+      const { messageId } = expectOk(await reply(ada, 'Sin adjuntos', []));
+      expect(expectOk(await cancel(ada, messageId)).attachments).toEqual([]);
     });
   });
 

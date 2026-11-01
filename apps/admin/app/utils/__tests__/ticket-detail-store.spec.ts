@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTicketCache } from '../ticket-cache';
-import { createTicketDetailStore } from '../ticket-detail-store';
+import { changeErrorKey, createTicketDetailStore } from '../ticket-detail-store';
 import type { AgentTicketView, WorkflowVersion } from '@tasuke/sdk';
 
 const view = (overrides: Partial<AgentTicketView> = {}): AgentTicketView =>
@@ -510,8 +510,32 @@ describe('replying to the customer (ADR-0008)', () => {
     api.mockImplementation(((url: string, options?: { method?: string }) =>
       Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' } : url.startsWith('/api/products/') ? workflow : view())) as never);
     await store.open('t1');
-    expect(await store.cancelReply('r1')).toEqual({ body: 'Hola **Jane**', bodyFormat: 'MARKDOWN' });
+    expect(await store.cancelReply('r1')).toEqual({ body: 'Hola **Jane**', bodyFormat: 'MARKDOWN', attachments: [] }); // an answer without files: none come back
     expect(api).toHaveBeenCalledWith('/api/tickets/t1/replies/r1/cancel', { method: 'POST' });
+  });
+
+  it('hands back the files of an undone reply, pending again, with its text', async () => {
+    const { store, api } = setup();
+    const file = { id: 'a1', filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN', expiredAt: null };
+    api.mockImplementation(((url: string, options?: { method?: string }) =>
+      Promise.resolve(options?.method === 'POST' ? { id: 'r1', body: '![captura](attachment:a1)', bodyFormat: 'MARKDOWN', attachments: [file] } : url.startsWith('/api/products/') ? workflow : view())) as never);
+    await store.open('t1');
+    expect(await store.cancelReply('r1')).toEqual({ body: '![captura](attachment:a1)', bodyFormat: 'MARKDOWN', attachments: [file] });
+  });
+
+  // ADR-0087 §2: a body outside the subset says why, with the reason the API gave.
+  it.each([
+    ['reply', (store: ReturnType<typeof setup>['store']) => store.reply('<b>Hola</b>')],
+    ['note', (store: ReturnType<typeof setup>['store']) => store.addNote('<b>Hola</b>')],
+  ])('says the reason of a refused %s body, and only when the API gave one', async (_, send) => {
+    const { store, api, notify } = setup();
+    await store.open('t1');
+    api.mockRejectedValueOnce(problem('INVALID_MESSAGE_MARKDOWN', 'HTML_NOT_ALLOWED'));
+    await send(store);
+    expect(notify).toHaveBeenLastCalledWith({ kind: 'error', code: 'INVALID_MESSAGE_MARKDOWN', reason: 'HTML_NOT_ALLOWED' });
+    api.mockRejectedValueOnce(problem('INVALID_MESSAGE_MARKDOWN'));
+    await send(store);
+    expect(notify).toHaveBeenLastCalledWith({ kind: 'error', code: 'INVALID_MESSAGE_MARKDOWN' });
   });
 
   it('resends a failed reply', async () => {
@@ -529,5 +553,21 @@ describe('replying to the customer (ADR-0008)', () => {
     await store.refresh();
     expect(store.state.ticket?.number).toBe('IBU-2');
     expect(calls(api, 'POST')).toEqual([]);
+  });
+});
+
+describe('the words of a refused change', () => {
+  const catalog = new Set(['errors.INVALID_MESSAGE_MARKDOWN', 'errors.REPLY_NOT_ALLOWED', 'errors.UNKNOWN', 'tickets.editor.reasons.HTML_NOT_ALLOWED']);
+  const has = (key: string): boolean => catalog.has(key);
+
+  it('says why a body was refused by its reason (ADR-0087 §2), and by its code when the reason has no copy or there is none', () => {
+    expect(changeErrorKey({ kind: 'error', code: 'INVALID_MESSAGE_MARKDOWN', reason: 'HTML_NOT_ALLOWED' }, has)).toBe('tickets.editor.reasons.HTML_NOT_ALLOWED');
+    expect(changeErrorKey({ kind: 'error', code: 'INVALID_MESSAGE_MARKDOWN', reason: 'SOMETHING_NEW' }, has)).toBe('errors.INVALID_MESSAGE_MARKDOWN');
+    expect(changeErrorKey({ kind: 'error', code: 'INVALID_MESSAGE_MARKDOWN' }, has)).toBe('errors.INVALID_MESSAGE_MARKDOWN');
+  });
+
+  it('says any other refusal by its code, whatever reason it carries', () => {
+    expect(changeErrorKey({ kind: 'error', code: 'REPLY_NOT_ALLOWED', reason: 'HTML_NOT_ALLOWED' }, has)).toBe('errors.REPLY_NOT_ALLOWED');
+    expect(changeErrorKey({ kind: 'error', code: 'NOT_IN_THE_CATALOG' }, has)).toBe('errors.UNKNOWN');
   });
 });

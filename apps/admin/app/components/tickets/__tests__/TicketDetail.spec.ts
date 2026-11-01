@@ -5,6 +5,7 @@ import type { Mock } from 'vitest';
 import type { AgentMe, WorkflowVersion } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { createTicketCache } from '../../../utils/ticket-cache';
+import { toasts } from '../../../utils/toasts';
 import { createWorkflowVersions } from '../../../utils/workflow-versions';
 import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import EscalationsPanel from '../../escalations/EscalationsPanel.vue';
@@ -26,7 +27,9 @@ interface Call {
 
 let calls: Call[];
 /** What the fake API refuses: set by a test before it acts. */
-let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error };
+let failing: { readonly subject?: Error; readonly ticket?: string; readonly company?: Error; readonly count?: Error; readonly topic?: Error; readonly note?: Error };
+/** The files the fake API hands back with an undone reply. */
+let undoneFiles: unknown[] | undefined;
 /** How many other open tickets the fake API says the customer has (ADR-0041). */
 let otherOpen = 0;
 /** Answers of the count the test holds back, in the order they are asked (to open the dialog twice before the first answer arrives). */
@@ -34,6 +37,9 @@ let heldCounts: Array<Promise<{ count: number }>> = [];
 /** When set, the subject request waits for it (to refuse or accept after the agent has moved on). */
 let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
+
+const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 
 /** A reply of the agent at the panel still in its undo window (its send time is far ahead of the clock of the thread). */
 const scheduledReply = {
@@ -48,6 +54,7 @@ function installApi(): void {
   otherOpen = 0;
   heldCounts = [];
   holdSubject = undefined;
+  undoneFiles = undefined;
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
@@ -64,6 +71,8 @@ function installApi(): void {
     if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve(tickets[match[1]]);
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
+    if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
+    if (url.endsWith('/cancel') && undoneFiles !== undefined) return Promise.resolve({ id: 'm9', body: `Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachments: undoneFiles });
     if (url.endsWith('/cancel')) return Promise.resolve({ id: 'm9', body: 'El texto de la respuesta **deshecha**', bodyFormat: 'MARKDOWN' });
     if (url === '/api/me/escalations') return Promise.resolve({ items: [], nextCursor: null });
     if (url.endsWith('/replies')) return Promise.resolve({ messageId: 'm10', sendAt: '2099-01-01T00:00:00.000Z' });
@@ -914,6 +923,35 @@ describe('the composers of the open ticket', () => {
     expect(calls).toContainEqual({ url: '/api/tickets/tk7/replies/m9/cancel', method: 'POST' });
     expect(text(reply(wrapper))).toBe('El texto de la respuesta deshecha');
     expect(fieldOf(reply(wrapper)).get('strong').text()).toBe('deshecha'); // ADR-0087 §4: a MARKDOWN reply comes back with its formatting
+    wrapper.unmount();
+  });
+
+  it('puts the files of an undone reply back in the reply composer, its image shown and its file named where they were', async () => {
+    undoneFiles = [
+      { id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN', expiredAt: null },
+      { id: FILE, filename: 'log.txt', contentType: 'text/plain', size: 5, scanStatus: 'NOT_SCANNED', expiredAt: null },
+    ];
+    const wrapper = mountDetail('tk7');
+    await flushPromises();
+    await wrapper.get('[data-part="undo"]').trigger('click');
+    await flushPromises();
+    expect(fieldOf(reply(wrapper)).get('img').attributes('src')).toBe(`/api/tickets/tk7/attachments/${IMAGE}?disposition=inline`);
+    expect(text(reply(wrapper))).toContain('log.txt');
+    expect(reply(wrapper).findAll('[data-part="attachment-item"]')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  // ADR-0087 §2: the toast of a refused body says why, not only that the format is not valid.
+  it('says the reason of a note the API refused for its markdown', async () => {
+    failing = { note: Object.assign(new Error('refused'), { statusCode: 422, data: { data: { code: 'INVALID_MESSAGE_MARKDOWN', reason: 'HTML_NOT_ALLOWED' } } }) };
+    toasts.value = [];
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    await wrapper.get('[data-part="open-note"]').trigger('click');
+    await write(note(wrapper), 'Hola');
+    await note(wrapper).trigger('submit');
+    await flushPromises();
+    expect(toasts.value.at(-1)).toMatchObject({ kind: 'error', message: es.tickets.editor.reasons.HTML_NOT_ALLOWED });
     wrapper.unmount();
   });
 

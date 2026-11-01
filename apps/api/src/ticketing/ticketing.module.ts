@@ -802,9 +802,9 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     },
     {
       provide: CancelReplyDelivery,
-      useFactory: (tickets: TicketRepository, messages: MessageRepository, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-        new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork, contexts }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (tickets: TicketRepository, messages: MessageRepository, access: TicketAccessPolicy, scheduler: Scheduler, unitOfWork: UnitOfWork, contexts: DomainContextFactory, attachments: AttachmentRepository) =>
+        new CancelReplyDelivery({ tickets, messages, access, scheduler, unitOfWork, contexts, attachments }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TicketAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY],
     },
     {
       provide: SendReplyNow,

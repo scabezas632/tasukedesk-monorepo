@@ -82,6 +82,20 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect(await linked(stale, OTHER_MESSAGE)).toBe(false); // the cleanup claimed it first
     });
 
+    it('gives a linked file of a cancelled reply back pending, once, and only from that message (the undo, ADR-0087)', async () => {
+      const attachment = await added();
+      expect(await world.repository.unlink(attachment.id, MESSAGE)).toBe(false); // still pending: no message has it
+      await linked(attachment);
+      expect(await world.repository.unlink(attachment.id, OTHER_MESSAGE)).toBe(false);
+      expect(await world.repository.unlink(attachment.id.toUpperCase(), MESSAGE)).toBe(true);
+      expect((await world.repository.findById(attachment.id)).unwrap().toSnapshot()).toEqual({ ...attachment.toSnapshot(), state: AttachmentState.PENDING, messageId: null });
+      expect(await world.repository.findByMessages([MESSAGE])).toEqual([]);
+      expect(await world.repository.unlink(attachment.id, MESSAGE)).toBe(false);
+      const reloaded = (await world.repository.findById(attachment.id)).unwrap();
+      expect(await linked(reloaded, OTHER_MESSAGE)).toBe(true);
+      expect(await world.repository.unlink('not-an-id', MESSAGE)).toBe(false);
+    });
+
     it('lists the files of messages in the order they were uploaded', async () => {
       const [first, second, other] = [await added(at(2)), await added(at(1)), await added(at(3))];
       await linked(first);
