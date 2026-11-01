@@ -95,6 +95,33 @@ describe('the editor document written in the subset (ADR-0087 §2, §4)', () => 
   });
 });
 
+describe('a line break at the edge of a block (Shift+Enter at its end or its start)', () => {
+  const link = { type: 'link', attrs: { href: 'https://x.test/' } };
+  const breakOf = (...marks: Mark[]): JSONContent => ({ type: 'hardBreak', ...(marks.length > 0 ? { marks } : {}) });
+  const heading = (...content: JSONContent[]): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content });
+
+  it.each<[string, JSONContent, string]>([
+    ['a bold link followed by a bold break', paragraph(text('Hola', bold, link), breakOf(bold)), '[**Hola**](https://x.test/)'],
+    ['bold text followed by a bold break', paragraph(text('Hola', bold), breakOf(bold)), '**Hola**'],
+    ['bold text after a break', paragraph(breakOf(), text('Hola', bold)), '**Hola**'],
+    ['several breaks on both sides', paragraph(breakOf(), breakOf(bold), text('Hola', italic), breakOf(), breakOf()), '*Hola*'],
+    ['a break followed by nothing but spaces', paragraph(text('Hola', bold), breakOf(), text('  ')), '**Hola**'],
+    ['a heading', heading(text('Hola', bold), breakOf(bold)), '## **Hola**'],
+    ['an item of a list, whose other items keep their marks', doc(bullets(item(paragraph(text('uno', bold), breakOf(bold))), item(paragraph(text('dos', italic))))), '- **uno**\n- *dos*'],
+    ['a line of an item with more lines', doc(bullets(item(paragraph(text('uno', bold), breakOf(bold)), paragraph(text('dos', italic))))), '- **uno**\n  *dos*'],
+  ])('is dropped, and the block keeps its formatting: %s', (_case, block, markdown) => {
+    expect(editorMarkdown(block.type === 'doc' ? block : doc(block)).markdown).toBe(markdown);
+  });
+
+  it('stays between two lines', () => {
+    expect(editorMarkdown(doc(paragraph(text('uno', bold), breakOf(), text('dos', italic)))).markdown).toBe('**uno**\n*dos*');
+  });
+
+  it('is nothing when the block holds nothing else', () => {
+    expect(editorMarkdown(doc(paragraph(breakOf(), breakOf(bold)), paragraph(text('Hola')))).markdown).toBe('Hola');
+  });
+});
+
 describe('a markdown body put back in the editor', () => {
   const sample: MarkdownDocument = {
     blocks: [

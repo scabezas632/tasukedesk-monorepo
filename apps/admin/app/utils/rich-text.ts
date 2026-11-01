@@ -135,7 +135,19 @@ const nest = (runs: readonly Run[]): MarkdownInline[] => {
   return out;
 };
 
-const inlinesOf = (nodes: readonly JSONContent[]): MarkdownInline[] => nest(runsOf(nodes));
+const isBlankRun = (run: Run): boolean => run.kind === 'break' || (run.kind === 'text' && !run.code && run.value.trim() === '');
+
+/** A line break before the first words of a block or after its last ones shows nothing, and the parser would not read it back: the block would lose its formatting. */
+const withoutEdgeBreaks = (runs: readonly Run[]): readonly Run[] => {
+  const first = runs.findIndex((run) => !isBlankRun(run));
+  if (first < 0) return [];
+  const last = runs.findLastIndex((run) => !isBlankRun(run));
+  const from = runs.slice(0, first).findLastIndex((run) => run.kind === 'break') + 1;
+  const trailing = runs.slice(last + 1).findIndex((run) => run.kind === 'break');
+  return runs.slice(from, trailing < 0 ? runs.length : last + 1 + trailing);
+};
+
+const inlinesOf = (nodes: readonly JSONContent[]): MarkdownInline[] => nest(withoutEdgeBreaks(runsOf(nodes)));
 
 const isBlankInline = (nodes: readonly MarkdownInline[]): boolean =>
   nodes.every((node) => (node.type === 'text' ? node.value.trim() === '' : node.type === 'break' ? true : node.type === 'code' ? node.value === '' : 'children' in node ? isBlankInline(node.children) : false));
