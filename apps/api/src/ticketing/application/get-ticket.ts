@@ -381,7 +381,8 @@ export class GetTicket {
     return (message) =>
       message.attachmentIds.flatMap((id) => {
         const row = byId.get(id);
-        // A file belongs to the message it is linked to: an undone reply keeps the ids of the files it gave back (ADR-0087), which may now go with another.
+        // A file belongs to the message it is linked to. An undone reply lets go of its ids (ADR-0087), but one undone before that is stored with them, and they
+        // may now go with another message: there is no migration of those, so this stays.
         if (row === undefined || row.toSnapshot().messageId !== message.id) return [];
         // A derived file (ADR-0048 §6) is the agents' only: the customer never even learns it exists.
         return reader === 'CONTACT' && (!row.isAvailable || row.isDerived) ? [] : [view(row)];

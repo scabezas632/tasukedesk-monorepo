@@ -100,7 +100,8 @@ export class MongoMessageRepository implements MessageRepository {
         s.reply === null
           ? null
           : { productId: toBinary(s.reply.productId), status: s.reply.status, sendAt: s.reply.sendAt, sentAt: s.reply.sentAt, failureReason: s.reply.failureReason, effectsAppliedAt: s.reply.effectsAppliedAt, channelWaitSince: s.reply.channelWaitSince, channelWarnedAt: s.reply.channelWarnedAt, awaitCustomerReply: s.reply.awaitCustomerReply, sendNumber: s.reply.sendNumber, deliveryDelayedAt: s.reply.deliveryDelayedAt, bounceCode: s.reply.bounceCode, heldBy: s.reply.heldBy === undefined ? null : { commonReplyId: toBinary(s.reply.heldBy.commonReplyId), until: s.reply.heldBy.until } },
-      ...(s.attachmentIds.length === 0 ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
+      // The write is a $set: an undone reply writes its empty list, or the ids it let go would stay; any other message without files has no field, as always.
+      ...(s.attachmentIds.length === 0 && s.reply?.status !== 'CANCELLED' ? {} : { attachmentIds: s.attachmentIds.map(toBinary) }),
       ...(s.email === undefined
         ? {}
         : {

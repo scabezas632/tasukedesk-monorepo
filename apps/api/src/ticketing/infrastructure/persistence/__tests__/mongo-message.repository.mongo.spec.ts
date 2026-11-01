@@ -60,6 +60,18 @@ describe('MongoMessageRepository', () => {
     expect((await repository.findById(reply.id)).unwrap().sendNumber).toBe(1);
   });
 
+  it('forgets the files an undone reply let go: the write of the whole document is a $set, so an omitted field would stay (ADR-0087)', async () => {
+    await reset();
+    const FILE = '00000000-0000-7000-8000-0000000000f3';
+    const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: 'Adjunto.', signature: null, senderName: 'Ana', sendAt: new Date(), attachmentIds: [FILE] }, system()));
+    expectOk(await repository.save(reply));
+    const stored = (await repository.findById(reply.id)).unwrap();
+    expectOk(stored.cancelDelivery(AGENT, system()));
+    expectOk(await repository.save(stored));
+
+    expect((await repository.findById(reply.id)).unwrap().attachmentIds).toEqual([]);
+  });
+
   it('reads an e-mail stored before ADR-0073 as one without a signature or inline images, and stores the offsets outside `pii`', async () => {
     await reset();
     const FILE = '00000000-0000-7000-8000-0000000000f2';

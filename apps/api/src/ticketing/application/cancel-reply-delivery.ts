@@ -63,11 +63,15 @@ export class CancelReplyDelivery {
     const agentId = command.actor.agentId;
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return unitOfWork.run(async (): Promise<Result<CancelledReply, CancelReplyDeliveryError>> => {
-      const cancelled = await moveReply(messages, reply.id, (message) => Promise.resolve(message.cancelDelivery(agentId, ctx)));
+      let carried: readonly string[] = []; // of the read that won: the cancel lets go of them
+      const cancelled = await moveReply(messages, reply.id, (message) => {
+        carried = message.attachmentIds;
+        return Promise.resolve(message.cancelDelivery(agentId, ctx));
+      });
       if (cancelled.isErr()) return cancelled;
       await scheduler.cancelByKey(deliveryKeyOf(reply.id));
-      const { body, bodyFormat, attachmentIds } = cancelled.unwrap().toSnapshot();
-      const attachments = await this.giveBack(reply.id, attachmentIds);
+      const { body, bodyFormat } = cancelled.unwrap().toSnapshot();
+      const attachments = await this.giveBack(reply.id, carried);
       return Ok({ messageId: reply.id, body, bodyFormat, attachments }); // ADR-0087 §4: the author edits it again in the format it was written in
     });
   }

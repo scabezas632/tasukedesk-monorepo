@@ -576,14 +576,16 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
-   * The undo: only the author, only while `SCHEDULED` (ADR-0008). The text stays on the message, for the author to write again. A reply a common reply holds is
-   * undone with the others, never alone (ADR-0076 §5).
+   * The undo: only the author, only while `SCHEDULED` (ADR-0008). The text stays on the message, for the author to write again; its files do not: they go back to
+   * the author (ADR-0087), who may send them with another message, so the caller reads `attachmentIds` before this. A reply a common reply holds is undone with
+   * the others, never alone (ADR-0076 §5).
    */
   cancelDelivery(agentId: string, ctx: DomainContext): Result<void, ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError> {
     const reply = this.replyIn(DeliveryStatus.SCHEDULED);
     if (reply.isErr()) return reply;
     if (this.state.author.id !== agentId) return Err(new ReplyCancelNotAllowedError());
     if (reply.unwrap().heldBy !== undefined) return Err(new ReplyInCommonReplyError());
+    this.state.attachmentIds = [];
     this.moveTo({ ...reply.unwrap(), status: DeliveryStatus.CANCELLED });
     this.recordReply(REPLY_CANCELLED, undefined, {}, ctx);
     return Ok(undefined);

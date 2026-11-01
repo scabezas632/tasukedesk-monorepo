@@ -111,6 +111,22 @@ describe('a reply to the customer (ADR-0008, ADR-0048: a PUBLIC agent message wi
       ]);
     });
 
+    it('lets go of its files, which the undo gives back to the author, and keeps its text (ADR-0087)', () => {
+      const file = '00000000-0000-7000-8000-0000000000f1';
+      const message = scheduled({ attachmentIds: [file] });
+      expectOk(message.cancelDelivery(ADA, asAgent()));
+
+      expect(message.toSnapshot()).toMatchObject({ attachmentIds: [], body: SECRET_BODY });
+    });
+
+    it('keeps its files when the cancel is refused', () => {
+      const file = '00000000-0000-7000-8000-0000000000f1';
+      const message = scheduled({ attachmentIds: [file] });
+      expectErr(message.cancelDelivery(GRACE, asAgent(GRACE)), ReplyCancelNotAllowedError);
+
+      expect(message.attachmentIds).toEqual([file]);
+    });
+
     it('refuses anybody but the author', () => {
       const message = scheduled();
       expectErr(message.cancelDelivery(GRACE, asAgent(GRACE)), ReplyCancelNotAllowedError);

@@ -36,6 +36,8 @@ import {
 } from '../../domain/ticketing.errors.js';
 import { AddInternalNote } from '../add-internal-note.js';
 import { CancelReplyDelivery } from '../cancel-reply-delivery.js';
+import { GetTicket } from '../get-ticket.js';
+import { Message } from '../../domain/message.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
@@ -348,6 +350,33 @@ describe('attachments of messages (ADR-0049)', () => {
       for (const file of [image, invoice]) expect(await stateOf(file)).toMatchObject({ state: AttachmentState.PENDING, messageId: null });
       const again = expectOk(await reply(ada, `${body} (editado)`, [invoice, image], 'MARKDOWN'));
       expect(await stateOf(image)).toMatchObject({ state: AttachmentState.LINKED, messageId: again.messageId });
+    });
+
+    it('leaves the undone reply without the files it gave back, and the reply that sends them again with them', async () => {
+      const file = await uploaded(ada, 'factura.pdf', FILES.pdf);
+      const { messageId } = expectOk(await reply(ada, 'Adjunto la factura', [file]));
+      expectOk(await cancel(ada, messageId));
+      expect((await messages.findById(messageId)).unwrap().attachmentIds).toEqual([]);
+
+      const again = expectOk(await reply(ada, 'Adjunto la factura (editado)', [file]));
+      expect((await messages.findById(again.messageId)).unwrap().attachmentIds).toEqual([file]);
+    });
+
+    it('reads a reply undone before the files were let go, stored with their ids, without a file that now goes with another message', async () => {
+      const file = await uploaded(ada, 'factura.pdf', FILES.pdf);
+      const { messageId } = expectOk(await reply(ada, 'Adjunto la factura', [file]));
+      expectOk(await cancel(ada, messageId));
+      const undone = (await messages.findById(messageId)).unwrap();
+      expectOk(await messages.save(Message.fromSnapshot({ ...undone.toSnapshot(), attachmentIds: [file] }))); // as staging holds it
+      const again = expectOk(await reply(ada, 'Adjunto la factura (editado)', [file]));
+
+      const statuses = new FakeStatusDirectory();
+      statuses.set(PRODUCT, STATUS, StatusCategory.OPEN);
+      const view = expectOk(await new GetTicket(tickets, messages, statuses, access, attachments).execute({ actor: ada, ticketId }));
+      if (view.viewer !== 'AGENT') throw new Error('an agent reads the agents\' view');
+      const filesOf = (id: string) => view.messages.find((message) => message.id === id)?.attachments.map((attachment) => attachment.id);
+      expect(filesOf(messageId)).toEqual([]);
+      expect(filesOf(again.messageId)).toEqual([file]);
     });
 
     it('changes no file when the undo lost its race: the reply already left', async () => {
