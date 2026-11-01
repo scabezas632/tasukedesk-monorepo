@@ -1,5 +1,5 @@
-import { mapMarkdownDocument, toMessageMarkdown, visitMarkdownDocument } from '@tasuke/contracts/message-markdown';
-import type { MarkdownInline } from '@tasuke/contracts/message-markdown';
+import { mapMarkdownDocument, toMessageMarkdown, toPlainText, visitMarkdownDocument } from '@tasuke/contracts/message-markdown';
+import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList, MarkdownListItem } from '@tasuke/contracts/message-markdown';
 import { checkMarkdownBody, documentOf } from './message-body.js';
 import type { InlineReferences, MarkdownBodyRejection } from './message-body.js';
 import { Err, Ok } from './result.js';
@@ -78,14 +78,74 @@ export function checkCannedResponseMarkdown(text: string, attachmentIds: readonl
   return problem === undefined ? Ok(references) : Err(problem);
 }
 
+/** The copy in the ticket of a quick reply's file. */
+export interface CannedResponseFileCopy {
+  readonly id: string;
+  /** The name of the file: what a reference shows when the template leaves its text to a field that is empty. */
+  readonly fileName: string;
+}
+
+const isVisible = (nodes: readonly MarkdownInline[]): boolean => toPlainText({ blocks: [{ type: 'paragraph', children: nodes }] }, { linkAddresses: false }).trim() !== '';
+
+/** What a filled inline run keeps: empty texts and code spans go, a mark left with nothing goes, and so does a line left with nothing. */
+const withoutEmptied = (nodes: readonly MarkdownInline[]): MarkdownInline[] => {
+  const lines: MarkdownInline[][] = [[]];
+  for (const node of nodes) {
+    if (node.type === 'break') lines.push([]);
+    else if ((node.type === 'text' && node.value !== '') || (node.type === 'code' && node.value.trim() !== '') || node.type === 'image' || node.type === 'file') lines[lines.length - 1]?.push(node);
+    else if ('children' in node) {
+      const children = withoutEmptied(node.children);
+      if (children.length > 0) lines[lines.length - 1]?.push({ ...node, children });
+    }
+  }
+  return lines.filter(isVisible).flatMap((line, position) => (position === 0 ? line : [{ type: 'break' as const }, ...line]));
+};
+
+const listWithoutEmptied = (list: MarkdownList): MarkdownList | undefined => {
+  const items = list.items.flatMap((item): MarkdownListItem[] => {
+    const children = withoutEmptied(item.children);
+    const nested = item.list === null ? undefined : listWithoutEmptied(item.list);
+    return children.length === 0 && nested === undefined ? [] : [{ children, list: nested ?? null }];
+  });
+  return items.length === 0 ? undefined : { ...list, items };
+};
+
+const blocksWithoutEmptied = (blocks: readonly MarkdownBlock[]): MarkdownBlock[] =>
+  blocks.flatMap((block): MarkdownBlock[] => {
+    switch (block.type) {
+      case 'paragraph':
+      case 'heading': {
+        const children = withoutEmptied(block.children);
+        return children.length === 0 ? [] : [{ ...block, children }];
+      }
+      case 'list': {
+        const list = listWithoutEmptied(block);
+        return list === undefined ? [] : [list];
+      }
+      case 'quote': {
+        const children = blocksWithoutEmptied(block.children);
+        return children.length === 0 ? [] : [{ type: 'quote', children }];
+      }
+      case 'codeBlock':
+        return block.value.trim() === '' ? [] : [block];
+    }
+  });
+
+const documentWithoutEmptied = (document: MarkdownDocument): MarkdownDocument => ({ blocks: blocksWithoutEmptied(document.blocks) });
+
+/** The text of a picture when its own is empty: the name of its file without the extension, as the editor words an upload (ADR-0087 §8). */
+const altOfFile = (fileName: string): string => fileName.replace(/\.[^.]+$/, '').trim() || fileName.trim();
+
 /**
  * Renders a stored text (ADR-0080 §5 on insert, ADR-0087 §6) as markdown of the subset. Every field is filled in one pass with its value as LITERAL text: the
  * value goes into the document, never into the markdown, and the document is written back with every text escaped, so a name with `**` or `[` never formats
- * nor links, and an empty value leaves no stray marks. A reference to a file in `copies` (file id → id of its copy in the ticket) points at the copy. A
- * reference to any other file (one that was not copied: held back by the scanner, not allowed, gone, or a composer or a note that takes no files) would make
- * the reply or the note be refused when it is sent, so it becomes its text: an image its alt, a file its name.
+ * nor links. An empty value leaves no stray marks and always parses: a link left without words reads as its address, an image as the name of its file, a file
+ * as its name; a code span, a mark, a line, a heading, a list item, a quote or a code block left with nothing goes. A text of nothing but empty fields is
+ * empty. A reference to a file in `copies` (file id → its copy in the ticket) points at the copy. A reference to any other file (one that was not copied: held
+ * back by the scanner, not allowed, gone, or a composer or a note that takes no files) would make the reply or the note be refused when it is sent, so it
+ * becomes its text: an image its alt, a file its name.
  */
-export function renderCannedResponse(template: string, values: CannedResponseValues, copies: ReadonlyMap<string, string> = new Map()): string {
+export function renderCannedResponse(template: string, values: CannedResponseValues, copies: ReadonlyMap<string, CannedResponseFileCopy> = new Map()): string {
   const byField = {
     'contact.firstName': values.contactFirstName,
     'ticket.number': values.ticketNumber,
@@ -93,6 +153,11 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
     'agent.displayName': values.agentDisplayName,
   };
   const fill = (literal: string): string => renderNoticeTemplate(literal, byField);
+  /** The words of a reference, or `fallback` for a copy whose own are empty; a reference left without any is no reference. */
+  const wordsOf = (literal: string, fallback: (copy: CannedResponseFileCopy) => string, copy: CannedResponseFileCopy | undefined): string => {
+    const words = fill(literal).trim();
+    return words === '' && copy !== undefined ? fallback(copy) : words;
+  };
   const rendered = mapMarkdownDocument(documentOf(template), {
     inline: (node): MarkdownInline => {
       switch (node.type) {
@@ -101,11 +166,17 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
           return { ...node, value: fill(node.value) };
         case 'image': {
           const copy = copies.get(node.attachmentId);
-          return copy === undefined ? { type: 'text', value: fill(node.alt) } : { ...node, attachmentId: copy, alt: fill(node.alt) };
+          const alt = wordsOf(node.alt, (file) => altOfFile(file.fileName), copy);
+          return copy === undefined || alt === '' ? { type: 'text', value: alt } : { ...node, attachmentId: copy.id, alt };
         }
         case 'file': {
           const copy = copies.get(node.attachmentId);
-          return copy === undefined ? { type: 'text', value: fill(node.name) } : { ...node, attachmentId: copy, name: fill(node.name) };
+          const name = wordsOf(node.name, (file) => file.fileName.trim(), copy);
+          return copy === undefined || name === '' ? { type: 'text', value: name } : { ...node, attachmentId: copy.id, name };
+        }
+        case 'link': {
+          if (isVisible(node.children)) return node;
+          return { ...node, children: [{ type: 'text', value: node.href.replace(/^mailto:/i, '') }] };
         }
         default:
           return node;
@@ -113,5 +184,5 @@ export function renderCannedResponse(template: string, values: CannedResponseVal
     },
     codeBlock: fill,
   });
-  return toMessageMarkdown(rendered);
+  return toMessageMarkdown(documentWithoutEmptied(rendered));
 }

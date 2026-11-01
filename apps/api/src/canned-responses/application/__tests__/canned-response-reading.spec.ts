@@ -296,6 +296,19 @@ describe('reading quick replies (ADR-0080 §3, §5, §6, §10)', () => {
         expect(expectOk(await render(ada, id))).toMatchObject({ text: 'Mirá la guía', attachments: [], skipped: [{ reason: 'INFECTED' }] });
       });
 
+      it('gives an escalation note the plain text of a reply whose field is empty, instead of failing on markdown that would not parse', async () => {
+        deps = { ...deps, products: new FakeCannedResponseProductDirectory() };
+        const id = await seed({ scope: 'TEAM', teamId: BILLING }, { text: '# {{product.name}}\n\nRevisado [{{product.name}}](https://status.example.com) `{{product.name}}`' });
+        expect(expectOk(await render(grace, id, 'ESCALATION_NOTE', { escalationId: ESCALATION }))).toMatchObject({ text: 'Revisado https://status.example.com', textFormat: 'PLAIN' });
+      });
+
+      it('gives the copy of an image whose text is an empty field the name of its file, so that the reply is not refused when it is sent', async () => {
+        deps = { ...deps, products: new FakeCannedResponseProductDirectory() };
+        const id = await seed({ scope: 'PRODUCT' });
+        const logo = await withFile(id, 1, 'png', '![{{product.name}}](attachment:{{file}})');
+        expect(expectOk(await render(ada, id)).text).toBe(`![png-1](attachment:copy-of-${logo})`);
+      });
+
       it('gives an escalation note, which is plain text and takes no files, the plain text of the reply', async () => {
         const id = await seed({ scope: 'TEAM', teamId: BILLING }, { text: 'Revisado' });
         await withFile(id, 1, 'pdf', '**Revisado** {{ticket.number}}: ver la [guía](attachment:{{file}}) y [el estado](https://status.example.com)');

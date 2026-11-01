@@ -1,5 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { renderCannedResponse } from '../../shared/kernel/canned-response-template.js';
+import type { CannedResponseFileCopy } from '../../shared/kernel/canned-response-template.js';
 import { plainTextOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -259,16 +260,16 @@ export class RenderCannedResponse {
   /**
    * ADR-0080 §7: each `CLEAN` or `NOT_SCANNED` file of the reply becomes a pending upload of the ticket for the caller (ticketing copies it); a `PENDING` or
    * `INFECTED` one is held back with its reason. The escalation's notes take no files: only the text goes in, and every file is reported left out. The limits of
-   * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2). `copies`: the id of each copy, by the id
-   * of the file it copies, what the references of the text are rewritten to.
+   * a message hold when the note or the reply links them, together with what the draft already carries (ADR-0049 §2). `copies`: each copy and its file's name, by
+   * the id of the file it copies, what the references of the text are rewritten to.
    */
   private async insertFiles(
     actor: ActorRef,
     reply: CannedResponseSnapshot,
     ticket: CannedResponseTargetTicket,
     composer: CannedResponseComposer,
-  ): Promise<Pick<RenderedCannedResponse, 'attachments' | 'skipped'> & { readonly copies: ReadonlyMap<string, string> }> {
-    const copies = new Map<string, string>();
+  ): Promise<Pick<RenderedCannedResponse, 'attachments' | 'skipped'> & { readonly copies: ReadonlyMap<string, CannedResponseFileCopy> }> {
+    const copies = new Map<string, CannedResponseFileCopy>();
     if (reply.attachments.length === 0) return { attachments: [], skipped: [], copies };
     const rows = new Map((await this.deps.files.listOf([reply.id])).map((file) => [file.id, file]));
     const files = reply.attachments.flatMap(({ id }) => {
@@ -291,7 +292,7 @@ export class RenderCannedResponse {
       if (copy === undefined) throw new Error('Ticketing did not answer a file it was asked to copy'); // a broken adapter
       if (copy.copied) {
         attachments.push({ id: copy.attachmentId, fileName: filename, size, scanStatus });
-        copies.set(id, copy.attachmentId);
+        copies.set(id, { id: copy.attachmentId, fileName: filename });
       } else skipped.push({ fileName: filename, reason: copy.reason });
     }
     return { attachments, skipped, copies };

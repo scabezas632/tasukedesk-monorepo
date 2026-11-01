@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
+import { checkMarkdownBody } from '../message-body.js';
 import { CANNED_RESPONSE_FIELDS, checkCannedResponseMarkdown, MAX_CANNED_RESPONSE_LENGTH, parseCannedResponseTemplate, renderCannedResponse } from '../canned-response-template.js';
 
 describe('the text of a quick reply (ADR-0080 §4)', () => {
@@ -56,6 +57,8 @@ const LOGO = '0190a0a0-0000-7000-8000-000000000001';
 const GUIDE = '0190a0a0-0000-7000-8000-000000000002';
 const LOGO_COPY = '0190a0a0-0000-7000-8000-0000000000c1';
 const GUIDE_COPY = '0190a0a0-0000-7000-8000-0000000000c2';
+const OTHER = '0190a0a0-0000-7000-8000-000000000003';
+const copies = new Map([[LOGO, { id: LOGO_COPY, fileName: 'logo.png' }], [GUIDE, { id: GUIDE_COPY, fileName: 'guia.pdf' }]]);
 const values = { contactFirstName: 'Ana', ticketNumber: 'IBU-1042', productName: 'iBuilder', agentDisplayName: 'Ada Agent' };
 
 describe('the text of a quick reply is markdown of the subset (ADR-0087 §2, §6)', () => {
@@ -94,13 +97,63 @@ describe('rendering a quick reply (ADR-0087 §6)', () => {
     expect(renderCannedResponse('Hola **{{contact.firstName}}**', { ...values, contactFirstName: '' })).toBe('Hola');
   });
 
+  describe('with a field that is empty', () => {
+    const empty = { ...values, contactFirstName: '' };
+
+    it.each<[string, string, string]>([
+      ['a heading of nothing else is dropped', '# {{contact.firstName}}\n\nHola', 'Hola'],
+      ['a heading of a mark of nothing else is dropped', '## **{{contact.firstName}}**\n\nHola', 'Hola'],
+      ['a heading of a code span of nothing else is dropped', '# `{{contact.firstName}}`\n\nHola', 'Hola'],
+      ['a heading keeps its other words', '# Hola {{contact.firstName}}', '# Hola'],
+      ['a link reads as its address', '[{{contact.firstName}}](https://x.example)', '[https://x.example](https://x.example)'],
+      ['a link of a mark reads as its address', 'Ver [**{{contact.firstName}}**](https://x.example)', 'Ver [https://x.example](https://x.example)'],
+      ['a link to an e-mail reads as the e-mail', '[{{contact.firstName}}](mailto:a@x.example)', '[a@x.example](mailto:a@x.example)'],
+      ['a link keeps its other words', '[Hola {{contact.firstName}}](https://x.example)', '[Hola ](https://x.example)'],
+      ['a heading of a link reads as its address', '# [{{contact.firstName}}](https://x.example)', '# [https://x.example](https://x.example)'],
+      ['a code span leaves no backticks', 'Ver `{{contact.firstName}}` hoy', 'Ver  hoy'],
+      ['a code block is dropped', 'Hola\n\n```\n{{contact.firstName}}\n```', 'Hola'],
+      ['an item of a list is dropped', '- {{contact.firstName}}\n- dos', '- dos'],
+      ['a nested item is dropped', '- uno\n  - {{contact.firstName}}', '- uno'],
+      ['an item that holds a list stays', '- {{contact.firstName}}\n  - dos', '-\n  - dos'],
+      ['a list of nothing else is dropped', '- {{contact.firstName}}\n\nHola', 'Hola'],
+      ['a quote of nothing else is dropped', '> {{contact.firstName}}\n\nHola', 'Hola'],
+      ['a line of its own is dropped', 'uno\n{{contact.firstName}}\ndos', 'uno\ndos'],
+      ['a line of its own inside a mark leaves the mark closed', '**uno\n{{contact.firstName}}\ndos**', '**uno\ndos**'],
+      ['a line of two empty fields is dropped', 'uno\n{{contact.firstName}} {{contact.firstName}}\ndos', 'uno\ndos'],
+      ['the image of a copied file takes the name of the file', `![{{contact.firstName}}](attachment:${LOGO})`, `![logo](attachment:${LOGO_COPY})`],
+      ['an image with other words keeps them', `![foto {{contact.firstName}}](attachment:${LOGO})`, `![foto](attachment:${LOGO_COPY})`],
+      ['a stored image without a text takes the name of the file', `![](attachment:${LOGO})`, `![logo](attachment:${LOGO_COPY})`],
+      ['a copied file takes its name', `[{{contact.firstName}}](attachment:${GUIDE})`, `[guia.pdf](attachment:${GUIDE_COPY})`],
+      ['the image of a file not copied is nothing', `Hola ![{{contact.firstName}}](attachment:${OTHER})`, 'Hola'],
+      ['a file not copied is nothing', `Hola [{{contact.firstName}}](attachment:${OTHER})`, 'Hola'],
+      ['a text of nothing else is nothing', '# {{contact.firstName}}', ''],
+    ])('%s', (_case, template, rendered) => {
+      const text = renderCannedResponse(template, empty, copies);
+      expect(text).toBe(rendered);
+      expect(checkMarkdownBody(text, [LOGO_COPY, GUIDE_COPY]).isOk()).toBe(true);
+    });
+
+    it.each([['the name of the file is only its extension', '.png', '.png'], ['the name of the file has spaces around its base', ' logo .png', 'logo']])('words the text of an image when %s', (_case, fileName, alt) => {
+      expect(renderCannedResponse(`![{{contact.firstName}}](attachment:${LOGO})`, empty, new Map([[LOGO, { id: LOGO_COPY, fileName }]]))).toBe(`![${alt}](attachment:${LOGO_COPY})`);
+    });
+
+    it('turns a copied file with a blank name into nothing rather than a body the API refuses', () => {
+      expect(renderCannedResponse(`Hola ![{{contact.firstName}}](attachment:${LOGO})`, empty, new Map([[LOGO, { id: LOGO_COPY, fileName: '  ' }]]))).toBe('Hola');
+    });
+
+    it('renders a template without empty fields as it did', () => {
+      const template = `# Hola {{contact.firstName}}\n\n- uno\n  - dos\n\n> cita\n\n\`\`\`\ncódigo\n\`\`\`\n\n**a**\nb [x](https://x.example) \`c\` ![logo](attachment:${LOGO})`;
+      expect(renderCannedResponse(template, values, copies)).toBe(`# Hola Ana\n\n- uno\n  - dos\n\n> cita\n\n\`\`\`\ncódigo\n\`\`\`\n\n**a**\nb [x](https://x.example) \`c\` ![logo](attachment:${LOGO_COPY})`);
+    });
+  });
+
   it('points every reference at the copy of its file in the ticket', () => {
-    const text = renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE})`, values, new Map([[LOGO, LOGO_COPY], [GUIDE, GUIDE_COPY]]));
+    const text = renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE})`, values, copies);
     expect(text).toBe(`![logo](attachment:${LOGO_COPY}) y la [guía](attachment:${GUIDE_COPY})`);
   });
 
   it('turns the reference to a file that was not copied into its text: an image into its alt, a file into its name', () => {
-    expect(renderCannedResponse(`![logo de {{product.name}}](attachment:${LOGO}) y la [guía\\*](attachment:${GUIDE})`, values, new Map([[GUIDE, GUIDE_COPY]]))).toBe(`logo de iBuilder y la [guía\\*](attachment:${GUIDE_COPY})`);
+    expect(renderCannedResponse(`![logo de {{product.name}}](attachment:${LOGO}) y la [guía\\*](attachment:${GUIDE})`, values, new Map([[GUIDE, { id: GUIDE_COPY, fileName: 'guia.pdf' }]]))).toBe(`logo de iBuilder y la [guía\\*](attachment:${GUIDE_COPY})`);
     expect(renderCannedResponse(`![logo](attachment:${LOGO}) y la [guía](attachment:${GUIDE}).`, values)).toBe('logo y la guía.');
   });
 });
