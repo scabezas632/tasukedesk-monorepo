@@ -10,6 +10,7 @@ import {
   toEmailHtml,
   toMessageMarkdown,
   toPlainText,
+  writeRejectionOf,
 } from '../message-markdown.js';
 
 const ID_A = '0192a8f0-0000-7000-8000-00000000000a';
@@ -457,6 +458,21 @@ describe('escaping a literal value that a template continues', () => {
   it('reads a value ending in an exclamation mark as text when a link follows it', () => {
     const document = parsed(`${escapeMarkdownText('Ada!')}[x](https://a.b)`);
     expect(toPlainText(document, { linkAddresses: false })).toBe('Ada!x');
+  });
+});
+
+describe('an inline image without alternative text (ADR-0087 §8)', () => {
+  it('still parses, because stored bodies are read with this parser', () => {
+    expect(parsed(`![](attachment:${ID_A})`)).toEqual({ blocks: [{ type: 'paragraph', children: [{ type: 'image', attachmentId: ID_A, alt: '' }] }] });
+  });
+
+  it.each([
+    [`![](attachment:${ID_A})`, 'IMAGE_ALT_REQUIRED'],
+    [`> - ++![ ](attachment:${ID_A})++`, 'IMAGE_ALT_REQUIRED'],
+    [`![logo](attachment:${ID_A})`, undefined],
+    ['[x](https://a.b) sin imagen', undefined],
+  ])('is what writing %j is refused for', (source, reason) => {
+    expect(writeRejectionOf(parsed(source))).toBe(reason);
   });
 });
 

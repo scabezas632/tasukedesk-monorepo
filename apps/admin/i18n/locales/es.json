@@ -493,6 +493,7 @@
         "INVALID_LINK": "Tiene un enlace mal formado.",
         "IMAGE_SOURCE_NOT_ALLOWED": "Tiene una imagen que no es un archivo propio: no se admiten imágenes de otra página.",
         "IMAGE_IN_LINK": "Tiene una imagen dentro de un enlace, que no se admite.",
+        "IMAGE_ALT_REQUIRED": "Tiene una imagen sin texto alternativo: selecciónala y descríbela.",
         "ATTACHMENT_NOT_LISTED": "Muestra un archivo que no es suyo.",
         "ATTACHMENT_NOT_INLINE_IMAGE": "Muestra como imagen un archivo que no es una imagen PNG, JPEG, GIF o WEBP.",
         "ATTACHMENT_NOT_AVAILABLE": "Muestra un archivo que no se puede usar: el antivirus lo bloqueó o todavía lo revisa."

@@ -28,7 +28,7 @@ export type CommonReplyGroup = z.infer<typeof commonReplyGroupSchema>;
  * The text is markdown of the closed subset of `@tasuke/contracts/message-markdown` (ADR-0087 §1-§3), always: there is no format to choose. Its limit is on the
  * markdown. It is checked when the common reply is sent, never first when each ticket's reply is written: the API refuses one outside the subset with 422
  * `INVALID_MESSAGE_MARKDOWN` naming `body` and the rule it broke (`reason`). An `attachment:<id>` reference names a file of `attachmentIds` only
- * (`ATTACHMENT_NOT_LISTED`), and an inline image `![alt](attachment:<id>)` must be a raster image a browser draws (`ATTACHMENT_NOT_INLINE_IMAGE`). Each ticket's
+ * (`ATTACHMENT_NOT_LISTED`), and an inline image `![alt](attachment:<id>)` needs its text (`IMAGE_ALT_REQUIRED`) and must be a raster image a browser draws (`ATTACHMENT_NOT_INLINE_IMAGE`). Each ticket's
  * reply gets the same text with every reference rewritten to that ticket's own copy of the file.
  */
 export const sendCommonReplyRequestSchema = z

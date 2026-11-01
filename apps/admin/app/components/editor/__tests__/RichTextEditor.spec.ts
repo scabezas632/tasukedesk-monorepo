@@ -125,6 +125,15 @@ describe('the visual editor (ADR-0087 §4)', () => {
     wrapper.unmount();
   });
 
+  it('describes an image whose file name is only an extension by that whole name, never with an empty text', async () => {
+    const upload = vi.fn((file: File): Promise<UploadedFile> => Promise.resolve({ id: IMAGE, name: file.name, contentType: file.type }));
+    const wrapper = make({ upload });
+    expect(paste(editorOf(wrapper), { files: [new File(['x'], '.png', { type: 'image/png' })] })).toBe(true);
+    await flushPromises();
+    expect(lastState(wrapper).markdown).toBe(`![.png](attachment:${IMAGE})`);
+    wrapper.unmount();
+  });
+
   it('lets the agent rewrite the alternative text of the selected image, never leaving it empty', async () => {
     const upload = vi.fn((file: File): Promise<UploadedFile> => Promise.resolve({ id: IMAGE, name: file.name, contentType: file.type }));
     const wrapper = make({ upload });

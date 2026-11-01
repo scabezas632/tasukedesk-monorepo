@@ -91,7 +91,7 @@ function stripUnknownAttachments(fragment: Fragment): Fragment {
   return Fragment.from(nodes);
 }
 
-const baseName = (name: string): string => name.replace(/\.[^.]+$/, '');
+const baseName = (name: string): string => name.replace(/\.[^.]+$/, '') || name; // `.png` has no base: an image's text is never empty (ADR-0087 §8)
 
 /** Uploads the files and puts each where it fell (`at`), or at the caret: a raster image the API shows inline as an image, any other file as a chip. */
 async function insertFiles(files: readonly File[], at?: number, kind: 'auto' | 'file' = 'auto'): Promise<void> {

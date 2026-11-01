@@ -139,7 +139,7 @@ export type ReplySettings = z.infer<typeof replySettingsSchema>;
 /**
  * `PUT /v1/products/:productId/reply-settings`: the PRODUCT_ADMIN replaces them, all at once. STRICT. The wire bounds the signature; whether its smart fields exist, whether
  * it is markdown of the subset and whether its images are its own files is the domain's to say (422 `INVALID_REPLY_SETTINGS` naming `signature` and a fixed `reason`:
- * `UNKNOWN_FIELD`, `MALFORMED`, `TOO_LONG`, `FIELD_OUTSIDE_TEXT`, `ATTACHMENT_NOT_LISTED` or a rejection of the subset such as `HTML_NOT_ALLOWED`; never the text). An empty signature is none. `quoteMode` (ADR-0073 §3) may be left out: a
+ * `UNKNOWN_FIELD`, `MALFORMED`, `TOO_LONG`, `FIELD_OUTSIDE_TEXT`, `ATTACHMENT_NOT_LISTED` or a rejection of the subset such as `HTML_NOT_ALLOWED` or `IMAGE_ALT_REQUIRED`; never the text). An empty signature is none. `quoteMode` (ADR-0073 §3) may be left out: a
  * client that predates it keeps the product's current mode.
  */
 export const configureReplySettingsRequestSchema = z

@@ -63,6 +63,11 @@ describe('the format of a message body (ADR-0087 §1, §3)', () => {
       expect(error.message).not.toContain(body);
     });
 
+    it('refuses an inline image without alternative text (ADR-0087 §8)', () => {
+      expect(expectErr(note(`![](attachment:${FILE})`, [FILE]), InvalidMessageMarkdownError).reason).toBe('IMAGE_ALT_REQUIRED');
+      expect(expectErr(note(`![  ](attachment:${FILE})`, [FILE]), InvalidMessageMarkdownError).reason).toBe('IMAGE_ALT_REQUIRED');
+    });
+
     it('may reference only files the message itself carries', () => {
       expectOk(note(`mira ![captura](attachment:${FILE})`, [FILE]));
       expect(expectErr(note(`mira ![captura](attachment:${OTHER_FILE})`, [FILE]), InvalidMessageMarkdownError).reason).toBe('ATTACHMENT_NOT_LISTED');

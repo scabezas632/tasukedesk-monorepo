@@ -15,6 +15,10 @@ describe('reply signature template (ADR-0048 §8: one per product, smart fields 
     expect(parseMessageMarkdown(rendered).ok).toBe(true);
   });
 
+  it('refuses a logo without alternative text when it is saved', () => {
+    expect(parseSignatureTemplate(`![](attachment:${LOGO})`, [LOGO]).unwrapErr()).toBe('IMAGE_ALT_REQUIRED');
+  });
+
   it('accepts plain text with the smart fields, normalized to NFC with its edges trimmed', () => {
     expect(parseSignatureTemplate('  {{agent.displayName}}\n{{ team.name }} · {{product.name}}\nTicket {{ticket.number}}  ').unwrap()).toBe(
       '{{agent.displayName}}\n{{ team.name }} · {{product.name}}\nTicket {{ticket.number}}',

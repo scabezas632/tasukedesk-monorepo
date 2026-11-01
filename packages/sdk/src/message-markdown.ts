@@ -80,6 +80,7 @@ export const MARKDOWN_REJECTIONS = Object.freeze([
   'INVALID_LINK',
   'IMAGE_SOURCE_NOT_ALLOWED',
   'IMAGE_IN_LINK',
+  'IMAGE_ALT_REQUIRED',
 ] as const);
 
 export type MarkdownRejection = (typeof MARKDOWN_REJECTIONS)[number];
@@ -563,6 +564,20 @@ export const visitMarkdownDocument = (document: MarkdownDocument, visitor: { rea
       return value;
     },
   });
+};
+
+/**
+ * What a body may not be written with although it reads (ADR-0087 §8): an inline image without alternative text. Not a rule of the parser, because the parser
+ * also reads stored bodies, and one saved before this rule must keep showing; every path that writes a body asks here after parsing.
+ */
+export const writeRejectionOf = (document: MarkdownDocument): MarkdownRejection | undefined => {
+  let rejection: MarkdownRejection | undefined;
+  visitMarkdownDocument(document, {
+    inline: (node) => {
+      if (node.type === 'image' && node.alt.trim() === '') rejection = 'IMAGE_ALT_REQUIRED';
+    },
+  });
+  return rejection;
 };
 
 /** The images and the files a document references, each once, in the order they appear. */

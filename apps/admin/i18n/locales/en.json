@@ -493,6 +493,7 @@
         "INVALID_LINK": "It has a malformed link.",
         "IMAGE_SOURCE_NOT_ALLOWED": "It has an image that is not one of its own files: images from another page are not allowed.",
         "IMAGE_IN_LINK": "It has an image inside a link, which is not allowed.",
+        "IMAGE_ALT_REQUIRED": "It has an image without an alternative text: select it and describe it.",
         "ATTACHMENT_NOT_LISTED": "It shows a file that is not its own.",
         "ATTACHMENT_NOT_INLINE_IMAGE": "It shows as an image a file that is no PNG, JPEG, GIF or WEBP image.",
         "ATTACHMENT_NOT_AVAILABLE": "It shows a file that cannot be used: the antivirus blocked it or is still checking it."

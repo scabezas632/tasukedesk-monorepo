@@ -219,6 +219,7 @@ describe('CommonReply', () => {
       ['outside the subset', '<b>bold</b>', [SOURCE], 'HTML_NOT_ALLOWED'],
       ['a reference to a file it does not carry', `![x](attachment:${GRACE})`, [SOURCE], 'ATTACHMENT_NOT_LISTED'],
       ['a reference with no files at all', `[report](attachment:${SOURCE})`, [], 'ATTACHMENT_NOT_LISTED'],
+      ['an inline image without alternative text', `![](attachment:${SOURCE})`, [SOURCE], 'IMAGE_ALT_REQUIRED'],
     ] as const)('refuses a MARKDOWN body %s, with the reason', (_, body, attachmentIds, reason) => {
       const refused = expectErr(CommonReply.request(request({ body, bodyFormat: 'MARKDOWN', attachmentIds: [...attachmentIds] }), ctx()), InvalidMessageMarkdownError);
       expect(refused.reason).toBe(reason);

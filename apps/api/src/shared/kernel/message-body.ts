@@ -1,4 +1,4 @@
-import { attachmentReferencesOf, MAX_MARKDOWN_MESSAGE_BODY, parseMessageMarkdown, toPlainText } from '@tasuke/contracts/message-markdown';
+import { attachmentReferencesOf, MAX_MARKDOWN_MESSAGE_BODY, parseMessageMarkdown, toPlainText, writeRejectionOf } from '@tasuke/contracts/message-markdown';
 import type { MarkdownDocument, MarkdownRejection, MessageBodyFormat, PlainTextOptions } from '@tasuke/contracts/message-markdown';
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
@@ -20,11 +20,14 @@ export interface InlineReferences {
 
 /**
  * A markdown body of the subset whose every `attachment:` reference is one of `attachmentIds`, the files of the same owner (the message, the signature or the
- * quick reply). Whether a referenced image is one a browser shows inline is the caller's to check: it needs the files' rows.
+ * quick reply). Whether a referenced image is one a browser shows inline is the caller's to check: it needs the files' rows. The check of a body being written,
+ * so it also refuses what only a stored body may hold (`writeRejectionOf`); a stored body is read with `documentOf`, never through here.
  */
 export function checkMarkdownBody(body: string, attachmentIds: readonly string[]): Result<{ document: MarkdownDocument; references: InlineReferences }, MarkdownBodyRejection> {
   const parsed = parseMessageMarkdown(body);
   if (!parsed.ok) return Err(parsed.reason);
+  const rejection = writeRejectionOf(parsed.document);
+  if (rejection !== undefined) return Err(rejection);
   const references = attachmentReferencesOf(parsed.document);
   if ([...references.images, ...references.files].some((id) => !attachmentIds.includes(id))) return Err('ATTACHMENT_NOT_LISTED');
   return Ok({ document: parsed.document, references });
