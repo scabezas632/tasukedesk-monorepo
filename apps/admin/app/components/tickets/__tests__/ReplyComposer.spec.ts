@@ -60,10 +60,10 @@ describe('the reply composer (ADR-0008)', () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
     await flushPromises();
     const restore = (wrapper.vm as unknown as { restore: Restore }).restore;
-    restore('Texto **deshecho**', 'MARKDOWN');
+    await restore('Texto **deshecho**', 'MARKDOWN');
     await flushPromises();
     expect(fieldOf(wrapper).get('strong').text()).toBe('deshecho');
-    restore('**no** es negrita', 'PLAIN');
+    await restore('**no** es negrita', 'PLAIN');
     await flushPromises();
     expect(textOf(wrapper)).toBe('**no** es negrita');
     expect(fieldOf(wrapper).find('strong').exists()).toBe(false);
@@ -74,7 +74,7 @@ describe('the reply composer (ADR-0008)', () => {
   it('takes back as their words the files of an undone reply that did not come back with it', async () => {
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' } });
     await flushPromises();
-    (wrapper.vm as unknown as { restore: Restore }).restore(`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, 'MARKDOWN');
+    await (wrapper.vm as unknown as { restore: Restore }).restore(`Mirá ![la captura](attachment:${IMAGE}) y [log.txt](attachment:${FILE})`, 'MARKDOWN');
     await flushPromises();
     expect(textOf(wrapper)).toBe('Mirá la captura y log.txt');
     expect(fieldOf(wrapper).find('img').exists()).toBe(false);
