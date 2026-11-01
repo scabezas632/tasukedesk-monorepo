@@ -12,8 +12,8 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "generate": "orval --config orval.config.ts",
-    "generate:check": "pnpm run generate && node scripts/check-generated.mjs src/generated",
+    "generate": "orval --config orval.config.ts && node scripts/generate-message-markdown.mjs",
+    "generate:check": "pnpm run generate && node scripts/check-generated.mjs src/generated src/message-markdown.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint ."

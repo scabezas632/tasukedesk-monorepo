@@ -1,3 +1,4 @@
+// Generated from packages/contracts/src/message-markdown.ts by `pnpm turbo run generate`. Do not edit: change the source.
 /**
  * The closed markdown subset of what an agent or an administrator writes (ADR-0087 §2): replies, internal notes, the product signature and quick replies.
  * One parser for every reader: the API validates a body with it and derives the plain text, the search form and the email HTML; the panel renders its
@@ -7,8 +8,8 @@
  * The dialect differs from CommonMark on purpose in three places: a single line break inside a paragraph is a line break (as in the plain text of
  * before), `++…++` is underline, and `_` is always literal text.
  *
- * A copy of this file lives in `@tasuke/sdk` (`src/message-markdown.ts`), because the SDK has no runtime workspace dependency:
- * `apps/api/test/sdk-message-markdown.spec.ts` fails when the two differ by a byte. So this module imports nothing.
+ * `@tasuke/sdk` carries a copy of this file (`src/message-markdown.ts`), because the SDK has no runtime workspace dependency: `pnpm turbo run generate`
+ * writes it from here, and `generate:check` fails when it is stale. So this module imports nothing.
  */
 
 export const MESSAGE_BODY_FORMATS = Object.freeze(['PLAIN', 'MARKDOWN'] as const);

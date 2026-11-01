@@ -7,8 +7,8 @@
  * The dialect differs from CommonMark on purpose in three places: a single line break inside a paragraph is a line break (as in the plain text of
  * before), `++…++` is underline, and `_` is always literal text.
  *
- * A copy of this file lives in `@tasuke/sdk` (`src/message-markdown.ts`), because the SDK has no runtime workspace dependency:
- * `apps/api/test/sdk-message-markdown.spec.ts` fails when the two differ by a byte. So this module imports nothing.
+ * `@tasuke/sdk` carries a copy of this file (`src/message-markdown.ts`), because the SDK has no runtime workspace dependency: `pnpm turbo run generate`
+ * writes it from here, and `generate:check` fails when it is stale. So this module imports nothing.
  */
 
 export const MESSAGE_BODY_FORMATS = Object.freeze(['PLAIN', 'MARKDOWN'] as const);

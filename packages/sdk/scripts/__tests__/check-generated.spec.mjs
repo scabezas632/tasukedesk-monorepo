@@ -70,6 +70,13 @@ describe('check-generated.mjs', () => {
     expect(check().status).toBe(0);
   });
 
+  it('checks every path it is given, a single file too', () => {
+    write('pkg/src/handwritten.ts', 'export const h = 2;\n');
+    const result = spawnSync('node', [script, 'src/generated', 'src/handwritten.ts'], { cwd: join(repo, 'pkg'), env: cleanEnv, encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('src/handwritten.ts');
+  });
+
   it('fails instead of passing silently when the path does not exist from the cwd', () => {
     const result = check('.', 'src/generated');
     expect(result.status).not.toBe(0);

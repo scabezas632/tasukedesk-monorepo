@@ -46,8 +46,8 @@
     },
     "generate": {
       "dependsOn": ["api#openapi"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/openapi.json", "$TURBO_ROOT$/tsconfig.base.json"],
-      "outputs": ["src/generated/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/api/openapi.json", "$TURBO_ROOT$/packages/contracts/src/message-markdown.ts", "$TURBO_ROOT$/tsconfig.base.json"],
+      "outputs": ["src/generated/**", "src/message-markdown.ts"]
     },
     "generate:check": {
       "dependsOn": ["api#openapi"],
