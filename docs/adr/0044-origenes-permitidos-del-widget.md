@@ -28,6 +28,9 @@ servidor (regla de oro 10).
 - Solo las rutas que acepta el token del cliente responden CORS: crear ticket con token de cliente
   (`POST /v1/tickets`), `GET /v1/me/tickets`, `GET /v1/tickets/{id}`, `POST /v1/tickets/{id}/messages` y la
   lectura de temas para clientes. Ninguna otra ruta devuelve cabeceras CORS.
+  > Ampliado el 2026-10-31 ([ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §8): también
+  > `GET /v1/tickets/{id}/attachments/{attachmentId}`, la descarga con el token del cliente que fija
+  > [ADR-0049](0049-adjuntos.md) §4, para que el widget liste los archivos y muestre las imágenes intercaladas.
 - **Preflight** (`OPTIONS`): el navegador no envía el valor de `product-key`, así que la API responde
   afirmativamente si el `Origin` está permitido en **algún** producto activo, con `Access-Control-Allow-Methods`
   de la ruta, `Access-Control-Allow-Headers: authorization, content-type, product-key`, `Access-Control-Max-Age`

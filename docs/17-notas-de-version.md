@@ -75,6 +75,15 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   `text/plain` derivada del markdown y una `text/html` con estilos en línea; las imágenes intercaladas viajan como
   partes `cid:` y la firma y la cita van en las dos partes. Una respuesta agendada antes de actualizar sale como antes,
   solo `text/plain`.
+- **Widget con formato:** el widget muestra la respuesta con formato de un agente con sus títulos, listas, citas,
+  código, enlaces e imágenes intercaladas, y lista los archivos de cada mensaje para descargarlos. La vista del cliente
+  (`GET /v1/tickets/{id}`) suma en cada mensaje `bodyFormat` y, para una respuesta `MARKDOWN`, `markdown`; `body` sigue
+  siendo el texto plano. La descarga de un archivo (`GET /v1/tickets/{id}/attachments/{attachmentId}`) responde CORS a
+  los orígenes permitidos del producto, como las demás rutas del cliente.
+- **Deshacer conserva los archivos:** al deshacer una respuesta, sus archivos vuelven al borrador como adjuntos
+  pendientes y sus imágenes intercaladas siguen en su lugar; `POST /v1/tickets/{id}/replies/{messageId}/cancel` suma
+  `attachments`. El texto alternativo de una imagen intercalada se edita desde la barra del editor, y los compositores
+  de respuesta y de nota dicen por qué se rechazó un texto (`INVALID_MESSAGE_MARKDOWN`).
 - **Firma con imágenes:** la firma del producto se escribe con el mismo formato y admite hasta 3 imágenes propias (un
   logo) de hasta 1 MiB cada una; los campos inteligentes se insertan como texto literal, nunca como formato.
 - **Retención y copia de las imágenes de la firma:** una imagen que la firma usa se conserva; una que se quitó de la
@@ -143,13 +152,9 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 - Regla configurable «un gracias no reabre» y aviso previo al cierre automático siguen **fuera de alcance** (conflicto
   C13 en [11 §5](11-oportunidades-y-paridad.md)).
 - Las automatizaciones de Zendesk no se importan con el importador ([08](14-operacion/08-importar-tickets-desde-zendesk.md)).
-- **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): el widget muestra una
-  respuesta con formato como su texto plano, con sus adjuntos listados (el render enriquecido queda para la Fase 8d);
-  el correo generado todavía no se verificó en Gmail, Outlook y Apple Mail. Al deshacer una respuesta, sus archivos
-  intercalados vuelven al borrador como palabras; el texto alternativo de una imagen es el nombre del archivo y no se
-  edita; los compositores de respuesta y de nota no muestran el motivo de un `INVALID_MESSAGE_MARKDOWN` (la firma, las
-  respuestas rápidas y la respuesta común sí). Una respuesta rápida insertada en una nota de
-  la derivación entra como texto plano.
+- **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): el correo generado
+  todavía no se verificó en Gmail, Outlook y Apple Mail. Lo que escribe el cliente desde el widget sigue en texto plano.
+  Una respuesta rápida insertada en una nota de la derivación entra como texto plano.
 
 ## 0.5.0 — 2026-10-25
 

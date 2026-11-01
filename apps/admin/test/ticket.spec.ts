@@ -149,7 +149,7 @@ test.describe('the ticket', () => {
     const field = detail(page).getByRole('textbox', { name: message('tickets.note.label') });
     await field.click();
     await page.keyboard.type('jjkk');
-    await expect(field).toHaveValue('jjkk');
+    await expect(field).toHaveText('jjkk'); // a rich text field (ADR-0087 §4), not an input
     await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]+$/);
   });
 

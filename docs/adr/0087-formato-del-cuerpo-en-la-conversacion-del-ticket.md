@@ -1,13 +1,13 @@
 # ADR-0087: Formato enriquecido en la conversación, la firma y las respuestas rápidas
 
 - Estado: Aceptada (2026-10-29)
-- Implementación: Parcial (falta: el render enriquecido en el widget queda para la Fase 8d como fija el §8; la
-  verificación en Gmail, Outlook y Apple Mail sigue pendiente)
+- Implementación: Parcial (falta la verificación en Gmail, Outlook y Apple Mail)
 - Fecha: 2026-10-26; ampliada y aceptada el 2026-10-29
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: la firma pasa a markdown con imágenes; la respuesta sale como
   `multipart/alternative`), [ADR-0080](0080-respuestas-rapidas-por-producto.md) (el formato enriquecido deja de estar
   fuera de alcance), [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§4 y §7–§9: la copia entre almacenes
-  y la retención alcanzan a los archivos de la firma)
+  y la retención alcanzan a los archivos de la firma), [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2: la
+  descarga de un archivo responde CORS, para el widget)
 - Origen: tickets importados desde Zendesk que muestran entidades HTML literales (`&nbsp;`) en el panel; expectativa de «texto enriquecido» al migrar desde otras mesas de ayuda
 - Ampliación (2026-10-29, pedido del dueño del producto): el alcance incluye la **firma del producto** y las
   **respuestas rápidas**, además de respuestas y notas internas, y el formato pedido suma títulos, subrayado, emojis e
@@ -193,6 +193,12 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 - Accesibilidad: el árbol renderizado debe ser legible con lectores de pantalla (títulos reales, listas reales, enlaces con texto visible, `alt` en imágenes).
 - **Widget:** en la primera entrega muestra las respuestas `MARKDOWN` del agente como el texto plano derivado del
   punto 7, con sus adjuntos listados; el render enriquecido en el widget queda para la Fase 8d.
+  > Adelantado al implementar (2026-10-31): el widget ya muestra las respuestas `MARKDOWN` con formato. La vista del
+  > cliente suma `bodyFormat` y `markdown` (solo mensajes `PUBLIC`, regla 2; `body` sigue siendo el texto plano), el
+  > widget dibuja el árbol del subconjunto con plantillas de Lit (sin HTML libre) y carga las imágenes intercaladas por
+  > la API con el token del cliente ([ADR-0049](0049-adjuntos.md) §4). Para eso la descarga de un archivo
+  > responde CORS como las demás rutas del cliente ([ADR-0044](0044-origenes-permitidos-del-widget.md) §2). Lo que
+  > escribe el cliente sigue en texto plano (Fase 8d).
 
 ### 9. Búsqueda, eventos e integraciones
 - El índice de texto ([ADR-0082](0082-busqueda-de-texto-en-tickets.md)) indexa una **forma normalizada a texto plano** derivada del cuerpo (markdown sin markup, con el `alt` de las imágenes y el nombre de los archivos), no el markdown crudo, para que «factura» encuentre `**factura**`.
