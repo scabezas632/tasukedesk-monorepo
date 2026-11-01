@@ -3,6 +3,16 @@ import { checkMarkdownBody, documentOf, inlineReferencesOf, plainTextOf, searchT
 
 const FILE = '01900000-0000-7000-8000-00000000f001';
 
+describe('a stored link (ADR-0087 §2)', () => {
+  it.each(['https:///a', 'https://a.b/​', 'mailto:a'])('keeps being read: %j', (href) => {
+    expect(plainTextOf(`[x](${href})`, 'MARKDOWN')).toBe(`x <${href.replace('mailto:', '')}>`);
+  });
+
+  it('with a whitespace in its address never was a body: the parser stopped it before the rule was shared', () => {
+    expect(() => documentOf('[x](https://a.b/c d)')).toThrow('INVALID_LINK');
+  });
+});
+
 describe('an inline image without alternative text (ADR-0087 §8)', () => {
   const body = `Mira ![](attachment:${FILE})`;
 

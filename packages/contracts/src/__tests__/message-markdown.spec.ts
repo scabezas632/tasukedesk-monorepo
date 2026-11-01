@@ -487,6 +487,30 @@ describe('where a link may go (ADR-0087 §2)', () => {
   });
 });
 
+describe('a stored link and the rule of where a link may go (ADR-0087 §2)', () => {
+  it('stops every whitespace of a destination at the scanner, so the whitespace rule of the predicate makes no stored body unreadable', () => {
+    for (let code = 0; code <= 0xffff; code += 1) {
+      const char = String.fromCharCode(code);
+      if (!/\s/.test(char)) continue;
+      for (const href of [`https://a.b/c${char}d`, `mailto:a${char}b@c.d`]) {
+        expect(isAllowedHref(href), href).toBe(false);
+        expect(rejectionOf(`[x](${href})`), href).toBe('INVALID_LINK');
+      }
+    }
+  });
+
+  it.each(['https:///a', 'https://a.b/​', 'https://a.b/\u0085', 'https://a@b.c', 'HTTPS://a.b', 'mailto:a', 'MAILTO:a@b.c?subject=x', 'mailto:@'])('reads a stored link to %j, and panel and widget still draw it as a link', (href) => {
+    const parsed = parseMessageMarkdown(`[x](${href})`);
+    expect(parsed.ok).toBe(true);
+    expect(isAllowedHref(href)).toBe(true);
+  });
+
+  it.each(['https://', 'https://?a', 'https://#a', 'https://:80', 'mailto:'])('refuses a link to %j, as it did before the predicate was shared', (href) => {
+    expect(rejectionOf(`[x](${href})`)).toBe('LINK_SCHEME_NOT_ALLOWED');
+    expect(isAllowedHref(href)).toBe(false);
+  });
+});
+
 describe('the module', () => {
   it('imports nothing, so the API kernel and the SDK can carry it as is', () => {
     const source = readFileSync(new URL('../message-markdown.ts', import.meta.url), 'utf8');
