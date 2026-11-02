@@ -6,14 +6,18 @@ import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Attachment, AttachmentLimits, AttachmentRetentionStart, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
+import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { ATTACHMENTS_EXPIRED, ATTACHMENTS_EXPIRED_TOTAL, EXPIRE_ATTACHMENTS_TASK, ExpireAttachments, expireTaskOf, expiryCutoffOf } from '../attachment-expiry.js';
@@ -70,6 +74,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   let clock: FakeClock;
   let tickets: InMemoryTicketRepository;
   let attachments: ContestedAttachments;
+  let messages: InMemoryMessageRepository;
   let store: FailingStore;
   let events: InMemoryEventRecorder;
   let retention: FakeRetention;
@@ -81,6 +86,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
     clock = new FakeClock(NOW);
     tickets = new InMemoryTicketRepository();
     attachments = new ContestedAttachments();
+    messages = new InMemoryMessageRepository();
     store = new FailingStore();
     events = new InMemoryEventRecorder();
     retention = new FakeRetention();
@@ -90,7 +96,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   });
 
   const expiry = (sizes: { batch?: number; ticketPage?: number } = {}) =>
-    new ExpireAttachments({ tickets, attachments, store, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...sizes });
+    new ExpireAttachments({ tickets, attachments, messages, store, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...sizes });
   const run = (sizes: { batch?: number; ticketPage?: number } = {}) => expiry(sizes).execute(TEST_TENANT_ID);
 
   /** A ticket of the product, SOLVED since `resolvedAt`, or still OPEN with `null`. */
@@ -129,6 +135,141 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   };
   const stateOf = (id: string) => attachments.snapshots().find((row) => row.id === id);
   const deleted = () => store.deleted.map((key) => key.attachmentId).sort();
+
+  describe('the stored body forgets the name of an expired file (decision D1, ADR-0072 §8)', () => {
+    const AGENT = '00000000-0000-7000-8000-0000000000e1';
+    const OTHER_MESSAGE = '00000000-0000-7000-8000-0000000000d2';
+    const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const due = () => (retention.policy = { days: 90, startsFrom: AttachmentRetentionStart.TICKET_RESOLVED, configured: true });
+    /** A reply on `ticketId` naming `fileId` in its markdown, in the state it was saved. */
+    const replyNaming = async (ticketId: string, fileId: string, body = `Va [contrato-juan-perez.pdf](attachment:${fileId}) y ![contrato-juan-perez](attachment:${fileId})`, attachmentIds = [fileId]): Promise<Message> => {
+      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: AGENT, body, bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ada', sendAt: NOW, attachmentIds }, ctx()));
+      expectOk(await messages.save(reply));
+      return (await messages.findById(reply.id)).unwrap();
+    };
+    const bodyOf = async (id: string) => (await messages.findById(id)).unwrap().toSnapshot().body;
+
+    it('takes the reference out of the markdown and of the search form, in the run that marks it expired', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const reply = await replyNaming(old, id);
+
+      await run();
+
+      const stored = (await messages.findById(reply.id)).unwrap();
+      expect(stateOf(id)?.state).toBe(AttachmentState.EXPIRED);
+      expect(stored.toSnapshot().body).not.toContain('contrato-juan-perez');
+      expect(stored.searchText()).not.toContain('contrato-juan-perez');
+      expect(stored.inlineReferences()).toEqual({ images: [], files: [] });
+      expect(stored.attachmentIds).toEqual([id]); // so the thread still lists it, as «Adjunto expirado»
+    });
+
+    it('keeps the words around it, the other files, the visibility and the delivery state of the message', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const [gone, kept] = [await file(1, old, daysAgo(100)), fileIdOf(9)];
+      const reply = await replyNaming(old, gone, `Hola [a.pdf](attachment:${gone}) y [b.pdf](attachment:${kept})`, [gone, kept]);
+
+      await run();
+
+      const stored = (await messages.findById(reply.id)).unwrap();
+      expect(stored.toSnapshot().body).toBe(`Hola y [b.pdf](attachment:${kept})`);
+      expect([stored.visibility, stored.deliveryStatus]).toEqual([reply.visibility, reply.deliveryStatus]);
+      expect(messages.outbox.filter((event) => event.occurredAt > NOW)).toEqual([]);
+    });
+
+    it('reaches a reply undone before, which let the file go but still names it', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const undone = await replyNaming(old, id, `Va [contrato-juan-perez.pdf](attachment:${id})`, [id]);
+      expectOk(undone.cancelDelivery(AGENT, ctx()));
+      expectOk(await messages.save(undone));
+
+      await run();
+
+      expect(await bodyOf(undone.id)).not.toContain('contrato-juan-perez');
+    });
+
+    it('never rewrites a body while the claim is given back: the file is kept, and so is its name', async () => {
+      retention.policy = { days: 90, startsFrom: AttachmentRetentionStart.TICKET_RESOLVED, configured: true };
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const reply = await replyNaming(old, id);
+      attachments.afterClaim = async () => {
+        await reopen(old);
+      };
+
+      await run();
+
+      expect(stateOf(id)?.state).toBe(AttachmentState.LINKED);
+      expect(await bodyOf(reply.id)).toContain('contrato-juan-perez');
+    });
+
+    it('leaves the file claimed when the message cannot be written, with its bytes gone and its name stored: the next run finishes both', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const reply = await replyNaming(old, id);
+      const save = messages.save.bind(messages);
+      messages.save = (message) => Promise.resolve(Err(new ConcurrencyError('Message', message.id)));
+
+      expect(await run()).toEqual({ kind: 'RESCHEDULED', runAt: new Date(NOW.getTime() + DAY_MS) });
+
+      expect(stateOf(id)?.state).toBe(AttachmentState.EXPIRING);
+      expect(deleted()).toEqual([id]);
+      expect(events.events).toHaveLength(0);
+      expect(logger.warnings.map((warn) => warn.event)).toContain('attachment_expiry_body_conflict');
+
+      messages.save = save;
+      await run();
+
+      expect(stateOf(id)?.state).toBe(AttachmentState.EXPIRED);
+      expect(await bodyOf(reply.id)).not.toContain('contrato-juan-perez');
+      expect(events.events).toHaveLength(1);
+    });
+
+    it('writes a message once in a rerun: a body already without the reference is not saved again', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const reply = await replyNaming(old, id);
+      await run();
+      const { version } = (await messages.findById(reply.id)).unwrap().toSnapshot();
+
+      await attachments.add(expectOk(Attachment.received({ id: fileIdOf(2), ticketId: old, messageId: OTHER_MESSAGE, contactId: CONTACT, filename: 'x.pdf', type: AttachmentType.PDF, size: 1, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: daysAgo(100), derived: false }, AttachmentLimits.DEFAULTS)));
+      await run();
+
+      expect((await messages.findById(reply.id)).unwrap().toSnapshot().version).toBe(version);
+    });
+
+    it('leaves a PLAIN body as it is', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const plain = expectOk(Message.customerMessage({ ticketId: old, productId: PRODUCT, contactId: CONTACT, body: `Va [contrato.pdf](attachment:${id})`, attachmentIds: [id] }, ctx()));
+      expectOk(await messages.save(plain));
+
+      await run();
+
+      expect(await bodyOf(plain.id)).toBe(`Va [contrato.pdf](attachment:${id})`);
+    });
+
+    it('marks the file expired and warns, by id, when a stored markdown body does not parse: a broken store that retrying would not mend', async () => {
+      due();
+      const old = await ticket(1, daysAgo(91));
+      const id = await file(1, old, daysAgo(100));
+      const reply = await replyNaming(old, id);
+      const broken = Message.fromSnapshot({ ...reply.toSnapshot(), body: '<b>roto</b>' });
+      expectOk(await messages.save(broken));
+
+      await run();
+
+      expect(stateOf(id)?.state).toBe(AttachmentState.EXPIRED);
+      expect(logger.warnings).toContainEqual({ event: 'attachment_expiry_body_unreadable', fields: { tenant: TEST_TENANT_ID, message: reply.id } });
+    });
+  });
 
   it('schedules itself once per organization, with an empty payload', () => {
     expect(expireTaskOf(NOW)).toEqual({ type: EXPIRE_ATTACHMENTS_TASK, payload: {}, runAt: NOW, dedupeKey: EXPIRE_ATTACHMENTS_TASK });

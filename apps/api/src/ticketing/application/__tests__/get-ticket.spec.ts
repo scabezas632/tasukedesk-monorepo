@@ -251,6 +251,21 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(view.viewer === 'CONTACT' && view.messages.at(-1)).toMatchObject({ author: 'SUPPORT', body: 'Listo\n\nLo arreglamos: detalle <https://ejemplo.cl/x>', bodyFormat: 'MARKDOWN', markdown });
     });
 
+    it('reads a reply whose file expired without its name: not in the plain text, not in the markdown (decision D1, ADR-0072 §8)', async () => {
+      const FILE = '00000000-0000-7000-8000-0000000000f7';
+      const ctx = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+      const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: `Va [contrato-juan-perez.pdf](attachment:${FILE}) y ![contrato-juan-perez](attachment:${FILE}) firmado`, bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ada', sendAt: clock.now(), attachmentIds: [FILE] }, ctx()));
+      expectOk(reply.startSending());
+      expectOk(reply.markDelivered(ctx()));
+      expect(reply.forgetFiles(new Set([FILE]))).toBe('CHANGED');
+      expectOk(await messages.save(reply));
+
+      const view = expectOk(await get.execute({ actor: customer(), ticketId }));
+
+      expect(view.viewer === 'CONTACT' && view.messages.at(-1)).toMatchObject({ author: 'SUPPORT', body: 'Va y firmado', bodyFormat: 'MARKDOWN', markdown: 'Va y firmado' });
+      expect(JSON.stringify(view)).not.toContain('contrato-juan-perez');
+    });
+
     it('reads a plain message with its format and no markdown', async () => {
       await replyIn('SENT', 'We **fixed** it');
       const view = expectOk(await get.execute({ actor: customer(), ticketId }));

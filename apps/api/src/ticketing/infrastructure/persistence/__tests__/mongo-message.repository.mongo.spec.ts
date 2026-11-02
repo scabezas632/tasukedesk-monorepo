@@ -112,6 +112,24 @@ describe('MongoMessageRepository', () => {
       expect((await repository.findById(message.id)).unwrap().toSnapshot()).toEqual({ ...message.toSnapshot(), version: 1 });
     });
 
+    it('rewrites the markdown and the search form together when a file expires, so the search no longer finds its name (decision D1, ADR-0072 §8)', async () => {
+      await reset();
+      await messages.init();
+      const message = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: `Va [contrato-juan-perez.pdf](attachment:${FILE}) firmado`, bodyFormat: 'MARKDOWN', attachmentIds: [FILE] }, system()));
+      expectOk(await repository.save(message));
+      const found = async () => (await messages.collection.find({ tenantId: (await rawOf(message.id)).tenantId, $text: { $search: 'contrato-juan-perez' } } as never).toArray()).length;
+      expect(await found()).toBe(1);
+
+      const stored = (await repository.findById(message.id)).unwrap();
+      expect(stored.forgetFiles(new Set([FILE]))).toBe('CHANGED');
+      expectOk(await repository.save(stored));
+
+      const raw = await rawOf(message.id);
+      expect(raw.pii).toEqual({ body: 'Va firmado', markdown: 'Va firmado' });
+      expect(await found()).toBe(0);
+      expect((await repository.findById(message.id)).unwrap().toSnapshot()).toMatchObject({ visibility: message.visibility, attachmentIds: [FILE], version: 2 });
+    });
+
     it('keeps the stored search form through a state transition, never deriving it again from a body that cannot change', async () => {
       await reset();
       const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '**Ya** salió', bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));

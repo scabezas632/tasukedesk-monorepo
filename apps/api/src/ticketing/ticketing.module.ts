@@ -368,10 +368,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       provide: ExpireAttachments,
       useFactory: (
-        tickets: TicketRepository, attachments: AttachmentRepository, store: AttachmentStore, retention: AttachmentRetentionReader, events: EventRecorder, unitOfWork: UnitOfWork,
+        tickets: TicketRepository, attachments: AttachmentRepository, messages: MessageRepository, store: AttachmentStore, retention: AttachmentRetentionReader, events: EventRecorder, unitOfWork: UnitOfWork,
         contexts: DomainContextFactory, metrics?: Metrics,
-      ) => new ExpireAttachments({ tickets, attachments, store, retention, events, unitOfWork, contexts, logger: new NestAppLogger(ExpireAttachments.name), metrics: metrics ?? NOOP_METRICS }),
-      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
+      ) => new ExpireAttachments({ tickets, attachments, messages, store, retention, events, unitOfWork, contexts, logger: new NestAppLogger(ExpireAttachments.name), metrics: metrics ?? NOOP_METRICS }),
+      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_STORE, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
     },
     {
       provide: ATTACHMENT_RETENTION_READER,

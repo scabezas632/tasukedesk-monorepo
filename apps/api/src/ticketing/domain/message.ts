@@ -3,6 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { withoutAttachmentReferences } from '../../shared/kernel/canned-response-template.js';
 import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, searchTextOf } from '../../shared/kernel/message-body.js';
 import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
@@ -338,7 +339,7 @@ export const isAcceptableBodyWithFiles = (body: string, limit: number = MAX_MESS
  * The body is personal data. The events it records carry ids, the visibility and closed sets, never a character of it.
  */
 export class Message extends AggregateRoot<string> {
-  /** The form `searchText` answers once derived, or the one the store brought: a body is never edited, so it never goes stale. Not state: derived from it. */
+  /** The form `searchText` answers once derived, or the one the store brought: only `forgetFiles` changes a body, and it clears this. Not state: derived from it. */
   private searchForm: string | undefined;
 
   private constructor(private readonly state: MessageSnapshot) {
@@ -561,6 +562,21 @@ export class Message extends AggregateRoot<string> {
   /** ADR-0087 §2: the files the body shows inline (images) and names inline (files); none for a PLAIN body. */
   inlineReferences(): InlineReferences {
     return inlineReferencesOf(this.state.body, this.state.bodyFormat);
+  }
+
+  /**
+   * ADR-0072 §8 (decision D1): the body stops naming these files, whose retention ran out, and its search form follows. Nothing else changes: not the visibility,
+   * nor the delivery state, nor `attachmentIds` (the file stays listed, as expired), and no event. A PLAIN body has no references. `UNREADABLE`: a stored
+   * markdown that does not parse, a broken store whose body stays as it is.
+   */
+  forgetFiles(attachmentIds: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' | 'UNREADABLE' {
+    if (this.state.bodyFormat === 'PLAIN') return 'UNCHANGED';
+    const body = withoutAttachmentReferences(this.state.body, attachmentIds);
+    if (body === null) return 'UNREADABLE';
+    if (body === this.state.body) return 'UNCHANGED';
+    this.state.body = body;
+    this.searchForm = undefined;
+    return 'CHANGED';
   }
 
   /** The delivery state of a reply; `undefined` for a message that is not one. */

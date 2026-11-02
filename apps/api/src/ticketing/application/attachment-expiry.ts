@@ -7,11 +7,14 @@ import type { ScheduleTask } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { AttachmentRetentionStart } from '../domain/attachment.js';
 import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository, ExpirableTotals } from '../domain/attachment.repository.js';
+import type { MessageRepository } from '../domain/message.repository.js';
 import type { RetentionStartedTicket, TicketRepository } from '../domain/ticket.repository.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { AttachmentRetentionPolicy, AttachmentRetentionReader } from './ports/attachment-retention.reader.js';
@@ -86,6 +89,7 @@ export const expireTaskOf = (now: Date): ScheduleTask => ({ type: EXPIRE_ATTACHM
 export interface ExpireAttachmentsDeps {
   readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findById'>;
   readonly attachments: AttachmentRepository;
+  readonly messages: Pick<MessageRepository, 'findByTicket' | 'save'>;
   readonly store: AttachmentStore;
   readonly retention: AttachmentRetentionReader;
   readonly events: EventRecorder;
@@ -114,6 +118,11 @@ export interface ExpireAttachmentsDeps {
  * The marks of the files of one ticket and its `ticketing.attachments-expired` are written in ONE unit of work, after the bytes are gone: a run that dies
  * before it commits leaves `EXPIRING` rows, which the next run deletes again (idempotent), marks and records. So the event is recorded at least once and
  * never for a file still in the store. It answers when to run again: at once when a batch was full, else in a day.
+ *
+ * Decision D1 (ADR-0072 §8): that same unit of work takes the files' references out of the bodies of their ticket, so the name leaves the body when it leaves the
+ * row. The whole thread is read, because a reply undone before still names a file it let go. A body that cannot be written (another writer saved the message
+ * first) rolls the unit of work back: the rows stay `EXPIRING`, and the next run finds their bytes gone, then rewrites and marks them. Rewriting is idempotent
+ * and a claim given back never gets here. A reply still waiting to leave keeps its failure on delivery (`ATTACHMENTS_EXPIRED`), its state untouched.
  */
 export class ExpireAttachments {
   private readonly counter: ExpirableAttachmentsCounter;
@@ -209,8 +218,10 @@ export class ExpireAttachments {
       const productId = ticket.isSome() ? ticket.unwrap().productId : null;
       const { startsFrom } = policy;
       let expired: Attachment[] = [];
-      await unitOfWork.run(async () => {
+      const outcome = await unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
         expired = []; // the work may run again after a transient error
+        const forgot = await this.forgetFiles(ticketId, group, ctx);
+        if (forgot.isErr()) return forgot;
         for (const file of group) if (await attachments.markExpired(file.id, ctx.now)) expired.push(file);
         if (expired.length > 0) {
           const payload = { ticketId, attachmentIds: expired.map((file) => file.id), count: expired.length, bytes: expired.reduce((sum, file) => sum + file.size, 0), startsFrom };
@@ -218,9 +229,26 @@ export class ExpireAttachments {
         }
         return Ok(undefined);
       });
+      if (outcome.isErr()) {
+        logger.warn('attachment_expiry_body_conflict', { tenant: ctx.tenantId, ticket: ticketId });
+        continue; // rolled back: the rows stay claimed, and the next run finishes them
+      }
       totals.count += expired.length;
       totals.bytes += expired.reduce((sum, file) => sum + file.size, 0);
     }
+  }
+
+  /** Decision D1: every message of the ticket stops naming `files`; only a message whose body changed is written. */
+  private async forgetFiles(ticketId: string, files: readonly Attachment[], ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+    const ids = new Set(files.map((file) => file.id));
+    for (const message of await this.deps.messages.findByTicket(ticketId)) {
+      const outcome = message.forgetFiles(ids);
+      if (outcome === 'UNREADABLE') this.deps.logger.warn('attachment_expiry_body_unreadable', { tenant: ctx.tenantId, message: message.id });
+      if (outcome !== 'CHANGED') continue;
+      const saved = await this.deps.messages.save(message);
+      if (saved.isErr()) return Err(saved.unwrapErr());
+    }
+    return Ok(undefined);
   }
 }
 

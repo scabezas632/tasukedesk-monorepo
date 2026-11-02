@@ -178,6 +178,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Moves the markdown messages stored before their search form to the layout of ADR-0087 §9 once, in every organization location: each message keeps its tenant, in its own document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-11-01-001-expired-attachment-references.ts',
+    classes: [],
+    reason: 'Takes the references to files that already expired out of the stored markdown and search form of their messages (ADR-0072 §8), in every organization of a location.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',
