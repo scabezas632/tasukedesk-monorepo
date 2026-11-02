@@ -69,4 +69,6 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
 
 - `463e5856` assessed against `022f4c55`: tier medium, 196 lines, `under_budget`, so no review is due and it stays pending in the slice.
 
-Next step: pushing and opening the chain's PRs, which wait for the user.
+- Delivery changed by the user on 2026-11-02: all of it goes directly to `main`, so the chain and its PRs are dropped.
+
+Next step: none in this feature. Still unseen in dark: three Tasu poses, open menu specimens, and the setup, invitation and organization screens.
