@@ -340,6 +340,20 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
         expect((await tickets.findById(old)).unwrap().toSnapshot().excerpt).toBe(NO_TEXT);
       });
 
+      it('reads «(sin texto)» in the excerpt when the markers leave nothing but blanks', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const body = '[image: contrato-juan.png]\n\n\n[image: contrato-juan.png]';
+        const message = await mail(old, body, [{ text: '[image: contrato-juan.png]', attachmentId: gone }], [gone]);
+        await withExcerpt(old, excerptOf(body));
+
+        await run();
+
+        expect((await stored(message.id)).toSnapshot().body.trim()).toBe('');
+        expect((await tickets.findById(old)).unwrap().toSnapshot().excerpt).toBe(NO_TEXT);
+      });
+
       it('takes a quote of a registered label with a closing bracket in it out of a later message', async () => {
         due();
         const old = await ticket(1, daysAgo(91));

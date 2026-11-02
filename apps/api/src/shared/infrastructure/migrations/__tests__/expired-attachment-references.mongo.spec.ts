@@ -357,6 +357,18 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     });
   });
 
+  it('reads «(sin texto)» in an excerpt whose body the rewrite left with nothing but blanks', async () => {
+    await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+    const body = '[image: contrato-juan.png]\n\n\n[image: contrato-juan.png]';
+    await messages().insertOne(message('m1', 't1', { body }, { bodyFormat: 'PLAIN', email: { quoteStart: null, signatureStart: null, inlineImages: [{ start: 0, length: 26, attachmentId: GONE }] } }));
+    await tickets().insertOne({ _id: 't1', tenantId: ACME, pii: { excerpt: '[image: contrato-juan.png] [image: contrato-juan.png]' } });
+
+    await expiredAttachmentReferences.up(db, context);
+
+    expect(((await stored('m1'))?.['pii'] as { body: string }).body.trim()).toBe('');
+    expect(((await tickets().findOne({ _id: 't1' }))?.['pii'] as { excerpt: string }).excerpt).toBe('(sin texto)');
+  });
+
   it('takes out the whole marker of a registered label with a closing bracket in it, and leaves a remote image\'s', async () => {
     await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
     const body = '[image: foto [1].png] ya\n> [image: foto [1].png]\n> [image: logo [1].png]';

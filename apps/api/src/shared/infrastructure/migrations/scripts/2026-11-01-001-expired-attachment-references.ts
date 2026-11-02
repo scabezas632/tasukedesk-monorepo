@@ -167,7 +167,7 @@ async function plainWritesOf(db: MigrationDb, tenantId: unknown, ticketId: unkno
 /** ADR-0039: the excerpt of the ticket, where it came from a rewritten body. */
 async function excerptsFollow(db: MigrationDb, tenantId: unknown, ticketId: unknown, rewrites: readonly Rewrite[]): Promise<void> {
   for (const { before, after } of rewrites) {
-    const excerpt = excerptOf(after === '' ? NO_TEXT : after);
+    const excerpt = excerptOf(excerptOf(after) === '' ? NO_TEXT : after);
     if (excerpt !== excerptOf(before)) await db.collection<TicketRow>(TICKETS).updateOne({ _id: ticketId, tenantId, 'pii.excerpt': excerptOf(before) } as never, { $set: { 'pii.excerpt': excerpt } });
   }
 }

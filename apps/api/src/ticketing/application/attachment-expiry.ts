@@ -16,6 +16,7 @@ import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository, ExpirableTotals } from '../domain/attachment.repository.js';
 import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
+import { excerptOf } from '../domain/ticket.js';
 import type { RetentionStartedTicket, TicketRepository } from '../domain/ticket.repository.js';
 import type { TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
@@ -270,7 +271,7 @@ export class ExpireAttachments {
     const found = rewritten.length === 0 ? None : await this.deps.tickets.findById(ticketId);
     if (found.isNone()) return Ok(undefined);
     const ticket = found.unwrap();
-    const moved = rewritten.filter(({ before, after }) => ticket.excerptFollows(before, after === '' ? NO_TEXT : after)).length > 0;
+    const moved = rewritten.filter(({ before, after }) => ticket.excerptFollows(before, excerptOf(after) === '' ? NO_TEXT : after)).length > 0;
     return moved ? this.deps.tickets.save(ticket) : Ok(undefined);
   }
 
