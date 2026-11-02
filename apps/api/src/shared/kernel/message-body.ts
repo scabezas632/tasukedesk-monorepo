@@ -1,5 +1,5 @@
-import { attachmentReferencesOf, MAX_MARKDOWN_MESSAGE_BODY, parseMessageMarkdown, toPlainText, writeRejectionOf } from '@tasuke/contracts/message-markdown';
-import type { MarkdownDocument, MarkdownRejection, MessageBodyFormat, PlainTextOptions } from '@tasuke/contracts/message-markdown';
+import { attachmentReferencesOf, mapMarkdownDocument, MAX_MARKDOWN_MESSAGE_BODY, parseMessageMarkdown, toMessageMarkdown, toPlainText, writeRejectionOf } from '@tasuke/contracts/message-markdown';
+import type { MarkdownBlock, MarkdownDocument, MarkdownInline, MarkdownList, MarkdownListItem, MarkdownRejection, MessageBodyFormat, PlainTextOptions } from '@tasuke/contracts/message-markdown';
 import { Err, Ok } from './result.js';
 import type { Result } from './result.js';
 
@@ -57,4 +57,90 @@ export function searchTextOf(body: string, format: MessageBodyFormat): string {
 /** The inline references of a stored body: none for a PLAIN one. */
 export function inlineReferencesOf(body: string, format: MessageBodyFormat): InlineReferences {
   return format === 'PLAIN' ? { images: [], files: [] } : attachmentReferencesOf(documentOf(body));
+}
+
+/** Whether a run of inline nodes reads as anything: what a reader sees, no link address. */
+export const isVisibleInline = (nodes: readonly MarkdownInline[]): boolean => toPlainText({ blocks: [{ type: 'paragraph', children: nodes }] }, { linkAddresses: false }).trim() !== '';
+
+/** What a filled inline run keeps: empty texts and code spans go, a mark left with nothing goes, and so does a line left with nothing. */
+const withoutEmptied = (nodes: readonly MarkdownInline[]): MarkdownInline[] => {
+  const lines: MarkdownInline[][] = [[]];
+  for (const node of nodes) {
+    if (node.type === 'break') lines.push([]);
+    else if ((node.type === 'text' && node.value !== '') || (node.type === 'code' && node.value.trim() !== '') || node.type === 'image' || node.type === 'file') lines[lines.length - 1]?.push(node);
+    else if ('children' in node) {
+      const children = withoutEmptied(node.children);
+      if (children.length > 0) lines[lines.length - 1]?.push({ ...node, children });
+    }
+  }
+  return lines.filter(isVisibleInline).flatMap((line, position) => (position === 0 ? line : [{ type: 'break' as const }, ...line]));
+};
+
+type InlineRun = (nodes: readonly MarkdownInline[]) => MarkdownInline[];
+
+const listWithoutEmptied = (list: MarkdownList, run: InlineRun): MarkdownList | undefined => {
+  const items = list.items.flatMap((item): MarkdownListItem[] => {
+    const children = run(item.children);
+    const nested = item.list === null ? undefined : listWithoutEmptied(item.list, run);
+    return children.length === 0 && nested === undefined ? [] : [{ children, list: nested ?? null }];
+  });
+  return items.length === 0 ? undefined : { ...list, items };
+};
+
+/** The blocks without what a filled or rewritten run left empty: a heading, a list item, a quote, a code block with nothing. */
+export const blocksWithoutEmptied = (blocks: readonly MarkdownBlock[], run: InlineRun = withoutEmptied): MarkdownBlock[] =>
+  blocks.flatMap((block): MarkdownBlock[] => {
+    switch (block.type) {
+      case 'paragraph':
+      case 'heading': {
+        const children = run(block.children);
+        return children.length === 0 ? [] : [{ ...block, children }];
+      }
+      case 'list': {
+        const list = listWithoutEmptied(block, run);
+        return list === undefined ? [] : [list];
+      }
+      case 'quote': {
+        const children = blocksWithoutEmptied(block.children, run);
+        return children.length === 0 ? [] : [{ type: 'quote', children }];
+      }
+      case 'codeBlock':
+        return block.value.trim() === '' ? [] : [block];
+    }
+  });
+
+/** A filled run with what taking a reference out leaves behind closed: neighbouring texts joined, one space at their seam, none at the edges of a line. */
+const withoutGaps: InlineRun = (nodes) => {
+  const joined: MarkdownInline[] = [];
+  for (const node of withoutEmptied(nodes)) {
+    const last = joined.at(-1);
+    if (node.type === 'text' && last?.type === 'text') joined[joined.length - 1] = { type: 'text', value: last.value.endsWith(' ') ? last.value + node.value.replace(/^ +/, '') : last.value + node.value };
+    else joined.push(node);
+  }
+  return joined.flatMap((node, position): MarkdownInline[] => {
+    if (node.type !== 'text') return [node];
+    const startsLine = position === 0 || joined[position - 1]?.type === 'break';
+    const endsLine = position === joined.length - 1 || joined[position + 1]?.type === 'break';
+    const started = startsLine ? node.value.replace(/^[ \t]+/, '') : node.value;
+    const value = endsLine ? started.replace(/[ \t]+$/, '') : started;
+    return value === '' ? [] : [{ type: 'text', value }];
+  });
+};
+
+/**
+ * ADR-0072 §8 (decision D1): a stored markdown body without its references to `attachmentIds`, the files whose retention ran out. An image goes with its alt as
+ * a file goes with its name, whoever wrote it: the panel fills an alt from the file's base name, so it can hold that name, and no reader can tell one from the
+ * other. Clients treat a file a body does not reference as listed under the message, which shows «Adjunto expirado» with its type and size from their own i18n,
+ * so no word of that state is ever stored. What the reference leaves empty goes too (a mark, a line, a heading, a list item, a quote). A body that references
+ * none of them comes back exactly as it is; `null` for one that does not parse (a broken store: there is no reference to find in it).
+ */
+export function withoutAttachmentReferences(markdown: string, attachmentIds: ReadonlySet<string>): string | null {
+  const parsed = parseMessageMarkdown(markdown);
+  if (!parsed.ok) return null;
+  const { images, files } = attachmentReferencesOf(parsed.document);
+  if (![...images, ...files].some((id) => attachmentIds.has(id))) return markdown;
+  const rewritten = mapMarkdownDocument(parsed.document, {
+    inline: (node): MarkdownInline => ((node.type === 'image' || node.type === 'file') && attachmentIds.has(node.attachmentId) ? { type: 'text', value: '' } : node),
+  });
+  return toMessageMarkdown({ blocks: blocksWithoutEmptied(rewritten.blocks, withoutGaps) });
 }

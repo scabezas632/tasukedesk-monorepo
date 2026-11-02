@@ -1,5 +1,4 @@
-import { withoutAttachmentReferences } from '../../../kernel/canned-response-template.js';
-import { searchTextOf } from '../../../kernel/message-body.js';
+import { searchTextOf, withoutAttachmentReferences } from '../../../kernel/message-body.js';
 import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 
 /** Frozen with the migration: the names as they were when it was written, never imported from code that may change. */
