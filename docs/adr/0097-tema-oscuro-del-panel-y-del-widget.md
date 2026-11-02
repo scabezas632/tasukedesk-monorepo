@@ -1,7 +1,7 @@
 # ADR-0097: Tema oscuro del panel y del widget
 
 - Estado: Aceptada
-- Implementación: Pendiente (aceptada; todavía no hay código)
+- Implementación: Parcial (widget, §9-§16; falta el panel, §2-§8)
 - Fecha: 2026-11-02
 - Aceptada: 2026-11-02 (dueño del producto)
 - Relacionada con: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (§1: la paleta fija de las etiquetas)

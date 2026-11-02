@@ -147,7 +147,8 @@ Everything is written in one file, `src/theme/theme.ts`, and the colour test (`s
 
 | Property | Default | Drives |
 |---|---|---|
-| `--tasuke-accent` | `#1e3a8a` | Anything pressable: actions, quiet links, focus ring, caret, `accent-color`, selection tint, Support's letter rule. Never status. White text sits on it. |
+| `--tasuke-accent` | `#1e3a8a` | Anything pressable: actions, quiet links, focus ring, caret, `accent-color`, selection tint, Support's letter rule. Never status. `--tasuke-accent-ink` sits on it. |
+| `--tasuke-accent-ink` | `#ffffff` in light, `#12172b` in dark | Text on the accent. A host that sets its own accent keeps this at 4.5:1 or more against it. |
 | `--tasuke-font` | unset → inherits the page font through the shadow root | Interface text. |
 | `--tasuke-font-heading` | `--tasuke-font`, else inherited | h1–h3 and ticket numbers. |
 | `--tasuke-radius` | `10px` | Controls, inputs, the panel. Small radius is `min(radius, 6px)`. |
@@ -155,15 +156,21 @@ Everything is written in one file, `src/theme/theme.ts`, and the colour test (`s
 | `--tasuke-surface` | `#ffffff` | Background. |
 | `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white) | Edges of fields, selects and status labels, the list chevron and the topic elbow. |
 
-Private `--_*` names are internal and may change. Hosts style through the seven public properties and `::part`. A host that changes `--tasuke-ink` or `--tasuke-surface` keeps `--tasuke-edge` at 3:1 or more against its surface (WCAG 1.4.11), as it keeps its accent at 4.5:1 against white.
+Private `--_*` names are internal and may change. Hosts style through the eight public properties, the `theme` attribute and `::part`. A host that changes `--tasuke-ink` or `--tasuke-surface` keeps `--tasuke-edge` at 3:1 or more against its surface (WCAG 1.4.11), as it keeps its accent ink at 4.5:1 against its accent.
+
+### Themes (ADR-0097)
+
+The host chooses with `theme="light|dark|auto"`, on any element. Absent or unknown is light, and `auto` follows the visitor's `prefers-color-scheme`. The theme only changes the defaults, so a `--tasuke-*` the host sets wins in every theme.
+
+Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#12172b`, danger `#fda29b`, seal `#f0705f`. The shadow is mixed from black, because ink would glow on a dark surface. `themes.spec.ts` asserts the contrast of each pair in both themes.
 
 ## Colors
 
-The palette is neutral ink on white plus one host-owned accent. The only fixed colours are the danger red and the seal vermilion.
+The palette is neutral ink on surface plus one host-owned accent. The danger red and the seal vermilion have one value per theme and no public property.
 
 ### Primary
 - **Host Accent** (accent, default Planner Indigo): the colour of what can be pressed. Fills the action button and the launcher button and colours quiet links and the focus ring. In letters it appears only as Support's thin rule. Hover darkens it toward ink (accent-hover).
-- **Accent Ink** (accent-ink): fixed white text on the accent. Hosts must choose an accent with at least 4.5:1 against white.
+- **Accent Ink** (accent-ink): text on the accent, white in light and dark in the dark theme. Hosts that set their own accent keep at least 4.5:1 between the two.
 
 ### Tertiary
 - **Hanko Vermilion** (seal): the brand layer's one stamp, mirrored from the admin panel's `seal-solved`. The host cannot theme it.

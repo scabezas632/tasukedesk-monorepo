@@ -33,7 +33,6 @@ Delivery: `ask-on-risk`; chain strategy not chosen yet. Forecast: about 800 auth
   Firefox. WebKit not run: this machine lacks its system dependencies.
 - Dark palette: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#12172b`, danger `#fda29b`, seal `#f0705f`.
   Absent `theme` leaves `color-scheme` to the page (ADR §11), only declared themes set it.
-- Pending from T1, outside its edit surface: `packages/widget/DESIGN.md` still calls the accent ink a fixed white and has no dark
-  palette; the ADR `Implementación` should read `Parcial`.
+- `packages/widget/DESIGN.md` documents the themes; the ADR `Implementación` reads `Parcial`.
 
 Next step: T2.
