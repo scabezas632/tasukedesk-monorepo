@@ -357,6 +357,16 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     });
   });
 
+  it('takes out the whole marker of a registered label with a closing bracket in it, and leaves a remote image\'s', async () => {
+    await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+    const body = '[image: foto [1].png] ya\n> [image: foto [1].png]\n> [image: logo [1].png]';
+    await messages().insertOne(message('m1', 't1', { body }, { bodyFormat: 'PLAIN', email: { quoteStart: null, signatureStart: null, inlineImages: [{ start: 0, length: 21, attachmentId: GONE }] } }));
+
+    await expiredAttachmentReferences.up(db, context);
+
+    expect((await stored('m1'))?.['pii']).toEqual({ body: ' ya\n> [image: logo [1].png]' });
+  });
+
   it('does nothing on a database without expired files', async () => {
     await messages().insertOne(message('m1', 't1', { body: 'x', markdown: NAMING }));
     await expiredAttachmentReferences.up(db, context);

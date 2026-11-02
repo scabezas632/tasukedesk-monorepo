@@ -159,12 +159,22 @@ export interface PlainBodyLayout<M extends ImageMarker> {
   readonly markers: readonly M[];
 }
 
-const IMAGE_MARKER = /\[image: ([^\]\n]*)\]/g;
 const LINE_PREFIX = /^[\s>]*$/;
 
-/** The X of the marker registered at those offsets; `undefined` when they do not read as a marker. */
+/** The X of the marker registered at those offsets, which the intake measured, so X may hold a closing bracket; `undefined` when they do not read as a marker. */
 export function imageMarkerLabelOf(body: string, marker: ImageMarker): string | undefined {
-  return /^\[image: ([^\]\n]*)\]$/.exec(body.slice(marker.start, marker.start + marker.length))?.[1];
+  return /^\[image: ([^\n]*)\]$/.exec(body.slice(marker.start, marker.start + marker.length))?.[1];
+}
+
+/** Where `[image: X]` is written in `body`, for each X of `labels`: only what reads as one of them, so a remote image's marker is never found by its shape. */
+function labelSpansOf(body: string, labels: ReadonlySet<string>): Array<{ start: number; end: number }> {
+  const spans: Array<{ start: number; end: number }> = [];
+  for (const label of labels) {
+    if (label.includes('\n')) continue;
+    const text = `[image: ${label}]`;
+    for (let start = body.indexOf(text); start >= 0; start = body.indexOf(text, start + 1)) spans.push({ start, end: start + text.length });
+  }
+  return spans;
 }
 
 /** What removing the marker at `[start, end)` removes: its whole line when nothing but blanks or a quote's marks stand beside it, else the marker and one space before it. */
@@ -186,13 +196,19 @@ export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayo
   const leaving = layout.markers.filter(gone);
   const staying = layout.markers.filter((marker) => !gone(marker));
   const labels = new Set(names);
+  const registered: Array<{ start: number; end: number }> = [];
   for (const marker of leaving) {
     const label = imageMarkerLabelOf(layout.body, marker);
-    if (label !== undefined) labels.add(label);
+    if (label === undefined) continue;
+    labels.add(label);
+    registered.push({ start: marker.start, end: marker.start + marker.length });
   }
-  const cuts = [...layout.body.matchAll(IMAGE_MARKER)]
-    .filter((match) => !staying.some((marker) => marker.start === match.index) && (labels.has(match[1] ?? '') || leaving.some((marker) => marker.start === match.index)))
-    .map((match) => ({ start: match.index, end: match.index + match[0].length }));
+  const isStaying = ({ start, end }: { start: number; end: number }): boolean => staying.some((marker) => start < marker.start + marker.length && marker.start < end);
+  // In body order, the longest first where two start together; one overlapping a cut already taken is part of it.
+  const cuts = [...registered, ...labelSpansOf(layout.body, labels)]
+    .filter((span) => !isStaying(span))
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+    .reduce<Array<{ start: number; end: number }>>((taken, span) => (span.start < (taken.at(-1)?.end ?? 0) ? taken : [...taken, span]), []);
   if (leaving.length === 0 && cuts.length === 0) return layout;
   let { body, quoteStart, signatureStart } = layout;
   let markers = [...staying];

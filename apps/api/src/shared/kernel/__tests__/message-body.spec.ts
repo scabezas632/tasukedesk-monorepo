@@ -1,6 +1,6 @@
 import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { describe, expect, it } from 'vitest';
-import { checkMarkdownBody, documentOf, inlineReferencesOf, plainTextOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
+import { checkMarkdownBody, documentOf, imageMarkerLabelOf, inlineReferencesOf, plainTextOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
 
 const FILE = '01900000-0000-7000-8000-00000000f001';
 
@@ -143,6 +143,49 @@ describe('a PLAIN body without the markers of its expired files (ADR-0072 §8, A
     const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 14, attachmentId: 'gone' }, { start: 17, length: 14, attachmentId: 'kept' }]), gone);
     expect(out.body).toBe(' y [image: a.png]');
     expect(out.markers).toEqual([{ start: 3, length: 14, attachmentId: 'kept' }]);
+  });
+
+  describe('a label with a closing bracket in it, which the marker text does not end at', () => {
+    it.each([
+      ['foto [1].png', 'Mira [image: foto [1].png] ya', 'Mira ya'],
+      ['[juan] contrato.pdf', 'Mira [image: [juan] contrato.pdf] ya', 'Mira ya'],
+    ])('takes out the whole marker of %s, by its registered offsets', (label, body, expected) => {
+      const marker = markerAt(body, `[image: ${label}]`, 'gone');
+
+      expect(imageMarkerLabelOf(body, marker)).toBe(label);
+      expect(withoutImageMarkers(layoutOf(body, [marker]), gone).body).toBe(expected);
+    });
+
+    it('takes out a repeat and a quote of the registered label', () => {
+      const body = '[image: foto [1].png] y [image: foto [1].png]\n> [image: foto [1].png]';
+      expect(withoutImageMarkers(layoutOf(body, [{ start: 0, length: 21, attachmentId: 'gone' }]), gone).body).toBe(' y');
+    });
+
+    it('takes out a marker reading as the name of the expired file, which registered no offset', () => {
+      expect(withoutImageMarkers(layoutOf('Sigo\n> [image: [juan] contrato.pdf]', []), gone, new Set(['[juan] contrato.pdf'])).body).toBe('Sigo');
+    });
+
+    it('prefers the longest label that reads there, leaving nothing of it', () => {
+      expect(withoutImageMarkers(layoutOf('Sigo [image: foto [1].png]', []), gone, new Set(['foto [1', 'foto [1].png'])).body).toBe('Sigo');
+    });
+
+    it('moves the offsets by the whole marker', () => {
+      const body = 'Hola\n[image: foto [1].png]\nAna\n\nEl lunes:\n> x';
+      const out = withoutImageMarkers(layoutOf(body, [markerAt(body, '[image: foto [1].png]', 'gone')], { signatureStart: body.indexOf('Ana'), quoteStart: body.indexOf('El lunes') }), gone);
+      expect(out).toMatchObject({ body: 'Hola\nAna\n\nEl lunes:\n> x', signatureStart: 5, quoteStart: 10 });
+    });
+
+    it('keeps a remote image\'s marker whole when nothing names it, with or without brackets in its text (ADR-0073 §1)', () => {
+      const body = '[image: a.png] [image: logo [1].png] [image: remoto]';
+      expect(withoutImageMarkers(layoutOf(body, [{ start: 0, length: 14, attachmentId: 'gone' }]), gone).body).toBe(' [image: logo [1].png] [image: remoto]');
+    });
+
+    it('keeps a marker with that label registered to a file that stays', () => {
+      const body = '[image: foto [1].png] y [image: foto [1].png]';
+      const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 21, attachmentId: 'gone' }, { start: 24, length: 21, attachmentId: 'kept' }]), gone);
+      expect(out.body).toBe(' y [image: foto [1].png]');
+      expect(out.markers).toEqual([{ start: 3, length: 21, attachmentId: 'kept' }]);
+    });
   });
 
   it('drops a stored offset that does not read as a marker, leaving the text: it says nothing of where a name is', () => {
