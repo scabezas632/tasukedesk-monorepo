@@ -181,7 +181,7 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
   {
     file: 'shared/infrastructure/migrations/scripts/2026-11-01-001-expired-attachment-references.ts',
     classes: [],
-    reason: 'Takes the references to files that already expired out of the stored markdown and search form of their messages (ADR-0072 §8), in every organization of a location.',
+    reason: 'Takes the names of files that already expired out of stored bodies, PLAIN markers, excerpts, split copies and common-reply records (ADR-0072 §8), in every organization of a location.',
   },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
@@ -449,7 +449,7 @@ const fixtures = new Map([...CAUGHT.map(([, code], index) => [fixturePath(index)
 describe('architecture: repositories and readers reach MongoDB only through the tenant chokepoint (ADR-0030)', () => {
   let program: ts.Program;
   let fixtureProgram: ts.Program;
-  // Type-checking every source of the API takes a few seconds alone and minutes under the pre-commit hook's load: the limits only say how long to wait.
+  // Type-checking every source of the API takes a few seconds alone and minutes on a loaded machine: the limits only say how long to wait.
   beforeAll(() => {
     program = programOf(productionFiles.map((file) => `${SRC}${file}`));
     fixtureProgram = programOf([...fixtures.keys()], fixtures);

@@ -16,7 +16,7 @@ const NEUTRAL: Readonly<Record<string, string>> = {
 };
 
 /**
- * How long one integration file may take to build and start the panel. Each file builds it, and the pre-commit hook runs every package's suite at once, so on
+ * How long one integration file may take to build and start the panel. Each file builds it, so on
  * a loaded machine a build that takes a minute alone took more than four; the limit only says how long to wait, never what is tested.
  */
 export const PANEL_SETUP_TIMEOUT_MS = 600_000;
