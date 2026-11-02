@@ -18,6 +18,7 @@ import { EMPTY_ZENDESK_IMPORT_MAPPING, ZendeskImportSetup } from '../src/ticketi
 import type { ZendeskImportMapping } from '../src/ticketing/domain/zendesk-import-setup.js';
 import type { ZendeskImportSetupRepository } from '../src/ticketing/domain/zendesk-import-setup.repository.js';
 import { ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { twoTenantWorld } from './support/two-tenant-world.js';
 import type { WorldLocation } from './support/two-tenant-world.js';
@@ -57,6 +58,10 @@ const B_TOMBSTONE_NAME = 'Canary Deleted Rule B';
 const B_NOTICE_ID = '019a0000-0000-7000-8000-00000000b0b1';
 /** A resource of A pointed at something of B in the body: from A's side that id names nothing, so the request is not valid (the problem names the field). */
 const UNKNOWN_REFERENCE = 422;
+/** A list of tickets with nothing in it. */
+const NO_TICKETS = { items: [], nextCursor: null };
+/** What the retention's preview answers in each tenant: its own one detached signature image (see the world), never the other's too. */
+const ONE_SIGNATURE_FILE = { count: 1, bytes: FILES.png.length, signatureFiles: { count: 1, bytes: FILES.png.length } };
 
 /**
  * Every operation of the public API (`/v1`, from the app's own OpenAPI document) and how tenant A tries it against tenant B: B's ids in the path or the body, or a list
@@ -233,7 +238,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/installation/integration-content': () => [probe('attacker', 'GET', '/v1/installation/integration-content', 200)],
   'PUT /v1/installation/integration-content': () => [probe('attacker', 'PUT', '/v1/installation/integration-content', 200, { contentInIntegrations: false })],
   'GET /v1/installation/attachment-retention': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention', 200)],
-  'GET /v1/installation/attachment-retention/preview': () => [probe('attacker', 'GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', 200)],
+  'GET /v1/installation/attachment-retention/preview': () => [answering(probe('attacker', 'GET', '/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED', 200), ONE_SIGNATURE_FILE)],
   'PUT /v1/installation/attachment-retention': () => [probe('attacker', 'PUT', '/v1/installation/attachment-retention', 200, { days: 90, startsFrom: 'TICKET_RESOLVED', confirmedCount: 0 })],
   'POST /v1/installation/first-steps/dismissal': () => [probe('attacker', 'POST', '/v1/installation/first-steps/dismissal', 204)],
   'POST /v1/installation/first-steps/just-in-time': (_, b) => [probe('attacker', 'POST', '/v1/installation/first-steps/just-in-time', NOT_FOUND, { providerId: b.providerId })],
@@ -340,6 +345,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND, AUTOMATION_RULE_BODY),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'SET_TOPIC', topicId: b.topicId }] }),
     probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'SET_ASSIGNEE', agentId: b.bobId }] }),
+    // ADR-0091 §5: a rule of B's own product naming B's tag, which only the tenancy refuses to the attacker's forged role in it.
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'ADD_TICKET_TAG', tagId: b.tagId }] }),
+    probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules`, NOT_FOUND, { ...AUTOMATION_RULE_BODY, conditions: { all: [{ field: 'COMPANY_TAG', operator: 'IS', value: b.tagId }], any: [] } }),
+    // And B's tag is no tag of A's product, as an action or as a condition: the catalog is per product, so this holds by the catalog as well as by the tenant.
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'ADD_TICKET_TAG', tagId: b.tagId }] }),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, actions: [{ type: 'REMOVE_TICKET_TAG', tagId: b.tagId }] }),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, conditions: { all: [{ field: 'TICKET_TAG', operator: 'IS', value: b.tagId }], any: [] } }),
+    probe('attacker', 'POST', `/v1/products/${a.productId}/automation-rules`, UNKNOWN_REFERENCE, { ...AUTOMATION_RULE_BODY, conditions: { all: [], any: [{ field: 'COMPANY_TAG', operator: 'IS', value: b.tagId }] } }),
   ],
   'POST /v1/products/{productId}/automation-rules/reorder': (a, b) => [
     probe('attacker', 'POST', `/v1/products/${b.productId}/automation-rules/reorder`, NOT_FOUND, { ruleIds: [b.automationRuleId], expectedVersion: 1 }),
@@ -408,15 +421,27 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'DELETE /v1/teams/{teamId}/members/{agentId}': (_, b) => [probe('attacker', 'DELETE', `/v1/teams/${b.helpDeskId}/members/${b.bobId}`, NOT_FOUND)],
   // Tickets.
-  'GET /v1/tickets': (_, b) => [probe('attacker', 'GET', '/v1/tickets', 200), probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}`, 200)],
+  'GET /v1/tickets': (_, b) => [
+    probe('attacker', 'GET', '/v1/tickets', 200),
+    probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}`, 200),
+    // ADR-0091 §4: B's ticket has B's tag and its company has it too, so only the tenant keeps it from these filters.
+    answering(probe('attacker', 'GET', `/v1/tickets?tagId=${b.tagId}`, 200), NO_TICKETS),
+    answering(probe('attacker', 'GET', `/v1/tickets?companyTagId=${b.tagId}`, 200), NO_TICKETS),
+    answering(probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}&tagId=${b.tagId}`, 200), NO_TICKETS),
+    answering(probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}&companyTagId=${b.tagId}`, 200), NO_TICKETS),
+  ],
   'GET /v1/tickets/status-counts': (_, b) => [
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}`, 200),
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&statusIds=${b.statusId}`, 200),
+    answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&tagId=${b.tagId}`, 200), { counts: [] }),
+    answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&companyTagId=${b.tagId}`, 200), { counts: [] }),
   ],
   // ADR-0082 §5: the text search reads through the tenant chokepoint, like the list: B's tickets (whose subjects say «Canary Subject») never come back to A.
   'POST /v1/tickets/search': (_, b) => [
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject' }),
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', productId: b.productId }),
+    probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', tagId: [b.tagId] }),
+    probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', companyTagId: [b.tagId] }),
   ],
   // ADR-0082 §2: the organization's own search engine, read and chosen in A only (the store under test has no Atlas Search, so the text indexes are what A can choose).
   'GET /v1/ticket-search/engine': () => [probe('attacker', 'GET', '/v1/ticket-search/engine', 200)],
@@ -635,6 +660,13 @@ describe.each<[string, WorldLocation]>([
     const bossOfB = await world.tokenOf('b', b.bossId);
     expect(((await b.http.get('/v1/imports/zendesk/runs/current').set(bossOfB).expect(200)).body as { run: { id: string } }).run.id).toBe(zendeskOfB.runId);
     await b.http.get(`/v1/imports/zendesk/runs/${zendeskOfB.runId}/report`).set(bossOfB).expect(200);
+    // And B has what the tag probes look for: their empty answers in A are the tenancy, never tags that are not there.
+    for (const filter of [`tagId=${b.tagId}`, `companyTagId=${b.tagId}`]) {
+      const own = (await b.http.get(`/v1/tickets?productId=${b.productId}&${filter}`).set(bossOfB).expect(200)).body as { items: Array<{ id: string }> };
+      expect(own.items.map((item) => item.id)).toEqual([b.ticketId]);
+    }
+    expect(((await b.http.get(`/v1/products/${b.productId}/company-tags`).set(bossOfB).expect(200)).body as { items: unknown[] }).items).toHaveLength(1);
+    expect((await b.http.get('/v1/installation/attachment-retention/preview?days=30&startsFrom=UPLOADED').set(bossOfB).expect(200)).body).toEqual(ONE_SIGNATURE_FILE);
     attacker = await world.tokenOf('a', a.bossId);
     ROUTES['POST /v1/auth/exchange'] = () => [probe('anonymous', 'POST', '/v1/auth/exchange', 401, { subjectToken: subjectTokens.exchange })];
     ROUTES['POST /v1/auth/sessions'] = () => [probe('anonymous', 'POST', '/v1/auth/sessions', 401, { subjectToken: subjectTokens.session })];

@@ -27,6 +27,7 @@ import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistenc
 import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { RefreshTicketCompanyTags } from '../../src/ticketing/application/refresh-ticket-company-tags.js';
 import { SingleTenantRequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
 import { TENANT_CONTEXT } from '../../src/shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -102,10 +103,13 @@ export interface Tenant {
   readonly cannedResponseAttachmentId: string;
   /** An image of the product's signature (ADR-0087 §5), uploaded by the boss as `canary-<label>-logo.png`. */
   readonly signatureAttachmentId: string;
+  /** An image the signature dropped (ADR-0087 §5), detached 60 days ago: what the retention's preview counts from its detachment (ADR-0072 §10). */
+  readonly detachedSignatureAttachmentId: string;
   /** An automation rule of the product (ADR-0085), created by the boss with a canary name and note. */
   readonly automationRuleId: string;
   readonly statusId: string;
   readonly topicId: string;
+  /** A tag of the product (ADR-0091): the ticket has it (`tagIds`), and so has its company (a `company_tags` row, and the ticket's read field `companyTagIds`). */
   readonly tagId: string;
   /** An identity provider the tenant configured (ADR-0046), through which nobody signs in. */
   readonly providerId: string;
@@ -217,6 +221,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const topicId = await created(http.post(`/v1/products/${ids.productId}/topics`).set(boss).send({ name: `Canary Topic ${label}` }));
       const tagId = await created(http.post(`/v1/products/${ids.productId}/tags`).set(boss).send({ name: `Canary Tag ${label}` }));
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
+      // The tag on the ticket and on its company, read field included (the dispatchers are stopped: its refresh runs here), so that a filter or a list that ignores the tenant finds them.
+      await http.post(`/v1/tickets/${ticketId}/tags`).set(boss).send({ add: [tagId], remove: [] }).expect(200);
+      await http.put(`/v1/tickets/${ticketId}/customer-company`).set(boss).send({ companyId }).expect(204);
+      await http.put(`/v1/products/${ids.productId}/company-tags/${companyId}`).set(boss).send({ tagIds: [tagId] }).expect(200);
+      await tenants.run(tenantId, () => app.get(RefreshTicketCompanyTags).ofTicket(ticketId));
       const escalated = await http.post(`/v1/tickets/${ticketId}/escalations`).set(boss).send({ teamId: ids.specialistsId, reason: `Canary reason ${label}`, summary: `Canary summary ${label}` }).expect(201);
       const escalationId = (escalated.body as { escalationId: string }).escalationId;
       const relatedTicketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Related Subject ${label}`, body: `Canary related body of ${label}` }));
@@ -231,6 +240,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       );
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
+      const detachedSignatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-old-logo.png`));
+      await http.delete(`/v1/products/${ids.productId}/reply-settings/signature-attachments/${detachedSignatureAttachmentId}`).set(boss).expect(204);
       const automationRuleId = await created(
         http.post(`/v1/products/${ids.productId}/automation-rules`).set(boss).send({
           name: `Canary Rule ${label}`,
@@ -247,6 +258,9 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         _id: createHash('sha256').update(`state-of-${label.toLowerCase()}`).digest('hex') as never, tenantId: toBinary(tenantId), mailboxId: toBinary(mailboxId), agentId: toBinary(ids.bossId),
         codeVerifier: 'sealed-verifier-of-the-attempt', createdAt: clock.now(), expiresAt: new Date(clock.now().getTime() + 3_600_000), consumedAt: null,
       });
+      // Past the preview's 30 days and short of the 90 a probe of A saves, so no purge ever takes it. A forgery of time, since the clock is shared by both tenants.
+      const detached = await connection.collection('product_signature_attachments').updateOne({ _id: toBinary(detachedSignatureAttachmentId) }, { $set: { detachedAt: new Date(clock.now().getTime() - 60 * 86_400_000) } });
+      if (detached.matchedCount !== 1) throw new Error(`the world of tenant ${label} did not store its detached signature image`);
       const contact = await connection.collection('contacts').findOne({ tenantId: toBinary(tenantId) });
       const message = await connection.collection('messages').findOne({ ticketId: toBinary(ticketId) });
       if (contact === null || message === null) throw new Error(`the world of tenant ${label} has no contact or message`);
@@ -271,6 +285,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         cannedResponseId,
         cannedResponseAttachmentId,
         signatureAttachmentId,
+        detachedSignatureAttachmentId,
         automationRuleId,
         statusId,
         topicId,
@@ -282,7 +297,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
-          relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
