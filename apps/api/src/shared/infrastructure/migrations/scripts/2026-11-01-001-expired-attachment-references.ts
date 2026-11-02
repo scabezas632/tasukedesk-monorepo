@@ -1,12 +1,30 @@
-import { searchTextOf, withoutAttachmentReferences } from '../../../kernel/message-body.js';
+import { imageMarkerLabelOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../../../kernel/message-body.js';
 import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 
 /** Frozen with the migration: the names as they were when it was written, never imported from code that may change. */
 const ATTACHMENTS = 'attachments';
 const MESSAGES = 'messages';
+const TICKETS = 'tickets';
 const EXPIRED = 'EXPIRED';
 const MARKDOWN = 'MARKDOWN';
 const PAGE = 500;
+/** What a ticket keeps of a first message with no text (`NO_TEXT`), and the length of an excerpt. */
+const NO_TEXT = '(sin texto)';
+const EXCERPT_LENGTH = 140;
+const BLANKS = /[\s\p{Cc}]+/gu;
+const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
+/** The excerpt of a body, as `excerptOf` read it when this was written (ADR-0039). */
+function excerptOf(body: string): string {
+  const text = body.replace(BLANKS, ' ').trim();
+  if (text.length <= EXCERPT_LENGTH) return text;
+  let kept = '';
+  for (const { segment } of graphemes.segment(text)) {
+    if (kept.length + segment.length > EXCERPT_LENGTH) break;
+    kept += segment;
+  }
+  return kept.trimEnd();
+}
 
 interface AttachmentRow {
   _id: unknown;
@@ -20,6 +38,31 @@ interface MessageRow {
   pii: { markdown: string };
 }
 
+interface MarkerRow {
+  start: number;
+  length: number;
+  attachmentId: unknown;
+}
+
+interface PlainRow {
+  _id: unknown;
+  tenantId: unknown;
+  pii: { body: string };
+  email?: { quoteStart?: number | null; signatureStart?: number | null; inlineImages?: MarkerRow[] };
+}
+
+interface TicketRow {
+  _id: unknown;
+  tenantId: unknown;
+  pii?: { excerpt?: string };
+}
+
+/** A body this run rewrites, for the excerpt that came from it. */
+interface Rewrite {
+  before: string;
+  after: string;
+}
+
 /** The canonical text of a stored id, as the parser reads a reference: a BSON UUID, or the string a test may store. */
 const idTextOf = (value: unknown): string => (typeof value === 'string' ? value : (value as { toUUID(): { toHexString(): string } }).toUUID().toHexString());
 
@@ -31,7 +74,13 @@ const idTextOf = (value: unknown): string => (typeof value === 'string' ? value 
  *
  * Batched by `_id` pages of the `EXPIRED` files. The messages are read by organization and ticket, the prefix of the thread's index. Every write names the
  * organization and the body it read, so a message saved meanwhile keeps what it has. The version stays: nothing an aggregate holds in memory across this boot.
- * Idempotent: a body without the references comes back unchanged and is not written. A stored markdown body that does not parse is left as it is and counted
+ * Idempotent: a body without the references comes back unchanged and is not written.
+ *
+ * A PLAIN body names a file by its `[image: X]` marker (ADR-0073 §1). Its registered markers go with the fold's offsets moved, and so does any other marker that
+ * reads with one of their labels (a repeat, a later quote). A marker no offset ties to an expired file stays: that file's name left its row, so nothing says
+ * it stands for that file and not for a remote image, whose text ADR-0073 §1 keeps. A ticket's excerpt, which the search and the customer's subject read, follows a
+ * body it came from; it is written first, because a rerun no longer sees a rewritten body. Inside a ticket the bodies holding registered markers are written last, for
+ * the same reason: a rerun takes the labels from them. A stored markdown body that does not parse is left as it is and counted
  * in one warning, with no id or text (they are personal data).
  */
 export const expiredAttachmentReferences = {
@@ -58,6 +107,7 @@ export const expiredAttachmentReferences = {
       }
       for (const { tenantId, ticketId, ids } of tickets.values()) {
         const rows = await messages.find({ tenantId, ticketId, bodyFormat: MARKDOWN, 'pii.markdown': { $type: 'string' } } as never, { projection: { _id: 1, tenantId: 1, 'pii.markdown': 1 } }).toArray();
+        const rewrites: Rewrite[] = [];
         const writes = rows.flatMap((row) => {
           const markdown = withoutAttachmentReferences(row.pii.markdown, ids);
           if (markdown === null) {
@@ -65,13 +115,41 @@ export const expiredAttachmentReferences = {
             return [];
           }
           if (markdown === row.pii.markdown) return [];
+          rewrites.push({ before: row.pii.markdown, after: markdown });
           const update = { $set: { 'pii.markdown': markdown, 'pii.body': searchTextOf(markdown, MARKDOWN) } };
           return [{ updateOne: { filter: { _id: row._id, tenantId: row.tenantId, 'pii.markdown': row.pii.markdown } as never, update } }];
         });
+        const plain = await plainWritesOf(db, tenantId, ticketId, ids, rewrites);
+        await excerptsFollow(db, tenantId, ticketId, rewrites);
         if (writes.length > 0) await messages.bulkWrite(writes, { ordered: false });
+        if (plain.length > 0) await db.collection<PlainRow>(MESSAGES).bulkWrite(plain, { ordered: true });
       }
       if (files.length < page) break;
     }
     if (unreadable.size > 0) context?.log?.warn(`expired-attachment-references: ${String(unreadable.size)} markdown message bodies do not parse and keep their text`);
   },
 } satisfies Migration;
+
+/** The writes of the PLAIN bodies of a ticket that name `ids`, those holding registered markers last. Each is conditional on the body it read. */
+async function plainWritesOf(db: MigrationDb, tenantId: unknown, ticketId: unknown, ids: ReadonlySet<string>, rewrites: Rewrite[]) {
+  const rows = await db.collection<PlainRow>(MESSAGES).find({ tenantId, ticketId, bodyFormat: { $ne: MARKDOWN }, 'pii.body': /\[image: / } as never, { projection: { _id: 1, tenantId: 1, 'pii.body': 1, email: 1 } }).toArray();
+  const isGone = (marker: MarkerRow): boolean => ids.has(idTextOf(marker.attachmentId));
+  const labels = new Set(rows.flatMap((row) => (row.email?.inlineImages ?? []).filter(isGone).flatMap((marker) => imageMarkerLabelOf(row.pii.body, marker) ?? [])));
+  const holdsMarker = (row: PlainRow): boolean => (row.email?.inlineImages ?? []).some(isGone);
+  return [...rows.filter((row) => !holdsMarker(row)), ...rows.filter(holdsMarker)].flatMap((row) => {
+    const markers = row.email?.inlineImages ?? [];
+    const out = withoutImageMarkers({ body: row.pii.body, quoteStart: row.email?.quoteStart ?? null, signatureStart: row.email?.signatureStart ?? null, markers }, isGone, labels);
+    if (out.body === row.pii.body && out.markers.length === markers.length) return [];
+    rewrites.push({ before: row.pii.body, after: out.body });
+    const fold = row.email === undefined ? {} : { 'email.quoteStart': out.quoteStart, 'email.signatureStart': out.signatureStart, 'email.inlineImages': out.markers };
+    return [{ updateOne: { filter: { _id: row._id, tenantId: row.tenantId, 'pii.body': row.pii.body } as never, update: { $set: { 'pii.body': out.body, ...fold } } } }];
+  });
+}
+
+/** ADR-0039: the excerpt of the ticket, where it came from a rewritten body. */
+async function excerptsFollow(db: MigrationDb, tenantId: unknown, ticketId: unknown, rewrites: readonly Rewrite[]): Promise<void> {
+  for (const { before, after } of rewrites) {
+    const excerpt = excerptOf(after === '' ? NO_TEXT : after);
+    if (excerpt !== excerptOf(before)) await db.collection<TicketRow>(TICKETS).updateOne({ _id: ticketId, tenantId, 'pii.excerpt': excerptOf(before) } as never, { $set: { 'pii.excerpt': excerpt } });
+  }
+}

@@ -685,6 +685,17 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   /**
+   * ADR-0072 §8 (decision D1): a stored body was rewritten because a file it named expired. The excerpt follows it when it came from that body, whichever message
+   * that was; true when it changed. The search and `customerSubjectOf` read it, so the name must leave it too. No event: no fact of the ticket changed.
+   */
+  excerptFollows(before: string, after: string): boolean {
+    const excerpt = excerptOf(after);
+    if (this.state.excerpt !== excerptOf(before) || this.state.excerpt === excerpt) return false;
+    this.state = { ...this.state, excerpt };
+    return true;
+  }
+
+  /**
    * One more message, of either visibility, arrives (docs/03: `messageCount`, `lastMessageAt`). A CLOSED ticket is immutable
    * and a DISCARDED one takes nothing (ADR-0024). A SOLVED ticket does take it and stays SOLVED: moving it back to work is a
    * transition, which comes with the workflow evaluation of the next slice.

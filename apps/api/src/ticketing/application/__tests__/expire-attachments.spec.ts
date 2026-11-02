@@ -18,10 +18,11 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Attachment, AttachmentLimits, AttachmentRetentionStart, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
-import { Ticket } from '../../domain/ticket.js';
+import { customerSubjectOf, excerptOf, Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { ATTACHMENTS_EXPIRED, ATTACHMENTS_EXPIRED_TOTAL, EXPIRE_ATTACHMENTS_TASK, ExpireAttachments, expireTaskOf, expiryCutoffOf } from '../attachment-expiry.js';
 import type { AttachmentRetentionPolicy, AttachmentRetentionReader } from '../ports/attachment-retention.reader.js';
+import { NO_TEXT } from '../receive-email.js';
 
 const DAY_MS = 86_400_000;
 const NOW = new Date('2026-10-20T03:00:00.000Z');
@@ -242,6 +243,107 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
       await run();
 
       expect((await messages.findById(reply.id)).unwrap().toSnapshot().version).toBe(version);
+    });
+
+    describe('in a PLAIN e-mail, whose markers stand for its files (ADR-0073 §1)', () => {
+      const mail = async (ticketId: string, body: string, markers: ReadonlyArray<{ text: string; attachmentId: string }>, attachmentIds: readonly string[], offsets: { signatureStart?: number; quoteStart?: number } = {}): Promise<Message> => {
+        const inlineImages = markers.map(({ text, attachmentId }) => ({ start: body.indexOf(text), length: text.length, attachmentId }));
+        const email = { messageId: `${String(body.length)}.${String(attachmentIds.length)}@mail.example.org`, senderAuthenticated: true, quoteStart: offsets.quoteStart ?? null, truncated: false, rejectedAttachments: [], signatureStart: offsets.signatureStart ?? null, inlineImages };
+        const message = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: CONTACT, body, attachmentIds, email }, ctx()));
+        expectOk(await messages.save(message));
+        return message;
+      };
+      const stored = async (id: string) => (await messages.findById(id)).unwrap();
+      const withExcerpt = async (id: string, excerpt: string): Promise<void> => {
+        expectOk(await tickets.save(Ticket.fromSnapshot({ ...(await tickets.findById(id)).unwrap().toSnapshot(), excerpt })));
+      };
+
+      it('takes the marker out of the body and of what the search reads, and keeps the fold on the text it marked', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const kept = await file(2, old, daysAgo(100));
+        attachments.taken.add(kept);
+        const body = 'Mira\n[image: contrato-juan.png]\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x';
+        const message = await mail(old, body, [{ text: '[image: contrato-juan.png]', attachmentId: gone }, { text: '[image: logo.png]', attachmentId: kept }], [gone, kept], { signatureStart: body.indexOf('Ana'), quoteStart: body.indexOf('El lunes') });
+
+        await run();
+
+        const after = await stored(message.id);
+        const { body: text, email } = after.toSnapshot();
+        expect(text).toBe('Mira\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x');
+        expect(after.searchText()).not.toContain('contrato-juan');
+        expect(text.slice(email?.signatureStart as number).startsWith('Ana')).toBe(true);
+        expect(text.slice(email?.quoteStart as number).startsWith('El lunes')).toBe(true);
+        expect(email?.inlineImages).toEqual([{ start: text.indexOf('[image: logo.png]'), length: 17, attachmentId: kept }]);
+        expect(after.attachmentIds).toEqual([gone, kept]);
+      });
+
+      it('takes the file\'s name out of a later message that quotes it, which registered no marker for it', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const later = expectOk(Message.customerMessage({ ticketId: old, productId: PRODUCT, contactId: CONTACT, body: 'Sigo\n> [image: Jane Canary 1.pdf]\n> [image: logo remoto]' }, ctx()));
+        expectOk(await messages.save(later));
+
+        await run();
+
+        expect(stateOf(gone)?.state).toBe(AttachmentState.EXPIRED);
+        expect(await bodyOf(later.id)).toBe('Sigo\n> [image: logo remoto]');
+      });
+
+      it('takes a repeat and a quote of the label the file was registered with, though it is not its name', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const first = await mail(old, '[image: Foto] y [image: Foto]', [{ text: '[image: Foto]', attachmentId: gone }], [gone]);
+        const later = expectOk(Message.customerMessage({ ticketId: old, productId: PRODUCT, contactId: CONTACT, body: 'Sigo\n> [image: Foto]' }, ctx()));
+        expectOk(await messages.save(later));
+
+        await run();
+
+        expect(await bodyOf(first.id)).toBe(' y');
+        expect(await bodyOf(later.id)).toBe('Sigo');
+      });
+
+      it('takes the marker out of the excerpt the ticket keeps from that body, which the search and the customer\'s subject read', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const body = '[image: contrato-juan.png]\nMi factura';
+        await mail(old, body, [{ text: '[image: contrato-juan.png]', attachmentId: gone }], [gone]);
+        await withExcerpt(old, excerptOf(body));
+
+        await run();
+
+        const after = (await tickets.findById(old)).unwrap().toSnapshot();
+        expect(after.excerpt).toBe('Mi factura');
+        expect(customerSubjectOf(after)).toBe('Mi factura');
+      });
+
+      it('reads «(sin texto)» in the excerpt when the marker was the whole first message', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        const body = '[image: contrato-juan.png]';
+        await mail(old, body, [{ text: body, attachmentId: gone }], [gone]);
+        await withExcerpt(old, excerptOf(body));
+
+        await run();
+
+        expect((await tickets.findById(old)).unwrap().toSnapshot().excerpt).toBe(NO_TEXT);
+      });
+
+      it('leaves an excerpt that did not come from the rewritten body', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const gone = await file(1, old, daysAgo(100));
+        await mail(old, 'Sigo [image: x]', [{ text: '[image: x]', attachmentId: gone }], [gone]);
+
+        await run();
+
+        expect((await tickets.findById(old)).unwrap().toSnapshot().excerpt).toBe('Help');
+      });
     });
 
     it('leaves a PLAIN body as it is', async () => {

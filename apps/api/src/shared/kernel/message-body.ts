@@ -144,3 +144,68 @@ export function withoutAttachmentReferences(markdown: string, attachmentIds: Rea
   });
   return toMessageMarkdown({ blocks: blocksWithoutEmptied(rewritten.blocks, withoutGaps) });
 }
+
+/** Where an `[image: X]` marker stands in a PLAIN body (ADR-0073 §1). */
+export interface ImageMarker {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** A PLAIN body with the offsets measured on it: the quote, the signature and the markers the intake registered. */
+export interface PlainBodyLayout<M extends ImageMarker> {
+  readonly body: string;
+  readonly quoteStart: number | null;
+  readonly signatureStart: number | null;
+  readonly markers: readonly M[];
+}
+
+const IMAGE_MARKER = /\[image: ([^\]\n]*)\]/g;
+const LINE_PREFIX = /^[\s>]*$/;
+
+/** The X of the marker registered at those offsets; `undefined` when they do not read as a marker. */
+export function imageMarkerLabelOf(body: string, marker: ImageMarker): string | undefined {
+  return /^\[image: ([^\]\n]*)\]$/.exec(body.slice(marker.start, marker.start + marker.length))?.[1];
+}
+
+/** What removing the marker at `[start, end)` removes: its whole line when nothing but blanks or a quote's marks stand beside it, else the marker and one space before it. */
+function markerCutOf(text: string, start: number, end: number): { start: number; end: number } {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const newline = text.indexOf('\n', end);
+  const lineEnd = newline < 0 ? text.length : newline;
+  if (LINE_PREFIX.test(text.slice(lineStart, start)) && text.slice(end, lineEnd).trim() === '') return newline < 0 ? { start: Math.max(lineStart - 1, 0), end: lineEnd } : { start: lineStart, end: lineEnd + 1 };
+  return { start: text[start - 1] === ' ' ? start - 1 : start, end };
+}
+
+/**
+ * ADR-0072 §8 (decision D1), ADR-0073 §1: a PLAIN body without the markers `gone` selects, whose files expired, and every other marker that reads with their
+ * labels or with one of `names`, unless it is registered to a file that stays: a repeat the intake could not register, a quote of an earlier message. The X of a
+ * marker can be the file's name. The offsets follow the text: a signature left with nothing is none, and a registered offset that does not read as a marker is
+ * dropped and its text stays. Any other marker stays, because its text may say something (ADR-0073 §1).
+ */
+export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayout<M>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M> {
+  const leaving = layout.markers.filter(gone);
+  const staying = layout.markers.filter((marker) => !gone(marker));
+  const labels = new Set(names);
+  for (const marker of leaving) {
+    const label = imageMarkerLabelOf(layout.body, marker);
+    if (label !== undefined) labels.add(label);
+  }
+  const cuts = [...layout.body.matchAll(IMAGE_MARKER)]
+    .filter((match) => !staying.some((marker) => marker.start === match.index) && (labels.has(match[1] ?? '') || leaving.some((marker) => marker.start === match.index)))
+    .map((match) => ({ start: match.index, end: match.index + match[0].length }));
+  if (leaving.length === 0 && cuts.length === 0) return layout;
+  let { body, quoteStart, signatureStart } = layout;
+  let markers = [...staying];
+  // From the last: a cut moves nothing before it, so the offsets of the next one still hold.
+  for (const { start, end } of cuts.reverse()) {
+    const cut = markerCutOf(body, start, end);
+    const moved = (offset: number): number => (offset >= cut.end ? offset - (cut.end - cut.start) : Math.min(offset, cut.start));
+    body = body.slice(0, cut.start) + body.slice(cut.end);
+    quoteStart = quoteStart === null ? null : moved(quoteStart);
+    signatureStart = signatureStart === null ? null : moved(signatureStart);
+    markers = markers.map((marker) => ({ ...marker, start: moved(marker.start) }));
+  }
+  const ownEnd = quoteStart ?? body.length;
+  if (signatureStart !== null && (signatureStart >= ownEnd || body.slice(signatureStart, ownEnd).trim() === '')) signatureStart = null;
+  return { body, quoteStart, signatureStart, markers };
+}

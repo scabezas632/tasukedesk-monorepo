@@ -3,7 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, searchTextOf, withoutAttachmentReferences } from '../../shared/kernel/message-body.js';
+import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, plainTextOf, searchTextOf, imageMarkerLabelOf, withoutAttachmentReferences, withoutImageMarkers } from '../../shared/kernel/message-body.js';
 import type { InlineReferences, MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { cleanExternalId } from './ticket.js';
@@ -564,18 +564,39 @@ export class Message extends AggregateRoot<string> {
   }
 
   /**
-   * ADR-0072 §8 (decision D1): the body stops naming these files, whose retention ran out, and its search form follows. Nothing else changes: not the visibility,
-   * nor the delivery state, nor `attachmentIds` (the file stays listed, as expired), and no event. A PLAIN body has no references. `UNREADABLE`: a stored
-   * markdown that does not parse, a broken store whose body stays as it is.
+   * ADR-0072 §8 (decision D1): the body stops naming these files, whose retention ran out, and its search form follows. A MARKDOWN body loses its references; a
+   * PLAIN one its `[image: X]` markers (ADR-0073 §1), with the fold's offsets moved, and any other marker that reads as one of `names`. Nothing else changes: not the
+   * visibility, nor the delivery state, nor `attachmentIds` (the file stays listed, as expired), and no event. `UNREADABLE`: a stored markdown that does not
+   * parse, a broken store whose body stays as it is.
    */
-  forgetFiles(attachmentIds: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' | 'UNREADABLE' {
-    if (this.state.bodyFormat === 'PLAIN') return 'UNCHANGED';
+  forgetFiles(attachmentIds: ReadonlySet<string>, names: ReadonlySet<string> = new Set()): 'CHANGED' | 'UNCHANGED' | 'UNREADABLE' {
+    if (this.state.bodyFormat === 'PLAIN') return this.forgetMarkers(attachmentIds, names);
     const body = withoutAttachmentReferences(this.state.body, attachmentIds);
     if (body === null) return 'UNREADABLE';
     if (body === this.state.body) return 'UNCHANGED';
     this.state.body = body;
     this.searchForm = undefined;
     return 'CHANGED';
+  }
+
+  private forgetMarkers(attachmentIds: ReadonlySet<string>, names: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' {
+    const { body, email } = this.state;
+    const markers = email?.inlineImages ?? [];
+    const out = withoutImageMarkers({ body, quoteStart: email?.quoteStart ?? null, signatureStart: email?.signatureStart ?? null, markers }, (marker) => attachmentIds.has(marker.attachmentId), names);
+    if (out.body === body && out.markers.length === markers.length) return 'UNCHANGED';
+    this.state.body = out.body;
+    if (email !== undefined) this.state.email = { ...email, quoteStart: out.quoteStart, signatureStart: out.signatureStart, inlineImages: [...out.markers] };
+    this.searchForm = undefined;
+    return 'CHANGED';
+  }
+
+  /** ADR-0073 §1: the X of the markers registered to these files. It may be a file's name, or the alt its sender gave it. PERSONAL DATA, like the body. */
+  fileMarkerLabels(attachmentIds: ReadonlySet<string>): string[] {
+    const { body, email } = this.state;
+    return (email?.inlineImages ?? []).flatMap((marker) => {
+      const label = attachmentIds.has(marker.attachmentId) ? imageMarkerLabelOf(body, marker) : undefined;
+      return label === undefined ? [] : [label];
+    });
   }
 
   /** The delivery state of a reply; `undefined` for a message that is not one. */

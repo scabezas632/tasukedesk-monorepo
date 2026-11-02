@@ -1,6 +1,6 @@
 import { parseMessageMarkdown } from '@tasuke/contracts/message-markdown';
 import { describe, expect, it } from 'vitest';
-import { checkMarkdownBody, documentOf, inlineReferencesOf, plainTextOf, searchTextOf, withoutAttachmentReferences } from '../message-body.js';
+import { checkMarkdownBody, documentOf, inlineReferencesOf, plainTextOf, searchTextOf, withoutAttachmentReferences, withoutImageMarkers } from '../message-body.js';
 
 const FILE = '01900000-0000-7000-8000-00000000f001';
 
@@ -70,5 +70,65 @@ describe('a stored body without the references to its expired files (ADR-0072 §
 
   it('answers null for a body that does not parse: a broken store, no text to rewrite', () => {
     expect(without('<b>uno</b>')).toBeNull();
+  });
+});
+
+describe('a PLAIN body without the markers of its expired files (ADR-0072 §8, ADR-0073 §1)', () => {
+  const markerAt = (body: string, text: string, id: string) => ({ start: body.indexOf(text), length: text.length, attachmentId: id });
+  const gone = (marker: { attachmentId: string }): boolean => marker.attachmentId === 'gone';
+  const layoutOf = (body: string, markers: ReadonlyArray<{ start: number; length: number; attachmentId: string }>, offsets: { quoteStart?: number | null; signatureStart?: number | null } = {}) => ({ body, quoteStart: offsets.quoteStart ?? null, signatureStart: offsets.signatureStart ?? null, markers });
+
+  it('takes out a marker alone on its line, the whole line, and moves the offsets after it', () => {
+    const body = 'Hola\n[image: contrato.png]\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x';
+    const out = withoutImageMarkers(layoutOf(body, [markerAt(body, '[image: contrato.png]', 'gone'), markerAt(body, '[image: logo.png]', 'kept')], { signatureStart: body.indexOf('Ana'), quoteStart: body.indexOf('El lunes') }), gone);
+
+    expect(out.body).toBe('Hola\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x');
+    expect(out.body.slice(out.signatureStart as number, (out.signatureStart as number) + 3)).toBe('Ana');
+    expect(out.body.slice(out.quoteStart as number, (out.quoteStart as number) + 8)).toBe('El lunes');
+    expect(out.markers).toEqual([{ ...markerAt(out.body, '[image: logo.png]', 'kept') }]);
+  });
+
+  it('takes out a marker inside a line with the space before it, and a line left with none of two', () => {
+    const inside = 'Mira [image: contrato.png] ahora';
+    expect(withoutImageMarkers(layoutOf(inside, [markerAt(inside, '[image: contrato.png]', 'gone')]), gone).body).toBe('Mira ahora');
+    const both = 'Uno\n[image: a.png] [image: b.png]\nDos';
+    expect(withoutImageMarkers(layoutOf(both, [markerAt(both, '[image: a.png]', 'gone'), markerAt(both, '[image: b.png]', 'gone')]), gone).body).toBe('Uno\nDos');
+  });
+
+  it('leaves no signature when the signature was nothing but the marker', () => {
+    const body = 'Hola\n\n[image: firma.png]';
+    const out = withoutImageMarkers(layoutOf(body, [markerAt(body, '[image: firma.png]', 'gone')], { signatureStart: body.indexOf('[image') }), gone);
+    expect(out).toMatchObject({ signatureStart: null, markers: [] });
+    expect(out.body.trim()).toBe('Hola');
+    const quoted = 'Hola\n[image: firma.png]\nEl lunes:\n> x';
+    expect(withoutImageMarkers(layoutOf(quoted, [markerAt(quoted, '[image: firma.png]', 'gone')], { signatureStart: 5, quoteStart: quoted.indexOf('El lunes') }), gone)).toMatchObject({ signatureStart: null, quoteStart: 5, body: 'Hola\nEl lunes:\n> x' });
+  });
+
+  it('leaves an empty body when the marker was all it held', () => {
+    const body = '[image: contrato.png]';
+    expect(withoutImageMarkers(layoutOf(body, [markerAt(body, body, 'gone')]), gone).body).toBe('');
+  });
+
+  it('takes out a repeat of a removed marker, which the intake could not register, and any marker with one of the given names', () => {
+    const body = '[image: a.png] uno [image: a.png]\nEl lunes:\n> [image: viejo.pdf]\n> [image: otro]';
+    const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 14, attachmentId: 'gone' }]), gone, new Set(['viejo.pdf']));
+    expect(out.body).toBe(' uno\nEl lunes:\n> [image: otro]');
+  });
+
+  it('never takes out a marker registered to a file that stays, though it reads the same', () => {
+    const body = '[image: a.png] y [image: a.png]';
+    const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 14, attachmentId: 'gone' }, { start: 17, length: 14, attachmentId: 'kept' }]), gone);
+    expect(out.body).toBe(' y [image: a.png]');
+    expect(out.markers).toEqual([{ start: 3, length: 14, attachmentId: 'kept' }]);
+  });
+
+  it('drops a stored offset that does not read as a marker, leaving the text: it says nothing of where a name is', () => {
+    const body = 'Hola mundo';
+    const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 4, attachmentId: 'gone' }]), gone);
+    expect(out).toMatchObject({ body, markers: [] });
+  });
+
+  it('answers a body without markers as it is', () => {
+    expect(withoutImageMarkers(layoutOf('Hola', []), gone)).toEqual(layoutOf('Hola', []));
   });
 });

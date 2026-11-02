@@ -26,6 +26,7 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
   const context = { tenantIds: [], log: { warn: (line: string) => warnings.push(line) } };
   const messages = () => db.collection<Row>('messages');
   const attachments = () => db.collection<Row>('attachments');
+  const tickets = () => db.collection<Row>('tickets');
   const stored = (id: string) => messages().findOne({ _id: id });
 
   beforeAll(async () => {
@@ -36,7 +37,7 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     await database.close();
   });
   beforeEach(async () => {
-    await Promise.all([messages().deleteMany({}), attachments().deleteMany({})]);
+    await Promise.all([messages().deleteMany({}), attachments().deleteMany({}), tickets().deleteMany({})]);
     warnings.length = 0;
   });
 
@@ -107,6 +108,97 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     expect(warnings).toEqual(['expired-attachment-references: 1 markdown message bodies do not parse and keep their text']);
     expect(((await stored('broken'))?.['pii'] as { markdown: string }).markdown).toBe('<b>x</b>');
     expect(((await stored('m1'))?.['pii'] as { markdown: string }).markdown).not.toContain('contrato-juan');
+  });
+
+  describe('a PLAIN e-mail, whose markers stand for its files (ADR-0073 §1)', () => {
+    const MARKER = '[image: contrato-juan.png]';
+    const mail = (id: string, ticketId: string, body: string, email: Record<string, unknown>, tenantId = ACME): Row => message(id, ticketId, { body }, { bodyFormat: 'PLAIN', email: { messageId: `${id}@x`, quoteStart: null, signatureStart: null, inlineImages: [], ...email } }, tenantId);
+    const markerAt = (body: string, text: string, attachmentId: string) => ({ start: body.indexOf(text), length: text.length, attachmentId });
+
+    it('takes the marker of an expired file out of the body, moves the fold and keeps the marker of a file that stays', async () => {
+      await attachments().insertMany([attachment(GONE, 't1', 'EXPIRED'), attachment(KEPT, 't1', 'LINKED')]);
+      const body = `Mira\n${MARKER}\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x`;
+      await messages().insertOne(mail('m1', 't1', body, { signatureStart: body.indexOf('Ana'), quoteStart: body.indexOf('El lunes'), inlineImages: [markerAt(body, MARKER, GONE), markerAt(body, '[image: logo.png]', KEPT)] }));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      const after = 'Mira\nChau\n\nAna\n[image: logo.png]\n\nEl lunes:\n> x';
+      const row = await stored('m1');
+      expect(row?.['pii']).toEqual({ body: after });
+      expect(row?.['email']).toEqual({ messageId: 'm1@x', signatureStart: after.indexOf('Ana'), quoteStart: after.indexOf('El lunes'), inlineImages: [markerAt(after, '[image: logo.png]', KEPT)] });
+      expect(row?.['version']).toBe(3);
+    });
+
+    it('reads a message stored before the format as PLAIN', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      const body = `Mira ${MARKER} ya`;
+      const old = mail('m1', 't1', body, { inlineImages: [markerAt(body, MARKER, GONE)] });
+      delete old['bodyFormat'];
+      await messages().insertOne(old);
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await stored('m1'))?.['pii']).toEqual({ body: 'Mira ya' });
+    });
+
+    it('takes a repeat and a later quote of the registered label, and leaves a marker it cannot tie to the file', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      const body = `${MARKER} y ${MARKER}`;
+      await messages().insertMany([mail('m1', 't1', body, { inlineImages: [{ start: 0, length: MARKER.length, attachmentId: GONE }] }), mail('m2', 't1', `Sigo\n> ${MARKER}\n> [image: logo remoto]`, {})]);
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await stored('m1'))?.['pii']).toEqual({ body: ' y' });
+      expect((await stored('m2'))?.['pii']).toEqual({ body: 'Sigo\n> [image: logo remoto]' });
+    });
+
+    it('takes the name out of the excerpt that came from the body, and leaves any other, of any organization', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      const body = `${MARKER}\nMi factura`;
+      await messages().insertOne(mail('m1', 't1', body, { inlineImages: [markerAt(body, MARKER, GONE)] }));
+      await tickets().insertMany([
+        { _id: 't1', tenantId: ACME, version: 2, pii: { subject: null, excerpt: `${MARKER} Mi factura` } },
+        { _id: 't2', tenantId: GLOBEX, version: 2, pii: { subject: null, excerpt: `${MARKER} Mi factura` } },
+      ]);
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(await tickets().findOne({ _id: 't1' })).toEqual({ _id: 't1', tenantId: ACME, version: 2, pii: { subject: null, excerpt: 'Mi factura' } });
+      expect(((await tickets().findOne({ _id: 't2' }))?.['pii'] as { excerpt: string }).excerpt).toContain('contrato-juan');
+    });
+
+    it('reads «(sin texto)» in an excerpt whose first message was nothing but the marker', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      await messages().insertOne(mail('m1', 't1', MARKER, { inlineImages: [markerAt(MARKER, MARKER, GONE)] }));
+      await tickets().insertOne({ _id: 't1', tenantId: ACME, pii: { excerpt: MARKER } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(((await tickets().findOne({ _id: 't1' }))?.['pii'] as { excerpt: string }).excerpt).toBe('(sin texto)');
+    });
+
+    it('takes the name out of an excerpt a markdown body gave', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      const markdown = `Va [contrato-juan.pdf](attachment:${GONE}) firmado`;
+      await messages().insertOne(message('m1', 't1', { body: 'x', markdown }));
+      await tickets().insertOne({ _id: 't1', tenantId: ACME, pii: { excerpt: markdown } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(((await tickets().findOne({ _id: 't1' }))?.['pii'] as { excerpt: string }).excerpt).toBe('Va firmado');
+    });
+
+    it('is idempotent on a PLAIN body, with its offsets', async () => {
+      await attachments().insertOne(attachment(GONE, 't1', 'EXPIRED'));
+      const body = `${MARKER} y\nfin`;
+      await messages().insertOne(mail('m1', 't1', body, { quoteStart: body.indexOf('fin'), inlineImages: [markerAt(body, MARKER, GONE)] }));
+
+      await expiredAttachmentReferences.up(db, context);
+      const first = await stored('m1');
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(await stored('m1')).toEqual(first);
+    });
   });
 
   it('does nothing on a database without expired files', async () => {

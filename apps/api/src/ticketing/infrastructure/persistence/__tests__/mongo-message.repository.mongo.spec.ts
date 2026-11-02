@@ -130,6 +130,23 @@ describe('MongoMessageRepository', () => {
       expect((await repository.findById(message.id)).unwrap().toSnapshot()).toMatchObject({ visibility: message.visibility, attachmentIds: [FILE], version: 2 });
     });
 
+    it('rewrites a PLAIN body and the fold of its e-mail together when a file expires, leaving no marker stored (decision D1, ADR-0073 §1)', async () => {
+      await reset();
+      const body = 'Mira\n[image: contrato-juan.png]\nFirma';
+      const email = { messageId: 'plain-marker@mail.example.org', senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: body.indexOf('Firma'), inlineImages: [{ start: 5, length: 26, attachmentId: FILE }] };
+      const message = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body, attachmentIds: [FILE], email }, system()));
+      expectOk(await repository.save(message));
+
+      const stored = (await repository.findById(message.id)).unwrap();
+      expect(stored.forgetFiles(new Set([FILE]))).toBe('CHANGED');
+      expectOk(await repository.save(stored));
+
+      const raw = await rawOf(message.id);
+      expect(raw.pii).toEqual({ body: 'Mira\nFirma' });
+      expect(raw.email).not.toHaveProperty('inlineImages');
+      expect((await repository.findById(message.id)).unwrap().toSnapshot().email).toMatchObject({ signatureStart: 5, inlineImages: [] });
+    });
+
     it('keeps the stored search form through a state transition, never deriving it again from a body that cannot change', async () => {
       await reset();
       const reply = expectOk(Message.scheduleReply({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: '**Ya** salió', bodyFormat: 'MARKDOWN', signature: null, senderName: 'Ana', sendAt: new Date() }, system()));

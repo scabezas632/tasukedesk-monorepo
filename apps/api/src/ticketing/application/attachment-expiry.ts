@@ -7,7 +7,7 @@ import type { ScheduleTask } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
+import { Err, None, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
@@ -16,7 +16,9 @@ import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository, ExpirableTotals } from '../domain/attachment.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { RetentionStartedTicket, TicketRepository } from '../domain/ticket.repository.js';
+import type { TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
+import { NO_TEXT } from './receive-email.js';
 import type { AttachmentRetentionPolicy, AttachmentRetentionReader } from './ports/attachment-retention.reader.js';
 
 const DAY_MS = 86_400_000;
@@ -87,7 +89,7 @@ export const ATTACHMENTS_EXPIRED_TOTAL = counter('tasuke_attachments_expired_tot
 export const expireTaskOf = (now: Date): ScheduleTask => ({ type: EXPIRE_ATTACHMENTS_TASK, payload: {}, runAt: now, dedupeKey: EXPIRE_ATTACHMENTS_TASK });
 
 export interface ExpireAttachmentsDeps {
-  readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findById'>;
+  readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findById' | 'save'>;
   readonly attachments: AttachmentRepository;
   readonly messages: Pick<MessageRepository, 'findByTicket' | 'save'>;
   readonly store: AttachmentStore;
@@ -120,7 +122,7 @@ export interface ExpireAttachmentsDeps {
  * never for a file still in the store. It answers when to run again: at once when a batch was full, else in a day.
  *
  * Decision D1 (ADR-0072 §8): that same unit of work takes the files' references out of the bodies of their ticket, so the name leaves the body when it leaves the
- * row. The whole thread is read, because a reply undone before still names a file it let go. A body that cannot be written (another writer saved the message
+ * row. The whole thread is read, because a reply undone before still names a file it let go, and a later e-mail quotes one. A body that cannot be written (another writer saved the message
  * first) rolls the unit of work back: the rows stay `EXPIRING`, and the next run finds their bytes gone, then rewrites and marks them. Rewriting is idempotent
  * and a claim given back never gets here. A reply still waiting to leave keeps its failure on delivery (`ATTACHMENTS_EXPIRED`), its state untouched.
  */
@@ -218,7 +220,7 @@ export class ExpireAttachments {
       const productId = ticket.isSome() ? ticket.unwrap().productId : null;
       const { startsFrom } = policy;
       let expired: Attachment[] = [];
-      const outcome = await unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
+      const outcome = await unitOfWork.run(async (): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> => {
         expired = []; // the work may run again after a transient error
         const forgot = await this.forgetFiles(ticketId, group, ctx);
         if (forgot.isErr()) return forgot;
@@ -238,17 +240,29 @@ export class ExpireAttachments {
     }
   }
 
-  /** Decision D1: every message of the ticket stops naming `files`; only a message whose body changed is written. */
-  private async forgetFiles(ticketId: string, files: readonly Attachment[], ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+  /**
+   * Decision D1: every message of the ticket stops naming `files`, by reference or by marker, and the excerpt follows a body it came from; only what changed is
+   * written. The names are the files' own and the labels their markers were registered with, since a later message quotes them without registering any.
+   */
+  private async forgetFiles(ticketId: string, files: readonly Attachment[], ctx: DomainContext): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     const ids = new Set(files.map((file) => file.id));
-    for (const message of await this.deps.messages.findByTicket(ticketId)) {
-      const outcome = message.forgetFiles(ids);
+    const thread = await this.deps.messages.findByTicket(ticketId);
+    const names = new Set([...files.flatMap((file) => file.toSnapshot().filename ?? []), ...thread.flatMap((message) => message.fileMarkerLabels(ids))]);
+    const rewritten: Array<{ before: string; after: string }> = [];
+    for (const message of thread) {
+      const before = message.toSnapshot().body;
+      const outcome = message.forgetFiles(ids, names);
       if (outcome === 'UNREADABLE') this.deps.logger.warn('attachment_expiry_body_unreadable', { tenant: ctx.tenantId, message: message.id });
       if (outcome !== 'CHANGED') continue;
       const saved = await this.deps.messages.save(message);
       if (saved.isErr()) return Err(saved.unwrapErr());
+      rewritten.push({ before, after: message.toSnapshot().body });
     }
-    return Ok(undefined);
+    const found = rewritten.length === 0 ? None : await this.deps.tickets.findById(ticketId);
+    if (found.isNone()) return Ok(undefined);
+    const ticket = found.unwrap();
+    const moved = rewritten.filter(({ before, after }) => ticket.excerptFollows(before, after === '' ? NO_TEXT : after)).length > 0;
+    return moved ? this.deps.tickets.save(ticket) : Ok(undefined);
   }
 }
 
