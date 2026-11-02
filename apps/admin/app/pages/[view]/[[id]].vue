@@ -45,6 +45,7 @@ const route = useRoute();
 const router = useRouter();
 const api = useApi();
 const { products, productId, productList, view, agent } = useWorkspace();
+useHead({ title: () => (view.value ? t(`shell.queue.${view.value}`) : undefined) });
 const { lookup, directory, ready: directoryReady, error: directoryError, refresh: refreshDirectory } = useDirectory();
 const now = useNow();
 const cache = useTicketCache();

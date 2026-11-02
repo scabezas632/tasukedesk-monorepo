@@ -61,6 +61,7 @@ beforeEach(() => {
   });
   Object.assign(globalThis, {
     definePageMeta: () => undefined,
+    useHead: () => undefined,
     useRoute: () => route,
     useRouter: () => ({ replace: vi.fn(() => Promise.resolve()), push: vi.fn() }),
     useApi: () => api,

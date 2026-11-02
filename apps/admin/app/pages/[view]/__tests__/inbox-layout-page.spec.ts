@@ -83,6 +83,7 @@ beforeEach(() => {
   });
   Object.assign(globalThis, {
     definePageMeta: () => undefined,
+    useHead: () => undefined,
     useRoute: () => route,
     useRouter: () => ({ replace, push: vi.fn() }),
     useApi: () => api,

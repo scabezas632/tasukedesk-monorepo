@@ -42,6 +42,7 @@ let directoryState: { error: ReturnType<typeof ref<unknown>>; refresh: ReturnTyp
 let currentView: ReturnType<typeof ref<string>>;
 let replace: ReturnType<typeof vi.fn>;
 let listQueries: unknown[];
+let head: { title: () => string | undefined } | undefined;
 
 beforeEach(() => {
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
@@ -50,6 +51,7 @@ beforeEach(() => {
   currentView = ref('inbox');
   replace = vi.fn(() => Promise.resolve());
   listQueries = [];
+  head = undefined;
   workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
   directoryState = { error: ref(undefined), refresh: vi.fn() };
   const api = vi.fn((url: string, options?: { query?: unknown }) => {
@@ -62,6 +64,9 @@ beforeEach(() => {
   });
   Object.assign(globalThis, {
     definePageMeta: () => undefined,
+    useHead: (input: { title: () => string | undefined }) => {
+      head = input;
+    },
     useRoute: () => route,
     useRouter: () => ({ replace, push: vi.fn() }),
     useApi: () => api,
@@ -78,6 +83,18 @@ afterEach(() => {
 });
 
 const mountPage = () => mount(QueuePage, { attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } } });
+
+describe('the title of the browser tab', () => {
+  it.each(['inbox', 'assigned', 'unassigned', 'discarded'] as const)('names the %s queue, the same as the heading of the page', async (view) => {
+    currentView.value = view;
+    route.params.view = view;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(head?.title()).toBe(es.shell.queue[view]);
+    expect(wrapper.find('h1').text()).toBe(es.shell.queue[view]);
+    wrapper.unmount();
+  });
+});
 
 describe('the queue page when it cannot show a queue', () => {
   it('asks for no tickets when the agent has no product, and says so', async () => {
