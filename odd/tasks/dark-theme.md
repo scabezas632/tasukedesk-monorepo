@@ -25,7 +25,7 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
   Acceptance: dark block under `:root[data-theme='dark']`, no way to turn it on yet; contrast and layer tests cover both
   themes; a colour token without a dark value fails a test; chevron and logo adapted; `DESIGN.md` updated; `/_design`
   shows both.
-- [ ] T3 — Panel preference (ADR §3-§6). Route: to decide after T2.
+- [x] T3 — Panel preference (ADR §3-§6). Route: delegated (writer trigger: 2+ non-trivial files). Branch `feat/admin-theme-preference`.
   Acceptance: System, Light and Dark beside logout and on the login page; `localStorage`; System when storage is refused;
   applied before first paint; follows the system live; i18n in es and en; ADR `Implementación` set to `Completa`.
 
@@ -54,4 +54,12 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
   and disabled fields in light; the dark logo test does not prove the image loads.
 - S2 authored 879 changed lines (about 400 are not tests): the tokens, the layers and the both-theme specs do not split cohesively, so its PR carries a `size:exception` recommendation.
 
-Next step: the S2 follow-ups, then T3.
+- S2 follow-ups closed in `5624e878` on `feat/admin-dark-tokens`.
+- T3 done in `9147f651`, route delegated. Observed: admin typecheck and lint clean; test 4731 passed; `turbo run test:e2e --filter=admin` 213 passed, 27 skipped.
+  An earlier commit attempt was stopped by the harness for low memory, so the four checks ran one at a time before the commit.
+- New in T3 beyond the brief: `plugins/00.refused-storage.client.ts`, because `nuxt-auth-utils` reads `localStorage` unguarded and refused storage reached the 500 page.
+  Accepted gap: an open tab takes a change from another tab only on reload or on leaving `/_design`. `docs/17-notas-de-version.md` has no unreleased section, so it is untouched.
+- S3 authored about 1100 changed lines with the follow-ups (T3 is 328 outside tests): its PR also carries a `size:exception` recommendation.
+- Not seen in dark: three Tasu poses, open menu specimens, and the setup, invitation and organization screens. The panel's browser tests run on Chromium only.
+
+Next step: review of S3 (base: `573f1ef5`), then report. Pushing and opening the chain's PRs wait for the user.
