@@ -267,12 +267,18 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   todavía no se verificó en Gmail, Outlook y Apple Mail. Lo que escribe el cliente desde el widget sigue en texto plano.
   Una respuesta rápida insertada en una nota de la derivación entra como texto plano. Una respuesta escrita en Slack
   convierte la sangría en espacios de no separación y pierde los espacios al final de una línea.
-- **Verificación pendiente:** el contrato de Atlas Search (necesita un despliegue de Atlas), la encuesta a los agentes del
-  piloto y las suites de Playwright del panel y del widget sobre el formato, sin corrida registrada.
+- **Verificación pendiente:** el contrato de Atlas Search (necesita un despliegue de Atlas) y la encuesta a los agentes del
+  piloto. Las suites de Playwright del panel y del widget pasan, pero no ejercitan en un navegador el texto alternativo
+  editable, los archivos que devuelve el deshacer ni el motivo de rechazo en los compositores; eso lo cubren los tests de
+  componentes.
 - **Nombres de archivos expirados** ([ADR-0096](adr/0096-enmiendas-tras-la-revision-del-2026-11-01.md) §2). El nombre puede quedar en estos casos:
   - una marca `[image: X]` no registrada cuyo texto no es una etiqueta registrada ni el nombre exacto del archivo;
   - un mensaje posterior de un ticket dividido que cita una marca;
-  - un registro de respuesta común o una respuesta deshecha cuyos archivos se purgaron como `PENDING`.
+  - un registro de respuesta común o una respuesta deshecha cuyos archivos se purgaron como `PENDING`;
+  - una marca registrada con una longitud guardada incorrecta que termina en un `]` dentro de la etiqueta: queda el resto
+    del nombre. Con esa misma longitud incorrecta y una etiqueta con corchetes sin cerrar, el corte puede llevarse texto
+    hasta el siguiente `]` de la línea. El correo entrante siempre guarda la longitud medida, así que no se espera en
+    datos normales.
 
   Al revés, una marca no registrada de un archivo vivo con el mismo nombre que uno expirado pierde su texto.
 - **Filtro por etiqueta de empresa:** se actualiza poco después del cambio, no al instante
