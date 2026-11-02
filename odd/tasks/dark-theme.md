@@ -67,4 +67,6 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
   Observed: admin typecheck and lint clean; test 4739 passed; `turbo run test:e2e --filter=admin` 214 passed, 27 skipped.
   Accepted gap: while a choice is unsaved, a change from another tab is not picked up on leaving `/_design` until a later choice is saved or the page reloads.
 
-Next step: review `463e5856`. Then pushing and opening the chain's PRs, which wait for the user.
+- `463e5856` assessed against `022f4c55`: tier medium, 196 lines, `under_budget`, so no review is due and it stays pending in the slice.
+
+Next step: pushing and opening the chain's PRs, which wait for the user.
