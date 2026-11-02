@@ -3195,7 +3195,7 @@
     "sections": {
       "tokens-color": {
         "title": "Color",
-        "text": "El riel índigo, el lienzo neutro, las superficies blancas con su borde, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
+        "text": "El riel índigo, el lienzo neutro, las superficies con su borde, la tinta, la acción, la nota interna y los estados bloqueados. La acción es índigo y solo va en lo que se puede pulsar; el bermellón del sello no se usa para nada más."
       },
       "tokens-other": {
         "title": "Otros tokens",
