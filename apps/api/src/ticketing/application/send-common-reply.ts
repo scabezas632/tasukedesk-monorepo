@@ -3,10 +3,10 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { signatureImagesBytes } from '../../shared/kernel/reply-settings.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AttachmentState, checkMessageAttachments } from '../domain/attachment.js';
@@ -216,22 +216,17 @@ export class SendCommonReply {
       const s = file.toSnapshot();
       if (s.state !== AttachmentState.PENDING || s.ticketId !== origin.id || s.uploadedBy !== agentId || !file.isAvailable) return Err(new AttachmentNotAvailableError());
     }
-    const total = checkMessageAttachments(files, 'OUTBOUND', limits, await this.signatureImagesBytes(origin, bodyFormat));
+    const total = checkMessageAttachments(files, 'OUTBOUND', limits, await this.signatureBytes(origin, bodyFormat));
     if (total.isErr()) return total;
     return Ok(ids);
   }
 
-  /**
-   * ADR-0087 §7, the rule of `ReplyToCustomer`: the bytes of the images the signature shows, which leave with a MARKDOWN reply only. The fields of the template
-   * fill text and never change a reference, so the template answers without rendering it per ticket. A product without settings is the fan-out's to refuse.
-   */
-  private async signatureImagesBytes(origin: Ticket, format: MessageBodyFormat): Promise<number> {
+  /** ADR-0087 §7: the images of the origin's signature, by the template. A PLAIN record takes none, so its settings are not read; a product without settings is the fan-out's to refuse. */
+  private async signatureBytes(origin: Ticket, format: MessageBodyFormat): Promise<number> {
     if (format !== 'MARKDOWN') return 0;
     const found = await this.deps.settings.replySettingsFor(origin.productId as string);
     if (found.isNone()) return 0;
     const { signature, signatureFiles } = found.unwrap();
-    if (signature === null) return 0;
-    const shown = new Set(inlineReferencesOf(signature, 'MARKDOWN').images);
-    return signatureFiles.reduce((sum, file) => (shown.has(file.id) ? sum + file.size : sum), 0);
+    return signatureImagesBytes(signature, signatureFiles, format);
   }
 }

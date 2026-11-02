@@ -4,7 +4,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { renderSignature } from '../../shared/kernel/reply-signature.js';
-import { imageLabelOf, SenderNameOption } from '../../shared/kernel/reply-settings.js';
+import { imageLabelOf, SenderNameOption, signatureImagesBytes } from '../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -18,7 +18,7 @@ import { checkMessageAttachments } from '../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { InvalidMessageDataError, InvalidMessageMarkdownError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
-import { inlineReferencesOf, plainTextOf } from '../../shared/kernel/message-body.js';
+import { plainTextOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import type { CustomerChannelCheck } from './customer-channel-check.js';
 import { attachmentIdsOf, checkInlineImages, linkAttachments } from './link-attachments.js';
@@ -134,7 +134,7 @@ export class ReplyToCustomer {
         const linked = await linkAttachments({ attachments, limits }, attachmentIds, { messageId: message.id, ticketId: ticket.id, agentId, direction: 'OUTBOUND' });
         if (linked.isErr()) return linked;
         // The total of a reply fails here, before the undo window, and an `Err` rolls the link back. Only with files: a signature alone is nothing the agent can fix.
-        const total = checkMessageAttachments(linked.unwrap(), 'OUTBOUND', limits, signatureImagesBytes(product, signature, command.bodyFormat));
+        const total = checkMessageAttachments(linked.unwrap(), 'OUTBOUND', limits, signatureImagesBytes(signature, product.signatureFiles, command.bodyFormat));
         if (total.isErr()) return total;
       }
       await scheduler.schedule(deliveryTaskOf(message.id, sendAt));
@@ -164,13 +164,6 @@ export class ReplyToCustomer {
       senderName: product.senderName === SenderNameOption.PRODUCT_ONLY ? values.teamName : `${values.agentDisplayName} · ${values.productName}`,
     };
   }
-}
-
-/** The bytes of the images a reply's signature shows (ADR-0087 §7): they leave with a MARKDOWN reply only, and with its files they must fit in one e-mail. */
-function signatureImagesBytes(product: ProductReplySettings, signature: string | null, format: MessageBodyFormat): number {
-  if (signature === null || format !== 'MARKDOWN') return 0;
-  const shown = new Set(inlineReferencesOf(signature, 'MARKDOWN').images);
-  return product.signatureFiles.reduce((sum, file) => (shown.has(file.id) ? sum + file.size : sum), 0);
 }
 
 /** A rendered signature in the format of the reply's body: the markdown itself, or its plain text (ADR-0087 §7: links as `text <url>`, images by their label). */

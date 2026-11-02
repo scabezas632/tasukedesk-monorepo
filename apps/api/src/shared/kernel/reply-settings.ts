@@ -1,3 +1,6 @@
+import { inlineReferencesOf } from './message-body.js';
+import type { MessageBodyFormat } from './message-body.js';
+
 /**
  * How a product's replies to the customer leave (ADR-0008, ADR-0048 §8, decisions P4 and P6): the vocabulary products keeps and ticketing reads. The values
  * are configuration, not personal data.
@@ -23,6 +26,16 @@ export const imageLabelOf = (language: CustomerLanguage): ((alt: string) => stri
   const word = IMAGE_WORD[language];
   return (alt) => `[${word}: ${alt}]`;
 };
+
+/**
+ * ADR-0087 §7: the bytes of the images a reply's signature shows, which leave with a MARKDOWN reply only and must fit in one e-mail with its files. The ONE rule of
+ * `ReplyToCustomer` and `SendCommonReply`. The fields of a signature fill text and never change a reference, so a template answers as its rendered text does.
+ */
+export function signatureImagesBytes(signature: string | null, files: ReadonlyArray<{ readonly id: string; readonly size: number }>, format: MessageBodyFormat): number {
+  if (signature === null || format !== 'MARKDOWN') return 0;
+  const shown = new Set(inlineReferencesOf(signature, 'MARKDOWN').images);
+  return files.reduce((sum, file) => (shown.has(file.id) ? sum + file.size : sum), 0);
+}
 
 /**
  * What a reply quotes of the conversation (ADR-0073 §3): nothing (default; the customer's mail program already shows its history), or the last customer
