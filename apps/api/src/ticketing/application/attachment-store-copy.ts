@@ -59,7 +59,7 @@ export interface OrganizationCopyCounts {
   readonly tenantId: TenantId;
   /** Written into the current store and measured with the SHA-256 of its row. */
   readonly copied: number;
-  /** Not in the previous store, but already in the current one (uploaded after the change, or copied by hand). */
+  /** Already in the current one measuring the SHA-256 of its row (a run before copied it, it was uploaded after the change, or copied by hand): not written again. */
   readonly alreadyPresent: number;
   /** In neither store. */
   readonly missing: number;
@@ -146,8 +146,10 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
  * previous store to the current one, organization by organization and in `_id` order, and `--verify` counts what the current store still lacks.
  *
  * - A copy is checked with the SHA-256 the current store measured while it wrote, against the row's: a mismatch is not counted as copied and is reported by
- *   id. So is an attachment in neither store.
- * - Idempotent (writing an id twice replaces it) and resumable: after each row it records the row as the checkpoint of its organization and of the pair of
+ *   id. So is an attachment in neither store, and one the current store holds with another content when the previous one has nothing to replace it with.
+ * - A row whose copy already measures its SHA-256 is counted as already present and not written again, so a rerun over rows it walked before (a checkpoint held
+ *   by a claim, or lost) counts neither a copy nor a byte twice. A copy that does not measure it is written again from the previous store.
+ * - Idempotent and resumable: after each row it records the row as the checkpoint of its organization and of the pair of
  *   stores, and a rerun starts after it. A failure of a store (it throws) stops the run before the checkpoint moves, so the rerun tries that row again. A
  *   missing or mismatched row is a fact about the data, not a failure of the run: the checkpoint moves past it (a rerun would find the same), and `verify`,
  *   which ignores the checkpoint and measures what the current store holds, keeps reporting it until it is fixed.
@@ -155,7 +157,7 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
  *   never comes back. A withdraw the store fails is counted with the mismatches (by id, `attachment_copy_withdraw_failed`): the run is not complete, and
  *   the copy goes on.
  * - A row the expiry claimed (`EXPIRING`) is not copied, and the checkpoint stops moving at it, also when the claim came while its copy was written: a claim given
- *   back leaves a `LINKED` row that a checkpoint already past it would never copy. The rerun walks from there again (idempotent) and finds it copyable or gone. The
+ *   back leaves a `LINKED` row that a checkpoint already past it would never copy. The rerun walks from there again and finds it copyable or gone. The
  *   run is not complete while a claim is open, and neither is `verify`: a transition closed over one would leave a row given back without its bytes.
  */
 export class AttachmentStoreCopy {
@@ -195,7 +197,7 @@ export class AttachmentStoreCopy {
   }
 
   private async copyOrganization(tenantId: TenantId): Promise<OrganizationCopyCounts> {
-    const { previous, current, checkpoints, pair, log } = this.deps;
+    const { previous, checkpoints, pair, log } = this.deps;
     const counts = { copied: 0, alreadyPresent: 0, missing: 0, mismatched: 0, claimed: 0, bytes: 0 };
     const missingIds: string[] = [];
     const mismatchedIds: string[] = [];
@@ -216,6 +218,12 @@ export class AttachmentStoreCopy {
         continue;
       }
       const key: AttachmentContentKey = { tenantId, attachmentId: row.attachmentId };
+      const target = await this.targetCopyOf(key, row.sha256);
+      if (target === 'SAME') {
+        counts.alreadyPresent += 1;
+        if (!held) await checkpoints.advance(tenantId, pair, row.attachmentId);
+        continue;
+      }
       const content = await previous.open(key);
       if (content.isSome()) {
         const stored = await this.put(key, content.unwrap(), row.type);
@@ -240,21 +248,26 @@ export class AttachmentStoreCopy {
           mismatchedIds.push(row.attachmentId);
           log.warn(`attachment_copy_mismatch tenant=${tenantId} attachment=${row.attachmentId} bytes=${stored.size}`);
         }
+      } else if (target === 'DIFFERENT') {
+        counts.mismatched += 1;
+        mismatchedIds.push(row.attachmentId);
+        log.warn(`attachment_copy_mismatch tenant=${tenantId} attachment=${row.attachmentId}`);
       } else {
-        const already = await current.open(key);
-        if (already.isSome()) {
-          await release(already.unwrap());
-          counts.alreadyPresent += 1;
-        } else {
-          counts.missing += 1;
-          missingIds.push(row.attachmentId);
-          log.warn(`attachment_copy_missing tenant=${tenantId} attachment=${row.attachmentId}`);
-        }
+        counts.missing += 1;
+        missingIds.push(row.attachmentId);
+        log.warn(`attachment_copy_missing tenant=${tenantId} attachment=${row.attachmentId}`);
       }
       if (!held) await checkpoints.advance(tenantId, pair, row.attachmentId);
     }
     log.log(`attachments_copy_organization tenant=${tenantId} copied=${counts.copied} alreadyPresent=${counts.alreadyPresent} missing=${counts.missing} mismatched=${counts.mismatched} claimed=${counts.claimed} bytes=${counts.bytes}`);
     return { tenantId, ...counts, missingIds, mismatchedIds, claimedIds };
+  }
+
+  /** What the current store holds of a row, measured against its SHA-256 (ADR-0072 §4): only the measure proves a copy needs no writing. */
+  private async targetCopyOf(key: AttachmentContentKey, sha256: string): Promise<'ABSENT' | 'SAME' | 'DIFFERENT'> {
+    const copy = await this.deps.current.open(key);
+    if (copy.isNone()) return 'ABSENT';
+    return (await measure(copy.unwrap())).sha256 === sha256 ? 'SAME' : 'DIFFERENT';
   }
 
   /** Deletes a copy that must not stay; false when the store failed (its error is not logged: a store's message may carry a key or a host). */

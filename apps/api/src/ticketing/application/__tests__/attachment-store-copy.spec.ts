@@ -288,7 +288,7 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
   it('keeps one checkpoint per pair of stores: a copy towards another store starts from the beginning', async () => {
     await given(ACME, 1);
     await copier().copy();
-    const other = new AttachmentStoreCopy({ previous, current, source, checkpoints, pair: { previous: 'gridfs', current: 's3:aws/other/attachments' }, log: { log: () => undefined, warn: () => undefined } });
+    const other = new AttachmentStoreCopy({ previous, current: new CrashingStore(), source, checkpoints, pair: { previous: 'gridfs', current: 's3:aws/other/attachments' }, log: { log: () => undefined, warn: () => undefined } });
 
     expect((await other.copy()).total.copied).toBe(1);
   });
@@ -318,13 +318,68 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     expect(report.complete).toBe(false);
   });
 
-  it('copies again what an earlier run copied once its checkpoint is gone: writing an id twice replaces it', async () => {
+  it('counts what an earlier run copied as already present once its checkpoint is gone, measured and not written again', async () => {
     await given(ACME, 1);
     await copier().copy();
     checkpoints.last.clear();
+    const { puts } = current;
 
-    expect((await copier().copy()).total.copied).toBe(1);
+    expect((await copier().copy()).total).toMatchObject({ copied: 0, alreadyPresent: 1, bytes: 0 });
+    expect(current.puts).toBe(puts);
     expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(true);
+  });
+
+  describe('a rerun over rows it copied before, as one held by an open claim is (ADR-0072 §4)', () => {
+    it('writes nothing again and counts no copy or byte twice while the claim stays open, nor once it is given back', async () => {
+      const claimed = await given(ACME, 1);
+      for (const n of [2, 3]) await given(ACME, n);
+      source.change(ACME, idOf(1), AttachmentState.EXPIRING);
+      const first = await copier().copy();
+      expect(first.total).toMatchObject({ copied: 2, claimed: 1 });
+      const { puts } = current;
+
+      const held = await copier().copy();
+
+      expect(held.total).toMatchObject({ copied: 0, alreadyPresent: 2, claimed: 1, bytes: 0 });
+      expect(current.puts).toBe(puts);
+
+      source.change(ACME, idOf(1), AttachmentState.LINKED);
+      const released = await copier().copy();
+
+      expect(released.total).toMatchObject({ copied: 1, alreadyPresent: 2, claimed: 0, bytes: claimed.length });
+      expect(current.puts).toBe(puts + 1);
+      expect(released.complete).toBe(true);
+    });
+
+    it('writes a copy in the current store that does not measure the SHA-256 of its row again, from the previous store', async () => {
+      const bytes = await given(ACME, 1);
+      await current.put({ tenantId: ACME, attachmentId: idOf(1) }, [Buffer.from('corrupt')], { contentType: 'application/pdf' });
+
+      const report = await copier().copy();
+
+      expect(report.total).toMatchObject({ copied: 1, alreadyPresent: 0, mismatched: 0, bytes: bytes.length });
+      expect((await copier().verify()).complete).toBe(true);
+    });
+
+    it('reports a corrupt copy by id when the previous store has nothing to replace it with', async () => {
+      await given(ACME, 1, { inPrevious: false });
+      await current.put({ tenantId: ACME, attachmentId: idOf(1) }, [Buffer.from('corrupt')], { contentType: 'application/pdf' });
+
+      const report = await copier().copy();
+
+      expect(report.total).toMatchObject({ copied: 0, alreadyPresent: 0, mismatched: 1 });
+      expect(report.organizations[0]?.mismatchedIds).toEqual([idOf(1)]);
+      expect(report.complete).toBe(false);
+    });
+
+    it('reports a row whose previous content also fails its SHA-256, rather than taking either copy as good', async () => {
+      await given(ACME, 1, { storedSha: 'f'.repeat(64) });
+      await current.put({ tenantId: ACME, attachmentId: idOf(1) }, [Buffer.from('corrupt')], { contentType: 'application/pdf' });
+
+      const report = await copier().copy();
+
+      expect(report.total).toMatchObject({ copied: 0, alreadyPresent: 0, mismatched: 1 });
+    });
   });
 
   describe('verify', () => {
