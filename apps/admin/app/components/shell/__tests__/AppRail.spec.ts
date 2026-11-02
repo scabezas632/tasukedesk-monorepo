@@ -129,6 +129,20 @@ describe('the rail', () => {
     expect(wrapper.emitted('locale')).toEqual([['en']]);
   });
 
+  it('offers the theme beside the language and the logout, on the preference it is given (ADR-0097 §4)', async () => {
+    const wrapper = mountRail({ ...base, themePreference: 'dark' });
+    const foot = wrapper.get('.rail__foot');
+    const select = foot.get('[data-part="theme"] select');
+    expect((select.element as HTMLSelectElement).value).toBe('dark');
+    expect(foot.get('[data-part="theme"]').classes()).toContain('theme-select--rail');
+    await select.setValue('light');
+    expect(wrapper.emitted('theme')).toEqual([['light']]);
+  });
+
+  it('shows the system preference when it is given none', () => {
+    expect((mountRail(base).get('[data-part="theme"] select').element as HTMLSelectElement).value).toBe('system');
+  });
+
   it('passes the product chosen on', async () => {
     const wrapper = mountRail({ ...base, products: [...products, { id: 'p2', name: 'Alfa', prefix: 'ALF' }] });
     await wrapper.get('[data-part="trigger"]').trigger('click');

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import BrandLockup from '../components/shell/BrandLockup.vue';
+import ThemeSelect from '../components/shell/ThemeSelect.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
+import { useThemePreference } from '../composables/useThemePreference';
 import { providerLoginHref } from '../utils/login-destination';
 
 definePageMeta({ layout: false });
 
 const { t, te } = useI18n();
+const { preference: themePreference, choose: chooseTheme } = useThemePreference();
 onMounted(forgetAgentData); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
 const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
@@ -87,6 +90,11 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
           height="11rem"
         />
       </div>
+      <ThemeSelect
+        class="login__theme"
+        :model-value="themePreference"
+        @update:model-value="chooseTheme"
+      />
     </div>
   </main>
 </template>
@@ -109,6 +117,11 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
+}
+
+.login__theme {
+  justify-content: flex-end;
+  margin-top: var(--space-3);
 }
 
 .login__tagline {

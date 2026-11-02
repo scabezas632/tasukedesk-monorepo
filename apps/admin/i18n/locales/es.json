@@ -1141,6 +1141,14 @@
       }
     },
     "language": "Idioma",
+    "theme": {
+      "label": "Tema",
+      "options": {
+        "system": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      }
+    },
     "switcher": {
       "label": "Producto: {product}. Cambiar de producto",
       "search": "Buscar producto",

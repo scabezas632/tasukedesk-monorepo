@@ -1,6 +1,7 @@
 // Tasuke Desk admin panel: a SPA (ADR-0012) with a Nitro BFF. The browser never calls the API and never holds a token (auth-and-identity skill).
 // Only @tasuke/sdk may be imported from the workspace (ADR-0009, enforced by lint and `pnpm check:boundaries`).
 import type { NuxtModule } from 'nuxt/schema';
+import { themeHeadScript } from './app/utils/theme-preference';
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -36,6 +37,8 @@ export default defineNuxtConfig({
   ],
   app: {
     head: {
+      // ADR-0097 §6: the theme is on <html> before the first paint. `critical` keeps it ahead of the stylesheets; test/theme.spec.ts reads it in the delivered head.
+      script: [{ innerHTML: themeHeadScript, tagPriority: 'critical' }],
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },

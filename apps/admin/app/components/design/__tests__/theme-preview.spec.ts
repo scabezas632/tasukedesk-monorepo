@@ -2,17 +2,42 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
+import { createThemePreference } from '../../../composables/useThemePreference';
+import type { ThemePreferenceHandle } from '../../../composables/useThemePreference';
+import { readStoredThemePreference, resolveTheme, THEME_STORAGE_KEY } from '../../../utils/theme-preference';
 import { useThemePreview } from '../theme-preview';
 import type { PreviewTheme } from '../theme-preview';
 
 const root = document.documentElement;
 
-function preview() {
+/** The agent's theme as the panel keeps it: its own storage and system, and <html> for real. */
+function panel(options: { stored?: string; systemDark?: boolean } = {}) {
+  const values = new Map<string, string>(options.stored === undefined ? [] : [[THEME_STORAGE_KEY, options.stored]]);
+  const listeners = new Set<() => void>();
+  const media = {
+    matches: options.systemDark ?? false,
+    addEventListener: (_type: 'change', listener: () => void) => void listeners.add(listener),
+    removeEventListener: (_type: 'change', listener: () => void) => void listeners.delete(listener),
+  };
+  const preference = createThemePreference({ storage: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value) }, root, media });
+  preference.follow();
+  root.setAttribute('data-theme', resolveTheme(readStoredThemePreference({ getItem: (key) => values.get(key) ?? null, setItem: () => undefined }) ?? 'system', media.matches));
+  return {
+    preference,
+    store: (value: string) => values.set(THEME_STORAGE_KEY, value),
+    system: (dark: boolean): void => {
+      media.matches = dark;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+function preview(preference: ThemePreferenceHandle) {
   let pick: (theme: PreviewTheme) => void = () => undefined;
   const wrapper = mount(
     defineComponent({
       setup() {
-        const { theme } = useThemePreview();
+        const { theme } = useThemePreview(preference);
         pick = (value) => {
           theme.value = value;
         };
@@ -28,29 +53,57 @@ afterEach(() => {
 });
 
 describe('the theme preview of the catalog', () => {
-  it('leaves the page alone until a theme is picked', () => {
-    preview();
-    expect(root.hasAttribute('data-theme')).toBe(false);
+  it('leaves the theme of the agent on view until a theme is picked', () => {
+    const { preference } = panel({ stored: 'dark' });
+    preview(preference);
+    expect(root.getAttribute('data-theme')).toBe('dark');
   });
 
-  it('sets the picked theme on <html> and removes it when the page goes', async () => {
-    const { wrapper, pick } = preview();
+  it('sets the picked theme on <html> and gives the agent theirs back when the page goes', async () => {
+    const { preference } = panel({ stored: 'light' });
+    const { wrapper, pick } = preview(preference);
     pick('dark');
     await nextTick();
     expect(root.getAttribute('data-theme')).toBe('dark');
-    pick('light');
-    await nextTick();
-    expect(root.getAttribute('data-theme')).toBe('light');
     wrapper.unmount();
-    expect(root.hasAttribute('data-theme')).toBe(false);
+    expect(root.getAttribute('data-theme')).toBe('light');
   });
 
-  it('puts back a theme the panel had already set when the page goes', async () => {
-    root.setAttribute('data-theme', 'dark');
-    const { wrapper, pick } = preview();
+  it('gives back a dark theme after a light preview', async () => {
+    const { preference } = panel({ stored: 'dark' });
+    const { wrapper, pick } = preview(preference);
     pick('light');
     await nextTick();
     wrapper.unmount();
     expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('keeps the picked theme on view while the system changes, then gives back the one the system has now', async () => {
+    const { preference, system } = panel({ systemDark: false });
+    const { wrapper, pick } = preview(preference);
+    pick('light');
+    await nextTick();
+    system(true);
+    expect(root.getAttribute('data-theme')).toBe('light');
+    wrapper.unmount();
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    system(false);
+    expect(root.getAttribute('data-theme')).toBe('light');
+  });
+
+  it('gives back the preference of the moment when it changed in another tab meanwhile', async () => {
+    const { preference, store } = panel({ stored: 'light' });
+    const { wrapper, pick } = preview(preference);
+    pick('light');
+    await nextTick();
+    store('dark');
+    wrapper.unmount();
+    expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('never leaves <html> without a theme', () => {
+    const { preference } = panel();
+    preview(preference).wrapper.unmount();
+    expect(root.getAttribute('data-theme')).toBe('light');
   });
 });

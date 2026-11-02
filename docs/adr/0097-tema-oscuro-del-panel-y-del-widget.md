@@ -1,7 +1,7 @@
 # ADR-0097: Tema oscuro del panel y del widget
 
 - Estado: Aceptada
-- Implementación: Parcial (widget, §9-§16, y tokens del panel, §7-§8; falta la preferencia del panel, §3-§6)
+- Implementación: Completa
 - Fecha: 2026-11-02
 - Aceptada: 2026-11-02 (dueño del producto)
 - Relacionada con: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (§1: la paleta fija de las etiquetas)
@@ -137,6 +137,9 @@ neutros se mezclan a partir de la tinta y la superficie. Eso no alcanza para un 
 - `DESIGN.md` pasa a describir dos temas, incluida la excepción de las capas.
 - Hay que revisar a mano las pantallas con más color: bandeja, kanban, ticket y pizarra del flujo.
 - La preferencia no acompaña al agente entre navegadores: en uno nuevo vuelve a Sistema.
+- `nuxt-auth-utils` lee `localStorage` sin protegerse, lo que dejaba todo el panel en su página de error si el navegador
+  rechazaba el almacenamiento. Un plugin que corre antes lo reemplaza entonces por uno que dura solo la visita
+  (`utils/refused-storage.ts`).
 - Si el panel adopta más adelante una Content Security Policy, tendrá que permitir el script del `head`, por ejemplo con
   su hash. Hoy el panel no define una.
 

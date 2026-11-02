@@ -4,6 +4,7 @@ import type { LocationQueryRaw } from 'vue-router';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
+import { useThemePreference } from '../composables/useThemePreference';
 import { trackAgent } from '../utils/agent-data';
 import { helpDeskTeams, queueTeams } from '../utils/escalations';
 import { redirectToLogin } from '../utils/login-redirect';
@@ -14,6 +15,7 @@ import { currentSection } from '../utils/navigation';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 
 const { t, setLocale } = useI18n();
+const { preference: themePreference, choose: chooseTheme } = useThemePreference();
 const route = useRoute();
 const api = useApi();
 const { fetch: refreshSession } = useUserSession();
@@ -121,7 +123,9 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         :my-escalations="hasHelpDesk"
         :my-escalations-active="route.path === '/my-escalations'"
         @select-product="selectProduct"
+        :theme-preference="themePreference"
         @locale="(code: string) => setLocale(code as 'es' | 'en')"
+        @theme="chooseTheme"
         @logout="logout"
       >
         <template #notifications>

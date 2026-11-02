@@ -6,7 +6,9 @@ import type { NavItem, NavSection, ProductRef, SectionNavigation, View } from '.
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import type { IconName } from '../ui/UiIcon.vue';
+import type { ThemePreference } from '../../utils/theme-preference';
 import ProductSwitcher from './ProductSwitcher.vue';
+import ThemeSelect from './ThemeSelect.vue';
 
 /**
  * The indigo rail: the torii mark, the product in use, the views of the queue and the work entries, then the areas that depend on role (Producto, Organización: one link per section,
@@ -16,9 +18,10 @@ import ProductSwitcher from './ProductSwitcher.vue';
  * of the product, or its supervisors.
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
   {
     currentPath: '',
+    themePreference: 'system',
     triage: null,
     triageActive: false,
     escalations: false,
@@ -27,7 +30,7 @@ const props = withDefaults(
     myEscalationsActive: false,
   },
 );
-defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string] }>();
+defineEmits<{ 'select-product': [productId: string]; logout: []; locale: [locale: string]; theme: [preference: ThemePreference] }>();
 const { t, locale, locales } = useI18n();
 
 /** The page the agent is on, as the entries name it (a trailing slash, a query or a fragment does not move it). */
@@ -187,6 +190,11 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
           {{ option.name }}
         </option>
       </select>
+      <ThemeSelect
+        on-rail
+        :model-value="themePreference"
+        @update:model-value="$emit('theme', $event)"
+      />
       <UiButton
         variant="rail"
         data-part="logout"

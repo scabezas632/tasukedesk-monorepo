@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { THEME_STORAGE_KEY } from '../app/utils/theme-preference';
 import { startDesignServer } from './support/design-server';
 import type { DesignServer } from './support/design-server';
 import { message } from './support/messages';
@@ -133,7 +134,7 @@ test.describe('the component catalog, in development', () => {
     const html = page.locator('html');
     const ground = page.locator('[data-design-token="--color-ground"] .tok__value');
     const preview = page.getByRole('group', { name: message('design.theme.label') });
-    await expect(html).not.toHaveAttribute('data-theme');
+    await expect(html).toHaveAttribute('data-theme', 'light'); // the agent's theme, resolved before the first paint
     await expect(ground).toHaveText('#eceff6');
 
     await preview.getByRole('button', { name: message('design.theme.dark') }).click();
@@ -146,6 +147,42 @@ test.describe('the component catalog, in development', () => {
     await preview.getByRole('button', { name: message('design.theme.light') }).click();
     await expect(ground).toHaveText('#eceff6');
     await expect(page.locator('[data-design-catalog]')).toHaveCSS('background-color', 'rgb(236, 239, 246)');
+  });
+
+  /** Leaves the catalog the way the panel does, without a load that would run the script of the head again. */
+  const leaveWithinTheApp = (page: Page): Promise<void> =>
+    page.evaluate(async () => {
+      const container = document.querySelector('#__nuxt') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push(path: string): Promise<unknown> } } } } };
+      await container.__vue_app__.config.globalProperties.$router.push('/login');
+    });
+  const previewTheme = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
+    page.getByRole('group', { name: message('design.theme.label') }).getByRole('button', { name: message(`design.theme.${theme}`) }).click();
+
+  test('gives the agent their preference back on leaving, whatever was previewed', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.addInitScript((key) => localStorage.setItem(key, 'dark'), THEME_STORAGE_KEY);
+    await open(page);
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await previewTheme(page, 'light');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await leaveWithinTheApp(page);
+    await expect(page.locator('[data-design-catalog]')).toHaveCount(0);
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+  });
+
+  test('holds the preview while the system changes, and gives back the theme the system has on leaving', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await open(page);
+    const html = page.locator('html');
+    await previewTheme(page, 'light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await leaveWithinTheApp(page);
+    await expect(page.locator('[data-design-catalog]')).toHaveCount(0);
+    await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 
   test('lifts a dialog to the pop surface in dark and leaves it white in light', async ({ page }) => {
