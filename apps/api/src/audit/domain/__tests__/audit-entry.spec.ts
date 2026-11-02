@@ -70,6 +70,34 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf(payload)).toEqual({ ticketId: 't-1', productId: 'p-1', reason: 'SPAM', previousStatusId: 's-1', fromStatusId: 's-1', toStatusId: 's-2', from: 'NEW', to: 'OPEN' });
   });
 
+  // ADR-0091 §7: a change of a company's tags stays in the audit, so the trail must answer who added a tag. The set is ids, or it does not enter.
+  describe('the set of tag ids of a company (the one list the trail keeps)', () => {
+    const CHURN = '00000000-0000-7000-8000-0000000000a1';
+    const MIGRATION = '00000000-0000-7000-8000-0000000000a2';
+
+    it('keeps the ids, in their order, and an empty set: a company left with no tags is a fact too', () => {
+      expect(factsOf({ companyId: 'c-1', productId: 'p-1', tagIds: [MIGRATION, CHURN] })).toEqual({ companyId: 'c-1', productId: 'p-1', tagIds: [MIGRATION, CHURN] });
+      expect(factsOf({ tagIds: [] })).toEqual({ tagIds: [] });
+    });
+
+    it.each<[string, unknown]>([
+      ['a name', [CHURN, 'Riesgo de churn']],
+      ['an e-mail address', ['jane@acme.example.com']],
+      ['a number', [1]],
+      ['a nested list', [[CHURN]]],
+      ['an object', [{ id: CHURN }]],
+      ['null', [null]],
+      ['an id in capitals, which is not how an event carries it', [CHURN.toUpperCase()]],
+      ['a plain string instead of a list', CHURN],
+    ])('drops the whole value when it holds %s: an id or nothing', (_, tagIds) => {
+      expect(factsOf({ companyId: 'c-1', tagIds })).toEqual({ companyId: 'c-1' });
+    });
+
+    it.each(['ticketIds', 'agentIds', 'members', 'added', 'removed', 'emails', 'tags'])('does not open the trail to other lists: %s is dropped, even a list of ids', (key) => {
+      expect(factsOf({ companyId: 'c-1', [key]: [CHURN] })).toEqual({ companyId: 'c-1' });
+    });
+  });
+
   it('drops nested values: a summary has facts, not documents', () => {
     expect(factsOf({ id: 'x', nested: { a: 1 }, list: [1, 2], from: { a: 1 } })).toEqual({ id: 'x' });
   });

@@ -78,7 +78,7 @@ describe('company tags through the app: /v1/products/:productId/company-tags and
     expect(w.problem(await ofCompany(admin, UNKNOWN).expect(404)).code).toBe('COMPANY_NOT_FOUND');
   });
 
-  it('audits the change by ids (never a tag or company name), records nothing for the same set, and writes nothing to a ticket history', async () => {
+  it('audits the change with the set of tag ids (never a tag or company name), records nothing for the same set, and writes nothing to a ticket history', async () => {
     const admin = await world.productAdminOf(w.productA);
     const churn = await tag(admin, SECRET_TAG_NAME);
     const acme = await company(SECRET_COMPANY_NAME);
@@ -86,7 +86,7 @@ describe('company tags through the app: /v1/products/:productId/company-tags and
     await set(admin, acme, [churn]).expect(200);
     await w.dispatcher.drain();
     const entries = (await w.audit.listByAggregate('TagCatalog', w.productA)).filter((e) => e.eventType === 'products.company-tags-changed');
-    expect(entries.map((e) => e.facts)).toEqual([{ companyId: acme, productId: w.productA }]);
+    expect(entries.map((e) => [e.facts, e.actor.type])).toEqual([[{ companyId: acme, productId: w.productA, tagIds: [churn] }, 'AGENT']]); // who added it, and which
     const outbox = await w.connection.collection('outbox').find({ type: 'products.company-tags-changed' }).toArray();
     expect(outbox.map((e) => e.payload as unknown)).toEqual([{ companyId: acme, productId: w.productA, tagIds: [churn] }]);
     expect(await w.connection.collection('ticket_activity').countDocuments({ type: 'products.company-tags-changed' })).toBe(0);
