@@ -62,4 +62,7 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
 - S3 authored about 1100 changed lines with the follow-ups (T3 is 328 outside tests): its PR also carries a `size:exception` recommendation.
 - Not seen in dark: three Tasu poses, open menu specimens, and the setup, invitation and organization screens. The panel's browser tests run on Chromium only.
 
-Next step: review of S3 (base: `573f1ef5`), then report. Pushing and opening the chain's PRs wait for the user.
+- S3 review: tier medium, consent granted, one reliability lens, approved with no blocker. Reviewed range `573f1ef5..022f4c55`. Open suggestions, not accepted yet: the catalog stops
+  following the system before a theme is picked; resuming after a preview drops a choice whose write failed; the no-selector browser test does not wait for the page.
+
+Next step: the user decides on the three suggestions. Pushing and opening the chain's PRs wait for the user.
