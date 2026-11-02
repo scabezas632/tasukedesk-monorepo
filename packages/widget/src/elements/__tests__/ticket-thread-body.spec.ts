@@ -87,7 +87,8 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
     expect(text(items[0]?.querySelector('[part~="file-download"]'))).toBe('factura.pdf');
     expect(text(items[0]?.querySelector('[part~="file-size"]'))).toBe('1,2 MB');
     expect(items[1]?.querySelector('button')).toBeNull();
-    expect(text(items[1])).toBe('Adjunto expirado');
+    expect(text(items[1]?.querySelector('[part~="file-expired"]'))).toBe('Adjunto expirado');
+    expect(text(items[1]?.querySelector('[part~="file-size"]'))).toMatch(/^[a-z]+\/[\w.+-]+ · \d/); // its type and size, never a name (ADR-0072 §8)
     expect(letter.querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Archivos adjuntos');
   });
 
@@ -231,6 +232,7 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
     const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, lang: 'en' });
     expect(text(shadow(element).querySelector('[part~="inline-image-label"]'))).toBe('[image: chart]');
     expect(text(shadow(element).querySelector('[part~="file-expired"]'))).toBe('Expired attachment');
+    expect(text(shadow(element).querySelector('[part~="file-expired"] + [part~="file-size"]'))).toBe('image/png · 0 B');
     expect(shadow(element).querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Attached files');
   });
 });

@@ -542,12 +542,17 @@ export class TasukeTicketThread extends TasukeElement {
     </article>`;
   }
 
-  /** The files of a letter: name (a download) and size; a file whose retention ran out has no name left and is never offered (ADR-0072 §8). */
+  /** The files of a letter: name (a download) and size; a file whose retention ran out has no name left and is never offered, only its type and size (ADR-0072 §8). */
   private renderFiles(ticketId: string, files: readonly Attachment[], failure: (attachmentId: string) => string | undefined): TemplateResult {
     return html`<ul class="files" part="letter-files" aria-label=${this.t('thread.files')}>
       ${files.map((file) => {
         const available = withName(file);
-        if (available === undefined) return html`<li part="letter-file"><span class="file-expired" part="file-expired">${this.t('thread.fileExpired')}</span></li>`;
+        if (available === undefined) {
+          return html`<li part="letter-file">
+            <span class="file-expired" part="file-expired">${this.t('thread.fileExpired')}</span>
+            <span class="file-size" part="file-size">${file.contentType} · ${formatBytes(file.size, this.language)}</span>
+          </li>`;
+        }
         const error = failure(file.id);
         return html`<li part="letter-file">
           <button type="button" class="file-download" part="file-download" @click=${() => void this.download(ticketId, available)}>${available.filename}</button>
