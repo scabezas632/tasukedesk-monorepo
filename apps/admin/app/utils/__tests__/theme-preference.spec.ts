@@ -43,6 +43,12 @@ describe('the theme preference', () => {
     expect(() => storeThemePreference('dark', null)).not.toThrow();
   });
 
+  it('says whether the choice was kept', () => {
+    expect(storeThemePreference('dark', memory())).toBe(true);
+    expect(storeThemePreference('dark', blocked)).toBe(false);
+    expect(storeThemePreference('dark', null)).toBe(false);
+  });
+
   it('resolves to a theme: a choice is itself, and system follows the system', () => {
     expect(resolveTheme('light', true)).toBe('light');
     expect(resolveTheme('dark', false)).toBe('dark');

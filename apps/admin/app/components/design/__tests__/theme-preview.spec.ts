@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
+import type { Ref } from 'vue';
 import { createThemePreference } from '../../../composables/useThemePreference';
 import type { ThemePreferenceHandle } from '../../../composables/useThemePreference';
 import { readStoredThemePreference, resolveTheme, THEME_STORAGE_KEY } from '../../../utils/theme-preference';
@@ -33,19 +34,22 @@ function panel(options: { stored?: string; systemDark?: boolean } = {}) {
 }
 
 function preview(preference: ThemePreferenceHandle) {
-  let pick: (theme: PreviewTheme) => void = () => undefined;
+  let control: Ref<PreviewTheme> | undefined;
   const wrapper = mount(
     defineComponent({
       setup() {
-        const { theme } = useThemePreview(preference);
-        pick = (value) => {
-          theme.value = value;
-        };
+        control = useThemePreview(preference).theme;
         return () => null;
       },
     }),
   );
-  return { wrapper, pick };
+  return {
+    wrapper,
+    pick: (value: PreviewTheme): void => {
+      control!.value = value;
+    },
+    onView: (): PreviewTheme => control!.value,
+  };
 }
 
 afterEach(() => {
@@ -78,6 +82,30 @@ describe('the theme preview of the catalog', () => {
     expect(root.getAttribute('data-theme')).toBe('dark');
   });
 
+  it('follows a change of the system before any pick, with the control in step', () => {
+    const { preference, system } = panel({ systemDark: false });
+    const { onView } = preview(preference);
+    expect(onView()).toBe('light');
+    system(true);
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    expect(onView()).toBe('dark');
+    system(false);
+    expect(root.getAttribute('data-theme')).toBe('light');
+    expect(onView()).toBe('light');
+  });
+
+  it('stops following the system from the first pick, even of the theme already on view', async () => {
+    const { preference, system } = panel({ systemDark: true });
+    const { wrapper, pick, onView } = preview(preference);
+    pick('dark');
+    await nextTick();
+    system(false);
+    expect(root.getAttribute('data-theme')).toBe('dark');
+    expect(onView()).toBe('dark');
+    wrapper.unmount();
+    expect(root.getAttribute('data-theme')).toBe('light');
+  });
+
   it('keeps the picked theme on view while the system changes, then gives back the one the system has now', async () => {
     const { preference, system } = panel({ systemDark: false });
     const { wrapper, pick } = preview(preference);
@@ -96,6 +124,14 @@ describe('the theme preview of the catalog', () => {
     const { wrapper, pick } = preview(preference);
     pick('light');
     await nextTick();
+    store('dark');
+    wrapper.unmount();
+    expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('gives back the preference of the moment on leaving with nothing picked', () => {
+    const { preference, store } = panel({ stored: 'light' });
+    const { wrapper } = preview(preference);
     store('dark');
     wrapper.unmount();
     expect(root.getAttribute('data-theme')).toBe('dark');

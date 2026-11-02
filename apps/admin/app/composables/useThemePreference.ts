@@ -2,7 +2,7 @@ import { readonly, ref } from 'vue';
 import type { Ref } from 'vue';
 import { browserStorage } from '../utils/inbox-layout';
 import { DEFAULT_THEME_PREFERENCE, readStoredThemePreference, resolveTheme, storeThemePreference, SYSTEM_DARK_QUERY, THEME_ATTRIBUTE } from '../utils/theme-preference';
-import type { ThemePreference, ThemeStorage } from '../utils/theme-preference';
+import type { ResolvedTheme, ThemePreference, ThemeStorage } from '../utils/theme-preference';
 
 /** The system's answer to `prefers-color-scheme: dark`, kept up to date: a `MediaQueryList`. */
 export interface SystemTheme {
@@ -20,6 +20,8 @@ export interface ThemeEnvironment {
 
 export interface ThemePreferenceHandle {
   readonly preference: Readonly<Ref<ThemePreference>>;
+  /** The agent's theme as last applied: it holds still while the preference is suspended. */
+  readonly theme: Readonly<Ref<ResolvedTheme>>;
   /** Keeps the agent's choice and applies it. */
   readonly choose: (preference: ThemePreference) => void;
   /** Follows the system while the preference is system, starting from where it is now. Returns what removes the listener. */
@@ -31,10 +33,14 @@ export interface ThemePreferenceHandle {
 export function createThemePreference(environment: ThemeEnvironment): ThemePreferenceHandle {
   const { storage, root, media } = environment;
   const preference = ref<ThemePreference>(readStoredThemePreference(storage) ?? DEFAULT_THEME_PREFERENCE);
+  const theme = ref<ResolvedTheme>(resolveTheme(preference.value, media?.matches ?? false));
   let suspended = false;
+  let unsaved = false; // the storage refused the choice in memory, so whatever it holds is older
 
   const apply = (): void => {
-    if (!suspended) root.setAttribute(THEME_ATTRIBUTE, resolveTheme(preference.value, media?.matches ?? false));
+    if (suspended) return;
+    theme.value = resolveTheme(preference.value, media?.matches ?? false);
+    root.setAttribute(THEME_ATTRIBUTE, theme.value);
   };
   const onSystemChange = (): void => {
     if (preference.value === 'system') apply();
@@ -42,9 +48,10 @@ export function createThemePreference(environment: ThemeEnvironment): ThemePrefe
 
   return {
     preference: readonly(preference),
+    theme: readonly(theme),
     choose(next) {
       preference.value = next;
-      storeThemePreference(next, storage);
+      unsaved = !storeThemePreference(next, storage);
       apply();
     },
     follow() {
@@ -56,7 +63,7 @@ export function createThemePreference(environment: ThemeEnvironment): ThemePrefe
       suspended = true;
       return () => {
         suspended = false;
-        preference.value = readStoredThemePreference(storage) ?? preference.value; // another tab may have changed it; with nothing to read, what this visit picked stays
+        if (!unsaved) preference.value = readStoredThemePreference(storage) ?? preference.value; // another tab may have changed it; a choice the storage refused stays for this visit
         apply();
       };
     },

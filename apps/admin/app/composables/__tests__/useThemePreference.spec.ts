@@ -3,7 +3,7 @@ import { THEME_STORAGE_KEY } from '../../utils/theme-preference';
 import { createThemePreference } from '../useThemePreference';
 
 /** A browser in a box: a storage, the attribute of <html>, and a system whose theme the test can change. */
-function browser(options: { stored?: string; systemDark?: boolean; storage?: 'ok' | 'refused'; media?: boolean } = {}) {
+function browser(options: { stored?: string; systemDark?: boolean; storage?: 'ok' | 'refused' | 'full'; media?: boolean } = {}) {
   const values = new Map<string, string>(options.stored === undefined ? [] : [[THEME_STORAGE_KEY, options.stored]]);
   const listeners = new Set<() => void>();
   const media = {
@@ -15,17 +15,24 @@ function browser(options: { stored?: string; systemDark?: boolean; storage?: 'ok
   const refuse = (): never => {
     throw new Error('SecurityError');
   };
+  let full = options.storage === 'full';
   return {
     values,
     listeners,
     media,
     theme: () => attributes.get('data-theme'),
+    makeRoom(): void {
+      full = false;
+    },
     system(dark: boolean): void {
       media.matches = dark;
       for (const listener of listeners) listener();
     },
     environment: {
-      storage: options.storage === 'refused' ? { getItem: refuse, setItem: refuse } : { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) },
+      storage:
+        options.storage === 'refused'
+          ? { getItem: refuse, setItem: refuse }
+          : { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => (full ? refuse() : void values.set(key, value)) },
       root: { setAttribute: (name: string, value: string) => void attributes.set(name, value) },
       media: options.media === false ? null : media,
     },
@@ -58,6 +65,17 @@ describe('the theme preference of the panel', () => {
     expect(() => choose('dark')).not.toThrow();
     expect(preference.value).toBe('dark');
     expect(box.theme()).toBe('dark');
+  });
+
+  it('says which theme is on view, as it changes', () => {
+    const box = browser({ stored: 'dark' });
+    const { theme, choose, follow } = createThemePreference(box.environment);
+    expect(theme.value).toBe('dark');
+    follow();
+    choose('system');
+    expect(theme.value).toBe('light');
+    box.system(true);
+    expect(theme.value).toBe('dark');
   });
 
   it('is light on system when the browser cannot answer about the system', () => {
@@ -157,6 +175,39 @@ describe('the theme preference of the panel', () => {
       const resume = suspend();
       choose('dark');
       resume();
+      expect(box.theme()).toBe('dark');
+    });
+
+    it('keeps a choice a full storage refused on resuming, over the older value it still holds', () => {
+      const box = browser({ stored: 'light', storage: 'full' });
+      const { preference, choose, suspend } = createThemePreference(box.environment);
+      choose('dark');
+      suspend()();
+      expect(box.values.get(THEME_STORAGE_KEY)).toBe('light');
+      expect(preference.value).toBe('dark');
+      expect(box.theme()).toBe('dark');
+    });
+
+    it('picks up another tab again once a later choice was saved', () => {
+      const box = browser({ stored: 'light', storage: 'full' });
+      const { preference, choose, suspend } = createThemePreference(box.environment);
+      choose('dark');
+      box.makeRoom();
+      choose('dark');
+      box.values.set(THEME_STORAGE_KEY, 'light');
+      suspend()();
+      expect(preference.value).toBe('light');
+      expect(box.theme()).toBe('light');
+    });
+
+    it('picks up another tab on resuming when the choice in memory was saved', () => {
+      const box = browser({ systemDark: false });
+      const { preference, choose, suspend } = createThemePreference(box.environment);
+      choose('light');
+      const resume = suspend();
+      box.values.set(THEME_STORAGE_KEY, 'dark');
+      resume();
+      expect(preference.value).toBe('dark');
       expect(box.theme()).toBe('dark');
     });
   });

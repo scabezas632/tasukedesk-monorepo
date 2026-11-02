@@ -29,12 +29,17 @@ export function readStoredThemePreference(storage: ThemeStorage | null = browser
   }
 }
 
-/** Keeps the agent's choice in this browser. A storage that refuses it is not an error: the choice lasts for this visit, and the next one opens on system. */
-export function storeThemePreference(preference: ThemePreference, storage: ThemeStorage | null = browserStorage()): void {
+/**
+ * Keeps the agent's choice in this browser, and says whether it did. A storage that refuses it is not an error: the choice lasts for this visit, and the next one opens on what the storage holds
+ * (system, unless an older choice is still there).
+ */
+export function storeThemePreference(preference: ThemePreference, storage: ThemeStorage | null = browserStorage()): boolean {
+  if (storage === null) return false;
   try {
-    storage?.setItem(THEME_STORAGE_KEY, preference);
+    storage.setItem(THEME_STORAGE_KEY, preference);
+    return true;
   } catch {
-    // ADR-0097 §5: the panel still works, on what the agent picked until they leave.
+    return false; // ADR-0097 §5: the panel still works, on what the agent picked until they leave.
   }
 }
 

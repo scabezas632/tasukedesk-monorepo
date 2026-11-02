@@ -171,6 +171,30 @@ test.describe('the component catalog, in development', () => {
     await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 
+  test('follows the system until a theme is picked, with the control and the values in step', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await open(page);
+    const html = page.locator('html');
+    const ground = page.locator('[data-design-token="--color-ground"] .tok__value');
+    const darkControl = page.getByRole('group', { name: message('design.theme.label') }).getByRole('button', { name: message('design.theme.dark') });
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(darkControl).toHaveAttribute('aria-pressed', 'false');
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(darkControl).toHaveAttribute('aria-pressed', 'true');
+    await expect(ground).toHaveText('#12172b');
+
+    await previewTheme(page, 'dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false);
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await leaveWithinTheApp(page);
+    await expect(page.locator('[data-design-catalog]')).toHaveCount(0);
+    await expect(html).toHaveAttribute('data-theme', 'light');
+  });
+
   test('holds the preview while the system changes, and gives back the theme the system has on leaving', async ({ page }) => {
     test.setTimeout(240_000);
     await page.emulateMedia({ colorScheme: 'light' });

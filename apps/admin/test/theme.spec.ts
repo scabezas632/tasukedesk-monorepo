@@ -141,8 +141,11 @@ test.describe('system follows the system (ADR-0097 §3)', () => {
   test('changes live on a page with no selector', async ({ page }) => {
     await setSystem(page, 'light');
     await page.goto('/invitation');
+    await expect(page.getByRole('heading', { name: message('auth.invitation.title') })).toBeVisible();
+    await expect(page.getByTestId('invitation-error')).toHaveText(message('errors.INVITATION_INVALID')); // the page ended here, with no redirect to come
     await expect(theme(page)).toHaveAttribute('data-theme', 'light');
     await expect(selector(page)).toHaveCount(0);
+    // the app is mounted, so the plugin already ran its first apply: from here only its listener can repaint
     await setSystem(page, 'dark');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
   });
