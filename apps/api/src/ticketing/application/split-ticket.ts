@@ -26,6 +26,7 @@ import { loadTicket } from './load-ticket.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
+import { NO_TEXT } from './receive-email.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
@@ -69,7 +70,7 @@ const MAX_ATTEMPTS = 3;
  * is refused. Not a DISCARDED ticket (it takes nothing) nor one in triage. A CLOSED or SOLVED one may be the origin: the original does not change.
  *
  * The new ticket has the same product, contact and source as the original, the CURRENT level-1 team as owner (ADR-0025) and the default NEW status of the product on
- * its current workflow version, a number of its own, a copy of the body as its first message (PUBLIC, written by the contact) and `origin: SPLIT` naming the ticket and
+ * its current workflow version, a number of its own, a copy of the body without the markers of files (it carries none) as its first message (PUBLIC, written by the contact) and `origin: SPLIT` naming the ticket and
  * the message. The original is untouched: the message stays where it was, its status does not move and it records no event (`ticket-opened` of the new ticket is
  * what is announced, with the agent as its actor). Like `OpenTicket`, everything the use case can refuse by itself is refused before a number is spent.
  *
@@ -116,11 +117,12 @@ export class SplitTicket {
     const splittable = await this.splittable(original, command.messageId);
     if (splittable.isErr()) return splittable;
     const { message, contactId: authorContactId } = splittable.unwrap();
-    const { id: messageId, body } = message.toSnapshot();
+    const { id: messageId } = message.toSnapshot();
 
     const earlier = await this.tickets.findSplitOf(original.id, messageId);
     if (earlier.isSome()) return Ok({ ticketId: earlier.unwrap().id, number: earlier.unwrap().number, created: false });
 
+    const body = await this.copiedBody(message, original.id);
     const productId = original.productId as string; // a product ticket has one
     const ready = await this.intake.intakeFor(productId);
     if (ready.isNone()) return Err(new ProductNotAcceptingTicketsError(productId));
@@ -157,6 +159,16 @@ export class SplitTicket {
     const savedMessage = await this.messages.save(copy.unwrap());
     if (savedMessage.isErr()) return savedMessage;
     return Ok({ ticketId: ticket.id, number: ticket.number, created: true });
+  }
+
+  /**
+   * Decision D1 (ADR-0072 §8): the copy has no file and no expiry reaches it, so it says no marker of a file of the thread, the ones the message quotes included. A
+   * message that said nothing else reads as one with no text: a copy without files needs a body.
+   */
+  private async copiedBody(message: Message, ticketId: string): Promise<string> {
+    const thread = await this.messages.findByTicket(ticketId);
+    const body = message.bodyForCopy(new Set(thread.flatMap((other) => other.fileMarkerLabels(new Set(other.attachmentIds)))));
+    return body.trim() === '' ? NO_TEXT : body;
   }
 
   /** The message of THAT ticket that the customer wrote in public, with the contact who wrote it. A message of another ticket is "not found": it is named by the ticket it belongs to. */

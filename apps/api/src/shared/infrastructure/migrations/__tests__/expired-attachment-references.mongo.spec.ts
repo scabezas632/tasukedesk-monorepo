@@ -201,6 +201,51 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     });
   });
 
+  describe('the copy a split made of a message with markers (ADR-0035 §5)', () => {
+    const MARKER = '[image: contrato-juan.png]';
+    const original = (body: string, tenantId = ACME): Row => message('m1', 't1', { body }, { bodyFormat: 'PLAIN', email: { messageId: `${tenantId}@x`, quoteStart: null, signatureStart: null, inlineImages: [{ start: body.indexOf(MARKER), length: MARKER.length, attachmentId: GONE }] } }, tenantId);
+    const copy = (id: string, ticketId: string, body: string, tenantId = ACME): Row => message(id, ticketId, { body }, { bodyFormat: 'PLAIN', reply: null, author: { type: 'CONTACT' }, createdAt: new Date('2026-10-01T00:00:00Z') }, tenantId);
+    const split = (id: string, excerpt: string, tenantId = ACME): Row => ({ _id: id, tenantId, origin: { kind: 'SPLIT', ticketId: 't1', messageId: 'm1' }, pii: { excerpt } });
+    const excerptOfTicket = async (id: string) => ((await tickets().findOne({ _id: id }))?.['pii'] as { excerpt: string }).excerpt;
+
+    it.each([['EXPIRED'], ['LINKED']])('takes the marker out of the copy and its excerpt with the file %s, since no later expiry reaches a copy without files', async (state) => {
+      const body = `Hola\n${MARKER}\nGracias`;
+      await attachments().insertOne(attachment(GONE, 't1', state));
+      await messages().insertMany([original(body), copy('c1', 'split-1', body)]);
+      await tickets().insertOne(split('split-1', `Hola ${MARKER} Gracias`));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await stored('c1'))?.['pii']).toEqual({ body: 'Hola\nGracias' });
+      expect(await excerptOfTicket('split-1')).toBe('Hola Gracias');
+    });
+
+    it('reads «(sin texto)» when the marker was all the copy said', async () => {
+      await messages().insertMany([original(MARKER), copy('c1', 'split-1', MARKER)]);
+      await tickets().insertOne(split('split-1', MARKER));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await stored('c1'))?.['pii']).toEqual({ body: '(sin texto)' });
+      expect(await excerptOfTicket('split-1')).toBe('(sin texto)');
+    });
+
+    it('only touches the first message of the split ticket, of its own organization, and is idempotent', async () => {
+      const body = `Hola ${MARKER}`;
+      await messages().insertMany([original(body), copy('c1', 'split-1', body), { ...copy('c2', 'split-1', `Sigo ${MARKER}`), createdAt: new Date('2026-10-02T00:00:00Z') }, copy('other', 'split-1', body, GLOBEX)]);
+      await tickets().insertOne(split('split-1', body));
+
+      await expiredAttachmentReferences.up(db, context);
+      const first = await stored('c1');
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(first?.['pii']).toEqual({ body: 'Hola' });
+      expect(await stored('c1')).toEqual(first);
+      expect((await stored('c2'))?.['pii']).toEqual({ body: `Sigo ${MARKER}` });
+      expect((await stored('other'))?.['pii']).toEqual({ body });
+    });
+  });
+
   it('does nothing on a database without expired files', async () => {
     await messages().insertOne(message('m1', 't1', { body: 'x', markdown: NAMING }));
     await expiredAttachmentReferences.up(db, context);

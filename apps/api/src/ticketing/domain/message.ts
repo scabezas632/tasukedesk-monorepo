@@ -590,6 +590,16 @@ export class Message extends AggregateRoot<string> {
     return 'CHANGED';
   }
 
+  /**
+   * ADR-0035 §5, decision D1: the body as a copy on another ticket says it. The copy carries no file, and no expiry reaches it, so it says no marker of a file:
+   * neither its own nor one reading as `labels`. Any other marker stays, because its text may say something (ADR-0073 §1). PERSONAL DATA, like the body.
+   */
+  bodyForCopy(labels: ReadonlySet<string>): string {
+    if (this.state.bodyFormat !== 'PLAIN') return this.state.body;
+    const { body, email } = this.state;
+    return withoutImageMarkers({ body, quoteStart: null, signatureStart: null, markers: email?.inlineImages ?? [] }, () => true, labels).body;
+  }
+
   /** ADR-0073 §1: the X of the markers registered to these files. It may be a file's name, or the alt its sender gave it. PERSONAL DATA, like the body. */
   fileMarkerLabels(attachmentIds: ReadonlySet<string>): string[] {
     const { body, email } = this.state;

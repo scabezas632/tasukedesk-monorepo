@@ -47,6 +47,7 @@ interface MarkerRow {
 interface PlainRow {
   _id: unknown;
   tenantId: unknown;
+  bodyFormat?: string;
   pii: { body: string };
   email?: { quoteStart?: number | null; signatureStart?: number | null; inlineImages?: MarkerRow[] };
 }
@@ -54,6 +55,7 @@ interface PlainRow {
 interface TicketRow {
   _id: unknown;
   tenantId: unknown;
+  origin?: { ticketId: unknown };
   pii?: { excerpt?: string };
 }
 
@@ -79,7 +81,10 @@ const idTextOf = (value: unknown): string => (typeof value === 'string' ? value 
  * A PLAIN body names a file by its `[image: X]` marker (ADR-0073 §1). Its registered markers go with the fold's offsets moved, and so does any other marker that
  * reads with one of their labels (a repeat, a later quote). A marker no offset ties to an expired file stays: that file's name left its row, so nothing says
  * it stands for that file and not for a remote image, whose text ADR-0073 §1 keeps. A ticket's excerpt, which the search and the customer's subject read, follows a
- * body it came from; it is written first, because a rerun no longer sees a rewritten body. Inside a ticket the bodies holding registered markers are written last, for
+ * body it came from; it is written first, because a rerun no longer sees a rewritten body.
+ *
+ * A split ticket's first message is a copy of a customer's body and carries no file, so no expiry reaches it: it loses the labels of the registered markers of the
+ * original's thread, whatever state their files are in, as a split does now. This runs before any original is rewritten, while those markers are there. Inside a ticket the bodies holding registered markers are written last, for
  * the same reason: a rerun takes the labels from them. A stored markdown body that does not parse is left as it is and counted
  * in one warning, with no id or text (they are personal data).
  */
@@ -90,6 +95,7 @@ export const expiredAttachmentReferences = {
   async up(db: MigrationDb, context?: MigrationContext, page = PAGE): Promise<void> {
     const attachments = db.collection<AttachmentRow>(ATTACHMENTS);
     const messages = db.collection<MessageRow>(MESSAGES);
+    await splitCopiesForget(db, page);
     const unreadable = new Set<string>();
     let after: unknown;
     for (;;) {
@@ -151,5 +157,30 @@ async function excerptsFollow(db: MigrationDb, tenantId: unknown, ticketId: unkn
   for (const { before, after } of rewrites) {
     const excerpt = excerptOf(after === '' ? NO_TEXT : after);
     if (excerpt !== excerptOf(before)) await db.collection<TicketRow>(TICKETS).updateOne({ _id: ticketId, tenantId, 'pii.excerpt': excerptOf(before) } as never, { $set: { 'pii.excerpt': excerpt } });
+  }
+}
+
+/** The first message of every split ticket, without the labels of the registered markers of the thread it was copied from. */
+async function splitCopiesForget(db: MigrationDb, page: number): Promise<void> {
+  const tickets = db.collection<TicketRow>(TICKETS);
+  const messages = db.collection<PlainRow>(MESSAGES);
+  let after: unknown;
+  for (;;) {
+    const filter = { 'origin.kind': 'SPLIT', ...(after === undefined ? {} : { _id: { $gt: after } }) };
+    const splits = await tickets.find(filter as never, { projection: { _id: 1, tenantId: 1, origin: 1 }, sort: { _id: 1 }, limit: page }).toArray();
+    for (const { _id: ticketId, tenantId, origin } of splits) {
+      const thread = await messages.find({ tenantId, ticketId: origin?.ticketId, 'email.inlineImages.0': { $exists: true } } as never, { projection: { 'pii.body': 1, email: 1 } }).toArray();
+      const labels = new Set(thread.flatMap((row) => (row.email?.inlineImages ?? []).flatMap((marker) => imageMarkerLabelOf(row.pii.body, marker) ?? [])));
+      if (labels.size === 0) continue;
+      const [first] = await messages.find({ tenantId, ticketId } as never, { projection: { 'pii.body': 1, bodyFormat: 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 }).toArray();
+      if (first === undefined || first.bodyFormat === MARKDOWN) continue;
+      const cut = withoutImageMarkers({ body: first.pii.body, quoteStart: null, signatureStart: null, markers: [] }, () => true, labels).body;
+      if (cut === first.pii.body) continue;
+      const body = cut.trim() === '' ? NO_TEXT : cut;
+      await excerptsFollow(db, tenantId, ticketId, [{ before: first.pii.body, after: body }]);
+      await messages.updateOne({ _id: first._id, tenantId, 'pii.body': first.pii.body }, { $set: { 'pii.body': body } });
+    }
+    if (splits.length < page) return;
+    after = splits[splits.length - 1]?._id;
   }
 }

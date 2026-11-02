@@ -12,6 +12,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None } from '../../../shared/kernel/result.js';
 import { Message } from '../../domain/message.js';
+import { NO_TEXT } from '../receive-email.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
@@ -125,6 +126,48 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
   const nothingWritten = (): void => expect([tickets.outbox, messages.outbox]).toEqual([[], []]);
 
   describe('what it makes', () => {
+    describe('with the markers of the original\'s files (decision D1, ADR-0072 §8)', () => {
+      const FILE = '00000000-0000-7000-8000-0000000000f1';
+      const EARLIER = '00000000-0000-7000-8000-0000000000f2';
+      const mail = async (body: string, markers: ReadonlyArray<{ text: string; attachmentId: string }>, attachmentIds: readonly string[]): Promise<Message> => {
+        const inlineImages = markers.map(({ text, attachmentId }) => ({ start: body.indexOf(text), length: text.length, attachmentId }));
+        const email = { messageId: `${ids.next()}@mail.example.org`, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [], signatureStart: null, inlineImages };
+        const message = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body, attachmentIds, email }, contexts.create({ actor: customer })));
+        expectOk(await messages.save(message));
+        return message;
+      };
+      const copyOf = async (created: string) => (await messages.findByTicket(created))[0]?.toSnapshot();
+
+      it('leaves the marker out of the copy and its excerpt: the copy carries no file, so nothing would take that name out when the file expires', async () => {
+        const message = await mail('Se me cayó\n[image: contrato-juan.png]\nGracias', [{ text: '[image: contrato-juan.png]', attachmentId: FILE }], [FILE]);
+
+        const { ticketId: created } = expectOk(await run(ada, message.id));
+
+        expect(await copyOf(created)).toMatchObject({ body: 'Se me cayó\nGracias', attachmentIds: [] });
+        expect((await snapshot(created)).excerpt).toBe('Se me cayó Gracias');
+        expect((await messages.findById(message.id)).unwrap().toSnapshot().body).toContain('contrato-juan');
+      });
+
+      it('leaves out the label of an earlier message of the thread that the split one quotes', async () => {
+        await mail('[image: Foto de Juan]', [{ text: '[image: Foto de Juan]', attachmentId: EARLIER }], [EARLIER]);
+        const later = expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: JANE, body: 'Otra cosa\n> [image: Foto de Juan]\n> [image: logo remoto]' }, contexts.create({ actor: customer })));
+        expectOk(await messages.save(later));
+
+        const { ticketId: created } = expectOk(await run(ada, later.id));
+
+        expect((await copyOf(created))?.body).toBe('Otra cosa\n> [image: logo remoto]');
+      });
+
+      it('reads «(sin texto)» when the marker was all the message said: a copy without files needs a body', async () => {
+        const message = await mail('[image: contrato-juan.png]', [{ text: '[image: contrato-juan.png]', attachmentId: FILE }], [FILE]);
+
+        const { ticketId: created } = expectOk(await run(ada, message.id));
+
+        expect((await copyOf(created))?.body).toBe(NO_TEXT);
+        expect((await snapshot(created)).excerpt).toBe(NO_TEXT);
+      });
+    });
+
     it('opens a ticket of the same product, contact and source, owned by the CURRENT level-1 team, in the default NEW status on the current workflow version', async () => {
       const result = expectOk(await run(ada));
       expect(result.created).toBe(true);
