@@ -175,13 +175,14 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
       const old = await ticket(1, daysAgo(91));
       const [gone, kept] = [await file(1, old, daysAgo(100)), fileIdOf(9)];
       const reply = await replyNaming(old, gone, `Hola [a.pdf](attachment:${gone}) y [b.pdf](attachment:${kept})`, [gone, kept]);
+      const outboxBefore = [...messages.outbox];
 
       await run();
 
       const stored = (await messages.findById(reply.id)).unwrap();
       expect(stored.toSnapshot().body).toBe(`Hola y [b.pdf](attachment:${kept})`);
       expect([stored.visibility, stored.deliveryStatus]).toEqual([reply.visibility, reply.deliveryStatus]);
-      expect(messages.outbox.filter((event) => event.occurredAt > NOW)).toEqual([]);
+      expect(messages.outbox).toEqual(outboxBefore);
     });
 
     it('reaches a reply undone before, which let the file go but still names it', async () => {
@@ -246,6 +247,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
       await attachments.add(expectOk(Attachment.received({ id: fileIdOf(2), ticketId: old, messageId: OTHER_MESSAGE, contactId: CONTACT, filename: 'x.pdf', type: AttachmentType.PDF, size: 1, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, receivedAt: daysAgo(100), derived: false }, AttachmentLimits.DEFAULTS)));
       await run();
 
+      expect(stateOf(fileIdOf(2))?.state).toBe(AttachmentState.EXPIRED); // the second run did walk this ticket's thread
       expect((await messages.findById(reply.id)).unwrap().toSnapshot().version).toBe(version);
     });
 

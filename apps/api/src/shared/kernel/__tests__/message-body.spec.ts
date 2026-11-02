@@ -63,6 +63,29 @@ describe('a stored body without the references to its expired files (ADR-0072 §
     expect(parseMessageMarkdown(rewritten).ok).toBe(true);
   });
 
+  // CommonMark delimiters beside whitespace do not form a mark: a space a reference leaves at a mark's edge must not turn the mark into literal asterisks.
+  it.each([
+    ['a bold text ending in a file', `**Va [n.pdf](attachment:${GONE})**`, 'Va', 'strong'],
+    ['a bold text starting with a file', `x **[n.pdf](attachment:${GONE}) va** y`, 'x va y', 'strong'],
+    ['a bold text with a word right after it', `**[n.pdf](attachment:${GONE}) va**y`, 'vay', 'strong'],
+    ['an emphasis ending in an image', `*Va ![n](attachment:${GONE})*`, 'Va', 'emphasis'],
+    ['an underline ending in a file', `++Va [n.pdf](attachment:${GONE})++`, 'Va', 'underline'],
+    ['a strike ending in a file', `~~Va [n.pdf](attachment:${GONE})~~`, 'Va', 'strike'],
+    ['a mark inside a mark', `**a *b [n.pdf](attachment:${GONE})***`, 'a b', 'emphasis'],
+    ['a mark in a list item', `- **[n.pdf](attachment:${GONE}) va**`, '- va', 'strong'],
+    ['a mark in a quote', `> **Va [n.pdf](attachment:${GONE})**`, '> Va', 'strong'],
+    ['a mark in a heading', `# **Va [n.pdf](attachment:${GONE})**`, 'Va', 'strong'],
+    ['a mark starting with spaces enough for an indented line', `**[a](attachment:${GONE}) [b](attachment:${GONE}) [c](attachment:${GONE}) [d](attachment:${GONE}) va**`, 'va', 'strong'],
+    ['a second line of a mark starting with those spaces', `**a\n[a](attachment:${GONE}) [b](attachment:${GONE}) [c](attachment:${GONE}) [d](attachment:${GONE}) b**`, 'a b', 'strong'],
+    ['a mark ending in punctuation and a file, before more punctuation', `**a. [n.pdf](attachment:${GONE})**, y`, 'a. , y', 'strong'],
+  ])('rewrites %s into a body that reparses to its mark and its words', (_, markdown, words, mark) => {
+    const rewritten = without(markdown) as string;
+
+    expect(plainTextOf(rewritten, 'MARKDOWN').replace(/\s+/g, ' ').trim()).toBe(words);
+    expect(JSON.stringify(documentOf(rewritten))).toContain(`"type":"${mark}"`);
+    expect(without(rewritten)).toBe(rewritten);
+  });
+
   it('answers a body that names none of the files exactly as it is, however it was written', () => {
     const written = `Uno  \\*dos\\* [otro.pdf](attachment:${KEPT})`;
     expect(without(written)).toBe(written);

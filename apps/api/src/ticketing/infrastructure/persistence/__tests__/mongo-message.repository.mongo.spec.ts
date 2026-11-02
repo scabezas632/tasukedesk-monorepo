@@ -130,6 +130,23 @@ describe('MongoMessageRepository', () => {
       expect((await repository.findById(message.id)).unwrap().toSnapshot()).toMatchObject({ visibility: message.visibility, attachmentIds: [FILE], version: 2 });
     });
 
+    it('saves and reads back a markdown body the expiry left empty, with the file still listed so the thread shows it as expired (decision D1, ADR-0072 §8)', async () => {
+      await reset();
+      const message = expectOk(Message.internalNote({ ticketId: TICKET, productId: PRODUCT, agentId: AGENT, body: `[contrato-juan-perez.pdf](attachment:${FILE})`, bodyFormat: 'MARKDOWN', attachmentIds: [FILE] }, system()));
+      expectOk(await repository.save(message));
+
+      const stored = (await repository.findById(message.id)).unwrap();
+      expect(stored.forgetFiles(new Set([FILE]))).toBe('CHANGED');
+      expectOk(await repository.save(stored));
+
+      expect((await rawOf(message.id)).pii).toEqual({ body: '', markdown: '' });
+      const reread = (await repository.findById(message.id)).unwrap();
+      expect(reread.toSnapshot()).toMatchObject({ body: '', bodyFormat: 'MARKDOWN', attachmentIds: [FILE], version: 2 });
+      expect(reread.searchText()).toBe('');
+      expect(reread.inlineReferences()).toEqual({ images: [], files: [] });
+      expect(reread.forgetFiles(new Set([FILE]))).toBe('UNCHANGED');
+    });
+
     it('rewrites a PLAIN body and the fold of its e-mail together when a file expires, leaving no marker stored (decision D1, ADR-0073 §1)', async () => {
       await reset();
       const body = 'Mira\n[image: contrato-juan.png]\nFirma';
