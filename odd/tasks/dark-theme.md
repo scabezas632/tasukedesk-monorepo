@@ -21,7 +21,7 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
   every theme; new `--tasuke-accent-ink`; danger and seal per theme; launcher passes `theme` down; README documented;
   dark palette meets 4.5:1 for text and 3:1 for graphics; tests cover themes, precedence and launcher propagation.
   Checks: widget test, typecheck, lint, Playwright styling spec.
-- [ ] T2 — Panel dark tokens (ADR §7, §8, §17). Route: to decide after T1.
+- [x] T2 — Panel dark tokens (ADR §7, §8, §17). Route: delegated (writer trigger: 2+ non-trivial files). Branch `feat/admin-dark-tokens`.
   Acceptance: dark block under `:root[data-theme='dark']`, no way to turn it on yet; contrast and layer tests cover both
   themes; a colour token without a dark value fails a test; chevron and logo adapted; `DESIGN.md` updated; `/_design`
   shows both.
@@ -40,4 +40,13 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
 - S1 review: tier medium, consent granted, one reliability lens, approved with no findings. Reviewed range `51273eb8..d1a68fa7`,
   so `d1a68fa7` is the next review boundary.
 
-Next step: T2.
+- T2 done in `5bd521f4` (`feat/admin-dark-tokens`), route delegated. RED: 80 of 157 design specs failed before the dark block. Observed: admin test
+  4668 passed; typecheck and lint clean; `turbo run test:e2e --filter=admin` 179 passed, 27 skipped (the on-request screenshots). The colour guard still
+  fails on a planted literal in a component.
+- Dark layers: rail `#0c1130`, ground `#12172b`, sunken `#171d36`, surface `#1c2340`, pane `#222a4b`, pop `#293257`, selected `#2c3768`. Tightest: control
+  edge on selected 3.63:1, note edge on its card 4.02:1; every text pair read is above 5.3:1.
+- New in T2: `--color-surface-pane` and `--color-surface-pop` (aliases of the white surface in light), set as `--color-surface` by ten layers; `BrandLockup`;
+  the `base.css` text field and dark placeholder rules. Nothing in production sets `data-theme`; `/_design` previews it and restores what it found.
+- Pending for T3: the ADR `Implementación` still reads `Parcial`, as the panel is not reachable yet. A native unchecked checkbox keeps the browser's dark grey.
+
+Next step: review of S2 (base: the last reviewed boundary, `d1a68fa7`), then T3.
