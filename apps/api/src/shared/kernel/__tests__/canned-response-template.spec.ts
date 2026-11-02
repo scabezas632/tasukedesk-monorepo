@@ -141,6 +141,19 @@ describe('rendering a quick reply (ADR-0087 §6)', () => {
       expect(renderCannedResponse(`Hola ![{{contact.firstName}}](attachment:${LOGO})`, empty, new Map([[LOGO, { id: LOGO_COPY, fileName: '  ' }]]))).toBe('Hola');
     });
 
+    it.each([
+      ['a mark holding only whitespace', 'uno **{{contact.firstName}} {{contact.firstName}}** dos', 'uno dos'],
+      ['a mark holding only whitespace at the end of a line', 'uno **{{contact.firstName}} {{contact.firstName}}**', 'uno'],
+      ['a mark with a space before its words', 'uno **{{contact.firstName}} dos** tres', 'uno **dos** tres'],
+      ['a mark with a space after its words', 'uno **dos {{contact.firstName}}** tres', 'uno **dos** tres'],
+      ['a nested mark holding only whitespace', 'uno ***{{contact.firstName}} {{contact.firstName}}*** dos', 'uno dos'],
+    ])('leaves %s on a visible line readable and accepted', (_, template, expected) => {
+      const text = renderCannedResponse(template, empty);
+
+      expect(checkMarkdownBody(text, []).isOk()).toBe(true);
+      expect(text.replace(/ {2,}/g, ' ')).toBe(expected);
+    });
+
     it('renders a template without empty fields as it did', () => {
       const template = `# Hola {{contact.firstName}}\n\n- uno\n  - dos\n\n> cita\n\n\`\`\`\ncódigo\n\`\`\`\n\n**a**\nb [x](https://x.example) \`c\` ![logo](attachment:${LOGO})`;
       expect(renderCannedResponse(template, values, copies)).toBe(`# Hola Ana\n\n- uno\n  - dos\n\n> cita\n\n\`\`\`\ncódigo\n\`\`\`\n\n**a**\nb [x](https://x.example) \`c\` ![logo](attachment:${LOGO_COPY})`);

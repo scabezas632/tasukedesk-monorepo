@@ -548,6 +548,20 @@ describe('translating what comes in from Slack', () => {
       expect(plainTextOf(call?.body ?? '', 'MARKDOWN').replace(/\n{2,}/g, '\n\n')).toBe(typed.replace(/\n{2,}/g, '\n\n'));
     });
 
+    // What `escapeMarkdownText` does with spaces at a line's edges today: the words read literally, indentation as non-breaking spaces, and spaces at a line's end go.
+    it.each([
+      ['text starting with spaces', '   empieza con espacios', '\u00a0\u00a0\u00a0empieza con espacios'],
+      ['an indented line after a newline', 'uno\n    dos', 'uno\n\u00a0\u00a0\u00a0\u00a0dos'],
+      ['a line of only spaces', 'uno\n   \ndos', 'uno\n\ndos'],
+      ['trailing spaces', 'uno   \ndos   ', 'uno\ndos'],
+    ])('accepts %s, and its words read back as typed', async (_, typed, read) => {
+      await translator.handle(submit(SlackView.REPLY_CONFIRM, {}, { replyText: typed }));
+
+      const [call] = useCases.reply.calls as Array<{ body: string; bodyFormat: string }>;
+      expect(checkMarkdownBody(call?.body ?? '', []).isOk()).toBe(true);
+      expect(plainTextOf(call?.body ?? '', 'MARKDOWN')).toBe(read);
+    });
+
     it('fits the longest reply Slack takes within the limit of a markdown body, whatever the escape adds', () => {
       expect(escapeMarkdownText('*'.repeat(REPLY_MAX)).length).toBeLessThanOrEqual(MAX_MARKDOWN_BODY);
     });
