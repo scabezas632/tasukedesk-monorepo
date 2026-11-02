@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { COMPANY_TAGS_FOLLOW_UP_WAIT_MS } from '../src/ticketing/infrastructure/messaging/ticket-company-tags.handler.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { SECRET_BODY } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -107,6 +108,126 @@ describe('tickets through the app: the tags in the inbox', () => {
     await link(admin, moving, null);
     await settle();
     for (const ticket of [closed, discarded, moving, later]) expect(await stored(ticket)).toEqual([]);
+  });
+
+  describe('a company whose tags change again before its walk ran, on the real scheduler and the real inbox transaction', () => {
+    const WALK = 'ticketing.refresh-company-tags';
+    const FOLLOW_UP = 'ticketing.refresh-company-tags-follow-up';
+    const runner = () => w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    const tasksOf = (type: string, companyId: string) => w.connection.collection('scheduled_tasks').find({ type, 'payload.companyId': companyId }).sort({ createdAt: 1, _id: 1 }).toArray();
+    const onlyTaskOf = async (type: string, companyId: string) => {
+      const tasks = await tasksOf(type, companyId);
+      expect(tasks).toHaveLength(1);
+      return tasks[0] as NonNullable<(typeof tasks)[number]>;
+    };
+    /** Every change of the company's tags was handled at the first attempt: published, nothing retried or failed, one inbox row each. */
+    const expectHandledOnce = async (changes: number): Promise<void> => {
+      const rows = await w.connection.collection('outbox').find({ type: 'products.company-tags-changed' }).toArray();
+      expect(rows.map(({ status, attempts, lastError }) => ({ status, attempts, lastError }))).toEqual(Array.from({ length: changes }, () => ({ status: 'published', attempts: 1, lastError: null })));
+      expect(await w.connection.collection('inbox').countDocuments({ consumer: 'ticketing-company-tags', eventType: 'products.company-tags-changed' })).toBe(changes);
+    };
+    const expectNoFailedTask = async (): Promise<void> => expect(await w.connection.collection('scheduled_tasks').countDocuments({ status: 'FAILED' })).toBe(0);
+    const arrange = async () => {
+      const admin = await world.productAdminOf(w.productA);
+      const [first, second, third] = [await tag(admin, 'Primera'), await tag(admin, 'Segunda'), await tag(admin, 'Tercera')];
+      const acme = await company('Acme');
+      const ticket = await openFor(jane());
+      await link(admin, ticket, acme);
+      await settle();
+      return { admin, first, second, third, acme, ticket };
+    };
+
+    it('keeps both tasks and the event at its first attempt, then converges on the last set through the walk and the follow-up it left', async () => {
+      const { admin, first, second, third, acme, ticket } = await arrange();
+      await setCompanyTags(admin, acme, [first]);
+      await setCompanyTags(admin, acme, [second]);
+      await w.dispatcher.drain();
+
+      expect(await onlyTaskOf(WALK, acme)).toMatchObject({ status: 'PENDING', attempts: 0, dedupeKey: `${WALK}:${w.productA}:${acme}` });
+      expect(await onlyTaskOf(FOLLOW_UP, acme)).toMatchObject({ status: 'PENDING', attempts: 0, dedupeKey: `${WALK}:${w.productA}:${acme}:follow-up` });
+      await expectHandledOnce(2);
+      expect(await stored(ticket)).toEqual([]); // nothing ran yet
+
+      // A third change, deduplicated against both tasks at once: it answers each without an error, inside the same kind of transaction.
+      await setCompanyTags(admin, acme, [third, second]);
+      await w.dispatcher.drain();
+      await onlyTaskOf(WALK, acme);
+      await onlyTaskOf(FOLLOW_UP, acme);
+      await expectHandledOnce(3);
+
+      await runner().runDue();
+      w.clock.advance({ milliseconds: COMPANY_TAGS_FOLLOW_UP_WAIT_MS });
+      await runner().runDue();
+
+      expect(await stored(ticket)).toEqual([third, second]);
+      expect(await onlyTaskOf(FOLLOW_UP, acme)).toMatchObject({ status: 'COMPLETED' });
+      const walks = await tasksOf(WALK, acme);
+      expect(walks.filter((walk) => walk['status'] !== 'COMPLETED')).toEqual([]);
+      await expectNoFailedTask();
+      await expectHandledOnce(3);
+    });
+
+    it('survives two changes handled at the same moment, each in its own inbox transaction: neither is retried and both tasks exist', async () => {
+      const { admin, first, second, acme, ticket } = await arrange();
+      await setCompanyTags(admin, acme, [first]);
+      await setCompanyTags(admin, acme, [second]);
+      await Promise.all([w.dispatcher.drain(), w.dispatcher.drain()]);
+
+      await onlyTaskOf(WALK, acme);
+      await onlyTaskOf(FOLLOW_UP, acme);
+      await expectHandledOnce(2);
+
+      await runner().runDue();
+      w.clock.advance({ milliseconds: COMPANY_TAGS_FOLLOW_UP_WAIT_MS });
+      await runner().runDue();
+      expect(await stored(ticket)).toEqual([second]);
+      await expectNoFailedTask();
+    });
+
+    it('defers the follow-up without spending an attempt while the walk is there, and hands over to a fresh walk that reads a change the first one missed', async () => {
+      const { admin, first, second, third, acme, ticket } = await arrange();
+      await setCompanyTags(admin, acme, [first]);
+      await setCompanyTags(admin, acme, [second]);
+      await w.dispatcher.drain();
+      const tasks = w.connection.collection('scheduled_tasks');
+      const start = w.clock.now().getTime();
+      // The walk is not due yet, so the runner takes the follow-up alone, on a fixed order.
+      await tasks.updateOne({ type: WALK, 'payload.companyId': acme }, { $set: { runAt: new Date(start + COMPANY_TAGS_FOLLOW_UP_WAIT_MS + 2000) } });
+
+      expect(await runner().runDue()).toBe(1);
+      const deferred = await onlyTaskOf(FOLLOW_UP, acme);
+      expect(deferred).toMatchObject({ status: 'PENDING', attempts: 0, runAt: new Date(start + COMPANY_TAGS_FOLLOW_UP_WAIT_MS), deferredSince: new Date(start), dedupeKey: `${WALK}:${w.productA}:${acme}:follow-up` });
+      await onlyTaskOf(WALK, acme);
+
+      w.clock.advance({ milliseconds: COMPANY_TAGS_FOLLOW_UP_WAIT_MS });
+      expect(await runner().runDue()).toBe(1);
+      expect(await onlyTaskOf(FOLLOW_UP, acme)).toMatchObject({ status: 'PENDING', attempts: 0, runAt: new Date(start + 2 * COMPANY_TAGS_FOLLOW_UP_WAIT_MS), deferredSince: new Date(start) });
+      expect(await stored(ticket)).toEqual([]);
+
+      // The walk runs alone and finishes on the set it read.
+      w.clock.advance({ milliseconds: 2000 });
+      expect(await runner().runDue()).toBe(1);
+      expect(await stored(ticket)).toEqual([second]);
+      expect(await onlyTaskOf(WALK, acme)).toMatchObject({ status: 'COMPLETED' });
+
+      // A change past that walk's last read, whose event nobody handled yet: only the follow-up can bring it here.
+      await setCompanyTags(admin, acme, [third]);
+      w.clock.advance({ milliseconds: 3000 });
+      expect(await runner().runDue()).toBe(2); // the follow-up, then the walk it scheduled
+      expect(await stored(ticket)).toEqual([third]);
+      expect(await onlyTaskOf(FOLLOW_UP, acme)).toMatchObject({ status: 'COMPLETED', attempts: 1 });
+      expect(await tasksOf(WALK, acme)).toMatchObject([{ status: 'COMPLETED' }, { status: 'COMPLETED' }]);
+      await expectNoFailedTask();
+
+      // The event, handled late, finds no task of the company: a walk of its own, no follow-up.
+      await w.dispatcher.drain();
+      await runner().runDue();
+      expect(await stored(ticket)).toEqual([third]);
+      expect(await tasksOf(WALK, acme)).toHaveLength(3);
+      await onlyTaskOf(FOLLOW_UP, acme);
+      await expectHandledOnce(3);
+      await expectNoFailedTask();
+    });
   });
 
   it('never writes the field from a ticket\'s own change: tagging or saving a ticket keeps its company\'s tags, and none of it reaches the ticket\'s history', async () => {
