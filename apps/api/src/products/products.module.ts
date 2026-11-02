@@ -11,7 +11,7 @@ import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { AgentStoreModule } from '../identity/agent-store.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
-import { TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
+import { TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from '../ticketing/ticketing.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { AGGREGATE_WRITER, EVENT_HANDLER_REGISTRY, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
@@ -56,6 +56,7 @@ import { ProductsSignatureFileExpiryPreview } from './infrastructure/signature-f
 import { CountExpirableSignatureFiles } from './application/signature-attachment-expiry.js';
 import type { SignatureAttachmentRepository } from './domain/signature-attachment.repository.js';
 import type { SignatureFileExpiryPreview } from '../installation/application/ports/signature-file-expiry-preview.js';
+import type { SignatureFilesInUseReader } from './application/ports/signature-files-in-use.reader.js';
 import { SignatureAttachmentSchema } from './infrastructure/persistence/signature-attachment.schema.js';
 import type { SignatureAttachmentDoc } from './infrastructure/persistence/signature-attachment.schema.js';
 import type { TeamDoc } from './infrastructure/persistence/team.schema.js';
@@ -83,6 +84,7 @@ import {
   TEAM_MEMBERSHIP_DIRECTORY,
   TEAM_MODEL,
   TEAM_REPOSITORY,
+  SIGNATURE_FILES_IN_USE_READER,
   TEAM_TICKET_OWNERSHIP_READER,
   TICKET_INTAKE_DIRECTORY,
   TICKET_STATUS_DIRECTORY,
@@ -159,9 +161,11 @@ class ProductsHandlerRegistration implements OnModuleInit {
     // ADR-0072 §10: the detached signature files the retention preview counts, with the count of their purge.
     {
       provide: SIGNATURE_FILE_EXPIRY_PREVIEW,
-      useFactory: (files: SignatureAttachmentRepository): SignatureFileExpiryPreview => new ProductsSignatureFileExpiryPreview(new CountExpirableSignatureFiles(files)),
-      inject: [SIGNATURE_ATTACHMENT_REPOSITORY],
+      useFactory: (files: SignatureAttachmentRepository, inUse: SignatureFilesInUseReader): SignatureFileExpiryPreview => new ProductsSignatureFileExpiryPreview(new CountExpirableSignatureFiles(files, inUse)),
+      inject: [SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILES_IN_USE_READER],
     },
+    // Implemented by the ticketing context (its `TicketStoreModule`): a signature file an unsent reply shows is not purged yet (decision D3).
+    { provide: SIGNATURE_FILES_IN_USE_READER, useExisting: TICKET_SIGNATURE_FILES_IN_USE_READER },
     {
       provide: PRODUCT_REPOSITORY,
       // The product and its entry in the global directory (ADR-0030 §3), written in one unit of work.
@@ -288,7 +292,7 @@ class ProductsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     CreateProduct, CreateTeam, ChangeTeamLevel, AddTeamMember, RemoveTeamMember, ProductReadiness, RenameProduct, RenameTeam,
-    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW,
+    TEAM_MEMBERSHIP_DIRECTORY, PRODUCT_EXISTENCE_DIRECTORY, CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_REPOSITORY, TEAM_REPOSITORY, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_EXPIRY_PREVIEW, SIGNATURE_FILES_IN_USE_READER,
     TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_TAG_DIRECTORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_TEAM_DIRECTORY, ESCALATION_TEAM_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TICKET_REPLY_SETTINGS_DIRECTORY, PRODUCT_SLA_READER,
     ...PRODUCT_CONFIGURATION_EXPORTS,
     ...PRODUCT_READ_EXPORTS,

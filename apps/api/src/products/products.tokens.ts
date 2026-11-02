@@ -28,6 +28,8 @@ export const AGENT_PRODUCT_ACCESS = Symbol('AgentProductAccess');
 export const PRODUCT_OWNER_GRANT = Symbol('ProductOwnerGrant');
 /** `TeamTicketOwnershipReader`: implemented by the ticketing context (`TicketTeamOwnershipReader`, from its `TicketStoreModule`). */
 export const TEAM_TICKET_OWNERSHIP_READER = Symbol('TeamTicketOwnershipReader');
+/** `SignatureFilesInUseReader`: implemented by the ticketing context (`UnsentReplySignatureFilesReader`, from its `TicketStoreModule`). */
+export const SIGNATURE_FILES_IN_USE_READER = Symbol('SignatureFilesInUseReader');
 /** What products offers identity: an implementation of identity's `TeamMembershipReader`. */
 export const TEAM_MEMBERSHIP_DIRECTORY = Symbol('TeamMembershipDirectory');
 /** What products offers identity: an implementation of identity's `ProductExistenceQuery`. */

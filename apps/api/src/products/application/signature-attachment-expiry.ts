@@ -12,6 +12,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { SignatureAttachment } from '../domain/signature-attachment.js';
 import type { ExpirableSignatureTotals, SignatureAttachmentRepository } from '../domain/signature-attachment.repository.js';
 import type { SignatureFileStore } from './ports/signature-file.store.js';
+import type { SignatureFilesInUseReader } from './ports/signature-files-in-use.reader.js';
 import type { SignatureFileRetentionPolicy, SignatureFileRetentionReader } from './ports/signature-file-retention.reader.js';
 
 const DAY_MS = 86_400_000;
@@ -50,19 +51,24 @@ const isStillDue = (file: SignatureAttachment, policy: SignatureFileRetentionPol
 
 /**
  * ADR-0072 §10: what a run of the purge with `days` would delete at `now`, for the preview the organization's administrator confirms before saving the retention.
- * The days asked, not the saved ones (the administrator sees the count before saving); the same cutoff and the same count as the purge.
+ * The days asked, not the saved ones (the administrator sees the count before saving); the same cutoff and the same count as the purge, so a file an unsent reply
+ * shows (decision D3) is not promised. It is a count of now: a file left out goes by the next run once its reply has left, as every file due later does.
  */
 export class CountExpirableSignatureFiles {
-  constructor(private readonly files: Pick<SignatureAttachmentRepository, 'countExpirable'>) {}
+  constructor(
+    private readonly files: Pick<SignatureAttachmentRepository, 'countExpirable'>,
+    private readonly inUse: SignatureFilesInUseReader,
+  ) {}
 
-  count(days: number, now: Date): Promise<ExpirableSignatureTotals> {
-    return this.files.countExpirable(cutoffOf({ days }, now));
+  async count(days: number, now: Date): Promise<ExpirableSignatureTotals> {
+    return this.files.countExpirable(cutoffOf({ days }, now), await this.inUse.filesInUnsentReplies());
   }
 }
 
 export interface ExpireSignatureAttachmentsDeps {
   readonly files: SignatureAttachmentRepository;
   readonly fileStore: Pick<SignatureFileStore, 'open' | 'delete'>;
+  readonly inUse: SignatureFilesInUseReader;
   readonly retention: SignatureFileRetentionReader;
   readonly events: EventRecorder;
   readonly unitOfWork: UnitOfWork;
@@ -77,6 +83,10 @@ export interface ExpireSignatureAttachmentsDeps {
  * ADR-0072 §7-§10 for the files a product's signature dropped (ADR-0087 §5, decision S1): the same shape as `ExpireAttachments` of ticketing. A file still in
  * a signature is never touched; a detached one goes once the organization's «Conservar los adjuntos» days have passed since its detachment. The policy is
  * read on every run; until an administrator saved it the run only reports (`signature_attachments_expiry_previewed`) and deletes nothing.
+ *
+ * Decision D3: a file an unsent reply shows is not due yet. It is left out of the count and of what a run claims, without taking a place in the batch, so it never
+ * starves the others nor makes the task run again at once; it is asked again right before deleting, and a claim it lost that way is given back. The next run
+ * after the reply left takes it.
  *
  * Once saved it first finishes the files a run claimed and did not finish (`EXPIRING`), then claims the files due (conditional: a claim another run won is
  * skipped), and per product reads the policy again right before deleting: a file the policy saved now no longer makes due is given back, unless it is a
@@ -98,8 +108,9 @@ export class ExpireSignatureAttachments {
     const tomorrow = new Date(ctx.now.getTime() + DAY_MS);
     const policy = await retention.policyFor(tenantId, null);
     const cutoff = cutoffOf(policy, ctx.now);
+    const inUse = await this.deps.inUse.filesInUnsentReplies();
     if (!policy.configured) {
-      const preview = await files.countExpirable(cutoff);
+      const preview = await files.countExpirable(cutoff, inUse);
       logger.info('signature_attachments_expiry_previewed', { count: preview.count, bytes: preview.bytes });
       return TaskOutcome.rescheduled(tomorrow);
     }
@@ -108,7 +119,7 @@ export class ExpireSignatureAttachments {
     await this.finish(leftovers, ctx, totals, { leftovers: true });
     let full = leftovers.length === this.batch;
     if (!full) {
-      const due = await files.findExpirable(cutoff, this.batch);
+      const due = await files.findExpirable(cutoff, this.batch, inUse);
       await this.finish(await this.claimed(due), ctx, totals, { leftovers: false });
       full = due.length === this.batch;
     }
@@ -140,9 +151,10 @@ export class ExpireSignatureAttachments {
     for (const [productId, claimed] of byProduct) {
       // ADR-0072 §10: read again right before deleting; an administrator may have saved another policy since the claim.
       const policy = await retention.policyFor(ctx.tenantId, productId);
+      const inUse = await this.deps.inUse.filesInUnsentReplies();
       const group: SignatureAttachment[] = [];
       for (const file of claimed) {
-        if (isStillDue(file, policy, ctx.now) || (claims.leftovers && !(await this.contentRemains(file, ctx)))) group.push(file);
+        if ((isStillDue(file, policy, ctx.now) && !inUse.has(file.id)) || (claims.leftovers && !(await this.contentRemains(file, ctx)))) group.push(file);
         else if (await rows.releaseExpiryClaim(file.id)) logger.info('signature_attachment_expiry_released', { tenant: ctx.tenantId, attachment: file.id });
       }
       if (group.length === 0) continue;

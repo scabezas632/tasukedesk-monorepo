@@ -23,10 +23,10 @@ export interface SignatureAttachmentRepository {
   isPurged(productId: string, attachmentId: string): Promise<boolean>;
   /** Records that the signature stopped having it (idempotent: a second call keeps the first instant). Its row and its bytes stay until its retention runs out. */
   markDetached(productId: string, attachmentId: string, at: Date): Promise<void>;
-  /** Up to `limit` kept files of every product of the organization detached before `detachedBefore`, oldest detachment first. Never one still in a signature. */
-  findExpirable(detachedBefore: Date, limit: number): Promise<SignatureAttachment[]>;
+  /** Up to `limit` kept files of every product of the organization detached before `detachedBefore`, oldest detachment first. Never one still in a signature, nor one of `excluding`. */
+  findExpirable(detachedBefore: Date, limit: number, excluding?: ReadonlySet<string>): Promise<SignatureAttachment[]>;
   /** How many files `findExpirable` would find without a limit, and their bytes. */
-  countExpirable(detachedBefore: Date): Promise<ExpirableSignatureTotals>;
+  countExpirable(detachedBefore: Date, excluding?: ReadonlySet<string>): Promise<ExpirableSignatureTotals>;
   /** Up to `limit` files a run claimed and did not finish (`EXPIRING`), oldest detachment first. */
   findExpiring(limit: number): Promise<SignatureAttachment[]>;
   /** Claims a kept detached file for its purge (conditional, kept → `EXPIRING`); false when it is not one (another run claimed it first, it is in the signature, it is gone). */

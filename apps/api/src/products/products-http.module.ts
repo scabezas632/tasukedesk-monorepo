@@ -44,6 +44,7 @@ import { ProductReadPolicy } from './application/product-read.policy.js';
 import type { SignatureFileStore } from './application/ports/signature-file.store.js';
 import type { SignatureFileRetentionReader } from './application/ports/signature-file-retention.reader.js';
 import { ExpireSignatureAttachments } from './application/signature-attachment-expiry.js';
+import type { SignatureFilesInUseReader } from './application/ports/signature-files-in-use.reader.js';
 import { AddSignatureAttachment, ListSignatureAttachments, OpenSignatureAttachment, RemoveSignatureAttachment } from './application/signature-attachments.js';
 import type { SignatureAttachmentDeps } from './application/signature-attachments.js';
 import type { SignatureAttachmentRepository } from './domain/signature-attachment.repository.js';
@@ -65,7 +66,7 @@ import { TagsController } from './infrastructure/http/tags.controller.js';
 import { TopicsController } from './infrastructure/http/topics.controller.js';
 import { TeamsController } from './infrastructure/http/teams.controller.js';
 import { ProductsModule } from './products.module.js';
-import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY } from './products.tokens.js';
+import { COMPANY_SLA_ASSIGNMENTS, COMPANY_TAG_ASSIGNMENTS, PRODUCT_REPOSITORY, SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_ATTACHMENT_REPOSITORY, SIGNATURE_FILE_STORE, SLA_COMPANY_DIRECTORY, TAG_CATALOG_REPOSITORY, SIGNATURE_FILES_IN_USE_READER } from './products.tokens.js';
 
 /**
  * ADR-0072 §7, §10 for the signature files (ADR-0087 §5): the daily purge of the detached ones, brought forward when the retention is saved. Registered
@@ -127,9 +128,9 @@ class SignatureFileExpiryRegistration implements OnModuleInit {
     {
       provide: ExpireSignatureAttachments,
       // The reader the expiry of the ticket attachments asks (ADR-0072 §5): the organization's «Conservar los adjuntos», read on every run.
-      useFactory: (deps: SignatureAttachmentDeps, retention: SignatureFileRetentionReader, events: EventRecorder, metrics: Metrics | undefined) =>
-        new ExpireSignatureAttachments({ files: deps.files, fileStore: deps.fileStore, retention, events, unitOfWork: deps.unitOfWork, contexts: deps.contexts, logger: new NestAppLogger(ExpireSignatureAttachments.name), metrics: metrics ?? NOOP_METRICS }),
-      inject: [SIGNATURE_ATTACHMENT_DEPS, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, { token: METRICS, optional: true }],
+      useFactory: (deps: SignatureAttachmentDeps, inUse: SignatureFilesInUseReader, retention: SignatureFileRetentionReader, events: EventRecorder, metrics: Metrics | undefined) =>
+        new ExpireSignatureAttachments({ files: deps.files, fileStore: deps.fileStore, inUse, retention, events, unitOfWork: deps.unitOfWork, contexts: deps.contexts, logger: new NestAppLogger(ExpireSignatureAttachments.name), metrics: metrics ?? NOOP_METRICS }),
+      inject: [SIGNATURE_ATTACHMENT_DEPS, SIGNATURE_FILES_IN_USE_READER, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, { token: METRICS, optional: true }],
     },
     SignatureFileExpiryRegistration,
     AttachmentUploadInterceptor,

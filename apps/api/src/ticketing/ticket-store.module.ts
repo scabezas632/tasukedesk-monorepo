@@ -17,7 +17,10 @@ import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketContactPresenceReader } from './infrastructure/ticket-contact-presence.reader.js';
 import { TicketTeamOwnershipReader } from './infrastructure/ticket-team-ownership.reader.js';
-import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER } from './ticketing.tokens.js';
+import { MessageSchema } from './infrastructure/persistence/message.schema.js';
+import type { MessageDoc } from './infrastructure/persistence/message.schema.js';
+import { UnsentReplySignatureFilesReader } from './infrastructure/unsent-reply-signature-files.reader.js';
+import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_SIGNATURE_FILES_IN_USE_READER, TICKET_TEAM_OWNERSHIP_READER } from './ticketing.tokens.js';
 
 /**
  * Registers the payload contract of every ticketing event before the dispatcher starts (ADR-0021). Here, and not in the module that
@@ -60,8 +63,14 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new TicketContactPresenceReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the products context's `SignatureFilesInUseReader`: a signature file an unsent reply shows is not purged yet (decision D3).
+    {
+      provide: TICKET_SIGNATURE_FILES_IN_USE_READER,
+      useFactory: (models: TenantModels, tenants: TenantContext) => new UnsentReplySignatureFilesReader(new TenantScopedCollection(models.model<MessageDoc>('Message', MessageSchema), tenants)),
+      inject: [TENANT_MODELS, TENANT_CONTEXT],
+    },
     TicketingEventRegistration,
   ],
-  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_CONTACT_PRESENCE_READER],
+  exports: [TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

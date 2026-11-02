@@ -14,6 +14,15 @@ const EXPIRING = 'EXPIRING';
 const EXPIRED = 'EXPIRED';
 const BY_DETACHMENT = { detachedAt: 1, _id: 1 } as const;
 
+/** The kept files detached before `detachedBefore`, but for `excluding` (ids that are not ids name no file). */
+const expirableFilter = (detachedBefore: Date, excluding: ReadonlySet<string>) => {
+  const left = [...excluding].flatMap((id) => {
+    const canonical = canonicalUuid(id);
+    return canonical === undefined ? [] : [toBinary(canonical)];
+  });
+  return { detachedAt: { $ne: null, $lt: detachedBefore }, ...KEPT, ...(left.length === 0 ? {} : { _id: { $nin: left } }) };
+};
+
 /** Only for a row that is not expired: an expired one has no name nor hash any more. */
 const toEntity = (doc: SignatureAttachmentDoc): SignatureAttachment => ({
   id: fromBinary(doc._id),
@@ -75,15 +84,15 @@ export class MongoSignatureAttachmentRepository implements SignatureAttachmentRe
     await this.files.updateOne({ _id: toBinary(id), productId: toBinary(product), detachedAt: null, ...KEPT }, { $set: { detachedAt: at } });
   }
 
-  async findExpirable(detachedBefore: Date, limit: number): Promise<SignatureAttachment[]> {
-    return (await this.files.find({ detachedAt: { $ne: null, $lt: detachedBefore }, ...KEPT }, { sort: BY_DETACHMENT, limit })).map(toEntity);
+  async findExpirable(detachedBefore: Date, limit: number, excluding: ReadonlySet<string> = new Set()): Promise<SignatureAttachment[]> {
+    return (await this.files.find(expirableFilter(detachedBefore, excluding), { sort: BY_DETACHMENT, limit })).map(toEntity);
   }
 
   /** The sizes only, summed as the cursor goes: the chokepoint offers no aggregation pipeline (ADR-0030). */
-  async countExpirable(detachedBefore: Date): Promise<ExpirableSignatureTotals> {
+  async countExpirable(detachedBefore: Date, excluding: ReadonlySet<string> = new Set()): Promise<ExpirableSignatureTotals> {
     let count = 0;
     let bytes = 0;
-    await this.files.driver.each({ detachedAt: { $ne: null, $lt: detachedBefore }, ...KEPT }, { projection: { size: 1 } }, (doc) => {
+    await this.files.driver.each(expirableFilter(detachedBefore, excluding), { projection: { size: 1 } }, (doc) => {
       count += 1;
       bytes += doc.size;
     });

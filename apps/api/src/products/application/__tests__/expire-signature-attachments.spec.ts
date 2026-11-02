@@ -68,8 +68,17 @@ class FailingStore extends FakeSignatureFileStore {
   }
 }
 
+/** The signature files unsent replies show, as ticketing answers them. */
+class FakeFilesInUse {
+  ids = new Set<string>();
+  filesInUnsentReplies(): Promise<ReadonlySet<string>> {
+    return Promise.resolve(new Set(this.ids));
+  }
+}
+
 describe('ExpireSignatureAttachments (the retention of the signature files a product dropped, ADR-0072 §7-§10, ADR-0087 §5)', () => {
   let files: ContestedFiles;
+  let inUse: FakeFilesInUse;
   let store: FailingStore;
   let events: InMemoryEventRecorder;
   let retention: FakeRetention;
@@ -79,6 +88,7 @@ describe('ExpireSignatureAttachments (the retention of the signature files a pro
 
   beforeEach(() => {
     files = new ContestedFiles();
+    inUse = new FakeFilesInUse();
     store = new FailingStore();
     events = new InMemoryEventRecorder();
     retention = new FakeRetention();
@@ -88,7 +98,7 @@ describe('ExpireSignatureAttachments (the retention of the signature files a pro
   });
 
   const run = (batch?: number) =>
-    new ExpireSignatureAttachments({ files, fileStore: store, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...(batch === undefined ? {} : { batch }) }).execute(TEST_TENANT_ID);
+    new ExpireSignatureAttachments({ files, fileStore: store, inUse, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...(batch === undefined ? {} : { batch }) }).execute(TEST_TENANT_ID);
 
   /** A file of the signature, with its bytes in the store; `detachedAt` null while the signature still has it. */
   const file = async (n: number, detachedAt: Date | null, productId = PRODUCT): Promise<SignatureAttachment> => {
@@ -247,12 +257,85 @@ describe('ExpireSignatureAttachments (the retention of the signature files a pro
     expect(EXPIRE_SIGNATURE_ATTACHMENTS_TASK).toBe('products.expire-signature-attachments');
   });
 
+  describe('a file an unsent reply still shows (decision D3)', () => {
+    it('is skipped while the reply waits, and purged by the first run after it left, never dropped', async () => {
+      saved();
+      await file(1, daysAgo(91));
+      await file(2, daysAgo(91));
+      inUse.ids = new Set([fileIdOf(1)]);
+
+      await run();
+
+      expect(await kept(1)).toBe(true);
+      expect(await purged(2)).toBe(true);
+      expect(store.deleted).toEqual([fileIdOf(2)]);
+
+      inUse.ids = new Set();
+      await run();
+
+      expect(await purged(1)).toBe(true);
+    });
+
+    it('does not fill the batch, so files after it still go and the task does not run again at once', async () => {
+      saved();
+      await file(1, daysAgo(120));
+      await file(2, daysAgo(91));
+      inUse.ids = new Set([fileIdOf(1)]);
+
+      const outcome = await run(1);
+
+      expect(await purged(2)).toBe(true);
+      expect(outcome).toEqual({ kind: 'RESCHEDULED', runAt: NOW });
+      inUse.ids = new Set([fileIdOf(1)]);
+      expect(await run(1)).toEqual({ kind: 'RESCHEDULED', runAt: new Date(NOW.getTime() + DAY_MS) });
+    });
+
+    it('gives the claim back when a reply started using it after the claim, read again right before deleting', async () => {
+      saved();
+      await file(1, daysAgo(91));
+      files.afterClaim = () => {
+        inUse.ids = new Set([fileIdOf(1)]);
+        return Promise.resolve();
+      };
+
+      await run();
+
+      expect(await kept(1)).toBe(true);
+      expect(store.deleted).toEqual([]);
+    });
+
+    it('gives back a claim of a run that died, but finishes one whose bytes that run already deleted', async () => {
+      saved();
+      await file(1, daysAgo(91));
+      await file(2, daysAgo(91));
+      for (const n of [1, 2]) expect(await files.claimForExpiry(fileIdOf(n))).toBe(true);
+      await store.delete(TEST_TENANT_ID, fileIdOf(2));
+      inUse.ids = new Set([fileIdOf(1), fileIdOf(2)]);
+
+      await run();
+
+      expect(await kept(1)).toBe(true);
+      expect(await files.isPurged(PRODUCT, fileIdOf(2))).toBe(true);
+    });
+
+    it('is left out of the preview, which promises only what a run would delete now', async () => {
+      await file(1, daysAgo(31));
+      await file(2, daysAgo(120));
+      inUse.ids = new Set([fileIdOf(2)]);
+
+      expect(await new CountExpirableSignatureFiles(files, inUse).count(30, NOW)).toEqual({ count: 1, bytes: 100 });
+
+      await run();
+      expect(logger.infos).toContainEqual({ event: 'signature_attachments_expiry_previewed', fields: { count: 0, bytes: 0 } });
+    });
+  });
+
   it('counts for the retention preview what a run with the days asked would purge, from the detachment and whatever is saved now (ADR-0072 §10, A1)', async () => {
     await file(1, daysAgo(31));
     await file(2, daysAgo(60), OTHER_PRODUCT);
     await file(3, daysAgo(29)); // detached, not yet due with 30 days
     await file(4, null); // still in the signature
-    const counter = new CountExpirableSignatureFiles(files);
+    const counter = new CountExpirableSignatureFiles(files, inUse);
 
     expect(await counter.count(30, NOW)).toEqual({ count: 2, bytes: 300 });
     expect(await counter.count(90, NOW)).toEqual({ count: 0, bytes: 0 });

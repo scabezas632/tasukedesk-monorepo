@@ -107,6 +107,9 @@ export function signatureAttachmentRepositoryContract(make: () => Promise<Signat
       expect(await world.repository.findExpirable(CUTOFF, 1)).toEqual([aSignatureFile(1, { detachedAt: EARLIER })]);
       expect(await world.repository.countExpirable(CUTOFF)).toEqual({ count: 3, bytes: 1001 + 1002 + 1005 });
       expect(await world.repository.findExpirable(LATER, 10)).toHaveLength(4);
+      const excluding = new Set([aSignatureFile(1).id, 'not-an-id']);
+      expect((await world.repository.findExpirable(CUTOFF, 10, excluding)).map((file) => file.id)).not.toContain(aSignatureFile(1).id);
+      expect(await world.repository.countExpirable(CUTOFF, excluding)).toEqual({ count: 2, bytes: 1002 + 1005 });
     });
 
     it('claims a detached file once (a run that lost the claim skips it), never one still in a signature, and gives a claim back', async () => {

@@ -46,12 +46,12 @@ export class InMemorySignatureAttachmentRepository implements SignatureAttachmen
     return Promise.resolve();
   }
 
-  findExpirable(detachedBefore: Date, limit: number): Promise<SignatureAttachment[]> {
-    return Promise.resolve(this.expirable(detachedBefore).slice(0, limit).map(copySignatureAttachment));
+  findExpirable(detachedBefore: Date, limit: number, excluding: ReadonlySet<string> = new Set()): Promise<SignatureAttachment[]> {
+    return Promise.resolve(this.expirable(detachedBefore, excluding).slice(0, limit).map(copySignatureAttachment));
   }
 
-  countExpirable(detachedBefore: Date): Promise<ExpirableSignatureTotals> {
-    const files = this.expirable(detachedBefore);
+  countExpirable(detachedBefore: Date, excluding: ReadonlySet<string> = new Set()): Promise<ExpirableSignatureTotals> {
+    const files = this.expirable(detachedBefore, excluding);
     return Promise.resolve({ count: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) });
   }
 
@@ -99,9 +99,9 @@ export class InMemorySignatureAttachmentRepository implements SignatureAttachmen
     return this.rows.values().flatMap((row) => (row.file !== undefined && row.expiry === undefined ? [row.file] : []));
   }
 
-  private expirable(detachedBefore: Date): SignatureAttachment[] {
+  private expirable(detachedBefore: Date, excluding: ReadonlySet<string>): SignatureAttachment[] {
     return this.kept()
-      .filter((file) => file.detachedAt !== null && file.detachedAt < detachedBefore)
+      .filter((file) => file.detachedAt !== null && file.detachedAt < detachedBefore && !excluding.has(file.id))
       .sort(byDetachment);
   }
 }
