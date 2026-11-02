@@ -62,7 +62,9 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
 - S3 authored about 1100 changed lines with the follow-ups (T3 is 328 outside tests): its PR also carries a `size:exception` recommendation.
 - Not seen in dark: three Tasu poses, open menu specimens, and the setup, invitation and organization screens. The panel's browser tests run on Chromium only.
 
-- S3 review: tier medium, consent granted, one reliability lens, approved with no blocker. Reviewed range `573f1ef5..022f4c55`. Open suggestions, not accepted yet: the catalog stops
-  following the system before a theme is picked; resuming after a preview drops a choice whose write failed; the no-selector browser test does not wait for the page.
+- S3 review: tier medium, consent granted, one reliability lens, approved with no blocker. Reviewed range `573f1ef5..022f4c55`. Three suggestions accepted and fixed in `463e5856`: the catalog now
+  follows the system until the first pick; resuming keeps a choice whose write failed; the no-selector browser test waits for the page's final state, then switches the system.
+  Observed: admin typecheck and lint clean; test 4739 passed; `turbo run test:e2e --filter=admin` 214 passed, 27 skipped.
+  Accepted gap: while a choice is unsaved, a change from another tab is not picked up on leaving `/_design` until a later choice is saved or the page reloads.
 
-Next step: the user decides on the three suggestions. Pushing and opening the chain's PRs wait for the user.
+Next step: review `463e5856`. Then pushing and opening the chain's PRs, which wait for the user.
