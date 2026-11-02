@@ -22,7 +22,8 @@ change their visibility as part of a release.
 
 ## Before tagging
 
-1. `main` is green in CI and contains everything for the release.
+1. `main` contains everything for the release and is green in CI. CI does not run on a push to `main`: start it by hand
+   (`gh workflow run ci.yml --ref main`) and wait for the result.
 2. Pick the version (docs/16): patch for fixes, minor for compatible features (data migrations included), major for
    anything that needs action from installers. While in `0.x`, a minor may break; say so in the notes.
 3. Optional dry run: Actions > Release > Run workflow on `main` with `dry-run` checked. It runs CI and builds both
@@ -67,6 +68,10 @@ Create a GitHub release for the tag (`gh release create v1.4.2 --notes-file note
 - **Summary** of user-visible changes, grouped by area.
 - **Upgrade notes**: new or changed variables in `api.env`, `panel.env`, `.env` and the chart values; manual steps,
   if any (and that versions with manual steps must not be skipped).
+- **Deploy strategy**: whether the version needs a Recreate deploy instead of a rolling one, because the previous version
+  cannot run next to its data, events or scheduled tasks. Say it under "Cambios que rompen" in
+  [docs/17](docs/17-notas-de-version.md), with the steps. The chart's Job migrates in `pre-upgrade` while the old pods
+  still serve, so Recreate alone leaves a window: scale the API to 0 first (docs/15 "Actualizar"). 0.6.0 needs this.
 - **Data migrations**: the ids the version adds and what they change, how long they may take on a large database,
   whether the previous version can still read the migrated data (only then may installers use
   `MIGRATIONS_ALLOW_DOWNGRADE=true`), and the reminder to back up first (docs/14, docs/15 "Actualizar").

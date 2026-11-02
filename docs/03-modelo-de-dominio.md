@@ -663,6 +663,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Respuesta rápida (de producto, de equipo, personal) | `CannedResponse` (`scope`: `PRODUCT`, `TEAM`, `PERSONAL`; [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
 | Estado / categoría de estado | `Status` / `StatusCategory` |
 | Categoría (tema) de ticket | `Topic` (`topicId`; árbol de hasta tres niveles, ADR-0042) |
+| Etiqueta (del catálogo del producto; del ticket; de la empresa, por producto) | `Tag` (`TagCatalog`; `Ticket.tagIds`, `ChangeTicketTags`; `company_tags`, `SetCompanyTags`; campo de lectura `companyTagIds`, [ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md)) |
 | Prioridad | `priority` (`LOW`, `NORMAL`, `HIGH`, `URGENT`) |
 | Transición | `Transition` |
 | Flujo | `Workflow` |

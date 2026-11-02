@@ -2,6 +2,7 @@
 
 - Estado: Aceptada
 - Implementación: Completa
+- Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§1: la marca de un archivo expirado sale del cuerpo)
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§6: el cuerpo se limpia de artefactos de Gmail y se marca dónde
   empieza la firma; §8: la cita del último mensaje del cliente pasa a ser configurable por producto, por defecto sin
   cita)
@@ -81,7 +82,11 @@ cliente queda dentro de la cita y se le reenvía en cada respuesta.
     aplica la normalización de siempre (NFC, sin NUL; ADR-0034 §4) y el límite de largo de ADR-0048 §6.
 - **Panel:** cada `[image: X]` registrado se reemplaza en su lugar por la imagen, **solo si es raster**, descargada por
   la ruta autorizada existente (BFF y `GET /v1/tickets/:id/attachments/:attachmentId`, ADR-0049 §4). Si el adjunto se
-  rechazó, falta o expiró (ADR-0072), se muestra el texto `[image: X]`.
+  rechazó o falta, se muestra el texto `[image: X]`.
+- **Al expirar** ([ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) §8,
+  [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §2): la marca registrada sale del cuerpo, con
+  `quoteStart` y `signatureStart` corridos, y también cualquier otra que lea como su etiqueta o como el nombre exacto del
+  archivo. **Límite abierto:** queda una marca no registrada con otro texto, porque nada la ata a ese archivo.
 - **HTML original:** sigue guardándose como adjunto derivado, sin cambios. Es la referencia si la limpieza se equivoca.
 - **Razón:** el ruido repetido no aporta información y la regla exacta no tiene falsos positivos; el cliente nunca ve
   este cuerpo como correo, así que limpiarlo no cambia lo que escribió. Medir los desplazamientos al ingresar evita

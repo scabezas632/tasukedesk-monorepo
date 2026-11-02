@@ -25,7 +25,8 @@ Tasuke Desk sigue [SemVer 2.0](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE
 | Preliminar | `1.5.0-rc.1` | Para probar antes de una versión final. No se usa en producción |
 
 - **Las versiones `0.x`** (el piloto) pueden romper compatibilidad en una versión menor, como permite SemVer: leer
-  siempre las notas de versión. En la API `/v1`, solo con la decisión del responsable de producto, un archivo de
+  siempre las notas de versión, que dicen también si una versión no admite un despliegue gradual y pide detener la
+  anterior antes de migrar («Cambios que rompen»; 0.6.0 lo pide). En la API `/v1`, solo con la decisión del responsable de producto, un archivo de
   cambios aceptados revisado y la declaración en las notas
   ([ADR-0016, actualización del 2026-10-18](adr/0016-api-first-y-consumidores.md#actualización-2026-10-18-cambios-incompatibles-en-v1-durante-0x));
   desde `1.0.0`, nunca.

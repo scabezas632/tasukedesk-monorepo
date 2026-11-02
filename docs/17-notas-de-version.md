@@ -70,7 +70,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   de teclado. Lo escrito se guarda como markdown de un subconjunto cerrado y el hilo lo muestra con formato. Al pegar
   desde Gmail, Outlook o Docs se conserva lo que el subconjunto admite; una imagen pegada o arrastrada se sube como
   adjunto y se intercala donde cayó, y una imagen remota se descarta con un aviso. Los mensajes guardados antes, lo que
-  escribe el cliente y lo que llega de Slack, del correo o de una importación siguen en texto plano, como hasta ahora.
+  escribe el cliente, las notas que llegan de Slack y lo que llega del correo o de una importación siguen en texto plano,
+  como hasta ahora.
 - **Correo con formato:** una respuesta escrita en el panel sale como `multipart/alternative`, con una parte
   `text/plain` derivada del markdown y una `text/html` con estilos en línea; las imágenes intercaladas viajan como
   partes `cid:` y la firma y la cita van en las dos partes. Una respuesta agendada antes de actualizar sale como antes,
@@ -102,7 +103,75 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   25.000 caracteres por mensaje, 2.000 por firma y 10.000 por respuesta rápida; los archivos de la firma en
   `/v1/products/{productId}/reply-settings/signature-attachments`. El SDK se regeneró.
 
+**Etiquetas de tickets y de empresas** ([ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md))
+
+- **Catálogo por producto:** el `PRODUCT_ADMIN` crea, renombra, colorea, archiva y restaura etiquetas en «Etiquetas» del
+  producto, con nombre único. Una etiqueta se archiva, no se borra, y una archivada también se puede renombrar y cambiar
+  de color.
+- **En el ticket y en la empresa:** cualquier agente del producto etiqueta un ticket, también uno cerrado o descartado, sin
+  cambiar su estado ni su SLA. El `PRODUCT_ADMIN` etiqueta una empresa por producto, desde la vista de la empresa.
+- **Bandeja y reglas:** la bandeja muestra y filtra por las dos clases de etiqueta, y las reglas las usan como condición y
+  agregan o quitan las del ticket.
+- **Solo internas:** nunca llegan al widget, a los correos ni a las vistas del cliente, a Slack ni a Linear.
+- API (altas, no rupturas): el catálogo en `/v1/products/{productId}/tags` y `/v1/tags/{tagId}`, `POST /v1/tickets/{id}/tags`,
+  las de la empresa en `/v1/products/{productId}/company-tags` y `GET /v1/companies/{companyId}/tags`, y los filtros `tagId` y
+  `companyTagId` de `GET /v1/tickets`. El SDK se regeneró.
+
+**Correcciones de la revisión del 2026-11-01** ([ADR-0096](adr/0096-enmiendas-tras-la-revision-del-2026-11-01.md))
+
+- **Las respuestas escritas en Slack salen como las del panel:** con HTML y la firma completa. El texto se lee literal, y la
+  sintaxis de Slack no se interpreta. Las notas de Slack siguen en texto plano.
+- **El nombre de un archivo expirado sale de lo guardado:** de los cuerpos y su forma de búsqueda, de los extractos, de las
+  copias de un ticket dividido y de los registros de una respuesta común
+  ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md) §8). El hilo muestra «Adjunto expirado» bajo el
+  mensaje. Los correos ya enviados no cambian.
+- **El widget muestra el tipo y el tamaño** de un adjunto expirado.
+- **Las imágenes de la firma cuentan para el límite de tamaño** de una respuesta con archivos y de una respuesta común: un
+  envío que lo supera se rechaza con `ATTACHMENT_TOO_LARGE`. Una respuesta sin archivos nunca se rechaza por su firma.
+- **La purga espera:** una imagen de la firma que usa una respuesta sin enviar se salta y se reintenta después.
+- **La auditoría guarda los ids de las etiquetas de una empresa** (`tagIds`) en cada cambio.
+- **Una respuesta rápida con un campo vacío siempre se lee:** un enlace sin texto muestra su dirección y una imagen copiada
+  toma el nombre de su archivo.
+
 ### Cambios que rompen
+
+- **No se despliega con `RollingUpdate`: la versión 0.5.0 tiene que estar detenida antes de migrar.** 0.5.0 no puede
+  convivir con estos datos.
+
+  | Causa | Qué hace un proceso 0.5.0 |
+  |---|---|
+  | Mensajes con `pii.markdown` | Lee `pii.body`, que ahora es la forma de búsqueda. Al guardar el mensaje reescribe `pii` entero sin `pii.markdown`, así que se pierde el markdown |
+  | Migraciones `2026-10-30-001` y `2026-10-30-002` | Toma la firma y las respuestas rápidas escapadas como texto plano, con sus barras invertidas |
+  | Eventos nuevos, entre ellos `satisfaction.*` con `schemaVersion` 2 y `products.company-tags-changed` | No conoce el tipo: deja la fila en `failed`, sin reintento y para todos los consumidores |
+  | Tareas nuevas: `ticketing.refresh-company-tags`, `ticketing.refresh-company-tags-follow-up`, `automations.run-time-rules`, `automations.finish-notice-rule-rollout`, `satisfaction.send-survey`, `products.expire-signature-attachments` | No conoce el tipo: deja la tarea en `FAILED` (`UnknownTaskType`) |
+
+  **Qué hacer:**
+  - **Kubernetes:** antes de `helm upgrade`, detener la API con
+    `kubectl scale deployment -n tasuke -l app.kubernetes.io/component=api --replicas=0`
+    ([Actualizar](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)), y pasar
+    `--set api.strategy.type=Recreate --set api.strategy.rollingUpdate=null`. Recreate solo no alcanza: el Job de migraciones
+    corre en `pre-upgrade`, con los pods anteriores todavía atendiendo.
+  - **Docker Compose:** seguir [Actualizar](14-operacion/01-actualizar.md), que detiene `api` y `panel` en el paso 6.
+  - **Después:** comprobar que `tasuke_outbox_failed_events` y `tasuke_scheduler_failed_tasks` no subieron.
+
+  **Qué se comprobó:** cada fila se leyó en el código de la etiqueta `v0.5.0`, y los valores de Recreate se probaron con
+  `helm template`. No se reprodujo una convivencia real de las dos versiones ni un despliegue completo. 0.5.0 no tiene
+  ningún evento `satisfaction.*`: `schemaVersion` 2 solo importa frente a un build intermedio de `main`.
+- **`attachments copy-store` y `--verify` terminan con código 1 mientras haya un archivo reclamado por la retención**
+  (`EXPIRING`), aunque `missing=0 mismatched=0`. Las líneas finales suman `claimed=`. Se repite hasta `claimed=0`; un
+  script que solo mire los dos primeros contadores debe mirar el código de salida
+  ([Cambiar el almacén de adjuntos](14-operacion/06-cambiar-el-almacen-de-adjuntos.md)).
+- **`alreadyPresent` ahora significa medido.** Cuenta una copia del almacén vigente con el SHA-256 de su fila, y no la
+  reescribe. Una copia sin ese SHA-256 se escribe otra vez desde el anterior; si el anterior no tiene contenido, cuenta como
+  `mismatched` (antes contaba como `alreadyPresent`). Volver a correr la copia lee una vez cada copia presente.
+- **Una imagen intercalada sin texto alternativo se rechaza al guardar**, con el motivo `IMAGE_ALT_REQUIRED`:
+  `INVALID_MESSAGE_MARKDOWN` en un mensaje, `INVALID_REPLY_SETTINGS` en la firma y `INVALID_CANNED_RESPONSE` en una
+  respuesta rápida. Lo guardado se sigue leyendo. Una firma o una respuesta rápida guardada con `alt` vacío necesita ese texto
+  en su siguiente guardado, y el panel reenvía la firma cada vez que se guardan los ajustes de respuesta. Al insertar una
+  respuesta rápida así, la imagen copiada toma el nombre de su archivo y la respuesta sale. Datos de 0.5.0 no tienen este caso,
+  porque no tenían imágenes intercaladas: solo afecta a lo escrito con un build intermedio de `main`.
+- **`TAG_ARCHIVED` no es una ruptura:** ese error ya no existe, pero ninguna versión publicada lo tuvo. `products.tag-archived`,
+  el evento, sigue igual.
 
 - **`INVALID_ZENDESK_IMPORT_RUN` responde 422 en vez de 400.** El error de `POST /v1/imports/zendesk/runs` usa ahora el
   mismo estado que los demás errores de validación de la importación desde Zendesk, para cualquier campo. Un cliente
@@ -121,9 +190,14 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md)) y respaldo previo:
 
-- **Migración de avisos al cliente:** al arrancar, la API crea o actualiza las reglas precreadas de acuse y aviso al
-  derivar por producto, con el estado y la plantilla que ya tenía cada uno. Los campos antiguos de configuración del
-  producto dejan de usarse para esos avisos; no hace falta reconfigurarlos a mano si ya estaban bien.
+- **Primero el respaldo, después detener la versión anterior:** ver «Cambios que rompen». Volver a 0.5.0 es restaurar ese
+  respaldo; sin restaurar, 0.5.0 se niega a arrancar (`MigrationDowngradeError`). **0.5.0 no lee bien los datos migrados:**
+  no usar `MIGRATIONS_ALLOW_DOWNGRADE=true`.
+- **Migración de avisos al cliente** (`2026-10-25-004-automation-notice-rules`): al arrancar, la API crea o actualiza las
+  reglas precreadas de acuse y aviso al derivar por producto, con el estado y la plantilla que ya tenía cada uno. Los campos
+  antiguos de configuración del producto dejan de usarse para esos avisos; no hace falta reconfigurarlos a mano si ya
+  estaban bien. Las reglas encendidas esperan a que las active `automations.finish-notice-rule-rollout`, **una hora
+  después**: hasta entonces no sale su aviso.
 - **Sin variables nuevas obligatorias** para el panel de automatizaciones.
 - **Migraciones del formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §1,
   §9), hacia adelante, idempotentes y en cada base de organización:
@@ -140,6 +214,43 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   primero, como indica [Actualizar](14-operacion/01-actualizar.md). El escape conserva el texto visible, salvo dos
   detalles: varias líneas en blanco seguidas quedan en una sola y un tabulador pasa a cuatro espacios de no separación.
   Volver a 0.5.0 después de aplicarlas es restaurar el respaldo.
+- **Las otras migraciones de la versión**, hacia adelante e idempotentes, en cada base de organización:
+
+  | Id | Qué hace |
+  |---|---|
+  | `2026-10-25-001-ticket-status-changed-at` | Escribe `statusChangedAt` en los tickets que no lo tienen, desde su último evento de estado o su creación |
+  | `2026-10-25-002-automation-auto-close-example` | Suma a cada producto la regla de ejemplo «Cerrar los resueltos tras 4 días», apagada |
+  | `2026-10-25-003-automation-time-rules-schedule` | Programa `automations.run-time-rules` en cada producto con una regla por tiempo encendida |
+  | `2026-10-28-001-satisfaction-survey-tenant-id` | Completa `tenantId` en las encuestas. Datos de 0.5.0 no tienen encuestas |
+  | `2026-10-28-002-csat-survey-facts-backfill` | Llena `csat_survey_facts` desde las encuestas enviadas. Igual, nada en datos de 0.5.0 |
+  | `2026-10-28-003-satisfaction-historical-reasons` | Devuelve como archivados los motivos que las encuestas guardan. Igual, nada en datos de 0.5.0 |
+  | `2026-10-29-001-contact-email-domain` | Escribe `pii.emailDomain` en cada contacto |
+  | `2026-10-29-002-company-suggestions` | Llena `company_suggestions` desde los contactos sin empresa |
+  | `2026-11-01-001-expired-attachment-references` | Saca de lo guardado el nombre de los archivos ya expirados |
+
+  La última **reescribe, sin cambiar `version`**: `pii.markdown` y `pii.body` de los mensajes, las marcas `[image: X]`
+  registradas de un cuerpo `PLAIN` y las que repiten su etiqueta, `pii.excerpt` del ticket, la primera copia de un ticket
+  dividido y el cuerpo de un registro de respuesta común. Un nombre borrado solo vuelve con el respaldo.
+- **Cuánto tardan: no se midió.** Ninguna se cronometró en una base grande. Recorren tickets, contactos y, por cada archivo
+  expirado, todos los mensajes de su ticket; sin archivos expirados, la última casi no escribe. En Kubernetes el Job se corta
+  a los 900 segundos (`migrations.activeDeadlineSeconds`): subirlo en una base grande, con un `--timeout` de `helm` mayor.
+- **Índices nuevos**, que la API crea al arrancar (tampoco se midió cuánto tardan):
+
+  | Colección | Índice |
+  |---|---|
+  | `tickets` | `{ tenantId, productId, statusChangedAt, _id }`, `{ tenantId, tagIds }`, `{ tenantId, companyTagIds }` |
+  | `messages` | `{ tenantId, reply.status }`, parcial: `SCHEDULED` y `SENDING` |
+  | `common_replies` | `{ tenantId, attachmentIds }`, `{ tenantId, tickets.attachmentIds }` |
+  | `contacts` | `{ tenantId, pii.emailDomain, companyId, _id }` |
+  | `automation_rule_runs` | `{ ranAt }`, con vencimiento |
+  | `automation_rule_tombstones` | `{ tenantId, productId, _id }` |
+  | `automation_time_rule_applications` | `{ tenantId, ruleId, ticketId }` único, `{ tenantId, ticketId }` |
+  | `company_suggestions` | `{ tenantId, domain }` único, `{ tenantId, dismissed, contactCount, _id }` |
+  | `company_tags` | `{ tenantId, productId, companyId }` único, `{ tenantId, companyId, productId }` |
+  | `tag_catalogs` | `{ tenantId, tags.id }` |
+  | `product_signature_attachments` | `{ tenantId, productId, _id }`, `{ tenantId, detachedAt, _id }` |
+  | `satisfaction_surveys` | `{ tenantId, ticketId, resolutionCycle }` único, `{ tenantId, productId, sentAt }` |
+  | `csat_survey_facts` | `{ tenantId, ticketId, resolutionCycle }` único, `{ tenantId, productId, sentAt }` |
 - **Datos nuevos:** colección `product_signature_attachments` (los archivos de la firma; su contenido va al almacén de
   adjuntos vigente). Un mensaje `MARKDOWN` guarda en `pii.body` su forma de búsqueda (el texto sin marcas, con el `alt`
   de las imágenes y el nombre de los archivos) y en `pii.markdown` su markdown; un mensaje `PLAIN` sigue con su texto en
@@ -154,7 +265,20 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 - Las automatizaciones de Zendesk no se importan con el importador ([08](14-operacion/08-importar-tickets-desde-zendesk.md)).
 - **Formato del cuerpo** ([ADR-0087](adr/0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md)): el correo generado
   todavía no se verificó en Gmail, Outlook y Apple Mail. Lo que escribe el cliente desde el widget sigue en texto plano.
-  Una respuesta rápida insertada en una nota de la derivación entra como texto plano.
+  Una respuesta rápida insertada en una nota de la derivación entra como texto plano. Una respuesta escrita en Slack
+  convierte la sangría en espacios de no separación y pierde los espacios al final de una línea.
+- **Verificación pendiente:** el contrato de Atlas Search (necesita un despliegue de Atlas), la encuesta a los agentes del
+  piloto y las suites de Playwright del panel y del widget sobre el formato, sin corrida registrada.
+- **Nombres de archivos expirados** ([ADR-0096](adr/0096-enmiendas-tras-la-revision-del-2026-11-01.md) §2). El nombre puede quedar en estos casos:
+  - una marca `[image: X]` no registrada cuyo texto no es una etiqueta registrada ni el nombre exacto del archivo;
+  - un mensaje posterior de un ticket dividido que cita una marca;
+  - un registro de respuesta común o una respuesta deshecha cuyos archivos se purgaron como `PENDING`.
+
+  Al revés, una marca no registrada de un archivo vivo con el mismo nombre que uno expirado pierde su texto.
+- **Filtro por etiqueta de empresa:** se actualiza poco después del cambio, no al instante
+  ([ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md) §4).
+- **Costo de lectura:** solo se memoriza la forma de búsqueda de un mensaje; quien lee su cuerpo lo analiza una vez por
+  llamada.
 
 ## 0.5.0 — 2026-10-25
 

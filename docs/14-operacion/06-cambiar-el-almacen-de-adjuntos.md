@@ -23,7 +23,7 @@ Para recorrer el caso más común paso a paso, de GridFS a Amazon S3 y con la cr
 |---|---|---|
 | 1. Transición | El almacén nuevo pasa a ser el vigente y el actual se declara como **anterior** | Las subidas nuevas van al vigente; lo viejo se sigue descargando del anterior |
 | 2. Copia | `attachments copy-store` copia del anterior al vigente y compara el SHA-256 de cada archivo | Se puede repetir y retoma donde quedó |
-| 3. Verificación | `attachments copy-store --verify` hasta `missing=0 mismatched=0` | El vigente tiene todo |
+| 3. Verificación | `attachments copy-store --verify` hasta `missing=0 mismatched=0 claimed=0` | El vigente tiene todo |
 | 4. Cierre | Se quitan las variables del anterior | La API solo usa el vigente |
 | 5. Limpieza | Después del siguiente respaldo del vigente, se borra el almacén anterior **a mano** | Nunca es automático |
 
@@ -94,8 +94,9 @@ Todos los comandos se ejecutan en la carpeta del kit (por ejemplo `/opt/tasuke`)
    Recorre cada organización y sus adjuntos `PENDING` y `LINKED` en orden, junto con los archivos de las respuestas
    rápidas y de la firma del producto, y salta los que se están borrando o ya expiraron. Escribe líneas con ids, conteos
    y bytes, nunca nombres de archivo:
-   `attachments_copy_organization tenant=… copied=… alreadyPresent=… missing=… mismatched=… bytes=…` y, al final,
-   `attachments_copy_finished`. Si se corta, ver [Reanudar](#reanudar-después-de-un-corte).
+   `attachments_copy_organization tenant=… copied=… alreadyPresent=… missing=… mismatched=… claimed=… bytes=…` y, al final,
+   `attachments_copy_finished`. `alreadyPresent` cuenta las copias del vigente que miden el SHA-256 de su fila: no se
+   reescriben. Si se corta, ver [Reanudar](#reanudar-después-de-un-corte).
 3. **Verificación.**
 
    ```bash
@@ -103,7 +104,7 @@ Todos los comandos se ejecutan en la carpeta del kit (por ejemplo `/opt/tasuke`)
    ```
 
    No copia: lee del vigente cada adjunto y compara su SHA-256. Repetir copia y verificación hasta que termine con
-   `attachments_verify_finished … missing=0 mismatched=0` (código de salida 0). Después, descargar desde el panel un
+   `attachments_verify_finished … missing=0 mismatched=0 claimed=0` (código de salida 0). Después, descargar desde el panel un
    adjunto antiguo y uno nuevo.
 4. **Cierre.** Quitar de `api.env` `ATTACHMENT_STORE_PREVIOUS` y las `ATTACHMENT_PREVIOUS_S3_*`, y aplicar con
    `docker compose up -d --wait`. Comprobar otra vez con `doctor`.
@@ -156,7 +157,7 @@ nombres `tasuke`.
    Las etiquetas del pod son otras a propósito: así el Service de la API no le envía tráfico. Un Job no se puede
    modificar: para volver a correrlo, `kubectl delete job tasuke-desk-attachments-copy -n tasuke` y aplicar de nuevo.
 3. **Verificación.** El mismo Job con otro nombre y `.args = ["attachments", "copy-store", "--verify"]`
-   (por ejemplo `--arg name tasuke-desk-attachments-verify`). Repetir hasta `missing=0 mismatched=0`; el Job queda
+   (por ejemplo `--arg name tasuke-desk-attachments-verify`). Repetir hasta `missing=0 mismatched=0 claimed=0`; el Job queda
    `Complete` solo con código de salida 0. Luego descargar un adjunto antiguo desde el panel.
 4. **Cierre.** Volver `api.attachments.previous.store` a `""` y aplicar con `helm upgrade`. Borrar los Jobs.
 5. **Limpieza**, más adelante: [Borrar el almacén anterior](#borrar-el-almacén-anterior).
@@ -166,21 +167,26 @@ nombres `tasuke`.
 | Código de salida | Significado |
 |---|---|
 | `0` | Nada falta ni difiere |
-| `1` | Falta o difiere algo, o falló la configuración, la base o un almacén (la línea `attachments_copy_failed` dice la clase del error) |
+| `1` | Falta o difiere algo, la retención tiene reclamado un archivo, o falló la configuración, la base o un almacén (la línea `attachments_copy_failed` dice la clase del error) |
 | `64` | Uso incorrecto: lo único válido es `attachments copy-store [--verify]` |
 
 - `attachment_copy_missing tenant=… attachment=…`: la fila existe, pero el contenido no está en ninguno de los dos
   almacenes. Revisar ese id en el almacén anterior antes de cerrar.
-- `attachment_copy_mismatch` o `attachment_verify_mismatch`: lo escrito no coincide con el SHA-256 de la fila. No cuenta
-  como copiado.
+- `attachment_copy_mismatch` o `attachment_verify_mismatch`: lo escrito no coincide con el SHA-256 de la fila, o el vigente
+  tiene otro contenido y el anterior no tiene con qué reemplazarlo. No cuenta como copiado.
+- `attachment_copy_claimed` o `attachment_verify_claimed`: la retención reclamó ese archivo (`EXPIRING`). No se copia, y la
+  corrida no está completa aunque `missing=0 mismatched=0`, porque un reclamo devuelto deja una fila sin su contenido en el
+  vigente. Repetir cuando termine la purga: el archivo habrá expirado o será copiable.
 - Sin `ATTACHMENT_STORE_PREVIOUS`, el comando termina con 1 y lo explica.
 
 ## Reanudar después de un corte
 
 Volver a ejecutar el mismo comando. Cada organización guarda su avance en la colección `attachment_store_copies` de su
 base, un documento por par de almacenes (`<organización> <anterior> -> <vigente>`, por ejemplo
-`… gridfs -> s3:aws/<bucket>/attachments`), y la copia retoma después del último adjunto procesado. Copiar un archivo dos
-veces solo lo reemplaza.
+`… gridfs -> s3:aws/<bucket>/attachments`), y la copia retoma después del último adjunto procesado. Una copia que ya mide
+el SHA-256 de su fila no se escribe otra vez; una que no lo mide se escribe de nuevo desde el anterior. Un archivo
+reclamado detiene el avance: la siguiente corrida vuelve a recorrer desde él, y leer cada copia presente cuesta lo mismo que
+un `--verify`.
 
 El avance también pasa por los adjuntos que faltaron o no coincidieron. Para volver a recorrer todo (por ejemplo,
 después de corregir un permiso), borrar los documentos de ese par en cada base de organización, por ejemplo
@@ -195,7 +201,7 @@ almacén original vuelve a ser el vigente y el nuevo pasa a ser el anterior. As�
    `ATTACHMENT_STORE_PREVIOUS=s3` con `ATTACHMENT_PREVIOUS_S3_*` iguales a las `ATTACHMENT_S3_*` de antes; en el chart,
    `store: gridfs` y `previous.store: s3`) y aplicar.
 2. Correr la copia: trae al original los adjuntos subidos durante la transición (es otro par, empieza desde el principio;
-   lo que el original ya tiene cuenta como `alreadyPresent`).
+   lo que el original ya tiene con el mismo contenido cuenta como `alreadyPresent`).
 3. Verificar y cerrar como en los pasos 3 y 4.
 
 Después del cierre ya no hay vuelta atrás automática: las subidas nuevas solo están en el vigente.

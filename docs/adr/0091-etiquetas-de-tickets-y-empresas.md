@@ -6,6 +6,7 @@
   privacidad comprobada, §6: solo las vistas de agente las llevan, nunca el widget, las vistas del cliente, los correos y
   avisos, Slack ni Linear; historial y auditoría solo con ids, §7; API y panel, §8)
 - Decidida por: el dueño del producto (aceptada el 2026-10-30)
+- Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (§1: una etiqueta archivada se puede editar; §4: el recorrido de una empresa es una tarea programada, con más causas de refresco)
 - Fecha: 2026-10-29
 - Modifica: [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: condiciones por etiqueta del ticket y
   de la empresa; §3: agregar y quitar una etiqueta del ticket como acción)
@@ -74,6 +75,8 @@ pipelines de agregación: `$lookup` o `$unionWith` podrían leer sin el filtro d
   escribir el nombre de una archivada ofrece restaurarla.
 - **Archivar, no borrar:** una etiqueta archivada no se ofrece para aplicar, pero sigue en los tickets y empresas que la
   tienen y en los filtros, marcada como archivada. Renombrar cambia el nombre en todas partes, porque todo guarda el id.
+  Una archivada se puede renombrar y cambiar de color sin restaurarla (decisión del dueño del producto, 2026-11-01,
+  [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §5).
 - Todo miembro del producto lee el catálogo, como lee los temas (ADR-0038).
 
 ### 2. Etiquetas del ticket
@@ -110,16 +113,19 @@ pipelines de agregación: `$lookup` o `$unionWith` podrían leer sin el filtro d
   vedado por `TenantScopedCollection`). Las etiquetas de la empresa se mantienen en el documento del ticket como un
   **campo de lectura** (`companyTagIds`), fuera del agregado: ningún caso de uso del ticket lo escribe, no entra en sus
   eventos ni en su historial, y existe solo para la consulta.
-  - Lo mantiene un consumidor idempotente (outbox) de `products.company-tags-changed`, que reescribe el campo en todos
-    los tickets de esa empresa en ese producto por páginas de ids, como ADR-0041 §2; y de
-    `ticketing.ticket-company-changed`, que lo recalcula para ese ticket con la empresa nueva (o lo vacía).
+  - Lo mantiene un consumidor idempotente (outbox) de `products.company-tags-changed`, que programa la tarea
+    `ticketing.refresh-company-tags`, y esa tarea reescribe el campo en todos los tickets de esa empresa en ese producto por
+    páginas de ids, una transacción por página ([ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §7); y de
+    `ticketing.ticket-company-changed`, `ticket-opened`, `ticket-imported` y `ticket-triaged`, que lo recalculan para ese
+    ticket (ADR-0096 §8).
   - Como lleva el conjunto vigente y no la diferencia, un evento repetido o fuera de orden converge al mismo estado.
   - A diferencia de la instantánea del contacto, que protege la historia de un ticket cerrado (ADR-0041), este campo se
     reescribe también en los `CLOSED` y descartados: no es historia del ticket sino un reflejo de la empresa, y la
     decisión es que quitar la etiqueta la quite de todas las vistas.
   - Índices: `{tenantId, tagIds}` y `{tenantId, companyTagIds}` (multivalor), que cumplen la auditoría de índices.
-  - Hay un desfase breve entre el cambio en la empresa y la bandeja (el del relay del outbox). Se acepta: es contexto,
-    no una regla de seguridad.
+  - Hay un desfase entre el cambio en la empresa y la bandeja: el del relay del outbox más el de la tarea, que recorre
+    los tickets después de procesar el evento, no mientras se procesa. El filtro se actualiza poco después. Se acepta: es
+    contexto, no una regla de seguridad.
 
 ### 5. Automatizaciones (modifica ADR-0085 §2 y §3)
 - **Condiciones (§2):** «el ticket tiene / no tiene la etiqueta X» y «la empresa del ticket tiene / no tiene la etiqueta

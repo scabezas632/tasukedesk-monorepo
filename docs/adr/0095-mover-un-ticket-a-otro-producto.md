@@ -128,7 +128,7 @@ transacción, como en `OpenTicket` (un intento que falla deja un hueco, ADR-0018
   original y el de trabajo y el extracto (ADR-0039, ADR-0043). No hay `externalId`: la clave de ingreso idempotente es
   del origen.
 - **Prioridad:** se copia (es fija, no del producto). **Tema:** solo si el comando trae un `topicId` activo del
-  destino; si no, sin tema. **Etiquetas** (si se acepta ADR-0091): no se copian, son del catálogo del origen.
+  destino; si no, sin tema. **Etiquetas** (ADR-0091): no se copian, son del catálogo del origen.
   **Asignado:** ninguno.
 - **SLA:** los relojes empiezan en el instante del movimiento, con la política y el calendario del destino y si su SLA
   está activo (ADR-0058, ADR-0060). Es un caso nuevo para la mesa de ayuda destino.

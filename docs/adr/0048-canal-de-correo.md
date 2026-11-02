@@ -18,7 +18,8 @@
   `FAILED`), [ADR-0073](0073-firma-y-limpieza-del-correo-entrante.md) (§6: el cuerpo se limpia de artefactos de Gmail y
   se marca dónde empieza la firma; §8: la cita del último mensaje del cliente es configurable por producto, por defecto
   sin cita), [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§8: la firma pasa a markdown del
-  subconjunto, con imágenes propias; la respuesta sale como `multipart/alternative`)
+  subconjunto, con imágenes propias; una respuesta `MARKDOWN` sale como `multipart/alternative`, y una `PLAIN` guardada
+  antes sigue solo en `text/plain`)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -204,7 +205,7 @@ a partir de él, en el producto que decidió el punto 3, con fuente `EMAIL`. No 
   al cliente, nunca a notas internas.
   > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5 y §7: la firma es markdown del
   > subconjunto permitido, con imágenes propias, y los campos se insertan como texto literal escapado; la respuesta sale
-  > como `multipart/alternative` (`text/plain` y `text/html`).
+  > `MARKDOWN` como `multipart/alternative` (`text/plain` y `text/html`); una `PLAIN` guardada antes, solo como `text/plain`.
 - **Asunto:** el asunto original del cliente con solo `Re:` delante (sin repetirlo si ya lo tiene), nunca el número
   del ticket: Gmail y Outlook separan la conversación si el asunto cambia. Resuelve C10 como Help Scout y modifica
   ADR-0018, que usaba el número en el asunto del correo.
@@ -316,7 +317,8 @@ Lo implementado sigue esta decisión; estas precisiones no la cambian:
 - **Casilla con cuenta propia.** La conexión exige que la cuenta que da el consentimiento sea la dirección registrada
   (`users.getProfile`): la casilla de soporte es una cuenta de Google Workspace con su propia bandeja. Conectar un alias
   o grupo de otra cuenta queda como seguimiento.
-- **Pendiente:** el aviso del sistema de ADR-0035 a un correo a un ticket descartado como `NOT_SUPPORT`.
+- **Resuelto después:** el aviso del sistema de ADR-0035 a un correo a un ticket descartado como `NOT_SUPPORT`
+  (`SendSystemNotice`).
 
 **A comprobar con Gmail real durante el piloto** (las pruebas usan un falso de Google): que `messages.send` conserve
 el `Message-ID` que pone Tasuke (de eso depende el hilado por `In-Reply-To` y la búsqueda `rfc822msgid:`); la forma de

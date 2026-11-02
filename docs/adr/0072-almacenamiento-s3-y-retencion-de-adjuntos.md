@@ -4,7 +4,8 @@
 - Implementación: Completa
 - Modifica a: [ADR-0049](0049-adjuntos.md) (§1: cambio de almacén con datos; §8: retención de los adjuntos)
 - Modificada por: [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (§5: la copia entre almacenes y
-  la retención alcanzan a los archivos de la firma del producto)
+  la retención alcanzan a los archivos de la firma del producto), [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md)
+  (§4: la copia no pasa de largo un archivo reclamado y mide lo presente; §8: el nombre de un expirado sale de lo guardado)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (scheduler en Mongo),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría, retención y anonimización),
   [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones), [ADR-0031](0031-perfiles-de-instalacion.md) (perfiles de
@@ -139,6 +140,14 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
      > Modificado por [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) §5: la copia y `--verify`
      > recorren también los archivos de la firma del producto (`product_signature_attachments`), en el mismo orden de
      > `_id` y con el mismo avance por organización, y saltan los que su retención reclamó o purgó.
+     >
+     > Actualizado el 2026-11-02 ([ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md)):
+     > - **`alreadyPresent` está medido:** cuenta una copia del vigente con el SHA-256 de su fila, y no la reescribe. Una
+     >   copia sin él se escribe otra vez desde el anterior; sin contenido en el anterior, es `mismatched` por id. Volver a
+     >   correr lee una vez cada copia presente, lo que cuesta un `--verify`.
+     > - **Un archivo reclamado (`EXPIRING`) detiene el avance:** no se copia, se cuenta como `claimed` y el checkpoint queda
+     >   antes de él, también si el reclamo llegó mientras se escribía, porque un reclamo devuelto deja una fila `LINKED`.
+     > - **Ni la copia ni `--verify` están completos** con un reclamo abierto o una copia corrupta: terminan con código 1.
   3. **Cierre.** Cuando `--verify` informa cero faltantes en todas las organizaciones, se quitan las variables del
      anterior. El almacén anterior se borra después, a mano y **después del siguiente respaldo** del vigente, nunca en
      automático.
@@ -233,6 +242,13 @@ Los nombres marcados *(propuesto)* todavía no existen en el código.
   de descarga y sin vista previa; al pasar el cursor, «Se borró el DD/MM/AAAA según la política de retención». Los textos
   van por claves de i18n. En el contrato, `Attachment.filename` pasa a ser nulo solo cuando hay `expiredAt`
   *(propuesto)*, y el SDK y el panel lo tratan como un caso propio.
+- **Cuerpos (decisión D1, 2026-11-01, [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §2):** el nombre también sale
+  de lo guardado, en la misma unidad de trabajo que marca el archivo: la referencia de un cuerpo `MARKDOWN` y su forma de
+  búsqueda, la marca `[image: X]` de uno `PLAIN`, el extracto del ticket, el registro de una respuesta común y, al dividir,
+  la copia de un ticket dividido. La migración `2026-11-01-001-expired-attachment-references` lo hace con lo ya expirado.
+  «Adjunto expirado» no se guarda: lo muestra cada cliente bajo el mensaje. ADR-0096 lista los casos en que el nombre queda.
+- **Firma (decisión D3, 2026-11-01, [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §4):** la purga salta una
+  imagen de la firma que usa una respuesta sin enviar y lo reintenta después.
 - **Descarga:** `410 Gone` con `ATTACHMENT_EXPIRED` *(propuesto)* para quien puede leer el mensaje: Problem Details sin
   nombre de archivo ni `Content-Disposition`. Quien no puede leer el mensaje sigue recibiendo 404 (no se revela que
   existe). `OpenAttachment` revisa el estado antes de abrir el almacén, así que un expirado nunca da 500.

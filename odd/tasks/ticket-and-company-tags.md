@@ -38,16 +38,22 @@ tag and a "tags changed" rule trigger.
 
 ## Tasks
 
+Hashes after the rebase of L14 (T0 to T7) and the two later test commits.
+
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T0 | — | inline | done | b3172d51 (ADR accepted) |
-| T1 | S1, S6, S8 (catalog API) | inline | done | 4b2b3497 |
-| T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | 16ec5585 |
-| T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | 210bb1a4 |
-| T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier PASS (no blockers) | 31adde9d |
-| T5 | S5 | delegated (context backstop) | done, verifier PASS (no blockers) | 51906c68 |
-| T6 | S8 (panel) | delegated (context backstop) | done | c7aac5cf (rebased from 17fe56f5) |
-| T7 | S6 checks, ADR `Implementación` field, docs | inline | done | (this commit) |
+| T0 | — | inline | done | e6a68304 (ADR accepted) |
+| — | Windows path and process fixes (L6) | inline | done | 6109688c |
+| T1 | S1, S6, S8 (catalog API) | inline | done | 04fb37c9 |
+| T2 | S2, S6, S7, S8 (ticket tags API) | delegated (context backstop) | done | a43e86a6 |
+| T3 | S3, S6, S7, S8 (company tags API) | delegated (context backstop) | done | e7e58c43 |
+| T4 | S4, S8 (`GET /v1/tickets` filters) | delegated (context backstop) | done, verifier PASS (no blockers) | f02b72a4 |
+| T5 | S5 | delegated (context backstop) | done, verifier PASS (no blockers) | 184bf723 |
+| T6 | S8 (panel) | delegated (context backstop) | done | 85706f36 |
+| — | SDK regenerated after the rebase | — | done | 5d955278 |
+| T7 | S6 checks, ADR `Implementación` field, docs | inline | done | 2c5980e2 |
+| — | Panel tests: the tags entry in the section and ticket field lists | — | done | 3123cb1b |
+| — | API and panel suites caught up with the tag filters | — | done | 78760aa7 |
 
 ## Log
 

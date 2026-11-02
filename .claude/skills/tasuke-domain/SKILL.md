@@ -25,7 +25,8 @@ things that must stay true. Functional detail (in Spanish) is in `docs/`.
   `ownerTeamId` is the level-1 team that owns the customer relationship (ADR-0025); `assigneeId`
   belongs to it. Specialists are not a team of the ticket: they work on escalations.
 - **Message**: belongs to a ticket. `visibility: PUBLIC | INTERNAL`.
-  Public agent replies have a `deliveryStatus`.
+  Public agent replies have a `deliveryStatus`. An agent's body is `MARKDOWN` of a closed subset (ADR-0087); writing an
+  inline image without alt is refused (`IMAGE_ALT_REQUIRED`), but a stored body is never re-checked on read.
 - **Escalation** ("derivación"): an internal request from the help desk to a specialist
   team. Separate aggregate, linked to one or more tickets. Specialists never talk to
   the customer.
@@ -389,6 +390,7 @@ product that knows the contact (a token of the product identified them, or they 
 | Spanish (docs) | Code |
 |---|---|
 | Ticket | `Ticket` |
+| Etiqueta | `Tag` (per-product `TagCatalog`, archived never deleted; `Ticket.tagIds`; company tags per company and product; internal only, ADR-0091) |
 | Mensaje / respuesta / nota interna | `Message` (`PUBLIC` / `INTERNAL`) |
 | Mesa de ayuda | help desk (`Team.level === 1`, `Team.isHelpDesk`; one per product, ADR-0025) |
 | Equipo dueño del ticket | `Ticket.ownerTeamId` (level-1 team, ADR-0025) |

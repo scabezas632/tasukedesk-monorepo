@@ -1,13 +1,18 @@
 # ADR-0087: Formato enriquecido en la conversación, la firma y las respuestas rápidas
 
 - Estado: Aceptada (2026-10-29)
-- Implementación: Parcial (falta la verificación en Gmail, Outlook y Apple Mail)
+- Implementación: Parcial (falta: la verificación en Gmail, Outlook y Apple Mail; el contrato de Atlas Search, que necesita un
+  despliegue de Atlas; la encuesta a los agentes del piloto; las suites de Playwright del panel y del widget sobre este
+  trabajo, T4 de `odd/tasks/message-body-format-gaps.md`, sin corrida registrada)
 - Fecha: 2026-10-26; ampliada y aceptada el 2026-10-29
 - Modifica a: [ADR-0048](0048-canal-de-correo.md) (§8: la firma pasa a markdown con imágenes; la respuesta sale como
   `multipart/alternative`), [ADR-0080](0080-respuestas-rapidas-por-producto.md) (el formato enriquecido deja de estar
   fuera de alcance), [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (§4 y §7–§9: la copia entre almacenes
   y la retención alcanzan a los archivos de la firma), [ADR-0044](0044-origenes-permitidos-del-widget.md) (§2: la
   descarga de un archivo responde CORS, para el widget)
+- Modificada por: [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) (registra las enmiendas hechas aquí en §5,
+  §8 y «Fuera de alcance»; §3, §7 y §10: una respuesta escrita en Slack sale con formato; §5: la purga espera a las
+  respuestas sin enviar; §6: una respuesta rápida con un campo vacío)
 - Origen: tickets importados desde Zendesk que muestran entidades HTML literales (`&nbsp;`) en el panel; expectativa de «texto enriquecido» al migrar desde otras mesas de ayuda
 - Ampliación (2026-10-29, pedido del dueño del producto): el alcance incluye la **firma del producto** y las
   **respuestas rápidas**, además de respuestas y notas internas, y el formato pedido suma títulos, subrayado, emojis e
@@ -79,12 +84,18 @@ además qué implica para el correo saliente, el widget, las importaciones, la b
 > Fijado al implementar (2026-10-30): `bodyFormat` se llama así y toma `PLAIN` o `MARKDOWN`; un mensaje guardado antes
 > de este cambio, sin el campo, se lee como `PLAIN`. Los límites sobre el markdown guardado son 25.000 caracteres para un
 > mensaje `MARKDOWN` (un mensaje `PLAIN` sigue en 20.000), 2.000 para la firma (antes 1.000) y 10.000 para la respuesta
-> rápida (antes 5.000): el doble de los anteriores en las dos superficies que la migración escapa, así que un texto
-> escapado siempre entra. Un mensaje fuera del subconjunto se rechaza con `INVALID_MESSAGE_MARKDOWN` (422).
+> rápida (antes 5.000): el doble de los anteriores en las dos superficies que la migración escapa. Eso alcanza para casi
+> todo texto, no para todo: el escape duplica como mucho un carácter, pero un tabulador al comienzo de una línea pasa a
+> cuatro espacios. La migración escribe el resultado sin mirar el límite, y un texto que lo supere se rechaza por largo en
+> su siguiente guardado. Un mensaje fuera del subconjunto se rechaza con `INVALID_MESSAGE_MARKDOWN` (422);
+> una imagen intercalada sin texto alternativo, también, con el motivo `IMAGE_ALT_REQUIRED`. Ese rechazo es solo al
+> escribir: un cuerpo guardado con un `alt` vacío se sigue leyendo.
 
 **Datos existentes (piloto en staging):** no se borra nada. Una migración hacia adelante convierte la firma y las
 respuestas rápidas guardadas a markdown **escapando** su texto (un `*` o un `#` del texto original siguen siendo
-literales), así que se ven exactamente igual. Los mensajes ya guardados quedan como `PLAIN` sin tocarse: son historia
+literales), así que se leen igual, con estas excepciones aceptadas por el dueño del producto el 2026-10-30: varias líneas en
+blanco se ven como una, la sangría pasa a espacios de no separación (un tabulador, a cuatro) y los espacios al final de
+una línea se pierden. Los mensajes ya guardados quedan como `PLAIN` sin tocarse: son historia
 del ticket y se muestran como hoy.
 
 ### 2. Subconjunto permitido *(propuesto)*
@@ -105,8 +116,8 @@ del ticket y se muestran como hoy.
 Sin HTML embebido, sin tablas, colores ni tamaños de fuente libres.
 
 > Fijado al implementar (2026-10-30): el subconjunto es el de la tabla, sin cambios. Lo lee un parser propio, sin
-> dependencias, en `@tasuke/contracts` (`message-markdown`), con una copia en `@tasuke/sdk` que un test mantiene idéntica;
-> la API, el panel y el correo saliente leen el mismo subconjunto.
+> dependencias, en `@tasuke/contracts` (`message-markdown`), con una copia en `@tasuke/sdk` que genera
+> `pnpm turbo run generate` y que `generate:check` comprueba; la API, el panel y el correo saliente leen el mismo subconjunto.
 
 **Integridad de adjuntos:** al guardar, cada `attachment:<id>` del cuerpo debe estar en los adjuntos del mismo dueño
 (`attachmentIds` del mensaje, de la firma o de la respuesta rápida); una referencia a un adjunto ajeno, borrado o sin
@@ -116,7 +127,8 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 | Superficie | Formato al guardar | Render en panel |
 |------------|-------------------|-----------------|
 | Respuesta al cliente (`ReplyToCustomer`) escrita en el panel o por la API de agentes | `MARKDOWN` | Subconjunto seguro |
-| Nota interna (`AddInternalNote`) | `MARKDOWN` | Subconjunto seguro |
+| Respuesta al cliente escrita en Slack (decisión del dueño del producto, 2026-11-01, [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §3) | `MARKDOWN`, con el texto escapado: se lee literal y la sintaxis de Slack no se interpreta | Subconjunto seguro |
+| Nota interna (`AddInternalNote`) | `MARKDOWN`; escrita en Slack, `PLAIN` | Subconjunto seguro; `PLAIN`, como hoy |
 | Firma del producto | Markdown | Vista previa con campos de ejemplo |
 | Respuesta rápida | Markdown | Vista previa e inserción |
 | Mensajes guardados antes de este cambio | `PLAIN` (sin migrar) | Como hoy |
@@ -155,6 +167,8 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
   > nunca existió o que es de otro producto sigue respondiendo 404. El panel muestra el texto alternativo de la imagen en
   > las respuestas viejas, y los correos ya enviados no cambian. `attachments copy-store` y `--verify` copian, verifican y cuentan también estos archivos, y
   > saltan los reclamados o purgados (ADR-0072 §4).
+  > Modificado por [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §4: la purga salta una imagen que usa una
+  > respuesta sin enviar (`SCHEDULED` o `SENDING`) y lo reintenta después.
 - **Campos inteligentes:** el conjunto sigue cerrado (ADR-0048 §8). Al resolverse, el valor se inserta como **texto
   literal escapado**: un nombre de agente con `**` o `[` nunca produce formato ni un enlace.
 - Se resuelve y se guarda con la respuesta como hoy, ya en markdown.
@@ -167,6 +181,7 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
   insertarla en un borrador, esos adjuntos se copian como adjuntos pendientes del ticket y las referencias del cuerpo se
   reescriben a los nuevos ids.
 - Una regla de automatización que usa una respuesta rápida (ADR-0085) sigue creando solo una nota interna, con su formato.
+- Un campo vacío nunca deja markdown ilegible; las reglas están en [ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §6.
 - Modifica, si se acepta, el «Fuera de alcance» de ADR-0080 en lo que respecta al formato enriquecido.
 
 ### 7. Correo saliente
@@ -184,7 +199,9 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 > Fijado al implementar (2026-10-30): la estructura es la propuesta. Una respuesta `MARKDOWN` sale como
 > `multipart/alternative` (`text/plain` y `text/html`); con imágenes intercaladas, la parte HTML va en un
 > `multipart/related` con una parte `cid:` por imagen, y con adjuntos todo queda dentro de un `multipart/mixed`. Una
-> respuesta `PLAIN` sigue saliendo solo como `text/plain`.
+> respuesta `PLAIN` sigue saliendo solo como `text/plain`. Una respuesta escrita en Slack es `MARKDOWN` y sale igual, con
+> la firma completa ([ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §3); una agendada desde Slack antes de
+> esa decisión es `PLAIN`.
 
 ### 8. Render en el panel y en el widget
 - Sustituir la interpolación cruda por un componente que **parsea markdown del subconjunto** y emite solo nodos seguros (sin `v-html` de HTML libre). Las imágenes intercaladas usan la URL de vista previa de adjuntos del panel; los archivos, la ficha de descarga.
@@ -210,7 +227,8 @@ escanear se rechaza. Un adjunto puede estar en la lista sin aparecer en el cuerp
 ### 10. Sin configuración
 - No hay ajuste por producto ni global (decisión del dueño del producto, 2026-10-29): el editor visual y el correo con
   formato son el comportamiento de todos los productos desde la versión que lo publique. El `<textarea>` de texto plano
-  y el correo saliente solo `text/plain` para respuestas nuevas se eliminan.
+  y el correo saliente solo `text/plain` para respuestas nuevas se eliminan, también para las escritas en Slack
+  ([ADR-0096](0096-enmiendas-tras-la-revision-del-2026-11-01.md) §3).
 - La versión que lo publique lleva en sus notas la migración de la firma y las respuestas rápidas (punto 1).
 
 ### 11. Normalización de importación (independiente del rich text del panel)
@@ -258,3 +276,5 @@ Ninguna: todas quedaron resueltas por el dueño del producto el 2026-10-29.
 ## Verificación pendiente
 - Encuesta rápida a agentes del piloto: ¿el subconjunto basta o exigen algo más al pegar desde Gmail/Outlook?
 - Prueba con correos salientes en Gmail, Outlook y Apple Mail: render del HTML generado, imágenes `cid:`, firma con logo y legibilidad de la parte plain.
+- Contrato de Atlas Search: necesita un despliegue de Atlas (`ATLAS_SEARCH_MONGODB_URI`).
+- Suites de Playwright del panel y del widget sobre este trabajo: sin corrida registrada.
