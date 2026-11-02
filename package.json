@@ -15,6 +15,7 @@
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "check:boundaries": "node tools/check-boundaries.mjs",
+    "check:openapi-compat": "node tools/check-openapi-compat.mjs",
     "prepare": "husky"
   },
   "devDependencies": {

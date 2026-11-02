@@ -24,6 +24,8 @@ change their visibility as part of a release.
 
 1. `main` contains everything for the release and is green in CI. CI does not run on a push to `main`: start it by hand
    (`gh workflow run ci.yml --ref main`) and wait for the result.
+   `pnpm check:openapi-compat` (needs Docker) runs the gate's `/v1` comparison locally in seconds and prints every
+   finding, while GitHub cuts the job's annotations at 10. An accepted break is a product owner's decision (ADR-0016).
 2. Pick the version (docs/16): patch for fixes, minor for compatible features (data migrations included), major for
    anything that needs action from installers. While in `0.x`, a minor may break; say so in the notes.
 3. Optional dry run: Actions > Release > Run workflow on `main` with `dry-run` checked. It runs CI and builds both
