@@ -6,7 +6,17 @@
 # ADR-0085: a run of a time rule has no trigger event (the runs history is not consumed by the panel yet).
 GET /v1/products/{productId}/automation-rules/{ruleId}/runs the response property `items/items/event` became nullable for the status `200`
 # ADR-0085 §9: a rule condition on the ticket's origin (NEW / FOLLOW_UP / SPLIT / IMPORTED), one more member of the condition union in responses.
-GET /v1/products/{productId}/automation-rules added `subschema #2` to the `items/items/conditions/all/items/` response property `oneOf` list for the response status `200`
-GET /v1/products/{productId}/automation-rules added `subschema #2` to the `items/items/conditions/any/items/` response property `oneOf` list for the response status `200`
-GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #2` to the `conditions/all/items/` response property `oneOf` list for the response status `200`
-GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #2` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
+# ADR-0091 (rule conditions on ticket and company tags, actions that add or remove a tag), ADR-0085 §9 (the origin condition, and the legacy acknowledgement PUT now answering 410) and ADR-0086 (the low-rating notification). Accepted by the product owner on 2026-11-02.
+GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `REMOVE_TICKET_TAG` enum value to the `items/items/actions/items/type` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId}/runs added the new `ADD_TICKET_TAG` enum value to the `items/items/actions/items/type` response property for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #8, subschema #9` to the `actions/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #2, subschema #11, subschema #12` to the `conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules/{ruleId} added `subschema #2, subschema #11, subschema #12` to the `conditions/all/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #8, subschema #9` to the `items/items/actions/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #2, subschema #11, subschema #12` to the `items/items/conditions/any/items/` response property `oneOf` list for the response status `200`
+GET /v1/products/{productId}/automation-rules added `subschema #2, subschema #11, subschema #12` to the `items/items/conditions/all/items/` response property `oneOf` list for the response status `200`
+PUT /v1/products/{productId}/acknowledgement removed the success response with the status `204`
+GET /v1/me/notifications added the new `SATISFACTION_LOW_RATING` enum value to the `items/items/kind` response property for the response status `200`
+# ADR-0085 §9: the legacy escalation notice PUT now answers 410. New kinds of entry in the ticket activity. Accepted by the product owner on 2026-11-02.
+PUT /v1/products/{productId}/escalation-notice removed the success response with the status `204`
+GET /v1/tickets/{id}/activity added `subschema #10, subschema #36, subschema #37, subschema #38` to the `items/items/` response property `oneOf` list for the response status `200`

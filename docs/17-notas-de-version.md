@@ -185,6 +185,18 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
   crearla; una respuesta común creada antes de actualizar sale en texto plano) también se leen y se escriben como
   markdown del subconjunto.
   Un cliente que envía texto plano con esos caracteres debe escaparlos.
+- **Cambios en las respuestas de `/v1`** (aceptados para 0.x según [ADR-0016](adr/0016-api-first-y-consumidores.md), listados en
+  `.github/oasdiff/accepted-breaks-v0.5.0.txt`). Un cliente que valida las respuestas de forma estricta debe aceptarlos:
+  - `GET /v1/products/{productId}/automation-rules` y `.../automation-rules/{ruleId}`: condiciones y acciones nuevas en la
+    regla (etiquetas de ticket y de empresa, [ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md); origen del ticket,
+    [ADR-0085](adr/0085-automatizaciones-de-tickets.md) §9).
+  - `GET /v1/products/{productId}/automation-rules/{ruleId}/runs`: los tipos de acción `ADD_TICKET_TAG` y
+    `REMOVE_TICKET_TAG`, y `event` puede ser `null` en la corrida de una regla de tiempo.
+  - `GET /v1/me/notifications`: el tipo `SATISFACTION_LOW_RATING`.
+  - `GET /v1/tickets/{id}/activity`: las entradas `TAGS_CHANGED`, `SATISFACTION_SURVEY_SENT`, `SATISFACTION_SURVEY_SKIPPED`
+    y `SATISFACTION_RATED`.
+  - `PUT /v1/products/{productId}/acknowledgement` y `PUT /v1/products/{productId}/escalation-notice` ya no responden
+    `204`: responden `410`, porque el acuse y el aviso de derivación ahora son reglas precreadas (ADR-0085 §9).
 
 ### Actualizar desde 0.5.0
 
