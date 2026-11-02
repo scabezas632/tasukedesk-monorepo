@@ -293,7 +293,8 @@ describe('attachments of messages (ADR-0049)', () => {
         limits = { ...AttachmentLimits.DEFAULTS, maxOutboundMessageBytes: FILES.pdf.length + room };
       };
 
-      it('refuses a reply whose files fit only without the images, at scheduling and with nothing written', async () => {
+      // The rollback itself needs a real transaction: `reply-size-rollback.mongo.spec.ts` sees no reply written and the file still pending.
+      it('refuses a reply whose files fit only without the images, at scheduling and with no delivery task', async () => {
         fittingOnlyWithRoomFor(100);
         signedWith(101);
         const file = await uploaded(ada, 'a.pdf', FILES.pdf);

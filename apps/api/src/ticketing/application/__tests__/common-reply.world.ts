@@ -133,8 +133,8 @@ export class CommonReplyWorld {
   }
 
   get sendDeps(): SendCommonReplyDeps {
-    const { tickets, relations, escalationGroups, statuses, access, attachments, limits, replies, scheduler, unitOfWork, contexts } = this;
-    return { tickets, relations, escalationGroups, statuses, access, attachments, limits, replies, scheduler, unitOfWork, contexts };
+    const { tickets, relations, escalationGroups, statuses, access, attachments, settings, limits, replies, scheduler, unitOfWork, contexts } = this;
+    return { tickets, relations, escalationGroups, statuses, access, attachments, settings, limits, replies, scheduler, unitOfWork, contexts };
   }
 
   send(): SendCommonReply {

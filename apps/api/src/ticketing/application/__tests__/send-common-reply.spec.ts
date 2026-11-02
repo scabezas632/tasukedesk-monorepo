@@ -191,6 +191,37 @@ describe('SendCommonReply', () => {
       const big = [await world.upload(origin, { size: world.limits.maxOutboundMessageBytes }), await world.upload(origin, { size: 1 })];
       expectErr(await send({ attachmentIds: big }), AttachmentTooLargeError);
     });
+
+    describe('the images of the signature count toward the total, by the rule of ReplyToCustomer (ADR-0049 §2, ADR-0087 §7)', () => {
+      const LOGO = '00000000-0000-7000-8000-00000000f001';
+      const UNUSED = '00000000-0000-7000-8000-00000000f002';
+      const FILE_BYTES = 1024;
+      const signedWith = (logoBytes: number): void => {
+        world.settings.set(PRODUCT, 'Acme Billing', { signature: `{{agent.displayName}} ![Acme](attachment:${LOGO})`, signatureFiles: [{ id: LOGO, size: logoBytes }, { id: UNUSED, size: world.limits.maxOutboundMessageBytes }] });
+      };
+      const fileLeaving = (room: number): Promise<string> => world.upload(origin, { size: world.limits.maxOutboundMessageBytes - room });
+
+      it('refuses at the request a reply whose files fit only without the images, with nothing written', async () => {
+        signedWith(FILE_BYTES + 1);
+        expectErr(await send({ attachmentIds: [await fileLeaving(FILE_BYTES)] }), AttachmentTooLargeError);
+        writesNothing();
+      });
+
+      it('takes a reply that fits exactly, counting only the images the signature shows', async () => {
+        signedWith(FILE_BYTES);
+        expectOk(await send({ attachmentIds: [await fileLeaving(FILE_BYTES)] }));
+      });
+
+      it('never counts them for a PLAIN reply, which leaves without them', async () => {
+        signedWith(FILE_BYTES + 1);
+        expectOk(await send({ bodyFormat: 'PLAIN', attachmentIds: [await fileLeaving(FILE_BYTES)] }));
+      });
+
+      it('never refuses a reply without files for its signature: nothing the agent can fix', async () => {
+        signedWith(world.limits.maxOutboundMessageBytes + 1);
+        expectOk(await send());
+      });
+    });
   });
 
   /** ADR-0087 §1-§3: what the agent writes is markdown of the subset, checked now, before anything is written, never first when a ticket's reply is. */

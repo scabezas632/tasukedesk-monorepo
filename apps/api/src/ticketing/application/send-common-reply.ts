@@ -3,6 +3,7 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { inlineReferencesOf } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -31,6 +32,7 @@ import { commonReplyTaskOf } from './common-reply-task.js';
 import { attachmentIdsOf, checkInlineImages } from './link-attachments.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { EscalationGroupReader } from './ports/escalation-group.reader.js';
+import type { ReplySettingsDirectory } from './ports/reply-settings.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 
@@ -59,6 +61,8 @@ export interface SendCommonReplyDeps {
   readonly statuses: StatusDirectory;
   readonly access: TicketAccessPolicy;
   readonly attachments: AttachmentRepository;
+  /** Where the images of the product's signature come from: they leave with the reply, so they count toward its total. */
+  readonly settings: ReplySettingsDirectory;
   readonly limits: AttachmentLimitsConfig;
   readonly replies: CommonReplyRepository;
   readonly scheduler: Scheduler;
@@ -102,7 +106,8 @@ async function neverRepliableReasonOf(statuses: StatusDirectory, ticket: Ticket)
  *   exist (404); whoever sees it without being of its owner help desk is refused (403). The chosen tickets must be in the group, of its product and help desk.
  * - A chosen ticket that can never take a reply (in triage, discarded, CLOSED) refuses the request as a whole: the panel offers none of them. A SOLVED one is
  *   taken (the panel leaves it unchecked by default). At most 200, each once.
- * - The files are pending uploads of the author on the origin ticket, within the limits of one reply (ADR-0049 §2); each ticket gets its own copies.
+ * - The files are pending uploads of the author on the origin ticket, within the limits of one reply (ADR-0049 §2) with the images of the signature, so an
+ *   oversized one is refused here and not skipped ticket by ticket at the fan-out; each ticket gets its own copies.
  * - The text is markdown of the closed subset (ADR-0087 §1-§3), checked now with its references and inline images, so it is never refused first at the fan-out.
  * - Every reply goes to its own ticket's customer alone: the request takes no other recipient (golden rule 7).
  * - The record, its event (ids only) and the fan-out task are written in one unit of work.
@@ -119,7 +124,7 @@ export class SendCommonReply {
 
     const chosen = await this.chosenTickets(command.ticketIds, origin, group);
     if (chosen.isErr()) return chosen;
-    const sources = await this.sourcesOf(command.attachmentIds, origin, actor.agentId);
+    const sources = await this.sourcesOf(command.attachmentIds, origin, actor.agentId, command.bodyFormat);
     if (sources.isErr()) return sources;
 
     const ctx = this.deps.contexts.create({ actor, correlationId: command.correlationId });
@@ -196,6 +201,7 @@ export class SendCommonReply {
     values: readonly string[] | undefined,
     origin: Ticket,
     agentId: string,
+    bodyFormat: MessageBodyFormat,
   ): Promise<Result<string[], AttachmentNotFoundError | AttachmentNotAvailableError | TooManyAttachmentsError | AttachmentTooLargeError>> {
     const ids = attachmentIdsOf(values);
     if (ids === undefined) return Err(new AttachmentNotFoundError());
@@ -210,8 +216,22 @@ export class SendCommonReply {
       const s = file.toSnapshot();
       if (s.state !== AttachmentState.PENDING || s.ticketId !== origin.id || s.uploadedBy !== agentId || !file.isAvailable) return Err(new AttachmentNotAvailableError());
     }
-    const total = checkMessageAttachments(files, 'OUTBOUND', limits);
+    const total = checkMessageAttachments(files, 'OUTBOUND', limits, await this.signatureImagesBytes(origin, bodyFormat));
     if (total.isErr()) return total;
     return Ok(ids);
+  }
+
+  /**
+   * ADR-0087 §7, the rule of `ReplyToCustomer`: the bytes of the images the signature shows, which leave with a MARKDOWN reply only. The fields of the template
+   * fill text and never change a reference, so the template answers without rendering it per ticket. A product without settings is the fan-out's to refuse.
+   */
+  private async signatureImagesBytes(origin: Ticket, format: MessageBodyFormat): Promise<number> {
+    if (format !== 'MARKDOWN') return 0;
+    const found = await this.deps.settings.replySettingsFor(origin.productId as string);
+    if (found.isNone()) return 0;
+    const { signature, signatureFiles } = found.unwrap();
+    if (signature === null) return 0;
+    const shown = new Set(inlineReferencesOf(signature, 'MARKDOWN').images);
+    return signatureFiles.reduce((sum, file) => (shown.has(file.id) ? sum + file.size : sum), 0);
   }
 }

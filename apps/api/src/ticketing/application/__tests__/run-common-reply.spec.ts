@@ -52,11 +52,12 @@ describe('RunCommonReply (the fan-out of a common reply)', () => {
 
   const record = () => world.replies.snapshotOf(commonReplyId);
 
-  it('leaves out, saying why, a ticket whose reply would not fit with the images of the signature: the fan-out reads the product, the request does not', async () => {
+  it('leaves out, saying why, a ticket whose reply no longer fits because the signature grew after the request', async () => {
     const LOGO = '00000000-0000-7000-8000-00000000f001';
+    // Two files at the total, each within the limit of one file: a copy checks that limit first, and would skip for another reason.
+    const files = [await world.upload(tickets[0] as string, { size: world.limits.maxFileBytes }), await world.upload(tickets[0] as string, { size: world.limits.maxOutboundMessageBytes - world.limits.maxFileBytes })];
+    const { commonReplyId: id } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN', attachmentIds: files }));
     world.settings.set(PRODUCT, 'Acme Billing', { signature: `![Acme](attachment:${LOGO})`, signatureFiles: [{ id: LOGO, size: 1024 }] });
-    const big = await world.upload(tickets[0] as string, { size: world.limits.maxOutboundMessageBytes });
-    const { commonReplyId: id } = expectOk(await world.send().execute({ actor: ada, group: { kind: 'RELATED', ticketId: tickets[0] as string }, ticketIds: tickets, body: SECRET_BODY, bodyFormat: 'MARKDOWN', attachmentIds: [big] }));
 
     await world.run().execute({ tenantId: TEST_TENANT_ID, commonReplyId: id, closing: false });
 
