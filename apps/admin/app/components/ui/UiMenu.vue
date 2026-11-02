@@ -245,6 +245,7 @@ defineExpose({ openAt, close, fit });
 
 .menu__panel--floating,
 .menu__panel--layer {
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);

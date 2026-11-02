@@ -3182,6 +3182,11 @@
     "devOnly": "Solo en desarrollo: esta página no existe en producción.",
     "navLabel": "Secciones del catálogo",
     "language": "Idioma del catálogo",
+    "theme": {
+      "label": "Tema del catálogo",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
     "groups": {
       "tokens": "Tokens",
       "ui": "Componentes",

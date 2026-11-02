@@ -54,6 +54,17 @@ textarea {
   color: inherit;
 }
 
+/* A text field a component does not paint. In light this is what the browser paints anyway; `color-scheme: dark` would give it a neutral grey of the browser's that belongs to no layer. `:where` keeps it below any rule of a component. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea) {
+  background-color: var(--color-surface);
+}
+
+/* The browser's placeholder is too faint on a dark surface; light keeps the browser's own. */
+:root[data-theme='dark'] ::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
 /* Every native select of the panel: no browser arrow, the chevron of the icon set, the palette's border, one compact height and a width that follows its longest option. It stays a native <select>. */
 select {
   appearance: none;

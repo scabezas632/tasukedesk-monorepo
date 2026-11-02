@@ -59,6 +59,7 @@ watch(() => props.open, sync);
   width: min(32rem, calc(100vw - 2rem));
   padding: 0;
   color: var(--color-ink);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);

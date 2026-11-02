@@ -20,6 +20,8 @@
      the page (dialogs, menus, toasts: --shadow-pop). Every surface is white; the layer is told by its shadow, never by a new color. */
   --color-ground: #eceff6; /* the canvas: a plain page tinted towards indigo, a step darker than the surfaces so each one reads as its own block. Never a pattern */
   --color-surface: #ffffff;
+  --color-surface-pane: var(--color-surface); /* the open ticket pane: the same white in light, a lighter step in dark (ADR-0097 §8) */
+  --color-surface-pop: var(--color-surface); /* what pops above the page: the same white in light, the lightest step in dark */
   --color-surface-sunken: #f4f6fa;
   --color-selected: #e4eaf9; /* the solved seal's word is 4.52:1 on it, the tightest pair of the panel (tests: layers.spec.ts) */ /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
@@ -162,4 +164,107 @@
   --motion-quick: 150ms;
   --motion-pane: 180ms;
   --motion-stamp: 160ms; /* the hanko settles into the paper */
+}
+
+/*
+ * The dark theme (ADR-0097 §6-§8, §17): the same names with their dark values, nothing but colour. The planner at night: a shadow barely shows on a dark ground, so here a higher layer is a lighter
+ * surface with a faint edge, and the shadows only reinforce what floats. From back to front: rail, canvas, sunken, surface, pane, pop. Each family keeps its meaning; the ratios are held by
+ * contrast.spec.ts, layers.spec.ts and feedback-colors.spec.ts, and a colour token left out of this block fails dark-theme.spec.ts. The tokens that are a plain `var(--other)` in `:root` follow
+ * their target and are not repeated.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Shell, ground and work surfaces */
+  --color-rail: #0c1130;
+  --color-rail-ink: #f1f3fb;
+  --color-rail-muted: #b4bffd;
+  --color-rail-hover: rgb(180 191 253 / 0.12);
+  --color-rail-current: rgb(180 191 253 / 0.16);
+  --color-rail-divider: rgb(180 191 253 / 0.24);
+  --color-rail-edge: rgb(180 191 253 / 0.5);
+  --color-rail-edge-current: #ff7d61;
+  --color-focus-on-rail: #f1f3fb;
+  --color-work-edge: rgb(180 191 253 / 0.14);
+  --color-ground: #12172b;
+  --color-surface: #1c2340;
+  --color-surface-pane: #222a4b;
+  --color-surface-pop: #293257;
+  --color-surface-sunken: #171d36;
+  --color-selected: #2c3768;
+  --color-scrim: rgb(5 8 22 / 0.66);
+  --color-line: #2f3759;
+  --color-line-tint: rgb(180 191 253 / 0.1);
+  --color-line-strong: #8591b6;
+  --color-ink: #e8eaf4;
+  --color-ink-muted: #b3bbd2;
+
+  --brand-coral: #ff7d61;
+  --brand-amber: #fbbf24;
+  --brand-blue: #7aa7ff;
+
+  /* Action: the indigo turns light, and its ink turns dark. Still the only colour of what can be pressed */
+  --color-action: #a5b4fc;
+  --color-action-hover: #c0cbfd;
+  --color-action-ink: #12172b;
+  --color-focus: #c0cbfd;
+
+  /* Priority tape: the same ramp, from a bright vermilion strip to deep washes with light inks, nearly opaque because the ground under it is dark */
+  --tape-alpha: 0.96;
+  --triage-urgent: #f0705f;
+  --triage-urgent-ink: #1e0805;
+  --triage-high: #6b3024;
+  --triage-high-ink: #ffd9cf;
+  --triage-normal: #5c4a12;
+  --triage-normal-ink: #fdeaa0;
+  --triage-low: #24427a;
+  --triage-low-ink: #d5e4fe;
+
+  /* Status seals: light inks that keep 4.5:1 up to the selected row. Solved stays the hanko red, and nothing else uses it */
+  --seal-new: #9dbcff;
+  --seal-open: #b4bffd;
+  --seal-waiting: #e3b35c;
+  --seal-hold: #b4bccb;
+  --seal-solved: #ff9a88;
+  --seal-closed: #b7bfdc;
+  --seal-tint: 0.18;
+
+  /* Internal notes */
+  --note-bg: #3b3013;
+  --note-line: #b08a1f;
+  --note-ink: #f5eedb;
+  --note-text: #f1e2b6;
+  --note-tape: #d9a514;
+
+  /* Errors, warnings and done things */
+  --color-error-bg: #3d1c26;
+  --color-error-line: #f2838e;
+  --color-warning-bg: #322c12;
+  --color-warning-line: #d9a514;
+  --color-success-bg: #14321f;
+  --color-success-line: #55c27c;
+  --blocked-bg: #262d4a;
+
+  /* State tags */
+  --color-state-on-ink: #aeeac3;
+
+  /* Tag marks (ADR-0091 §1) */
+  --color-tag-gray: #a2aabd;
+  --color-tag-red: #f58a8a;
+  --color-tag-orange: #f0a35f;
+  --color-tag-yellow: #dcc24a;
+  --color-tag-green: #62c986;
+  --color-tag-teal: #4ccaca;
+  --color-tag-blue: #7fabff;
+  --color-tag-purple: #bb9af7;
+  --color-tag-pink: #f28cbf;
+
+  /* Depth: only a reinforcement of what floats, tinted with the night indigo (never black) */
+  --shadow-raised: 0 1px 2px rgb(3 6 24 / 0.3);
+  --shadow-pane: 0 2px 4px rgb(3 6 24 / 0.3), 0 22px 44px -14px rgb(3 6 24 / 0.6);
+  --shadow-pop: 0 12px 28px rgb(3 6 24 / 0.6), 0 2px 6px rgb(3 6 24 / 0.4);
+
+  /* The chevrons of a native select: the muted ink and the rail ink */
+  --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b3bbd2' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --chevron-down-on-rail: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f1f3fb' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }

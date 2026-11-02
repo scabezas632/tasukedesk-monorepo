@@ -3,6 +3,19 @@ import { agent } from './support/ports';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
 
+test.describe('the logo of the login page', () => {
+  test('is the full lockup in light and the mark in dark, one image with the same name in each', async ({ page }) => {
+    await page.goto('/login');
+    const logo = page.getByRole('img', { name: 'Tasuke Desk', exact: true });
+    await expect(logo).toHaveCount(1);
+    await expect(logo).toHaveAttribute('src', '/brand/logo-lockup.webp');
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await expect(logo).toHaveCount(1);
+    await expect(logo).toHaveAttribute('src', '/brand/logo-mark-on-dark.webp');
+    await expect(logo).toBeVisible();
+  });
+});
+
 test.describe('signing in through the identity provider', () => {
   test('an agent logs in, sees their name and logs out @smoke @critical', async ({ page }) => {
     await test.step('an anonymous visit is sent to the login page', async () => {

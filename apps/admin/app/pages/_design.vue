@@ -4,6 +4,7 @@ import DesignDomain from '../components/design/DesignDomain.vue';
 import DesignTokens from '../components/design/DesignTokens.vue';
 import DesignUi from '../components/design/DesignUi.vue';
 import { SECTIONS } from '../components/design/sections';
+import { PREVIEW_THEMES, useThemePreview } from '../components/design/theme-preview';
 import type { Group } from '../components/design/sections';
 
 /**
@@ -14,6 +15,8 @@ import type { Group } from '../components/design/sections';
 definePageMeta({ layout: false });
 const { t, locale, setLocale } = useI18n();
 useHead({ title: () => t('design.title') });
+
+const { theme } = useThemePreview();
 
 const GROUPS: readonly Group[] = ['tokens', 'ui', 'domain'];
 const inGroup = (group: Group) => SECTIONS.filter((section) => section.group === group);
@@ -49,7 +52,7 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
         <p class="catalog__lead">{{ t('design.lead') }}</p>
         <p class="catalog__dev">{{ t('design.devOnly') }}</p>
         <div
-          class="catalog__locales"
+          class="catalog__choice"
           role="group"
           :aria-label="t('design.language')"
         >
@@ -61,9 +64,22 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
             @click="setLocale(code)"
           >{{ code.toUpperCase() }}</UiButton>
         </div>
+        <div
+          class="catalog__choice"
+          role="group"
+          :aria-label="t('design.theme.label')"
+        >
+          <UiButton
+            v-for="option in PREVIEW_THEMES"
+            :key="option"
+            :variant="theme === option ? 'action' : 'secondary'"
+            :aria-pressed="theme === option ? 'true' : 'false'"
+            @click="theme = option"
+          >{{ option === 'dark' ? t('design.theme.dark') : t('design.theme.light') }}</UiButton>
+        </div>
       </header>
       <h2 class="catalog__h2">{{ t('design.groups.tokens') }}</h2>
-      <DesignTokens />
+      <DesignTokens :theme="theme" />
       <h2 class="catalog__h2">{{ t('design.groups.ui') }}</h2>
       <DesignUi />
       <h2 class="catalog__h2">{{ t('design.groups.domain') }}</h2>
@@ -149,7 +165,7 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
   border-radius: var(--radius-sm);
 }
 
-.catalog__locales {
+.catalog__choice {
   display: flex;
   gap: var(--space-2);
 }

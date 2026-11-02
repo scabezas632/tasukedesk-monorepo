@@ -689,6 +689,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     height: calc(100vh - 2 * var(--space-3));
     margin: var(--space-3) var(--space-3) var(--space-3) 0;
     overflow-y: auto;
+    --color-surface: var(--color-surface-pane); /* what lies on this layer takes its surface too */
     background: var(--color-surface);
     border: 1px solid var(--color-line-tint);
     border-radius: var(--radius-card);

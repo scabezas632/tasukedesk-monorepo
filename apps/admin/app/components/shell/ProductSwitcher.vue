@@ -191,6 +191,7 @@ function choose(id: string, close: () => void): void {
 .switcher :deep(.switcher__panel) {
   padding: var(--space-2);
   color: var(--color-ink);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);

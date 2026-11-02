@@ -3182,6 +3182,11 @@
     "devOnly": "Development only: this page does not exist in production.",
     "navLabel": "Catalog sections",
     "language": "Catalog language",
+    "theme": {
+      "label": "Catalog theme",
+      "light": "Light",
+      "dark": "Dark"
+    },
     "groups": {
       "tokens": "Tokens",
       "ui": "Components",

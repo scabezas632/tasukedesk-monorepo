@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandLockup from '../components/shell/BrandLockup.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
 import { providerLoginHref } from '../utils/login-destination';
 
@@ -33,13 +34,7 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
 <template>
   <main class="login canvas">
     <div class="login__card">
-      <img
-        class="login__lockup"
-        src="/brand/logo-lockup.webp"
-        width="960"
-        height="187"
-        alt="Tasuke Desk"
-      >
+      <BrandLockup />
       <p class="login__tagline">
         {{ t('auth.login.tagline') }}
       </p>
@@ -109,15 +104,11 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
   gap: var(--space-2);
   width: min(100%, 38rem);
   padding: var(--space-5);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-}
-
-.login__lockup {
-  width: min(100%, 18rem);
-  height: auto;
 }
 
 .login__tagline {

@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import DesignSection from './DesignSection.vue';
 import { rootTokenNames, scaleOf, SCALES } from './tokens';
 import type { TokenScale } from './tokens';
+import type { PreviewTheme } from './theme-preview';
 
 /**
  * The token scales, drawn from what the browser has loaded: the names are the custom properties of `:root` in assets/css/tokens.css and the values are computed ones, so the catalog cannot say
- * anything the stylesheet does not. How a token is drawn depends on its scale and its name.
+ * anything the stylesheet does not. How a token is drawn depends on its scale and its name. The values are read again when the theme on view changes (ADR-0097 §17).
  */
+const props = defineProps<{ theme?: PreviewTheme }>();
 const { t } = useI18n();
 const tokens = ref<Array<{ name: string; value: string }>>([]);
 
-onMounted(() => {
+const read = (): void => {
   const style = getComputedStyle(document.documentElement);
   tokens.value = rootTokenNames(document.styleSheets).map((name) => ({ name, value: style.getPropertyValue(name).trim() }));
-});
+};
+onMounted(read);
+watch(() => props.theme, read, { flush: 'post' });
 
 const of = (scale: TokenScale) => computed(() => tokens.value.filter((token) => scaleOf(token.name) === scale));
 const byScale = Object.fromEntries([...SCALES, 'other' as const].map((scale) => [scale, of(scale)])) as Record<TokenScale, ReturnType<typeof of>>;

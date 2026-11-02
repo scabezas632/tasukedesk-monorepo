@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandLockup from '../shell/BrandLockup.vue';
 import { computed, ref } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -34,13 +35,7 @@ const reload = (): void => window.location.reload();
 <template>
   <main class="organization canvas">
     <div class="organization__card">
-      <img
-        class="organization__lockup"
-        src="/brand/logo-lockup.webp"
-        width="960"
-        height="187"
-        alt="Tasuke Desk"
-      >
+      <BrandLockup />
       <div class="organization__body">
         <div
           v-if="screen.kind === 'BASE'"
@@ -118,15 +113,11 @@ const reload = (): void => window.location.reload();
   gap: var(--space-2);
   width: min(100%, 38rem);
   padding: var(--space-5);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-}
-
-.organization__lockup {
-  width: min(100%, 18rem);
-  height: auto;
 }
 
 .organization__body {

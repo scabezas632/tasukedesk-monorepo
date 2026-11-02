@@ -40,6 +40,7 @@ const count = computed(() => pendingSteps(props.steps));
   gap: var(--space-3);
   margin: var(--space-3) var(--space-4) 0;
   padding: var(--space-3) var(--space-4);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);

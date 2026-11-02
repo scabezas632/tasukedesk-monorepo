@@ -12,6 +12,8 @@ colors:
   focus: "#1e3a8a"
   ground: "#eceff6"
   surface: "#ffffff"
+  surface-pane: "#ffffff"
+  surface-pop: "#ffffff"
   surface-sunken: "#f4f6fa"
   selected: "#e4eaf9"
   line: "#e2e6ee"
@@ -48,6 +50,55 @@ colors:
   state-configured-ink: "#17602d"
   state-configured-line: "#1f7a3a"
   state-configured-mark: "#1f7a3a"
+colors-dark:
+  rail: "#0c1130"
+  rail-ink: "#f1f3fb"
+  rail-muted: "#b4bffd"
+  rail-edge-current: "#ff7d61"
+  action: "#a5b4fc"
+  action-hover: "#c0cbfd"
+  action-ink: "#12172b"
+  focus: "#c0cbfd"
+  ground: "#12172b"
+  surface: "#1c2340"
+  surface-pane: "#222a4b"
+  surface-pop: "#293257"
+  surface-sunken: "#171d36"
+  selected: "#2c3768"
+  line: "#2f3759"
+  line-tint: "rgb(180 191 253 / 0.1)"
+  line-strong: "#8591b6"
+  ink: "#e8eaf4"
+  ink-muted: "#b3bbd2"
+  blocked-bg: "#262d4a"
+  scrim: "rgb(5 8 22 / 0.66)"
+  triage-urgent: "#f0705f"
+  triage-urgent-ink: "#1e0805"
+  triage-high: "#6b3024"
+  triage-high-ink: "#ffd9cf"
+  triage-normal: "#5c4a12"
+  triage-normal-ink: "#fdeaa0"
+  triage-low: "#24427a"
+  triage-low-ink: "#d5e4fe"
+  seal-new: "#9dbcff"
+  seal-open: "#b4bffd"
+  seal-waiting: "#e3b35c"
+  seal-hold: "#b4bccb"
+  seal-solved: "#ff9a88"
+  seal-closed: "#b7bfdc"
+  note-bg: "#3b3013"
+  note-line: "#b08a1f"
+  note-text: "#f1e2b6"
+  note-tape: "#d9a514"
+  state-on-bg: "#14321f"
+  state-on-ink: "#aeeac3"
+  state-on-line: "#55c27c"
+  state-off-bg: "#1c2340"
+  state-off-ink: "#b3bbd2"
+  state-configured-bg: "#14321f"
+  state-configured-ink: "#aeeac3"
+  state-configured-line: "#55c27c"
+  state-configured-mark: "#55c27c"
 typography:
   headline:
     fontFamily: "'M PLUS Rounded 1c', 'Zen Kaku Gothic New', system-ui, sans-serif"
@@ -294,6 +345,19 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Slate Ink** (ink) for text. **Muted Ink** (ink-muted) for secondary text (7.6:1 on white, 6.6:1 on the canvas).
 - **Blocked** (blocked-bg) behind blocked and absent things. **Scrim** (scrim) behind dialogs and the drawer.
 
+### The dark theme (ADR-0097)
+The same families with their night values (`colors-dark` above); the names do not change, so a component does not know which theme it is in. Type, spacing, shapes and motion are the same in both. `data-theme` on `<html>` decides. Nothing in production sets it yet: the preference of the panel comes with ADR-0097 §3-§6, and today only the catalog (`/_design`) previews it, with a control that sets the attribute while the page is open and puts back what it found when it leaves. The token catalog says the values of the theme on view.
+- **Action:** the indigo turns light (`#a5b4fc`) and its ink turns dark, because `--color-action-ink` is the only ink on it. It stays the only colour of what can be pressed. The toast is the ink colour with the action ink on it, so it inverts in dark too.
+- **The rail** goes to the back: a night indigo (`#0c1130`) darker than the canvas, its inks and control edges in lavender.
+- **Tape:** the same ramp, from a bright vermilion strip with a dark ink (URG) to deep washes of coral, amber and blue with light inks. Alpha rises to 0.96.
+- **Seals:** light inks that hold 4.5:1 on every layer, up to the selected row; the tint rises to 18 % so the inside of a seal still shows. Hanko Red stays reserved for the solved seal and the URG tape stays the only other vermilion; an error edge is a rosier red (`#f2838e`).
+- **Notes, feedback, state tags, tag marks:** deep grounds of the same hue, with a light edge and light words. Tag marks stay at 3:1 on every surface a chip can lie on.
+- **Brand:** the full lockup is for light grounds only, so `BrandLockup` shows `logo-mark-on-dark` in dark, through CSS and with one accessible name. Tasu keeps its images: it reads on the dark surfaces with no backing.
+- **Chevrons:** `--chevron-down` holds its stroke inside the SVG, so it has a dark value of its own (the muted ink).
+- **Native controls:** the block sets `color-scheme: dark`. A native checkbox keeps the browser's dark look until it is checked; a text field takes the surface of its layer (`base.css`), and its placeholder the muted ink.
+
+Tightest pairs in dark: the control edge on the selected row 3.6:1, the note edge on its card 4.0:1 (graphics, 3:1 asked); every text pair the specs read is above 5.3:1 (4.5:1 asked). `contrast.spec.ts`, `layers.spec.ts` and `feedback-colors.spec.ts` read the pairs in both themes.
+
 ### Named Rules
 **The Tape-Is-Priority Rule.** The zig-zag washi tape and the four `--triage-*` colours mark priority and nothing else. They are never a button, a status, a tag or an ornament. Coral elsewhere never takes tape form.
 
@@ -304,6 +368,8 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 **The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo.
 
 **The Word-And-Mark State Rule.** A configuration card says its state with a tag: a mark (a dot or a check) plus the word, «Configurado», «Encendido» or «Apagado». «Encendido» and «Configurado» are green (the dot and the check tell them apart); «Apagado» is neutral (or, where something needs attention, the warning amber with its words). A state is never colour alone, never a seal (seals are ticket statuses) and never a tape.
+
+**The Two Values Rule.** Every colour token has a value in each theme: `:root` is the light one and the single `:root[data-theme='dark']` block redefines it under the same name. A token that is a plain `var(--other)` follows its target in both. `dark-theme.spec.ts` fails on a colour token with no dark value, and on anything that is not a colour in the dark block.
 
 **The One Palette Rule.** Every colour is a token written once in `app/assets/css/tokens.css`. `pnpm --filter admin lint` runs `scripts/check-color-literals.mjs` (rule in `shared/color-literals.ts`), which fails on any hex or colour function elsewhere under `app/`. A new colour needs a new token, not a literal.
 
@@ -350,6 +416,9 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 
 The world is a planner in layers. Depth comes from where a thing sits: the rail behind, the canvas tucked under it, the work surfaces on the canvas, the open ticket above them, and the pop layers above the page. Every layer above the canvas is white; its shadow, tinted with the rail's indigo and never black, says its height. Lines stay for what is inside a layer (rows, card heads and feet).
 
+### The dark exception (ADR-0097 §8)
+A shadow barely shows on a dark ground, so in dark the rule turns around: **a higher layer is a lighter surface with a faint edge**, and the shadow only reinforces what floats. From back to front: rail `#0c1130`, canvas `#12172b`, sunken `#171d36`, surface `#1c2340`, pane `#222a4b`, pop `#293257`. In light the pane and the pop tokens are the white surface, so nothing changes there. A layer declares `--color-surface: var(--color-surface-pane)` (or `-pop`) on itself, so what lies on it (a field, a seal's tint, a card) takes that surface too. A new pop surface does the same. The faint edge is lavender at 10 % instead of indigo at 6 %. The shadows stay three, tinted with a night indigo, never black.
+
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`: `0 1px 2px rgb(23 37 84 / 0.06), 0 6px 16px -6px rgb(23 37 84 / 0.12)`): the surfaces on the canvas. The inbox sheet, a configuration card (`.cfg-card`), a section or table, a message in the conversation, a state card. An internal note carries no shadow: its amber paper and pin tape say what it is.
 - **Pane** (`--shadow-pane`: `0 2px 4px rgb(23 37 84 / 0.06), 0 22px 44px -14px rgb(23 37 84 / 0.26)`): the open ticket pane beside the list, the highest layer of the page. In the wide ticket view the side column is raised, not a pane.
@@ -360,7 +429,7 @@ A raised or pane surface takes the faint indigo edge (`--color-line-tint`) and `
 Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surface, inset 0 0 0 3px seal`) and the rail's current-item edge (`inset 3px 0 0 coral`).
 
 ### Named Rules
-**The Three Heights Rule.** There are exactly three shadows: raised, pane and pop, each for the surfaces listed above. A new surface takes one of them; it never invents a fourth, never stacks two, and never uses a black shadow.
+**The Three Heights Rule.** There are exactly three shadows in each theme: raised, pane and pop, each for the surfaces listed above. A new surface takes one of them; it never invents a fourth, never stacks two, and never uses a black shadow.
 
 **The Flat Row Rule.** Rows inside a list or table carry no shadow and do not lift on hover or selection. A selected row is a wash. Keyboard focus is the ring. A chip, a control, a tape and a seal carry no shadow either.
 
@@ -458,6 +527,7 @@ Two versions are shown on the same grid so only what changed moves. A changed ro
 
 ## Recorded adaptations
 
+- **2026-11-02: two themes (ADR-0097).** The dark palette, the layer exception and `--color-surface-pane` / `--color-surface-pop`: the light theme had one surface token for every layer, and a token alone could not lift the pane and the pop layers in dark. Light renders exactly as before.
 - **2026-10-22: the small sizes grow one step.** `--text-xs` goes from 12 to 13px and `--text-sm` from 13 to 14px; the body stays 15px. Most text sat at 12–13px, at the edge of the usual floors (Material 3 body 14–16px; 12px as the floor for secondary text). The priority tape keeps its own 0.75rem.
 - **2026-10-20: the layered direction («A · Capas») replaces the flat one.** The Pop-Only Rule and "no shadows on rows, cards or panes" are replaced by the three heights (raised, pane, pop) and the Flat Row Rule; the canvas moves from neutral `#f3f4f7` to indigo-tinted `#eceff6` (sunken `#f4f6fa`, selected `#e4eaf9`, line `#e2e6ee`); `--radius-md` goes from 10 to 12px with 14px cards. Two elements come from direction «C»: Tasu in notifications and missing-configuration states, and the green «Encendido» state tag. Typography, hierarchy, the accent and the tape, seal and hanko red rules are unchanged. The token values land first; components adopt the shadows, the grouped rail and the summary cards in later steps.
 

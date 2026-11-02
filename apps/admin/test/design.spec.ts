@@ -127,6 +127,37 @@ test.describe('the component catalog, in development', () => {
     for (const name of tokenNames) await expect(page.locator(`[data-design-token="${name}"]`), name).toHaveCount(1);
   });
 
+  test('previews both themes: the page repaints and the catalog says the values of the theme on view', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    const html = page.locator('html');
+    const ground = page.locator('[data-design-token="--color-ground"] .tok__value');
+    const preview = page.getByRole('group', { name: message('design.theme.label') });
+    await expect(html).not.toHaveAttribute('data-theme');
+    await expect(ground).toHaveText('#eceff6');
+
+    await preview.getByRole('button', { name: message('design.theme.dark') }).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(ground).toHaveText('#12172b');
+    await expect(page.locator('[data-design-token="--color-action-ink"] .tok__value')).toHaveText('#12172b');
+    await expect(page.locator('[data-design-catalog]')).toHaveCSS('background-color', 'rgb(18, 23, 43)');
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+
+    await preview.getByRole('button', { name: message('design.theme.light') }).click();
+    await expect(ground).toHaveText('#eceff6');
+    await expect(page.locator('[data-design-catalog]')).toHaveCSS('background-color', 'rgb(236, 239, 246)');
+  });
+
+  test('lifts a dialog to the pop surface in dark and leaves it white in light', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    const dialogSection = page.locator('[data-design-section="ui-dialog"]');
+    await dialogSection.getByRole('button', { name: message('design.dialog.open') }).click();
+    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(41, 50, 87)');
+  });
+
   test('shows a dialog that opens and closes, and the toasts it is asked for', async ({ page }) => {
     test.setTimeout(240_000);
     await open(page);

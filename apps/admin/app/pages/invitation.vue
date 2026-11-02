@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandLockup from '../components/shell/BrandLockup.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
@@ -68,13 +69,7 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
 <template>
   <main class="invitation canvas">
     <div class="invitation__card">
-      <img
-        class="invitation__lockup"
-        src="/brand/logo-lockup.webp"
-        width="960"
-        height="187"
-        alt="Tasuke Desk"
-      >
+      <BrandLockup />
       <div class="invitation__body">
         <div class="invitation__text">
           <h1>{{ t('auth.invitation.title') }}</h1>
@@ -145,15 +140,11 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
   gap: var(--space-2);
   width: min(100%, 40rem);
   padding: var(--space-5);
+  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-}
-
-.invitation__lockup {
-  width: min(100%, 18rem);
-  height: auto;
 }
 
 .invitation__body {
