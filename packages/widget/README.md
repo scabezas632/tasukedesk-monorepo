@@ -63,6 +63,7 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `getToken` | property | `({ forceRefresh }) => string \| Promise<string>`, see above. |
 | `lang` | attribute | `es` (default) or `en`. Any `en-*` value is English; anything else is Spanish. |
 | `brand` | attribute | `off` removes the Tasuke brand layer: Tasu in empty and error states and the solved seal. |
+| `theme` | attribute and property | `light`, `dark` or `auto`; see [Theme](#theme). Absent or unknown is `light`. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
 
 Methods: `TasukeMyTickets.reload()` loads the list again; `TasukeNewTicket.focus()` focuses the first field;
@@ -82,6 +83,25 @@ what the customer wrote or who they are.
 
 ## Styling
 
+### Theme
+
+`theme` picks the widget's palette; your page decides it. `light` is today's look and the value when the attribute is absent or
+unknown, so an existing integration does not change. `dark` is Tasuke's dark palette. `auto` follows the visitor's
+`prefers-color-scheme`, also while the page is open.
+
+```html
+<tasuke-launcher theme="dark" api-url="…" product-key="…"></tasuke-launcher>
+```
+
+It works as an attribute or a property (the property reflects to the attribute, so frameworks can assign either), and
+`<tasuke-launcher>` passes it to the views it renders. The widget does not detect your page's theme, store a preference or show a
+selector: a page with its own theme switch changes the attribute when its theme changes; `auto` only suits a page that follows the
+operating system.
+
+**Precedence:** the `--tasuke-*` properties below win in every theme; `theme` only changes their defaults. A page that sets its own
+ink and surface keeps those colours in `dark` too, and answers for their contrast. Danger and the seal have a value per theme and are
+not public. `light`, `dark` and `auto` also set `color-scheme` for native controls and scrollbars; with no attribute it stays your page's.
+
 ### Custom properties
 
 Set them on the element or any ancestor. The colours and the radius have a Tasuke default; the fonts default to the page's own,
@@ -89,13 +109,14 @@ so a page that sets nothing gets the Tasuke colours in its own type.
 
 | Property | Default | Used for |
 |---|---|---|
-| `--tasuke-accent` | `#1e3a8a` | Everything that can be pressed: actions, links, focus. Never status. White text sits on it, so pick a colour with at least 4.5:1 against white. |
+| `--tasuke-accent` | `#1e3a8a`; dark: `#a5b4fc` | Everything that can be pressed: actions, links, focus. Never status. `--tasuke-accent-ink` sits on it and it is link text on the surface, so pick a colour with at least 4.5:1 against both. |
+| `--tasuke-accent-ink` | `#ffffff`; dark: `#12172b` | Text and icons on the accent. If you set your own accent in `dark`, set this too. |
 | `--tasuke-font` | the font of the page around the widget (inherited) | Interface text. |
 | `--tasuke-font-heading` | `--tasuke-font`, else the font of the page | Titles. |
 | `--tasuke-radius` | `10px` | Corners of controls and the panel. |
-| `--tasuke-ink` | `#111827` | Text. Muted text and lines are mixed from ink and surface. |
-| `--tasuke-surface` | `#ffffff` | Background. |
-| `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white) | Edges of fields, selects and status labels. If you change ink or surface, set it so it keeps at least 3:1 against your surface (WCAG 1.4.11). |
+| `--tasuke-ink` | `#111827`; dark: `#e8eaf4` | Text. Muted text and lines are mixed from ink and surface. |
+| `--tasuke-surface` | `#ffffff`; dark: `#12172b` | Background. |
+| `--tasuke-edge` | 51% ink on surface (`#868991`, 3.5:1 on white; dark: `#7f8392`, 4.7:1) | Edges of fields, selects and status labels. If you change ink or surface, set it so it keeps at least 3:1 against your surface (WCAG 1.4.11). |
 
 The widget loads no interface font and names none: unset, `--tasuke-font` leaves `font-family` to inherit from the page, also
 through the shadow root. Set it to a face the page already loads to use another. The one exception is

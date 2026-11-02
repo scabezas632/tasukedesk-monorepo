@@ -1,0 +1,157 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { theme } from '../theme.js';
+
+type Rgb = readonly [number, number, number];
+
+const css = theme.cssText;
+const DARK_SELECTOR = ":host([theme='dark'])";
+
+/** The declarations of the first rule that opens with `opening`. */
+function declarations(opening: string): string {
+  const start = css.indexOf(`${opening} {`);
+  expect(start, opening).toBeGreaterThanOrEqual(0);
+  const body = start + opening.length + 2;
+  return css.slice(body, css.indexOf('}', body)).trim();
+}
+
+function value(block: string, token: string): string {
+  const found = new RegExp(`${token}:\\s*([^;]+);`).exec(block)?.[1];
+  if (found === undefined) throw new Error(`${token} is not declared`);
+  return found.trim();
+}
+
+function rgb(hex: string): Rgb {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (match === null) throw new Error(`${hex} is not a six-digit colour`);
+  return [Number.parseInt(match[1] as string, 16), Number.parseInt(match[2] as string, 16), Number.parseInt(match[3] as string, 16)];
+}
+
+const luminance = (color: Rgb): number => {
+  const [r, g, b] = color.map((channel) => channel / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as unknown as Rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: Rgb, b: Rgb): number => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+};
+/** `color-mix(in srgb, a p%, b)`, as browsers compute it: per gamma-encoded channel. */
+const mix = (a: Rgb, b: Rgb, share: number): Rgb => a.map((channel, index) => Math.round(channel * share + (b[index] ?? 0) * (1 - share))) as unknown as Rgb;
+
+/** The share of the first colour in a mix written by the theme, read from the CSS so the test follows what ships. */
+function share(declaration: string, first: string, second: string): number {
+  const found = new RegExp(`color-mix\\(in srgb, var\\(${first}\\) (\\d+)%, var\\(${second}\\)\\)`).exec(declaration)?.[1];
+  if (found === undefined) throw new Error(`${declaration} is not a mix of ${first} and ${second}`);
+  return Number(found) / 100;
+}
+
+function palette(block: string, fixedFrom: string) {
+  const ink = rgb(value(block, '--_default-ink'));
+  const surface = rgb(value(block, '--_default-surface'));
+  const accent = rgb(value(block, '--_default-accent'));
+  const accentInk = rgb(value(block, '--_default-accent-ink'));
+  const danger = rgb(value(fixedFrom, '--_danger'));
+  const seal = rgb(value(fixedFrom, '--_seal'));
+  const base = declarations(':host');
+  const neutral = (token: string): Rgb => mix(ink, surface, share(value(base, token), '--_ink', '--_surface'));
+  return {
+    ink,
+    surface,
+    accent,
+    accentInk,
+    danger,
+    seal,
+    muted: neutral('--_muted'),
+    line: neutral('--_line'),
+    edge: neutral('--_edge'),
+    sunken: neutral('--_sunken'),
+    hover: neutral('--_hover'),
+    accentHover: mix(accent, ink, share(value(base, '--_accent-hover'), '--_accent', '--_ink')),
+    selection: mix(accent, surface, share(value(declarations('::selection'), 'background'), '--_accent', '--_surface')),
+  };
+}
+
+type Palette = ReturnType<typeof palette>;
+
+const TEXT = 4.5;
+const GRAPHIC = 3;
+// Every pair the widget draws: foreground, background, what it is and the threshold it owes (WCAG 1.4.3 and 1.4.11).
+const PAIRS: ReadonlyArray<readonly [keyof Palette, keyof Palette, string, number]> = [
+  ['ink', 'surface', 'text', TEXT],
+  ['ink', 'sunken', 'text in a sunken block', TEXT],
+  ['ink', 'hover', 'text on a hovered row', TEXT],
+  ['surface', 'ink', 'the inverted status label', TEXT],
+  ['accent', 'surface', 'a link', TEXT],
+  ['accent', 'sunken', 'the back link in the launcher', TEXT],
+  ['accent', 'hover', 'a link on a hovered row', TEXT],
+  ['accentInk', 'accent', 'text on an action', TEXT],
+  ['accentInk', 'accentHover', 'text on a hovered action', TEXT],
+  ['danger', 'surface', 'a field error', TEXT],
+  ['danger', 'sunken', 'an error in a sunken block', TEXT],
+  ['muted', 'surface', 'muted text', TEXT],
+  ['muted', 'sunken', 'muted text in a sunken block', TEXT],
+  ['muted', 'hover', 'muted text on a hovered row', TEXT],
+  ['ink', 'selection', 'selected text', TEXT],
+  ['edge', 'surface', 'the edge of a field', GRAPHIC],
+  ['seal', 'surface', 'the solved seal', GRAPHIC],
+  ['accent', 'surface', 'the focus ring', GRAPHIC],
+];
+
+const light = declarations(':host');
+const dark = declarations(DARK_SELECTOR);
+const themes = { light: palette(light, light), dark: palette(dark, dark) };
+
+describe('themes', () => {
+  it.each(Object.keys(themes) as Array<keyof typeof themes>)('keep every colour pair of the %s theme above its threshold', (name) => {
+    const colours = themes[name];
+    const failures = PAIRS.filter(([foreground, background, , threshold]) => contrast(colours[foreground], colours[background]) < threshold).map(
+      ([foreground, background, use]) => `${foreground} on ${background} (${use}): ${contrast(colours[foreground], colours[background]).toFixed(2)}`,
+    );
+    expect(failures).toEqual([]);
+  });
+
+  it('leave the light defaults as they were', () => {
+    expect(['--_default-accent', '--_default-accent-ink', '--_default-ink', '--_default-surface', '--_danger', '--_seal'].map((token) => value(light, token))).toEqual([
+      '#1e3a8a',
+      '#ffffff',
+      '#111827',
+      '#ffffff',
+      '#b42318',
+      '#bf3a2d',
+    ]);
+  });
+
+  it('let the public properties win in every theme: a theme changes only the defaults', () => {
+    for (const [token, fallback] of [
+      ['--_accent', '--tasuke-accent'],
+      ['--_accent-ink', '--tasuke-accent-ink'],
+      ['--_ink', '--tasuke-ink'],
+      ['--_surface', '--tasuke-surface'],
+    ] as const) {
+      expect(value(light, token)).toBe(`var(${fallback}, var(--_default-${fallback.replace('--tasuke-', '')}))`);
+      expect(dark, token).not.toMatch(new RegExp(`${token}:`));
+    }
+    expect(dark).not.toContain('--tasuke-');
+  });
+
+  it('share one dark fragment between theme="dark" and theme="auto" on a dark system, with no other dark rule', () => {
+    const auto = /@media \(prefers-color-scheme: dark\) \{\s*:host\(\[theme='auto'\]\) \{([^}]*)\}\s*\}/.exec(css)?.[1];
+    expect(auto?.trim()).toBe(dark);
+    expect(css.match(/prefers-color-scheme/g)).toHaveLength(1);
+  });
+
+  it('never redefine a token an element reuses for itself: the launcher keeps --_edge for its own spacing', () => {
+    expect(dark).not.toMatch(/--_edge:/);
+  });
+
+  it('set the colour scheme of each theme, and leave it to the page when no theme is asked for', () => {
+    expect(value(dark, 'color-scheme')).toBe('dark');
+    expect(value(declarations(":host([theme='light']),\n  :host([theme='auto'])"), 'color-scheme')).toBe('light');
+    expect(light).not.toMatch(/color-scheme/);
+  });
+
+  it('cast the shadow in black on dark: a shadow of light ink would glow', () => {
+    expect(value(light, '--_shadow-ink')).toBe('var(--_ink)');
+    expect(value(dark, '--_shadow-ink')).toBe('#000000');
+  });
+});

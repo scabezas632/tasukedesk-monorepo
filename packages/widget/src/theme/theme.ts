@@ -1,10 +1,28 @@
 import { css } from 'lit';
 
 /**
- * The only place where the widget writes colours, fonts and radii. The host themes it through seven public custom properties;
+ * The dark defaults (ADR-0097), shared by `theme="dark"` and by `theme="auto"` on a dark system. Only the `--_default-*` names change, so the
+ * host's `--tasuke-*` still win; `--_danger`, `--_seal` and the shadow are private. Contrast of every pair: `__tests__/themes.spec.ts`.
+ * It must not declare `--_edge`: the launcher reuses that name for its own spacing, and this selector would beat it.
+ */
+const dark = css`
+  --_default-accent: #a5b4fc;
+  --_default-accent-ink: #12172b;
+  --_default-ink: #e8eaf4;
+  --_default-surface: #12172b;
+  --_danger: #fda29b;
+  --_seal: #f0705f;
+  --_shadow-ink: #000000;
+  color-scheme: dark;
+`;
+
+/**
+ * The only place where the widget writes colours, fonts and radii. The `theme` attribute picks the defaults (`light` when absent or unknown, `dark`, or `auto`, which
+ * follows the system), with CSS alone. The host themes it through eight public custom properties, which win in every theme;
  * the colours, the edge and the radius have a Tasuke default as their `var()` fallback (PRODUCT.md palette), the fonts the page's own:
  *
  * - `--tasuke-accent`: the colour of things that can be pressed (actions, links, focus). Never used for status.
+ * - `--tasuke-accent-ink`: the text on the accent: white in light, dark ink in dark. A host that sets its accent sets this too when the pair needs it.
  * - `--tasuke-font` / `--tasuke-font-heading`: interface and title faces. Unset, the widget writes in the font of the page around it: the widget
  *   loads no interface font, so it names none; a `var()` with nothing to resolve is invalid when computed, and `font-family` then inherits
  *   through the shadow boundary. The heading face falls back to `--tasuke-font`.
@@ -16,10 +34,16 @@ import { css } from 'lit';
  */
 export const theme = css`
   :host {
-    --_accent: var(--tasuke-accent, #1e3a8a);
-    --_accent-ink: #ffffff;
-    --_ink: var(--tasuke-ink, #111827);
-    --_surface: var(--tasuke-surface, #ffffff);
+    --_default-accent: #1e3a8a;
+    --_default-accent-ink: #ffffff;
+    --_default-ink: #111827;
+    --_default-surface: #ffffff;
+    --_shadow-ink: var(--_ink);
+
+    --_accent: var(--tasuke-accent, var(--_default-accent));
+    --_accent-ink: var(--tasuke-accent-ink, var(--_default-accent-ink));
+    --_ink: var(--tasuke-ink, var(--_default-ink));
+    --_surface: var(--tasuke-surface, var(--_default-surface));
     --_font: var(--tasuke-font);
     --_font-heading: var(--tasuke-font-heading, var(--tasuke-font));
     --_radius: var(--tasuke-radius, 10px);
@@ -33,9 +57,9 @@ export const theme = css`
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
     --_accent-hover: color-mix(in srgb, var(--_accent) 82%, var(--_ink));
     --_danger: #b42318;
-    /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a fixed vermilion, not themed by the host. */
+    /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a vermilion per theme, not themed by the host. */
     --_seal: #bf3a2d;
-    --_shadow: 0 16px 40px color-mix(in srgb, var(--_ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_ink) 10%, transparent);
+    --_shadow: 0 16px 40px color-mix(in srgb, var(--_shadow-ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);
 
     --_tap: 2.75rem;
     --_space-1: 0.25rem;
@@ -54,6 +78,19 @@ export const theme = css`
     -webkit-font-smoothing: antialiased;
     accent-color: var(--_accent);
     caret-color: var(--_accent);
+  }
+  /* With no theme asked for, the colour scheme stays the page's, as before ADR-0097: a host that dressed the widget dark keeps its native controls. */
+  :host([theme='light']),
+  :host([theme='auto']) {
+    color-scheme: light;
+  }
+  :host([theme='dark']) {
+    ${dark}
+  }
+  @media (prefers-color-scheme: dark) {
+    :host([theme='auto']) {
+      ${dark}
+    }
   }
   :host([hidden]) {
     display: none;

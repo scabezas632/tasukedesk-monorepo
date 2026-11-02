@@ -12,7 +12,7 @@ const CONNECTION = ['apiUrl', 'productKey', 'getToken'] as const;
 
 /**
  * What every Tasuke element shares: the connection (`api-url`, `product-key` and the host's `getToken` property), the language
- * (`lang`, Spanish by default) and the brand layer (`brand="off"` removes Tasu and the seal). Elements are configured in any
+ * (`lang`, Spanish by default), the brand layer (`brand="off"` removes Tasu and the seal) and the theme (`theme`, read by the CSS). Elements are configured in any
  * order: `configured()` runs once the connection is complete, and again whenever it changes.
  */
 export abstract class TasukeElement extends LitElement {
@@ -24,6 +24,7 @@ export abstract class TasukeElement extends LitElement {
     getToken: { attribute: false },
     locale: { attribute: 'lang' },
     brand: {},
+    theme: { reflect: true },
   };
 
   /** Origin of the Tasuke Desk API (attribute `api-url`). */
@@ -36,6 +37,8 @@ export abstract class TasukeElement extends LitElement {
   declare locale: string | undefined;
   /** `off` removes the Tasuke brand layer (Tasu in empty and error states, the solved seal). */
   declare brand: string | undefined;
+  /** `dark`, `auto` (follows the system) or `light`; absent or anything else is light. Reflected, because the CSS alone decides from the attribute (ADR-0097). */
+  declare theme: string | undefined;
 
   private connectedApi: WidgetApi | undefined;
 

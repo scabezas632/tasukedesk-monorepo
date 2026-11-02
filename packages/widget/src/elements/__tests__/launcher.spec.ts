@@ -44,6 +44,38 @@ describe('<tasuke-launcher>', () => {
     expect(dialog(element).querySelector('[part~="back"]')).toBeNull();
   });
 
+  it('passes its theme to every view it renders, and follows when it changes', async () => {
+    stubApi({
+      'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
+      [`GET /v1/tickets/${ids.a}`]: respond.problem(404, 'TICKET_NOT_FOUND'),
+    });
+    const element = await mount<TasukeLauncher>('tasuke-launcher', { theme: 'dark' });
+    await open(element);
+    expect(view(element)?.tagName).toBe('TASUKE-MY-TICKETS');
+    expect(view(element)?.getAttribute('theme')).toBe('dark');
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    expect(view(element)?.tagName).toBe('TASUKE-TICKET-THREAD');
+    expect(view(element)?.getAttribute('theme')).toBe('dark');
+    dialog(element).querySelector<HTMLButtonElement>('[part~="back"]')?.click();
+    await settle(element);
+    await fire(element, 'tasuke:new-ticket-requested', {});
+    expect(view(element)?.tagName).toBe('TASUKE-NEW-TICKET');
+    expect(view(element)?.getAttribute('theme')).toBe('dark');
+    element.theme = 'auto';
+    await settle(element);
+    expect(view(element)?.getAttribute('theme')).toBe('auto');
+    element.theme = undefined;
+    await settle(element);
+    expect(view(element)?.hasAttribute('theme')).toBe(false);
+  });
+
+  it('gives its views no theme when the host asks for none', async () => {
+    stubApi({ 'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }) });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    expect(view(element)?.hasAttribute('theme')).toBe(false);
+  });
+
   it('moves between the list, a request and a new request, with a way back to the list', async () => {
     stubApi({
       'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),

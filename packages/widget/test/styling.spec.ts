@@ -1,4 +1,98 @@
 import { copy, expect, test } from './support/fixtures.ts';
+import type { WidgetHost } from './support/fixtures.ts';
+
+const INDIGO = 'rgb(30, 58, 138)';
+const WHITE = 'rgb(255, 255, 255)';
+// The dark palette of src/theme/theme.ts; its contrast is asserted in src/theme/__tests__/themes.spec.ts.
+const DARK = { accent: 'rgb(165, 180, 252)', accentInk: 'rgb(18, 23, 43)', ink: 'rgb(232, 234, 244)', surface: 'rgb(18, 23, 43)' } as const;
+
+async function openPanel(host: WidgetHost) {
+  await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+  return host.panel.getByRole('button', { name: copy('myTickets.newTicket') });
+}
+
+test.describe('the theme of the widget', () => {
+  test('dark changes the launcher and the view inside it', async ({ host }) => {
+    await host.open({ colorTheme: 'dark' });
+    const fab = host.launcher.locator('[part~="launcher-button"]');
+    await expect(fab).toHaveCSS('background-color', DARK.accent);
+    await expect(fab).toHaveCSS('color', DARK.accentInk);
+    await expect(fab).toHaveCSS('right', '24px'); // the launcher keeps --_edge for its own spacing
+    await expect(host.launcher).toHaveCSS('color-scheme', 'dark');
+    const action = await openPanel(host);
+    await expect(host.panel).toHaveCSS('background-color', DARK.surface);
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', DARK.ink);
+    await expect(action).toHaveCSS('background-color', DARK.accent); // inside the shadow root of <tasuke-my-tickets>: the launcher passed it down
+    await expect(action).toHaveCSS('color', DARK.accentInk);
+    await expect(host.launcher.locator('tasuke-my-tickets')).toHaveCSS('color-scheme', 'dark');
+  });
+
+  for (const [title, colorTheme] of [
+    ['no attribute', undefined],
+    ['an unknown value', 'sepia'],
+    ['light', 'light'],
+  ] as const) {
+    test(`${title} is the light theme, even on a dark system`, async ({ host }) => {
+      await host.page.emulateMedia({ colorScheme: 'dark' });
+      await host.open(colorTheme === undefined ? {} : { colorTheme });
+      const action = await openPanel(host);
+      await expect(action).toHaveCSS('background-color', INDIGO);
+      await expect(action).toHaveCSS('color', WHITE);
+      await expect(host.panel).toHaveCSS('background-color', WHITE);
+    });
+  }
+
+  test('auto follows the system, also when it changes while the widget is open', async ({ host }) => {
+    await host.page.emulateMedia({ colorScheme: 'light' });
+    await host.open({ colorTheme: 'auto' });
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('background-color', INDIGO);
+    await expect(host.launcher).toHaveCSS('color-scheme', 'light');
+    await host.page.emulateMedia({ colorScheme: 'dark' });
+    await expect(action).toHaveCSS('background-color', DARK.accent);
+    await expect(action).toHaveCSS('color', DARK.accentInk);
+    await expect(host.panel).toHaveCSS('background-color', DARK.surface);
+    await expect(host.launcher).toHaveCSS('color-scheme', 'dark');
+  });
+
+  test('a page that asks for no theme keeps its own colour scheme, as before', async ({ host }) => {
+    await host.open();
+    await expect(host.launcher).toHaveCSS('color-scheme', 'normal');
+    await host.open({ colorTheme: 'light' });
+    await expect(host.launcher).toHaveCSS('color-scheme', 'light');
+  });
+
+  test('the host\'s variables win over the dark defaults', async ({ host }) => {
+    await host.open({ theme: true, colorTheme: 'dark' });
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('background-color', 'rgb(194, 65, 12)');
+    await expect(host.panel).toHaveCSS('background-color', 'rgb(255, 253, 248)');
+    await expect(host.panel.getByRole('heading', { name: copy('launcher.title') })).toHaveCSS('color', 'rgb(28, 25, 23)');
+    // A host that sets its own accent in dark sets its ink too: nothing else decides it, in either theme.
+    await expect(action).toHaveCSS('color', DARK.accentInk);
+    await host.page.locator('html').evaluate((root) => root.style.setProperty('--tasuke-accent-ink', 'rgb(1, 2, 3)'));
+    await expect(action).toHaveCSS('color', 'rgb(1, 2, 3)');
+  });
+
+  test('--tasuke-accent-ink also reaches the light theme', async ({ host }) => {
+    await host.open();
+    const action = await openPanel(host);
+    await host.page.locator('html').evaluate((root) => root.style.setProperty('--tasuke-accent-ink', 'rgb(1, 2, 3)'));
+    await expect(action).toHaveCSS('color', 'rgb(1, 2, 3)');
+  });
+
+  test('assigned as a property it reflects, drives the CSS and reaches the views', async ({ host }) => {
+    await host.open();
+    const action = await openPanel(host);
+    await expect(action).toHaveCSS('background-color', INDIGO);
+    await host.launcher.evaluate((element) => {
+      (element as HTMLElement & { theme: string }).theme = 'dark';
+    });
+    await expect(host.launcher).toHaveAttribute('theme', 'dark');
+    await expect(host.launcher.locator('tasuke-my-tickets')).toHaveAttribute('theme', 'dark');
+    await expect(action).toHaveCSS('background-color', DARK.accent);
+  });
+});
 
 test.describe('styling the widget from the host', () => {
   test('the public variables and ::part restyle it; the Tasuke look is the default', async ({ host }) => {

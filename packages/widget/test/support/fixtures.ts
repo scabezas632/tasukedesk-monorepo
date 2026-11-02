@@ -14,6 +14,8 @@ export interface HostOptions {
   readonly lang?: Locale;
   readonly brand?: 'off';
   readonly theme?: boolean;
+  /** The value of the `theme` attribute of the launcher; left out, no attribute. Apart from `theme`, which turns on the host's own variables. */
+  readonly colorTheme?: string;
   /** The real API of the stack (W5e) and the product to talk to, across origins; left out, the fake of the host, on its own origin. */
   readonly api?: { readonly url: string; readonly productId: string };
 }
@@ -61,6 +63,7 @@ export const test = base.extend<{ host: WidgetHost }, { realStack: RealStack }>(
         if (options.lang !== undefined) query.set('lang', options.lang);
         if (options.brand !== undefined) query.set('brand', options.brand);
         if (options.theme === true) query.set('theme', '1');
+        if (options.colorTheme !== undefined) query.set('colorTheme', options.colorTheme);
         if (options.api !== undefined) {
           query.set('api', options.api.url);
           query.set('product', options.api.productId);

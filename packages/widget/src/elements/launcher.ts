@@ -17,7 +17,7 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
 /**
  * The optional floating entry point: a button in the corner of the host page that opens «Soporte» as a modal panel of
  * about 380 px (full screen below 480 px) with the three views: «Mis consultas», a request, «Nueva consulta». It passes its
- * own connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`) to the views, and their `tasuke:*` events still
+ * own connection (`api-url`, `product-key`, `getToken`, `lang`, `brand`, `theme`) to the views, and their `tasuke:*` events still
  * reach the host.
  *
  * Keyboard: the panel is a modal dialog (the page behind is inert, focus stays inside), Escape closes it and focus returns
@@ -265,7 +265,7 @@ export class TasukeLauncher extends TasukeElement {
   }
 
   private renderView(): TemplateResult {
-    const connection = { apiUrl: this.apiUrl ?? nothing, productKey: this.productKey ?? nothing, lang: this.locale ?? nothing, brand: this.brand ?? nothing };
+    const connection = { apiUrl: this.apiUrl ?? nothing, productKey: this.productKey ?? nothing, lang: this.locale ?? nothing, brand: this.brand ?? nothing, theme: this.theme ?? nothing };
     switch (this.view.kind) {
       case 'list':
         return html`<tasuke-my-tickets
@@ -273,6 +273,7 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          theme=${connection.theme}
           .getToken=${this.getToken}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId }, 'back')}
           @tasuke:new-ticket-requested=${() => this.go({ kind: 'new' }, 'form')}
@@ -283,6 +284,7 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          theme=${connection.theme}
           .getToken=${this.getToken}
           @tasuke:ticket-created=${(event: CustomEvent<TicketCreatedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId }, 'back')}
         ></tasuke-new-ticket>`;
@@ -292,6 +294,7 @@ export class TasukeLauncher extends TasukeElement {
           product-key=${connection.productKey}
           lang=${connection.lang}
           brand=${connection.brand}
+          theme=${connection.theme}
           ticket-id=${this.view.ticketId}
           .getToken=${this.getToken}
         ></tasuke-ticket-thread>`;

@@ -49,6 +49,33 @@ describe('TasukeElement', () => {
     expect(shadow(element).querySelector('[part~="state"]')?.textContent).toContain('Todavía no tienes consultas');
   });
 
+  it('adds no theme of its own: a page that asks for none keeps the light theme, and an unknown value is left for the CSS to ignore', async () => {
+    const element = await mount();
+    expect(element.theme).toBeUndefined();
+    expect(element.hasAttribute('theme')).toBe(false);
+    element.setAttribute('theme', 'sepia');
+    await element.updateComplete;
+    expect(element.theme).toBe('sepia');
+  });
+
+  it('reflects the theme property to the attribute the CSS reads, also when it is cleared', async () => {
+    const element = await mount();
+    element.theme = 'dark';
+    await element.updateComplete;
+    expect(element.getAttribute('theme')).toBe('dark');
+    element.theme = 'auto';
+    await element.updateComplete;
+    expect(element.getAttribute('theme')).toBe('auto');
+    element.theme = undefined;
+    await element.updateComplete;
+    expect(element.hasAttribute('theme')).toBe(false);
+  });
+
+  it('reads the theme attribute into the property', async () => {
+    const element = await mount({ theme: 'dark' });
+    expect(element.theme).toBe('dark');
+  });
+
   it('is configured once it has an API, a product key and a token callback, in any order', async () => {
     const element = await mount({ 'api-url': 'https://desk.example.test' });
     expect(element.configuredTimes).toBe(0);
