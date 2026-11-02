@@ -161,9 +161,40 @@ export interface PlainBodyLayout<M extends ImageMarker> {
 
 const LINE_PREFIX = /^[\s>]*$/;
 
-/** The X of the marker registered at those offsets, which the intake measured, so X may hold a closing bracket; `undefined` when they do not read as a marker. */
+const MARKER_OPENING = '[image: ';
+
+/** Where the marker opening at `start` closes, read from the text alone: at the bracket that balances it on its line, else at the first closing one; `undefined` when none opens there or none closes it. */
+function markerEndAt(body: string, start: number): number | undefined {
+  if (!body.startsWith(MARKER_OPENING, start)) return undefined;
+  const newline = body.indexOf('\n', start);
+  const lineEnd = newline < 0 ? body.length : newline;
+  let depth = 0;
+  let firstClosing: number | undefined;
+  for (let at = start + MARKER_OPENING.length; at < lineEnd; at += 1) {
+    if (body[at] === '[') depth += 1;
+    else if (body[at] === ']') {
+      if (depth === 0) return at + 1;
+      firstClosing ??= at + 1;
+      depth -= 1;
+    }
+  }
+  return firstClosing;
+}
+
+/**
+ * The marker registered at those offsets: the exact slice the intake measured, so X may hold a closing bracket; failing that, the marker that opens at the registered
+ * start, because a wrong stored length must not keep a file's name in the body (decision D1). `undefined` when the start opens no marker: the offsets say nothing of where a name is.
+ */
+function markerSpanOf(body: string, marker: ImageMarker): { start: number; end: number; label: string } | undefined {
+  const exact = /^\[image: ([^\n]*)\]$/.exec(body.slice(marker.start, marker.start + marker.length))?.[1];
+  if (exact !== undefined) return { start: marker.start, end: marker.start + marker.length, label: exact };
+  const end = markerEndAt(body, marker.start);
+  return end === undefined ? undefined : { start: marker.start, end, label: body.slice(marker.start + MARKER_OPENING.length, end - 1) };
+}
+
+/** The X of the marker registered at those offsets (`markerSpanOf`); `undefined` when they do not point at a marker. */
 export function imageMarkerLabelOf(body: string, marker: ImageMarker): string | undefined {
-  return /^\[image: ([^\n]*)\]$/.exec(body.slice(marker.start, marker.start + marker.length))?.[1];
+  return markerSpanOf(body, marker)?.label;
 }
 
 /** Where `[image: X]` is written in `body`, for each X of `labels`: only what reads as one of them, so a remote image's marker is never found by its shape. */
@@ -189,8 +220,8 @@ function markerCutOf(text: string, start: number, end: number): { start: number;
 /**
  * ADR-0072 §8 (decision D1), ADR-0073 §1: a PLAIN body without the markers `gone` selects, whose files expired, and every other marker that reads with their
  * labels or with one of `names`, unless it is registered to a file that stays: a repeat the intake could not register, a quote of an earlier message. The X of a
- * marker can be the file's name. The offsets follow the text: a signature left with nothing is none, and a registered offset that does not read as a marker is
- * dropped and its text stays. Any other marker stays, because its text may say something (ADR-0073 §1).
+ * marker can be the file's name. The offsets follow the text: a signature left with nothing is none. A registered start that opens a marker has it cut even with a
+ * wrong stored length; one that opens none is dropped and its text stays. Any other marker stays, because its text may say something (ADR-0073 §1).
  */
 export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayout<M>, gone: (marker: M) => boolean, names: ReadonlySet<string> = new Set()): PlainBodyLayout<M> {
   const leaving = layout.markers.filter(gone);
@@ -198,10 +229,10 @@ export function withoutImageMarkers<M extends ImageMarker>(layout: PlainBodyLayo
   const labels = new Set(names);
   const registered: Array<{ start: number; end: number }> = [];
   for (const marker of leaving) {
-    const label = imageMarkerLabelOf(layout.body, marker);
-    if (label === undefined) continue;
-    labels.add(label);
-    registered.push({ start: marker.start, end: marker.start + marker.length });
+    const span = markerSpanOf(layout.body, marker);
+    if (span === undefined) continue;
+    labels.add(span.label);
+    registered.push({ start: span.start, end: span.end });
   }
   const isStaying = ({ start, end }: { start: number; end: number }): boolean => staying.some((marker) => start < marker.start + marker.length && marker.start < end);
   // In body order, the longest first where two start together; one overlapping a cut already taken is part of it.

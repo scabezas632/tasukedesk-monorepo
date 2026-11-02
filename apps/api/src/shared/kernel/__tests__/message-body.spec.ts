@@ -194,6 +194,47 @@ describe('a PLAIN body without the markers of its expired files (ADR-0072 §8, A
     expect(out).toMatchObject({ body, markers: [] });
   });
 
+  describe('a leaving marker at its registered start, with a stored length that does not fit it', () => {
+    it.each([
+      ['too short', 'Mira [image: contrato.png] ya', 5, 7, 'Mira ya'],
+      ['too long, ending inside the text', 'Mira [image: contrato.png] ya', 5, 23, 'Mira ya'],
+      ['past the body', 'Mira [image: contrato.png]', 5, 400, 'Mira'],
+      ['too short, on a label with a closing bracket', 'Mira [image: foto [1].png] ya', 5, 19, 'Mira ya'],
+      ['too short, on a label opening with a bracket', 'Mira [image: [juan] contrato.pdf] ya', 5, 4, 'Mira ya'],
+      ['too short, on a label with an open bracket it never closes', 'Mira [image: foto [1.png] ya', 5, 4, 'Mira ya'],
+    ])('takes the name out of the body: %s', (_case, body, start, length, expected) => {
+      expect(withoutImageMarkers(layoutOf(body, [{ start, length, attachmentId: 'gone' }]), gone)).toMatchObject({ body: expected, markers: [] });
+    });
+
+    it('reads the label of the marker, so its repeats and quotes leave with it', () => {
+      const body = '[image: a.png] uno [image: a.png]\n> [image: a.png]';
+      expect(imageMarkerLabelOf(body, { start: 0, length: 3 })).toBe('a.png');
+      expect(withoutImageMarkers(layoutOf(body, [{ start: 0, length: 3, attachmentId: 'gone' }]), gone).body).toBe(' uno');
+    });
+
+    it('stops at the end of the marker, keeping the next one, whose text may say something', () => {
+      const body = '[image: a.png] [image: remoto]';
+      expect(withoutImageMarkers(layoutOf(body, [{ start: 0, length: 3, attachmentId: 'gone' }]), gone).body).toBe(' [image: remoto]');
+    });
+
+    it('never cuts what overlaps a marker registered to a file that stays', () => {
+      const body = '[image: a [image: b.png]';
+      const out = withoutImageMarkers(layoutOf(body, [{ start: 0, length: 3, attachmentId: 'gone' }, { start: 10, length: 14, attachmentId: 'kept' }]), gone);
+      expect(out.body).toBe(body);
+      expect(out.markers).toEqual([{ start: 10, length: 14, attachmentId: 'kept' }]);
+    });
+
+    it.each([
+      ['no marker at the start', 'Hola [image: a.png]', 0, 4],
+      ['a start inside the marker', 'Hola [image: a.png]', 7, 4],
+      ['a marker that never closes on its line', '[image: sin cierre\nHola]', 0, 4],
+      ['no space after the colon', '[image:a.png]', 0, 4],
+    ])('keeps the text for an offset that points at none: %s', (_case, body, start, length) => {
+      expect(imageMarkerLabelOf(body, { start, length })).toBeUndefined();
+      expect(withoutImageMarkers(layoutOf(body, [{ start, length, attachmentId: 'gone' }]), gone)).toMatchObject({ body, markers: [] });
+    });
+  });
+
   it('answers a body without markers as it is', () => {
     expect(withoutImageMarkers(layoutOf('Hola', []), gone)).toEqual(layoutOf('Hola', []));
   });
