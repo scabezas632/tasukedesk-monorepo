@@ -193,39 +193,38 @@ async function restore(): Promise<void> {
             :data-label="t('config.actions')"
           >
             <div class="cfg-actions">
-              <template v-if="!tag.archived">
-                <UiButton
-                  variant="quiet"
-                  data-part="edit"
-                  @click="openEdit(tag)"
-                >
-                  {{ t('config.tags.edit') }}
-                </UiButton>
-                <UiMenu
-                  :label="t('config.moreActionsOf', { name: tag.name })"
-                  part="row-menu"
-                  floating
-                  panel-class="row-menu__panel"
-                >
-                  <template #trigger>
-                    <span
-                      class="row-menu__dots"
-                      aria-hidden="true"
-                    >⋯</span>
-                  </template>
-                  <template #default="{ choose }">
-                    <div class="menu__items">
-                      <UiButton
-                        variant="quiet"
-                        data-part="archive"
-                        @click="choose(() => openArchive(tag))"
-                      >
-                        {{ t('config.tags.archive') }}
-                      </UiButton>
-                    </div>
-                  </template>
-                </UiMenu>
-              </template>
+              <UiButton
+                variant="quiet"
+                data-part="edit"
+                @click="openEdit(tag)"
+              >
+                {{ t('config.tags.edit') }}
+              </UiButton>
+              <UiMenu
+                v-if="!tag.archived"
+                :label="t('config.moreActionsOf', { name: tag.name })"
+                part="row-menu"
+                floating
+                panel-class="row-menu__panel"
+              >
+                <template #trigger>
+                  <span
+                    class="row-menu__dots"
+                    aria-hidden="true"
+                  >⋯</span>
+                </template>
+                <template #default="{ choose }">
+                  <div class="menu__items">
+                    <UiButton
+                      variant="quiet"
+                      data-part="archive"
+                      @click="choose(() => openArchive(tag))"
+                    >
+                      {{ t('config.tags.archive') }}
+                    </UiButton>
+                  </div>
+                </template>
+              </UiMenu>
               <UiButton
                 v-else
                 variant="quiet"

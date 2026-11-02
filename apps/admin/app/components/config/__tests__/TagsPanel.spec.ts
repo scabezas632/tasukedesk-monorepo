@@ -29,7 +29,7 @@ describe('the tag catalog of a product (ADR-0091 §1)', () => {
     expect(wrapper.findAll('tbody [data-part="tag-name"]').map((n) => n.text())).toEqual(['Riesgo de churn', 'VIP', 'Migración']);
     expect(row(wrapper, 'Migración').get('[data-part="state"]').text()).toBe('Archivado');
     expect(row(wrapper, 'VIP').get('[data-part="state"]').text()).toBe('Activa');
-    expect(row(wrapper, 'Migración').findAll('button').map((button) => button.attributes('data-part'))).toEqual(['restore']);
+    expect(row(wrapper, 'Migración').findAll('button').map((button) => button.attributes('data-part'))).toEqual(['edit', 'restore']);
     wrapper.unmount();
   });
 
@@ -107,6 +107,25 @@ describe('the tag catalog of a product (ADR-0091 §1)', () => {
     await again.get('form').trigger('submit');
     await flushPromises();
     expect(submit).toHaveBeenLastCalledWith({ kind: 'tag.rename', tagId: 'tg-vip', name: 'Cliente VIP' });
+    wrapper.unmount();
+  });
+
+  it('edits an archived tag like any other, and offers to restore it, not to archive it again', async () => {
+    const { wrapper, submit } = make();
+    const archived = row(wrapper, 'Migración');
+    expect(archived.find('[data-part="restore"]').exists()).toBe(true);
+    expect(archived.find('[data-part="archive"]').exists()).toBe(false);
+    expect(archived.find('[data-part="row-menu"]').exists()).toBe(false);
+    await act(archived, 'edit');
+    const dialog = dialogOf(wrapper, es.config.tags.editTitle.replace('{tag}', 'Migración'));
+    await dialog.get('input').setValue('Migración 2025');
+    await dialog.get('select').setValue('teal');
+    await dialog.get('form').trigger('submit');
+    await flushPromises();
+    expect(submit.mock.calls.map((call) => call[0] as ConfigAction)).toEqual([
+      { kind: 'tag.rename', tagId: 'tg-old', name: 'Migración 2025' },
+      { kind: 'tag.recolor', tagId: 'tg-old', color: 'teal' },
+    ]);
     wrapper.unmount();
   });
 

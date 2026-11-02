@@ -237,7 +237,6 @@
     "TAG_NAME_TAKEN": "A tag of the product, active or archived, already has that name.",
     "TAG_CATALOG_FULL": "The product already has the maximum of 500 tags (archived ones count).",
     "TAG_NOT_FOUND": "That tag does not exist in this product.",
-    "TAG_ARCHIVED": "That tag is archived: restore it before changing it.",
     "TAG_NOT_AVAILABLE": "That tag is no longer active in this product.",
     "TAG_CHANGE_NOT_ALLOWED": "You cannot change the tags of this ticket.",
     "TICKET_TAG_LIMIT_REACHED": "A ticket has at most 50 tags.",

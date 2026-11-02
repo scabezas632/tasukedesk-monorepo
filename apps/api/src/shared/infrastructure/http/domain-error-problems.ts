@@ -161,7 +161,7 @@ import {
   TopicParentArchivedError,
   TopicParentNotAvailableError,
 } from '../../../products/domain/topic.errors.js';
-import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
+import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../../../products/domain/tag.errors.js';
 import {
   HelpDeskAlreadyExistsError,
   InvalidTeamDataError,
@@ -367,7 +367,6 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TagNotFoundError, 404, 'Tag not found'],
   [InvalidTagDataError, 422, 'Invalid tag data'],
   [TagNameTakenError, 409, 'Tag name taken'],
-  [TagArchivedError, 409, 'Tag archived'],
   [TagCatalogFullError, 422, 'Tag catalog full'],
   [CompanyTagNotAvailableError, 422, 'Company tag not available'],
   [CompanyTagLimitReachedError, 422, 'Company tag limit reached'],

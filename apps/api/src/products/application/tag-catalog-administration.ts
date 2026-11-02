@@ -9,7 +9,7 @@ import { ProductNotFoundError } from '../domain/product.errors.js';
 import type { ProductAdministrationNotAllowedError } from '../domain/product.errors.js';
 import type { ProductRepository } from '../domain/product.repository.js';
 import { TagNotFoundError } from '../domain/tag.errors.js';
-import type { InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError } from '../domain/tag.errors.js';
+import type { InvalidTagDataError, TagCatalogFullError, TagNameTakenError } from '../domain/tag.errors.js';
 import { TagCatalog } from '../domain/tag-catalog.js';
 import type { TagCatalogRepository } from '../domain/tag-catalog.repository.js';
 import type { ProductConfigurationPolicy } from './product-configuration.policy.js';
@@ -79,8 +79,8 @@ export type ArchiveTagCommand = TagCommand;
 export type RestoreTagCommand = TagCommand;
 
 type TagChangeError = ProductAdministrationNotAllowedError | TagNotFoundError | ConcurrencyError;
-export type RenameTagError = TagChangeError | InvalidTagDataError | TagArchivedError | TagNameTakenError;
-export type RecolorTagError = TagChangeError | InvalidTagDataError | TagArchivedError;
+export type RenameTagError = TagChangeError | InvalidTagDataError | TagNameTakenError;
+export type RecolorTagError = TagChangeError | InvalidTagDataError;
 export type ArchiveTagError = TagChangeError;
 export type RestoreTagError = TagChangeError;
 

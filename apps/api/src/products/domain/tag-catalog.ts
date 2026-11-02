@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid, isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import { SlaCompanyNotFoundError } from './product.errors.js';
-import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from './tag.errors.js';
+import { CompanyTagLimitReachedError, CompanyTagNotAvailableError, InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from './tag.errors.js';
 
 /** ADR-0091 §1: a fixed palette, so every tag reads in both panel themes. Kept equal to `TAG_COLOR_VALUES` of the contracts by a test there. */
 export const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
@@ -123,13 +123,12 @@ export class TagCatalog extends AggregateRoot<string> {
     return Ok(tag.id);
   }
 
-  /** Idempotent: the name it already has changes nothing and records nothing. A change of letter case alone is a rename. */
-  renameTag(tagId: string, newName: string, ctx: DomainContext): Result<void, TagNotFoundError | InvalidTagDataError | TagArchivedError | TagNameTakenError> {
+  /** Idempotent: the name it already has changes nothing and records nothing. A change of letter case alone is a rename. An archived tag is renamed like any other and stays archived. */
+  renameTag(tagId: string, newName: string, ctx: DomainContext): Result<void, TagNotFoundError | InvalidTagDataError | TagNameTakenError> {
     const tag = this.find(tagId);
     if (tag === undefined) return Err(new TagNotFoundError());
     const name = cleanName(newName);
     if (!isValidName(name)) return Err(new InvalidTagDataError('name'));
-    if (tag.archived) return Err(new TagArchivedError());
     if (name === tag.name) return Ok(undefined);
     const holder = this.named(name);
     if (holder !== undefined && holder.id !== tagId) return Err(new TagNameTakenError(holder.id, holder.archived));
@@ -138,12 +137,11 @@ export class TagCatalog extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** Idempotent. `null` clears the color. */
-  recolorTag(tagId: string, color: string | null, ctx: DomainContext): Result<void, TagNotFoundError | InvalidTagDataError | TagArchivedError> {
+  /** Idempotent. `null` clears the color. An archived tag is recolored like any other and stays archived. */
+  recolorTag(tagId: string, color: string | null, ctx: DomainContext): Result<void, TagNotFoundError | InvalidTagDataError> {
     const tag = this.find(tagId);
     if (tag === undefined) return Err(new TagNotFoundError());
     if (color !== null && !isTagColor(color)) return Err(new InvalidTagDataError('color'));
-    if (tag.archived) return Err(new TagArchivedError());
     if (tag.color === color) return Ok(undefined);
     this.replace(tagId, { color });
     this.emit(TAG_RECOLORED, tagId, ctx);

@@ -12,7 +12,7 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { Product } from '../../domain/product.js';
 import { ProductAdministrationNotAllowedError, ProductNotFoundError } from '../../domain/product.errors.js';
-import { InvalidTagDataError, TagArchivedError, TagNameTakenError, TagNotFoundError } from '../../domain/tag.errors.js';
+import { InvalidTagDataError, TagNameTakenError, TagNotFoundError } from '../../domain/tag.errors.js';
 import { ListTags } from '../list-tags.js';
 import { ProductConfigurationPolicy } from '../product-configuration.policy.js';
 import { ProductMemberReadPolicy } from '../product-member-read.policy.js';
@@ -139,8 +139,13 @@ describe('tag catalog use cases (ADR-0091 §1)', () => {
 
     it('pass the aggregate refusals through', async () => {
       expectErr(await recolor.execute({ actor: admin, tagId, color: 'magenta' }), InvalidTagDataError);
+    });
+
+    it('rename and recolor an archived tag, which stays archived', async () => {
       expectOk(await archive.execute({ actor: admin, tagId }));
-      expectErr(await rename.execute({ actor: admin, tagId, name: 'Otro' }), TagArchivedError);
+      expectOk(await rename.execute({ actor: admin, tagId, name: 'Otro' }));
+      expectOk(await recolor.execute({ actor: admin, tagId, color: 'red' }));
+      expect(await stored(tagId)).toEqual({ id: tagId, name: 'Otro', color: 'red', archived: true });
     });
   });
 

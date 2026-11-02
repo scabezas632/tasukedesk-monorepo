@@ -30,14 +30,6 @@ export class TagNameTakenError extends DomainError {
   }
 }
 
-/** An archived tag stays on tickets and in filters, but it is not renamed nor recolored until it is restored. */
-export class TagArchivedError extends DomainError {
-  readonly code = 'TAG_ARCHIVED';
-  constructor() {
-    super('The tag is archived');
-  }
-}
-
 /** The catalog of a product is one document: it holds at most `maxTags` tags, archived ones counted. */
 export class TagCatalogFullError extends DomainError {
   readonly code = 'TAG_CATALOG_FULL';

@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { InvalidTagDataError, TagArchivedError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../tag.errors.js';
+import { InvalidTagDataError, TagCatalogFullError, TagNameTakenError, TagNotFoundError } from '../tag.errors.js';
 import { MAX_TAGS_PER_PRODUCT, TAG_COLORS, TagCatalog, tagNameKey } from '../tag-catalog.js';
 import type { TagCatalogSnapshot } from '../tag-catalog.js';
 
@@ -94,15 +94,34 @@ describe('TagCatalog (ADR-0091 §1: the tags of a product)', () => {
       expect(catalog.tag(id)?.name).toBe('churn');
     });
 
-    it('refuses an unknown tag, an invalid name, an archived tag and a name another tag has', () => {
+    it('renames an archived tag, which stays archived, recording products.tag-renamed (decision of 2026-11-01)', () => {
+      const catalog = aCatalog();
+      const id = add(catalog, 'Ventas');
+      expectOk(catalog.archiveTag(id, ctx()));
+      forget(catalog);
+      expectOk(catalog.renameTag(id, 'Comercial', ctx()));
+      expect(catalog.tag(id)).toMatchObject({ name: 'Comercial', archived: true });
+      expect(eventsOf(catalog)).toEqual([['products.tag-renamed', { productId: PRODUCT, tagId: id }]]);
+    });
+
+    it('keeps the name unique across archived tags, renaming either way', () => {
+      const catalog = aCatalog();
+      const active = add(catalog, 'Churn');
+      const archived = add(catalog, 'Ventas');
+      expectOk(catalog.archiveTag(archived, ctx()));
+      const taken = expectErr(catalog.renameTag(archived, 'CHURN', ctx()), TagNameTakenError);
+      expect([taken.tagId, taken.archived]).toEqual([active, false]);
+      const holder = expectErr(catalog.renameTag(active, 'ventas', ctx()), TagNameTakenError);
+      expect([holder.tagId, holder.archived]).toEqual([archived, true]);
+    });
+
+    it('refuses an unknown tag, an invalid name and a name another tag has', () => {
       const catalog = aCatalog();
       const churn = add(catalog, 'Churn');
       const sales = add(catalog, 'Ventas');
       expectErr(catalog.renameTag(GHOST, 'X', ctx()), TagNotFoundError);
       expectErr(catalog.renameTag(churn, '', ctx()), InvalidTagDataError);
       expect(expectErr(catalog.renameTag(churn, 'VENTAS', ctx()), TagNameTakenError).tagId).toBe(sales);
-      expectOk(catalog.archiveTag(sales, ctx()));
-      expectErr(catalog.renameTag(sales, 'Comercial', ctx()), TagArchivedError);
     });
   });
 
@@ -122,13 +141,21 @@ describe('TagCatalog (ADR-0091 §1: the tags of a product)', () => {
       ]);
     });
 
-    it('refuses an unknown tag, a color outside the palette and an archived tag', () => {
+    it('recolors an archived tag, which stays archived, recording products.tag-recolored (decision of 2026-11-01)', () => {
+      const catalog = aCatalog();
+      const id = add(catalog, 'Churn');
+      expectOk(catalog.archiveTag(id, ctx()));
+      forget(catalog);
+      expectOk(catalog.recolorTag(id, 'red', ctx()));
+      expect(catalog.tag(id)).toMatchObject({ color: 'red', archived: true });
+      expect(eventsOf(catalog)).toEqual([['products.tag-recolored', { productId: PRODUCT, tagId: id }]]);
+    });
+
+    it('refuses an unknown tag and a color outside the palette', () => {
       const catalog = aCatalog();
       const id = add(catalog, 'Churn');
       expectErr(catalog.recolorTag(GHOST, 'red', ctx()), TagNotFoundError);
       expect(expectErr(catalog.recolorTag(id, 'magenta', ctx()), InvalidTagDataError).field).toBe('color');
-      expectOk(catalog.archiveTag(id, ctx()));
-      expectErr(catalog.recolorTag(id, 'red', ctx()), TagArchivedError);
     });
   });
 

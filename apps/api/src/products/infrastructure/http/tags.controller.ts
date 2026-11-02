@@ -53,7 +53,7 @@ export class TagsController {
     return { items: [...items] };
   }
 
-  /** Tickets and companies keep the same tag id, so the new name shows everywhere. The same name writes nothing; 409 `TAG_NAME_TAKEN` or `TAG_ARCHIVED`. */
+  /** Tickets and companies keep the same tag id, so the new name shows everywhere. An archived tag can be renamed and stays archived. The same name writes nothing; 409 `TAG_NAME_TAKEN`. */
   @Put('tags/:tagId/name')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The tag has that name' })
@@ -62,7 +62,7 @@ export class TagsController {
     orProblem(await this.renameTag.execute({ actor, tagId: path.tagId, name: body.name }));
   }
 
-  /** A color of the palette, or `null` for none. The same color writes nothing; 409 `TAG_ARCHIVED`. */
+  /** A color of the palette, or `null` for none. An archived tag can be recolored and stays archived. The same color writes nothing. */
   @Put('tags/:tagId/color')
   @UseGuards(AgentAuthGuard)
   @ApiNoContent({ description: 'The tag has that color' })

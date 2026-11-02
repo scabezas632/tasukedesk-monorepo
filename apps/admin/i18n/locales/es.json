@@ -237,7 +237,6 @@
     "TAG_NAME_TAKEN": "Ya hay una etiqueta con ese nombre en el producto, activa o archivada.",
     "TAG_CATALOG_FULL": "El producto ya tiene el máximo de 500 etiquetas (las archivadas cuentan).",
     "TAG_NOT_FOUND": "Esa etiqueta no existe en este producto.",
-    "TAG_ARCHIVED": "Esa etiqueta está archivada: restáurala antes de cambiarla.",
     "TAG_NOT_AVAILABLE": "Esa etiqueta ya no está activa en este producto.",
     "TAG_CHANGE_NOT_ALLOWED": "No puedes cambiar las etiquetas de este ticket.",
     "TICKET_TAG_LIMIT_REACHED": "Un ticket tiene como máximo 50 etiquetas.",
