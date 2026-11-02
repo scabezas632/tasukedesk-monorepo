@@ -195,7 +195,7 @@ import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket
 import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
-import { TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
+import { RefreshCompanyTagsFollowUpTaskHandler, RefreshCompanyTagsTaskHandler, TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
 import { RefreshTicketCompanyTags } from './application/refresh-ticket-company-tags.js';
 import type { CompanyTagDirectory } from './application/ports/company-tag.directory.js';
 import { MongoTicketCompanyTagsStore } from './infrastructure/persistence/mongo-ticket-company-tags.store.js';
@@ -281,7 +281,9 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     // ADR-0092 §2: a contact linked by domain takes its tickets without a company along, as the system.
     this.events.register(new TicketCompanyDomainHandler(this.followDomain));
     // ADR-0091 §4: the inbox's read field of the company tags, kept from the outbox.
-    this.events.register(new TicketCompanyTagsHandler(this.companyTags));
+    this.events.register(new TicketCompanyTagsHandler(this.companyTags, this.scheduler));
+    this.tasks.register(new RefreshCompanyTagsTaskHandler(this.companyTags, this.clock));
+    this.tasks.register(new RefreshCompanyTagsFollowUpTaskHandler(this.scheduler, this.clock));
     this.readiness.register(this.storeReadiness);
   }
 

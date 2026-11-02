@@ -5,7 +5,7 @@ import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { ProductsCompanyTagDirectory } from '../../../../products/infrastructure/ticketing-directories.js';
 import { CompanyTagAssignmentSchema } from '../../../../products/infrastructure/persistence/company-tag-assignment.schema.js';
 import type { CompanyTagAssignmentDoc } from '../../../../products/infrastructure/persistence/company-tag-assignment.schema.js';
@@ -104,6 +104,116 @@ describe('MongoTicketCompanyTagsStore', () => {
     expect(plan).not.toContain('"stage":"SORT"');
     expect(explained.executionStats.nReturned).toBe(2);
     expect(explained.executionStats.totalDocsExamined).toBe(2);
+  });
+
+  // The walk of a big or busy company (ADR-0091 §4): pages of two, three tickets per company below, newest first, so the first page holds the two newest.
+  describe('one transaction per page of the walk of a company', () => {
+    const seedThree = async (): Promise<[string, string, string]> => {
+      await reset();
+      const [oldest, middle, newest] = [await seedTicket(repository, (sequence += 1), { minutes: 1 }), await seedTicket(repository, (sequence += 1), { minutes: 2 }), await seedTicket(repository, (sequence += 1), { minutes: 3 })];
+      await setCompanyTags(ACME, [CHURN]);
+      return [newest, middle, oldest];
+    };
+    /** The real store, calling `beforeSecondWrite` once, inside the transaction of the second page, right before that page writes. */
+    const withSecondWrite = (beforeSecondWrite: () => Promise<void>): TicketCompanyTagsStore => {
+      let writes = 0;
+      return {
+        stateOf: (id) => store.stateOf(id),
+        ticketsOf: (...args) => store.ticketsOf(...args),
+        write: async (...args) => {
+          writes += 1;
+          if (writes === 2) await beforeSecondWrite();
+          return store.write(...args);
+        },
+      };
+    };
+    const countingReads = (real: CompanyTagDirectory) => {
+      const counter = {
+        reads: 0,
+        tagsOf: (productId: string, companyId: string) => {
+          counter.reads += 1;
+          return real.tagsOf(productId, companyId);
+        },
+      };
+      return counter;
+    };
+
+    it('commits each page before the next one starts', async () => {
+      const [newest, middle, oldest] = await seedThree();
+      const seen: Record<string, string[]> = {};
+      const observing = withSecondWrite(async () => {
+        // Outside the page's transaction: the raw driver, with no session.
+        seen['first page'] = [...(await companyTagIdsOf(newest)), ...(await companyTagIdsOf(middle))];
+        seen['second page'] = await companyTagIdsOf(oldest);
+      });
+      expect(await refreshWith(new ProductsCompanyTagDirectory(assignments), observing).ofCompany(PRODUCT, ACME)).toEqual({ complete: true });
+      expect(seen).toEqual({ 'first page': [CHURN, CHURN], 'second page': [] });
+      expect(await companyTagIdsOf(oldest)).toEqual([CHURN]);
+    });
+
+    it('re-runs only the page of a write conflict: a busy ticket late in the walk never restarts it from the first page', async () => {
+      const [newest, middle, oldest] = await seedThree();
+      let concurrent = 0;
+      const conflicting = withSecondWrite(async () => {
+        concurrent += 1;
+        await tickets.collection.updateOne({ _id: toBinary(oldest) }, { $set: { priority: 'URGENT' } }); // commits on its own, after this page's snapshot
+      });
+      const directory = countingReads(new ProductsCompanyTagDirectory(assignments));
+      await refreshWith(directory, conflicting).ofCompany(PRODUCT, ACME);
+      expect(concurrent).toBe(1);
+      expect(directory.reads).toBe(4); // first page, second page twice (the conflict), the final read
+      expect([await revisionOf(newest), await revisionOf(middle), await revisionOf(oldest)]).toEqual([1, 1, 1]);
+      expect(await companyTagIdsOf(oldest)).toEqual([CHURN]);
+    });
+
+    it('rolls back only the page of a fault, and a retry of the task converges from the start, writing the same set', async () => {
+      const [newest, middle, oldest] = await seedThree();
+      let writes = 0;
+      const faulty: TicketCompanyTagsStore = {
+        stateOf: (id) => store.stateOf(id),
+        ticketsOf: (...args) => store.ticketsOf(...args),
+        write: async (...args) => {
+          writes += 1;
+          const written = await store.write(...args);
+          if (writes === 2) throw new Error('the store went away after the write');
+          return written;
+        },
+      };
+      const real = new ProductsCompanyTagDirectory(assignments);
+      await expect(refreshWith(real, faulty).ofCompany(PRODUCT, ACME)).rejects.toThrow('the store went away');
+      expect([await companyTagIdsOf(newest), await companyTagIdsOf(middle), await companyTagIdsOf(oldest)]).toEqual([[CHURN], [CHURN], []]);
+      expect(await revisionOf(oldest)).toBeUndefined();
+      expect(await refreshWith(real).ofCompany(PRODUCT, ACME)).toEqual({ complete: true });
+      for (const id of [newest, middle, oldest]) expect(await companyTagIdsOf(id)).toEqual([CHURN]);
+    });
+
+    it('does not lose a change of the tags during the walk, over pages already committed', async () => {
+      const [newest, middle, oldest] = await seedThree();
+      const held = gate();
+      // Started OUTSIDE the page's transaction, so it commits on its own, while the page holds the set it read.
+      const concurrent = (async () => {
+        await held.opened;
+        await setCompanyTags(ACME, [MIGRATION]);
+      })();
+      const changing = withSecondWrite(async () => {
+        held.open();
+        await concurrent;
+      });
+      expect(await refreshWith(new ProductsCompanyTagDirectory(assignments), changing).ofCompany(PRODUCT, ACME)).toEqual({ complete: true });
+      for (const id of [newest, middle, oldest]) expect(await companyTagIdsOf(id)).toEqual([MIGRATION]);
+    });
+
+    it('stays in the tenant: a ticket of another tenant with the same product and company is neither walked nor written', async () => {
+      const [newest] = await seedThree();
+      const original = await tickets.collection.findOne({ _id: toBinary(newest) });
+      const foreignId = toBinary('00000000-0000-7000-8000-0000000000fe');
+      await tickets.collection.insertOne({ ...original, _id: foreignId, tenantId: toBinary(OTHER_TENANT_ID) } as never);
+      await refreshWith(new ProductsCompanyTagDirectory(assignments)).ofCompany(PRODUCT, ACME);
+      const foreign = await tickets.collection.findOne({ _id: foreignId } as never);
+      expect(foreign?.['companyTagIds'] ?? []).toEqual([]);
+      expect(foreign?.['companyTagsRevision']).toBeUndefined();
+      expect(await companyTagIdsOf(newest)).toEqual([CHURN]);
+    });
   });
 
   // ADR-0091 §4, the race of the two consumers. Each run reads the current tags and writes in ONE transaction (snapshot isolation), conditional on the ticket's product and

@@ -1,6 +1,8 @@
 import { ticketListSchema, ticketSearchPageSchema } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { SECRET_BODY } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
@@ -13,7 +15,7 @@ interface Row {
 
 /**
  * The inbox shows and filters by the tags of a ticket and of its company, through the real app and the outbox (ADR-0091 §4, §8): the company's tags reach its tickets as a
- * read field kept by a consumer, closed and discarded tickets included, and both filters apply to the list, the counts of the board and the search.
+ * read field kept by a consumer and a scheduled walk, closed and discarded tickets included, and both filters apply to the list, the counts of the board and the search.
  */
 describe('tickets through the app: the tags in the inbox', () => {
   const world = configurationWorld();
@@ -36,6 +38,11 @@ describe('tickets through the app: the tags in the inbox', () => {
     return ticketListSchema.parse(res.body).items;
   };
   const ids = async (query: string): Promise<Set<string>> => new Set((await list(query)).map((row) => row.id));
+  /** The outbox, then the walks it scheduled for the companies whose tags changed. */
+  const settle = async (): Promise<void> => {
+    await w.dispatcher.drain();
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+  };
   const stored = async (ticketId: string): Promise<string[]> => (((await w.stored(ticketId))?.['companyTagIds'] ?? []) as Parameters<typeof fromBinary>[0][]).map(fromBinary);
 
   it('shows the ticket\'s tags and its company\'s apart in each row, and filters by either: any of the values of one, every filter given', async () => {
@@ -49,7 +56,7 @@ describe('tickets through the app: the tags in the inbox', () => {
     await setCompanyTags(admin, globex, [migration]);
     await tagTicket(janes, [sales]);
     await tagTicket(plain, [churn]);
-    await w.dispatcher.drain();
+    await settle();
 
     const rows = await list('');
     expect(rows.find((row) => row.id === janes)).toMatchObject({ tagIds: [sales], companyTagIds: [churn, migration] });
@@ -79,26 +86,26 @@ describe('tickets through the app: the tags in the inbox', () => {
     await link(admin, moving, acme);
     await setCompanyTags(admin, acme, [churn]);
     await setCompanyTags(admin, globex, [migration]);
-    await w.dispatcher.drain();
+    await settle();
     await w.connection.collection('tickets').updateOne({ _id: toBinary(closed) }, { $set: { statusCategory: 'CLOSED' } });
     await w.as(w.http.post(`/v1/tickets/${discarded}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
 
     await setCompanyTags(admin, acme, [migration, churn]);
     await link(admin, moving, globex);
-    await w.dispatcher.drain();
+    await settle();
     expect(await stored(closed)).toEqual([migration, churn]);
     expect(await stored(discarded)).toEqual([migration, churn]);
     expect(await stored(moving)).toEqual([migration]);
     expect(await ids(`discarded=true&companyTagId=${churn}`)).toEqual(new Set([discarded]));
 
     const later = await openFor(jane()); // the last link took Jane herself to Globex: her new ticket's snapshot has it
-    await w.dispatcher.drain();
+    await settle();
     expect(await stored(later)).toEqual([migration]);
 
     await setCompanyTags(admin, acme, []);
     await setCompanyTags(admin, globex, []);
     await link(admin, moving, null);
-    await w.dispatcher.drain();
+    await settle();
     for (const ticket of [closed, discarded, moving, later]) expect(await stored(ticket)).toEqual([]);
   });
 
@@ -109,11 +116,11 @@ describe('tickets through the app: the tags in the inbox', () => {
     const ticket = await openFor(jane());
     await link(admin, ticket, acme);
     await setCompanyTags(admin, acme, [churn]);
-    await w.dispatcher.drain();
+    await settle();
     await tagTicket(ticket, [churn]);
     await w.as(w.http.put(`/v1/tickets/${ticket}/priority`), w.agent(w.ada)).send({ priority: 'URGENT' }).expect(204);
     expect(await stored(ticket)).toEqual([churn]);
-    await w.dispatcher.drain();
+    await settle();
     expect(await w.connection.collection('ticket_activity').countDocuments({ type: 'products.company-tags-changed' })).toBe(0);
   });
 });

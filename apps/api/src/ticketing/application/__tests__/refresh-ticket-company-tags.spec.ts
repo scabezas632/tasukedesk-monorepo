@@ -100,9 +100,59 @@ describe('RefreshTicketCompanyTags', () => {
 
     it('ignores a product or a company that is not an id', async () => {
       await seed();
-      await refresh.ofCompany('ibu', ACME);
-      await refresh.ofCompany(PRODUCT, 'acme');
+      expect(await refresh.ofCompany('ibu', ACME)).toEqual({ complete: true });
+      expect(await refresh.ofCompany(PRODUCT, 'acme')).toEqual({ complete: true });
       expect(store.writes.size).toBe(0);
+    });
+
+    /** A directory that changes the company's tags after its `changeAfter`-th read, or (with `always`) on every read. */
+    const changing = (changeAfter: number, always = false) => {
+      let reads = 0;
+      return {
+        tagsOf: async (productId: string, companyId: string): Promise<readonly string[]> => {
+          reads += 1;
+          const tags = await companyTags.tagsOf(productId, companyId);
+          if (reads === changeAfter) await companyTags.assign(PRODUCT, ACME, [MIGRATION]);
+          if (always) await companyTags.assign(PRODUCT, ACME, [`00000000-0000-7000-8000-${String(reads).padStart(12, '0')}`]);
+          return tags;
+        },
+        get reads(): number {
+          return reads;
+        },
+      };
+    };
+
+    it('walks a company whose tags changed during the walk again: the pages written before the change do not keep the old set', async () => {
+      const [first, second, third] = [await seed(), await seed(), await seed()];
+      await companyTags.assign(PRODUCT, ACME, [CHURN]);
+      const directory = changing(1); // from the second page on, the company has other tags
+      const outcome = await new RefreshTicketCompanyTags(store, directory, new InMemoryUnitOfWork(), logger, 2).ofCompany(PRODUCT, ACME);
+      expect(outcome).toEqual({ complete: true });
+      for (const id of [first, second, third]) expect(tickets.companyTagIdsOf(id)).toEqual([MIGRATION]);
+    });
+
+    it('reads the tags once more after the last page, and walks again when they changed just after it', async () => {
+      const [first, second] = [await seed(), await seed()];
+      await companyTags.assign(PRODUCT, ACME, [CHURN]);
+      const directory = changing(2); // the two pages of the walk (a full one, an empty one) read CHURN; the change lands right after them
+      expect(await new RefreshTicketCompanyTags(store, directory, new InMemoryUnitOfWork(), logger, 2).ofCompany(PRODUCT, ACME)).toEqual({ complete: true });
+      for (const id of [first, second]) expect(tickets.companyTagIdsOf(id)).toEqual([MIGRATION]);
+    });
+
+    it('reads the tags once after a walk that saw one set: a walk with nothing new ends there', async () => {
+      await seed();
+      await companyTags.assign(PRODUCT, ACME, [CHURN]);
+      const directory = changing(-1);
+      await new RefreshTicketCompanyTags(store, directory, new InMemoryUnitOfWork(), logger, 2).ofCompany(PRODUCT, ACME);
+      expect(directory.reads).toBe(2); // one page, one final read
+    });
+
+    it('answers that it did not finish when the tags keep changing, so that its task runs again instead of reporting a success it did not reach', async () => {
+      await seed();
+      const outcome = await new RefreshTicketCompanyTags(store, changing(-1, true), new InMemoryUnitOfWork(), logger, 2).ofCompany(PRODUCT, ACME);
+      expect(outcome).toEqual({ complete: false });
+      expect(logger.lines()).not.toContainEqual(expect.objectContaining({ event: 'ticket_company_tags_refreshed' }));
+      expect(logger.lines()).toContainEqual(expect.objectContaining({ event: 'ticket_company_tags_refresh_unfinished', fields: expect.objectContaining({ productId: PRODUCT, companyId: ACME }) as unknown }));
     });
   });
 
