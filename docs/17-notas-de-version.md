@@ -12,7 +12,10 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
-## v0.6.0 (sin publicar)
+## 0.6.0 — 2026-11-02
+
+Publicada desde la etiqueta `v0.6.0` (commit `955c3047`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 ### Qué trae
 
@@ -279,8 +282,8 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   todavía no se verificó en Gmail, Outlook y Apple Mail. Lo que escribe el cliente desde el widget sigue en texto plano.
   Una respuesta rápida insertada en una nota de la derivación entra como texto plano. Una respuesta escrita en Slack
   convierte la sangría en espacios de no separación y pierde los espacios al final de una línea.
-- **Verificación pendiente:** el contrato de Atlas Search (necesita un despliegue de Atlas) y la encuesta a los agentes del
-  piloto. Las suites de Playwright del panel y del widget pasan, pero no ejercitan en un navegador el texto alternativo
+- **Verificación pendiente:** el contrato de Atlas Search pasa en CI contra `mongodb-atlas-local`, pero falta comprobarlo en
+  un Atlas en la nube; también falta la encuesta a los agentes del piloto. Las suites de Playwright del panel y del widget pasan, pero no ejercitan en un navegador el texto alternativo
   editable, los archivos que devuelve el deshacer ni el motivo de rechazo en los compositores; eso lo cubren los tests de
   componentes.
 - **Nombres de archivos expirados** ([ADR-0096](adr/0096-enmiendas-tras-la-revision-del-2026-11-01.md) §2). El nombre puede quedar en estos casos:
@@ -297,6 +300,14 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
   ([ADR-0091](adr/0091-etiquetas-de-tickets-y-empresas.md) §4).
 - **Costo de lectura:** solo se memoriza la forma de búsqueda de un mensaje; quien lee su cuerpo lo analiza una vez por
   llamada.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.6.0` (`sha256:6128d0533a0dd768fba257bbfa80e1d2b4fecfc6e8246a368eebd4df13a2cab9`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.6.0` (`sha256:11f4c182ee9bc2d76c38f26063950e10396ce59b45b3d730a8395b363ae87d31`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.6.0` (`sha256:220c1e18d56752ee3b25e3a34b312f7a43295726bb4a58158228a5613c15e988`) |
 
 ## 0.5.0 — 2026-10-25
 
