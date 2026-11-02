@@ -11,12 +11,20 @@ import type { AttachmentContentKey, AttachmentStore, StoredAttachmentContent } f
  */
 export const COPYABLE_ATTACHMENT_STATES: readonly AttachmentState[] = Object.freeze([AttachmentState.PENDING, AttachmentState.LINKED]);
 
+/**
+ * What the walk asks of the source: the copyable rows and the ones the expiry claimed (`EXPIRING`). A claim either ends in `EXPIRED` or is given back to `LINKED`
+ * (ADR-0072 §10), so a claimed row is not copied but not passed over either: the checkpoint stays before it.
+ */
+const WALKED_ATTACHMENT_STATES: readonly AttachmentState[] = Object.freeze([...COPYABLE_ATTACHMENT_STATES, AttachmentState.EXPIRING]);
+
 /** What the copy needs of an `attachments` row: never its file name (golden rule 7). */
 export interface CopyableAttachment {
   readonly attachmentId: string;
   readonly type: string;
   readonly size: number;
   readonly sha256: string;
+  /** The expiry claimed it (`EXPIRING`): it has no copy to make now, and may come back. */
+  readonly claimed?: true;
 }
 
 /** The two stores a copy goes between, as `attachmentStoreIdentity` names them (never a credential): what a checkpoint belongs to. */
@@ -57,16 +65,19 @@ export interface OrganizationCopyCounts {
   readonly missing: number;
   /** Written, but measured with another SHA-256 than its row's: not counted as copied. */
   readonly mismatched: number;
+  /** Claimed by the expiry: not copied now, and looked at again by the next run, since its claim may be given back. */
+  readonly claimed: number;
   /** The bytes copied. */
   readonly bytes: number;
   readonly missingIds: readonly string[];
   readonly mismatchedIds: readonly string[];
+  readonly claimedIds: readonly string[];
 }
 
 export interface CopyReport {
   readonly organizations: readonly OrganizationCopyCounts[];
-  readonly total: Omit<OrganizationCopyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds'>;
-  /** Nothing missing nor mismatched in this run. */
+  readonly total: Omit<OrganizationCopyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds' | 'claimedIds'>;
+  /** Nothing missing, mismatched nor claimed in this run. */
   readonly complete: boolean;
 }
 
@@ -77,16 +88,19 @@ export interface OrganizationVerifyCounts {
   readonly missing: number;
   /** In the current store with another content. */
   readonly mismatched: number;
+  /** Claimed by the expiry: if the claim is given back, the row needs its bytes in the current store. */
+  readonly claimed: number;
   /** The bytes present. */
   readonly bytes: number;
   readonly missingIds: readonly string[];
   readonly mismatchedIds: readonly string[];
+  readonly claimedIds: readonly string[];
 }
 
 export interface VerifyReport {
   readonly organizations: readonly OrganizationVerifyCounts[];
-  readonly total: Omit<OrganizationVerifyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds'>;
-  /** Every copyable attachment is in the current store with its content: the transition can close. */
+  readonly total: Omit<OrganizationVerifyCounts, 'tenantId' | 'missingIds' | 'mismatchedIds' | 'claimedIds'>;
+  /** Every copyable attachment is in the current store with its content and no claim is open: the transition can close. */
   readonly complete: boolean;
 }
 
@@ -128,7 +142,7 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
 
 /**
  * `attachments copy-store` (ADR-0072 §4 step 2): copies the content of every pending and linked attachment, of every quick reply's own file (ADR-0080 §7) and
- * of every product signature's file that still has its bytes (ADR-0087 §5, attached or detached; one its retention claimed or purged is skipped), from the
+ * of every product signature's file that still has its bytes (ADR-0087 §5, attached or detached; one its retention purged is skipped, and a claim waits), from the
  * previous store to the current one, organization by organization and in `_id` order, and `--verify` counts what the current store still lacks.
  *
  * - A copy is checked with the SHA-256 the current store measured while it wrote, against the row's: a mismatch is not counted as copied and is reported by
@@ -140,6 +154,9 @@ const mediaTypeOf = (type: string): string => MEDIA_TYPE_OF[type as AttachmentTy
  * - A copy whose row left the copyable states (or was removed) while it was written is withdrawn from the current store and not counted: deleted content
  *   never comes back. A withdraw the store fails is counted with the mismatches (by id, `attachment_copy_withdraw_failed`): the run is not complete, and
  *   the copy goes on.
+ * - A row the expiry claimed (`EXPIRING`) is not copied, and the checkpoint stops moving at it, also when the claim came while its copy was written: a claim given
+ *   back leaves a `LINKED` row that a checkpoint already past it would never copy. The rerun walks from there again (idempotent) and finds it copyable or gone. The
+ *   run is not complete while a claim is open, and neither is `verify`: a transition closed over one would leave a row given back without its bytes.
  */
 export class AttachmentStoreCopy {
   private readonly batchSize: number;
@@ -156,10 +173,11 @@ export class AttachmentStoreCopy {
       alreadyPresent: sum(organizations, 'alreadyPresent'),
       missing: sum(organizations, 'missing'),
       mismatched: sum(organizations, 'mismatched'),
+      claimed: sum(organizations, 'claimed'),
       bytes: sum(organizations, 'bytes'),
     };
-    const complete = total.missing === 0 && total.mismatched === 0;
-    const line = `attachments_copy_finished organizations=${organizations.length} copied=${total.copied} alreadyPresent=${total.alreadyPresent} missing=${total.missing} mismatched=${total.mismatched} bytes=${total.bytes}`;
+    const complete = total.missing === 0 && total.mismatched === 0 && total.claimed === 0;
+    const line = `attachments_copy_finished organizations=${organizations.length} copied=${total.copied} alreadyPresent=${total.alreadyPresent} missing=${total.missing} mismatched=${total.mismatched} claimed=${total.claimed} bytes=${total.bytes}`;
     if (complete) this.deps.log.log(line);
     else this.deps.log.warn(line);
     return { organizations, total, complete };
@@ -168,9 +186,9 @@ export class AttachmentStoreCopy {
   async verify(): Promise<VerifyReport> {
     const organizations: OrganizationVerifyCounts[] = [];
     for (const tenantId of await this.deps.source.organizations()) organizations.push(await this.verifyOrganization(tenantId));
-    const total = { present: sum(organizations, 'present'), missing: sum(organizations, 'missing'), mismatched: sum(organizations, 'mismatched'), bytes: sum(organizations, 'bytes') };
-    const complete = total.missing === 0 && total.mismatched === 0;
-    const line = `attachments_verify_finished organizations=${organizations.length} present=${total.present} missing=${total.missing} mismatched=${total.mismatched} bytes=${total.bytes}`;
+    const total = { present: sum(organizations, 'present'), missing: sum(organizations, 'missing'), mismatched: sum(organizations, 'mismatched'), claimed: sum(organizations, 'claimed'), bytes: sum(organizations, 'bytes') };
+    const complete = total.missing === 0 && total.mismatched === 0 && total.claimed === 0;
+    const line = `attachments_verify_finished organizations=${organizations.length} present=${total.present} missing=${total.missing} mismatched=${total.mismatched} claimed=${total.claimed} bytes=${total.bytes}`;
     if (complete) this.deps.log.log(line);
     else this.deps.log.warn(line);
     return { organizations, total, complete };
@@ -178,17 +196,31 @@ export class AttachmentStoreCopy {
 
   private async copyOrganization(tenantId: TenantId): Promise<OrganizationCopyCounts> {
     const { previous, current, checkpoints, pair, log } = this.deps;
-    const counts = { copied: 0, alreadyPresent: 0, missing: 0, mismatched: 0, bytes: 0 };
+    const counts = { copied: 0, alreadyPresent: 0, missing: 0, mismatched: 0, claimed: 0, bytes: 0 };
     const missingIds: string[] = [];
     const mismatchedIds: string[] = [];
+    const claimedIds: string[] = [];
+    /** Once a claim is open the checkpoint stays where it is, for the rerun to find the row again. */
+    let held = false;
+    const hold = (attachmentId: string): void => {
+      held = true;
+      counts.claimed += 1;
+      claimedIds.push(attachmentId);
+      log.log(`attachment_copy_claimed tenant=${tenantId} attachment=${attachmentId}`);
+    };
     const resumedAfter = await checkpoints.lastCopied(tenantId, pair);
     if (resumedAfter !== undefined) log.log(`attachments_copy_resumed tenant=${tenantId} after=${resumedAfter}`);
     for await (const row of this.rowsOf(tenantId, resumedAfter)) {
+      if (row.claimed === true) {
+        hold(row.attachmentId);
+        continue;
+      }
       const key: AttachmentContentKey = { tenantId, attachmentId: row.attachmentId };
       const content = await previous.open(key);
       if (content.isSome()) {
         const stored = await this.put(key, content.unwrap(), row.type);
-        if (!(await this.stillCopyable(key))) {
+        const state = await this.deps.source.stateOf(key.tenantId, key.attachmentId);
+        if (state === undefined || !(COPYABLE_ATTACHMENT_STATES as readonly string[]).includes(state)) {
           // The pending purge and the expiry claim the row (DELETING, EXPIRING) or remove it before they delete its content from both stores, so a delete
           // that ran while this put wrote has missed the bytes just written: withdraw them. A delete that claims the row after this check deletes them itself.
           if (await this.withdraw(key)) log.log(`attachment_copy_withdrawn tenant=${tenantId} attachment=${row.attachmentId}`);
@@ -199,6 +231,7 @@ export class AttachmentStoreCopy {
             mismatchedIds.push(row.attachmentId);
             log.warn(`attachment_copy_withdraw_failed tenant=${tenantId} attachment=${row.attachmentId}`);
           }
+          if (state === AttachmentState.EXPIRING) hold(row.attachmentId);
         } else if (stored.sha256 === row.sha256) {
           counts.copied += 1;
           counts.bytes += stored.size;
@@ -218,10 +251,10 @@ export class AttachmentStoreCopy {
           log.warn(`attachment_copy_missing tenant=${tenantId} attachment=${row.attachmentId}`);
         }
       }
-      await checkpoints.advance(tenantId, pair, row.attachmentId);
+      if (!held) await checkpoints.advance(tenantId, pair, row.attachmentId);
     }
-    log.log(`attachments_copy_organization tenant=${tenantId} copied=${counts.copied} alreadyPresent=${counts.alreadyPresent} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
-    return { tenantId, ...counts, missingIds, mismatchedIds };
+    log.log(`attachments_copy_organization tenant=${tenantId} copied=${counts.copied} alreadyPresent=${counts.alreadyPresent} missing=${counts.missing} mismatched=${counts.mismatched} claimed=${counts.claimed} bytes=${counts.bytes}`);
+    return { tenantId, ...counts, missingIds, mismatchedIds, claimedIds };
   }
 
   /** Deletes a copy that must not stay; false when the store failed (its error is not logged: a store's message may carry a key or a host). */
@@ -236,10 +269,17 @@ export class AttachmentStoreCopy {
 
   private async verifyOrganization(tenantId: TenantId): Promise<OrganizationVerifyCounts> {
     const { current, log } = this.deps;
-    const counts = { present: 0, missing: 0, mismatched: 0, bytes: 0 };
+    const counts = { present: 0, missing: 0, mismatched: 0, claimed: 0, bytes: 0 };
     const missingIds: string[] = [];
     const mismatchedIds: string[] = [];
+    const claimedIds: string[] = [];
     for await (const row of this.rowsOf(tenantId, undefined)) {
+      if (row.claimed === true) {
+        counts.claimed += 1;
+        claimedIds.push(row.attachmentId);
+        log.log(`attachment_verify_claimed tenant=${tenantId} attachment=${row.attachmentId}`);
+        continue;
+      }
       const content = await current.open({ tenantId, attachmentId: row.attachmentId });
       if (content.isNone()) {
         counts.missing += 1;
@@ -257,8 +297,8 @@ export class AttachmentStoreCopy {
         log.warn(`attachment_verify_mismatch tenant=${tenantId} attachment=${row.attachmentId} bytes=${measured.size}`);
       }
     }
-    log.log(`attachments_verify_organization tenant=${tenantId} present=${counts.present} missing=${counts.missing} mismatched=${counts.mismatched} bytes=${counts.bytes}`);
-    return { tenantId, ...counts, missingIds, mismatchedIds };
+    log.log(`attachments_verify_organization tenant=${tenantId} present=${counts.present} missing=${counts.missing} mismatched=${counts.mismatched} claimed=${counts.claimed} bytes=${counts.bytes}`);
+    return { tenantId, ...counts, missingIds, mismatchedIds, claimedIds };
   }
 
   /** Writes `content` into the current store, releasing it when the store fails before reading it to its end. */
@@ -271,17 +311,11 @@ export class AttachmentStoreCopy {
     }
   }
 
-  /** Whether the row of `key` is still in a copyable state, read again after its content was written. */
-  private async stillCopyable(key: AttachmentContentKey): Promise<boolean> {
-    const state = await this.deps.source.stateOf(key.tenantId, key.attachmentId);
-    return state !== undefined && (COPYABLE_ATTACHMENT_STATES as readonly string[]).includes(state);
-  }
-
-  /** The copyable rows of `tenantId` after `after`, one batch at a time. */
+  /** The copyable and the claimed rows of `tenantId` after `after`, one batch at a time. */
   private async *rowsOf(tenantId: TenantId, after: string | undefined): AsyncGenerator<CopyableAttachment> {
     let cursor = after;
     for (;;) {
-      const batch = await this.deps.source.rowsAfter(tenantId, cursor, COPYABLE_ATTACHMENT_STATES, this.batchSize);
+      const batch = await this.deps.source.rowsAfter(tenantId, cursor, WALKED_ATTACHMENT_STATES, this.batchSize);
       yield* batch;
       const last = batch.at(-1);
       if (last === undefined || batch.length < this.batchSize) return;

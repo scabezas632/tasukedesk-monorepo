@@ -220,6 +220,16 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
       expect(await database.stateOf(GLOBEX, idOf(1))).toBeUndefined();
     });
 
+    it('marks a signature file its retention claimed only when `EXPIRING` is asked for, and a copy over it waits for the release', async () => {
+      await signatureFile(ACME, 1, { expiring: true });
+      await row(ACME, 2, 'EXPIRING');
+      await signatureFile(ACME, 3, { purged: true });
+
+      expect(await database.rowsAfter(ACME, undefined, COPYABLE_ATTACHMENT_STATES, 10)).toEqual([]);
+      const walked = await database.rowsAfter(ACME, undefined, [...COPYABLE_ATTACHMENT_STATES, 'EXPIRING'], 10);
+      expect(walked.map((copyable) => [copyable.attachmentId, copyable.claimed])).toEqual([[idOf(1), true], [idOf(2), true]]);
+    });
+
     it('answers a signature file as kept while it has its bytes, attached or detached, and not copyable once its retention claimed or purged it, or gone', async () => {
       await signatureFile(ACME, 1);
       await signatureFile(ACME, 2, { detached: true });
@@ -234,7 +244,7 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
       expect(await database.stateOf(ACME, idOf(1))).toBeUndefined();
     });
 
-    it('copies them from GridFS, an organization of its own database included, skips one being purged or purged, and verifies them', async () => {
+    it('copies them from GridFS, an organization of its own database included, waits for one being purged, skips a purged one, and verifies them', async () => {
       const previous = new GridFsAttachmentStore(database.tenantModels());
       for (const [tenantId, n, detached] of [[ACME, 1, false], [ACME, 2, true], [GLOBEX, 3, false]] as const) {
         await signatureFile(tenantId, n, { detached });
@@ -246,15 +256,15 @@ describe('MongoAttachmentCopyDatabase (the rows and checkpoints of attachments c
       const current = new InMemoryAttachmentStore();
       const copy = copyBetween(previous, current);
 
-      expect((await copy.copy()).total).toEqual({ copied: 3, alreadyPresent: 0, missing: 0, mismatched: 0, bytes: 27 });
+      expect((await copy.copy()).total).toEqual({ copied: 3, alreadyPresent: 0, missing: 0, mismatched: 0, claimed: 1, bytes: 27 });
       expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(true);
       expect(current.has({ tenantId: GLOBEX, attachmentId: idOf(3) })).toBe(true);
       expect(current.has({ tenantId: ACME, attachmentId: idOf(4) })).toBe(false);
       expect(current.has({ tenantId: ACME, attachmentId: idOf(5) })).toBe(false);
       expect(await database.lastCopied(ACME, PAIR)).toBe(idOf(2));
       const verified = await copy.verify();
-      expect(verified.total).toEqual({ present: 3, missing: 0, mismatched: 0, bytes: 27 });
-      expect(verified.complete).toBe(true);
+      expect(verified.total).toEqual({ present: 3, missing: 0, mismatched: 0, claimed: 1, bytes: 27 });
+      expect(verified.complete).toBe(false); // the claim may be given back
     });
 
     it('does not count as copied a signature file whose bytes measure another SHA-256 than its row, and reports it by id', async () => {

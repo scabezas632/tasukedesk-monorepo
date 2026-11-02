@@ -33,7 +33,7 @@ class InMemoryCopySource implements AttachmentCopySource {
       .filter((row) => row.tenantId === tenantId && states.includes(row.state) && (after === undefined || row.attachmentId > after))
       .sort((a, b) => a.attachmentId.localeCompare(b.attachmentId))
       .slice(0, limit)
-      .map(({ attachmentId, type, size, sha256 }) => ({ attachmentId, type, size, sha256 }));
+      .map(({ attachmentId, type, size, sha256, state }) => ({ attachmentId, type, size, sha256, ...(state === AttachmentState.EXPIRING ? { claimed: true as const } : {}) }));
     return Promise.resolve(rows);
   }
 
@@ -154,6 +154,70 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     expect(report.total.copied).toBe(1);
   });
 
+  describe('a row the expiry has claimed may be given back (ADR-0072 §10)', () => {
+    it('does not move the checkpoint past it, so the rerun after its release copies it without any manual step', async () => {
+      for (const n of [1, 2, 3]) await given(ACME, n);
+      source.change(ACME, idOf(2), AttachmentState.EXPIRING);
+
+      const first = await copier().copy();
+
+      expect(first.organizations[0]).toMatchObject({ copied: 2, claimed: 1, claimedIds: [idOf(2)] });
+      expect(first.complete).toBe(false);
+      expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(false);
+      expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(1));
+
+      source.change(ACME, idOf(2), AttachmentState.LINKED);
+      const second = await copier().copy();
+
+      expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(true);
+      expect(second.organizations[0]).toMatchObject({ claimed: 0 });
+      expect(second.complete).toBe(true);
+      expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(3));
+      expect((await copier().verify()).complete).toBe(true);
+    });
+
+    it('moves on once the claim ends in expiry: the row is no longer listed, and nothing of it is copied', async () => {
+      for (const n of [1, 2]) await given(ACME, n);
+      source.change(ACME, idOf(1), AttachmentState.EXPIRING);
+      await copier().copy();
+
+      source.change(ACME, idOf(1), 'EXPIRED');
+      const report = await copier().copy();
+
+      expect(report.complete).toBe(true);
+      expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(false);
+      expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(2));
+    });
+
+    it('holds the checkpoint too for a row claimed while its copy was written, and copies it after the release', async () => {
+      for (const n of [1, 2]) await given(ACME, n);
+      current.duringPut = (key) => {
+        if (key.attachmentId === idOf(1)) source.change(ACME, idOf(1), AttachmentState.EXPIRING);
+      };
+      const first = await copier().copy();
+
+      expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(false);
+      expect(first.complete).toBe(false);
+      expect(await checkpoints.lastCopied(ACME, PAIR)).toBeUndefined();
+
+      current.duringPut = undefined;
+      source.change(ACME, idOf(1), AttachmentState.LINKED);
+      await copier().copy();
+
+      expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(true);
+    });
+
+    it('does not let verify close the transition over a claimed row, whose only copy may come back', async () => {
+      await given(ACME, 1);
+      source.change(ACME, idOf(1), AttachmentState.EXPIRING);
+
+      const report = await copier().verify();
+
+      expect(report.organizations[0]).toMatchObject({ present: 0, missing: 0, claimed: 1, claimedIds: [idOf(1)] });
+      expect(report.complete).toBe(false);
+    });
+  });
+
   it('resumes after the last copied attachment of each organization when a run stops halfway', async () => {
     for (const n of [1, 2, 3, 4, 5]) await given(ACME, n);
     current.failAt = 4;
@@ -182,6 +246,7 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     { by: 'claimed by the pending purge', state: AttachmentState.DELETING },
     { by: 'claimed by the expiry', state: 'EXPIRING' },
   ])('withdraws a copy whose row was $by while it was written, so deleted content never comes back', async ({ state }) => {
+    const claimed = state === 'EXPIRING'; // a claim may be given back: the run stays open and the checkpoint before it
     await given(ACME, 1);
     await given(ACME, 2);
     current.duringPut = (key) => {
@@ -193,9 +258,9 @@ describe('AttachmentStoreCopy (ADR-0072 §4 step 2: attachments copy-store)', ()
     expect(current.has({ tenantId: ACME, attachmentId: idOf(1) })).toBe(false);
     expect(current.has({ tenantId: ACME, attachmentId: idOf(2) })).toBe(true);
     expect(report.total).toMatchObject({ copied: 1, alreadyPresent: 0, missing: 0, mismatched: 0 });
-    expect(report.complete).toBe(true);
+    expect(report.complete).toBe(!claimed);
     expect(lines).toContain(`attachment_copy_withdrawn tenant=${ACME} attachment=${idOf(1)}`);
-    expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(idOf(2));
+    expect(await checkpoints.lastCopied(ACME, PAIR)).toBe(claimed ? undefined : idOf(2));
   });
 
   // A withdraw that fails leaves bytes nobody points to in the current store, and the row is no longer copyable, so a rerun would never list it: the run says

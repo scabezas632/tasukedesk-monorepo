@@ -36,21 +36,21 @@ interface StoreCopyDoc {
   updatedAt: Date;
 }
 
-/** A copyable row (`PENDING` or `LINKED`) always has its SHA-256: only an `EXPIRED` one lost it (ADR-0072 §8), and it has no content to copy. */
-type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
+/** A row in the asked states (`PENDING`, `LINKED`, `EXPIRING`) always has its SHA-256: only an `EXPIRED` one lost it (ADR-0072 §8), and it has no content to copy. */
+type CopyableRow = Pick<AttachmentDoc, '_id' | 'type' | 'size' | 'state'> & { sha256: string };
 /** A quick reply's own file always has its SHA-256 (ADR-0080 §7). */
 type CopyableCannedFile = Pick<CannedResponseAttachmentDoc, '_id' | 'type' | 'size' | 'sha256'>;
 /** A file of a product's signature with its bytes, attached or detached (ADR-0087 §5): `SIGNATURE_FILE_WITH_BYTES` reads only rows with a SHA-256. */
-type CopyableSignatureFile = Pick<SignatureAttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string };
+type CopyableSignatureFile = Pick<SignatureAttachmentDoc, '_id' | 'type' | 'size'> & { sha256: string; expiryState?: string };
 
 /** The states of a signature file its retention claimed (`EXPIRING`) or purged (`EXPIRED`); a kept one has no `expiryState`. */
 const SIGNATURE_FILE_EXPIRY_STATES: readonly string[] = [AttachmentState.EXPIRING, AttachmentState.EXPIRED];
 
 /**
- * A signature file that still has its bytes: attached or detached, never one its retention claimed or purged (ADR-0072 §7-§8 applied to it: a purged row keeps
- * its id without bytes, name or hash), as `EXPIRING` and `EXPIRED` attachments are skipped. A row without a hash has nothing to copy either.
+ * A signature file that still has its bytes: attached or detached, in `states` as an `attachments` row would be, so one its retention claimed comes only when the
+ * caller asks for `EXPIRING` and a purged one (ADR-0072 §7-§8 applied to it: its id without bytes, name or hash) never. A row without a hash has nothing to copy.
  */
-const SIGNATURE_FILE_WITH_BYTES = { sha256: { $type: 'string' as const, $ne: '' }, expiryState: { $nin: [...SIGNATURE_FILE_EXPIRY_STATES] } };
+const signatureFilesWithBytes = (states: readonly string[]) => ({ sha256: { $type: 'string' as const, $ne: '' }, expiryState: { $nin: SIGNATURE_FILE_EXPIRY_STATES.filter((state) => !states.includes(state)) } });
 
 /**
  * What `attachments copy-store` reads and writes in MongoDB, outside any tenant (like `migrate` and `doctor`, it serves the whole installation): the
@@ -88,7 +88,7 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
   }
 
   /**
-   * The copyable `attachments` rows, the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file) and the
+   * The `attachments` rows in `states`, the files of the quick replies (ADR-0080 §7, which have no state: a row exists while its reply keeps the file) and the
    * signature files that still have their bytes (ADR-0087 §5, attached or detached), merged in ONE `_id` order (UUIDv7, unique across the three), so one
    * checkpoint per organization covers every collection. Each is asked for its first `limit` after `after`, and the merge keeps the first `limit` of all:
    * nothing is skipped.
@@ -96,14 +96,20 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
   async rowsAfter(tenantId: TenantId, after: string | undefined, states: readonly string[], limit: number): Promise<readonly CopyableAttachment[]> {
     const connection = await this.connectionOf(tenantId);
     const filter = { tenantId: toBinary(tenantId), ...(after === undefined ? {} : { _id: { $gt: toBinary(after) } }) };
-    const projection = { _id: 1, type: 1, size: 1, sha256: 1 };
+    const projection = { _id: 1, type: 1, size: 1, sha256: 1, state: 1, expiryState: 1 };
     const [attachments, cannedFiles, signatureFiles] = await Promise.all([
       connection.collection<CopyableRow>(ATTACHMENTS_COLLECTION).find({ ...filter, state: { $in: [...states] } }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
       connection.collection<CopyableCannedFile>(CANNED_RESPONSE_ATTACHMENTS_COLLECTION).find(filter, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
-      connection.collection<CopyableSignatureFile>(SIGNATURE_ATTACHMENTS_COLLECTION).find({ ...filter, ...SIGNATURE_FILE_WITH_BYTES }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
+      connection.collection<CopyableSignatureFile>(SIGNATURE_ATTACHMENTS_COLLECTION).find({ ...filter, ...signatureFilesWithBytes(states) }, { projection }).sort({ _id: 1 }).limit(limit).toArray(),
     ]);
     return [...attachments, ...cannedFiles, ...signatureFiles]
-      .map((row) => ({ attachmentId: fromBinary(row._id), type: row.type, size: row.size, sha256: row.sha256 }))
+      .map((row: CopyableRow | CopyableCannedFile | CopyableSignatureFile) => ({
+        attachmentId: fromBinary(row._id),
+        type: row.type,
+        size: row.size,
+        sha256: row.sha256,
+        ...(('state' in row && row.state === AttachmentState.EXPIRING) || ('expiryState' in row && row.expiryState === AttachmentState.EXPIRING) ? { claimed: true as const } : {}),
+      }))
       .sort((a, b) => a.attachmentId.localeCompare(b.attachmentId))
       .slice(0, limit);
   }
