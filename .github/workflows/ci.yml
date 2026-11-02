@@ -174,7 +174,11 @@ jobs:
 
       # Includes the documentation site (apps/site) when selected: `typecheck` runs `astro check` and `build` fails on a
       # broken internal link or heading fragment in the published guides (starlight-links-validator).
+      # The API's `tsc` needs about 2.6 GB and outgrew the runner's default V8 heap: the release run 41429409812 died
+      # there with "JavaScript heap out of memory". A ceiling, not a reservation.
       - name: Typecheck and build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: |
           mapfile -t filters < <(jq -r '.[] | "--filter=" + .' <<<"$PACKAGES")
           pnpm turbo run typecheck build "${filters[@]}"
