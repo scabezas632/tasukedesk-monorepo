@@ -200,6 +200,36 @@ describe('CommonReply', () => {
   });
 
   /** ADR-0087 §1-§3: what an agent writes is markdown of the subset, checked when the common reply is requested, never first at the fan-out. */
+  describe('forgetting an expired file (decision D1, ADR-0072 §8)', () => {
+    const OTHER = '00000000-0000-7000-8000-0000000000f2';
+    const body = `Va [contrato-juan.pdf](attachment:${SOURCE}) y [otro.pdf](attachment:${OTHER})`;
+    const record = (): CommonReply => requested({ body, bodyFormat: 'MARKDOWN', attachmentIds: [SOURCE, OTHER], ticketIds: [ORIGIN, SECOND] });
+
+    it('takes a source out when the file is that source', () => {
+      const reply = record();
+      expect(reply.forgetFiles(new Set([SOURCE]))).toBe('CHANGED');
+      expect(reply.body).toBe(`Va y [otro.pdf](attachment:${OTHER})`);
+    });
+
+    it('takes a source out when the file is one ticket\'s copy of it, though the other tickets\' copies stay', () => {
+      const reply = record();
+      const copy = reply.ticket(SECOND)?.attachmentIds[0] as string;
+      expect(reply.forgetFiles(new Set([copy]))).toBe('CHANGED');
+      expect(reply.body).toBe(`Va y [otro.pdf](attachment:${OTHER})`);
+      expect(reply.sourceAttachmentIds).toEqual([SOURCE, OTHER]);
+      expect(reply.ticket(SECOND)?.attachmentIds[0]).toBe(copy);
+    });
+
+    it('changes nothing for another file or a PLAIN record, and says when the stored markdown does not parse', () => {
+      const reply = record();
+      expect(reply.forgetFiles(new Set(['00000000-0000-7000-8000-0000000000f9']))).toBe('UNCHANGED');
+      expect(reply.body).toBe(body);
+      expect(requested({ body: 'Plano', attachmentIds: [SOURCE] }).forgetFiles(new Set([SOURCE]))).toBe('UNCHANGED');
+      const broken = CommonReply.fromSnapshot({ ...record().toSnapshot(), body: '<b>x</b>' });
+      expect(broken.forgetFiles(new Set([SOURCE]))).toBe('UNREADABLE');
+    });
+  });
+
   describe('body format', () => {
     it('keeps a MARKDOWN body with the inline images it shows, each one of its own files', () => {
       const body = `**Fixed** ![the new screen](attachment:${SOURCE})`;

@@ -19,6 +19,11 @@ export class InMemoryCommonReplyRepository implements CommonReplyRepository {
     return Promise.resolve(row === undefined ? None : Some(CommonReply.fromSnapshot(row)));
   }
 
+  findHoldingFiles(attachmentIds: readonly string[]): Promise<readonly CommonReply[]> {
+    const holds = (row: CommonReplySnapshot): boolean => attachmentIds.some((id) => row.attachmentIds.includes(id) || row.tickets.some((ticket) => ticket.attachmentIds.includes(id)));
+    return Promise.resolve(this.rows.values().filter(holds).map((row) => CommonReply.fromSnapshot(row)));
+  }
+
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>> {
     const snapshot = reply.toSnapshot();
     const stored = this.rows.get(snapshot.id);

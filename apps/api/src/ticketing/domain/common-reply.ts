@@ -1,7 +1,7 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
-import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY } from '../../shared/kernel/message-body.js';
+import { checkMarkdownBody, inlineReferencesOf, MAX_MARKDOWN_BODY, withoutAttachmentReferences } from '../../shared/kernel/message-body.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -209,6 +209,23 @@ export class CommonReply extends AggregateRoot<string> {
   /** The author's uploads the copies are made from. */
   get sourceAttachmentIds(): readonly string[] {
     return [...this.state.attachmentIds];
+  }
+
+  /**
+   * ADR-0072 §8 (decision D1): the text stops naming a source when it, or any ticket's copy of it, expired. The record outlives its files and names the file by the
+   * source, whichever ticket's copy went first: a name the retention deleted on one ticket does not stay here because another ticket's copy still lives. Only the text
+   * changes, and no event. `UNREADABLE`: a stored markdown that does not parse, a broken store whose text stays as it is. A PLAIN record has no references.
+   */
+  forgetFiles(attachmentIds: ReadonlySet<string>): 'CHANGED' | 'UNCHANGED' | 'UNREADABLE' {
+    if (this.state.bodyFormat === 'PLAIN') return 'UNCHANGED';
+    const { attachmentIds: sources, tickets } = this.state;
+    const gone = new Set(sources.filter((source, index) => attachmentIds.has(source) || tickets.some((ticket) => attachmentIds.has(ticket.attachmentIds[index] as string))));
+    if (gone.size === 0) return 'UNCHANGED';
+    const body = withoutAttachmentReferences(this.state.body, gone);
+    if (body === null) return 'UNREADABLE';
+    if (body === this.state.body) return 'UNCHANGED';
+    this.state.body = body;
+    return 'CHANGED';
   }
 
   ticket(ticketId: string): CommonReplyTicket | undefined {

@@ -5,6 +5,8 @@ import type { CommonReply } from './common-reply.js';
 /** The `common_replies` collection (ADR-0076 §4): one record per common reply, in the organization of the context. */
 export interface CommonReplyRepository {
   findById(id: string): Promise<Option<CommonReply>>;
+  /** ADR-0072 §8: the records that hold one of these files, as a source or as a ticket's copy of one. */
+  findHoldingFiles(attachmentIds: readonly string[]): Promise<readonly CommonReply[]>;
   /** Writes the record with its events (ADR-0021), conditional on the version it was loaded with: a stale write is `Err(ConcurrencyError)` and writes nothing. */
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>>;
   /**

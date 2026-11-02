@@ -78,3 +78,7 @@ export const CommonReplySchema = new Schema<CommonReplyDoc>(
   { collection: COMMON_REPLIES_COLLECTION, versionKey: false, timestamps: false, minimize: false },
 );
 // Read by id only (the record of a send, the task that fans it out, the undo): the tenant-scoped `_id` lookup needs no other index (ADR-0030).
+
+// ADR-0072 §8: what the expiry asks when a file goes: which records hold it, as a source or as a ticket's copy.
+CommonReplySchema.index({ tenantId: 1, attachmentIds: 1 });
+CommonReplySchema.index({ tenantId: 1, 'tickets.attachmentIds': 1 });

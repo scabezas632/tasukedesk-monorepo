@@ -5,6 +5,7 @@ import type { Migration, MigrationContext, MigrationDb } from '../migration.js';
 const ATTACHMENTS = 'attachments';
 const MESSAGES = 'messages';
 const TICKETS = 'tickets';
+const COMMON_REPLIES = 'common_replies';
 const EXPIRED = 'EXPIRED';
 const MARKDOWN = 'MARKDOWN';
 const PAGE = 500;
@@ -59,6 +60,14 @@ interface TicketRow {
   pii?: { excerpt?: string };
 }
 
+interface RecordRow {
+  _id: unknown;
+  tenantId: unknown;
+  attachmentIds: unknown[];
+  tickets: Array<{ attachmentIds: unknown[] }>;
+  pii: { body: string };
+}
+
 /** A body this run rewrites, for the excerpt that came from it. */
 interface Rewrite {
   before: string;
@@ -84,7 +93,9 @@ const idTextOf = (value: unknown): string => (typeof value === 'string' ? value 
  * body it came from; it is written first, because a rerun no longer sees a rewritten body.
  *
  * A split ticket's first message is a copy of a customer's body and carries no file, so no expiry reaches it: it loses the labels of the registered markers of the
- * original's thread, whatever state their files are in, as a split does now. This runs before any original is rewritten, while those markers are there. Inside a ticket the bodies holding registered markers are written last, for
+ * original's thread, whatever state their files are in, as a split does now. This runs before any original is rewritten, while those markers are there.
+ *
+ * The markdown record of a common reply loses a source when it, or any ticket's copy of it, expired (`CommonReply.forgetFiles`). Inside a ticket the bodies holding registered markers are written last, for
  * the same reason: a rerun takes the labels from them. A stored markdown body that does not parse is left as it is and counted
  * in one warning, with no id or text (they are personal data).
  */
@@ -130,6 +141,7 @@ export const expiredAttachmentReferences = {
         if (writes.length > 0) await messages.bulkWrite(writes, { ordered: false });
         if (plain.length > 0) await db.collection<PlainRow>(MESSAGES).bulkWrite(plain, { ordered: true });
       }
+      await recordsForget(db, files, unreadable);
       if (files.length < page) break;
     }
     if (unreadable.size > 0) context?.log?.warn(`expired-attachment-references: ${String(unreadable.size)} markdown message bodies do not parse and keep their text`);
@@ -182,5 +194,33 @@ async function splitCopiesForget(db: MigrationDb, page: number): Promise<void> {
     }
     if (splits.length < page) return;
     after = splits[splits.length - 1]?._id;
+  }
+}
+
+/** The markdown records of common replies that hold one of `files`, per organization, without the sources that went. */
+async function recordsForget(db: MigrationDb, files: readonly AttachmentRow[], unreadable: Set<string>): Promise<void> {
+  const replies = db.collection<RecordRow>(COMMON_REPLIES);
+  const byTenant = new Map<string, { tenantId: unknown; raw: unknown[]; ids: Set<string> }>();
+  for (const file of files) {
+    const key = idTextOf(file.tenantId);
+    const tenant = byTenant.get(key) ?? { tenantId: file.tenantId, raw: [], ids: new Set<string>() };
+    byTenant.set(key, tenant);
+    tenant.raw.push(file._id);
+    tenant.ids.add(idTextOf(file._id));
+  }
+  for (const { tenantId, raw, ids } of byTenant.values()) {
+    const rows = await replies.find({ tenantId, bodyFormat: MARKDOWN, $or: [{ attachmentIds: { $in: raw } }, { 'tickets.attachmentIds': { $in: raw } }] } as never, { projection: { _id: 1, tenantId: 1, attachmentIds: 1, tickets: 1, 'pii.body': 1 } }).toArray();
+    const writes = rows.flatMap((row) => {
+      const holds = (value: unknown): boolean => value !== undefined && ids.has(idTextOf(value));
+      const gone = new Set(row.attachmentIds.filter((source, index) => holds(source) || row.tickets.some((ticket) => holds(ticket.attachmentIds[index]))).map(idTextOf));
+      const body = withoutAttachmentReferences(row.pii.body, gone);
+      if (body === null) {
+        unreadable.add(idTextOf(row._id));
+        return [];
+      }
+      if (body === row.pii.body) return [];
+      return [{ updateOne: { filter: { _id: row._id, tenantId: row.tenantId, 'pii.body': row.pii.body } as never, update: { $set: { 'pii.body': body } } } }];
+    });
+    if (writes.length > 0) await replies.bulkWrite(writes, { ordered: false });
   }
 }

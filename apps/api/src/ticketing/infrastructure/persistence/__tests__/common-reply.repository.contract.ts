@@ -47,6 +47,19 @@ export function commonReplyRepositoryContract(make: () => Promise<CommonReplyRep
     expect(await world.events()).toEqual([{ type: COMMON_REPLY_REQUESTED, payload: { commonReplyId: reply.id, productId: PRODUCT, ticketCount: 3 } }]);
   });
 
+  it('finds the records that hold a file as a source or as a ticket\'s copy, in its own organization only', async () => {
+    const reply = requested();
+    expectOk(await world.repository.save(reply));
+    const copy = reply.ticket(T2)?.attachmentIds[0] as string;
+    const idsOf = async (files: readonly string[]) => (await world.repository.findHoldingFiles(files)).map((found) => found.id);
+
+    expect(await idsOf([SOURCE])).toEqual([reply.id]);
+    expect(await idsOf([copy])).toEqual([reply.id]);
+    expect(await idsOf(['00000000-0000-7000-8000-0000000000f9'])).toEqual([]);
+    expect(await idsOf([])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => idsOf([SOURCE]))).toEqual([]);
+  });
+
   it('keeps the format of the text: a MARKDOWN body with its references (ADR-0087 §1)', async () => {
     const body = `**Fixed** ![the new screen](attachment:${SOURCE})`;
     const reply = expectOk(

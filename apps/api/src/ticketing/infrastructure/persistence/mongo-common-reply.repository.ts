@@ -97,6 +97,13 @@ export class MongoCommonReplyRepository implements CommonReplyRepository {
     return doc === null ? None : Some(toAggregate(doc));
   }
 
+  async findHoldingFiles(attachmentIds: readonly string[]): Promise<readonly CommonReply[]> {
+    if (attachmentIds.length === 0) return [];
+    const ids = attachmentIds.map(toBinary);
+    const docs = await this.replies.find({ $or: [{ attachmentIds: { $in: ids } }, { 'tickets.attachmentIds': { $in: ids } }] });
+    return docs.map(toAggregate);
+  }
+
   save(reply: CommonReply): Promise<Result<void, ConcurrencyError>> {
     return this.writer.saveAggregate(this.replies, reply, { aggregateType: AGGREGATE_TYPE, document: toDocument(reply.toSnapshot()) });
   }

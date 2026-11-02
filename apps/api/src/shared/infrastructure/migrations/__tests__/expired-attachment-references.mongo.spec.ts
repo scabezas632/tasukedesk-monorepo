@@ -27,6 +27,7 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
   const messages = () => db.collection<Row>('messages');
   const attachments = () => db.collection<Row>('attachments');
   const tickets = () => db.collection<Row>('tickets');
+  const replies = () => db.collection<Row>('common_replies');
   const stored = (id: string) => messages().findOne({ _id: id });
 
   beforeAll(async () => {
@@ -37,7 +38,7 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
     await database.close();
   });
   beforeEach(async () => {
-    await Promise.all([messages().deleteMany({}), attachments().deleteMany({}), tickets().deleteMany({})]);
+    await Promise.all([messages().deleteMany({}), attachments().deleteMany({}), tickets().deleteMany({}), replies().deleteMany({})]);
     warnings.length = 0;
   });
 
@@ -243,6 +244,56 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
       expect(await stored('c1')).toEqual(first);
       expect((await stored('c2'))?.['pii']).toEqual({ body: `Sigo ${MARKER}` });
       expect((await stored('other'))?.['pii']).toEqual({ body });
+    });
+  });
+
+  describe('the record of a common reply (ADR-0076 §4)', () => {
+    const SOURCE = '00000000-0000-7000-8000-0000000000e1';
+    const OTHER = '00000000-0000-7000-8000-0000000000e2';
+    const COPY = '00000000-0000-7000-8000-0000000000e3';
+    const LIVE = '00000000-0000-7000-8000-0000000000e4';
+    const BODY = `Va [contrato-juan.pdf](attachment:${SOURCE}) y [otro.pdf](attachment:${OTHER})`;
+    const record = (id: string, extra: Record<string, unknown> = {}, tenantId = ACME): Row => ({ _id: id, tenantId, version: 4, bodyFormat: 'MARKDOWN', attachmentIds: [SOURCE, OTHER], tickets: [{ ticketId: 't1', attachmentIds: [COPY, LIVE] }], pii: { body: BODY }, ...extra });
+    const bodyOf = async (id: string) => ((await replies().findOne({ _id: id }))?.['pii'] as { body: string }).body;
+
+    it('takes a source out when a ticket\'s copy of it expired, and keeps the version and the other source', async () => {
+      await attachments().insertOne(attachment(COPY, 't1', 'EXPIRED'));
+      await replies().insertOne(record('r1'));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(await replies().findOne({ _id: 'r1' })).toEqual(record('r1', { pii: { body: `Va y [otro.pdf](attachment:${OTHER})` } }));
+    });
+
+    it('takes a source out when the source itself expired, linked by a message', async () => {
+      await attachments().insertOne(attachment(SOURCE, 't1', 'EXPIRED'));
+      await replies().insertOne(record('r1'));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(await bodyOf('r1')).toBe(`Va y [otro.pdf](attachment:${OTHER})`);
+    });
+
+    it('leaves a record of another organization, a PLAIN one, and one whose files stay; and is idempotent', async () => {
+      await attachments().insertOne(attachment(COPY, 't1', 'EXPIRED'));
+      const others = [record('other-tenant', {}, GLOBEX), record('plain', { bodyFormat: 'PLAIN', pii: { body: 'Plano' } }), record('live', { tickets: [{ ticketId: 't9', attachmentIds: [LIVE, LIVE] }], attachmentIds: [SOURCE, OTHER] })];
+      await replies().insertMany([...others, record('r1')]);
+
+      await expiredAttachmentReferences.up(db, context);
+      const first = await replies().findOne({ _id: 'r1' });
+      await expiredAttachmentReferences.up(db, context);
+
+      for (const row of others) expect(await replies().findOne({ _id: row._id })).toEqual(row);
+      expect(await replies().findOne({ _id: 'r1' })).toEqual(first);
+    });
+
+    it('counts a record body that does not parse in the warning', async () => {
+      await attachments().insertOne(attachment(COPY, 't1', 'EXPIRED'));
+      await replies().insertOne(record('r1', { pii: { body: '<b>x</b>' } }));
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect(warnings).toEqual(['expired-attachment-references: 1 markdown message bodies do not parse and keep their text']);
     });
   });
 

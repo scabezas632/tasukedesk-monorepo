@@ -77,12 +77,12 @@ describe('MongoCommonReplyRepository', () => {
     expect(doc).toMatchObject({ bodyFormat: 'MARKDOWN', pii: { body: '**Fixed**' } });
   });
 
-  it('keeps the text apart under pii, and only the tenant-first _id index', async () => {
+  it('keeps the text apart under pii, with the _id index and the two the expiry asks by (ADR-0072 §8)', async () => {
     await repository.save(CommonReply.fromSnapshot({ ...requestedSnapshot(), version: 0 }));
     const [doc] = await replies.find().lean();
     expect(doc?.pii.body).toBe('The outage is over');
     expect(Object.keys(doc ?? {})).not.toContain('body');
     const indexes = await replies.collection.indexes();
-    expect(indexes.map((index) => index.name)).toEqual(['_id_']);
+    expect(indexes.map((index) => index.name).sort()).toEqual(['_id_', 'tenantId_1_attachmentIds_1', 'tenantId_1_tickets.attachmentIds_1']);
   });
 });

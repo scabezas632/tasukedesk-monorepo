@@ -14,6 +14,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { AttachmentRetentionStart } from '../domain/attachment.js';
 import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository, ExpirableTotals } from '../domain/attachment.repository.js';
+import type { CommonReplyRepository } from '../domain/common-reply.repository.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { RetentionStartedTicket, TicketRepository } from '../domain/ticket.repository.js';
 import type { TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
@@ -92,6 +93,8 @@ export interface ExpireAttachmentsDeps {
   readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findById' | 'save'>;
   readonly attachments: AttachmentRepository;
   readonly messages: Pick<MessageRepository, 'findByTicket' | 'save'>;
+  /** The records of the common replies (ADR-0076 §4), which outlive their files and name them by their sources. */
+  readonly commonReplies: Pick<CommonReplyRepository, 'findHoldingFiles' | 'save'>;
   readonly store: AttachmentStore;
   readonly retention: AttachmentRetentionReader;
   readonly events: EventRecorder;
@@ -121,7 +124,7 @@ export interface ExpireAttachmentsDeps {
  * before it commits leaves `EXPIRING` rows, which the next run deletes again (idempotent), marks and records. So the event is recorded at least once and
  * never for a file still in the store. It answers when to run again: at once when a batch was full, else in a day.
  *
- * Decision D1 (ADR-0072 §8): that same unit of work takes the files' references out of the bodies of their ticket, so the name leaves the body when it leaves the
+ * Decision D1 (ADR-0072 §8): that same unit of work takes the files' references out of the bodies of their ticket and the records of common replies, so the name leaves the body when it leaves the
  * row. The whole thread is read, because a reply undone before still names a file it let go, and a later e-mail quotes one. A body that cannot be written (another writer saved the message
  * first) rolls the unit of work back: the rows stay `EXPIRING`, and the next run finds their bytes gone, then rewrites and marks them. Rewriting is idempotent
  * and a claim given back never gets here. A reply still waiting to leave keeps its failure on delivery (`ATTACHMENTS_EXPIRED`), its state untouched.
@@ -258,11 +261,28 @@ export class ExpireAttachments {
       if (saved.isErr()) return Err(saved.unwrapErr());
       rewritten.push({ before, after: message.toSnapshot().body });
     }
+    const followed = await this.excerptFollows(ticketId, rewritten);
+    if (followed.isErr()) return followed;
+    return this.forgetInCommonReplies(ids, ctx);
+  }
+
+  private async excerptFollows(ticketId: string, rewritten: ReadonlyArray<{ before: string; after: string }>): Promise<Result<void, ConcurrencyError | TicketAlreadyExistsError>> {
     const found = rewritten.length === 0 ? None : await this.deps.tickets.findById(ticketId);
     if (found.isNone()) return Ok(undefined);
     const ticket = found.unwrap();
     const moved = rewritten.filter(({ before, after }) => ticket.excerptFollows(before, after === '' ? NO_TEXT : after)).length > 0;
     return moved ? this.deps.tickets.save(ticket) : Ok(undefined);
+  }
+
+  private async forgetInCommonReplies(ids: ReadonlySet<string>, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+    for (const record of await this.deps.commonReplies.findHoldingFiles([...ids])) {
+      const outcome = record.forgetFiles(ids);
+      if (outcome === 'UNREADABLE') this.deps.logger.warn('attachment_expiry_body_unreadable', { tenant: ctx.tenantId, commonReply: record.id });
+      if (outcome !== 'CHANGED') continue;
+      const saved = await this.deps.commonReplies.save(record);
+      if (saved.isErr()) return saved;
+    }
+    return Ok(undefined);
   }
 }
 

@@ -192,7 +192,7 @@ import type { TicketSearch } from './application/ports/ticket-search.js';
 import { SearchTickets } from './application/search-tickets.js';
 import { TicketSearchSettingSchema } from './infrastructure/persistence/ticket-search-settings.schema.js';
 import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket-search-settings.schema.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
+import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
 import { TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
@@ -217,6 +217,7 @@ import { OrganizationAttachmentRetention } from '../installation/application/att
 import type { AttachmentExpiryPreview } from '../installation/application/ports/attachment-expiry-preview.js';
 import { RetentionSettingsModule } from '../installation/retention-settings.module.js';
 import { ExpirableAttachmentsCounter, ExpireAttachments } from './application/attachment-expiry.js';
+import type { CommonReplyRepository } from './domain/common-reply.repository.js';
 import { AttachmentRetentionConfiguredHandler } from './infrastructure/attachments/attachment-retention-configured.handler.js';
 import { ExpireAttachmentsTaskHandler } from './infrastructure/attachments/expire-attachments.task-handler.js';
 import type { AttachmentRetentionReader } from './application/ports/attachment-retention.reader.js';
@@ -368,10 +369,10 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     {
       provide: ExpireAttachments,
       useFactory: (
-        tickets: TicketRepository, attachments: AttachmentRepository, messages: MessageRepository, store: AttachmentStore, retention: AttachmentRetentionReader, events: EventRecorder, unitOfWork: UnitOfWork,
+        tickets: TicketRepository, attachments: AttachmentRepository, messages: MessageRepository, commonReplies: CommonReplyRepository, store: AttachmentStore, retention: AttachmentRetentionReader, events: EventRecorder, unitOfWork: UnitOfWork,
         contexts: DomainContextFactory, metrics?: Metrics,
-      ) => new ExpireAttachments({ tickets, attachments, messages, store, retention, events, unitOfWork, contexts, logger: new NestAppLogger(ExpireAttachments.name), metrics: metrics ?? NOOP_METRICS }),
-      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_STORE, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
+      ) => new ExpireAttachments({ tickets, attachments, messages, commonReplies, store, retention, events, unitOfWork, contexts, logger: new NestAppLogger(ExpireAttachments.name), metrics: metrics ?? NOOP_METRICS }),
+      inject: [TICKET_REPOSITORY, ATTACHMENT_REPOSITORY, MESSAGE_REPOSITORY, COMMON_REPLY_REPOSITORY, ATTACHMENT_STORE, ATTACHMENT_RETENTION_READER, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, { token: METRICS, optional: true }],
     },
     {
       provide: ATTACHMENT_RETENTION_READER,

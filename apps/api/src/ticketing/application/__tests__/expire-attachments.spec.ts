@@ -5,6 +5,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMetrics } from '../../../../test/fakes/fake-metrics.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
+import { InMemoryCommonReplyRepository } from '../../../../test/in-memory/in-memory-common-reply.repository.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -17,6 +18,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Attachment, AttachmentLimits, AttachmentRetentionStart, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import { AttachmentType } from '../../domain/attachment-type.js';
+import { CommonReply } from '../../domain/common-reply.js';
 import { Message } from '../../domain/message.js';
 import { customerSubjectOf, excerptOf, Ticket } from '../../domain/ticket.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
@@ -76,6 +78,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   let tickets: InMemoryTicketRepository;
   let attachments: ContestedAttachments;
   let messages: InMemoryMessageRepository;
+  let commonReplies: InMemoryCommonReplyRepository;
   let store: FailingStore;
   let events: InMemoryEventRecorder;
   let retention: FakeRetention;
@@ -88,6 +91,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
     tickets = new InMemoryTicketRepository();
     attachments = new ContestedAttachments();
     messages = new InMemoryMessageRepository();
+    commonReplies = new InMemoryCommonReplyRepository();
     store = new FailingStore();
     events = new InMemoryEventRecorder();
     retention = new FakeRetention();
@@ -97,7 +101,7 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   });
 
   const expiry = (sizes: { batch?: number; ticketPage?: number } = {}) =>
-    new ExpireAttachments({ tickets, attachments, messages, store, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...sizes });
+    new ExpireAttachments({ tickets, attachments, messages, commonReplies, store, retention, events, unitOfWork: new InMemoryUnitOfWork(), contexts, logger, metrics, ...sizes });
   const run = (sizes: { batch?: number; ticketPage?: number } = {}) => expiry(sizes).execute(TEST_TENANT_ID);
 
   /** A ticket of the product, SOLVED since `resolvedAt`, or still OPEN with `null`. */
@@ -343,6 +347,80 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
         await run();
 
         expect((await tickets.findById(old)).unwrap().toSnapshot().excerpt).toBe('Help');
+      });
+    });
+
+    describe('in the record of a common reply, which is kept after its files (ADR-0076 §4)', () => {
+      const SOURCE = '00000000-0000-7000-8000-3000000000f1';
+      const OTHER_SOURCE = '00000000-0000-7000-8000-3000000000f2';
+      const NAMING = `Va [contrato-juan.pdf](attachment:${SOURCE}) y [otro.pdf](attachment:${OTHER_SOURCE})`;
+      const agent = () => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: AGENT, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM] } });
+      /** A stored record whose first ticket's copies of its two sources are `copies`. */
+      const record = async (ticketId: string, copies: readonly string[], body = NAMING, bodyFormat: 'MARKDOWN' | 'PLAIN' = 'MARKDOWN'): Promise<string> => {
+        const requested = expectOk(CommonReply.request({ productId: PRODUCT, ownerTeamId: TEAM, group: { kind: 'RELATED', ticketId }, sourceTicketId: ticketId, authorId: AGENT, body, bodyFormat, attachmentIds: [SOURCE, OTHER_SOURCE], ticketIds: [ticketId] }, agent())).toSnapshot();
+        const [first] = requested.tickets;
+        const stored = CommonReply.fromSnapshot({ ...requested, tickets: [{ ...(first as (typeof requested.tickets)[number]), attachmentIds: [...copies] }] });
+        expectOk(await commonReplies.save(stored));
+        return stored.id;
+      };
+      const recordBody = (id: string) => commonReplies.snapshotOf(id)?.body;
+
+      it('takes a source out of the body when a ticket\'s copy of it expires, and leaves the other source', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const copy = await file(1, old, daysAgo(100));
+        const id = await record(old, [copy, fileIdOf(9)]);
+
+        await run();
+
+        expect(stateOf(copy)?.state).toBe(AttachmentState.EXPIRED);
+        expect(recordBody(id)).toBe(`Va y [otro.pdf](attachment:${OTHER_SOURCE})`);
+      });
+
+      it('leaves a record that names no expired file, and a PLAIN one, which holds no reference', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const copy = await file(1, old, daysAgo(100));
+        const unrelated = await record(old, [fileIdOf(8), fileIdOf(9)]);
+        const plain = await record(old, [copy, fileIdOf(9)], 'Sin referencias', 'PLAIN');
+
+        await run();
+
+        expect(recordBody(unrelated)).toBe(NAMING);
+        expect(recordBody(plain)).toBe('Sin referencias');
+      });
+
+      it('leaves the files claimed when the record cannot be written: the next run finishes both', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const copy = await file(1, old, daysAgo(100));
+        const id = await record(old, [copy, fileIdOf(9)]);
+        const save = commonReplies.save.bind(commonReplies);
+        commonReplies.save = () => Promise.resolve(Err(new ConcurrencyError('CommonReply', id)));
+
+        await run();
+
+        expect(stateOf(copy)?.state).toBe(AttachmentState.EXPIRING);
+        expect(logger.warnings.map((line) => line.event)).toContain('attachment_expiry_body_conflict');
+
+        commonReplies.save = save;
+        await run();
+
+        expect(stateOf(copy)?.state).toBe(AttachmentState.EXPIRED);
+        expect(recordBody(id)).not.toContain('contrato-juan');
+      });
+
+      it('never selects a source that stayed a pending upload: only a copy, or a source a message linked, starts the expiry', async () => {
+        due();
+        const old = await ticket(1, daysAgo(91));
+        const pending = expectOk(Attachment.upload({ id: SOURCE, ticketId: old, agentId: AGENT, filename: 'contrato-juan.pdf', type: AttachmentType.PDF, size: 1, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: daysAgo(200) }, AttachmentLimits.DEFAULTS));
+        await attachments.add(pending);
+        const id = await record(old, [fileIdOf(8), fileIdOf(9)]);
+
+        await run();
+
+        expect(stateOf(SOURCE)?.state).toBe(AttachmentState.PENDING);
+        expect(recordBody(id)).toBe(NAMING);
       });
     });
 
