@@ -1,3 +1,4 @@
+import { mongo } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -294,6 +295,65 @@ describe('migration 2026-11-01-001-expired-attachment-references', () => {
       await expiredAttachmentReferences.up(db, context);
 
       expect(warnings).toEqual(['expired-attachment-references: 1 markdown message bodies do not parse and keep their text']);
+    });
+  });
+
+  // A mismatch between a stored id and a reference leaves the name in the body with no error: every id here is stored as the repositories store it.
+  describe('with the ids stored as BSON UUIDs, as every repository stores them', () => {
+    const uuid = (id: string) => new mongo.UUID(id);
+    const TENANT = '00000000-0000-7000-8000-0000000000a0';
+    const TICKET = '00000000-0000-7000-8000-0000000000b1';
+    const SPLIT = '00000000-0000-7000-8000-0000000000b2';
+    const MESSAGE = '00000000-0000-7000-8000-0000000000c1';
+    const COPY = '00000000-0000-7000-8000-0000000000c2';
+    const RECORD = '00000000-0000-7000-8000-0000000000d1';
+    const MARKER = '[image: contrato-juan.png]';
+    const insertRaw = (name: string, row: Record<string, unknown>) => db.collection(name).insertOne(row);
+    const rawOf = (name: string, id: string) => db.collection(name).findOne({ _id: uuid(id) } as never);
+    const goneFile = () => insertRaw('attachments', { _id: uuid(GONE), tenantId: uuid(TENANT), ticketId: uuid(TICKET), state: 'EXPIRED' });
+
+    it.each([
+      ['in the case it was stored', GONE],
+      ['in upper case', GONE.toUpperCase()],
+    ])('takes out a markdown reference written %s', async (_, reference) => {
+      await goneFile();
+      await insertRaw('messages', { _id: uuid(MESSAGE), tenantId: uuid(TENANT), ticketId: uuid(TICKET), bodyFormat: 'MARKDOWN', pii: { body: 'x', markdown: `Va [contrato-juan.pdf](attachment:${reference}) firmado` } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await rawOf('messages', MESSAGE))?.['pii']).toEqual({ body: 'Va firmado', markdown: 'Va firmado' });
+    });
+
+    it('takes out the marker registered with a Binary id, and the excerpt follows on a ticket stored by a Binary id', async () => {
+      await goneFile();
+      const body = `Hola ${MARKER}`;
+      await insertRaw('messages', { _id: uuid(MESSAGE), tenantId: uuid(TENANT), ticketId: uuid(TICKET), bodyFormat: 'PLAIN', pii: { body }, email: { quoteStart: null, signatureStart: null, inlineImages: [{ start: 5, length: MARKER.length, attachmentId: uuid(GONE) }] } });
+      await insertRaw('tickets', { _id: uuid(TICKET), tenantId: uuid(TENANT), pii: { excerpt: body } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await rawOf('messages', MESSAGE))?.['pii']).toEqual({ body: 'Hola' });
+      expect((await rawOf('tickets', TICKET))?.['pii']).toEqual({ excerpt: 'Hola' });
+    });
+
+    it('takes the marker out of a split copy whose origin is a Binary id', async () => {
+      const body = `Hola ${MARKER}`;
+      await insertRaw('messages', { _id: uuid(MESSAGE), tenantId: uuid(TENANT), ticketId: uuid(TICKET), bodyFormat: 'PLAIN', pii: { body }, email: { inlineImages: [{ start: 5, length: MARKER.length, attachmentId: uuid(GONE) }] } });
+      await insertRaw('messages', { _id: uuid(COPY), tenantId: uuid(TENANT), ticketId: uuid(SPLIT), bodyFormat: 'PLAIN', pii: { body }, createdAt: new Date('2026-10-01T00:00:00Z') });
+      await insertRaw('tickets', { _id: uuid(SPLIT), tenantId: uuid(TENANT), origin: { kind: 'SPLIT', ticketId: uuid(TICKET) }, pii: { excerpt: body } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await rawOf('messages', COPY))?.['pii']).toEqual({ body: 'Hola' });
+    });
+
+    it('takes a source out of a common reply\'s record, whose positions tie a Binary copy to a Binary source', async () => {
+      await goneFile();
+      await insertRaw('common_replies', { _id: uuid(RECORD), tenantId: uuid(TENANT), bodyFormat: 'MARKDOWN', attachmentIds: [uuid(KEPT)], tickets: [{ ticketId: uuid(TICKET), attachmentIds: [uuid(GONE)] }], pii: { body: `Va [contrato-juan.pdf](attachment:${KEPT.toUpperCase()}) firmado` } });
+
+      await expiredAttachmentReferences.up(db, context);
+
+      expect((await rawOf('common_replies', RECORD))?.['pii']).toEqual({ body: 'Va firmado' });
     });
   });
 

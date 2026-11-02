@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../registry.js';
 import { MigrationRegistryError, orderedMigrations, pendingMigrations, unknownAppliedIds } from '../migration.js';
@@ -69,6 +70,11 @@ describe('unknownAppliedIds', () => {
 describe('the shipped registry', () => {
   it('is valid: sortable unique ids, known targets', () => {
     expect(() => orderedMigrations(MIGRATIONS)).not.toThrow();
+  });
+
+  it('lists every script under scripts/: one left out would never run, and nothing else would say so', () => {
+    const scripts = readdirSync(new URL('../scripts/', import.meta.url)).filter((file) => file.endsWith('.ts')).map((file) => file.replace(/\.ts$/, ''));
+    expect(MIGRATIONS.map((m) => m.id).sort()).toEqual(scripts.sort());
   });
 
   it('marks both kinds of database with a baseline, so a later downgrade is detected from the first release on', () => {
