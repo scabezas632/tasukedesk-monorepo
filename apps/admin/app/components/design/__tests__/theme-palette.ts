@@ -76,7 +76,9 @@ export function paletteOf(theme: Theme, css = stylesheet): Palette {
   return { raw, hex: (name) => (/^#[0-9a-fA-F]{6}$/.test(raw(name)) ? raw(name) : '') };
 }
 
+/** Only a six-digit hex is readable: anything else throws, because it would parse as black and pass a contrast check it never took. */
 export const rgb = (color: string): [number, number, number] => {
+  if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Error(`not a six-digit hex colour: ${JSON.stringify(color)}`);
   const n = Number.parseInt(color.slice(1), 16);
   return [n >> 16, (n >> 8) & 255, n & 255];
 };

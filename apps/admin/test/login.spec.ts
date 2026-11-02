@@ -13,6 +13,7 @@ test.describe('the logo of the login page', () => {
     await expect(logo).toHaveCount(1);
     await expect(logo).toHaveAttribute('src', '/brand/logo-mark-on-dark.webp');
     await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth), 'the image of the theme really loaded').toBeGreaterThan(0);
   });
 });
 

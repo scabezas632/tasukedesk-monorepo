@@ -54,8 +54,8 @@ textarea {
   color: inherit;
 }
 
-/* A text field a component does not paint. In light this is what the browser paints anyway; `color-scheme: dark` would give it a neutral grey of the browser's that belongs to no layer. `:where` keeps it below any rule of a component. */
-:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea) {
+/* A text field a component does not paint, and only that: not a button-type input, and not a disabled field, which keep what the browser paints. In light this is what the browser paints anyway; `color-scheme: dark` would give it a neutral grey of the browser's that belongs to no layer. `:where` keeps it below any rule of a component. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='submit'], [type='button'], [type='reset'], [type='image'], :disabled), textarea:not(:disabled)) {
   background-color: var(--color-surface);
 }
 

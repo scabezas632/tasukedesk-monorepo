@@ -49,4 +49,9 @@ so it is published complete, as the ADR asks. Nothing is pushed until the user a
   the `base.css` text field and dark placeholder rules. Nothing in production sets `data-theme`; `/_design` previews it and restores what it found.
 - Pending for T3: the ADR `Implementación` still reads `Parcial`, as the panel is not reachable yet. A native unchecked checkbox keeps the browser's dark grey.
 
-Next step: review of S2 (base: the last reviewed boundary, `d1a68fa7`), then T3.
+- S2 review: tier medium, consent granted, one reliability lens, approved with no blocker. Reviewed range `d1a68fa7..573f1ef5`, so `573f1ef5` is the next
+  review boundary. Accepted follow-ups, reopened as part of T2: contrast helpers read an unresolved colour as black; the `base.css` text field rule reaches button types
+  and disabled fields in light; the dark logo test does not prove the image loads.
+- S2 authored 879 changed lines (about 400 are not tests): the tokens, the layers and the both-theme specs do not split cohesively, so its PR carries a `size:exception` recommendation.
+
+Next step: the S2 follow-ups, then T3.
