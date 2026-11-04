@@ -14,8 +14,8 @@ import SortSelect from './SortSelect.vue';
  * The filter bar, as one compact row: the exact number, a multi-select (checkboxes) for each of status, assignee, priority, topic, team, ticket tag and company tag (ADR-0091 §4, shown
  * once the product has tags), so one search combines several values of
  * each (OR within a filter, AND across them; the API decides), the «Vencidos» toggle (ADR-0058 §4) and, on a phone, the order of the list. A multi-select's button says what it
- * filters and what is chosen; its group of checkboxes is named in full. When the row does not fit (a phone, or the list beside an open ticket) the controls fold behind a "Filters"
- * button, and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond what is being typed: each change is a new `Filters`.
+ * filters and what is chosen; its group of checkboxes is named in full. When the row does not fit (a phone) or a ticket is open beside the list, the controls fold behind a "Filters"
+ * button («Vencidos» stays on the line beside an open ticket), and every value that is on stays visible as a chip of its own that takes it off. It holds no state beyond what is being typed: each change is a new `Filters`.
  *
  * ADR-0082 §5: the box finds an exact number (a new `Filters`, so the address keeps it as today) or, for any other text of 3 to 200 characters, asks the page for a text search
  * (`search`). The page holds that text; it never becomes a filter, so it never reaches the address or the history.
@@ -201,6 +201,20 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           />
         </button>
       </form>
+      <UiButton
+        class="filters__toggle"
+        variant="secondary"
+        data-part="toggle"
+        aria-controls="filter-controls"
+        :aria-expanded="open ? 'true' : 'false'"
+        @click="open = !open"
+      >
+        {{ t('inbox.filters.toggle') }}<span v-if="count > 0"> ({{ count }})</span>
+        <UiIcon
+          :name="open ? 'chevron-up' : 'chevron-down'"
+          :size="16"
+        />
+      </UiButton>
       <div
         id="filter-controls"
         class="filters__controls"
@@ -300,20 +314,6 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
           @update:sort="(sort) => emit('update:filters', { ...filters, sort })"
         />
       </div>
-      <UiButton
-        class="filters__toggle"
-        variant="secondary"
-        data-part="toggle"
-        aria-controls="filter-controls"
-        :aria-expanded="open ? 'true' : 'false'"
-        @click="open = !open"
-      >
-        {{ t('inbox.filters.toggle') }}<span v-if="count > 0"> ({{ count }})</span>
-        <UiIcon
-          :name="open ? 'chevron-up' : 'chevron-down'"
-          :size="16"
-        />
-      </UiButton>
     </div>
     <p
       v-if="tooShort"
@@ -456,5 +456,30 @@ const options = <T extends string>(values: readonly T[], label: (value: T) => st
     display: flex;
     flex: 1 1 100%;
   }
+}
+
+/* An open ticket beside the list (the page's `workspace--open`, whatever the width of the bar): the same fold, with «Vencidos» left on the line of the search and the button. */
+.workspace--open .filters__search {
+  flex: 1 1 10rem;
+  max-width: none;
+}
+
+.workspace--open .filters__row .filters__toggle {
+  display: inline-flex;
+  flex-direction: row;
+  min-height: var(--control-height);
+}
+
+.workspace--open .filters__controls:not(.filters__controls--open) {
+  display: contents;
+}
+
+.workspace--open .filters__controls:not(.filters__controls--open) > :deep(:not(.filters__breached)) {
+  display: none;
+}
+
+.workspace--open .filters__controls--open {
+  display: flex;
+  flex: 1 1 100%;
 }
 </style>

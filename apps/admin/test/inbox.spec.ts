@@ -62,8 +62,8 @@ test.describe('the inbox', () => {
     });
   });
 
-  // The company is triage data: it must be readable in the list while a ticket is open beside it, not cut with an ellipsis while the subject has room to spare.
-  test('keeps the company of the customer readable in every row while the detail is open beside the list', async ({ page }) => {
+  // Beside a ticket the rows stay on one line (DESIGN.md, «Rows»): a long company ends in an ellipsis, its whole name in its title, and the subject keeps its share.
+  test('keeps the company of the customer on one line, its whole name at hand, in every row while the detail is open beside the list', async ({ page }) => {
     const company = 'Construcciones y Servicios Industriales Acme Limitada';
     const world = await seedWorkspace({ companyName: company });
     const first = await world.openTicket({ body: 'No puedo iniciar sesión desde ayer', subject: 'Sin acceso' });
@@ -75,8 +75,8 @@ test.describe('the inbox', () => {
     for (const ticket of [first, second]) {
       const companyCell = row(page, ticket.number).locator('[data-part="company"]');
       await expect(companyCell).toHaveText(company);
-      const clipped = await companyCell.evaluate((element) => element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
-      expect(clipped, `${ticket.number}: the company is cut`).toBe(false);
+      await expect(companyCell).toHaveAttribute('title', company);
+      expect((await row(page, ticket.number).boundingBox())?.height ?? 0, `${ticket.number}: the row stays one line high`).toBeLessThanOrEqual(45);
     }
     // the summary (number and subject) keeps a readable share of the row
     const subject = await row(page, first.number).locator('.row__summary').boundingBox();

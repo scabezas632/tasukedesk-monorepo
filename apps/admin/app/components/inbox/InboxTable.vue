@@ -24,7 +24,7 @@ import TicketRow from './TicketRow.vue';
  * region and a refusal, with the reason the API gave, in an alert (a toast: the row it is about stays where it was, with its status). The page's `assignments` give the menu «Asignar a»
  * (ADR-0063 §3) the same way: who has the ticket now is said in the same polite region, a refusal in an alert.
  * With the page's `selection` (ADR-0084 §7, the inbox only: the pages of a company and of a contact mix products and take no bulk action) every row leads with the box of its ticket,
- * Shift+click marks the range in the order of the table, and the header has a box for every loaded ticket. Beside an open ticket the boxes take no column, as the «⋯» does. What the
+ * in a column of its own at every width, whose whole cell is the box's target; Shift+click marks the range in the order of the table, and the header has a box for every loaded ticket. What the
  * page says after a bulk action (`said`) goes in the same polite region.
  */
 const props = withDefaults(
@@ -145,16 +145,18 @@ function checkAll(event: MouseEvent): void {
           scope="col"
           role="columnheader"
         >
-          <input
-            type="checkbox"
-            class="col-check__box"
-            data-part="select-all"
-            :checked="allMarked"
-            :indeterminate="marked > 0 && !allMarked"
-            :disabled="selection.state.locked || undefined"
-            :aria-label="t('inbox.selection.selectAllLoaded')"
-            @click="checkAll"
-          >
+          <label class="col-check__target">
+            <input
+              type="checkbox"
+              class="col-check__box"
+              data-part="select-all"
+              :checked="allMarked"
+              :indeterminate="marked > 0 && !allMarked"
+              :disabled="selection.state.locked || undefined"
+              :aria-label="t('inbox.selection.selectAllLoaded')"
+              @click="checkAll"
+            >
+          </label>
         </th>
         <UiSortHeader
           v-if="sort !== undefined"
@@ -246,19 +248,39 @@ function checkAll(event: MouseEvent): void {
 }
 
 .col-check {
-  width: 2.25rem; /* the box (18px) and the padding before it */
+  width: 2rem; /* the lead column of the box, at every width: never over the tape (DESIGN.md, the Tape-Is-Priority Rule) */
 }
 
-.inbox :deep(thead th.col-check) {
-  padding-inline: var(--space-3) 0;
+/* The whole cell is the target of its box: the label's ::after stretches over it, under the box itself, as the link of the number does over the row. */
+.inbox :deep(thead th.col-check),
+.inbox :deep(tr.row > td.row__check) {
+  position: relative;
+  padding: 0;
+  text-align: center;
+}
+
+.col-check__target {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.col-check__target::after,
+.inbox :deep(tr.row > td.row__check .ticket-check::after) {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 
 .col-check__box {
+  position: relative;
+  z-index: 1;
   width: 1.125rem;
   height: 1.125rem;
   margin: 0;
-  vertical-align: middle;
   accent-color: var(--color-action);
+  cursor: inherit;
 }
 
 .col-client {
@@ -284,19 +306,19 @@ function checkAll(event: MouseEvent): void {
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
    first, then the company (the client column), and the assignee last. (`.queue` of the page is the container.) */
 @container queue (max-width: 62rem) {
-  /* With the detail open the list is about 47 rem at 1440px (no product column under 48 rem): tape 5 + client 8 + status 10.5 + assignee 6.5 leave the summary about 17 rem (275px). At 14px a short
-     subject reads whole beside its number: «OQGYJ-2» (62px), the gap (9px) and «Exportar obras a planilla» (160px) are 231px, with the cell padding (24px) 255px. The status takes what its longest word
-     needs; the company (it wraps anywhere) and the assignee are what give way. */
+  /* With the detail open the list is about 47.5 rem at 1440px (no product column under 48 rem): box 2 + tape 5 + client 7.5 + status 11 + assignee 6 leave the summary 16 rem (256px). The cells of a table
+     narrow their padding to 8px beside the ticket, so at 14px a short subject reads whole beside its number: «OQGYJ-2» (62px), the gap (9px) and «Exportar obras a planilla» (160px) are 231px, with the
+     padding 247px. The status takes what its longest catalog word needs; the company and the assignee are what give way, each on its one line. */
   .col-client {
-    width: 8rem;
+    width: 7.5rem;
   }
 
   .col-assignee {
-    width: 6.5rem; /* «Sin asignar» (68px at 14px; «Unassigned» 70px) and the cell padding; a name gives way with an ellipsis */
+    width: 6rem; /* «Sin asignar» (68px at 14px; «Unassigned» 70px) and the cell padding; a name gives way with an ellipsis */
   }
 
   .col-seal {
-    width: 10.5rem;
+    width: 11rem; /* the seal (28px), its gap and «En revisión interna» whole, with the cell padding; a longer custom name gives way with an ellipsis */
   }
 
   /* Beside an open ticket the «⋯» takes no column: the subject keeps its room. It rides over the end of the row, on the row's own background, shown while the pointer is on
@@ -317,25 +339,8 @@ function checkAll(event: MouseEvent): void {
     opacity: 0;
   }
 
-  /* The box that marks a ticket takes no column either: it rides over the start of the tape while the pointer is on the row or the focus is in it, while it is checked, and on every
-     row once one is (the agent is choosing). The box of the header waits for the wide list; the selection bar has «Seleccionar todo». */
-  .inbox :deep(thead th.col-check) {
-    width: 0;
-    padding: 0;
-  }
-
-  .col-check__box {
-    display: none;
-  }
-
+  /* The box keeps its column here too, and shows while the pointer is on the row or the focus is in it, while it is checked, and on every row once one is (the agent is choosing). The empty cell still marks. */
   .inbox :deep(tr.row > td.row__check) {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    display: flex;
-    align-items: center;
-    padding-inline: var(--space-2);
-    background: inherit;
     opacity: 0;
   }
 
@@ -352,7 +357,7 @@ function checkAll(event: MouseEvent): void {
     opacity: 1;
   }
 
-  /* 10.5 rem holds the stamp («Descartado», about 100px) but not its deadline beside it: the deadline goes under the stamp, at its start, instead of out of the cell. */
+  /* 11 rem holds the stamp («Descartado», about 100px) but not its deadline beside it: the deadline goes under the stamp, at its start, instead of out of the cell. */
   .inbox :deep(.row__deadline) {
     display: block;
     margin-inline-start: 0;
@@ -367,6 +372,29 @@ function checkAll(event: MouseEvent): void {
   .inbox :deep(.row__sla[data-tone='onTime']) {
     display: none;
   }
+
+  /* A table only: the phone's block of lines keeps its own padding and lets a long company wrap. */
+  @media (min-width: 48rem) {
+    .inbox :deep(tr.row > td:not(.row__tape, .row__check, .row__menu)),
+    .inbox :deep(thead th:not(.col-tape, .col-check, .col-menu)) {
+      padding-inline: var(--space-2);
+    }
+
+    .inbox :deep(.row__company) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* Beside an open ticket on a very wide screen the list is over 62 rem and keeps its columns, but its rows still take one line: the company ends in an ellipsis, its whole name in its `title`. */
+.workspace--open .inbox :deep(.row__company) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The product gives way before the client: on the page of a company or a contact most rows share it. */
@@ -463,10 +491,14 @@ function checkAll(event: MouseEvent): void {
       'product product product product';
   }
 
+  /* A tap wide and high, the whole of it the box's target. */
   .inbox :deep(tr.row > td.row__check) {
-    position: static;
+    display: grid;
     grid-area: check;
-    padding: 0 0 0 var(--space-3);
+    place-items: center;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding: 0;
     opacity: 1;
   }
 
