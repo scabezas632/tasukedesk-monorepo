@@ -23,7 +23,8 @@ test.describe('the escalation notice to the customer', () => {
       await expect(row).toBeVisible();
       await row.getByRole('button', { name: message('config.automations.turnOn') }).click();
       await expect(row.locator('[data-enabled="true"]')).toBeVisible();
-      await row.getByRole('button', { name: message('config.automations.edit') }).click();
+      await row.getByRole('button', { name: message('config.moreActionsOf', { name: ESC_RULE }) }).click();
+      await row.getByRole('menuitem', { name: message('config.automations.edit') }).click();
       const editor = page.locator('[data-part="automation-rule-editor"]');
       await expect(editor).toBeVisible();
       const template = editor.getByRole('textbox', { name: message('config.automations.editor.noticeTemplate') });

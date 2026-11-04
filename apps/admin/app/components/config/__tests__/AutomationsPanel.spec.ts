@@ -50,16 +50,98 @@ function make(
 
 const second: AutomationRule = { ...rule, id: '00000000-0000-7000-8000-0000000000ac', name: 'Bienvenida', position: 1 };
 
+type Mounted = ReturnType<typeof make>['wrapper'];
+
+/** Opens the «⋯» menu of the rule's row and presses one of its items. */
+const pressInMenu = async (wrapper: Mounted, part: string) => {
+  await wrapper.get('[data-part="automation-menu"]').trigger('click');
+  await flushPromises();
+  await wrapper.get(`[data-part="${part}"]`).trigger('click');
+  await flushPromises();
+};
+
 const submitDelete = async () => {
   document.querySelector<HTMLFormElement>('[data-part="automation-delete-dialog"]')?.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
   await flushPromises();
 };
 
+describe('a row of the list', () => {
+  it.each([
+    { enabled: false, word: es.config.automations.disabled, mark: 'ring', action: es.config.automations.turnOn },
+    { enabled: true, word: es.config.automations.enabled, mark: 'dot', action: es.config.automations.turnOff },
+  ])('says the state of a rule with enabled=$enabled in a word and a mark, beside its one action', ({ enabled, word, mark, action }) => {
+    const { wrapper } = make(undefined, { rules: [{ ...rule, enabled }] });
+    const state = wrapper.get('[data-part="automation-state"]');
+    expect(state.text()).toBe(word);
+    expect(state.get('[data-part="automation-state-mark"]').attributes('data-mark')).toBe(mark);
+    const toggle = wrapper.get(enabled ? '[data-part="automation-disable"]' : '[data-part="automation-enable"]');
+    expect(toggle.text()).toBe(action);
+    expect(toggle.classes()).toContain('btn--secondary');
+    wrapper.unmount();
+  });
+
+  it('keeps the summary of the rule under its title, without repeating the state', () => {
+    const { wrapper } = make();
+    const meta = wrapper.get('.automations__meta').text();
+    expect(meta).toContain(es.config.automations.trigger.event.TICKET_CREATED);
+    expect(meta).toContain('1 acción');
+    expect(meta).not.toContain(es.config.automations.enabled);
+    wrapper.unmount();
+  });
+
+  it('holds the rare actions in a menu named for the rule, closed until it is asked for', async () => {
+    const { wrapper } = make();
+    expect(wrapper.find('[data-part="automation-runs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-edit"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="automation-delete"]').exists()).toBe(false);
+    const trigger = wrapper.get('[data-part="automation-menu"]');
+    expect(trigger.attributes('aria-label')).toBe(es.config.moreActionsOf.replace('{name}', rule.name));
+    expect(trigger.attributes('aria-haspopup')).toBe('menu');
+    await trigger.trigger('click');
+    await flushPromises();
+    const items = wrapper.findAll('[role="menuitem"]');
+    expect(items.map((item) => item.text())).toEqual([es.config.automations.runs.open, es.config.automations.edit, es.config.automations.delete]);
+    wrapper.unmount();
+  });
+
+  it('sets «Eliminar» apart from the other items with a rule', async () => {
+    const { wrapper } = make();
+    await wrapper.get('[data-part="automation-menu"]').trigger('click');
+    await flushPromises();
+    const separator = wrapper.get('[data-part="menu-panel"] [role="separator"]');
+    expect(separator.element.nextElementSibling?.getAttribute('data-part')).toBe('automation-delete');
+    wrapper.unmount();
+  });
+
+  it('opens the editor from the menu', async () => {
+    const { wrapper } = make();
+    await pressInMenu(wrapper, 'automation-edit');
+    expect(wrapper.find('[data-part="automation-rule-editor"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="automation-rule"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('asks before deleting: choosing the item only opens the confirmation', async () => {
+    const remove = vi.fn(() => Promise.resolve({ ok: true }));
+    const { wrapper } = make(remove);
+    await pressInMenu(wrapper, 'automation-delete');
+    expect(remove).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-part="automation-delete-dialog"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('gives the focus back to the menu button when an item is chosen', async () => {
+    const { wrapper } = make();
+    await pressInMenu(wrapper, 'automation-delete');
+    expect(document.activeElement).toBe(wrapper.get('[data-part="automation-menu"]').element);
+    wrapper.unmount();
+  });
+});
+
 describe('the run history dialog', () => {
   it('opens from the list and names the rule', async () => {
     const { wrapper } = make();
-    await wrapper.get('[data-part="automation-runs"]').trigger('click');
-    await flushPromises();
+    await pressInMenu(wrapper, 'automation-runs');
     expect(document.body.textContent).toContain(`Historial de ejecuciones — ${rule.name}`);
     wrapper.unmount();
   });
@@ -69,7 +151,7 @@ describe('deleting an automation rule', () => {
   it('keeps the dialog open with the refusal when remove fails', async () => {
     const remove = vi.fn(() => Promise.resolve({ ok: false, code: 'CONCURRENT_MODIFICATION' }));
     const { wrapper } = make(remove);
-    await wrapper.get('[data-part="automation-delete"]').trigger('click');
+    await pressInMenu(wrapper, 'automation-delete');
     await submitDelete();
     expect(remove).toHaveBeenCalledWith(rule.id);
     expect(wrapper.find('[data-part="automation-delete-dialog"]').exists()).toBe(true);
@@ -84,11 +166,11 @@ describe('deleting an automation rule', () => {
       .mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' })
       .mockResolvedValueOnce({ ok: true });
     const { wrapper } = make(remove);
-    await wrapper.get('[data-part="automation-delete"]').trigger('click');
+    await pressInMenu(wrapper, 'automation-delete');
     await submitDelete();
     // ConfigDialog translates the problem code passed as :error.
     expect(document.body.querySelector('[data-part="error"]')?.textContent).toBe(es.errors.CONCURRENT_MODIFICATION);
-    await wrapper.get('[data-part="automation-delete"]').trigger('click');
+    await pressInMenu(wrapper, 'automation-delete');
     expect(document.body.querySelector('[data-part="error"]')).toBeNull();
     await submitDelete();
     expect(remove).toHaveBeenCalledTimes(2);
@@ -117,6 +199,21 @@ describe('reordering automation rules', () => {
     await flushPromises();
     expect(reorder).toHaveBeenCalledWith([second.id, rule.id]);
     expect(wrapper.get('[role="status"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+    wrapper.unmount();
+  });
+
+  it('keeps the focus on the control that moved the rule, or on the other one at the end of the list', async () => {
+    const mounted: { wrapper?: Mounted } = {};
+    const reorder = vi.fn(async () => {
+      await mounted.wrapper?.setProps({ rules: [second, rule] });
+      return { ok: true as const };
+    });
+    const { wrapper } = make(undefined, { rules: [rule, second], reorder });
+    mounted.wrapper = wrapper;
+    const [firstRow] = wrapper.findAll('[data-part="automation-rule"]');
+    await firstRow!.get('[data-part="automation-move-down"]').trigger('click');
+    await flushPromises();
+    expect(document.activeElement).toBe(firstRow!.get('[data-part="automation-move-up"]').element);
     wrapper.unmount();
   });
 

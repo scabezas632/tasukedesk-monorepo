@@ -1,6 +1,35 @@
 import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
+
+const ACK_RULE = 'Acuse de recibo';
+const ESC_RULE = 'Aviso al derivar';
+
+const openAutomations = async (page: Page): Promise<void> => {
+  const world = await seedWorkspace();
+  await signIn(page, world.agent);
+  await page.goto('/product/automations');
+  await expect(page.getByRole('heading', { level: 1, name: message('config.automations.title') })).toBeVisible();
+};
+const rows = (page: Page): Locator => page.locator('[data-part="automation-rule"]');
+const rowOf = (page: Page, name: string): Locator => rows(page).filter({ hasText: name });
+const menuButton = (row: Locator, name: string): Locator => row.getByRole('button', { name: message('config.moreActionsOf', { name }) });
+
+/** The contrast of the two colors `rgb()` the browser computed (WCAG relative luminance). */
+function contrast(first: string, second: string): number {
+  const luminance = (color: string): number => {
+    const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number).map((part) => part / 255).map((part) => (part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+const inkOnGround = (tag: Locator): Promise<number> =>
+  tag.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.color, style.backgroundColor];
+  }).then(([ink, ground]) => contrast(ink ?? '', ground ?? ''));
 
 /** Automation rules of a product (ADR-0085 §10): list, editor and run history. */
 test.describe('automation rules of a product', () => {
@@ -37,8 +66,152 @@ test.describe('automation rules of a product', () => {
     await page.goto('/product/automations');
     await expect(page.getByRole('heading', { level: 1, name: message('config.automations.title') })).toBeVisible();
     const row = page.locator('[data-part="automation-rule"]').filter({ hasText: 'Acuse de recibo' });
-    await row.getByRole('button', { name: message('config.automations.runs.open') }).click();
+    await menuButton(row, 'Acuse de recibo').click();
+    await row.getByRole('menuitem', { name: message('config.automations.runs.open') }).click();
     await expect(page.getByText(message('config.automations.runs.none'))).toBeVisible();
     await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: 'Acuse de recibo' }) })).toBeVisible();
+  });
+
+  test('says the state of a rule beside its one action and keeps the rare actions in its menu', async ({ page }) => {
+    await openAutomations(page);
+    const row = rowOf(page, ACK_RULE);
+    const state = row.locator('[data-part="automation-state"]');
+    await expect(state).toHaveText(message('config.automations.disabled'));
+    await expect(state.locator('[data-mark="ring"]')).toBeVisible();
+    await expect(row.getByRole('button', { name: message('config.automations.turnOn') })).toBeVisible();
+    await expect(row.getByRole('button', { name: message('config.automations.edit') })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: message('config.automations.delete') })).toHaveCount(0);
+
+    await menuButton(row, ACK_RULE).click();
+    await expect(row.getByRole('menuitem')).toHaveText([message('config.automations.runs.open'), message('config.automations.edit'), message('config.automations.delete')]);
+    await expect(row.getByRole('menu').getByRole('separator')).toBeVisible();
+
+    await row.getByRole('menuitem', { name: message('config.automations.delete') }).click();
+    await expect(page.locator('[data-part="automation-delete-dialog"]')).toContainText(ACK_RULE);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-part="automation-delete-dialog"]')).toHaveCount(0);
+    await expect(rowOf(page, ACK_RULE)).toBeVisible();
+  });
+
+  test('reorders the rules and reaches every action from the keyboard, returning the focus', async ({ page }) => {
+    await openAutomations(page);
+    const row = rowOf(page, ACK_RULE);
+    const trigger = menuButton(row, ACK_RULE);
+
+    await test.step('the order controls answer the keyboard', async () => {
+      await expect(rows(page).first()).toContainText(ACK_RULE);
+      await row.locator('[data-part="automation-move-down"]').focus();
+      await page.keyboard.press('Enter');
+      await expect(rows(page).first()).toContainText(ESC_RULE);
+      await expect(row.locator('[data-part="automation-move-down"]'), 'the focus stays on the control, so the rule can keep moving').toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(rows(page).last()).toContainText(ACK_RULE);
+      await expect(row.locator('[data-part="automation-move-up"]'), 'at the end of the list the focus goes to the control that still works').toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(rows(page).nth(1)).toContainText(ACK_RULE);
+      await page.keyboard.press('Space');
+      await expect(rows(page).first()).toContainText(ACK_RULE);
+    });
+
+    await test.step('the arrows walk the menu and Escape gives the focus back', async () => {
+      await trigger.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(row.getByRole('menuitem', { name: message('config.automations.runs.open') })).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(row.getByRole('menuitem', { name: message('config.automations.delete') })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(row.getByRole('menu')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+
+    await test.step('closing the run history gives the focus back to the menu button', async () => {
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: ACK_RULE }) })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('heading', { name: message('config.automations.runs.title', { name: ACK_RULE }) })).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+
+    await test.step('cancelling a delete gives the focus back to the menu button', async () => {
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('[data-part="automation-delete-dialog"]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[data-part="automation-delete-dialog"]')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+  });
+
+  test('holds one raised sheet of rows of about 64 px at desktop width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAutomations(page);
+    await expect(rows(page).first()).toBeVisible();
+    const sheet = page.locator('.automations__list');
+    expect(await sheet.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none');
+    const heights = await rows(page).evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(1);
+    for (const height of heights) {
+      expect(height).toBeGreaterThanOrEqual(60);
+      expect(height).toBeLessThanOrEqual(68);
+    }
+    const lefts = await rows(page).evaluateAll((items) => items.map((item) => item.querySelector('[data-part="automation-state"]')?.getBoundingClientRect().left));
+    expect(new Set(lefts).size, 'the state tags line up from row to row').toBe(1);
+  });
+
+  for (const width of [390, 320]) {
+    test(`fits a ${width} px phone with no sideways scroll and targets of 44 px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openAutomations(page);
+      const row = rowOf(page, ACK_RULE);
+      await expect(row).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      const sheetBox = await page.locator('.automations__list').boundingBox();
+      expect((sheetBox?.x ?? 0) + (sheetBox?.width ?? Infinity)).toBeLessThanOrEqual(width);
+      expect(await rows(page).evaluateAll((items) => items.every((item) => item.scrollWidth <= item.clientWidth)), 'no row overflows the sheet').toBe(true);
+      const targets = await row.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect()).map(({ width: w, height: h }) => [w, h]));
+      expect(targets).toHaveLength(4);
+      for (const [w = 0, h = 0] of targets) {
+        expect(w).toBeGreaterThanOrEqual(44);
+        expect(h).toBeGreaterThanOrEqual(44);
+      }
+      const boxes = await rows(page).evaluateAll((items) => items.map((item) => [...item.querySelectorAll('button')].map((button) => button.getBoundingClientRect()).map(({ left, right }) => ({ left, right }))));
+      for (const buttons of boxes) {
+        for (const [index, button] of buttons.entries()) expect(button.left, 'the controls of a row do not overlap').toBeGreaterThanOrEqual(buttons[index - 1]?.right ?? 0);
+        expect(buttons.at(-1)?.right ?? Infinity, 'the menu closes the row').toBeLessThanOrEqual(width);
+      }
+
+      await test.step('the menu of the last rule opens whole inside the window', async () => {
+        const last = rows(page).last();
+        await last.scrollIntoViewIfNeeded();
+        await expect.poll(() => last.evaluate((element) => element.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))); // the scroll event of the step above has been delivered, as it has for a person
+        await last.locator('[data-part="automation-menu"]').click();
+        const menu = last.getByRole('menu');
+        await expect(menu).toBeVisible();
+        const panel = await menu.boundingBox();
+        expect(panel?.x ?? -1).toBeGreaterThanOrEqual(0);
+        expect((panel?.x ?? 0) + (panel?.width ?? Infinity)).toBeLessThanOrEqual(width);
+        expect((panel?.y ?? 0) + (panel?.height ?? Infinity)).toBeLessThanOrEqual(800);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      });
+    });
+  }
+
+  test('keeps the sheet and the state legible in the dark theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await openAutomations(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const row = rowOf(page, ACK_RULE);
+    const state = row.locator('[data-part="automation-state"]');
+    await expect(state).toHaveAttribute('data-enabled', 'false');
+    expect(await inkOnGround(state), 'off').toBeGreaterThanOrEqual(4.5);
+    await row.getByRole('button', { name: message('config.automations.turnOn') }).click();
+    await expect(state).toHaveAttribute('data-enabled', 'true');
+    expect(await inkOnGround(state), 'on').toBeGreaterThanOrEqual(4.5);
+    const [surface, ground] = await page.locator('.automations__list').evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+    expect(surface).not.toBe(ground);
+    expect(surface).not.toBe('rgb(255, 255, 255)');
   });
 });
