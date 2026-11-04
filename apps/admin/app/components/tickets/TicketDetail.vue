@@ -66,7 +66,8 @@ const api = useApi();
  * files, is there again when it reopens; the key of each composer by ticket drops the drafts when another ticket opens. An undone reply opens the reply composer to give its text back.
  */
 type Composing = 'reply' | 'note';
-const composing = ref<Composing>();
+/** The composer the agent opened; `composing` is what of it they may still use. */
+const composerAsked = ref<Composing>();
 const splitting = ref<string>();
 const splittingFor = ref<string>();
 const confirmingSplit = ref(false);
@@ -191,7 +192,7 @@ watch(
     countRequest += 1; // an answer still on its way belongs to the ticket before
     otherOpenCount.value = undefined;
     otherOpenCountFailed.value = false;
-    composing.value = undefined;
+    composerAsked.value = undefined;
     void store.open(id);
   },
   { immediate: true },
@@ -267,6 +268,19 @@ const escalationChanged = (): void => {
   emit('changed');
 };
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
+/**
+ * The open composer is only ever one the agent may use now, so what shrinks the capabilities while it is open (the ticket closes, the owner team changes) can leave no «Cancelar» without a composer and no foot hidden
+ * behind it. A composer that goes away stays closed if the capability comes back (its draft went with it); one the agent keeps is not touched, draft included (a mailbox turned read-only only locks the reply).
+ */
+const composing = computed<Composing | undefined>(() => {
+  const may = capabilities.value;
+  if (may === undefined) return undefined;
+  const allowed = composerAsked.value === 'reply' ? may.reply || may.replyLocked : may.note;
+  return allowed ? composerAsked.value : undefined;
+});
+watch(composing, (open) => {
+  if (open === undefined) composerAsked.value = undefined;
+});
 const moves = computed(() => (ticket.value === undefined ? [] : transitionsFrom(store.state.workflow, ticket.value.statusId, props.lookup)));
 const targets = computed(() => (ticket.value === undefined ? [] : targetsOf(props.me, ticket.value, props.lookup)));
 const statusName = computed(() => (ticket.value === undefined ? UNKNOWN : cellText(ticket.value.statusId, props.lookup.statusName(ticket.value.statusId))));
@@ -307,20 +321,20 @@ async function undoReply(messageId: string): Promise<void> {
   const undone = await store.cancelReply(messageId);
   replyBusy.value = undefined;
   if (undone === undefined || forTicket !== props.ticketId) return;
-  composing.value = 'reply';
+  composerAsked.value = 'reply';
   await nextTick();
   await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments);
 }
 
 /** Opens a composer, the field focused. */
 async function openComposer(which: Composing): Promise<void> {
-  composing.value = which;
+  composerAsked.value = which;
   await nextTick();
   (which === 'reply' ? replyComposer : composer).value?.focus();
 }
 /** Closes the open composer («Cancelar», its draft kept), or only `which` after its send: one that ends after the agent switched to the other composer does not close it. */
 function closeComposer(which?: Composing): void {
-  if (which === undefined || composing.value === which) composing.value = undefined;
+  if (which === undefined || composerAsked.value === which) composerAsked.value = undefined;
 }
 /** «Cancelar»: the buttons of the foot return with the composer gone, and the focus goes back to the one that opened it. */
 const replyOpener = useTemplateRef<{ $el: HTMLElement }>('replyOpener');

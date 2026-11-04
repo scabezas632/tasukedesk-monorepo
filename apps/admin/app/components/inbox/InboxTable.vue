@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import { UNKNOWN } from '../../utils/directory';
@@ -112,13 +112,19 @@ function check(id: string, range: boolean): void {
   else props.selection?.toggle(id);
 }
 /** The box of the header: every loaded ticket, or none of them when they all are marked. */
-function checkAll(event: MouseEvent): void {
+const allBox = useTemplateRef<HTMLInputElement>('allBox');
+function checkAll(): void {
   const selection = props.selection;
   if (selection === undefined) return;
   if (allMarked.value) selection.keep(selection.state.ids.filter((id) => !ids.value.includes(id)));
   else selection.selectAll(ids.value);
-  const box = event.currentTarget as HTMLInputElement;
-  box.checked = allMarked.value;
+  if (allBox.value !== null) allBox.value.checked = allMarked.value;
+}
+/** As on the box of a row (`TicketCheckbox`): Chromium does not pass a Shift+click on a label on to its input when it extends a text selection, so the target presses the box itself; any other press reaches the box the usual way. */
+function onAllTargetClick(event: MouseEvent): void {
+  if (!event.shiftKey || event.target !== event.currentTarget) return;
+  event.preventDefault();
+  if (props.selection?.state.locked !== true) checkAll();
 }
 </script>
 
@@ -145,8 +151,12 @@ function checkAll(event: MouseEvent): void {
           scope="col"
           role="columnheader"
         >
-          <label class="col-check__target">
+          <label
+            class="col-check__target"
+            @click="onAllTargetClick"
+          >
             <input
+              ref="allBox"
               type="checkbox"
               class="col-check__box"
               data-part="select-all"
@@ -264,6 +274,11 @@ function checkAll(event: MouseEvent): void {
   place-items: center;
   vertical-align: middle;
   cursor: pointer;
+  user-select: none; /* Shift+click marks the loaded tickets; it does not extend a text selection */
+}
+
+.col-check__target:has(:disabled) {
+  cursor: default;
 }
 
 .col-check__target::after,

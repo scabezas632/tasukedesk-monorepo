@@ -20,7 +20,7 @@ function press(range: boolean): void {
   });
 }
 
-/** Chromium does not pass a Shift+click on a label on to its input, so the target asks for the range itself; any other press on it reaches the box the usual way. */
+/** Chromium does not pass a Shift+click on a label on to its input when it extends a text selection, so the target asks for the range itself; any other press on it reaches the box the usual way. */
 function onTargetClick(event: MouseEvent): void {
   if (!event.shiftKey || event.target !== event.currentTarget) return;
   event.preventDefault();

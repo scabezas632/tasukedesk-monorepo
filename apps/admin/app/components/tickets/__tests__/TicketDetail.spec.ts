@@ -37,6 +37,8 @@ let heldCounts: Array<Promise<{ count: number }>> = [];
 /** When set, the subject request waits for it (to refuse or accept after the agent has moved on). */
 let holdSubject: Promise<void> | undefined;
 let cache: ReturnType<typeof createTicketCache<ReturnType<typeof ticket>>>;
+/** What changed on a ticket behind the agent's back: the fake API answers with it from the next read on. */
+let changedOnServer: Record<string, Parameters<typeof ticket>[0]> = {};
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
@@ -55,6 +57,7 @@ function installApi(): void {
   heldCounts = [];
   holdSubject = undefined;
   undoneFiles = undefined;
+  changedOnServer = {};
   const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
@@ -68,7 +71,7 @@ function installApi(): void {
     if (url.endsWith('/customer-company') && failing.company !== undefined) return Promise.reject(failing.company);
     if (url.endsWith('/topic') && failing.topic !== undefined) return Promise.reject(failing.topic);
     const match = /^\/api\/tickets\/(tk\d)$/.exec(url);
-    if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve(tickets[match[1]]);
+    if (match?.[1] !== undefined) return match[1] === failing.ticket ? Promise.reject(new Error('down')) : Promise.resolve({ ...tickets[match[1]], ...changedOnServer[match[1]] });
     if (url.includes('/workflow-versions/')) return Promise.resolve({ transitions: [] });
     if (url.endsWith('/split')) return Promise.resolve({ id: 'new', number: 'IBU-9' });
     if (url.endsWith('/notes') && failing.note !== undefined) return Promise.reject(failing.note);
@@ -912,6 +915,79 @@ describe('the composers of the open ticket', () => {
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     expect(text(reply(wrapper))).toBe('');
     wrapper.unmount();
+  });
+
+  describe('when what the agent may do changes while a composer is open', () => {
+    /** The ticket is read again, as after a move of its status or an escalation that moved it. */
+    const readAgain = async (wrapper: ReturnType<typeof mountDetail>, change: Parameters<typeof ticket>[0]): Promise<void> => {
+      changedOnServer = { tk1: change };
+      (wrapper.findComponent(EscalationsPanel).vm as unknown as { $emit: (event: 'changed') => void }).$emit('changed');
+      await flushPromises();
+    };
+
+    it.each([['reply', 'open-reply'], ['note', 'open-note']] as const)('leaves no «Cancelar» behind when the ticket closes under the %s composer', async (_, opener) => {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get(`[data-part="${opener}"]`).trigger('click');
+      await readAgain(wrapper, { statusCategory: 'CLOSED' });
+      expect(reply(wrapper).exists()).toBe(false);
+      expect(note(wrapper).exists()).toBe(false);
+      expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="compose-foot"]').exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('gives back the note button when only the reply composer went away, with the draft of the note intact', async () => {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get('[data-part="open-note"]').trigger('click');
+      await write(note(wrapper), 'Una nota a medias');
+      await wrapper.get('[data-part="close-composer"]').trigger('click');
+      await wrapper.get('[data-part="open-reply"]').trigger('click');
+      await readAgain(wrapper, { ownerTeamId: 'another-team' });
+      expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(false);
+      await wrapper.get('[data-part="open-note"]').trigger('click');
+      expect(shown(note(wrapper))).toBe(true);
+      expect(text(note(wrapper))).toBe('Una nota a medias');
+      wrapper.unmount();
+    });
+
+    it('keeps the note composer open, with its draft, when only the reply went away', async () => {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get('[data-part="open-note"]').trigger('click');
+      await write(note(wrapper), 'Una nota a medias');
+      await readAgain(wrapper, { ownerTeamId: 'another-team' });
+      expect(shown(note(wrapper))).toBe(true);
+      expect(text(note(wrapper))).toBe('Una nota a medias');
+      expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('keeps the reply composer open, with its draft, when its mailbox turns read-only: the composer stays, locked', async () => {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get('[data-part="open-reply"]').trigger('click');
+      await write(reply(wrapper), 'Una respuesta a medias');
+      await readAgain(wrapper, { mailboxReadOnly: true });
+      expect(shown(reply(wrapper))).toBe(true);
+      expect(text(reply(wrapper))).toBe('Una respuesta a medias');
+      expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('does not open the composer by itself when the capability comes back', async () => {
+      const wrapper = mountDetail('tk1');
+      await flushPromises();
+      await wrapper.get('[data-part="open-reply"]').trigger('click');
+      await readAgain(wrapper, { statusCategory: 'CLOSED' });
+      await readAgain(wrapper, { statusCategory: 'NEW' });
+      expect(shown(reply(wrapper))).toBe(false);
+      expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="compose-foot"]').exists()).toBe(true);
+      wrapper.unmount();
+    });
   });
 
   it('reopens the reply composer with the text of an undone reply', async () => {

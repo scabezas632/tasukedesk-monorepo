@@ -36,14 +36,21 @@ async function twoTickets(world: Workspace): Promise<[{ id: string; number: stri
 }
 
 test.describe('the box of an inbox row', () => {
-  for (const [name, width] of [['beside an open ticket', 1440], ['in the wide list', 1600]] as const) {
-    test(`keeps the priority code in sight on hover, focus and selection, ${name}`, async ({ page }) => {
+  // Beside a ticket a list of up to 62 rem folds the box away until it is wanted; a wider one, beside a ticket or not, always shows it.
+  for (const [name, width, beside, folds] of [['beside an open ticket', 1440, true, true], ['in a list over 62 rem beside an open ticket', 1920, true, false], ['in the wide list', 1600, false, false]] as const) {
+    test(`keeps the priority code in sight on hover, focus and selection, and shows the box then, ${name}`, async ({ page }) => {
       const world = await seedWorkspace();
       const [first, second] = await twoTickets(world);
       await page.setViewportSize({ width, height: 900 });
       await signIn(page, world.agent);
-      if (width === 1440) await openBeside(page, first);
+      if (beside) await openBeside(page, first);
       const target = row(page, second.id);
+      /** The pointer off the list and the focus off the row: only what the state itself does shows the box. */
+      const leave = async (): Promise<void> => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.mouse.move(0, 0);
+      };
+      const atRest = folds ? '0' : '1';
 
       await test.step('the box has a column of its own before the tape', async () => {
         const [checkCell, tapeCell] = [await cell(target).boundingBox(), await target.locator('td.row__tape').boundingBox()];
@@ -53,19 +60,35 @@ test.describe('the box of an inbox row', () => {
         await expect(page.locator('thead [data-part="select-all"]'), 'the box of the header has that column too').toBeVisible();
       });
 
+      await test.step('at rest', async () => {
+        await leave();
+        await expect(cell(target)).toHaveCSS('opacity', atRest);
+      });
       await test.step('on hover', async () => {
         await target.hover();
+        await expect(cell(target)).toHaveCSS('opacity', '1');
         await expectCodeInSight(target);
+        await leave();
+        await expect(cell(target)).toHaveCSS('opacity', atRest);
       });
       await test.step('on focus', async () => {
         await target.locator('[data-part="number"]').focus();
+        await expect(cell(target)).toHaveCSS('opacity', '1');
         await expectCodeInSight(target);
+        await leave();
+        await expect(cell(target)).toHaveCSS('opacity', atRest);
       });
-      await test.step('on selection', async () => {
+      await test.step('on selection, and on every other row while one is marked', async () => {
         await box(target).click();
         await expect(box(target)).toBeChecked();
-        await page.mouse.move(0, 0);
+        await leave();
+        await expect(cell(target)).toHaveCSS('opacity', '1');
+        await expect(cell(row(page, first.id))).toHaveCSS('opacity', '1');
         await expectCodeInSight(target);
+        await box(target).click();
+        await expect(box(target)).not.toBeChecked();
+        await leave();
+        await expect(cell(target)).toHaveCSS('opacity', atRest);
       });
     });
   }
@@ -103,6 +126,38 @@ test.describe('the box of an inbox row', () => {
     });
   });
 
+  test('the header box marks from anywhere in its cell like a row box, Shift+click included, and looks like one', async ({ page }) => {
+    const world = await seedWorkspace();
+    const tickets = await twoTickets(world);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    await openBeside(page, tickets[0]);
+    const url = page.url();
+    const header = page.locator('thead th.col-check');
+    const target = header.locator('label');
+    const edge = { x: 2, y: ((await header.boundingBox())?.height ?? 0) / 2 }; // beside the box, not a corner: those lie outside the rounded corner of the sheet
+
+    // A caret left in the list: Shift+click would extend it into a selection, and Chromium does not pass on to its input a click on a label that selected text.
+    await page.locator('thead th').nth(2).evaluate((column) => window.getSelection()?.collapse(column, 0));
+    await header.click({ position: edge, modifiers: ['Shift'] });
+    for (const ticket of tickets) await expect(box(row(page, ticket.id))).toBeChecked();
+    await expect(header.locator('input')).toBeChecked();
+    expect(await page.evaluate(() => window.getSelection()?.toString()), 'no text got selected').toBe('');
+    await header.click({ position: edge, modifiers: ['Shift'] });
+    for (const ticket of tickets) await expect(box(row(page, ticket.id))).not.toBeChecked();
+    await expect(header.locator('input')).not.toBeChecked();
+    await header.click({ position: edge });
+    for (const ticket of tickets) await expect(box(row(page, ticket.id))).toBeChecked();
+    await header.locator('input').click({ modifiers: ['Shift'] });
+    for (const ticket of tickets) await expect(box(row(page, ticket.id))).not.toBeChecked();
+    expect(page.url()).toBe(url);
+
+    await expect(target).toHaveCSS('user-select', 'none');
+    await expect(target).toHaveCSS('cursor', 'pointer');
+    await header.locator('input').evaluate((input: HTMLInputElement) => { input.disabled = true; });
+    await expect(target, 'a locked box does not offer the press').toHaveCSS('cursor', 'default');
+  });
+
   for (const width of [390, 320]) {
     test(`is a 44 px target at ${width} px, and a corner of it marks the ticket instead of opening it`, async ({ page }) => {
       const world = await seedWorkspace();
@@ -125,34 +180,51 @@ test.describe('the box of an inbox row', () => {
 });
 
 test.describe('the list beside an open ticket', () => {
-  test('keeps every row on one line, the long company cut with its whole name at hand and the status words whole', async ({ page }) => {
-    const company = `Construcciones y Servicios Industriales ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; // company names are unique across the run
-    const world = await seedWorkspace({ companyName: company });
-    const [first, second] = await twoTickets(world);
-    const third = await world.openTicket({ body: 'Una duda', subject: 'Exportar obras a planilla' });
-    const { statuses } = await world.asAgent.statusesRead(world.productId);
-    const named = (name: string): string => statuses.find((status) => status.name === name)!.id;
-    await world.asAgent.ticketsTransition(second.id, { statusId: named('En progreso') });
-    await world.asAgent.ticketsTransition(second.id, { statusId: named('En revisión interna') });
-    await world.asAgent.ticketsTransition(third.id, { statusId: named('En progreso') });
-    await world.asAgent.ticketsTransition(third.id, { statusId: named('Esperando cliente') });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, world.agent);
-    await openBeside(page, first);
+  for (const width of [1440, 1920]) {
+    test(`keeps every row on one line at ${width} px, the long company cut inside its cell with its whole name at hand and the status words whole`, async ({ page }) => {
+      const company = `Construcciones y Servicios Industriales ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; // company names are unique across the run
+      const world = await seedWorkspace({ companyName: company });
+      const [first, second] = await twoTickets(world);
+      const third = await world.openTicket({ body: 'Una duda', subject: 'Exportar obras a planilla' });
+      const { statuses } = await world.asAgent.statusesRead(world.productId);
+      const named = (name: string): string => statuses.find((status) => status.name === name)!.id;
+      await world.asAgent.ticketsTransition(second.id, { statusId: named('En progreso') });
+      await world.asAgent.ticketsTransition(second.id, { statusId: named('En revisión interna') });
+      await world.asAgent.ticketsTransition(third.id, { statusId: named('En progreso') });
+      await world.asAgent.ticketsTransition(third.id, { statusId: named('Esperando cliente') });
+      await page.setViewportSize({ width, height: 900 });
+      await signIn(page, world.agent);
+      await openBeside(page, first);
+      const listWidth = (await page.locator('.queue').boundingBox())?.width ?? 0;
+      if (width === 1920) expect(listWidth, 'this width is about a list over 62 rem (992 px)').toBeGreaterThan(992);
+      else expect(listWidth, 'this width is about a list of up to 62 rem (992 px)').toBeLessThanOrEqual(992);
 
-    for (const ticket of [first, second, third]) {
-      const target = row(page, ticket.id);
-      const height = (await target.boundingBox())?.height ?? 0;
-      expect(height, `${ticket.number} stays one row high`).toBeLessThanOrEqual(45);
-      const name = target.locator('[data-part="company"]');
-      await expect(name).toHaveAttribute('title', company);
-      expect(await name.evaluate((element) => element.getClientRects().length === 1 && element.getBoundingClientRect().height <= 24), 'the company takes one line').toBe(true);
-      const word = target.locator('.row__seal [data-part="status"]');
-      expect(await word.evaluate((element) => element.scrollWidth <= element.clientWidth), `${await word.textContent()} is whole`).toBe(true);
-    }
-    await expect(row(page, second.id).locator('.row__seal [data-part="status"]')).toHaveText('En revisión interna');
-    await expect(row(page, third.id).locator('.row__seal [data-part="status"]')).toHaveText('Esperando cliente');
-  });
+      for (const ticket of [first, second, third]) {
+        const target = row(page, ticket.id);
+        const height = (await target.boundingBox())?.height ?? 0;
+        expect(height, `${ticket.number} stays one row high`).toBeLessThanOrEqual(width === 1920 ? 53 : 45); // a list over 62 rem keeps the roomier cells of the wide list
+        const name = target.locator('[data-part="company"]');
+        await expect(name).toHaveAttribute('title', company);
+        expect(await name.evaluate((element) => element.getClientRects().length === 1 && element.getBoundingClientRect().height <= 24), 'the company takes one line').toBe(true);
+        const painted = await name.evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          const clipped = getComputedStyle(element).overflowX !== 'visible';
+          return {
+            cut: element.scrollWidth > element.clientWidth,
+            right: (clipped ? element : text).getBoundingClientRect().right, // a box that clips paints no further than itself; otherwise the text does
+            cellRight: element.closest('td')?.getBoundingClientRect().right ?? 0,
+          };
+        });
+        expect(painted.cut, 'the name is long enough to be cut').toBe(true);
+        expect(painted.right, 'the name paints inside its own cell').toBeLessThanOrEqual(painted.cellRight);
+        const word = target.locator('.row__seal [data-part="status"]');
+        expect(await word.evaluate((element) => element.scrollWidth <= element.clientWidth), `${await word.textContent()} is whole`).toBe(true);
+      }
+      await expect(row(page, second.id).locator('.row__seal [data-part="status"]')).toHaveText('En revisión interna');
+      await expect(row(page, third.id).locator('.row__seal [data-part="status"]')).toHaveText('Esperando cliente');
+    });
+  }
 
   test('folds the filters behind «Filtros», and their state and chips stay available', async ({ page }) => {
     const world = await seedWorkspace();

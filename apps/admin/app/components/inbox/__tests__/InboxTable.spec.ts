@@ -312,4 +312,31 @@ describe('the selection of the table', () => {
     expect(selection.state.ids).toEqual([]);
     wrapper.unmount();
   });
+
+  it('takes a Shift+click on the target of the header box, which Chromium drops when it extends a text selection, as a press on the box', async () => {
+    const selection = createTicketSelection();
+    const wrapper = table({ items, selection });
+    const target = wrapper.get('thead .col-check__target');
+    const all = wrapper.get<HTMLInputElement>('thead [data-part="select-all"]');
+    const press = new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true });
+    target.element.dispatchEvent(press);
+    expect(press.defaultPrevented, 'the target handles it, so no browser passes it on for a second press').toBe(true);
+    expect(selection.state.ids).toEqual(['a', 'b', 'c']);
+    await flushPromises();
+    expect(all.element.checked).toBe(true);
+    await target.trigger('click', { shiftKey: true });
+    expect(selection.state.ids).toEqual([]);
+    await flushPromises();
+    expect(all.element.checked).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('ignores a Shift+click on the target of the header box while the selection is locked', async () => {
+    const selection = createTicketSelection();
+    selection.lock(true);
+    const wrapper = table({ items, selection });
+    await wrapper.get('thead .col-check__target').trigger('click', { shiftKey: true });
+    expect(selection.state.ids).toEqual([]);
+    wrapper.unmount();
+  });
 });

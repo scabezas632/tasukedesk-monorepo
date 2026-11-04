@@ -5,6 +5,7 @@ import { message } from './support/messages';
 import { agent } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
+import { specialistOf } from './support/specialist';
 
 const row = (page: Page, number: string): Locator => page.getByRole('row').filter({ hasText: number });
 const detail = (page: Page): Locator => page.getByRole('region', { name: message('tickets.detail.label') });
@@ -501,14 +502,22 @@ test.describe('on a phone', () => {
 
     await test.step('a control reached with the keyboard is not covered by the foot', async () => {
       await pane.evaluate((element) => element.scrollTo({ top: 0 }));
-      const covered = await pane.evaluate((element) => {
+      const reached = await pane.evaluate((element) => {
         const foot = element.querySelector<HTMLElement>('[data-part="compose-foot"]');
-        const under = [...element.querySelectorAll<HTMLElement>('.detail__body a, .detail__body button')].find((candidate) => candidate.getBoundingClientRect().top > (foot?.getBoundingClientRect().top ?? 0));
-        if (under === undefined) return false;
+        if (foot === null) throw new Error('the foot is not there');
+        const under = [...element.querySelectorAll<HTMLElement>('.detail__body a, .detail__body button')].find((candidate) => candidate.getBoundingClientRect().top > foot.getBoundingClientRect().top);
+        if (under === undefined) return undefined;
+        // Far below the pane, focus() would centre the control by itself; lying on screen behind the foot, only the scroll margin moves it out.
+        const footBox = foot.getBoundingClientRect();
+        element.scrollTop += under.getBoundingClientRect().top - (footBox.top + (footBox.height - under.getBoundingClientRect().height) / 2);
+        const behind = under.getBoundingClientRect().top >= foot.getBoundingClientRect().top && under.getBoundingClientRect().bottom <= foot.getBoundingClientRect().bottom;
         under.focus();
-        return under.getBoundingClientRect().bottom > (foot?.getBoundingClientRect().top ?? 0);
+        return { behind, focused: document.activeElement === under, bottom: under.getBoundingClientRect().bottom, footTop: foot.getBoundingClientRect().top };
       });
-      expect(covered).toBe(false);
+      if (reached === undefined) throw new Error('no control lies below the foot, so this step would prove nothing');
+      expect(reached.behind, 'before the focus the control lies behind the foot').toBe(true);
+      expect(reached.focused, 'the control takes the focus').toBe(true);
+      expect(reached.bottom, 'the control stops above the foot').toBeLessThanOrEqual(reached.footTop);
     });
 
     await test.step('opening a composer takes the foot away, and «Cancelar» brings it back with the focus on the button', async () => {
@@ -521,11 +530,43 @@ test.describe('on a phone', () => {
 
     await test.step('in the wide ticket view the foot is at the bottom of the left column', async () => {
       await detail(page).locator('[data-part="expand"]').click();
-      const side = await box(detail(page).locator('.detail__side'));
-      const measured = await box(foot);
-      expect(measured.x + measured.width, 'left of the side column').toBeLessThanOrEqual(side.x);
-      expect(Math.abs(measured.y + measured.height - viewport.height), 'at the bottom of the screen').toBeLessThan(3);
+      await expect(detail(page).locator('[data-part="expand"]')).toHaveText(message('tickets.detail.reduce'));
+      await expect(page.locator('.workspace--full .queue')).toBeHidden();
+      await expect(async () => {
+        const side = await box(detail(page).locator('.detail__side'));
+        const measured = await box(foot);
+        expect(measured.x + measured.width, 'left of the side column').toBeLessThanOrEqual(side.x);
+        expect(Math.abs(measured.y + measured.height - viewport.height), 'at the bottom of the screen').toBeLessThan(3);
+      }).toPass({ timeout: 5_000 });
     });
+  });
+
+  test('says a refused move under the facts, across both of their columns', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { world, id, number } = await withTicket();
+    const tomas = await specialistOf(world);
+    const statuses = (await world.asAgent.statusesRead(world.productId)).statuses;
+    const named = (name: string): string => statuses.find((status) => status.name === name)?.id ?? '';
+    await world.asAgent.ticketsTransition(id, { statusId: named('En progreso') });
+    await world.asAgent.ticketEscalationsEscalate(id, { teamId: tomas.teamId, reason: 'Facturas en blanco', summary: 'El PDF sale vacío' });
+    await expect.poll(async () => {
+      const current = await world.asAgent.ticketsGet(id);
+      return current.viewer === 'AGENT' ? current.statusId : undefined;
+    }, { timeout: 20_000 }).toBe(named('En revisión interna'));
+    await world.asAgent.ticketsTransition(id, { statusId: named('En progreso') }); // the help desk takes it back by hand while the escalation is still open
+    await signIn(page, world.agent);
+    await open(page, number);
+
+    await statusSelect(page).selectOption({ label: 'Resuelto' });
+    const refused = detail(page).locator('[data-part="refused-moves"]');
+    await expect(refused).toContainText(message('escalations.panel.solvedBlocked'));
+    const facts = await detail(page).locator('.fields__facts').boundingBox();
+    const cell = await detail(page).locator('.fields__facts > .fields__row').first().boundingBox();
+    const note = await refused.boundingBox();
+    if (facts === null || cell === null || note === null) throw new Error('the facts and the note are on screen');
+    expect(cell.width, 'the facts lie in two columns').toBeLessThan(facts.width * 0.6);
+    expect(Math.abs(note.x - facts.x), 'the note starts with the first column').toBeLessThan(1);
+    expect(Math.abs(note.x + note.width - (facts.x + facts.width)), 'the note ends with the second column').toBeLessThan(1);
   });
 
   test('keeps the reply actions in sight on a phone, without horizontal scroll at 320 px', async ({ page }) => {
