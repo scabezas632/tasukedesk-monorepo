@@ -229,6 +229,8 @@ const mainLink = computed<RouteLocationRaw | undefined>(() => {
   return outcome?.kind === 'applied' && outcome.main !== undefined ? { path: `/${view.value ?? 'inbox'}/${outcome.main.id}`, query: route.query } : undefined;
 });
 
+/** The refresh keeps its place from the first moment, but it has nothing to read again until the list has loaded (a list that failed has its own retry) or the board exists. */
+const refreshable = computed(() => store.value?.state.status === 'ready' || board.value !== undefined);
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
 function refreshQueue(): void {
   void store.value?.refresh();
@@ -378,10 +380,11 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           @update:sort="(sort) => setFilters({ ...filters, sort })"
         />
         <UiButton
-          v-if="store?.state.status === 'ready' || board !== undefined"
+          v-if="productId !== undefined"
           class="queue__refresh"
           variant="quiet"
           data-part="refresh"
+          :disabled="!refreshable"
           :busy="store?.state.refreshing ?? false"
           @click="refreshQueue()"
         >
@@ -549,11 +552,28 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         >
           {{ t('inbox.stale') }}
         </p>
-        <UiState
-          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
-          kind="loading"
-          :title="t('inbox.loading')"
-        />
+        <template v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'">
+          <!-- The words stay for screen readers; what shows is the frame of the list, so nothing moves when the rows arrive. -->
+          <div class="sr-only">
+            <UiState
+              kind="loading"
+              :title="t('inbox.loading')"
+            />
+          </div>
+          <InboxTable
+            v-if="view"
+            :items="[]"
+            :lookup="lookup"
+            :now="now"
+            :selected-id="activeId"
+            :ticket-link="rowLink"
+            :sort="filters.sort"
+            menu
+            loading
+            :selection="selection"
+            @toggle-priority-sort="togglePrioritySort"
+          />
+        </template>
         <UiState
           v-else-if="store.state.status === 'error'"
           kind="error"

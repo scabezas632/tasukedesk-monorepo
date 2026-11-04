@@ -49,6 +49,46 @@ const table = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the table of the inbox', () => {
+  describe('while its list loads for the first time', () => {
+    const placeholders = (wrapper: ReturnType<typeof table>) => wrapper.findAll('[data-part="row-placeholder"]');
+
+    it('keeps the header and shows static rows that assistive technology does not read', () => {
+      const wrapper = table({ items: [], loading: true, menu: true, selection: createTicketSelection() });
+      expect(wrapper.findAll('thead th').length).toBeGreaterThan(0);
+      expect(placeholders(wrapper).length).toBeGreaterThanOrEqual(3);
+      for (const row of placeholders(wrapper)) {
+        expect(row.attributes('aria-hidden')).toBe('true');
+        expect(row.find('a, button, input').exists()).toBe(false);
+      }
+      wrapper.unmount();
+    });
+
+    it.each([
+      ['the inbox', { menu: true, selection: createTicketSelection() }],
+      ['a list with no menu and no boxes', {}],
+      ['the page of a customer', { hideClient: true }],
+      ['a list that names products', { products: [{ id: 'p', name: 'Producto' }] }],
+    ])('gives every placeholder row one cell per column of %s', (_, props) => {
+      const wrapper = table({ items: [], loading: true, ...props });
+      const columns = wrapper.findAll('thead th').length;
+      expect(placeholders(wrapper).length).toBeGreaterThan(0);
+      for (const row of placeholders(wrapper)) expect(row.findAll('td')).toHaveLength(columns);
+      wrapper.unmount();
+    });
+
+    it('offers no box for every loaded ticket: none is loaded yet', () => {
+      const wrapper = table({ items: [], loading: true, selection: createTicketSelection() });
+      expect(wrapper.get<HTMLInputElement>('[data-part="select-all"]').element.disabled).toBe(true);
+      wrapper.unmount();
+    });
+
+    it('shows no placeholder row once it has its list', () => {
+      const wrapper = table();
+      expect(placeholders(wrapper)).toHaveLength(0);
+      wrapper.unmount();
+    });
+  });
+
   it('is a table with a name, one row per ticket and the five columns', () => {
     const wrapper = table();
     expect(wrapper.get('table').attributes('aria-label')).toBe('Tickets');

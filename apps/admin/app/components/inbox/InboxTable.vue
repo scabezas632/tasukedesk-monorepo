@@ -26,7 +26,11 @@ import TicketRow from './TicketRow.vue';
  * With the page's `selection` (ADR-0084 §7, the inbox only: the pages of a company and of a contact mix products and take no bulk action) every row leads with the box of its ticket,
  * in a column of its own at every width, whose whole cell is the box's target; Shift+click marks the range in the order of the table, and the header has a box for every loaded ticket. What the
  * page says after a bulk action (`said`) goes in the same polite region.
+ * While its list loads for the first time (`loading`) the header stays and static rows hold the place of the tickets, each with the cells of the columns above, so they give way as real rows do. They say
+ * nothing to assistive technology and never animate; saying that the list is loading is the page's.
  */
+/** A handful of rows: enough to read as the list, and short enough to fit a phone. */
+const PLACEHOLDER_ROWS = 6;
 const props = withDefaults(
   defineProps<{
     items: readonly TicketListItem[];
@@ -46,6 +50,7 @@ const props = withDefaults(
     assignments?: TicketAssignments;
     selection?: TicketSelection;
     announcement?: { readonly key: string; readonly text: string };
+    loading?: boolean;
   }>(),
   {
     lookups: undefined,
@@ -60,6 +65,7 @@ const props = withDefaults(
     assignments: undefined,
     selection: undefined,
     announcement: undefined,
+    loading: false,
   },
 );
 defineEmits<{ 'toggle-priority-sort': [] }>();
@@ -162,7 +168,7 @@ function onAllTargetClick(event: MouseEvent): void {
               data-part="select-all"
               :checked="allMarked"
               :indeterminate="marked > 0 && !allMarked"
-              :disabled="selection.state.locked || undefined"
+              :disabled="selection.state.locked || loading || undefined"
               :aria-label="t('inbox.selection.selectAllLoaded')"
               @click="checkAll"
             >
@@ -227,6 +233,74 @@ function onAllTargetClick(event: MouseEvent): void {
         >
           <span class="sr-only">{{ t('inbox.table.actions') }}</span>
         </th>
+      </template>
+      <template v-if="loading">
+        <tr
+          v-for="line in PLACEHOLDER_ROWS"
+          :key="line"
+          class="row row--placeholder"
+          role="row"
+          aria-hidden="true"
+          data-part="row-placeholder"
+        >
+          <td
+            v-if="selection !== undefined"
+            class="row__check"
+            role="cell"
+          >
+            <span class="placeholder-box" />
+          </td>
+          <td
+            class="row__tape"
+            role="cell"
+          >
+            <span class="placeholder-tape" />
+          </td>
+          <td
+            class="row__summary"
+            role="cell"
+          >
+            <span
+              class="placeholder-bar"
+              data-part="placeholder-bar"
+            />
+            <span class="placeholder-bar placeholder-bar--second" />
+          </td>
+          <td
+            v-if="!hideClient"
+            class="row__client"
+            role="cell"
+          >
+            <span class="placeholder-bar" />
+          </td>
+          <td
+            class="row__seal"
+            role="cell"
+          >
+            <span class="placeholder-seal" />
+            <span class="placeholder-bar placeholder-bar--word" />
+          </td>
+          <td
+            v-if="products !== undefined"
+            class="row__product"
+            role="cell"
+          >
+            <span class="placeholder-bar" />
+          </td>
+          <td
+            class="row__assignee"
+            role="cell"
+          >
+            <span class="placeholder-bar" />
+          </td>
+          <td
+            v-if="menu"
+            class="row__menu"
+            role="cell"
+          >
+            <span class="placeholder-menu" />
+          </td>
+        </tr>
       </template>
       <TicketRow
         v-for="item in items"
@@ -316,6 +390,91 @@ function onAllTargetClick(event: MouseEvent): void {
 
 .col-menu {
   width: 3.25rem; /* the «⋯» button, a tap wide */
+}
+
+/* A row that holds the place of a ticket while the list loads: as tall as a real one at each width, static, in the quiet line colour. It has the classes of a real row, so the rules below and those of `QueueTable` lay it out; what `QueueRow` gives a real row it gets here. */
+.row--placeholder {
+  position: relative;
+  height: var(--row-height);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.row--placeholder > td {
+  padding: var(--space-1) var(--space-3);
+  vertical-align: middle;
+  min-width: 0;
+}
+
+.row--placeholder > td.row__tape {
+  padding: 0;
+}
+
+.row--placeholder > td.row__seal {
+  white-space: nowrap;
+}
+
+.placeholder-bar {
+  display: block;
+  max-width: 100%;
+  height: 0.75rem;
+  background: var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.row--placeholder:nth-child(3n + 1) .row__summary .placeholder-bar {
+  width: 70%;
+}
+
+.row--placeholder:nth-child(3n + 2) .row__summary .placeholder-bar {
+  width: 50%;
+}
+
+.row--placeholder:nth-child(3n) .row__summary .placeholder-bar {
+  width: 60%;
+}
+
+.placeholder-bar--second {
+  display: none;
+}
+
+.placeholder-bar--word {
+  display: inline-block;
+  width: 4.5rem;
+  margin-inline-start: var(--space-2);
+  vertical-align: middle;
+}
+
+.placeholder-box {
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  vertical-align: middle;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.placeholder-tape {
+  display: block;
+  width: 100%;
+  height: var(--row-height);
+  background: var(--color-surface-sunken);
+}
+
+.placeholder-seal {
+  display: inline-block;
+  width: 1.75rem;
+  height: 1.75rem;
+  vertical-align: middle;
+  border: 2px solid var(--color-line);
+  border-radius: 50%;
+}
+
+/* The «⋯» of a real row is a tap high and sets its height where it has a cell of its own; nothing shows in its place. */
+.placeholder-menu {
+  display: block;
+  height: var(--tap);
+  visibility: hidden;
 }
 
 /* The list gives way to what is beside it (the detail takes a fixed share of the screen): the less room, the fewer parts, always in the same order. The contact (the quiet second line of the client cell) goes
@@ -521,6 +680,33 @@ function onAllTargetClick(event: MouseEvent): void {
   .inbox :deep(tr.row > td.row__menu) {
     position: static;
     opacity: 1;
+  }
+
+  /* The block of a placeholder is as tall as a ticket whose summary takes its two lines, the usual one at this width: the summary with its padding (55px, its number's face sets the lines), the assignee a control high. */
+  .inbox :deep(tr.row--placeholder > td.row__summary) {
+    display: grid;
+    align-content: center;
+    gap: var(--space-2);
+    min-height: 3.4375rem;
+  }
+
+  .placeholder-bar--second {
+    display: block;
+    width: 40%;
+  }
+
+  .inbox :deep(tr.row--placeholder > td.row__assignee) {
+    display: grid;
+    align-content: center;
+    min-height: var(--control-height);
+  }
+
+  .row--placeholder .row__assignee .placeholder-bar {
+    width: 4.5rem;
+  }
+
+  .placeholder-tape {
+    width: var(--band-width);
   }
 }
 </style>

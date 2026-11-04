@@ -258,3 +258,154 @@ test.describe('the list beside an open ticket', () => {
     });
   });
 });
+
+test.describe('the list while it loads for the first time', () => {
+  const placeholder = (page: Page): Locator => page.locator('[data-part="row-placeholder"]');
+  const refresh = (page: Page): Locator => page.locator('[data-part="refresh"]');
+
+  /** Holds every read of the list until the test lets them go, then answers with `answer`, or as the API does. */
+  async function holdList(page: Page, answer?: { status: number }): Promise<() => void> {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname === '/api/tickets',
+      async (route) => {
+        await gate;
+        if (answer === undefined) await route.continue();
+        else await route.fulfill({ status: answer.status, json: { code: 'UNKNOWN' } });
+      },
+    );
+    return release;
+  }
+
+  /** The tops of what must not move: the tools of the head, the filter bar, and what opens the list (its first row, or the visible state before this change). */
+  async function tops(page: Page): Promise<{ tools: number; filters: number; firstRow: number }> {
+    return page.evaluate(async () => {
+      await document.fonts.ready;
+      const top = (selector: string): number => Math.round((document.querySelector(selector)?.getBoundingClientRect().top ?? -1) * 10) / 10;
+      return { tools: top('.queue__tools'), filters: top('.queue .filters'), firstRow: top(document.querySelector('.queue tbody tr') ? '.queue tbody tr' : '.queue .state') };
+    });
+  }
+
+  for (const [name, width, beside] of [
+    ['the wide list', 1600, false],
+    ['the list at 1440 px', 1440, false],
+    ['the list beside an open ticket', 1440, true],
+    ['the list beside an open ticket on a very wide screen', 1920, true],
+    ['the list that the detail replaces', 1024, false],
+    ['a phone', 390, false],
+    ['the smallest phone', 320, false],
+  ] as const) {
+    test(`keeps the frame of ${name}: nothing moves when the rows arrive, and the placeholders are as tall as they are`, async ({ page }) => {
+      const world = await seedWorkspace();
+      const [first] = await twoTickets(world);
+      await world.openTicket({ body: 'Una duda sobre la exportación', subject: 'Exportar las obras a una planilla de cálculo con todos sus datos' }); // on a phone its summary takes the two lines a row can have
+      await page.setViewportSize({ width, height: 900 });
+      const release = await holdList(page);
+      await signIn(page, world.agent);
+      if (beside) await page.goto(`/inbox/${first.id}`);
+      await expect(page.locator('.queue .filters')).toBeVisible();
+      if (beside) await expect(page.getByRole('region', { name: message('tickets.detail.label') }).locator('[data-part="number"]')).toHaveText(first.number);
+      await expect(page.locator('.queue tbody tr, .queue .state').first()).toBeAttached();
+      const before = await tops(page);
+
+      const heights = await test.step('while it loads', async () => {
+        const held = page.locator('.queue [role="status"][aria-busy="true"]');
+        await expect(held).toHaveText(message('inbox.loading'));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
+        return placeholder(page).evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().height));
+      });
+
+      release();
+      await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(3);
+      expect(await tops(page), 'the toolbar, the filters and the first row stay where they were').toEqual(before);
+
+      expect(heights.length).toBeGreaterThanOrEqual(3);
+      const real = await page.locator('tbody [data-ticket-id]').evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().height));
+      const tallest = Math.max(...real);
+      for (const height of heights) expect(Math.abs(height - tallest), `a placeholder of ${height} px against a row of ${tallest} px`).toBeLessThanOrEqual(1);
+      await expect(placeholder(page)).toHaveCount(0);
+      await expect(refresh(page)).toBeEnabled();
+    });
+  }
+
+  test('holds static rows that assistive technology skips, a waiting refresh, and the tokens of each theme', async ({ page }) => {
+    const world = await seedWorkspace();
+    await twoTickets(world);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await holdList(page);
+    await signIn(page, world.agent);
+    await expect(placeholder(page).first()).toBeVisible();
+    await expect(refresh(page)).toBeDisabled();
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(1); // the header alone
+    expect(await placeholder(page).first().evaluate((row) => row.getAnimations({ subtree: true }).length), 'nothing shimmers').toBe(0);
+    const bar = placeholder(page).first().locator('.row__summary [data-part="placeholder-bar"]');
+    const painted = (): Promise<string> => bar.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const light = await painted();
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    expect(await painted(), 'the bar follows the theme').not.toBe(light);
+  });
+
+  test('keeps the refresh and the toolbar in place when the list fails, on a phone too', async ({ page }) => {
+    const world = await seedWorkspace();
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const release = await holdList(page, { status: 500 });
+      if (width === 1440) await signIn(page, world.agent);
+      else await page.goto('/inbox');
+      await expect(page.locator('.queue .filters')).toBeVisible();
+      const before = await tops(page);
+      release();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(placeholder(page)).toHaveCount(0);
+      await expect(refresh(page)).toBeVisible();
+      const after = await tops(page);
+      expect({ tools: after.tools, filters: after.filters }).toEqual({ tools: before.tools, filters: before.filters });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+
+  test('leaves the rows on screen while a loaded list is refreshed', async ({ page }) => {
+    const world = await seedWorkspace();
+    await twoTickets(world);
+    await signIn(page, world.agent);
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(2);
+    const release = await holdList(page);
+    await refresh(page).click();
+    await expect(refresh(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(2);
+    await expect(placeholder(page)).toHaveCount(0);
+    release();
+    await expect(refresh(page)).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('shows no table placeholders on the board', async ({ page }) => {
+    const world = await seedWorkspace();
+    await twoTickets(world);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const release = await holdList(page);
+    await signIn(page, world.agent);
+    await page.goto('/inbox?layout=kanban');
+    await expect(page.locator('section[data-status-id]').first()).toBeVisible();
+    await expect(placeholder(page)).toHaveCount(0);
+    release();
+    await expect(page.locator('section[data-status-id] [data-ticket-id]')).toHaveCount(2);
+    await expect(placeholder(page)).toHaveCount(0);
+  });
+
+  test('follows the discarded list too, and its toolbar stays when it turns out empty', async ({ page }) => {
+    const world = await seedWorkspace();
+    await page.setViewportSize({ width: 320, height: 800 });
+    const release = await holdList(page);
+    await signIn(page, world.agent);
+    await page.goto('/discarded');
+    await expect(placeholder(page).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
+    const before = await tops(page);
+    release();
+    await expect(placeholder(page)).toHaveCount(0);
+    await expect(page.getByText(message('inbox.empty.discarded.title'))).toBeVisible();
+    const after = await tops(page);
+    expect({ tools: after.tools, filters: after.filters }).toEqual({ tools: before.tools, filters: before.filters });
+  });
+});

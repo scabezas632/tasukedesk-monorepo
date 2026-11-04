@@ -38,7 +38,7 @@ let route: { params: Record<string, string>; query: Record<string, string>; path
 let listCalls: number;
 let listOutcome: Array<() => unknown>;
 let workspace: { products: { status: ReturnType<typeof ref<string>>; error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> }; productList: ReturnType<typeof ref<unknown[]>>; productId: ReturnType<typeof ref<string | undefined>> };
-let directoryState: { error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn> };
+let directoryState: { error: ReturnType<typeof ref<unknown>>; refresh: ReturnType<typeof vi.fn>; ready: ReturnType<typeof ref<boolean>> };
 let currentView: ReturnType<typeof ref<string>>;
 let replace: ReturnType<typeof vi.fn>;
 let listQueries: unknown[];
@@ -53,7 +53,7 @@ beforeEach(() => {
   listQueries = [];
   head = undefined;
   workspace = { products: { status: ref('success'), error: ref(undefined), refresh: vi.fn() }, productList: ref([{ id: 'p', name: 'Producto Uno', prefix: 'UNO', active: true }]), productId: ref<string | undefined>('p') };
-  directoryState = { error: ref(undefined), refresh: vi.fn() };
+  directoryState = { error: ref(undefined), refresh: vi.fn(), ready: ref(true) };
   const api = vi.fn((url: string, options?: { query?: unknown }) => {
     // The menus of the rows read the workflow version of the tickets ahead (ADR-0064 §4): not a read of the list.
     if (url.includes('/workflow-versions/')) return Promise.resolve({ id: 'w1', number: 1, productId: 'p', publishedAt: '2026-10-01T00:00:00.000Z', transitions: [] });
@@ -75,7 +75,7 @@ beforeEach(() => {
     usePolling: () => undefined,
     useTicketCache: () => ({ prefetch: vi.fn() }),
     useWorkspace: () => ({ ...workspace, view: currentView, agent: ref(undefined) }),
-    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: directoryState.error, refresh: directoryState.refresh }),
+    useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: directoryState.ready, error: directoryState.error, refresh: directoryState.refresh }),
   });
 });
 afterEach(() => {
@@ -92,6 +92,83 @@ describe('the title of the browser tab', () => {
     await flushPromises();
     expect(head?.title()).toBe(es.shell.queue[view]);
     expect(wrapper.find('h1').text()).toBe(es.shell.queue[view]);
+    wrapper.unmount();
+  });
+});
+
+describe('the queue page while its list loads for the first time', () => {
+  /** An answer of the list that stays pending until the test lets it go. */
+  function heldList(): (answer: () => unknown) => void {
+    let release: (answer: () => unknown) => void = () => undefined;
+    const held = new Promise<() => unknown>((resolve) => (release = resolve));
+    listOutcome = [() => held.then((answer) => answer())];
+    return (answer) => release(answer);
+  }
+  const placeholders = (wrapper: ReturnType<typeof mountPage>) => wrapper.findAll('[data-part="row-placeholder"]');
+  const refresh = (wrapper: ReturnType<typeof mountPage>) => wrapper.find<HTMLButtonElement>('[data-part="refresh"]');
+
+  it('keeps the frame of the list: the header, the static rows and the refresh, which waits for the list', async () => {
+    const release = heldList();
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.findAll('thead th').length).toBeGreaterThan(0);
+    expect(placeholders(wrapper).length).toBeGreaterThanOrEqual(3);
+    expect(refresh(wrapper).exists()).toBe(true);
+    expect(refresh(wrapper).element.disabled).toBe(true);
+
+    release(() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null }));
+    await flushPromises();
+    expect(placeholders(wrapper)).toHaveLength(0);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(refresh(wrapper).element.disabled).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('still says it is loading, as a busy status, for screen readers only', async () => {
+    heldList();
+    const wrapper = mountPage();
+    await flushPromises();
+    const status = wrapper.get('[role="status"]');
+    expect(status.text()).toBe(es.inbox.loading);
+    expect(status.attributes('aria-busy')).toBe('true');
+    expect(status.element.closest('.sr-only')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it('keeps the refresh in its place when the list cannot be read, and the retry still reads it', async () => {
+    listOutcome = [() => Promise.reject(problem('RATE_LIMITED'))];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.text()).toContain(es.errors.RATE_LIMITED);
+    expect(placeholders(wrapper)).toHaveLength(0);
+    expect(refresh(wrapper).exists()).toBe(true);
+    expect(refresh(wrapper).element.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('leaves the rows on screen while a loaded list is refreshed', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    heldList();
+    await refresh(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(placeholders(wrapper)).toHaveLength(0);
+    expect(wrapper.find('[role="status"][aria-busy="true"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows a board that waits for its columns no table placeholders, and says it is loading in sight', async () => {
+    route.query = { layout: 'kanban' };
+    directoryState.ready.value = false;
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(placeholders(wrapper)).toHaveLength(0);
+    expect(wrapper.find('table').exists()).toBe(false);
+    const status = wrapper.get('[role="status"]');
+    expect(status.text()).toBe(es.inbox.loading);
+    expect(status.element.closest('.sr-only')).toBeNull();
     wrapper.unmount();
   });
 });
