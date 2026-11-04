@@ -88,6 +88,103 @@ test.describe('the SLA in the inbox', () => {
     });
   });
 
+  // DESIGN.md, The Tape-Is-Priority Rule: the urgent badges wear the warning and error colors in both themes, a clock beside their words, and take no more room upward than the neutral one.
+  test('a badge at risk and a breached one keep their own colors and the height of a calm one, even at their longest on a phone', async ({ page }) => {
+    test.setTimeout(240_000);
+    const { world, breached, onTime } = await oneBreachedOneOnTime();
+    const now = Date.parse(breached.dueAt) + 125 * 60_000;
+    await page.clock.setFixedTime(new Date(now));
+    // The third state comes from the list's own answer: at risk needs most of a target gone by, and nothing in the wording depends on how long the suite waited for it.
+    await page.route(
+      (url) => url.pathname === '/api/tickets',
+      async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items: { id: string; sla?: { firstResponse: { standing: string; dueAt: string | null } } }[] };
+        for (const item of body.items) {
+          if (item.id === onTime.id && item.sla) item.sla.firstResponse = { ...item.sla.firstResponse, standing: 'AT_RISK', dueAt: new Date(now + 135 * 60_000).toISOString() };
+        }
+        await route.fulfill({ response, json: body });
+      },
+    );
+    await signIn(page, world.agent);
+    const urgent = row(page, breached.number).locator('[data-part="sla-badge"]');
+    const atRisk = row(page, onTime.number).locator('[data-part="sla-badge"]');
+    await expect(atRisk.locator('[data-part="sla-text"]')).toHaveText(message('tickets.sla.badge.atRisk', { time: '2 h 15 min' }));
+
+    const paint = (badge: typeof urgent) =>
+      badge.evaluate((node) => {
+        const probe = document.createElement('span');
+        node.parentElement?.append(probe);
+        const resolve = (name: string): string => {
+          probe.style.color = `var(${name})`;
+          return getComputedStyle(probe).color;
+        };
+        const style = getComputedStyle(node);
+        const painted = { background: style.backgroundColor, edge: style.borderTopColor, edgeWidth: style.borderTopWidth, ink: style.color };
+        const tokens = { warningBg: resolve('--color-warning-bg'), warningLine: resolve('--color-warning-line'), errorBg: resolve('--color-error-bg'), errorLine: resolve('--color-error-line'), ink: resolve('--color-ink') };
+        probe.remove();
+        return { painted, tokens };
+      });
+
+    for (const theme of ['light', 'dark']) {
+      await test.step(`in the ${theme} theme each badge paints its own tokens`, async () => {
+        await page.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        const risk = await paint(atRisk);
+        expect(risk.painted).toEqual({ background: risk.tokens.warningBg, edge: risk.tokens.warningLine, edgeWidth: '1px', ink: risk.tokens.ink });
+        const late = await paint(urgent);
+        expect(late.painted).toEqual({ background: late.tokens.errorBg, edge: late.tokens.errorLine, edgeWidth: '2px', ink: late.tokens.ink });
+      });
+    }
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+
+    const heightOf = async (badge: typeof urgent): Promise<number | undefined> => (await badge.boundingBox())?.height;
+    // A calm badge is the same element in the neutral tone, without the clock, laid in the same place.
+    const calm = await atRisk.evaluate((node) => {
+      const probe = node.cloneNode(true) as HTMLElement;
+      probe.setAttribute('class', (node.getAttribute('class') ?? '').replace(/sla--\w+/, 'sla--onTime'));
+      probe.querySelector('svg')?.remove();
+      node.parentElement?.append(probe);
+      const { height } = probe.getBoundingClientRect();
+      probe.remove();
+      return height;
+    });
+    expect(calm).toBeGreaterThan(0);
+
+    await test.step('the clock and the heavier edge do not make a badge taller than a calm one, nor grow its row', async () => {
+      expect(await heightOf(urgent)).toBe(calm);
+      expect(await heightOf(atRisk)).toBe(calm);
+      const rowHeight = async (): Promise<number | undefined> => (await row(page, onTime.number).boundingBox())?.height;
+      const withClock = await rowHeight();
+      await atRisk.locator('svg').evaluate((node) => node.remove());
+      expect(await rowHeight(), 'the row is as tall as without the clock').toBe(withClock);
+      await page.reload();
+      await expect(atRisk.locator('svg')).toBeVisible();
+    });
+
+    await test.step('on a 320 px phone the longest words and the clock stay inside the badge and the row', async () => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await expect(atRisk).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways').toBe(true);
+      for (const [number, badge] of [[onTime.number, atRisk], [breached.number, urgent]] as const) {
+        const [rowBox, badgeBox] = await Promise.all([row(page, number).boundingBox(), badge.boundingBox()]);
+        expect(rowBox && badgeBox && badgeBox.x + badgeBox.width <= rowBox.x + rowBox.width + 0.5, `the badge of ${number} stays inside its row`).toBe(true);
+        expect(await badge.evaluate((node) => node.scrollWidth <= node.clientWidth), `the words of ${number} stay inside the badge`).toBe(true);
+      }
+    });
+
+    await test.step('in the ticket header the badge keeps the same height', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await row(page, breached.number).locator('[data-part="number"]').click();
+      const header = page.locator('.head__line [data-part="sla-badge"]');
+      await expect(header).toBeVisible();
+      expect(await heightOf(header)).toBe(calm);
+    });
+  });
+
   // ADR-0058 §3: on an escalated ticket the agent marks the reply that waits for the customer, and the mark travels through the BFF with the reply.
   test('a reply marked «Esperar respuesta del cliente» on an escalated ticket carries the mark, and goes without it once the API refuses it @critical', async ({ page }) => {
     const world = await seedWorkspace();

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { EscalationSla, TicketSla } from '@tasuke/sdk';
 import { formatDateTime } from '../../utils/format';
+import UiIcon from '../ui/UiIcon.vue';
 import { LEVEL_SLA_TITLES, TICKET_SLA_TITLES, slaBadge, slaBadgeText, slaBadgeTitle } from '../../utils/sla-badge';
 import type { Translate } from '../../utils/sla-badge';
 
@@ -23,6 +24,7 @@ const badge = computed(() => {
   if (sla !== undefined && 'take' in sla) return slaBadge(sla, props.now, { withMet: props.withMet, order: LEVEL_CLOCKS });
   return slaBadge(sla, props.now, { withMet: props.withMet, order: CUSTOMER_CLOCKS });
 });
+const urgent = computed(() => badge.value?.tone === 'atRisk' || badge.value?.tone === 'breached');
 const text = computed(() => (badge.value === undefined ? '' : slaBadgeText(badge.value, translate)));
 const titles = computed(() => (props.sla != null && 'take' in props.sla ? LEVEL_SLA_TITLES : TICKET_SLA_TITLES));
 const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTitle(badge.value, translate, (iso) => formatDateTime(iso, locale.value), titles.value)));
@@ -37,15 +39,21 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
     :data-tone="badge.tone"
     :title="title"
   >
+    <UiIcon
+      v-if="urgent"
+      name="clock"
+      :size="14"
+    />
     <span class="sr-only">{{ t(`tickets.sla.clock.${badge.clock}`) }}:</span>
     <span data-part="sla-text">{{ text }}</span>
   </span>
 </template>
 
 <style scoped>
-/* A small label in the ink of the planner: the words carry the meaning, the fill only repeats it (the tape colors, so the urgent red already means "now"). */
+/* A small label in the ink of the planner: the words carry the meaning, the fill and the clock only repeat it. It sits beside the priority tape, so it never takes a tape color (DESIGN.md). */
 .sla {
   display: inline-flex;
+  gap: var(--space-1);
   align-items: center;
   max-width: 100%;
   padding: 0 var(--space-2);
@@ -60,16 +68,20 @@ const title = computed(() => (badge.value === undefined ? undefined : slaBadgeTi
 }
 
 .sla--atRisk {
-  color: var(--triage-normal-ink);
-  background: var(--triage-normal);
-  border-color: var(--triage-normal-ink);
+  color: var(--color-ink);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-line);
 }
 
+/* The edge is 1 px wider than the others: the line and the padding give that pixel back, so the badge keeps its height. */
 .sla--breached {
+  padding: 0 calc(var(--space-2) - 1px);
   font-weight: 800;
-  color: var(--triage-urgent-ink);
-  background: var(--triage-urgent);
-  border-color: var(--triage-urgent);
+  line-height: calc(1.25rem - 2px);
+  color: var(--color-ink);
+  background: var(--color-error-bg);
+  border-color: var(--color-error-line);
+  border-width: 2px;
 }
 
 .sla--paused {

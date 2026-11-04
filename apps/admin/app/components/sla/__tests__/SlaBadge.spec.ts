@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mount } from '@vue/test-utils';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EscalationSla, EscalationSlaClock, TicketSla, TicketSlaClock } from '@tasuke/sdk';
@@ -54,6 +57,38 @@ describe('the SLA badge', () => {
     const detail = badge(sla(met, met), { withMet: true });
     expect(detail.get('[data-part="sla-text"]').text()).toBe('Cumplido');
     expect(detail.get('[data-part="sla-badge"]').attributes('title')).toBe('Resolución · cumplida el 15 oct 2026, 10:30');
+  });
+
+  it('carries a clock hidden from assistive technology only at risk and breached, so urgency never rests on color', () => {
+    const urgent = [badge(sla({ standing: 'AT_RISK', dueAt: at(40) })), badge(sla({ standing: 'BREACHED', dueAt: at(-75), breachedAt: at(-75) }))];
+    for (const wrapper of urgent) expect(wrapper.get('[data-part="sla-badge"] svg').attributes('aria-hidden')).toBe('true');
+    const calm = [badge(sla({ dueAt: at(135) })), badge(sla({ state: 'PAUSED', standing: 'PAUSED', dueAt: null }, met)), badge(sla(met, met), { withMet: true })];
+    for (const wrapper of calm) expect(wrapper.find('svg').exists()).toBe(false);
+  });
+
+  // DESIGN.md, The Tape-Is-Priority Rule: the badge sits beside the tape, so it never borrows a color of the tape.
+  describe('its colors', () => {
+    const style = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../SlaBadge.vue'), 'utf8').split('<style')[1] ?? '';
+    const rule = (selector: string): string => style.split(`${selector} {`)[1]?.split('}')[0] ?? '';
+
+    it('uses no color of the priority tape', () => {
+      expect(style).not.toBe('');
+      expect(style).not.toContain('--triage-');
+    });
+
+    it('paints a clock at risk as a warning, in the normal ink', () => {
+      expect(rule('.sla--atRisk')).toContain('background: var(--color-warning-bg);');
+      expect(rule('.sla--atRisk')).toContain('border-color: var(--color-warning-line);');
+      expect(rule('.sla--atRisk')).toContain('color: var(--color-ink);');
+    });
+
+    it('paints a breached clock as an error with a 2 px edge, heavier, in the normal ink', () => {
+      expect(rule('.sla--breached')).toContain('background: var(--color-error-bg);');
+      expect(rule('.sla--breached')).toContain('border-color: var(--color-error-line);');
+      expect(rule('.sla--breached')).toContain('border-width: 2px;');
+      expect(rule('.sla--breached')).toContain('font-weight: 800;');
+      expect(rule('.sla--breached')).toContain('color: var(--color-ink);');
+    });
   });
 
   // ADR-0058 §6: an escalation has two level clocks, to take it and to resolve it, worded by the same rule; the take clock is the first target.
