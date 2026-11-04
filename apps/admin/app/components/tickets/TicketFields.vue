@@ -13,7 +13,8 @@ import TagChips from '../tags/TagChips.vue';
 import { tagViews } from '../../utils/tags';
 
 /**
- * The facts of an open ticket, each once, as label and value rows in its header: Tema, Equipo, Prioridad, Asignado a and Estado. A fact the agent may change is its control, changed in
+ * The facts of an open ticket, each once, in its header: two columns of cells with the label above the value (Tema, Etiquetas; Equipo, Prioridad; Asignado a, Estado), one column where two
+ * would not fit. A value that does not fit its cell is cut, with the whole of it in its `title` (and in the options of a native select). A fact the agent may change is its control, changed in
  * place (`triage`: topic, priority and assignee, ADR-0063; `transition`: the status, along the workflow); one they may not is text. The team is always text. The API decides: a move it
  * refused stays in the status select, disabled, with the reason in words under it, and a select snaps back to what the ticket says until the ticket changes. It does not talk to the API.
  */
@@ -92,6 +93,7 @@ function pickStatus(value: string): void {
     class="fields"
     data-part="fields"
   >
+    <div class="fields__facts">
     <div class="fields__row">
       <span
         :id="topicLabelId"
@@ -105,6 +107,7 @@ function pickStatus(value: string): void {
         data-part="change-topic"
         aria-haspopup="dialog"
         :aria-labelledby="`${topicLabelId} ${topicValueId}`"
+        :title="topic"
         :disabled="busy || undefined"
         @click="emit('change-topic')"
       >
@@ -117,6 +120,7 @@ function pickStatus(value: string): void {
         v-else
         class="fields__value"
         data-part="topic"
+        :title="topic"
       >{{ topic }}</span>
     </div>
 
@@ -156,6 +160,7 @@ function pickStatus(value: string): void {
       <span
         class="fields__value"
         data-part="team"
+        :title="team"
       >{{ team }}</span>
     </div>
 
@@ -176,6 +181,7 @@ function pickStatus(value: string): void {
         <span
           class="fields__value"
           data-part="priority"
+          :title="t(`tickets.priority.${ticket.priority}`)"
         >{{ t(`tickets.priority.${ticket.priority}`) }}</span>
       </template>
     </div>
@@ -197,6 +203,7 @@ function pickStatus(value: string): void {
         <span
           class="fields__value"
           data-part="assignee"
+          :title="assignee"
         >{{ assignee }}</span>
       </template>
     </div>
@@ -219,6 +226,7 @@ function pickStatus(value: string): void {
         <span
           class="fields__value"
           data-part="status-text"
+          :title="statusName"
         >{{ statusName }}</span>
       </template>
     </div>
@@ -242,26 +250,39 @@ function pickStatus(value: string): void {
         {{ reason }}
       </li>
     </ul>
+    </div>
   </div>
 </template>
 
 <style scoped>
 /*
- * Label and value rows: one column of labels as wide as the longest, one of values. Each row and each UiSelect lend their label and control to the grid, so a select and a text line up
- * the same way, at 390 px and in the side pane alike. A note (a refused move, no way out) sits under the value it speaks of.
+ * The cells of the facts: two columns, a label above its value, so a select and a text line up the same way. The header decides, not the screen: only where two columns would leave a select too
+ * short to read (a 320 px phone beside the seal) the facts collapse to one. A 390 px phone keeps two, so the first message stays on the first screen. A note (a refused move, no way out) takes
+ * the whole width under them.
  */
 .fields {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
+  container-type: inline-size;
   margin: 0;
   font-size: var(--text-sm);
 }
 
-.fields__row,
-.fields__row :deep(.field) {
-  display: contents;
+.fields__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+@container (max-width: 15rem) {
+  .fields__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.fields__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .fields__label,
@@ -274,33 +295,39 @@ function pickStatus(value: string): void {
 }
 
 .fields__value {
-  display: flex;
-  align-items: center;
   min-width: 0;
-  min-height: var(--control-height);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  line-height: var(--control-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* A select keeps the width of its longest option, never wider than its column. */
+/* A select fills its cell, whatever its longest option; what does not fit ends in an ellipsis (assets/css/base.css). */
 .fields__row :deep(.field__control) {
-  justify-self: start;
-  max-width: 100%;
+  align-self: stretch;
+  width: 100%;
+  field-sizing: fixed;
 }
 
 /* The topic opens a dialog, but it reads like the selects beside it: the same border, height, chevron and type (assets/css/base.css). */
 .fields__picker {
-  justify-self: start;
-  max-width: 100%;
+  width: 100%;
   min-height: var(--control-height);
   padding: 0 1.75rem 0 var(--space-2);
   font-size: var(--text-sm);
   color: var(--color-ink);
   text-align: start;
-  overflow-wrap: anywhere;
   background: var(--color-surface) var(--chevron-down) no-repeat right 0.5rem center / 1rem;
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+.fields__picker > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fields__picker:disabled {
@@ -344,7 +371,7 @@ function pickStatus(value: string): void {
 }
 
 .fields__note {
-  grid-column: 2;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--color-ink-muted);
 }

@@ -61,8 +61,8 @@ const api = useApi();
 
 /** The message to split and the ticket it was asked for: a confirmation only counts for the ticket it was opened on. */
 /**
- * The composer open below the thread, if any: none when a ticket opens. A button for each composer the agent may use opens it, one at a time; «Cancelar» closes it, and so does a
- * note or a reply that was sent (emptied first). A closed composer stays mounted and hidden (`v-show`: out of the tab order and of the accessibility tree), so its draft, text and
+ * The composer open below the thread, if any: none when a ticket opens. A button for each composer the agent may use, at the foot of the ticket, opens it; while one is open the foot is gone, so its
+ * own actions are the only ones. «Cancelar» closes it, and so does a note or a reply that was sent (emptied first). A closed composer stays mounted and hidden (`v-show`: out of the tab order and of the accessibility tree), so its draft, text and
  * files, is there again when it reopens; the key of each composer by ticket drops the drafts when another ticket opens. An undone reply opens the reply composer to give its text back.
  */
 type Composing = 'reply' | 'note';
@@ -312,7 +312,7 @@ async function undoReply(messageId: string): Promise<void> {
   await replyComposer.value?.restore(undone.body, undone.bodyFormat, undone.attachments);
 }
 
-/** Opens a composer, the field focused; the other one closes. */
+/** Opens a composer, the field focused. */
 async function openComposer(which: Composing): Promise<void> {
   composing.value = which;
   await nextTick();
@@ -321,6 +321,15 @@ async function openComposer(which: Composing): Promise<void> {
 /** Closes the open composer («Cancelar», its draft kept), or only `which` after its send: one that ends after the agent switched to the other composer does not close it. */
 function closeComposer(which?: Composing): void {
   if (which === undefined || composing.value === which) composing.value = undefined;
+}
+/** «Cancelar»: the buttons of the foot return with the composer gone, and the focus goes back to the one that opened it. */
+const replyOpener = useTemplateRef<{ $el: HTMLElement }>('replyOpener');
+const noteOpener = useTemplateRef<{ $el: HTMLElement }>('noteOpener');
+async function cancelComposer(): Promise<void> {
+  const opener = composing.value === 'reply' ? replyOpener : noteOpener;
+  closeComposer();
+  await nextTick();
+  opener.value?.$el.focus();
 }
 async function resendReply(messageId: string): Promise<void> {
   replyBusy.value = messageId;
@@ -638,33 +647,14 @@ const onTouchEnd = (event: TouchEvent): void => {
           </template>
         </TicketActivity>
         <div
-          v-if="capabilities.note || capabilities.reply || capabilities.replyLocked"
+          v-if="composing !== undefined"
           class="detail__compose"
         >
           <UiButton
-            v-if="capabilities.note"
-            variant="secondary"
-            data-part="open-note"
-            :aria-expanded="composing === 'note' ? 'true' : 'false'"
-            @click="openComposer('note')"
-          >
-            {{ t('tickets.composer.openNote') }}
-          </UiButton>
-          <UiButton
-            v-if="capabilities.reply || capabilities.replyLocked"
-            variant="secondary"
-            data-part="open-reply"
-            :aria-expanded="composing === 'reply' ? 'true' : 'false'"
-            @click="openComposer('reply')"
-          >
-            {{ t('tickets.composer.openReply') }}
-          </UiButton>
-          <UiButton
-            v-if="composing !== undefined"
             variant="link"
             class="detail__compose-close"
             data-part="close-composer"
-            @click="closeComposer()"
+            @click="cancelComposer"
           >
             {{ t('tickets.composer.close') }}
           </UiButton>
@@ -690,6 +680,36 @@ const onTouchEnd = (event: TouchEvent): void => {
           :busy="store.state.busy"
           @submit="addNote"
         />
+      </div>
+      <!--
+        The foot stays in sight while the conversation scrolls (sticky in the one scroll of the pane), so it lies outside the conversation. What it offers is what `capabilitiesOf` allows. The
+        reply is the main move only where it can be sent: a read-only mailbox keeps the way to its locked composer, which says why, as a secondary button.
+      -->
+      <div
+        v-if="composing === undefined && (capabilities.note || capabilities.reply || capabilities.replyLocked)"
+        class="detail__foot"
+        data-part="compose-foot"
+      >
+        <UiButton
+          v-if="capabilities.reply || capabilities.replyLocked"
+          ref="replyOpener"
+          :variant="capabilities.reply ? 'action' : 'secondary'"
+          data-part="open-reply"
+          aria-expanded="false"
+          @click="openComposer('reply')"
+        >
+          {{ t('tickets.composer.openReply') }}
+        </UiButton>
+        <UiButton
+          v-if="capabilities.note"
+          ref="noteOpener"
+          variant="secondary"
+          data-part="open-note"
+          aria-expanded="false"
+          @click="openComposer('note')"
+        >
+          {{ t('tickets.composer.openNote') }}
+        </UiButton>
       </div>
       </div>
       </div>
@@ -879,16 +899,39 @@ const onTouchEnd = (event: TouchEvent): void => {
   padding: var(--space-3) var(--space-4) 0;
 }
 
-/* The buttons that open the composers, under the thread; «Cancelar» at the far end while one is open. */
+/* «Cancelar», at the far end above the composer that is open. */
 .detail__compose {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
 }
 
 .detail__compose-close {
   margin-inline-start: auto;
+}
+
+/* The buttons that open the composers: docked at the foot of the one scroll of the ticket (the pane, the left column when widened, the page on a phone), on a rule and no shadow. */
+.detail__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+}
+
+/* At 320 px the two buttons give up padding to stay on one row: a foot of two rows would take a sixth of the screen. */
+@media (max-width: 23.99rem) {
+  .detail__foot .btn {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* A control reached with the keyboard stops above the foot, never under it. */
+.detail :deep(:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable])) {
+  scroll-margin-block-end: calc(var(--tap) + 2 * var(--space-2) + var(--space-2));
 }
 
 .detail :deep(.state) {

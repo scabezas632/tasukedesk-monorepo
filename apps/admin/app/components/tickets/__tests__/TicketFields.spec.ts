@@ -30,6 +30,36 @@ describe('the facts of the ticket', () => {
     expect(labels(fields({}, { capabilities: readOnly }))).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
   });
 
+  it('are one cell each, its label above its value or control, so they lie in pairs: Tema and Etiquetas, Equipo and Prioridad, Asignado a and Estado', () => {
+    const wrapper = fields();
+    const cells = wrapper.findAll('.fields__facts > .fields__row');
+    expect(cells.map((cell) => cell.find('.fields__label, .field__label').text())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);
+    for (const cell of cells) {
+      const label = cell.get('.fields__label, .field__label').element;
+      const value = cell.get('[data-part="change-topic"], [data-part="ticket-tags"], [data-part="team"], select').element;
+      expect(label.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING, 'the label comes first').toBeTruthy();
+    }
+    wrapper.unmount();
+  });
+
+  it('keep the whole value of a text or of the topic at hand when it does not fit its cell', () => {
+    const path = `Acceso${es.common.pathSeparator}Problema de Login`;
+    const editable = fields({ topicId: 't2' });
+    expect(editable.get('[data-part="change-topic"]').attributes('title')).toBe(path);
+    expect(editable.get('[data-part="team"]').attributes('title')).toBe('Mesa de ayuda');
+    editable.unmount();
+    const read = fields({ topicId: 't2' }, { capabilities: readOnly });
+    for (const [part, value] of [['topic', path], ['priority', 'Alta'], ['assignee', 'Ada Agent'], ['status-text', 'Nuevo']] as const) expect(read.get(`[data-part="${part}"]`).attributes('title')).toBe(value);
+    read.unmount();
+  });
+
+  it('list a refused move under the facts, not inside a cell', () => {
+    const wrapper = fields({}, { blocked: { 's-wait': { code: 'TRANSITION_NOT_ALLOWED', reason: undefined } } });
+    expect(wrapper.find('.fields__row [data-part="refused-moves"]').exists()).toBe(false);
+    expect(wrapper.find('.fields__facts > [data-part="refused-moves"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('are read as text by who may change none of them', () => {
     const wrapper = fields({}, { capabilities: readOnly });
     expect(wrapper.find('select').exists()).toBe(false);

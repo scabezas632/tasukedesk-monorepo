@@ -398,8 +398,8 @@ test.describe('on a phone', () => {
     });
   });
 
-  // T7: each fact once, on a label and value row of the header, changed in place; the actions in the top bar beside the way back and the arrows; nothing between the header and the conversation.
-  test('keeps each fact on its own label and value row, and the actions on the top bar of a phone @critical', async ({ page }) => {
+  // T7: each fact once in the header, changed in place; the actions in the top bar beside the way back and the arrows; nothing between the header and the conversation.
+  test('keeps the facts in pairs with each label above its value, and the actions on the top bar of a phone @critical', async ({ page }) => {
     const viewport = { width: 390, height: 844 };
     await page.setViewportSize(viewport);
     // A first message made here, short and fixed, so that what is measured is the layout and not the length of a seed or the fonts of a machine.
@@ -423,15 +423,15 @@ test.describe('on a phone', () => {
       await expect(detail(page).locator('[data-part="back"]')).toHaveAccessibleName(message('tickets.detail.back'));
     });
 
-    await test.step('each fact is a label and its value on one row, the values lined up', async () => {
+    await test.step('the facts lie in pairs at this width, each label above its value', async () => {
       const labels = detail(page).locator('[data-part="fields"]').locator('.fields__label, .field__label');
       await expect(labels).toHaveText([message('tickets.detail.topic'), message('tags.ticket.label'), message('tickets.detail.team'), message('tickets.actions.priority'), message('tickets.actions.assignee'), message('tickets.actions.status')]);
       const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="ticket-tags"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
       const valueBoxes = await Promise.all(values.map((value) => box(value)));
       for (const [index, value] of valueBoxes.entries()) {
         const label = await box(labels.nth(index));
-        expect(Math.abs(middle(label) - middle(value)), `row ${index}: label and value on one row`).toBeLessThan(8);
-        expect(Math.abs(value.x - valueBoxes[0]!.x), `row ${index}: the values line up`).toBeLessThan(2);
+        expect(label.y + label.height, `fact ${index}: the label is above its value`).toBeLessThanOrEqual(value.y + 1);
+        if (index % 2 === 1) expect(Math.abs(value.y - valueBoxes[index - 1]!.y), `facts ${index - 1} and ${index} share a row`).toBeLessThan(2);
       }
     });
 
@@ -452,6 +452,95 @@ test.describe('on a phone', () => {
         expect(head.y + head.height, `the ${part} of the first message ends inside the viewport`).toBeLessThanOrEqual(viewport.height);
       }
     });
+  });
+
+  // The ticket pane: the facts in pairs, the reply as the main action in sight while the conversation scrolls, and a control reached with the keyboard never under the foot.
+  test('keeps the facts in pairs and the reply actions docked at the foot of the pane', async ({ page }) => {
+    const viewport = { width: 1440, height: 900 };
+    await page.setViewportSize(viewport);
+    const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola, necesito ayuda.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const pane = page.locator('.workspace__detail');
+    const foot = detail(page).locator('[data-part="compose-foot"]');
+    const reply = foot.locator('[data-part="open-reply"]');
+    const box = async (locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
+      await expect(locator).toBeVisible();
+      const measured = await locator.boundingBox();
+      if (measured === null) throw new Error('the element is visible but has no box');
+      return measured;
+    };
+    const paneBottom = async (): Promise<number> => {
+      const measured = await box(pane);
+      return measured.y + measured.height;
+    };
+
+    await test.step('the facts lie in pairs, each label above its value', async () => {
+      const values = [detail(page).locator('[data-part="change-topic"]'), detail(page).locator('[data-part="ticket-tags"]'), detail(page).locator('[data-part="team"]'), detail(page).getByLabel(message('tickets.actions.priority'), { exact: true }), assigneeSelect(page), statusSelect(page)];
+      const boxes = await Promise.all(values.map((value) => box(value)));
+      for (const [left, right] of [[0, 1], [2, 3], [4, 5]] as const) {
+        expect(Math.abs(boxes[left]!.y - boxes[right]!.y), `facts ${left} and ${right} share a row`).toBeLessThan(2);
+        expect(boxes[right]!.x, `fact ${right} is to the right of fact ${left}`).toBeGreaterThanOrEqual(boxes[left]!.x + boxes[left]!.width);
+      }
+    });
+
+    await test.step('the first message starts higher than the 697 px it started at', async () => {
+      const first = await box(detail(page).getByRole('article', { name: message('tickets.message.customerOf', { author: 'Jane Customer' }) }));
+      expect(first.y).toBeLessThan(697);
+    });
+
+    await test.step('the foot stays at the bottom of the pane at either end of the scroll, the reply first', async () => {
+      const buttons = foot.locator('button');
+      await expect(buttons).toHaveText([message('tickets.composer.openReply'), message('tickets.composer.openNote')]);
+      for (const top of [0, 100_000]) {
+        await pane.evaluate((element, to) => element.scrollTo({ top: to }), top);
+        const measured = await box(foot);
+        expect(Math.abs(measured.y + measured.height - (await paneBottom())), `at scroll ${top}`).toBeLessThan(3);
+      }
+    });
+
+    await test.step('a control reached with the keyboard is not covered by the foot', async () => {
+      await pane.evaluate((element) => element.scrollTo({ top: 0 }));
+      const covered = await pane.evaluate((element) => {
+        const foot = element.querySelector<HTMLElement>('[data-part="compose-foot"]');
+        const under = [...element.querySelectorAll<HTMLElement>('.detail__body a, .detail__body button')].find((candidate) => candidate.getBoundingClientRect().top > (foot?.getBoundingClientRect().top ?? 0));
+        if (under === undefined) return false;
+        under.focus();
+        return under.getBoundingClientRect().bottom > (foot?.getBoundingClientRect().top ?? 0);
+      });
+      expect(covered).toBe(false);
+    });
+
+    await test.step('opening a composer takes the foot away, and «Cancelar» brings it back with the focus on the button', async () => {
+      await reply.click();
+      await expect(foot).toHaveCount(0);
+      await expect(detail(page).locator('[data-part="reply-composer"]')).toContainText(message('tickets.replyComposer.heading'));
+      await detail(page).locator('[data-part="close-composer"]').click();
+      await expect(reply).toBeFocused();
+    });
+
+    await test.step('in the wide ticket view the foot is at the bottom of the left column', async () => {
+      await detail(page).locator('[data-part="expand"]').click();
+      const side = await box(detail(page).locator('.detail__side'));
+      const measured = await box(foot);
+      expect(measured.x + measured.width, 'left of the side column').toBeLessThanOrEqual(side.x);
+      expect(Math.abs(measured.y + measured.height - viewport.height), 'at the bottom of the screen').toBeLessThan(3);
+    });
+  });
+
+  test('keeps the reply actions in sight on a phone, without horizontal scroll at 320 px', async ({ page }) => {
+    const { world, number } = await withTicket({ subject: 'Sin acceso', body: `Hola.\n\n${'Una línea más del mensaje del cliente.\n\n'.repeat(40)}` });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await signIn(page, world.agent);
+    await open(page, number);
+    const foot = detail(page).locator('[data-part="compose-foot"]');
+    for (const top of [0, 100_000]) {
+      await page.evaluate((to) => window.scrollTo({ top: to }), top);
+      await expect(foot).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const cells = await detail(page).locator('.fields__facts > .fields__row').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().x));
+    expect(new Set(cells.map((x) => Math.round(x))).size, 'one column').toBe(1);
   });
 
   test('has no horizontal scroll at 320 px', async ({ page }) => {

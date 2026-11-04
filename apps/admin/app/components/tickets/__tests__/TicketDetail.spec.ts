@@ -55,7 +55,7 @@ function installApi(): void {
   heldCounts = [];
   holdSubject = undefined;
   undoneFiles = undefined;
-  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }) };
+  const tickets: Record<string, ReturnType<typeof ticket>> = { tk1: ticket({ id: 'tk1', number: 'IBU-1' }), tk2: ticket({ id: 'tk2', number: 'IBU-2' }), tk3: ticket({ id: 'tk3', number: 'IBU-3', escalationAccess: true }), tk5: ticket({ id: 'tk5', number: 'IBU-5', productAccess: true, assigneeId: 'a2' }), tk6: ticket({ id: 'tk6', number: 'IBU-6', assigneeAccess: true, assigneeId: 'a1' }), tk4: ticket({ id: 'tk4', number: 'IBU-4', contact: { contactId: 'ct1', displayName: 'Jane Customer', companyId: 'c1', addressBounce: { bouncedAt: '2026-10-07T15:00:00.000Z', code: 'UNKNOWN_RECIPIENT' } } }), tk7: ticket({ id: 'tk7', number: 'IBU-7', messages: [...ticket().messages, scheduledReply] }), tk8: ticket({ id: 'tk8', number: 'IBU-8', reviewAutomationRules: true }), tk9: ticket({ id: 'tk9', number: 'IBU-9', productAccess: true, statusCategory: 'CLOSED', tagIds: ['tg-churn'] }), tk0: ticket({ id: 'tk0', number: 'IBU-10', mailboxReadOnly: true }) };
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if (url.endsWith('/customer-open-tickets')) {
@@ -862,20 +862,19 @@ describe('the composers of the open ticket', () => {
     wrapper.unmount();
   });
 
-  it('opens the composer of the button pressed, its field focused, and switches to the other one', async () => {
+  it('opens the composer of the button pressed, its field focused, and the other one after «Cancelar»', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     await flushPromises();
     expect(shown(reply(wrapper))).toBe(true);
     expect(shown(note(wrapper))).toBe(false);
-    expect(wrapper.get('[data-part="open-reply"]').attributes('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(fieldOf(reply(wrapper)).element);
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     await flushPromises();
     expect(shown(reply(wrapper))).toBe(false);
     expect(shown(note(wrapper))).toBe(true);
-    expect(wrapper.get('[data-part="open-reply"]').attributes('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(fieldOf(note(wrapper)).element);
     wrapper.unmount();
   });
@@ -909,6 +908,7 @@ describe('the composers of the open ticket', () => {
     expect(shown(reply(wrapper))).toBe(false);
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(text(note(wrapper))).toBe(''); // a sent note leaves no draft behind
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     expect(text(reply(wrapper))).toBe('');
     wrapper.unmount();
@@ -982,15 +982,18 @@ describe('the composers of the open ticket', () => {
     wrapper.unmount();
   });
 
-  it('keeps the draft of each composer when the agent switches between them', async () => {
+  it('keeps the draft of each composer when the agent goes from one to the other', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
     await wrapper.get('[data-part="open-note"]').trigger('click');
     await write(note(wrapper), 'Una nota a medias');
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     await write(reply(wrapper), 'Una respuesta a medias');
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(text(note(wrapper))).toBe('Una nota a medias');
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     expect(text(reply(wrapper))).toBe('Una respuesta a medias');
     wrapper.unmount();
@@ -1001,14 +1004,108 @@ describe('the composers of the open ticket', () => {
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     await write(reply(wrapper), 'Para el primer ticket');
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     await write(note(wrapper), 'Nota del primer ticket');
     await wrapper.setProps({ ticketId: 'tk2' });
     await flushPromises();
     await wrapper.get('[data-part="open-reply"]').trigger('click');
     expect(text(reply(wrapper))).toBe('');
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
     await wrapper.get('[data-part="open-note"]').trigger('click');
     expect(text(note(wrapper))).toBe('');
+    wrapper.unmount();
+  });
+});
+
+// The reply is the main move of the view: it stays in sight at the foot of the pane while the conversation scrolls. What is offered is still what `capabilitiesOf` allows (golden rule 1).
+describe('the foot of the open ticket', () => {
+  const foot = (wrapper: ReturnType<typeof mountDetail>) => wrapper.find('[data-part="compose-foot"]');
+  const opened = async (ticketId: string) => {
+    const wrapper = mountDetail(ticketId);
+    await flushPromises();
+    return wrapper;
+  };
+
+  it('offers the reply first, as the main action, and the note after it, as a secondary one', async () => {
+    const wrapper = await opened('tk1');
+    const buttons = foot(wrapper).findAll('button');
+    expect(buttons.map((button) => button.attributes('data-part'))).toEqual(['open-reply', 'open-note']);
+    expect(buttons[0]!.classes()).toContain('btn--action');
+    expect(buttons[1]!.classes()).toContain('btn--secondary');
+    wrapper.unmount();
+  });
+
+  it('is a direct part of the ticket, outside the conversation, so it can stay in sight over the whole scroll of the pane', async () => {
+    const wrapper = await opened('tk1');
+    expect(wrapper.find('.detail__body [data-part="compose-foot"]').exists()).toBe(false);
+    expect(wrapper.get('.detail__main').find('[data-part="compose-foot"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('sits at the foot of the left column of the widened ticket, under the conversation', async () => {
+    const wrapper = mount(TicketDetail, { props: { ticketId: 'tk1', me, lookup, now: NOW, canGoPrevious: true, canGoNext: true, showBack: false, canExpand: true, expanded: true }, attachTo: document.body });
+    await flushPromises();
+    const main = wrapper.get('.detail__main');
+    expect([...main.element.children].at(-1)).toBe(wrapper.get('[data-part="compose-foot"]').element);
+    expect(wrapper.get('.detail__side').find('[data-part="compose-foot"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each(['open-reply', 'open-note'])('goes away while the composer of %s is open, so the actions of the composer are the only ones, and returns with «Cancelar», the focus on the button that opened it', async (part) => {
+    const wrapper = await opened('tk1');
+    await wrapper.get(`[data-part="${part}"]`).trigger('click');
+    await flushPromises();
+    expect(foot(wrapper).exists()).toBe(false);
+    expect(wrapper.find('[data-part="open-reply"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="open-note"]').exists()).toBe(false);
+    await wrapper.get('[data-part="close-composer"]').trigger('click');
+    await flushPromises();
+    expect(foot(wrapper).exists()).toBe(true);
+    expect(wrapper.find('[data-part="close-composer"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get(`[data-part="${part}"]`).element);
+    wrapper.unmount();
+  });
+
+  it('returns once a note was sent', async () => {
+    const wrapper = await opened('tk1');
+    await wrapper.get('[data-part="open-note"]').trigger('click');
+    const composer = wrapper.get('[data-part="note-composer"]');
+    await write(composer, 'Revisar logs');
+    await composer.trigger('submit');
+    await flushPromises();
+    expect(foot(wrapper).exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('goes away when an undone reply gives its text back in the composer', async () => {
+    const wrapper = await opened('tk7');
+    await wrapper.get('[data-part="undo"]').trigger('click');
+    await flushPromises();
+    expect(foot(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers a specialist who is the assignee the note alone, never a reply', async () => {
+    const wrapper = mountDetail('tk6', { ...me, teamIds: ['technology'] });
+    await flushPromises();
+    expect(foot(wrapper).findAll('button').map((button) => button.attributes('data-part'))).toEqual(['open-note']);
+    expect(foot(wrapper).find('.btn--action').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([['through an escalation', 'tk3'], ['as an agent of the product', 'tk5'], ['when it is closed', 'tk9']])('is not there for who may neither reply nor add a note, %s', async (_, ticketId) => {
+    const wrapper = await opened(ticketId);
+    expect(foot(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps the way to the locked composer of a read-only mailbox, but not as the main action: the API refuses that reply', async () => {
+    const wrapper = await opened('tk0');
+    const buttons = foot(wrapper).findAll('button');
+    expect(buttons.map((button) => button.attributes('data-part'))).toEqual(['open-reply', 'open-note']);
+    expect(buttons[0]!.classes()).toContain('btn--secondary');
+    expect(foot(wrapper).find('.btn--action').exists()).toBe(false);
     wrapper.unmount();
   });
 });

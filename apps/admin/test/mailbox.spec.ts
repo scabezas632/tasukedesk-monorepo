@@ -87,6 +87,7 @@ test.describe('the support mailbox', () => {
       await detail(page).locator('[data-part="open-reply"]').click();
       await expect(composer(page)).toBeDisabled();
       await expect(detail(page).locator('[data-part="send-reply"]')).toBeDisabled();
+      await detail(page).locator('[data-part="close-composer"]').click();
       await detail(page).locator('[data-part="open-note"]').click();
       await expect(detail(page).getByRole('textbox', { name: message('tickets.note.heading') })).toBeEnabled();
     });
