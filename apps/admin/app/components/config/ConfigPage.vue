@@ -146,6 +146,11 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   padding: var(--space-5) var(--space-5) var(--space-6);
 }
 
+/* One edge per screen: this frame's. A list of tickets on it drops the inset the inbox gives its sheet, so it lines up with the header and the tabs. */
+.cfg :deep(.queue-sheet) {
+  margin-inline: 0;
+}
+
 .cfg__crumbs {
   margin-bottom: calc(-1 * var(--space-2));
 }

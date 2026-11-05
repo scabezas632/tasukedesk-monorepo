@@ -41,6 +41,10 @@ const headingId = `card-${useId()}`;
 .config-card {
   display: grid;
   gap: var(--space-4);
+}
+
+/* The card reaches the edge of the page; what it holds keeps a form's width. Its foot, under a line, runs the width of the card. */
+.config-card > :slotted(:not(.cfg-card__foot)) {
   max-width: 48rem;
 }
 

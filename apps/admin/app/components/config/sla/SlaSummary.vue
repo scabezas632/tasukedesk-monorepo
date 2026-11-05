@@ -105,11 +105,11 @@ const onOff = (value: boolean): string => t(value ? 'config.sla.summary.on' : 'c
 .summary {
   display: grid;
   gap: var(--space-4);
-  max-width: 56rem;
   min-width: 0;
 }
 
 .summary__note {
+  max-width: 70ch;
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-muted);

@@ -79,6 +79,7 @@ async function save(): Promise<void> {
   <div class="panel">
     <UiState
       v-if="identity === null || identity === undefined"
+      class="panel__empty"
       kind="empty"
       :title="t('config.identity.empty.title')"
       :description="t('config.identity.empty.text')"
@@ -242,12 +243,17 @@ async function save(): Promise<void> {
   justify-items: start;
 }
 
+/* The surfaces reach the edge of the page; the controls under them stay at the start. */
+.panel__empty,
+.facts {
+  justify-self: stretch;
+}
+
 .facts {
   display: grid;
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-4);
-  min-width: min(100%, 28rem);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);

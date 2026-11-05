@@ -263,7 +263,6 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 .sla {
   display: grid;
   gap: var(--space-4);
-  max-width: 56rem;
   min-width: 0;
 }
 
@@ -276,6 +275,7 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 }
 
 .sla__notice ul {
+  max-width: 70ch;
   margin: var(--space-2) 0 0;
   padding-inline-start: var(--space-4);
 }
@@ -288,6 +288,12 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 .sla__enabling {
   margin: var(--space-2) 0 0;
   font-weight: 700;
+}
+
+/* The form and the line above each section reach the edge of the page; the fields keep their own width. */
+.sla__form > :not(.sla__section),
+.sla__section > * {
+  max-width: 56rem;
 }
 
 .sla__form {
