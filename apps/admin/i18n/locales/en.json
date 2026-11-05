@@ -2432,6 +2432,7 @@
     "sla": {
       "title": "SLA",
       "description": "The service times of this product: the business calendar the clocks count on, the policies with their customer and escalation targets, and the policy of each company.",
+      "measurementTitle": "SLA measurement",
       "enabled": "Measure this product's SLA",
       "pauseOnHold": "Pause while on internal hold",
       "pauseOnHoldHint": "Stops the customer's clock while the ticket is in a status of the «On hold» category, for example while it is escalated to another team. It is off by default, so the delay of an escalation still counts for the customer.",

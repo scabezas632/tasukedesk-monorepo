@@ -41,6 +41,43 @@ const submit = async (wrapper: W): Promise<void> => {
 };
 
 describe('the SLA configuration of a product (ADR-0058)', () => {
+  it('opens with the switch in a card of its own, with the title and the state tag', () => {
+    const { wrapper } = make();
+    const first = wrapper.get('[data-part="sla-form"]').element.firstElementChild;
+    expect(first?.getAttribute('data-part')).toBe('sla-measurement');
+    const card = wrapper.get('[data-part="sla-measurement"]');
+    expect(card.classes()).toContain('cfg-card');
+    expect(card.get('h2').text()).toBe(sla.measurementTitle);
+    expect(card.find('[data-part="sla-enabled"]').exists()).toBe(true);
+  });
+
+  it('the state tag says the saved state, not the unsaved tick of the switch', async () => {
+    const { wrapper } = make();
+    const tag = () => wrapper.get('[data-part="sla-measurement"] [data-part="state-tag"]');
+    expect(tag().text()).toBe(es.common.stateTag.off);
+    await wrapper.get('[data-part="sla-enabled"] input').setValue(true);
+    expect(tag().text()).toBe(es.common.stateTag.off);
+    await wrapper.setProps({ settings: { ...SLA, enabled: true } });
+    expect(tag().text()).toBe(es.common.stateTag.on);
+  });
+
+  it('puts the targets line and the calendar on surfaces of their own', () => {
+    const { wrapper } = make();
+    const surfaces = wrapper.findAll('[data-part="sla-form"] .cfg-card');
+    expect(surfaces).toHaveLength(3);
+    expect(surfaces[1]?.find('[data-part="sla-targets-moved"]').exists()).toBe(true);
+    expect(surfaces[2]?.get('h2').text()).toBe(sla.calendar.title);
+    expect(surfaces[2]?.find('[data-part="sla-time-zone"]').exists()).toBe(true);
+  });
+
+  it('shows how changes apply in the shared notice, right before the save button', () => {
+    const { wrapper } = make();
+    const notice = wrapper.get('[data-part="sla-notice"]');
+    expect(notice.classes()).toContain('notice--info');
+    expect(notice.text()).toContain(sla.notice.title);
+    expect(wrapper.get('[data-part="sla-save"]').element.previousElementSibling).toBe(notice.element);
+  });
+
   it('says how changes apply: not to tickets created before, targets only for clocks that start later, the calendar to the time still to run (ADR-0059)', () => {
     const { wrapper } = make();
     const notice = wrapper.get('[data-part="sla-notice"]');

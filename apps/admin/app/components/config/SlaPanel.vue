@@ -7,6 +7,9 @@ import { sectionMessageKey, slaForm, slaRefusal, slaRequest, targetsForm } from 
 import type { IntervalInput, SlaErrors, SlaForm, SlaRefusal, SlaSaveOutcome, SlaSection, Weekday } from '../../utils/sla';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiNotice from '../ui/UiNotice.vue';
+import UiStateTag from '../ui/UiStateTag.vue';
+import ConfigCard from './ConfigCard.vue';
 import ConfigDialog from './ConfigDialog.vue';
 import SlaHolidays from './sla/SlaHolidays.vue';
 import SlaSchedule from './sla/SlaSchedule.vue';
@@ -14,8 +17,9 @@ import SlaSchedule from './sla/SlaSchedule.vue';
 /**
  * The «General» tab of the SLA of a product (ADR-0058, ADR-0060 §2): whether it is measured, the pause while on hold (off by default, §3) and the business calendar (zone,
  * weekly hours, holidays), which all the policies of the product share. The targets belong to the policies and are edited in their tab; the whole-SLA PUT still carries
- * the default policy's targets, so it sends them as they were last read, unchanged. It says how a change applies (ADR-0059) before it is saved. The form checks only the
- * shape; the API judges the rest and its refusal is said on the section it names.
+ * the default policy's targets, so it sends them as they were last read, unchanged. It says how a change applies (ADR-0059) before it is saved: the notice sits right above
+ * the save button. The state tag says what is saved, not the unsaved tick of the switch. The form checks only the shape; the API judges the rest and its refusal is said on
+ * the section it names.
  */
 const props = defineProps<{ productId: string; productName: string; settings: ProductSla; save: (request: UpdateProductSlaRequest) => Promise<SlaSaveOutcome> }>();
 const { t, te } = useI18n();
@@ -101,40 +105,23 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
     class="sla"
     :aria-label="t('config.sla.title')"
   >
-    <div
-      class="sla__notice"
-      role="note"
-      data-part="sla-notice"
-      :aria-labelledby="`${id}-notice`"
-    >
-      <h2
-        :id="`${id}-notice`"
-        class="sla__notice-title"
-      >
-        {{ t('config.sla.notice.title') }}
-      </h2>
-      <ul>
-        <li>{{ t('config.sla.notice.notRetroactive') }}</li>
-        <li>{{ t('config.sla.notice.targets') }}</li>
-        <li>{{ t('config.sla.notice.calendar') }}</li>
-      </ul>
-      <p
-        v-if="turningOn"
-        class="sla__enabling"
-        data-part="sla-notice-enabling"
-        aria-live="polite"
-      >
-        {{ t('config.sla.notice.enabling') }}
-      </p>
-    </div>
-
     <form
       class="sla__form"
       data-part="sla-form"
       novalidate
       @submit.prevent="submit"
     >
-      <div class="sla__switches">
+      <div
+        class="sla__card cfg-card"
+        data-part="sla-measurement"
+      >
+        <header class="sla__head">
+          <h2>
+            {{ t('config.sla.measurementTitle') }}
+          </h2>
+          <UiStateTag :state="settings.enabled ? 'on' : 'off'" />
+        </header>
+        <div class="sla__switches">
         <UiCheckbox
           v-model="form.enabled"
           :label="t('config.sla.enabled')"
@@ -153,21 +140,23 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
             {{ t('config.sla.pauseOnHoldHint') }}
           </p>
         </div>
+        </div>
       </div>
 
-      <section
-        class="sla__section"
-        :aria-labelledby="`${id}-calendar`"
-      >
-        <h3
-          :id="`${id}-calendar`"
-          class="sla__heading"
+      <div class="sla__card cfg-card">
+        <p
+          class="sla__note"
+          data-part="sla-targets-moved"
         >
-          {{ t('config.sla.calendar.title') }}
-        </h3>
-        <p class="sla__note">
-          {{ t('config.sla.calendar.description') }}
+          {{ t('config.sla.general.targetsMoved') }}
         </p>
+      </div>
+
+      <ConfigCard
+        class="sla__section"
+        :title="t('config.sla.calendar.title')"
+        :purpose="t('config.sla.calendar.description')"
+      >
         <div
           class="sla__zone"
           data-part="sla-time-zone"
@@ -211,16 +200,31 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
           :error="sectionError('holidays')"
           @update:holidays="setHolidays"
         />
-      </section>
-
-      <p
-        class="sla__note"
-        data-part="sla-targets-moved"
-      >
-        {{ t('config.sla.general.targetsMoved') }}
-      </p>
+      </ConfigCard>
 
       <div class="sla__actions">
+        <UiNotice
+          class="sla__notice"
+          tone="info"
+          role="note"
+          data-part="sla-notice"
+          :title="t('config.sla.notice.title')"
+          :aria-label="t('config.sla.notice.title')"
+        >
+          <ul>
+            <li>{{ t('config.sla.notice.notRetroactive') }}</li>
+            <li>{{ t('config.sla.notice.targets') }}</li>
+            <li>{{ t('config.sla.notice.calendar') }}</li>
+          </ul>
+          <p
+            v-if="turningOn"
+            class="sla__enabling"
+            data-part="sla-notice-enabling"
+            aria-live="polite"
+          >
+            {{ t('config.sla.notice.enabling') }}
+          </p>
+        </UiNotice>
         <p
           v-if="formError"
           class="sla__error"
@@ -267,22 +271,13 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 }
 
 .sla__notice {
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
+  justify-self: stretch;
 }
 
 .sla__notice ul {
   max-width: 70ch;
-  margin: var(--space-2) 0 0;
+  margin: var(--space-1) 0 0;
   padding-inline-start: var(--space-4);
-}
-
-.sla__notice-title {
-  margin: 0;
-  font-size: var(--text-base);
 }
 
 .sla__enabling {
@@ -290,34 +285,45 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
   font-weight: 700;
 }
 
-/* The form and the line above each section reach the edge of the page; the fields keep their own width. */
-.sla__form > :not(.sla__section),
-.sla__section > * {
-  max-width: 56rem;
+/* The form's fields keep the width they have inside a card that reaches the edge of the page: its head runs the width of the card, the rest keeps the measure. */
+.sla__form {
+  --config-card-measure: 56rem;
+
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
-.sla__form {
+.sla__card {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-3);
   min-width: 0;
+}
+
+.sla__card > :not(.sla__head) {
+  max-width: var(--config-card-measure);
+}
+
+.sla__section {
+  min-width: 0;
+}
+
+.sla__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.sla__head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
 }
 
 .sla__switches {
   display: grid;
   gap: var(--space-2);
-}
-
-.sla__section {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-  padding-block-start: var(--space-4);
-  border-top: 1px solid var(--color-line);
-}
-
-.sla__heading {
-  margin: 0;
-  font-size: var(--text-lg);
 }
 
 .sla__note {

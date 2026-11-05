@@ -69,7 +69,7 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/product/identity', surface: '.facts' },
   { path: '/product/statuses', surface: '.cfg-table' },
   { path: '/product/topics', surface: '.cfg-table' },
-  { path: '/product/sla', surface: '.sla__notice' },
+  { path: '/product/sla', surface: '[data-part="sla-measurement"]' },
   { path: '/product/sla', tab: 'config.sla.tabs.policies', surface: '.policies__item' },
   { path: '/product/sla', tab: 'config.sla.tabs.companies', surface: '.companies__list' },
   { path: '/product/automations', surface: '.automations__list' },
@@ -223,10 +223,10 @@ test.describe('the right edge of a configuration screen', () => {
       await expect(page.locator('[data-part="sla-form"]')).toBeVisible();
       const seen = await page.evaluate(() => ({
         edge: document.querySelector('.cfg > .cfg__head')?.getBoundingClientRect().right ?? 0,
-        sections: [...document.querySelectorAll('.sla__section')].map((section) => section.getBoundingClientRect().right),
-        contents: [...document.querySelectorAll('.sla__form > :not(.sla__section), .sla__section > *')].map((element) => element.getBoundingClientRect().width),
+        sections: [...document.querySelectorAll('[data-part="sla-form"] .cfg-card, [data-part="sla-notice"]')].map((section) => section.getBoundingClientRect().right),
+        contents: [...document.querySelectorAll('[data-part="sla-form"] .cfg-card > :not(header)')].map((element) => element.getBoundingClientRect().width),
       }));
-      expect(seen.sections.length).toBeGreaterThan(0);
+      expect(seen.sections.length).toBe(4);
       for (const right of seen.sections) expect(Math.abs(right - seen.edge), 'a section reaches the edge').toBeLessThanOrEqual(TOLERANCE);
       expect(seen.contents.length).toBeGreaterThan(0);
       for (const width of seen.contents) expect(width, 'what it holds keeps the width of the form').toBeLessThanOrEqual(56 * rem + TOLERANCE);

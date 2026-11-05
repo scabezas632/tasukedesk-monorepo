@@ -2432,6 +2432,7 @@
     "sla": {
       "title": "SLA",
       "description": "Los plazos de atención de este producto: el calendario laboral con el que cuentan los relojes, las políticas con sus metas para el cliente y para las derivaciones, y la política de cada empresa.",
+      "measurementTitle": "Medición del SLA",
       "enabled": "Medir el SLA de este producto",
       "pauseOnHold": "Pausar en espera interna",
       "pauseOnHoldHint": "Detiene el reloj del cliente mientras el ticket está en un estado de categoría «En pausa», por ejemplo mientras está derivado a otro equipo. Viene desactivado: así la demora de una derivación sigue contando para el cliente.",
