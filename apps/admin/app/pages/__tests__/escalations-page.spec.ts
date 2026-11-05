@@ -82,12 +82,15 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const refusal = (code: string) => () => Promise.reject(Object.assign(new Error(code), { data: { data: { code } } }));
 
 describe('the queue of escalations', () => {
-  it('says where the screen is, the product above the title, in the frame and width of the configuration screens', async () => {
+  it('is a work view: the title and the filters in the head of the queue, with no description and no configuration frame', async () => {
     answers['GET /api/escalations'] = () => ({ items: [], nextCursor: null, tickets: {} });
     const wrapper = mount(QueuePage, { attachTo: document.body, global: { stubs } });
     await flushPromises();
-    expect(wrapper.get('section.cfg [data-part="context"]').text()).toBe('Portal de obras');
-    expect(wrapper.get('section.cfg h1').text()).toBe(es.escalations.queue.title);
+    expect(wrapper.get('[data-part="queue-head"] h1').text()).toBe(es.escalations.queue.title);
+    expect(wrapper.find('[data-part="queue-head"] #queue-team').exists()).toBe(true);
+    expect(wrapper.find('[data-part="queue-head"] #queue-state').exists()).toBe(true);
+    expect(wrapper.find('section.cfg').exists()).toBe(false);
+    expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

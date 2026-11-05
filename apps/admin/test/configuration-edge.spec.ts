@@ -62,7 +62,7 @@ const sidewaysOverflow = (page: Page): Promise<number> => page.evaluate(() => {
 interface Screen { readonly path: string; readonly tab?: string; readonly surface: string }
 
 /**
- * Every screen in the frame. Left out: the workflow canvas (full-bleed) and the escalation queues, which change next.
+ * Every screen in the frame. Left out: the workflow canvas (full-bleed). The escalation queues are work views, outside this frame (`QueueFrame`).
  */
 const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/product/teams', surface: '.cfg-table' },

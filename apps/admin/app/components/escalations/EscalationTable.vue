@@ -7,7 +7,7 @@ import QueueTable from '../queue/QueueTable.vue';
 import EscalationRow from './EscalationRow.vue';
 
 /**
- * Escalations as the inbox shows tickets (`QueueTable`): one dense line per escalation, the priority tape first, then the ticket. A team's queue (ADR-0055 §1, `variant: 'queue'`) goes on with the state, the
+ * Escalations as the inbox shows tickets (`QueueTable`): one dense line per escalation, the priority tape first, then the ticket. A team's queue (ADR-0055 §1, `variant: 'queue'`) goes on with the state and its SLA badge, the
  * level, who took it and when it opened, and a row opens the escalation; the order is the API's (the nearest due level clock first). «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) goes on
  * with the target team, the state with its SLA badge and the age (in the `closed` view, when each one closed), and a row opens its ticket with the escalations in view; it spans products, so each row is named
  * from its product's directory (`lookups`, else `lookup`). Presentational: the page fetches, filters and pages, and gives the time. The columns give way by the width of the nearest `queue` container, which the
@@ -119,17 +119,17 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 </template>
 
 <style scoped>
-/* The sheet sits on the page's own edge, as the configuration tables do: its outer border lines up with the title and the filters (the inbox keeps the inset `QueueTable` gives it). */
-.escalation-table.queue-sheet {
-  margin-inline: 0;
-}
-
-.col-state {
-  width: 12.5rem; /* «Esperando información» in its box at 14px (167px) plus the cell padding (24px) fits 12rem by one pixel only */
+/* Above a phone every subject starts at one x, whatever the number and its «+N» measure: the slot holds «ACME-1234 +1» (115px at 14px); a longer one pushes its own subject, never into the number. */
+@media (min-width: 48rem) {
+  .escalation-table :deep(.row__summary > .row__number),
+  .escalation-table :deep(.row__id) {
+    display: inline-block;
+    min-inline-size: 7.5rem;
+  }
 }
 
 .col-level {
-  width: 5.5rem;
+  width: 4rem; /* the head «Nivel» (about 33px at 13px) and the cell padding, above a number */
 }
 
 .col-taker {
@@ -144,6 +144,7 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
   width: 12rem; /* «Datos e integraciones» (about 145px at 14px) and the cell padding, with room for a longer name */
 }
 
+.col-state,
 .col-standing {
   /* The longest pair that can meet, on one line: «Pendiente» (84px at 14px) and «En riesgo · vence en 23 h 59 min» (208px at 13px), the gap (8px) and the cell padding (24px): 324px.
      «Esperando información» (167px) always pauses its clock (ADR-0058), so it only meets «En pausa» (72px): 271px. English is shorter («In progress» and «At risk · due in 23 h 59 min»: 298px).
@@ -159,38 +160,39 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
   width: 11rem; /* «Cerrada el 30 sept 2026» (148px at 14px; «Closed on Sep 30, 2026» is 144px) and the cell padding */
 }
 
-/* The less room, the fewer parts, always in the same order (`.queue` of the page is the container). */
-@container queue (max-width: 48rem) {
+/* The less room, the fewer parts, always in the same order (the `queue` container of `QueueFrame`, the sheet 1.5 rem narrower for its inset). In a team's queue each goes when the summary would have less than 13 rem
+   (when it opened, the level) or 7 rem (who took it) beside the band (5 rem) and the other columns: state + level + taker + opened = 39.5 rem, then 33.5 rem, then 29.5 rem. */
+@container queue (max-width: 59rem) {
   .col-opened,
   .escalation-table :deep(.row__opened) {
     display: none;
   }
 }
 
-@container queue (max-width: 40rem) {
+@container queue (max-width: 53rem) {
   .col-level,
   .escalation-table :deep(.row__level) {
     display: none;
   }
 }
 
-@container queue (max-width: 30rem) {
+@container queue (max-width: 43rem) {
   .col-taker,
   .escalation-table :deep(.row__taker) {
     display: none;
   }
 }
 
-/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. Each goes when the summary would have less than 13 rem (team) or 7 rem (age) beside the band (5 rem) and the
-   other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 39 rem, closed 43.5 rem. */
-@container queue (max-width: 57rem) {
+/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. Each goes when the summary would have less than 13 rem (team) or 7 rem (age) beside the band (5 rem), the
+   sheet's inset (1.5 rem) and the other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 39 rem, closed 43.5 rem. */
+@container queue (max-width: 58.5rem) {
   .col-team,
   .escalation-table :deep(.row__team) {
     display: none;
   }
 }
 
-@container queue (max-width: 61.5rem) {
+@container queue (max-width: 63rem) {
   .escalation-table--closed .col-team,
   .escalation-table--closed :deep(.row__team) {
     display: none;
@@ -198,28 +200,29 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 }
 
 /* Without the team: state + age = 27 rem open, 31.5 rem closed; the age goes when the summary would have less than 7 rem. */
-@container queue (max-width: 39rem) {
+@container queue (max-width: 40.5rem) {
   .escalation-table--mine .col-age,
   .escalation-table--mine :deep(.row__age) {
     display: none;
   }
 }
 
-@container queue (max-width: 43.5rem) {
+@container queue (max-width: 45rem) {
   .escalation-table--closed .col-age,
   .escalation-table--closed :deep(.row__age) {
     display: none;
   }
 }
 
-/* Phone: each escalation is a block of lines, on the phone layout of `QueueTable`: tape and state; number and subject, two lines at most; then, in the queue, who took it and the level, and when it opened;
-   in «Mis derivaciones», the team and the age. */
+/* Phone: each escalation is a block of lines, on the phone layout of `QueueTable`: tape and, across from it, the level in the queue or the age in «Mis derivaciones»; number and subject, two lines at most; the state and
+   its badge on a line of their own, since together they can measure 300 px (the badge goes under the state where they do not fit); then, in the queue, who took it and when it opened; in «Mis derivaciones», the team. */
 @media (max-width: 47.99rem) {
   .escalation-table--mine :deep(.row) {
     grid-template-areas:
-      'tape state'
+      'tape age'
       'summary summary'
-      'team age';
+      'state state'
+      'team team';
   }
 
   .escalation-table :deep(.row > td.row__team) {
@@ -234,15 +237,14 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 
   .escalation-table--queue :deep(.row) {
     grid-template-areas:
-      'tape state'
+      'tape level'
       'summary summary'
-      'taker level'
-      'opened opened';
+      'state state'
+      'taker opened';
   }
 
   .escalation-table :deep(.row > td.row__state) {
     grid-area: state;
-    justify-self: end;
   }
 
   .escalation-table :deep(.row > td.row__taker) {
@@ -257,8 +259,8 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
 
   .escalation-table :deep(.row > td.row__opened) {
     grid-area: opened;
-    padding-block-start: 0;
-    font-size: var(--text-xs);
+    justify-self: end;
+    text-align: end;
   }
 }
 </style>

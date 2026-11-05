@@ -13,9 +13,9 @@ import EscalationStateChip from './EscalationStateChip.vue';
 
 /**
  * One escalation, one line of the planner on the shell of a queue row (`QueueRow`): the tape (the priority of its first ticket and the time the escalation has waited at its level, since `legStartedAt`) and the
- * summary (the number of the first ticket, the link that opens the row, «+N» for the other tickets, the subject and the start of the message). In a team's queue (ADR-0055 §1, `variant: 'queue'`) the SLA badge
- * of its level clocks (ADR-0058 §6) follows the number, then come its state, its level, who took it and when it opened. In «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) come the target team,
- * the state with the badge beside it, and how long it has been open or, once closed, when it closed. Nothing of the customer (golden rule 7). A ticket the BFF does not name is listed by words, without a tape.
+ * summary (the number of the first ticket, the link that opens the row, «+N» for the other tickets, the subject and the start of the message). In a team's queue (ADR-0055 §1, `variant: 'queue'`) come its state
+ * with the SLA badge of its level clocks (ADR-0058 §6) beside it, its level, who took it and when it opened. In «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, `variant: 'mine'`) come the target team,
+ * the state with the same badge, and how long it has been open or, once closed, when it closed. Nothing but the number comes before the subject, so the subjects of a list line up. Nothing of the customer (golden rule 7). A ticket the BFF does not name is listed by words, without a tape.
  */
 const props = withDefaults(
   defineProps<{ item: EscalationSummary; tickets: Readonly<Record<string, QueueTicket | null>>; lookup: Lookup; now: number; to: RouteLocationRaw; variant?: 'queue' | 'mine' }>(),
@@ -46,7 +46,6 @@ const takerText = computed(() => (props.item.takerId === null ? t('escalations.c
     :selected="false"
     :priority="first?.priority"
     :waiting-since="item.legStartedAt"
-    :sla="variant === 'queue' ? item.sla : undefined"
     :subject="first?.subject"
     :excerpt="first?.excerpt"
   >
@@ -61,10 +60,20 @@ const takerText = computed(() => (props.item.takerId === null ? t('escalations.c
     </template>
     <template v-if="variant === 'queue'">
       <td class="row__state" role="cell">
-        <EscalationStateChip :state="item.state" />
+        <span class="row__standing">
+          <EscalationStateChip :state="item.state" />
+          <SlaBadge
+            v-if="item.sla"
+            :sla="item.sla"
+            :now="now"
+          />
+        </span>
       </td>
       <td class="row__level" role="cell">
-        <span data-part="level">{{ t('escalations.card.level', { level: item.level }) }}</span>
+        <span
+          data-part="level"
+          :data-label="t('escalations.queue.table.level')"
+        >{{ item.level }}</span>
       </td>
       <td class="row__taker" role="cell">
         <span
@@ -141,5 +150,12 @@ const takerText = computed(() => (props.item.takerId === null ? t('escalations.c
 .row__team,
 .row__age {
   color: var(--color-ink-muted);
+}
+
+/* A phone has no column head to say what the number is. */
+@media (max-width: 47.99rem) {
+  .row__level span::before {
+    content: attr(data-label) ' ';
+  }
 }
 </style>

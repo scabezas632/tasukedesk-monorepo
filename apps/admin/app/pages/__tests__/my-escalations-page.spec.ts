@@ -84,11 +84,13 @@ const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slo
 const mountPage = () => mount(MyEscalationsPage, { attachTo: document.body, global: { stubs } });
 
 describe('«Mis derivaciones»', () => {
-  it('says where the screen is, every product of the agent, in the frame and width of the configuration screens', async () => {
+  it('is a work view: the title, the sentence on the order and the filters in the head of the queue, with no configuration frame', async () => {
     const wrapper = mountPage();
     await flushPromises();
-    expect(wrapper.get('section.cfg [data-part="context"]').text()).toBe(es.escalations.mine.context);
-    expect(wrapper.get('section.cfg h1').text()).toBe(es.escalations.mine.title);
+    expect(wrapper.get('[data-part="queue-head"] h1').text()).toBe(es.escalations.mine.title);
+    expect(wrapper.get('[data-part="queue-head"] [data-part="queue-note"]').text()).toBe(es.escalations.mine.order);
+    expect(wrapper.find('[data-part="queue-head"] #my-escalations-scope').exists()).toBe(true);
+    expect(wrapper.find('section.cfg').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -205,6 +207,14 @@ describe('«Mis derivaciones»', () => {
   });
 
   // ADR-0062 §5: in the closed ones, the age gives way to when each one closed.
+  it('does not state the order of the open ones over the closed ones, which go most recent first (ADR-0062 §2)', async () => {
+    route.query = { scope: 'opened', state: 'closed' };
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('shows when each closed escalation closed instead of its age', async () => {
     route.query = { scope: 'opened', state: 'closed' };
     answer = () => ({

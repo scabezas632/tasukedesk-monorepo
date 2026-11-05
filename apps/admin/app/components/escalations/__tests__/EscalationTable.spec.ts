@@ -106,8 +106,10 @@ describe('the table of a team queue', () => {
     const wrapper = table([summary('e1', { sla }), summary('e2', { state: 'IN_PROGRESS', takerId: 'tomas' }), summary('e3', { takerId: 'gone' })]);
     const first = wrapper.get('[data-escalation-id="e1"]');
     expect(first.get('.row__state [data-part="escalation-state"]').text()).toBe(es.escalations.state.PENDING);
-    expect(first.get('.row__summary [data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
-    expect(first.get('[data-part="level"]').text()).toBe(es.escalations.card.level.replace('{level}', '2'));
+    expect(first.get('.row__state [data-part="sla-badge"]').attributes('data-tone')).toBe('breached');
+    expect(first.find('.row__summary [data-part="sla-badge"]').exists()).toBe(false); // nothing between the number and the subject, so the subjects line up
+    expect(first.get('[data-part="level"]').text()).toBe('2'); // the column says what it is; on a phone, where the head is hidden, the word comes from `data-label`
+    expect(first.get('[data-part="level"]').attributes('data-label')).toBe(es.escalations.queue.table.level);
     expect(first.get('[data-part="taker"]').text()).toBe(es.escalations.card.notTaken);
     expect(first.get('[data-part="opened"]').text()).toBe('13 oct');
     expect(wrapper.get('[data-escalation-id="e2"] [data-part="taker"]').text()).toBe('Tomás Técnico');

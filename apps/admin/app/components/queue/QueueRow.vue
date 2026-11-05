@@ -6,8 +6,8 @@ import PriorityTape from '../tickets/PriorityTape.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 
 /**
- * The shell of one line of a queue (the inbox, a team's escalations): the tape leads (the priority and the time waited since `waitingSince`), then the summary, the number (the link that opens the row, its hit
- * area stretches over the row) with the SLA badge (ADR-0058 §4, §6: after the number, so the ellipsis of the subject never hides it), the subject and the start of the message. Whoever shows it puts the rest of
+ * The shell of one line of a queue (the inbox, the escalation queues): the tape leads (the priority and the time waited since `waitingSince`), then the summary, the number (the link that opens the row, its hit
+ * area stretches over the row) with the SLA badge if it is given (ADR-0058 §4: after the number, so the ellipsis of the subject never hides it; the escalation queues carry theirs in the state cell), the subject and the start of the message. Whoever shows it puts the rest of
  * its cells in the default slot, after the summary, may add a word right after the number (`after-number`, such as how many other tickets an escalation is about) and a cell before the
  * tape (`lead`, the box that marks a ticket of the inbox for a bulk action). A row with no known priority keeps its tape cell, empty. The wash of the selected row and the keyboard's focus ring live here too.
  */
@@ -44,12 +44,20 @@ withDefaults(
       />
     </td>
     <td class="row__summary" role="cell">
+      <span
+        v-if="$slots['after-number']"
+        class="row__id"
+      ><NuxtLink
+        class="row__number"
+        data-part="number"
+        :to="to"
+      >{{ number }}</NuxtLink><slot name="after-number" /></span>
       <NuxtLink
+        v-else
         class="row__number"
         data-part="number"
         :to="to"
       >{{ number }}</NuxtLink>
-      <slot name="after-number" />
       <SlaBadge
         v-if="sla"
         class="row__sla"

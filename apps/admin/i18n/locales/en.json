@@ -4052,7 +4052,6 @@
     },
     "queue": {
       "title": "Escalations",
-      "description": "The escalations that reached your team. Open them to take them, ask for information, resolve, return or redirect them.",
       "team": "Team",
       "state": "State",
       "open": "Open",
@@ -4123,8 +4122,7 @@
     },
     "mine": {
       "title": "My escalations",
-      "context": "All your products",
-      "description": "The escalations of the tickets of your help desk teams. Open ones go first those waiting for an answer from the help desk, then the others, by due time; closed ones, most recent first.",
+      "order": "Those waiting for the help desk first; then by due time.",
       "scope": "View",
       "scopes": {
         "all": "All",

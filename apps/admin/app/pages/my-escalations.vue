@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
-import ConfigPage from '../components/config/ConfigPage.vue';
 import EscalationTable from '../components/escalations/EscalationTable.vue';
+import QueueFrame from '../components/queue/QueueFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiSelect from '../components/ui/UiSelect.vue';
 import UiState from '../components/ui/UiState.vue';
@@ -17,8 +17,8 @@ import { createTicketListStore } from '../utils/ticket-list-store';
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5): the escalations of the tickets the agent works as help desk, in three views: every ticket of their help desk teams (the default),
  * those assigned to them, or those they opened, open or closed. The API orders them (open ones waiting for the help desk first, then by urgency; closed ones the most recently
  * closed first). The view and the state are in the address without their defaults, so the view comes back as it was; anything else in it falls back to the defaults. The escalations span the products of
- * the agent, so each row names its team from its own product's directory (`useProductDirectories`). It sits in the frame of the configuration screens (`ConfigPage`: the context line, the title,
- * the same width); its content is the `queue` container its table's columns give way to.
+ * the agent, so each row names its team from its own product's directory (`useProductDirectories`). It is a work view (`QueueFrame`): the title, a sentence on the order of the open ones
+ * and the filters in one row, the table on the width of the work area.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -26,8 +26,6 @@ const router = useRouter();
 const api = useApi();
 const now = useNow();
 const { agent, productId } = useWorkspace();
-/** The escalations span every product of the agent: the context line above the title says so, where a configuration screen names its product. */
-const contextName = computed(() => t('escalations.mine.context'));
 const { directory, lookup, ready } = useDirectory();
 useHead({ title: () => t('escalations.mine.title') });
 
@@ -77,130 +75,109 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 </script>
 
 <template>
-  <ConfigPage
+  <QueueFrame
     :title="t('escalations.mine.title')"
-    :description="t('escalations.mine.description')"
-    :product-name="contextName"
-    state="ready"
+    :note="closed ? undefined : t('escalations.mine.order')"
   >
-    <div class="my-escalations">
-      <UiState
-        v-if="!ready || agent === undefined"
-        kind="loading"
-        :title="t('common.loading')"
+    <template
+      v-if="ready && isHelpDesk"
+      #filters
+    >
+      <UiSelect
+        id="my-escalations-scope"
+        :label="t('escalations.mine.scope')"
+        :model-value="scope"
+        :options="scopeOptions"
+        compact
+        @update:model-value="chooseView($event)"
       />
-      <UiState
-        v-else-if="!isHelpDesk"
-        kind="empty"
-        pose="at-work"
-        :title="t('escalations.mine.noHelpDesk.title')"
-        :description="t('escalations.mine.noHelpDesk.text')"
+      <UiSelect
+        v-if="scope === 'opened'"
+        id="my-escalations-state"
+        :label="t('escalations.mine.state')"
+        :model-value="state"
+        :options="stateOptions"
+        compact
+        @update:model-value="chooseState($event)"
       />
-      <template v-else>
-        <div
-          class="my-escalations__filters"
-          data-part="my-escalations-filters"
+    </template>
+    <UiState
+      v-if="!ready || agent === undefined"
+      kind="loading"
+      :title="t('common.loading')"
+    />
+    <UiState
+      v-else-if="!isHelpDesk"
+      kind="empty"
+      pose="at-work"
+      :title="t('escalations.mine.noHelpDesk.title')"
+      :description="t('escalations.mine.noHelpDesk.text')"
+    />
+    <UiState
+      v-else-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+      kind="loading"
+      :title="t('escalations.mine.loading')"
+    />
+    <UiState
+      v-else-if="code !== undefined"
+      kind="error"
+      :code="code"
+    >
+      <template #actions>
+        <UiButton
+          variant="secondary"
+          @click="store.load()"
         >
-          <UiSelect
-            id="my-escalations-scope"
-            :label="t('escalations.mine.scope')"
-            :model-value="scope"
-            :options="scopeOptions"
-            compact
-            @update:model-value="chooseView($event)"
-          />
-          <UiSelect
-            v-if="scope === 'opened'"
-            id="my-escalations-state"
-            :label="t('escalations.mine.state')"
-            :model-value="state"
-            :options="stateOptions"
-            compact
-            @update:model-value="chooseState($event)"
-          />
-        </div>
-        <UiState
-          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
-          kind="loading"
-          :title="t('escalations.mine.loading')"
-        />
-        <UiState
-          v-else-if="code !== undefined"
-          kind="error"
-          :code="code"
-        >
-          <template #actions>
-            <UiButton
-              variant="secondary"
-              @click="store.load()"
-            >
-              {{ t('common.retry') }}
-            </UiButton>
-          </template>
-        </UiState>
-        <UiState
-          v-else-if="store.state.items.length === 0"
-          kind="empty"
-          pose="inbox-zero"
-          :title="t(closed ? 'escalations.mine.emptyClosed.title' : 'escalations.mine.empty.title')"
-          :description="t(closed ? 'escalations.mine.emptyClosed.text' : 'escalations.mine.empty.text')"
-        />
-        <template v-else>
-          <UiNotice
-            v-if="store.state.refreshFailed"
-            tone="warning"
-          >
-            {{ t('inbox.stale') }}
-          </UiNotice>
-          <EscalationTable
-            data-part="my-escalations"
-            variant="mine"
-            :label="t('escalations.mine.title')"
-            :items="store.state.items"
-            :tickets="tickets"
-            :lookup="lookup"
-            :lookups="lookups"
-            :now="now"
-            :closed="closed"
-          />
-          <UiButton
-            v-if="store.state.hasMore"
-            class="my-escalations__more"
-            variant="secondary"
-            data-part="load-more"
-            :busy="store.state.loadingMore"
-            @click="store.loadMore()"
-          >
-            {{ t('escalations.queue.loadMore') }}
-          </UiButton>
-          <UiState
-            v-if="store.state.loadMoreError"
-            kind="error"
-            :code="problemCode(store.state.loadMoreError)"
-          />
-        </template>
+          {{ t('common.retry') }}
+        </UiButton>
       </template>
-    </div>
-  </ConfigPage>
+    </UiState>
+    <UiState
+      v-else-if="store.state.items.length === 0"
+      kind="empty"
+      pose="inbox-zero"
+      :title="t(closed ? 'escalations.mine.emptyClosed.title' : 'escalations.mine.empty.title')"
+      :description="t(closed ? 'escalations.mine.emptyClosed.text' : 'escalations.mine.empty.text')"
+    />
+    <template v-else>
+      <UiNotice
+        v-if="store.state.refreshFailed"
+        tone="warning"
+      >
+        {{ t('inbox.stale') }}
+      </UiNotice>
+      <EscalationTable
+        data-part="my-escalations"
+        variant="mine"
+        :label="t('escalations.mine.title')"
+        :items="store.state.items"
+        :tickets="tickets"
+        :lookup="lookup"
+        :lookups="lookups"
+        :now="now"
+        :closed="closed"
+      />
+      <UiButton
+        v-if="store.state.hasMore"
+        class="my-escalations__more"
+        variant="secondary"
+        data-part="load-more"
+        :busy="store.state.loadingMore"
+        @click="store.loadMore()"
+      >
+        {{ t('escalations.queue.loadMore') }}
+      </UiButton>
+      <UiState
+        v-if="store.state.loadMoreError"
+        kind="error"
+        :code="problemCode(store.state.loadMoreError)"
+      />
+    </template>
+  </QueueFrame>
 </template>
 
 <style scoped>
-.my-escalations {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  min-width: 0;
-  container: queue / inline-size;
-}
-
 .my-escalations__more {
   justify-self: center;
-}
-
-.my-escalations__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
 }
 </style>

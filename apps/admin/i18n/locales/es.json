@@ -4052,7 +4052,6 @@
     },
     "queue": {
       "title": "Derivaciones",
-      "description": "Las derivaciones que llegaron a tu equipo. Ábrelas para tomarlas, pedir información, resolverlas, devolverlas o redirigirlas.",
       "team": "Equipo",
       "state": "Estado",
       "open": "Abiertas",
@@ -4123,8 +4122,7 @@
     },
     "mine": {
       "title": "Mis derivaciones",
-      "context": "Todos tus productos",
-      "description": "Las derivaciones de los tickets de tus equipos de mesa de ayuda. Las abiertas van primero las que esperan una respuesta de la mesa de ayuda y después las demás, por vencimiento; las cerradas, de la más reciente a la más antigua.",
+      "order": "Primero las que esperan a la mesa de ayuda; después, por vencimiento.",
       "scope": "Vista",
       "scopes": {
         "all": "Todas",

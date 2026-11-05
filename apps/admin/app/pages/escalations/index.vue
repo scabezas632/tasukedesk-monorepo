@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import type { EscalationQueue, EscalationSummary } from '@tasuke/sdk';
-import ConfigPage from '../../components/config/ConfigPage.vue';
 import EscalationTable from '../../components/escalations/EscalationTable.vue';
+import QueueFrame from '../../components/queue/QueueFrame.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -14,16 +14,14 @@ import { createTicketListStore } from '../../utils/ticket-list-store';
 
 /**
  * The escalations of the agent's teams (ADR-0055 §1): one team at a time (the API reads one queue per request), its open escalations by default or those of one state, a page at a time.
- * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). It sits in the
- * frame of the configuration screens (`ConfigPage`: the context line, the title, the same width); its content is the `queue` container its table's columns give way to.
+ * The team and the state are in the address, so the queue can be shared and comes back as it was. The API decides who reads which queue and orders it (the nearest due level clock first). It is a work view
+ * (`QueueFrame`): the title and the filters in one row, the table on the width of the work area.
  */
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const api = useApi();
-const { agent, productId, productList } = useWorkspace();
-/** The queue is of the teams of the product in use: its name says where the screen is, above the title, as on the configuration screens. */
-const contextName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+const { agent, productId } = useWorkspace();
 const { directory, lookup, ready } = useDirectory();
 /** The time every SLA badge of the queue reads, so they all age together (ADR-0058 §6). */
 const now = useNow();
@@ -76,125 +74,102 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 </script>
 
 <template>
-  <ConfigPage
-    :title="t('escalations.queue.title')"
-    :description="t('escalations.queue.description')"
-    :product-name="contextName"
-    state="ready"
-  >
-    <div class="escalation-queue">
-      <UiState
-        v-if="!ready || agent === undefined"
-        kind="loading"
-        :title="t('common.loading')"
+  <QueueFrame :title="t('escalations.queue.title')">
+    <template
+      v-if="ready && agent !== undefined && teams.length > 0"
+      #filters
+    >
+      <UiSelect
+        id="queue-team"
+        :label="t('escalations.queue.team')"
+        :model-value="teamId"
+        :options="teamOptions"
+        compact
+        @update:model-value="choose({ teamId: $event })"
       />
-      <UiState
-        v-else-if="teams.length === 0"
-        kind="empty"
-        pose="at-work"
-        :title="t('escalations.queue.noTeams.title')"
-        :description="t('escalations.queue.noTeams.text')"
+      <UiSelect
+        id="queue-state"
+        :label="t('escalations.queue.state')"
+        :model-value="state"
+        :options="stateOptions"
+        :placeholder="t('escalations.queue.open')"
+        compact
+        @update:model-value="choose({ state: $event })"
       />
-      <template v-else>
-        <div
-          class="escalation-queue__filters"
-          data-part="queue-filters"
+    </template>
+    <UiState
+      v-if="!ready || agent === undefined"
+      kind="loading"
+      :title="t('common.loading')"
+    />
+    <UiState
+      v-else-if="teams.length === 0"
+      kind="empty"
+      pose="at-work"
+      :title="t('escalations.queue.noTeams.title')"
+      :description="t('escalations.queue.noTeams.text')"
+    />
+    <UiState
+      v-else-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
+      kind="loading"
+      :title="t('escalations.queue.loading')"
+    />
+    <UiState
+      v-else-if="code !== undefined"
+      kind="error"
+      :code="code"
+    >
+      <template #actions>
+        <UiButton
+          variant="secondary"
+          @click="store.load()"
         >
-          <UiSelect
-            id="queue-team"
-            :label="t('escalations.queue.team')"
-            :model-value="teamId"
-            :options="teamOptions"
-            compact
-            @update:model-value="choose({ teamId: $event })"
-          />
-          <UiSelect
-            id="queue-state"
-            :label="t('escalations.queue.state')"
-            :model-value="state"
-            :options="stateOptions"
-            :placeholder="t('escalations.queue.open')"
-            compact
-            @update:model-value="choose({ state: $event })"
-          />
-        </div>
-        <UiState
-          v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'"
-          kind="loading"
-          :title="t('escalations.queue.loading')"
-        />
-        <UiState
-          v-else-if="code !== undefined"
-          kind="error"
-          :code="code"
-        >
-          <template #actions>
-            <UiButton
-              variant="secondary"
-              @click="store.load()"
-            >
-              {{ t('common.retry') }}
-            </UiButton>
-          </template>
-        </UiState>
-        <UiState
-          v-else-if="store.state.items.length === 0"
-          kind="empty"
-          pose="inbox-zero"
-          :title="t('escalations.queue.empty.title')"
-          :description="t('escalations.queue.empty.text')"
-        />
-        <template v-else>
-          <UiNotice
-            v-if="store.state.refreshFailed"
-            tone="warning"
-          >
-            {{ t('inbox.stale') }}
-          </UiNotice>
-          <EscalationTable
-            data-part="escalation-queue"
-            :items="store.state.items"
-            :tickets="tickets"
-            :lookup="lookup"
-            :now="now"
-          />
-          <UiButton
-            v-if="store.state.hasMore"
-            class="escalation-queue__more"
-            variant="secondary"
-            data-part="load-more"
-            :busy="store.state.loadingMore"
-            @click="store.loadMore()"
-          >
-            {{ t('escalations.queue.loadMore') }}
-          </UiButton>
-          <UiState
-            v-if="store.state.loadMoreError"
-            kind="error"
-            :code="problemCode(store.state.loadMoreError)"
-          />
-        </template>
+          {{ t('common.retry') }}
+        </UiButton>
       </template>
-    </div>
-  </ConfigPage>
+    </UiState>
+    <UiState
+      v-else-if="store.state.items.length === 0"
+      kind="empty"
+      pose="inbox-zero"
+      :title="t('escalations.queue.empty.title')"
+      :description="t('escalations.queue.empty.text')"
+    />
+    <template v-else>
+      <UiNotice
+        v-if="store.state.refreshFailed"
+        tone="warning"
+      >
+        {{ t('inbox.stale') }}
+      </UiNotice>
+      <EscalationTable
+        data-part="escalation-queue"
+        :items="store.state.items"
+        :tickets="tickets"
+        :lookup="lookup"
+        :now="now"
+      />
+      <UiButton
+        v-if="store.state.hasMore"
+        class="escalation-queue__more"
+        variant="secondary"
+        data-part="load-more"
+        :busy="store.state.loadingMore"
+        @click="store.loadMore()"
+      >
+        {{ t('escalations.queue.loadMore') }}
+      </UiButton>
+      <UiState
+        v-if="store.state.loadMoreError"
+        kind="error"
+        :code="problemCode(store.state.loadMoreError)"
+      />
+    </template>
+  </QueueFrame>
 </template>
 
 <style scoped>
-.escalation-queue {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  min-width: 0;
-  container: queue / inline-size;
-}
-
 .escalation-queue__more {
   justify-self: center;
-}
-
-.escalation-queue__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
 }
 </style>
