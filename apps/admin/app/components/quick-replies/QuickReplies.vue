@@ -297,7 +297,6 @@ async function confirmDelete(): Promise<void> {
 .qr {
   display: grid;
   gap: var(--space-4);
-  max-width: 56rem;
   min-width: 0;
 }
 

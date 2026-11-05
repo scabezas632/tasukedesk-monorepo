@@ -73,6 +73,7 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/product/automations', surface: '.automations__list' },
   { path: '/product/tags', surface: '.cfg .state--card' },
   { path: '/product/replies', surface: '.config-card' },
+  { path: '/product/quick-replies', surface: '.qr' },
   { path: '/product/mailbox', surface: '.cfg .state--card' },
   { path: '/product/slack', surface: '.slack-page__section' },
   { path: '/product/satisfaction-survey', surface: '.config-card' },
