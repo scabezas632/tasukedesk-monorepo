@@ -88,15 +88,21 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   notice.value = undefined;
   busy.value = rule.id;
   let movedTo: EventTarget | null = null;
+  // A press on a disabled control (this arrow, pressed again) moves nobody on, yet the browser hands the focus to the page around it: that is dropped, so the focus counts as lost.
+  let pressedDisabled = false;
+  const notePress = (press: PointerEvent): void => {
+    pressedDisabled = press.target instanceof Element && press.target.closest(':disabled') !== null;
+  };
+  const noteKey = (): void => {
+    pressedDisabled = false;
+  };
   const noteFocus = (focus: FocusEvent): void => {
-    movedTo = focus.target;
+    if (!pressedDisabled) movedTo = focus.target;
+    else if (focus.target instanceof HTMLElement) focus.target.blur();
   };
-  // A press moves on too: on blank space no focus event follows, and the body is where the focus stays. On a control its focus event follows and wins.
-  const notePress = (): void => {
-    movedTo = document.body;
-  };
-  document.addEventListener('focusin', noteFocus);
   document.addEventListener('pointerdown', notePress);
+  document.addEventListener('keydown', noteKey);
+  document.addEventListener('focusin', noteFocus);
   try {
     const ids = props.rules.map((item) => item.id);
     const next = [...ids];
@@ -109,8 +115,9 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
     const outcome = await props.actions.reorder(next);
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
-    document.removeEventListener('focusin', noteFocus);
     document.removeEventListener('pointerdown', notePress);
+    document.removeEventListener('keydown', noteKey);
+    document.removeEventListener('focusin', noteFocus);
     busy.value = undefined;
     await nextTick();
     if (control instanceof HTMLElement) keepFocus(control, movedTo);

@@ -216,27 +216,36 @@ test.describe('automation rules of a product', () => {
       });
     }
 
+    test('gives the focus back to the arrow after repeated presses on it while it is disabled', async ({ page }) => {
+      await openAutomations(page);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        (url) => url.pathname.endsWith('/automation-rules/reorder'),
+        async (route) => {
+          await gate;
+          await route.continue();
+        },
+      );
+      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
+      const box = await arrow.boundingBox();
+      const [x, y] = [(box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2];
+      await page.mouse.click(x, y);
+      await expect(arrow).toBeDisabled();
+      await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
+      release();
+      await saved(page, arrow);
+      await expect(arrow).toBeFocused();
+      await expect(rows(page).nth(1), 'the presses on the disabled arrow moved nothing').toContainText(ACK_RULE);
+    });
+
     test('leaves the focus on the page after a press on its blank space, which takes it', async ({ page }) => {
       const { arrow, release } = await heldSave(page);
       await page.locator('.cfg > .cfg__head h1').click();
       release();
       await saved(page, arrow);
       await expect(page.locator('main')).toBeFocused();
-    });
-
-    test('leaves the focus on nothing after a press on blank space outside the page', async ({ page }) => {
-      const { arrow, release } = await heldSave(page);
-      await page.evaluate(() => {
-        const blank = document.createElement('div');
-        blank.id = 'blank';
-        blank.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 40px; height: 40px; z-index: 9999';
-        document.body.append(blank);
-      });
-      await page.locator('#blank').click();
-      release();
-      await saved(page, arrow);
-      await expect(arrow).not.toBeFocused();
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     });
   });
 

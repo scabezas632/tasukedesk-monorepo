@@ -240,7 +240,7 @@ const tableShown = computed(() => listLoading.value || (store.value?.state.statu
 watch(tableShown, async (shown) => {
   if (shown || queue.value?.querySelector('.inbox-table')?.contains(document.activeElement) !== true) return;
   await nextTick();
-  (queue.value.querySelector<HTMLElement>('.state button:not(:disabled)') ?? queue.value.querySelector<HTMLElement>('[data-part="refresh"]:not(:disabled)'))?.focus();
+  (queue.value?.querySelector<HTMLElement>('.state button:not(:disabled)') ?? queue.value?.querySelector<HTMLElement>('[data-part="refresh"]:not(:disabled)'))?.focus();
 });
 const refreshable = computed(() => store.value?.state.status === 'ready' || board.value !== undefined);
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
