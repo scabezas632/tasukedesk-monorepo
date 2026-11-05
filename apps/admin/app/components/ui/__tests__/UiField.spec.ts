@@ -44,7 +44,8 @@ describe('the select', () => {
     { value: 's', label: 'En progreso', mark: { kind: 'seal', category: 'OPEN' } },
     { value: 't', label: 'Urgente', mark: { kind: 'tape', priority: 'URGENT' } },
     { value: 'i', label: 'Grace Hopper (yo)', mark: { kind: 'initials', initials: 'GH' } },
-    { value: 'n', label: 'Sin asignar', mark: { kind: 'initials', initials: '' } },
+    { value: 'n', label: 'Sin asignar', mark: { kind: 'nobody' } },
+    { value: 'x', label: '(?)', mark: { kind: 'initials', initials: '' } },
     { value: 'p', label: 'Sin marca' },
   ] as const;
 
@@ -62,17 +63,19 @@ describe('the select', () => {
 
   it('keeps the words of an option alone in its text, so a mark never joins its name in a system list', () => {
     const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 's', options: marked, placeholder: 'Todos' } });
-    expect(wrapper.findAll('option').map((option) => (option.element.textContent ?? '').trim())).toEqual(['Todos', 'En progreso', 'Urgente', 'Grace Hopper (yo)', 'Sin asignar', 'Sin marca']);
+    expect(wrapper.findAll('option').map((option) => (option.element.textContent ?? '').trim())).toEqual(['Todos', 'En progreso', 'Urgente', 'Grace Hopper (yo)', 'Sin asignar', '(?)', 'Sin marca']);
   });
 
   it('draws the mark an option asks for, hidden from assistive technology, and no mark for the rest', () => {
     const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 's', options: marked, placeholder: 'Todos' } });
-    const [placeholder, seal, tape, initials, nobody, plain] = wrapper.findAll('option');
+    const [placeholder, seal, tape, initials, nobody, nameless, plain] = wrapper.findAll('option');
     expect(seal?.get('[data-part="mark"]').attributes('aria-hidden')).toBe('true');
     expect(seal?.find('.seal').exists()).toBe(true);
     expect(tape?.find('.tape').exists()).toBe(true);
     expect(initials?.get('[data-part="agent-mark"]').attributes('data-initials')).toBe('GH');
-    expect(nobody?.get('[data-part="agent-mark"]').attributes('data-initials')).toBeUndefined();
+    expect(nobody?.get('[data-part="agent-mark"]').classes()).toContain('agent-mark--nobody');
+    expect(nameless?.get('[data-part="agent-mark"]').classes()).not.toContain('agent-mark--nobody'); // someone, whose name gives no initials
+    expect(nameless?.get('[data-part="agent-mark"]').attributes('data-initials')).toBeUndefined();
     expect(placeholder?.find('[data-part="mark"]').exists()).toBe(false);
     expect(plain?.find('[data-part="mark"]').exists()).toBe(false);
   });

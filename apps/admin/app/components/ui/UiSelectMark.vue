@@ -32,7 +32,7 @@ defineProps<{ word: string; mark?: SelectMark | undefined }>();
       />
       <UiAgentMark
         v-else
-        :initials="mark.initials"
+        :initials="mark.kind === 'initials' ? mark.initials : undefined"
       />
     </span>
     <span class="select-mark__word">{{ word }}</span>

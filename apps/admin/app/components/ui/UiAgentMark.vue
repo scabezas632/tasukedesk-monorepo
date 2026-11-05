@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
- * A person as a small round mark with their initials, in one neutral tone (the API has no photo of an agent), or an empty dashed ring for nobody. It is decoration beside a name that is always in words,
+ * A person as a small round mark with their initials, in one neutral tone (the API has no photo of an agent): a plain disc when their name gives no initials (`''`), an empty dashed ring for nobody (`undefined`). It is decoration beside a name that is always in words,
  * so the initials are generated content: never text of the option or menu item that holds it, and not read by assistive technology.
  */
-defineProps<{ initials: string }>();
+defineProps<{ initials?: string | undefined }>();
 </script>
 
 <template>
   <span
     class="agent-mark"
-    :class="{ 'agent-mark--nobody': initials === '' }"
+    :class="{ 'agent-mark--nobody': initials === undefined }"
     data-part="agent-mark"
     :data-initials="initials === '' ? undefined : initials"
     aria-hidden="true"
@@ -42,7 +42,7 @@ defineProps<{ initials: string }>();
   border-style: dashed;
 }
 
-.agent-mark--nobody::before {
+.agent-mark:not([data-initials])::before {
   content: none;
 }
 </style>

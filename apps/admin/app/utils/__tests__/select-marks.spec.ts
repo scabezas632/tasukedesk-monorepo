@@ -23,7 +23,12 @@ describe('the initials of an agent', () => {
 describe('the mark of an option', () => {
   it('names a person, and nobody when the name is missing', () => {
     expect(agentMark('Ada Lovelace')).toEqual({ kind: 'initials', initials: 'AL' });
-    expect(agentMark(undefined)).toEqual({ kind: 'initials', initials: '' });
+    expect(agentMark(undefined)).toEqual({ kind: 'nobody' });
+    expect(agentMark('   ')).toEqual({ kind: 'nobody' });
+  });
+
+  it('keeps a person whose name gives no initials apart from nobody', () => {
+    expect(agentMark('(?)')).toEqual({ kind: 'initials', initials: '' });
   });
 
   it('wears the seal of a status category, and none for a category this panel does not know yet', () => {

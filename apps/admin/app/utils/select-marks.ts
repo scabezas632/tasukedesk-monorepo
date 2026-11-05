@@ -4,13 +4,14 @@ import type { PriorityName } from './ticket-query';
 import { sealOf } from './seal';
 
 /**
- * What an option of a list can wear beside its word (Word-And-Mark): the seal of a status category, the tape of a priority, or the initials of a person (empty initials: nobody, an empty ring).
+ * What an option of a list can wear beside its word (Word-And-Mark): the seal of a status category, the tape of a priority, the initials of a person (empty when their name gives none: a plain disc), or nobody (an empty dashed ring).
  * The seal is for statuses only, the tape for priorities only. A mark never replaces the word, and its glyph is never text of the option (`UiSelectMark`).
  */
 export type SelectMark =
   | { readonly kind: 'seal'; readonly category: StatusCategory }
   | { readonly kind: 'tape'; readonly priority: PriorityName }
-  | { readonly kind: 'initials'; readonly initials: string };
+  | { readonly kind: 'initials'; readonly initials: string }
+  | { readonly kind: 'nobody' };
 
 const firstLetter = (word: string): string => new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word)[Symbol.iterator]().next().value?.segment ?? '';
 
@@ -23,8 +24,8 @@ export function initialsOf(name: string | null | undefined): string {
   return (words.length === 1 ? firstLetter(first) : firstLetter(first) + firstLetter(last)).toLocaleUpperCase();
 }
 
-/** The mark of a person; a name that is missing (nobody, or nobody known) is the empty ring. */
-export const agentMark = (name: string | null | undefined): SelectMark => ({ kind: 'initials', initials: initialsOf(name) });
+/** The mark of a person; a name that is missing (nobody, or nobody known) is the empty ring. A name that gives no initials («—») is still someone: never the ring of nobody. */
+export const agentMark = (name: string | null | undefined): SelectMark => ((name ?? '').trim() === '' ? { kind: 'nobody' } : { kind: 'initials', initials: initialsOf(name) });
 
 /** The seal of a status category. A category this panel does not know yet (the API may add one) goes without: the word alone. */
 export function statusMark(category: string | null | undefined): SelectMark | undefined {
