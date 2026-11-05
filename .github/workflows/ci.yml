@@ -69,12 +69,18 @@ jobs:
 
           # End-to-end suites, one matrix job each: every package that defines `test:e2e` must be listed. Timeouts: setup
           # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the last runs took: API job 24 min
-          # of its former limit of 25, panel job 12 min on 0.6.0, then cut at its former limit of 15, then 24 min of 25
-          # (384 tests on one worker, 22 min); the suites took: widget 1 min, dev-seed 0.5 min. Every suite but the API's
-          # starts the API and the development identity provider from their builds, so a change to either runs it too.
+          # of its former limit of 25; the suites took: widget 1 min, dev-seed 0.5 min. Every suite but the API's starts
+          # the API and the development identity provider from their builds, so a change to either runs it too.
+          # The panel suite is split into 4 shards (`args`, handed to Playwright after `--`), one job each with its own
+          # stack and one worker, so two workers never share a stack's dispatcher. It had grown to 384 tests, 22 min on one
+          # worker (24 of a 25 min limit); a shard holds 96 tests, about 6 min, so 15 min leaves room for a cache miss and
+          # still stops a shard that doubles. When a shard nears its limit, add a shard rather than minutes.
           suites='[
             {"suite": "api", "package": "api", "browser": false, "timeout": 30},
-            {"suite": "panel", "package": "admin", "browser": true, "timeout": 35},
+            {"suite": "panel 1/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=1/4 --workers=1"},
+            {"suite": "panel 2/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=2/4 --workers=1"},
+            {"suite": "panel 3/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=3/4 --workers=1"},
+            {"suite": "panel 4/4", "package": "admin", "browser": true, "timeout": 15, "args": "--shard=4/4 --workers=1"},
             {"suite": "widget", "package": "@tasuke/widget", "browser": true, "timeout": 10},
             {"suite": "dev-seed", "package": "dev-seed", "browser": false, "timeout": 10}
           ]'
@@ -412,10 +418,19 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: pnpm --filter "$PACKAGE" exec playwright install --with-deps chromium
 
+      # A sharded suite (the panel) hands its shard and worker count to Playwright after `--`: turbo passes them to
+      # `test:e2e` only, never to the builds it depends on.
       - name: End-to-end tests
         env:
           PACKAGE: ${{ matrix.package }}
-        run: pnpm turbo run test:e2e --filter="$PACKAGE"
+          ARGS: ${{ matrix.args }}
+        run: |
+          if [ -n "$ARGS" ]; then
+            # shellcheck disable=SC2086 # the words of `args` in the suite table, split on purpose
+            pnpm turbo run test:e2e --filter="$PACKAGE" -- $ARGS
+          else
+            pnpm turbo run test:e2e --filter="$PACKAGE"
+          fi
 
   # ADR-0031: the application image and the panel image of the production Compose (deploy/compose) must keep
   # building. Nothing is pushed. The Compose file is validated with its example configuration.
