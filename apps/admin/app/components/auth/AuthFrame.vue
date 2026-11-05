@@ -21,6 +21,7 @@ import { coverDate } from './cover-date';
 const props = withDefaults(defineProps<{ title: string; pose: TasuPose; tasuAlt?: string; embedded?: boolean; now?: number }>(), { tasuAlt: '', embedded: false, now: undefined });
 const { locale } = useI18n();
 const { preference, choose } = useThemePreference();
+// Computed in setup, which is safe only because the panel has no SSR (`ssr: false`, nuxt.config.ts): if SSR is ever enabled, move the date to onMounted so the server's day cannot mismatch the browser's.
 const today = props.now ?? Date.now(); // read once: the date of this visit, not a clock
 const date = computed(() => coverDate(today, locale.value));
 </script>
