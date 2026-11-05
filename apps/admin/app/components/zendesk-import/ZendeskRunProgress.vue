@@ -112,7 +112,7 @@ function confirmCancel(): void {
     </p>
     <UiNotice
       v-if="active && run.cancelRequested"
-      tone="warning"
+      tone="fact"
       data-part="run-cancelling"
       silent
     >

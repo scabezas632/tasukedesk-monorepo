@@ -527,11 +527,28 @@ describe('«Vincular a una derivación abierta» from the actions of the ticket 
   });
 });
 
+describe('what the ticket says under its header', () => {
+  it('says a ticket gets no survey as a plain fact, and a read-only mailbox as a warning', async () => {
+    const wrapper = mountDetail('tk0');
+    await flushPromises();
+    expect(wrapper.get('[data-part="read-only"]').classes()).toContain('notice--warning');
+    wrapper.unmount();
+    changedOnServer = { tk1: { satisfactionSurveySuppressed: true } };
+    const suppressed = mountDetail('tk1');
+    await flushPromises();
+    const fact = suppressed.get('[data-part="survey-suppressed"]');
+    expect(fact.classes()).toContain('notice--fact');
+    expect(fact.text()).toBe(es.tickets.surveySuppressed);
+    suppressed.unmount();
+  });
+});
+
 describe('the automation change limit flag (ADR-0085 §4)', () => {
   it('warns every agent, and links the product administrator to the automation rules of the ticket\'s product (ADR-0074 §2)', async () => {
     const wrapper = mountDetail('tk8', admin);
     await flushPromises();
     const banner = wrapper.get('[data-part="review-automation-rules"]');
+    expect(banner.classes()).toContain('notice--warning');
     expect(banner.text()).toContain(es.tickets.reviewAutomationRules);
     const link = banner.get('a');
     expect(link.attributes('href')).toBe('/product/automations?product=p');
@@ -554,6 +571,7 @@ describe('a ticket seen through an escalation of the agent\'s team (ADR-0055 §6
     const wrapper = mountDetail('tk3', { ...me, teamIds: ['tech'] });
     await flushPromises();
     expect(wrapper.get('[data-part="escalation-access"]').text()).toBe(es.escalations.panel.readOnly);
+    expect(wrapper.get('[data-part="escalation-access"]').classes()).toContain('notice--fact');
     expect(wrapper.find('#ticket-priority').exists()).toBe(true);
     expect(wrapper.find('#ticket-assignee').exists()).toBe(true);
     expect(wrapper.find('[data-part="change-topic"]').exists()).toBe(true);

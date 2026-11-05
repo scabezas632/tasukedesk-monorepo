@@ -3,16 +3,17 @@ import { computed } from 'vue';
 import UiIcon from './UiIcon.vue';
 import type { IconName } from './UiIcon.vue';
 
-export type NoticeTone = 'info' | 'warning' | 'error' | 'success';
+export type NoticeTone = 'info' | 'warning' | 'error' | 'success' | 'fact';
 
 /**
  * A sentence the agent must read, on the ground of its tone, in a box of one shape. Each tone has its own decorative mark, so its meaning never rests on colour. An error interrupts (`alert`) and the rest
  * wait their turn (`status`); `silent` drops the role of a notice that is there from the page load, and a `role` from the caller wins. `compact` is for a narrow place (a Kanban column, a table cell), `flush`
- * for a band from edge to edge of a pane. It is not an internal note, whose paper and pin tape are for internal content only.
+ * for a band from edge to edge of a pane. It is not an internal note, whose paper and pin tape are for internal content only. The tone `fact` is no box at all: a grey line for a sentence that asks nothing of
+ * the agent and warns of no risk.
  */
 const props = defineProps<{ tone: NoticeTone; title?: string; compact?: boolean; flush?: boolean; silent?: boolean }>();
 
-const MARKS: Record<NoticeTone, IconName> = { info: 'info', warning: 'triangle-alert', error: 'octagon-x', success: 'check' };
+const MARKS: Record<NoticeTone, IconName> = { info: 'info', warning: 'triangle-alert', error: 'octagon-x', success: 'check', fact: 'info' };
 
 const role = computed(() => (props.silent ? undefined : props.tone === 'error' ? 'alert' : 'status'));
 </script>
@@ -26,7 +27,7 @@ const role = computed(() => (props.silent ? undefined : props.tone === 'error' ?
     <div class="notice__main">
       <span class="notice__mark"><UiIcon
         :name="MARKS[tone]"
-        :size="compact ? 16 : 18"
+        :size="compact || tone === 'fact' ? 16 : 18"
       /></span>
       <div class="notice__body">
         <strong
@@ -78,6 +79,21 @@ const role = computed(() => (props.silent ? undefined : props.tone === 'error' ?
 .notice--success {
   --notice-ground: var(--color-success-bg);
   --notice-line: var(--color-success-line);
+}
+
+/* A plain fact: the words and a small mark in the muted ink, with no ground and no edge to compete with a warning. */
+.notice--fact {
+  padding: 0;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-ink-muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.notice--fact .notice__mark {
+  color: var(--color-ink-muted);
 }
 
 .notice__main {
@@ -132,5 +148,9 @@ const role = computed(() => (props.silent ? undefined : props.tone === 'error' ?
   padding-inline: var(--space-4);
   border-width: 0 0 1px;
   border-radius: 0;
+}
+
+.notice--flush.notice--fact {
+  padding-block: var(--space-2);
 }
 </style>

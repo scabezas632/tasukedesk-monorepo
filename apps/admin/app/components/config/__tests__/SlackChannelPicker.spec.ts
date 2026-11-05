@@ -31,6 +31,7 @@ describe('the Slack channel picker (docs/06)', () => {
   it('says what a shared channel will and will not receive (golden rule 2), and clears the channel', async () => {
     const wrapper = make({ id: 'C0SHARED', name: 'acme', external: true });
     expect(wrapper.get('[data-part="external-note"]').text()).toContain('Nunca notas internas');
+    expect(wrapper.get('[data-part="external-note"]').classes()).toContain('notice--fact');
 
     await wrapper.get('[data-part="clear-channel"]').trigger('click');
 

@@ -100,7 +100,7 @@ describe('the connection step of the Zendesk import (ADR-0079 §2)', () => {
 
   it('says that a finished migration needs a new connection to import again', () => {
     const wrapper = make(null, { finished: true });
-    expect(wrapper.text()).toContain(es.zendeskImport.connect.afterFinish);
+    expect(wrapper.get('.notice--fact').text()).toBe(es.zendeskImport.connect.afterFinish);
     wrapper.unmount();
   });
 });

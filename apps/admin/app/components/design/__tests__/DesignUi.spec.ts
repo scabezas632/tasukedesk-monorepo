@@ -37,6 +37,13 @@ describe('the Ui sections of the catalog', () => {
     for (const tone of ['info', 'warning', 'error', 'success']) expect(notices.find(`[data-tone="${tone}"] svg`).exists(), tone).toBe(true);
   });
 
+  it('shows the plain fact beside the notices, in words of its own', () => {
+    const fact = section(mount(DesignUi), 'ui-notice').get('[data-tone="fact"]');
+    expect(fact.classes()).toContain('notice--fact');
+    expect(fact.find('svg').exists()).toBe(true);
+    expect(fact.text()).toBe('Estos resultados vienen del buscador básico.');
+  });
+
   it.each(['triangle-alert', 'octagon-x'])('lists the %s mark of the notice with the other icons', (name) => {
     expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
   });

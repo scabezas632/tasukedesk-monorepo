@@ -87,7 +87,7 @@ const lastTest = computed(() => {
   >
     <UiNotice
       v-if="finished && connection === null"
-      tone="warning"
+      tone="fact"
       silent
     >
       {{ t('zendeskImport.connect.afterFinish') }}

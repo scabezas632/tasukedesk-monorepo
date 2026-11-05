@@ -539,28 +539,12 @@ const onTouchEnd = (event: TouchEvent): void => {
         {{ t('inbox.stale') }}
       </UiNotice>
       <UiNotice
-        v-if="ticket.escalationAccess"
-        tone="warning"
-        flush
-        data-part="escalation-access"
-      >
-        {{ t('escalations.panel.readOnly') }}
-      </UiNotice>
-      <UiNotice
         v-if="ticket.mailboxReadOnly"
         tone="warning"
         flush
         data-part="read-only"
       >
         {{ t('tickets.readOnlyMailbox') }}
-      </UiNotice>
-      <UiNotice
-        v-if="ticket.satisfactionSurveySuppressed"
-        tone="warning"
-        flush
-        data-part="survey-suppressed"
-      >
-        {{ t('tickets.surveySuppressed') }}
       </UiNotice>
       <UiNotice
         v-if="ticket.reviewAutomationRules"
@@ -581,6 +565,22 @@ const onTouchEnd = (event: TouchEvent): void => {
         v-if="ticket.contact.addressBounce"
         :bounce="ticket.contact.addressBounce"
       />
+      <UiNotice
+        v-if="ticket.escalationAccess"
+        tone="fact"
+        flush
+        data-part="escalation-access"
+      >
+        {{ t('escalations.panel.readOnly') }}
+      </UiNotice>
+      <UiNotice
+        v-if="ticket.satisfactionSurveySuppressed"
+        tone="fact"
+        flush
+        data-part="survey-suppressed"
+      >
+        {{ t('tickets.surveySuppressed') }}
+      </UiNotice>
       <UiState
         v-if="store.state.workflowError"
         kind="error"

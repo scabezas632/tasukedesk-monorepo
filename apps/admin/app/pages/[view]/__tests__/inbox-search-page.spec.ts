@@ -205,6 +205,7 @@ describe('the text search of the inbox', () => {
 
     const notice = wrapper.get('[data-part="search-degraded"]');
     expect(notice.attributes('role')).toBe('status');
+    expect(notice.classes()).toContain('notice--fact');
     expect(notice.text()).toBe(es.inbox.search.degraded);
     expect(wrapper.find('[data-part="search-truncated"]').exists()).toBe(false);
     wrapper.unmount();
@@ -217,6 +218,8 @@ describe('the text search of the inbox', () => {
     await search(wrapper, TEXT);
 
     const notice = wrapper.get('[data-part="search-truncated"]');
+    expect(notice.attributes('role')).toBe('status');
+    expect(notice.classes()).toContain('notice--fact');
     expect(notice.text()).toBe(es.inbox.search.truncated);
     expect(notice.text()).not.toMatch(/\d/);
     expect(wrapper.find('[data-part="search-degraded"]').exists()).toBe(false);
@@ -233,6 +236,7 @@ describe('the text search of the inbox', () => {
     expect(board(wrapper).exists()).toBe(false);
     expect(rows(wrapper)).toEqual(['tk9']);
     expect(wrapper.get('[data-part="search-table-only"]').text()).toBe(es.inbox.search.tableOnly);
+    expect(wrapper.get('[data-part="search-table-only"]').classes()).toContain('notice--fact');
     expect(wrapper.get('[data-layout="kanban"]').attributes('disabled')).toBeDefined();
     expect(route.query).toEqual({ layout: 'kanban' });
 

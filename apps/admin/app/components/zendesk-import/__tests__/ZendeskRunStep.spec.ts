@@ -115,7 +115,8 @@ describe('a run step of the Zendesk import (ADR-0079 §4, §5, §6)', () => {
 
     await wrapper.setProps({ run: aRun({ cancelRequested: true }) });
     expect(wrapper.find('[data-part="zendesk-cancel"]').exists()).toBe(false);
-    expect(wrapper.text()).toContain(es.zendeskImport.run.cancelling);
+    expect(wrapper.get('[data-part="run-cancelling"]').classes()).toContain('notice--fact');
+    expect(wrapper.get('[data-part="run-cancelling"]').text()).toBe(es.zendeskImport.run.cancelling);
     wrapper.unmount();
   });
 

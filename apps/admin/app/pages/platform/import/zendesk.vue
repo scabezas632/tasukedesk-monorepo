@@ -233,7 +233,7 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
 
       <UiNotice
         v-if="activeKind !== undefined && activeKind !== step && run !== null"
-        tone="warning"
+        tone="fact"
         data-part="zendesk-active-run"
         silent
       >

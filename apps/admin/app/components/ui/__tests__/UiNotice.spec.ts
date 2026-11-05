@@ -87,6 +87,34 @@ describe('the notice', () => {
     expect(source).not.toContain('--color-action');
   });
 
+  describe('as a fact', () => {
+    it('is a grey line with no box: no ground, no edge, the muted ink, the running weight', () => {
+      const fact = rule('.notice--fact');
+      expect(fact).toContain('background: none;');
+      expect(fact).toContain('border: 0;');
+      expect(fact).toContain('padding: 0;');
+      expect(fact).toContain('font-weight: 400;');
+      expect(fact).toContain('color: var(--color-ink-muted);');
+      expect(rule('.notice--fact .notice__mark')).toContain('color: var(--color-ink-muted);');
+    });
+
+    it('keeps the circled i of the info tone, never the triangle of a warning', () => {
+      const mark = mount(UiNotice, { props: { tone: 'fact' } }).get('svg');
+      expect(mark.get('path').attributes('d')).toBe(drawing('info'));
+      expect(mark.attributes('aria-hidden')).toBe('true');
+    });
+
+    it('waits its turn when it arrives, and says nothing when it was there from the page load', () => {
+      expect(mount(UiNotice, { props: { tone: 'fact' } }).attributes('role')).toBe('status');
+      expect(mount(UiNotice, { props: { tone: 'fact', silent: true } }).attributes('role')).toBeUndefined();
+    });
+
+    it('can still offer an action', () => {
+      const wrapper = mount(UiNotice, { props: { tone: 'fact' }, slots: { default: 'A run is active.', actions: '<button>Show</button>' } });
+      expect(wrapper.get('.notice__actions button').text()).toBe('Show');
+    });
+  });
+
   it('keeps the normal ink on every tone, and stays clear of the internal note and the priority tape', () => {
     expect(rule('.notice')).toContain('color: var(--color-ink);');
     expect(source).not.toMatch(/--color-note|--triage/);

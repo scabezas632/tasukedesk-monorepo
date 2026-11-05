@@ -154,6 +154,20 @@ describe('the «Importar desde Zendesk» page', () => {
     wrapper.unmount();
   });
 
+  it('says a run is active on any other step as a plain fact, with the way to its progress', async () => {
+    runs = [aRun({ state: 'RUNNING' })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(current(wrapper)).toBe('step-import');
+    await wrapper.get('[data-part="step-connect"]').trigger('click');
+    await flushPromises();
+    const fact = wrapper.get('[data-part="zendesk-active-run"]');
+    expect(fact.classes()).toContain('notice--fact');
+    await fact.get('button').trigger('click');
+    expect(current(wrapper)).toBe('step-import');
+    wrapper.unmount();
+  });
+
   it('resumes the active run on opening and polls it every few seconds until it is over (ADR-0079 §5)', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     runs = [aRun({ state: 'RUNNING', counters: { ...aRun().counters, collected: 10 } }), aRun({ state: 'RUNNING', counters: { ...aRun().counters, collected: 25 } }), aRun({ state: 'COMPLETED', counters: { ...aRun().counters, collected: 30 } })];

@@ -325,7 +325,7 @@ const cycle = (): void => {
   <DesignSection id="ui-notice">
     <DesignRow>
       <DesignSpecimen
-        v-for="tone in (['info', 'warning', 'error', 'success'] as const)"
+        v-for="tone in (['info', 'warning', 'error', 'success', 'fact'] as const)"
         :key="tone"
         :caption="t(`design.notice.tone.${tone}`)"
       >

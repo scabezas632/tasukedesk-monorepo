@@ -3446,9 +3446,11 @@
         "info": "Information",
         "warning": "Warning",
         "error": "Error",
-        "success": "Done"
+        "success": "Done",
+        "fact": "A fact"
       },
       "text": {
+        "fact": "These results come from the basic search.",
         "info": "This list is ordered by priority.",
         "warning": "This list may be out of date.",
         "error": "The change could not be saved.",

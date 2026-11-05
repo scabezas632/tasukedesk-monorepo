@@ -536,30 +536,30 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         />
       </template>
       <template v-else>
-        <p
+        <UiNotice
           v-if="searching && view !== undefined && offersKanban(view)"
+          tone="fact"
           class="queue__notice"
-          role="status"
           data-part="search-table-only"
         >
           {{ t('inbox.search.tableOnly') }}
-        </p>
+        </UiNotice>
         <UiNotice
           v-if="searchNotice?.degraded"
-          tone="warning"
-          class="queue__warning"
+          tone="fact"
+          class="queue__notice"
           data-part="search-degraded"
         >
           {{ t('inbox.search.degraded') }}
         </UiNotice>
-        <p
+        <UiNotice
           v-if="searchNotice?.truncated"
+          tone="fact"
           class="queue__notice"
-          role="status"
           data-part="search-truncated"
         >
           {{ t('inbox.search.truncated') }}
-        </p>
+        </UiNotice>
         <UiNotice
           v-if="store?.state.refreshFailed"
           tone="warning"
@@ -797,18 +797,9 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   }
 }
 
+/* ADR-0082 §3: the searcher must see what the search did (the table only, the basic engine, only the first matches). */
 .queue__notice {
-  margin: var(--space-3) var(--space-4) 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-}
-
-/* ADR-0082 §3: the searcher must see that the basic engine answered (whole words only). */
-.queue__warning {
-  margin: var(--space-3) var(--space-4) 0;
+  margin: var(--space-2) var(--space-4);
 }
 
 .queue__stale {

@@ -49,7 +49,7 @@ const changed = computed(() => selected.value !== '' && selected.value !== props
     </p>
     <UiNotice
       v-if="current?.external"
-      tone="warning"
+      tone="fact"
       data-part="external-note"
       silent
     >
