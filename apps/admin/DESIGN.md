@@ -376,7 +376,7 @@ Tightest pairs in dark: the action fill on the pop layer 2.56:1 and on the surfa
 
 **The Hanko Red Rule.** `seal-solved` appears only in the solved seal (済) and its word.
 
-**The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo, filled (`--color-action`) or as text and lines (`--color-action-text`). A fill holds only `--color-action-ink`; text or a thin line in the action colour is always `--color-action-text`, never `--color-action`.
+**The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo, filled (`--color-action`) or as text and lines (`--color-action-text`). A fill holds only `--color-action-ink`; text or a thin line in the action colour is always `--color-action-text`, never `--color-action`. `pnpm --filter admin lint` runs `scripts/check-action-roles.mjs` (rule and allowed exceptions in `shared/action-roles.ts`, each exception with its reason), which fails on `var(--color-action)` as a colour, a border, an outline, a stroke, a caret or a text decoration.
 
 **The Word-And-Mark State Rule.** A configuration card says its state with a tag: a mark (a dot or a check) plus the word, «Configurado», «Encendido» or «Apagado». «Encendido» and «Configurado» are green (the dot and the check tell them apart); «Apagado» is neutral (or, where something needs attention, the warning amber with its words). A state is never colour alone, never a seal (seals are ticket statuses) and never a tape.
 

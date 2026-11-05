@@ -17,7 +17,7 @@ const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
 const FUNCTION = /\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(/g;
 
 /** The same text with its comments blanked and, for a component, everything outside `<style>` blanked: newlines stay, so a position is still the line of the original. */
-function styleOf(source: string, file: string): string {
+export function styleOf(source: string, file: string): string {
   const blank = (text: string): string => text.replace(/[^\n]/g, ' ');
   let kept = source;
   if (file.endsWith('.vue')) {
