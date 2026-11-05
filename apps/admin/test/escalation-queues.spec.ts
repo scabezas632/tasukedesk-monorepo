@@ -13,21 +13,28 @@ interface Listed {
 }
 
 /**
- * The real rows with the differences that used to move a subject: the second has no SLA badge, the third has a long number and a second ticket («+1»).
+ * The real rows with the differences that used to move a subject: the first has the longest badge, the second has none, the third has a long number and a second ticket («+1»).
  */
 async function varyRows(page: Page): Promise<void> {
   await page.route(/\/api\/(me\/)?escalations(\?|$)/, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Listed;
-    const [, second, third] = body.items;
-    if (second !== undefined) second.sla = null;
-    if (third !== undefined) {
-      const [ticketId] = third.ticketIds;
-      const ticket = ticketId === undefined ? undefined : body.tickets[ticketId];
-      if (ticket !== undefined) ticket.number = 'ACME-1234';
-      third.ticketIds = [...third.ticketIds, 'another-ticket'];
+    // A page that navigates away disposes the response of a read in flight, and nobody is waiting for that read any more.
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as Listed;
+      const [first, second, third] = body.items;
+      const dueIn = new Date(Date.now() + (23 * 60 + 29) * 60_000 + 30_000).toISOString();
+      if (first !== undefined) first.sla = { take: { state: 'RUNNING', standing: 'AT_RISK', dueAt: dueIn }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: new Date(Date.now() + 90 * 3_600_000).toISOString() } };
+      if (second !== undefined) second.sla = null;
+      if (third !== undefined) {
+        const [ticketId] = third.ticketIds;
+        const ticket = ticketId === undefined ? undefined : body.tickets[ticketId];
+        if (ticket !== undefined) ticket.number = 'ACME-1234';
+        third.ticketIds = [...third.ticketIds, 'another-ticket'];
+      }
+      await route.fulfill({ response, json: body });
+    } catch {
+      await route.abort().catch(() => undefined);
     }
-    await route.fulfill({ response, json: body });
   });
 }
 
@@ -46,7 +53,23 @@ const measureList = (page: Page, part: string) =>
         return badge === null ? [] : [badge.closest('td') === row.children[stateHead] ? 'Estado' : (badge.closest('td')?.className ?? 'none')];
       }),
       sheet: { left: Math.round(sheet?.left ?? -1), right: Math.round(sheet?.right ?? -1) },
-      summaryWidth: Math.round(rows[0]?.querySelector('.row__summary')?.getBoundingClientRect().width ?? -1),
+      /** What is left to a subject between where it starts and the padding of its cell. */
+      subjectRoom: Math.round(
+        Math.min(
+          ...rows.map((row) => {
+            const cell = row.querySelector('.row__summary');
+            const subject = row.querySelector('[data-part="subject"]');
+            return cell === null || subject === null ? -1 : cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) - subject.getBoundingClientRect().left;
+          }),
+        ),
+      ),
+      /** Badges that leave their cell. */
+      badgesOut: rows.flatMap((row) => {
+        const badge = row.querySelector('[data-part="sla-badge"]')?.getBoundingClientRect();
+        const cell = row.querySelector('.row__state');
+        if (badge === undefined || cell === null) return [];
+        return badge.right > cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) + 0.5 ? [Math.round(badge.width)] : [];
+      }),
     };
   });
 
@@ -55,14 +78,21 @@ const measureBlocks = (page: Page, part: string) =>
   page.locator(`table[data-part="${part}"]`).evaluate((table) =>
     [...table.querySelectorAll<HTMLElement>('tbody tr')].map((row) => {
       const box = row.getBoundingClientRect();
-      const cells = [...row.querySelectorAll<HTMLElement>(':scope > td')].filter((cell) => getComputedStyle(cell).display !== 'none');
+      const cells = [...row.querySelectorAll<HTMLElement>(':scope > td')];
       const rects = cells.map((cell) => ({ name: cell.className, rect: cell.getBoundingClientRect() }));
       const overlaps = rects.flatMap((one, index) =>
         rects.slice(index + 1).flatMap((other) => (one.rect.left < other.rect.right - 0.5 && other.rect.left < one.rect.right - 0.5 && one.rect.top < other.rect.bottom - 0.5 && other.rect.top < one.rect.bottom - 0.5 ? [`${one.name} on ${other.name}`] : [])),
       );
       const parts = [...row.querySelectorAll<HTMLElement>('[data-part="sla-badge"], [data-part="escalation-state"], .tape')];
       const outside = parts.filter((element) => element.getBoundingClientRect().right > box.right + 0.5 || element.getBoundingClientRect().left < box.left - 0.5).map((element) => element.className);
-      return { overlaps, outside };
+      const placed = Object.fromEntries(
+        cells.map((cell) => {
+          const content = cell.firstElementChild?.getBoundingClientRect();
+          const { display, gridRowStart } = getComputedStyle(cell);
+          return [cell.className.replace('row__', ''), display !== 'none' && (content?.width ?? 0) > 0 ? gridRowStart : 'hidden'];
+        }),
+      );
+      return { overlaps, outside, placed };
     }),
   );
 
@@ -109,7 +139,7 @@ test.describe('the escalation queues as work views', () => {
         expect.soft(new Set(seen.badgeCells), 'the badge is in the Estado cell').toEqual(new Set(['Estado']));
         expect.soft(seen.sheet, 'the sheet takes the work area, as the inbox').toEqual({ left: 212, right: 1428 });
         const title = await page.locator('h1').boundingBox();
-        const filter = await page.locator('[data-part="queue-filters"] select').first().boundingBox();
+        const filter = await page.locator('[data-part="queue-tools"] select').first().boundingBox();
         expect.soft(title && filter && filter.x > title.x + title.width && filter.y < title.y + title.height && title.y < filter.y + filter.height, 'the title, then the filters, in one row').toBe(true);
       });
     }
@@ -122,11 +152,11 @@ test.describe('the escalation queues as work views', () => {
       await expect(level).toHaveText(/^\d+$/);
       expect((await page.locator('th.col-level').boundingBox())?.width, 'the level stays narrow').toBeLessThanOrEqual(4 * REM + 1);
       await page.goto('/my-escalations');
-      await expect(page.locator('[data-part="queue-note"]')).toHaveText(message('escalations.mine.order'));
+      await expect(page.locator('[data-part="queue-note"]')).toHaveText(`${message('escalations.mine.context')} · ${message('escalations.mine.order')}`);
     });
   });
 
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1024, 768], [390, 844], [320, 640]] as const) {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [320, 640]] as const) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`both queues hold at ${width.toString()}px in ${colorScheme}, with no sideways scroll`, async ({ page }) => {
         await page.setViewportSize({ width, height });
@@ -149,7 +179,12 @@ test.describe('the escalation queues as work views', () => {
             const seen = await measureList(page, part);
             if (!phone) {
               expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
-              expect.soft(seen.summaryWidth, 'the ticket keeps room to read').toBeGreaterThanOrEqual(13 * REM);
+              expect.soft(seen.subjectRoom, 'the subject keeps room to read').toBeGreaterThanOrEqual(240);
+              expect.soft(seen.badgesOut, 'the longest badge stays in its cell').toEqual([]);
+            }
+            if (phone) {
+              const areas = part === 'escalation-queue' ? { level: 'level', taker: 'taker', opened: 'opened', state: 'state' } : { age: 'age', team: 'team', state: 'state' };
+              for (const block of blocks) expect.soft(block.placed, 'every cell of a phone block is on screen, in its grid area').toMatchObject(areas);
             }
             if (phone && part === 'escalation-queue') {
               const level = page.locator('[data-part="level"]').first();

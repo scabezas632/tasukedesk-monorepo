@@ -38,16 +38,24 @@ const mode = ref<ComposerKind>(props.modes[0] ?? 'note');
 const text = ref('');
 /**
  * The default follows the modes: a question that starts waiting makes the answer the default, a mode no longer offered falls back to it. What is half written keeps its text and the kind
- * it shows while that kind is offered, so a note never turns into an answer by itself; one whose kind went away shows the new kind in its label and button before it can be sent.
+ * it shows while that kind is offered, so a note never turns into an answer by itself; one whose kind went away shows the new kind in its label and button before it can be sent. A draft kept while the default moved
+ * under it goes to the new default once it is sent or cleared; a kind the agent chose with the default in place stays while they erase what they wrote.
  */
+let defaultMoved = false;
 watch(
   () => [...props.modes],
   (now, before) => {
     const first = now[0];
     if (first === undefined) return;
     if ((first !== before[0] && text.value.trim() === '') || !now.includes(mode.value)) mode.value = first;
+    else if (first !== before[0]) defaultMoved = true;
   },
 );
+watch(text, (now) => {
+  if (!defaultMoved || now.trim() !== '') return;
+  defaultMoved = false;
+  mode.value = props.modes[0] ?? mode.value;
+});
 const sending = ref(false);
 const key = computed(() => MODES[mode.value].key);
 const ready = computed(() => text.value.trim() !== '' && !props.busy && !sending.value);

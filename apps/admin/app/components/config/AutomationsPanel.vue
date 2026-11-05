@@ -90,10 +90,21 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   let movedTo: EventTarget | null = null;
   // A press on a disabled control (this arrow, pressed again) moves nobody on, yet the browser hands the focus to the page around it: that is dropped, so the focus counts as lost.
   let pressedDisabled = false;
-  // A mouse press elsewhere moves on too: on blank space no focus event follows, and the body is where the focus stays; on a control its focus event follows and wins. A press on a scrollbar, which lies outside
-  // the client box of its target (an inline element has no such box), and a touch that may start a scroll move nobody on.
-  const onScrollbar = (press: PointerEvent): boolean =>
-    press.target instanceof Element && press.target.clientWidth > 0 && (press.offsetX >= press.target.clientWidth || press.offsetY >= press.target.clientHeight);
+  // A mouse press elsewhere moves on too: on blank space no focus event follows, and the body is where the focus stays; on a control its focus event follows and wins. Nobody moves on with a touch that may start a
+  // scroll, or with a press on a scrollbar: the target is <html> (the window's, also an overlay one) or a scroller, with the press in the band between its client box and its border.
+  const scrolls = (overflow: string): boolean => overflow === 'auto' || overflow === 'scroll';
+  const onScrollbar = (press: PointerEvent): boolean => {
+    const { target } = press;
+    if (!(target instanceof Element)) return false;
+    if (target === document.documentElement) return true;
+    const style = getComputedStyle(target);
+    const box = target.getBoundingClientRect();
+    const [x, y] = [press.clientX - box.left, press.clientY - box.top];
+    return (
+      (scrolls(style.overflowY) && x >= target.clientLeft + target.clientWidth && x < box.width - parseFloat(style.borderRightWidth)) ||
+      (scrolls(style.overflowX) && y >= target.clientTop + target.clientHeight && y < box.height - parseFloat(style.borderBottomWidth))
+    );
+  };
   const notePress = (press: PointerEvent): void => {
     pressedDisabled = press.target instanceof Element && press.target.closest(':disabled') !== null;
     if (!pressedDisabled && press.pointerType === 'mouse' && !onScrollbar(press)) movedTo = document.body;

@@ -4122,6 +4122,7 @@
     },
     "mine": {
       "title": "My escalations",
+      "context": "All your products",
       "order": "Those waiting for the help desk first; then by due time.",
       "scope": "View",
       "scopes": {

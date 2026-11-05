@@ -88,7 +88,7 @@ describe('«Mis derivaciones»', () => {
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.get('[data-part="queue-head"] h1').text()).toBe(es.escalations.mine.title);
-    expect(wrapper.get('[data-part="queue-head"] [data-part="queue-note"]').text()).toBe(es.escalations.mine.order);
+    expect(wrapper.get('[data-part="queue-head"] [data-part="queue-note"]').text()).toBe(`${es.escalations.mine.context} · ${es.escalations.mine.order}`);
     expect(wrapper.find('[data-part="queue-head"] #my-escalations-scope').exists()).toBe(true);
     expect(wrapper.find('section.cfg').exists()).toBe(false);
     wrapper.unmount();
@@ -207,10 +207,19 @@ describe('«Mis derivaciones»', () => {
   });
 
   // ADR-0062 §5: in the closed ones, the age gives way to when each one closed.
-  it('does not state the order of the open ones over the closed ones, which go most recent first (ADR-0062 §2)', async () => {
+  it('does not state the order of the open ones over the closed ones, which go most recent first (ADR-0062 §2), and still says they span every product', async () => {
     route.query = { scope: 'opened', state: 'closed' };
     const wrapper = mountPage();
     await flushPromises();
+    expect(wrapper.get('[data-part="queue-note"]').text()).toBe(es.escalations.mine.context);
+    wrapper.unmount();
+  });
+
+  it('shows the sentence under the condition of the filters: not while the directory loads', async () => {
+    Object.assign(globalThis, { useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(false) }) });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.find('[data-part="queue-tools"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -254,6 +263,7 @@ describe('«Mis derivaciones»', () => {
     await flushPromises();
     expect(calls).toEqual([]);
     expect(wrapper.text()).toContain(es.escalations.mine.noHelpDesk.title);
+    expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false); // nothing to order, and the sentence would sit above the empty state
     wrapper.unmount();
   });
 });

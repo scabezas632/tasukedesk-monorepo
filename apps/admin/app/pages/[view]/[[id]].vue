@@ -11,6 +11,7 @@ import BulkActionDialog from '../../components/inbox/BulkActionDialog.vue';
 import BulkActionResult from '../../components/inbox/BulkActionResult.vue';
 import SelectionBar from '../../components/inbox/SelectionBar.vue';
 import TicketDetail from '../../components/tickets/TicketDetail.vue';
+import QueueHead from '../../components/queue/QueueHead.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -371,17 +372,15 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     ref="queue"
     class="queue"
   >
-    <header class="queue__head">
-      <div class="queue__title">
-        <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>
+    <QueueHead :title="view ? t(`shell.queue.${view}`) : ''">
+      <template #after-title>
         <p
           class="queue__date"
           data-part="date"
         >
           {{ today }}
         </p>
-      </div>
-      <div class="queue__tools">
+      </template>
         <LayoutToggle
           v-if="view !== undefined && offersKanban(view) && productId !== undefined"
           :layout="layout"
@@ -409,14 +408,15 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           />
           <span class="queue__refresh-label">{{ t('inbox.refresh') }}</span>
         </UiButton>
-      </div>
-      <p
+      <template
         v-if="view === 'discarded'"
-        class="queue__sub"
+        #below
       >
-        {{ t('inbox.discardedNote') }}
-      </p>
-    </header>
+        <p class="queue__sub">
+          {{ t('inbox.discardedNote') }}
+        </p>
+      </template>
+    </QueueHead>
 
     <UiState
       v-if="products.status.value === 'pending' && productList.length === 0"
@@ -757,30 +757,6 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
-}
-
-/* The head is one line: the title and the planner date on one baseline, the refresh at the far end. */
-.queue__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
-
-.queue__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  min-width: 0;
-}
-
-.queue__tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
 }
 
 .queue__date {

@@ -17,8 +17,8 @@ import { createTicketListStore } from '../utils/ticket-list-store';
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5): the escalations of the tickets the agent works as help desk, in three views: every ticket of their help desk teams (the default),
  * those assigned to them, or those they opened, open or closed. The API orders them (open ones waiting for the help desk first, then by urgency; closed ones the most recently
  * closed first). The view and the state are in the address without their defaults, so the view comes back as it was; anything else in it falls back to the defaults. The escalations span the products of
- * the agent, so each row names its team from its own product's directory (`useProductDirectories`). It is a work view (`QueueFrame`): the title, a sentence on the order of the open ones
- * and the filters in one row, the table on the width of the work area.
+ * the agent, so each row names its team from its own product's directory (`useProductDirectories`). It is a work view (`QueueFrame`): the title, a sentence that says they span every product and
+ * how the open ones are ordered, and the filters in one row, the table on the width of the work area.
  */
 const { t } = useI18n();
 const route = useRoute();
@@ -68,6 +68,8 @@ const { lookups } = useProductDirectories(productIds);
 const scopeOptions = computed(() => VIEWS.map((value) => ({ value, label: t(`escalations.mine.scopes.${value}`) })));
 const stateOptions = computed(() => STATES.map((value) => ({ value, label: t(`escalations.mine.states.${value}`) })));
 const closed = computed(() => state.value === 'closed');
+/** Under the condition of the filters. The closed ones go the most recently closed first, so the order is said over the open ones only. */
+const note = computed(() => (ready.value && isHelpDesk.value ? [t('escalations.mine.context'), ...(closed.value ? [] : [t('escalations.mine.order')])].join(' · ') : undefined));
 const go = (view: View, chosen: State): Promise<unknown> => router.replace({ path: route.path, query: queryOf(view, chosen) });
 const chooseView = (next: string): Promise<unknown> => go(VIEWS.find((view) => view === next) ?? 'all', 'open');
 const chooseState = (next: string): Promise<unknown> => go(scope.value, next === 'closed' ? 'closed' : 'open');
@@ -77,7 +79,7 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
 <template>
   <QueueFrame
     :title="t('escalations.mine.title')"
-    :note="closed ? undefined : t('escalations.mine.order')"
+    :note="note"
   >
     <template
       v-if="ready && isHelpDesk"

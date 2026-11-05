@@ -160,54 +160,89 @@ const linkOf = (item: EscalationSummary): string => (props.variant === 'queue' ?
   width: 11rem; /* «Cerrada el 30 sept 2026» (148px at 14px; «Closed on Sep 30, 2026» is 144px) and the cell padding */
 }
 
-/* The less room, the fewer parts, always in the same order (the `queue` container of `QueueFrame`, the sheet 1.5 rem narrower for its inset). In a team's queue each goes when the summary would have less than 13 rem
-   (when it opened, the level) or 7 rem (who took it) beside the band (5 rem) and the other columns: state + level + taker + opened = 39.5 rem, then 33.5 rem, then 29.5 rem. */
-@container queue (max-width: 59rem) {
+/* The less room, the fewer parts, always in the same order, so the subject keeps about 240 px: the summary keeps 24.5 rem (the slot of the number, 8 px, the cell padding) beside the band (5 rem), the sheet's inset
+   (1.5 rem, the sheet of `QueueFrame`, the `queue` container) and the other columns.
+   Team queue, in rem: state + level + taker + opened = 39.5, so when it opened goes at 70.5; then the level at 64.5; then the state narrows at 60.5 and who took it at 51. */
+@container queue (max-width: 70.5rem) {
   .col-opened,
   .escalation-table :deep(.row__opened) {
     display: none;
   }
 }
 
-@container queue (max-width: 53rem) {
+@container queue (max-width: 64.5rem) {
   .col-level,
   .escalation-table :deep(.row__level) {
     display: none;
   }
 }
 
-@container queue (max-width: 43rem) {
+/* The state narrows to what the longest chip takes (167px and the padding), so the badge goes under it and its own words wrap where they must. A row with a badge takes two lines here. Who took it narrows with it. */
+@container queue (max-width: 60.5rem) {
+  .escalation-table--queue .col-state {
+    width: 12.5rem;
+  }
+
+  .col-taker {
+    width: 7.5rem;
+  }
+
+  .escalation-table--queue :deep(.row__standing .sla) {
+    white-space: normal;
+  }
+}
+
+@container queue (max-width: 51rem) {
   .col-taker,
   .escalation-table :deep(.row__taker) {
     display: none;
   }
 }
 
-/* «Mis derivaciones» has a wide state column (the state and its badge): the team goes first, then the age. Each goes when the summary would have less than 13 rem (team) or 7 rem (age) beside the band (5 rem), the
-   sheet's inset (1.5 rem) and the other columns, so the open view (a short age, 6.5 rem) keeps them longer than the closed one (when it closed, 11 rem). Open: team + state + age = 39 rem, closed 43.5 rem. */
-@container queue (max-width: 58.5rem) {
+/* «Mis derivaciones», open: team + state + age = 39 rem, so the team goes at 70; then the state narrows at 58; then the age goes at 50. */
+@container queue (max-width: 70rem) {
   .col-team,
   .escalation-table :deep(.row__team) {
     display: none;
   }
 }
 
-@container queue (max-width: 63rem) {
-  .escalation-table--closed .col-team,
-  .escalation-table--closed :deep(.row__team) {
-    display: none;
+@container queue (max-width: 58rem) {
+  .escalation-table--mine .col-standing {
+    width: 12.5rem;
+  }
+
+  .escalation-table--mine :deep(.row__standing .sla) {
+    white-space: normal;
   }
 }
 
-/* Without the team: state + age = 27 rem open, 31.5 rem closed; the age goes when the summary would have less than 7 rem. */
-@container queue (max-width: 40.5rem) {
+@container queue (max-width: 50rem) {
   .escalation-table--mine .col-age,
   .escalation-table--mine :deep(.row__age) {
     display: none;
   }
 }
 
-@container queue (max-width: 45rem) {
+/* Closed, when it closed takes 11 rem: the team goes at 74.5 and the state narrows at 62.5. The date is what this view is for, so it stays down to 51 rem, where the subject has about 190 px. */
+@container queue (max-width: 74.5rem) {
+  .escalation-table--closed .col-team,
+  .escalation-table--closed :deep(.row__team) {
+    display: none;
+  }
+}
+
+@container queue (max-width: 62.5rem) {
+  .escalation-table--closed .col-standing {
+    width: 12.5rem;
+  }
+
+  .escalation-table--closed :deep(.row__standing .sla) {
+    white-space: normal;
+  }
+}
+
+@container queue (max-width: 51rem) {
   .escalation-table--closed .col-age,
   .escalation-table--closed :deep(.row__age) {
     display: none;

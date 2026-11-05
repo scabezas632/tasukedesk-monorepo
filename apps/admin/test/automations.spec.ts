@@ -276,6 +276,33 @@ test.describe('automation rules of a product', () => {
       await expect(arrow).toBeFocused();
     });
 
+    test('gives the focus back to the arrow after a press on the overlay scrollbar of the window, which lies inside the client box of <html>', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: document.documentElement.clientWidth - 2, clientY: 1 })));
+      release();
+      await saved(page, arrow);
+      await expect(arrow).toBeFocused();
+    });
+
+    for (const overflow of ['visible', 'auto'] as const) {
+      for (const side of ['right', 'bottom'] as const) {
+        test(`a press on the ${side} border of a box with overflow ${overflow} is a press elsewhere, not a scrollbar`, async ({ page }) => {
+          const { arrow, release } = await heldSave(page);
+          await page.evaluate((chosen) => {
+            const box = document.createElement('div');
+            box.id = 'bordered';
+            box.style.cssText = `position: fixed; inset: 0 auto auto 0; box-sizing: border-box; width: 120px; height: 120px; border: solid currentColor; border-width: 0 20px 20px 0; overflow: ${chosen}; z-index: 9999; background: white`;
+            document.body.append(box);
+          }, overflow);
+          await (side === 'right' ? page.mouse.click(110, 40) : page.mouse.click(40, 110));
+          release();
+          await saved(page, arrow);
+          await expect(arrow).not.toBeFocused();
+          expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+        });
+      }
+    }
+
     test('gives the focus back to the arrow after a press on the scrollbar of a nested scroller', async ({ playwright, baseURL }) => {
       // A headless browser hides its scrollbars unless told otherwise, and a real press needs a real one.
       const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });

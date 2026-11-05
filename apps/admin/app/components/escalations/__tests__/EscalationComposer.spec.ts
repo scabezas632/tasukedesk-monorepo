@@ -144,6 +144,35 @@ describe('the composer of an escalation', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith({ kind: 'note', text: 'Una nota a medias' });
   });
 
+  it('goes to the answer, the default that moved under it, once a kept note is sent', async () => {
+    const { wrapper, send } = composer(['note']);
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('Una nota a medias');
+    await wrapper.setProps({ modes: ['provide-information', 'note'] });
+    await sendOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ kind: 'note', text: 'Una nota a medias' });
+    expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
+  });
+
+  it('goes to the answer once a kept note is cleared by hand', async () => {
+    const { wrapper } = composer(['note']);
+    const field = wrapper.get('[data-part="composer-text"] textarea');
+    await field.setValue('Una nota a medias');
+    await wrapper.setProps({ modes: ['provide-information', 'note'] });
+    expect(wrapper.get<HTMLInputElement>('[data-part="add-note"]').element.checked).toBe(true);
+    await field.setValue('');
+    expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
+  });
+
+  it('keeps a kind the agent chose when they erase what they wrote, since the default did not move', async () => {
+    const { wrapper } = composer(['provide-information', 'note']);
+    await wrapper.get('[data-part="add-note"]').setValue(true);
+    const field = wrapper.get('[data-part="composer-text"] textarea');
+    await field.setValue('x');
+    await field.setValue('');
+    expect(wrapper.get<HTMLInputElement>('[data-part="add-note"]').element.checked).toBe(true);
+  });
+
   it('makes the answer the default when one starts being offered with nothing written', async () => {
     const { wrapper } = composer(['note']);
     await wrapper.setProps({ modes: ['provide-information', 'note'] });
