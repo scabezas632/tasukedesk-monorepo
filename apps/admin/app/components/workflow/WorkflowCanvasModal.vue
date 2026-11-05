@@ -227,16 +227,22 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   display: flex;
   flex: 1 1 16rem;
   flex-wrap: wrap;
-  gap: 0 var(--space-2);
+  gap: 0 var(--space-4);
   margin: 0;
+  overflow: hidden; /* clips the dot of a part that starts a line */
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }
 
-/* The parts of the sentence are told apart by a middle dot, drawn so the live region reads words only. */
-.canvas-modal__draft > span + span::before {
+.canvas-modal__draft > span {
+  position: relative;
+}
+
+/* The parts of the sentence are told apart by a middle dot, drawn so the live region reads words only. In the gap before each part: a part that wraps to a new line leaves its dot outside the box. */
+.canvas-modal__draft > span::before {
   content: '·';
-  margin-inline-end: var(--space-2);
+  position: absolute;
+  inset-inline-start: calc(var(--space-2) * -1.25);
 }
 
 .canvas-modal__changes {
@@ -318,11 +324,6 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   }
 
   .canvas-modal__based-on {
-    display: none;
-  }
-
-  /* The sentence keeps its reading order, without the dot of the part that is gone. */
-  .canvas-modal__changes::before {
     display: none;
   }
 
