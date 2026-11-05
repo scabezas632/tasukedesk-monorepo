@@ -412,6 +412,36 @@ test.describe('reading the workflow canvas (ADR-0099)', () => {
     await expect(modal(page)).toBeVisible();
   });
 
+  test('at a tablet width the form is a bottom sheet under the toolbar, and it scrolls to its last control', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    const [from, to] = [id('Esperando cliente'), id('En progreso')];
+    await page.setViewportSize({ width: 820, height: 600 });
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    await modal(page).locator(`g[data-edge="${from}>${to}"]`).focus();
+    await page.keyboard.press('Enter');
+
+    const sheet = await panel(page).boundingBox();
+    if (sheet === null) throw new Error('no sheet');
+    expect(sheet.width).toBe(820);
+    expect(sheet.y + sheet.height).toBeCloseTo(600, 0);
+    const tools = await modal(page).locator('[data-part="canvas-tools"]').boundingBox();
+    expect((tools?.y ?? 0) + (tools?.height ?? 0)).toBeLessThanOrEqual(sheet.y); // the toolbar stays in sight above it
+    await expect(modal(page).locator('[data-part="new-step"]')).toBeVisible(); // the toolbar of a wide screen, not the phone's menu
+    expect(await panel(page).evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true); // this form is taller than the sheet
+
+    const last = panel(page).locator('[data-part="edge-to-anchor"] select');
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const saved = page.waitForResponse((response) => response.url().endsWith(`/workflow-canvas/edges/${from}/${to}`) && response.request().method() === 'PUT');
+    await last.selectOption('top-center');
+    expect((await saved).status()).toBe(204);
+    await expect(last).toHaveValue('top-center');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test('on a phone the canvas keeps the screen, «Añadir» holds both actions and the form is a bottom sheet', async ({ page }) => {
     const world = await seedWorkspace();
     const id = await statusIds(world);
