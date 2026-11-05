@@ -212,8 +212,8 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   }
 }
 
-/* The row of the section stands where the context line would, with its own height above the title. */
+/* The row of the section stands where the context line would, with its own height and inset above the title. */
 .cfg--under-row {
-  padding-block-start: var(--space-3);
+  padding-block-start: var(--space-2);
 }
 </style>

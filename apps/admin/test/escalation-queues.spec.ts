@@ -163,6 +163,11 @@ test.describe('the escalation queues as work views', () => {
     await signIn(page, world.agent);
     await page.goto('/my-escalations');
     await expect(page.locator('table[data-part="my-escalations"] tbody tr')).toHaveCount(3);
+    const filter = await page.locator('[data-part="queue-tools"] .field').first().evaluate((field) => {
+      const label = field.querySelector('label');
+      return { direction: getComputedStyle(field).flexDirection, label: label && getComputedStyle(label).whiteSpace };
+    });
+    expect(filter, 'a real filter in the head keeps its label inline').toEqual({ direction: 'row', label: 'nowrap' });
     const seen = await page.locator('.queue-frame__body').evaluate((body) => {
       const field = document.createElement('div');
       field.className = 'field';

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
-import { sectionNav } from './support/rail';
+import { productSection, sectionNav } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 const row = (page: Page) => page.locator('[data-part="section-row"]');
@@ -111,6 +111,8 @@ test.describe('the row of a section', () => {
       const box = await row(page).boundingBox();
       expect(Math.round(box?.y ?? -1)).toBe(top);
       await expect(sectionNav(page).getByRole('link').first()).toBeInViewport();
+      // The focus ring (3 px at 2 px offset) must not run under the rail's strip or the top bar, which sit above the row.
+      expect(((await sectionNav(page).getByRole('link').first().boundingBox())?.y ?? 0) - 5, 'the ring of a link clears what is above the row').toBeGreaterThanOrEqual(top);
       expect(await row(page).evaluate((element) => getComputedStyle(element).boxShadow)).toBe('none');
       // Opaque, on the canvas: what scrolls under it does not show through.
       expect(await row(page).evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(await page.locator('main').evaluate((element) => getComputedStyle(element).backgroundColor));
@@ -168,6 +170,60 @@ test.describe('the row of a section', () => {
       })).toBeGreaterThanOrEqual(0);
     });
   }
+
+  for (const [width, height] of [[1440, 500], [768, 500]] as const) {
+    test(`keeps the page where it is when the keyboard reaches a pinned link at ${width.toString()} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await adminWorkspace(page);
+      await page.goto('/product/sla');
+      await expect(page.locator('[data-part="sla-form"]')).toBeVisible();
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>('.cfg a[href], .cfg button, .cfg input')?.focus({ preventScroll: true });
+        window.scrollTo(0, 300);
+      });
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
+      await page.keyboard.press('Shift+Tab');
+      await expect(sectionNav(page).getByRole('link').last()).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(sectionNav(page).getByRole('link').nth(4)).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY), 'the row sits inside the room it reserves, which must not move the page').toBe(300);
+    });
+  }
+
+  test('leaves no room reserved at the top once there is no pinned row', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await adminWorkspace(page);
+    const reserved = (): Promise<string> => page.evaluate(() => document.documentElement.style.scrollPaddingTop);
+
+    await page.goto('/product/statuses');
+    await expect(title(page)).toBeVisible();
+    await expect.poll(reserved, 'a pinned row reserves room').not.toBe('');
+
+    await test.step('leaving the section for a page with no row, without a reload', async () => {
+      await productSection(page).getByRole('link', { name: message('shell.product.teams'), exact: true }).click();
+      await expect(page).toHaveURL(/\/product\/teams$/);
+      await expect(row(page)).toHaveCount(0);
+      await expect.poll(reserved).toBe('');
+    });
+
+    await test.step('coming back reserves it again', async () => {
+      await productSection(page).getByRole('link', { name: message('shell.product.sections.tickets'), exact: true }).click();
+      await expect(row(page)).toBeVisible();
+      await expect.poll(reserved).not.toBe('');
+    });
+
+    await test.step('resizing to a phone width, where the row is not pinned', async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(sectionSelect(page)).toBeVisible();
+      await expect.poll(reserved).toBe('');
+    });
+
+    await test.step('and back to a width that pins it', async () => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(sectionNav(page)).toBeVisible();
+      await expect.poll(reserved).not.toBe('');
+    });
+  });
 
   test('on a phone it is a full-width select 44 px high reading the section and the page, then the product, then the title', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

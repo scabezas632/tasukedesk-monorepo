@@ -111,6 +111,8 @@ onBeforeUnmount(() => {
   margin-block-start: 1px;
   margin-inline-start: 1px;
   padding-inline: calc(var(--space-5) - 1px) var(--space-5);
+  /* Room above the links for their focus ring (3 px at 2 px offset), which would otherwise run under the strip or the top bar. */
+  padding-block: var(--space-2) var(--space-1);
   background: var(--color-ground);
   border-start-start-radius: var(--radius-work);
 }
@@ -147,6 +149,8 @@ onBeforeUnmount(() => {
   color: var(--color-ink-muted);
   text-decoration: none;
   border-radius: var(--radius-sm);
+  /* A pinned link sits inside the room the row reserves at the top, and is always in sight: reaching it must not scroll the page to clear that room. */
+  scroll-margin-block-start: -100vh;
 }
 
 .subnav__link:hover {
