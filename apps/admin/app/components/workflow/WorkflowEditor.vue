@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -22,7 +22,8 @@ import WorkflowStepDialog from './WorkflowStepDialog.vue';
  * The editor of the workflow (ADR-0088, ADR-0093). The list is the complete and accessible path: every status by category with the steps that leave it, each with who can take it and what
  * must hold, edited in a dialog. «Open canvas» shows the same draft as a graph in a full-screen modal (`WorkflowCanvasModal`), edited in a side panel with the same form; closing it comes back
  * to the list with everything not published yet. The draft is the version the administrator started from plus their edits; what the API would refuse is said before publishing (and
- * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of the list.
+ * publishing waits until it is solved), but the API is asked anyway and has the last word. When someone else published first, the conflict takes the place of the list. The canvas never
+ * publishes: «Review and publish» closes it and brings the top of the editor and the pending changes into view (ADR-0099 §1).
  */
 const props = defineProps<{
   store: WorkflowStore;
@@ -96,6 +97,16 @@ watch(
     if (conflict !== undefined) canvasOpen.value = false;
   },
 );
+/** The steps the canvas marks as unpublished: those it draws, added or changed; a removed one has no arrow to mark. */
+const unpublished = computed(() => new Set(changes.value.filter((change) => change.kind !== 'removed').map((change) => edgeKey(change.fromStatusId, change.toStatusId))));
+const bar = useTemplateRef<HTMLElement>('bar');
+const pending = useTemplateRef<HTMLElement>('pending');
+async function review(): Promise<void> {
+  canvasOpen.value = false; // the modal gives the focus back to its opener on the way out, so the pending changes take it after
+  await nextTick();
+  bar.value?.scrollIntoView?.({ block: 'start' });
+  pending.value?.focus();
+}
 function save(edge: Edge): void {
   props.store.setEdge(edge);
   step.value = undefined;
@@ -116,7 +127,10 @@ async function publish(): Promise<void> {
       :lookup="lookup"
     />
     <template v-else>
-      <div class="editor__bar">
+      <div
+        ref="bar"
+        class="editor__bar"
+      >
         <div class="editor__facts">
           <p data-part="based-on">
             {{ t('config.workflow.editor.basedOn', { number: state.basedOn ?? '' }) }}
@@ -207,7 +221,9 @@ async function publish(): Promise<void> {
 
       <section
         v-if="changes.length > 0"
+        ref="pending"
         class="editor__pending"
+        tabindex="-1"
         data-part="pending"
         aria-labelledby="workflow-pending"
       >
@@ -370,11 +386,15 @@ async function publish(): Promise<void> {
       :teams="teams"
       :lookup="lookup"
       :flagged="flagged"
+      :unpublished="unpublished"
+      :based-on="state.basedOn"
+      :changes="changes.length"
       :layout="layout"
       :product-id="productId"
       :default-new-status-id="defaultNewStatusId"
       :submit="submit"
       @close="canvasOpen = false"
+      @review="review"
       @save="(edge) => store.setEdge(edge)"
       @remove="(from, to) => store.dropEdge(from, to)"
     />
@@ -431,6 +451,11 @@ async function publish(): Promise<void> {
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
+}
+
+.editor__pending:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .editor__view {

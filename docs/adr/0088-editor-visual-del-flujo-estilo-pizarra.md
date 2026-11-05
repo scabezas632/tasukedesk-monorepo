@@ -1,6 +1,6 @@
 # ADR-0088: Editor visual del flujo (pizarra estilo Jira)
 
-- Estado: Aceptada (modificada por [ADR-0093](0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md): modal, nodos libres y posiciones guardadas)
+- Estado: Aceptada (modificada por [ADR-0093](0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md): modal, nodos libres y posiciones guardadas; y por [ADR-0099](0099-borrador-sellos-y-etiquetas-de-la-pizarra.md): las etiquetas de las flechas)
 - Implementación: Completa
 - Fecha: 2026-10-27
 - Aceptada: 2026-10-29 (dueño del producto; preguntas abiertas resueltas en «Decisión»)
@@ -33,7 +33,7 @@ El panel **ya** publica versiones del flujo con el mismo contrato (`PublishWorkf
 ## Decisión
 
 1. **Alcance UX:** vista «Pizarra» en la página de flujo del producto (`/product/workflow`), alternable con la vista «Lista» actual. La pizarra es **opcional** y nunca obligatoria para publicar; la página abre en «Lista», que sigue siendo la vía accesible con teclado y lector de pantalla.
-2. **Representación:** **un solo lienzo** con todos los estados **activos** del catálogo, en **una columna por `StatusCategory`** en su orden fijo y con el color de la categoría; aristas etiquetadas con el nombre del estado destino o un resumen de condiciones; estados archivados solo si el borrador aún tiene una arista que sale de ellos (igual que hoy).
+2. **Representación:** **un solo lienzo** con todos los estados **activos** del catálogo, en **una columna por `StatusCategory`** en su orden fijo y con el color de la categoría; aristas etiquetadas con el nombre del estado destino o un resumen de condiciones (desde [ADR-0099](0099-borrador-sellos-y-etiquetas-de-la-pizarra.md) §2, solo con las condiciones: una flecha sin condición no lleva etiqueta); estados archivados solo si el borrador aún tiene una arista que sale de ellos (igual que hoy).
 3. **Layout:** **automático y determinista** (columna por categoría, fila por el orden del estado en el catálogo); los nodos no se arrastran y la posición no se guarda en ninguna parte. Pan y zoom para moverse. Sin mini-mapa en v1.
 4. **Interacción:** crear una arista arrastrando de un nodo a otro; al seleccionar una arista (o al crearla) se abre un **panel lateral** junto al lienzo con el mismo formulario de condiciones y validadores que `WorkflowStepDialog` (un único formulario compartido por el diálogo de la lista y el panel, con las mismas validaciones del borrador); borrar la arista desde ese panel. Sin edición del catálogo desde la pizarra (los estados se siguen administrando en su pantalla).
 5. **Fuera de alcance inicial:** post-acciones en aristas, swimlanes por equipo, simulación «recorrido de ticket», importar/exportar BPMN, edición colaborativa en tiempo real, mini-mapa, posición manual de nodos.

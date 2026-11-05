@@ -13,11 +13,22 @@ import type { Edge } from './workflow-editor';
  */
 export const CANVAS = {
   padding: 24,
-  columnWidth: 220,
-  nodeWidth: 156,
-  nodeHeight: 48,
-  rowPitch: 88,
+  // ADR-0099 §6: the room between two columns holds the longest common label; a status with a saved position never reads these.
+  columnWidth: 320,
+  nodeWidth: 168,
+  /** The height of a status whose name takes up to two lines; a longer name grows it (`nodeHeightFor`). */
+  nodeHeight: 56,
+  rowPitch: 136,
 } as const;
+
+/** The name of a status sits between its seal and its +. */
+const NAME_WIDTH = CANVAS.nodeWidth - 76;
+/** The name is drawn at 14 px in a heavy weight; a pixel more keeps its estimate on the wide side. */
+const NAME_SIZE = 15;
+const NAME_LINE = 18;
+const NODE_PADDING = 10;
+const LABEL_SIZE = 12;
+const LABEL_HEIGHT = 16;
 
 export interface CanvasPoint {
   readonly x: number;
@@ -56,8 +67,10 @@ export interface CanvasEdge {
   /** An SVG path from `start` to `end`: one cubic curve, or horizontal and vertical runs (`M … L …`) when the arrow is straight. */
   readonly path: string;
   readonly shape: CanvasEdgeShape;
-  /** Where the label of the step goes, on its line. */
+  /** The middle of the line, where the label of the step goes when nothing is there. */
   readonly label: CanvasPoint;
+  /** Other points of the line to put the label on when its middle is taken, nearest the middle first. */
+  readonly along: readonly CanvasPoint[];
 }
 
 export interface CanvasBounds {
@@ -98,6 +111,27 @@ export const ANCHOR_REACH = 28;
 const fmt = (n: number): string => String(Math.round(n * 100) / 100);
 const bezierAt = (p0: CanvasPoint, p1: CanvasPoint, p2: CanvasPoint, p3: CanvasPoint): CanvasPoint => ({ x: (p0.x + 3 * p1.x + 3 * p2.x + p3.x) / 8, y: (p0.y + 3 * p1.y + 3 * p2.y + p3.y) / 8 });
 const keyOf = (edge: Pick<Edge, 'fromStatusId' | 'toStatusId'>): string => edgeKey(edge.fromStatusId, edge.toStatusId);
+
+const cubicAt = (p0: CanvasPoint, p1: CanvasPoint, p2: CanvasPoint, p3: CanvasPoint, t: number): CanvasPoint => {
+  const u = 1 - t;
+  const blend = (a: number, b: number, c: number, d: number): number => u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d;
+  return { x: blend(p0.x, p1.x, p2.x, p3.x), y: blend(p0.y, p1.y, p2.y, p3.y) };
+};
+/** The point a fraction `t` of the way along `points`. */
+function polylineAt(points: readonly CanvasPoint[], t: number): CanvasPoint {
+  const lengths = points.slice(1).map((point, index) => Math.hypot(point.x - (points[index] as CanvasPoint).x, point.y - (points[index] as CanvasPoint).y));
+  let left = lengths.reduce((sum, length) => sum + length, 0) * t;
+  for (const [index, length] of lengths.entries()) {
+    if (left <= length && length > 0) {
+      const [p, q] = [points[index] as CanvasPoint, points[index + 1] as CanvasPoint];
+      return { x: p.x + ((q.x - p.x) * left) / length, y: p.y + ((q.y - p.y) * left) / length };
+    }
+    left -= length;
+  }
+  return points.at(-1) ?? { x: 0, y: 0 };
+}
+/** Where along an arrow a label may go, nearest the middle first. */
+const LABEL_STOPS: readonly number[] = [0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
 
 /** The statuses the canvas draws: every active status, and an archived one only while a step of the draft still leaves it (that step has to go before publishing), in catalogue order. */
 export function canvasStatuses(statuses: readonly Status[], edges: readonly Edge[]): Status[] {
@@ -147,7 +181,50 @@ export function autoLayout(statuses: readonly Status[], edges: readonly Edge[]):
   return positions;
 }
 
-const overlap = (a: CanvasPoint, b: CanvasPoint): boolean => Math.abs(a.x - b.x) < CANVAS.nodeWidth && Math.abs(a.y - b.y) < CANVAS.nodeHeight;
+/**
+ * How wide a text is drawn, in pixels, without a browser at hand: an estimate on the wide side, by kind of letter. The geometry is plain data, so it cannot measure; a name that runs over its
+ * estimate overflows its box, and is never cut.
+ */
+function textWidth(text: string, size: number): number {
+  let em = 0;
+  for (const char of text) {
+    if (char.codePointAt(0)! >= 0x2e80) em += 1;
+    else if (/[MWmw@]/.test(char)) em += 0.95;
+    else if (/[A-Z0-9]/.test(char)) em += 0.72;
+    else if (/[iljtfr.,:;' ]/.test(char)) em += 0.28;
+    else em += 0.52;
+  }
+  return em * size;
+}
+
+/** How many lines a name takes in its column: word by word, a word wider than the column breaking where it must. */
+function nameLines(name: string): number {
+  let lines = 1;
+  let used = 0;
+  const space = textWidth(' ', NAME_SIZE);
+  for (const word of name.trim().split(/\s+/)) {
+    const width = textWidth(word, NAME_SIZE);
+    if (used > 0 && used + space + width <= NAME_WIDTH) {
+      used += space + width;
+      continue;
+    }
+    if (used > 0) lines += 1;
+    lines += Math.floor(width / NAME_WIDTH);
+    used = width % NAME_WIDTH;
+  }
+  return lines;
+}
+
+/** ADR-0099 §3: a name is never cut, so a status is as tall as its name asks, and never shorter than the others. */
+export const nodeHeightFor = (name: string): number => Math.max(CANVAS.nodeHeight, nameLines(name) * NAME_LINE + 2 * NODE_PADDING);
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+const touching = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** The side of `from` a step to `to` leaves by: towards the target when they stand side by side, else above or below it. */
 function sideTowards(from: CanvasNode, to: CanvasNode): Side {
@@ -314,18 +391,22 @@ export function canvasLayout(
 ): CanvasLayout {
   const shown = canvasStatuses(statuses, edges);
   const auto = autoLayout(shown, edges);
-  const kept = shown.filter((status) => stored.has(status.id)).map((status) => stored.get(status.id) as CanvasPoint);
-  const taken: CanvasPoint[] = [...kept];
+  const heightOf = (status: Status): number => nodeHeightFor(status.name);
+  const boxAt = (at: CanvasPoint, status: Status): Box => ({ x: at.x, y: at.y, width: CANVAS.nodeWidth, height: heightOf(status) });
+  const taken: Box[] = shown.flatMap((status) => {
+    const at = stored.get(status.id);
+    return at === undefined ? [] : [boxAt(at, status)];
+  });
   const nodes = new Map<string, CanvasNode>();
   for (const status of shown) {
     let at = stored.get(status.id);
     if (at === undefined) {
       // A node nobody placed goes down its column until it covers no other node.
       at = auto.get(status.id) ?? { x: CANVAS.padding, y: CANVAS.padding };
-      while (taken.some((other) => overlap(other, at as CanvasPoint))) at = { x: at.x, y: at.y + CANVAS.rowPitch };
-      taken.push(at);
+      while (taken.some((other) => touching(other, boxAt(at as CanvasPoint, status)))) at = { x: at.x, y: at.y + CANVAS.rowPitch };
+      taken.push(boxAt(at, status));
     }
-    nodes.set(status.id, { statusId: status.id, category: status.category, archived: status.archived, x: at.x, y: at.y, width: CANVAS.nodeWidth, height: CANVAS.nodeHeight });
+    nodes.set(status.id, { statusId: status.id, category: status.category, archived: status.archived, x: at.x, y: at.y, width: CANVAS.nodeWidth, height: heightOf(status) });
   }
   for (const [statusId, at] of moving) {
     const node = nodes.get(statusId);
@@ -400,7 +481,7 @@ export function canvasLayout(
       const points = orthogonalRoute({ point: start, side: startSide, node: from }, { point: end, side: endSide, node: to }, [...nodes.values()].filter((node) => node !== from && node !== to));
       const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${fmt(point.x)} ${fmt(point.y)}`).join(' ');
       const label = longestSegmentMiddle(points);
-      return { edge: { key, fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId, start, end, path, shape: 'straight', label }, provisional };
+      return { edge: { key, fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId, start, end, path, shape: 'straight', label, along: LABEL_STOPS.map((stop) => polylineAt(points, stop)) }, provisional };
     }
     // The curve leaves and enters along the normal of its sides, far enough to bend round the corner of the node, never so far that it loops.
     const bend = Math.min(120, Math.max(36, Math.hypot(end.x - start.x, end.y - start.y) / 2));
@@ -415,6 +496,7 @@ export function canvasLayout(
       path: `M ${fmt(start.x)} ${fmt(start.y)} C ${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(end.x)} ${fmt(end.y)}`,
       shape: 'curved',
       label: bezierAt(start, c1, c2, end),
+      along: LABEL_STOPS.map((stop) => cubicAt(start, c1, c2, end, stop)),
     };
     return { edge: drawnEdge, provisional };
   });
@@ -433,4 +515,35 @@ export function canvasLayout(
     unplaced: [...unplaced].sort((a, b) => keyOf(a).localeCompare(keyOf(b))),
     ...(drawnProvisional === undefined ? {} : { provisional: drawnProvisional }),
   };
+}
+
+/** How far (in canvas units) a label may be searched away from its arrow, in rings, when no point of the arrow is free. Further than any box a label could be next to. */
+const LABEL_RING = 16;
+const LABEL_RINGS = 60;
+const LABEL_DIRECTIONS: readonly CanvasPoint[] = [{ x: 0, y: -1 }, { x: 0, y: 1 }, { x: 1, y: 0 }, { x: -1, y: 0 }, { x: 1, y: -1 }, { x: -1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];
+
+/**
+ * ADR-0099 §2: where the label of each arrow with a text goes, as the middle of its text on the baseline. On the middle of its line when nothing is there, else the first free point along it,
+ * else the nearest free place around its middle: a label never falls on a status nor on another label, even between two statuses a product saved close together. An arrow with no text has none.
+ */
+export function placeLabels(layout: CanvasLayout, texts: ReadonlyMap<string, string>): Map<string, CanvasPoint> {
+  const placed = new Map<string, CanvasPoint>();
+  const taken: Box[] = layout.nodes.map((node) => ({ x: node.x - 4, y: node.y - 4, width: node.width + 8, height: node.height + 8 }));
+  for (const edge of layout.edges) {
+    const text = texts.get(edge.key);
+    if (text === undefined || text === '') continue;
+    const width = textWidth(text, LABEL_SIZE) + 8;
+    const boxOf = (at: CanvasPoint): Box => ({ x: at.x - width / 2, y: at.y - LABEL_HEIGHT + 4, width, height: LABEL_HEIGHT });
+    const free = (at: CanvasPoint): boolean => !taken.some((box) => touching(box, boxOf(at)));
+    const baseline = (at: CanvasPoint): CanvasPoint => ({ x: at.x, y: at.y - 4 });
+    const middle = baseline(edge.label);
+    let at = [middle, ...edge.along.map(baseline)].find(free);
+    for (let ring = 1; at === undefined && ring <= LABEL_RINGS; ring += 1) {
+      at = LABEL_DIRECTIONS.map((direction) => ({ x: middle.x + direction.x * ring * LABEL_RING, y: middle.y + direction.y * ring * LABEL_RING })).find(free);
+    }
+    const chosen = at ?? middle;
+    taken.push(boxOf(chosen));
+    placed.set(edge.key, chosen);
+  }
+  return placed;
 }

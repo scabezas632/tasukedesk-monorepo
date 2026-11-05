@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, useId, useTemplateRef, watch } from 'vue';
+import { onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Status, Team } from '@tasuke/sdk';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
@@ -9,6 +9,7 @@ import { pushToast } from '../../utils/toasts';
 import type { CanvasEdgeStyle, CanvasPoint } from '../../utils/workflow-canvas';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
+import UiFieldHelp from '../ui/UiFieldHelp.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import WorkflowCanvas from './WorkflowCanvas.vue';
@@ -18,7 +19,8 @@ import WorkflowCanvas from './WorkflowCanvas.vue';
  * focus goes back to what opened it. It edits the same draft as the list, so closing it keeps every unpublished edit. The positions of the nodes are read each time it opens (another
  * administrator may have moved them) and a moved node is saved on its own at once; when the API refuses, the node goes back and a toast says why. The style of an arrow (ADR-0094) is
  * read and saved the same way, one arrow at a time. When the positions cannot be read the
- * canvas still opens, laid out automatically, and says so.
+ * canvas still opens, laid out automatically, and says so. ADR-0099 §1: the top bar says what the draft is based on and how much of it waits to be published, and that a moved status is already
+ * saved. «Review and publish» closes the canvas towards the pending changes of the list: there is no second way to publish, and the problems and the version conflict stay there.
  */
 const props = defineProps<{
   open: boolean;
@@ -27,12 +29,17 @@ const props = defineProps<{
   teams: readonly Team[];
   lookup: Lookup;
   flagged: ReadonlySet<string>;
+  unpublished: ReadonlySet<string>;
+  /** The version the draft starts from; `undefined` while the product has none. */
+  basedOn: number | undefined;
+  /** How many changes of the draft wait to be published. */
+  changes: number;
   layout: WorkflowCanvasLayoutStore;
   productId: string;
   defaultNewStatusId: string;
   submit: SubmitAction;
 }>();
-const emit = defineEmits<{ close: []; save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string] }>();
+const emit = defineEmits<{ close: []; review: []; save: [edge: Edge]; remove: [fromStatusId: string, toStatusId: string] }>();
 const { t, te } = useI18n();
 const id = useId();
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
@@ -54,8 +61,13 @@ function sync(): void {
 onMounted(sync);
 watch(() => props.open, sync);
 
+/** A moved status changes no count, so the bar says it is saved already; until the draft changes or the canvas closes, when the words would be about something past. */
+const placed = ref(false);
+watch(() => [props.changes, props.open], () => void (placed.value = false));
+
 async function place(statusId: string, point: CanvasPoint): Promise<void> {
   const outcome = await props.layout.place(statusId, point);
+  placed.value = outcome.ok;
   if (!outcome.ok) pushToast({ kind: 'error', message: t('config.workflow.canvas.placeFailed', { reason: t(problemMessageKey(outcome.code, (key) => te(key))) }) });
 }
 
@@ -79,9 +91,44 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
       <h2 :id="`${id}-title`">
         {{ t('config.workflow.canvas.title') }}
       </h2>
-      <p class="cfg-muted canvas-modal__hint">
-        {{ t('config.workflow.canvas.hint') }}
+      <p
+        class="canvas-modal__draft"
+        role="status"
+      >
+        <span
+          v-if="basedOn !== undefined"
+          class="canvas-modal__based-on"
+          data-part="canvas-based-on"
+        >{{ t('config.workflow.canvas.basedOn', { number: basedOn }) }}</span>
+        <span
+          class="canvas-modal__changes"
+          data-part="canvas-changes"
+        >{{ t('config.workflow.editor.changes', { count: changes }, changes) }}</span>
+        <span
+          v-if="placed"
+          data-part="canvas-placed"
+        >{{ t('config.workflow.canvas.placed') }}</span>
       </p>
+      <span
+        class="canvas-modal__help"
+        data-part="canvas-help"
+      >
+        <UiFieldHelp
+          :label="t('config.workflow.canvas.howTo')"
+          :text="t('config.workflow.canvas.hint')"
+          word
+        />
+      </span>
+      <UiButton
+        class="canvas-modal__review"
+        data-part="review"
+        :aria-label="t('config.workflow.canvas.review')"
+        :disabled="changes === 0"
+        @click="emit('review')"
+      >
+        <span class="canvas-modal__wide">{{ t('config.workflow.canvas.review') }}</span>
+        <span class="canvas-modal__narrow">{{ t('config.workflow.canvas.reviewShort') }}</span>
+      </UiButton>
       <button
         class="canvas-modal__close"
         type="button"
@@ -123,6 +170,7 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
           :teams="teams"
           :lookup="lookup"
           :flagged="flagged"
+          :unpublished="unpublished"
           :positions="layout.state.positions"
           :styles="layout.state.styles"
           :product-id="productId"
@@ -164,8 +212,8 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
 }
@@ -175,10 +223,33 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   font-size: var(--text-md);
 }
 
-.canvas-modal__hint {
-  flex: 1 1 20rem;
+.canvas-modal__draft {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+/* The parts of the sentence are told apart by a middle dot, drawn so the live region reads words only. */
+.canvas-modal__draft > span + span::before {
+  content: '·';
+  margin-inline-end: var(--space-2);
+}
+
+.canvas-modal__changes {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.canvas-modal__narrow {
+  display: none;
+}
+
+.canvas-modal__help {
+  display: contents;
 }
 
 .canvas-modal__close {
@@ -186,7 +257,6 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   place-items: center;
   width: var(--tap);
   height: var(--tap);
-  margin-inline-start: auto;
   background: transparent;
   border: 0;
   border-radius: var(--radius-md);
@@ -221,5 +291,52 @@ async function style(fromStatusId: string, toStatusId: string, value: CanvasEdge
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
+}
+
+/* On a phone the bar takes two rows: the title with the help and the close, then what is unpublished with its action. The canvas keeps the rest of the screen (ADR-0099 §7). */
+@media (max-width: 47.99rem) {
+  .canvas-modal__head {
+    gap: 0 var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  }
+
+  .canvas-modal__head h2 {
+    flex: 1 1 0;
+    order: -3;
+  }
+
+  .canvas-modal__help :deep(.help__button) {
+    order: -2;
+  }
+
+  .canvas-modal__close {
+    order: -1;
+  }
+
+  .canvas-modal__draft {
+    flex: 1 1 calc(100% - 7rem);
+  }
+
+  .canvas-modal__based-on {
+    display: none;
+  }
+
+  /* The sentence keeps its reading order, without the dot of the part that is gone. */
+  .canvas-modal__changes::before {
+    display: none;
+  }
+
+  .canvas-modal__wide {
+    display: none;
+  }
+
+  .canvas-modal__narrow {
+    display: inline;
+  }
+
+  .canvas-modal__body {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
 }
 </style>

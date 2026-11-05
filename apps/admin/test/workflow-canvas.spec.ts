@@ -193,7 +193,6 @@ test.describe('the workflow canvas (ADR-0093)', () => {
       const renamed = page.waitForResponse((response) => response.url().includes('/statuses/') && response.url().endsWith('/name') && response.request().method() === 'PUT');
       await panel(page).locator('[data-part="rename-submit"]').click();
       expect((await renamed).status()).toBe(204);
-      // The box shortens long names; its accessible name carries the whole one.
       await expect(node(page, id('Esperando cliente'))).toHaveAttribute('aria-label', `Esperando respuesta (${message('tickets.category.WAITING_CUSTOMER')})`);
       const catalog = await world.asAgent.statusesRead(world.productId);
       expect(catalog.statuses.find((status) => status.id === id('Esperando cliente'))).toMatchObject({ name: 'Esperando respuesta', category: 'WAITING_CUSTOMER' });
@@ -234,7 +233,9 @@ test.describe('the workflow canvas (ADR-0093)', () => {
     await panel(page).getByRole('button', { name: message('config.workflow.step.submitAdd') }).click();
     const edge = modal(page).locator(`g[data-edge="${id('Nuevo')}>${id('Resuelto')}"]`);
     await expect(edge).toBeVisible();
-    await expect(edge.locator('[data-part="edge-label"]')).toHaveText(message('config.workflow.canvas.validator'));
+    const label = modal(page).locator(`[data-edge-label="${id('Nuevo')}>${id('Resuelto')}"]`);
+    await expect(label.locator('[data-part="edge-conditions"]')).toHaveText(message('config.workflow.canvas.validator'));
+    await expect(label.locator('[data-part="edge-unpublished"]')).toHaveText(message('config.workflow.canvas.unpublished'));
 
     await test.step('moving an existing step into Resuelto forces the check too', async () => {
       await modal(page).locator(`g[data-edge="${id('Esperando cliente')}>${id('En progreso')}"]`).focus();
@@ -270,6 +271,175 @@ test.describe('the workflow canvas (ADR-0093)', () => {
     await page.mouse.wheel(0, -100);
     await page.keyboard.up('Control');
     await expect(drawing).toHaveAttribute('transform', /scale\(1\.25\)$/);
+  });
+});
+
+// ADR-0099 in a real browser: what only layout can tell. The draft in words, the way to the list, labels clear of the statuses, targets that keep their size, and the phone.
+test.describe('reading the workflow canvas (ADR-0099)', () => {
+  const labelFacts = (page: Page) =>
+    page.evaluate(() => {
+      const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((element) => element.getBoundingClientRect());
+      const hit = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const [labels, nodes] = [boxes('[data-part="edge-label"]'), boxes('rect.node__box')];
+      return {
+        labels: labels.length,
+        onStatus: labels.filter((label) => nodes.some((node) => hit(label, node))).length,
+        onLabel: labels.filter((label, index) => labels.some((other, at) => at !== index && hit(label, other))).length,
+      };
+    });
+  /** The size on screen of a locator. */
+  async function sizeOf(locator: Locator): Promise<{ width: number; height: number }> {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error('not visible');
+    return { width: Math.round(box.width), height: Math.round(box.height) };
+  }
+
+  test('the top bar says what is unpublished, and «Revisar y publicar» closes the canvas and leads to the pending changes', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    const [from, to] = [id('Esperando cliente'), id('Cerrado')];
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    await expect(modal(page).locator('[data-part="canvas-based-on"]')).toHaveText(message('config.workflow.canvas.basedOn', { number: 1 }));
+    await expect(modal(page).locator('[data-part="canvas-changes"]')).toHaveText('Sin cambios');
+    await expect(modal(page).locator('[data-part="review"]')).toBeDisabled();
+
+    await test.step('a moved status is saved at once and counts for nothing', async () => {
+      const grab = await bodyOf(page, id('Nuevo'));
+      await page.mouse.move(grab.x, grab.y);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + 10, grab.y + 200, { steps: 4 });
+      const saved = page.waitForResponse((response) => response.url().includes('/workflow-canvas/nodes/') && response.request().method() === 'PUT');
+      await page.mouse.up();
+      expect((await saved).status()).toBe(204);
+      await expect(modal(page).locator('[data-part="canvas-placed"]')).toHaveText(message('config.workflow.canvas.placed'));
+      await expect(modal(page).locator('[data-part="canvas-changes"]')).toHaveText('Sin cambios');
+    });
+
+    await test.step('a new step waits to be published, and its arrow says so', async () => {
+      await modal(page).locator('[data-part="new-step"]').click();
+      await panel(page).locator('[data-part="origin"] select').selectOption(from);
+      await panel(page).locator('[data-part="target"] select').selectOption(to);
+      await panel(page).getByRole('button', { name: message('config.workflow.step.submitAdd') }).click();
+      await expect(modal(page).locator('[data-part="canvas-changes"]')).toHaveText('1 cambio sin publicar');
+      await expect(modal(page).locator(`[data-edge-label="${from}>${to}"] [data-part="edge-unpublished"]`)).toHaveText(message('config.workflow.canvas.unpublished'));
+    });
+
+    await modal(page).locator('[data-part="review"]').click();
+    await expect(modal(page)).toBeHidden();
+    const pending = page.locator('[data-part="pending"]');
+    await expect(pending).toBeFocused();
+    await expect(pending).toBeInViewport();
+    await expect(page.locator('[data-part="publish"]')).toBeInViewport();
+    await expect(pending).toContainText(message('config.workflow.editor.pendingAdded', { from: 'Esperando cliente', to: 'Cerrado' }));
+    expect((await world.asAgent.workflowsList(world.productId)).items).toHaveLength(1); // nothing was published
+  });
+
+  test('an arrow with no condition has no label, and no label falls on a status or on another label', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    expect(await labelFacts(page)).toEqual({ labels: 2, onStatus: 0, onLabel: 0 }); // only the two steps into Resuelto ask something
+    await expect(modal(page).locator(`[data-edge-label="${id('Nuevo')}>${id('En progreso')}"]`)).toHaveCount(0);
+    for (const name of ['Pendiente de comunicar', 'En revisión interna', 'Esperando cliente']) {
+      const text = node(page, id(name)).locator('[data-part="status-name"]');
+      await expect(text).toHaveText(name);
+      expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    await expect(node(page, id('Esperando cliente')).locator('[data-part="seal"]')).toHaveText('待');
+  });
+
+  test('a saved position stays where it is, and «Ajustar a la vista» moves only the view', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    await world.asAgent.workflowCanvasMove(world.productId, id('Cerrado'), { x: 2400, y: 1000 });
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    expect(await placeOf(page, id('Cerrado'))).toEqual({ x: 2400, y: 1000 });
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (['PUT', 'POST', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.url());
+    });
+    await modal(page).locator('[data-part="zoom-fit"]').click();
+    await expect(svg(page).locator(':scope > g')).not.toHaveAttribute('transform', /scale\(1\)$/);
+    expect(await placeOf(page, id('Cerrado'))).toEqual({ x: 2400, y: 1000 });
+    await expect(node(page, id('Cerrado')).locator('rect.node__box')).toBeInViewport();
+    await page.waitForLoadState('networkidle');
+    expect(writes).toEqual([]);
+  });
+
+  test('the + and the ends of an arrow keep their size on screen at every zoom', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    await modal(page).locator(`g[data-edge="${id('Esperando cliente')}>${id('En progreso')}"]`).focus();
+    await page.keyboard.press('Enter');
+    const handle = node(page, id('En progreso')).locator('[data-part="handle"]');
+    const expectSizes = async (): Promise<void> => {
+      expect(await sizeOf(handle.locator('.node__handle-hit'))).toEqual({ width: 44, height: 44 });
+      const drawn = await sizeOf(handle.locator('circle'));
+      expect(drawn.width).toBeGreaterThanOrEqual(24);
+      expect(drawn.width).toBeLessThanOrEqual(26); // the ring adds its stroke
+      expect(await sizeOf(modal(page).locator('[data-part="endpoint"]').first())).toEqual({ width: 24, height: 24 });
+    };
+    await expectSizes();
+    for (const [button, step] of [['zoom-out', 2], ['zoom-in', 6]] as const) {
+      for (let i = 0; i < step; i += 1) await modal(page).locator(`[data-part="${button}"]`).click();
+      await expectSizes();
+    }
+  });
+
+  test('the help opens when pressed, not when hovered, and Escape closes it without closing the canvas', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    const help = modal(page).getByRole('button', { name: message('config.workflow.canvas.howTo') });
+    const text = message('config.workflow.canvas.hint');
+    await expect(modal(page).getByText(text)).toHaveCount(0);
+    await help.hover();
+    await expect(modal(page).getByText(text)).toHaveCount(0);
+    await help.click();
+    await expect(modal(page).getByText(text)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(modal(page).getByText(text)).toHaveCount(0);
+    await expect(modal(page)).toBeVisible();
+  });
+
+  test('on a phone the canvas keeps the screen, «Añadir» holds both actions and the form is a bottom sheet', async ({ page }) => {
+    const world = await seedWorkspace();
+    const id = await statusIds(world);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, world.agent);
+    await openEditor(page);
+    await openCanvas(page);
+    const viewport = await modal(page).locator('.canvas__viewport').boundingBox();
+    expect(viewport?.y).toBeLessThanOrEqual(170);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(modal(page).locator('[data-part="new-status"]')).toBeHidden();
+
+    await modal(page).locator('[data-part="canvas-add"]').click();
+    await modal(page).locator('[data-part="add-menu-step"]').click();
+    await expect(panel(page)).toHaveAttribute('data-mode', 'step');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+
+    await modal(page).locator(`g[data-edge="${id('Esperando cliente')}>${id('En progreso')}"]`).focus();
+    await page.keyboard.press('Enter');
+    const sheet = await panel(page).boundingBox();
+    if (sheet === null) throw new Error('no sheet');
+    expect(sheet.width).toBe(390);
+    expect(sheet.y + sheet.height).toBeCloseTo(844, 0);
+    expect(sheet.y).toBeGreaterThanOrEqual(96); // the top bar stays in sight
+    expect(sheet.height).toBeGreaterThan(400);
+    await expect(modal(page).locator('[data-part="close-canvas"]')).toBeInViewport();
+    await expect(panel(page).locator('[data-part="origin"] select')).toBeInViewport();
   });
 });
 

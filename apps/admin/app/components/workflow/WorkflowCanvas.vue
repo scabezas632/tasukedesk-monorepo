@@ -5,11 +5,13 @@ import type { SubmitAction } from '../../composables/useDialogAction';
 import { cellText } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
 import { sealOf } from '../../utils/seal';
-import { anchorPoint, CANVAS_ANCHORS, CANVAS_EDGE_SHAPES, canvasLayout, DEFAULT_EDGE_STYLE, nearestAnchor } from '../../utils/workflow-canvas';
+import { anchorPoint, CANVAS_ANCHORS, CANVAS_EDGE_SHAPES, canvasLayout, DEFAULT_EDGE_STYLE, nearestAnchor, placeLabels } from '../../utils/workflow-canvas';
 import type { CanvasAnchor, CanvasEdge, CanvasEdgeStyle, CanvasNode, CanvasPoint } from '../../utils/workflow-canvas';
 import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-editor';
 import type { Edge } from '../../utils/workflow-editor';
+import StatusSeal from '../tickets/StatusSeal.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
@@ -26,6 +28,8 @@ import WorkflowStepForm from './WorkflowStepForm.vue';
  * the draft, through `save` and `remove`; the catalogue actions apply at once. While the panel creates a step, its arrow is drawn dashed between the chosen ends (ADR-0094 §4). A chosen
  * arrow shows the twelve anchors of its two statuses and its two ends: an end dragged onto another anchor of its status is pinned there, and the panel chooses the shape and puts an end back
  * to automatic; each change is emitted (`style`) so the parent saves that one arrow (ADR-0094 §1–§3). A step the canvas cannot draw (it uses a status that is archived or gone) is listed under it, to be removed.
+ * ADR-0099: a status wears the seal of its category and its whole name; an arrow carries words only for what it asks and for being unpublished; the + and the ends of an arrow keep their size on
+ * screen at any zoom. «Fit to view» changes only the view. On a phone the toolbar folds the two ways to add into one menu, and the panel is a bottom sheet.
  */
 const props = defineProps<{
   edges: readonly Edge[];
@@ -33,6 +37,8 @@ const props = defineProps<{
   teams: readonly Team[];
   lookup: Lookup;
   flagged: ReadonlySet<string>;
+  /** The steps, by `from>to`, added or changed in the draft and not published yet: their arrows say so (ADR-0099 §1). */
+  unpublished: ReadonlySet<string>;
   /** Where the placed statuses sit; the others are laid out automatically. */
   positions: ReadonlyMap<string, CanvasPoint>;
   /** How the styled arrows are drawn, by `from>to`; the others are curved with automatic ends (ADR-0094). */
@@ -84,24 +90,35 @@ const layout = computed(() => canvasLayout(props.statuses, props.edges, props.po
 const statusOf = (statusId: string): Status | undefined => props.statuses.find((status) => status.id === statusId);
 const edgeAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), edge])));
 const name = (statusId: string): string => cellText(statusId, props.lookup.statusName(statusId));
-const short = (text: string): string => (text.length > 18 ? `${text.slice(0, 17)}…` : text);
 const toneOf = (node: CanvasNode): string => sealOf(node.category).tone;
 
-/** The words on an arrow: what the step asks, in short, or the name of its target when it asks nothing. */
-function labelOf(edge: Edge): string {
+/** What a step asks, in short; nothing when it asks nothing: an arrow never names its target in words (ADR-0099 §2). */
+function conditionsOf(edge: Edge): string {
   const parts: string[] = [];
   if (edge.minimumRole !== null) parts.push(t(`config.roles.${edge.minimumRole}`));
   if (edge.assigneeOnly) parts.push(t('config.workflow.canvas.assignee'));
   if (edge.teamIds.length > 0) parts.push(t('config.workflow.canvas.teams', { count: edge.teamIds.length }, edge.teamIds.length));
   if (edge.validators.includes(NO_OPEN_ESCALATIONS)) parts.push(t('config.workflow.canvas.validator'));
-  return parts.length > 0 ? parts.join(' · ') : name(edge.toStatusId);
+  return parts.join(LABEL_SEPARATOR);
 }
-const labelAt = (key: string): string => {
-  const edge = edgeAt.value.get(key);
-  return edge === undefined ? '' : labelOf(edge);
-};
+const LABEL_SEPARATOR = ' · ';
+const conditionsAt = computed(() => new Map(props.edges.map((edge) => [edgeKey(edge.fromStatusId, edge.toStatusId), conditionsOf(edge)])));
+/** Every word an arrow carries, to find it a place; the template draws the two parts apart, so the one that says it is unpublished can be told from the other. */
+const labelAt = computed(
+  () =>
+    new Map(
+      layout.value.edges.map((edge) => {
+        const parts = [props.unpublished.has(edge.key) ? t('config.workflow.canvas.unpublished') : '', conditionsAt.value.get(edge.key) ?? ''].filter((part) => part !== '');
+        return [edge.key, parts.join(LABEL_SEPARATOR)];
+      }),
+    ),
+);
+const labelPlaces = computed(() => placeLabels(layout.value, labelAt.value));
+/** The arrows with words: their labels are drawn after every line, so no line crosses over them. */
+const labelledEdges = computed(() => layout.value.edges.filter((edge) => labelPlaces.value.has(edge.key)));
+const EDGE_NAME_KEY = { flagged: 'config.workflow.canvas.edgeFlagged', unpublished: 'config.workflow.canvas.edgeUnpublished', plain: 'config.workflow.canvas.edge' } as const;
 const edgeName = (edge: CanvasEdge): string =>
-  t(props.flagged.has(edge.key) ? 'config.workflow.canvas.edgeFlagged' : 'config.workflow.canvas.edge', { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
+  t(EDGE_NAME_KEY[props.flagged.has(edge.key) ? 'flagged' : props.unpublished.has(edge.key) ? 'unpublished' : 'plain'], { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
 
 // The side panel, in one of its modes (ADR-0093 §4, §5): a status of the catalogue, a status being created, or a step being added or edited. `opening` remounts what the panel holds on every
 // opening, so nothing typed carries over. A step has its own origin and target fields here; the rest of it is the form shared with the list (`WorkflowStepForm`).
@@ -261,10 +278,22 @@ const ZOOM = { min: 0.5, max: 2, step: 0.25 } as const;
 const zoom = ref(1);
 const pan = ref<CanvasPoint>({ x: 0, y: 0 });
 const zoomBy = (delta: number): void => void (zoom.value = Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round((zoom.value + delta) * 100) / 100)));
-function resetView(): void {
-  zoom.value = 1;
-  pan.value = home();
+/** ADR-0099 §5: the whole drawing in view, up to its natural size and down to the floor of the zoom. Only the view changes: no status moves and nothing is saved. */
+function fitView(): void {
+  const { bounds } = layout.value;
+  const rect = svg.value?.getBoundingClientRect();
+  const measured = rect !== undefined && rect.width > 0 && rect.height > 0;
+  const scale = measured ? Math.min(1, rect.width / bounds.width, rect.height / bounds.height) : 1;
+  const next = Math.max(ZOOM.min, Math.floor(scale * 100) / 100);
+  zoom.value = next;
+  pan.value = { x: -bounds.x * next, y: -bounds.y * next };
 }
+const zoomPercent = computed(() => Math.round(zoom.value * 100));
+/** What keeps a target its size on screen: the inverse of the zoom (ADR-0099 §4). */
+const unzoom = computed(() => 1 / zoom.value);
+/** The + hangs just inside the right edge of its status, at the same distance on screen at any zoom; its active area may reach past that edge. */
+const HANDLE_INSET = 14;
+const handleAt = (node: CanvasNode): CanvasPoint => ({ x: node.x + node.width - HANDLE_INSET * unzoom.value, y: node.y + node.height / 2 });
 const transform = computed(() => `translate(${String(pan.value.x)} ${String(pan.value.y)}) scale(${String(zoom.value)})`);
 // The drawing opens with every node in view: the top left corner of what it holds at the top left of the viewport.
 const home = (): CanvasPoint => ({ x: -layout.value.bounds.x, y: -layout.value.bounds.y });
@@ -289,7 +318,7 @@ function capture(event: PointerEvent): void {
 }
 function startConnect(event: PointerEvent, node: CanvasNode): void {
   if (event.button !== 0) return;
-  const origin = { x: node.x + node.width - 14, y: node.y + node.height / 2 };
+  const origin = handleAt(node);
   drag.value = { kind: 'connect', fromStatusId: node.statusId, start: { x: event.clientX, y: event.clientY }, origin, point: origin };
   capture(event);
 }
@@ -395,47 +424,103 @@ function key(event: KeyboardEvent): void {
   >
     <div class="canvas__main">
       <div
-        class="canvas__zoom cfg-actions"
-        role="group"
-        :aria-label="t('config.workflow.canvas.controls')"
+        class="canvas__tools"
+        data-part="canvas-tools"
       >
-        <UiButton
-          variant="secondary"
-          data-part="zoom-out"
-          :disabled="zoom <= ZOOM.min"
-          @click="zoomBy(-ZOOM.step)"
+        <div class="canvas__add">
+          <UiButton
+            variant="secondary"
+            data-part="new-status"
+            @click="openNewStatus"
+          >
+            {{ t('config.workflow.canvas.newStatus') }}
+          </UiButton>
+          <UiButton
+            variant="secondary"
+            data-part="new-step"
+            @click="openStep(undefined, '')"
+          >
+            {{ t('config.workflow.canvas.newStep') }}
+          </UiButton>
+        </div>
+        <div
+          class="canvas__zoom"
+          role="group"
+          :aria-label="t('config.workflow.canvas.controls')"
         >
-          {{ t('config.workflow.canvas.zoomOut') }}
-        </UiButton>
-        <UiButton
-          variant="secondary"
-          data-part="zoom-in"
-          :disabled="zoom >= ZOOM.max"
-          @click="zoomBy(ZOOM.step)"
-        >
-          {{ t('config.workflow.canvas.zoomIn') }}
-        </UiButton>
+          <UiButton
+            variant="icon"
+            data-part="zoom-out"
+            :aria-label="t('config.workflow.canvas.zoomOut')"
+            :disabled="zoom <= ZOOM.min"
+            @click="zoomBy(-ZOOM.step)"
+          >
+            <svg
+              class="canvas__glyph"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            ><path d="M5 12h14" /></svg>
+          </UiButton>
+          <span
+            class="canvas__zoom-value"
+            data-part="zoom-value"
+          >{{ t('config.workflow.canvas.zoomValue', { value: zoomPercent }) }}</span>
+          <UiButton
+            variant="icon"
+            data-part="zoom-in"
+            :aria-label="t('config.workflow.canvas.zoomIn')"
+            :disabled="zoom >= ZOOM.max"
+            @click="zoomBy(ZOOM.step)"
+          >
+            <svg
+              class="canvas__glyph"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            ><path d="M12 5v14 M5 12h14" /></svg>
+          </UiButton>
+        </div>
         <UiButton
           variant="quiet"
-          data-part="zoom-reset"
-          @click="resetView"
+          data-part="zoom-fit"
+          :aria-label="t('config.workflow.canvas.fit')"
+          @click="fitView"
         >
-          {{ t('config.workflow.canvas.zoomReset') }}
+          <span class="canvas__wide">{{ t('config.workflow.canvas.fit') }}</span>
+          <span class="canvas__narrow">{{ t('config.workflow.canvas.fitShort') }}</span>
         </UiButton>
-        <UiButton
+        <UiMenu
+          class="canvas__add-menu"
           variant="secondary"
-          data-part="new-status"
-          @click="openNewStatus"
+          part="canvas-add"
+          layer
+          panel-role="menu"
         >
-          {{ t('config.workflow.canvas.newStatus') }}
-        </UiButton>
-        <UiButton
-          variant="secondary"
-          data-part="new-step"
-          @click="openStep(undefined, '')"
-        >
-          {{ t('config.workflow.canvas.newStep') }}
-        </UiButton>
+          <template #trigger>
+            {{ t('config.workflow.canvas.add') }}
+          </template>
+          <template #default="{ choose }">
+            <div class="menu__items">
+              <UiButton
+                variant="quiet"
+                role="menuitem"
+                data-part="add-menu-status"
+                @click="choose(openNewStatus)"
+              >
+                {{ t('config.workflow.canvas.newStatus') }}
+              </UiButton>
+              <UiButton
+                variant="quiet"
+                role="menuitem"
+                data-part="add-menu-step"
+                @click="choose(() => openStep(undefined, ''))"
+              >
+                {{ t('config.workflow.canvas.newStep') }}
+              </UiButton>
+            </div>
+          </template>
+        </UiMenu>
       </div>
       <div class="canvas__viewport">
         <svg
@@ -457,8 +542,9 @@ function key(event: KeyboardEvent): void {
               viewBox="0 0 10 10"
               refX="10"
               refY="5"
-              markerWidth="8"
-              markerHeight="8"
+              markerUnits="userSpaceOnUse"
+              markerWidth="12"
+              markerHeight="12"
               orient="auto-start-reverse"
             >
               <path
@@ -480,7 +566,7 @@ function key(event: KeyboardEvent): void {
               v-for="edge in layout.edges"
               :key="edge.key"
               class="edge"
-              :class="{ 'edge--selected': edge.key === selectedKey, 'edge--flagged': flagged.has(edge.key) }"
+              :class="{ 'edge--selected': edge.key === selectedKey, 'edge--flagged': flagged.has(edge.key), 'edge--unpublished': unpublished.has(edge.key) }"
               role="button"
               tabindex="0"
               :data-edge="edge.key"
@@ -499,13 +585,6 @@ function key(event: KeyboardEvent): void {
                 :d="edge.path"
                 :marker-end="`url(#${id}-arrow)`"
               />
-              <text
-                class="edge__label"
-                data-part="edge-label"
-                :x="edge.label.x"
-                :y="edge.label.y - 4"
-                text-anchor="middle"
-              >{{ labelAt(edge.key) }}</text>
             </g>
             <path
               v-if="layout.provisional"
@@ -515,6 +594,24 @@ function key(event: KeyboardEvent): void {
               :d="layout.provisional.path"
               :marker-end="`url(#${id}-arrow)`"
             />
+            <text
+              v-for="edge in labelledEdges"
+              :key="edge.key"
+              class="edge__label"
+              data-part="edge-label"
+              :data-edge-label="edge.key"
+              :x="labelPlaces.get(edge.key)?.x"
+              :y="labelPlaces.get(edge.key)?.y"
+              text-anchor="middle"
+              @click="openEdge(edge.key)"
+            ><tspan
+              v-if="unpublished.has(edge.key)"
+              class="edge__unpublished"
+              data-part="edge-unpublished"
+            >{{ t('config.workflow.canvas.unpublished') }}</tspan><tspan v-if="unpublished.has(edge.key) && conditionsAt.get(edge.key)">{{ LABEL_SEPARATOR }}</tspan><tspan
+              v-if="conditionsAt.get(edge.key)"
+              data-part="edge-conditions"
+            >{{ conditionsAt.get(edge.key) }}</tspan></text>
             <g
               v-for="node in layout.nodes"
               :key="node.statusId"
@@ -530,7 +627,6 @@ function key(event: KeyboardEvent): void {
               @pointerdown="startNode($event, node)"
               @keydown="nodeKey($event, node)"
             >
-              <title>{{ name(node.statusId) }}</title>
               <rect
                 class="node__box"
                 :x="node.x"
@@ -539,36 +635,54 @@ function key(event: KeyboardEvent): void {
                 :height="node.height"
                 rx="10"
               />
-              <text
-                class="node__name"
-                data-part="status-name"
-                :x="node.x + 12"
-                :y="node.y + (node.archived ? 20 : node.height / 2 + 5)"
-              >{{ short(name(node.statusId)) }}</text>
-              <text
-                v-if="node.archived"
-                class="node__tag"
-                :x="node.x + 12"
-                :y="node.y + 38"
-              >{{ t('config.archived') }}</text>
+              <foreignObject
+                class="node__face"
+                :x="node.x"
+                :y="node.y"
+                :width="node.width"
+                :height="node.height"
+              >
+                <div class="node__content">
+                  <StatusSeal
+                    aria-hidden="true"
+                    :category="node.category"
+                    :name="name(node.statusId)"
+                    word="hidden"
+                  />
+                  <div class="node__text">
+                    <span
+                      class="node__name"
+                      data-part="status-name"
+                    >{{ name(node.statusId) }}</span>
+                    <span
+                      v-if="node.archived"
+                      class="node__tag"
+                    >{{ t('config.archived') }}</span>
+                  </div>
+                </div>
+              </foreignObject>
               <g
                 v-if="!node.archived"
                 class="node__handle"
                 role="button"
                 tabindex="0"
                 data-part="handle"
+                :transform="`translate(${handleAt(node).x} ${handleAt(node).y}) scale(${unzoom})`"
                 :aria-label="t('config.workflow.editor.addStepFrom', { status: name(node.statusId) })"
                 @pointerdown.stop="startConnect($event, node)"
                 @click="clickHandle($event, node.statusId)"
                 @keydown.enter.prevent="openNew(node.statusId)"
                 @keydown.space.prevent="openNew(node.statusId)"
               >
-                <circle
-                  :cx="node.x + node.width - 14"
-                  :cy="node.y + node.height / 2"
-                  r="9"
+                <rect
+                  class="node__handle-hit"
+                  x="-22"
+                  y="-22"
+                  width="44"
+                  height="44"
                 />
-                <path :d="`M ${node.x + node.width - 18} ${node.y + node.height / 2} h 8 M ${node.x + node.width - 14} ${node.y + node.height / 2 - 4} v 8`" />
+                <circle r="12" />
+                <path d="M -6 0 h 12 M 0 -6 v 12" />
               </g>
             </g>
             <g
@@ -587,19 +701,29 @@ function key(event: KeyboardEvent): void {
                 :data-anchor="dot.anchor"
                 :cx="dot.point.x"
                 :cy="dot.point.y"
-                r="4"
+                :r="4 * unzoom"
               />
-              <circle
+              <template
                 v-for="end in (['from', 'to'] as const)"
                 :key="end"
-                class="endpoint"
-                data-part="endpoint"
-                :data-end="end"
-                :cx="end === 'from' ? selectedEdge.start.x : selectedEdge.end.x"
-                :cy="end === 'from' ? selectedEdge.start.y : selectedEdge.end.y"
-                r="7"
-                @pointerdown.stop="startEndpoint($event, end)"
-              />
+              >
+                <circle
+                  class="endpoint__dot"
+                  :cx="end === 'from' ? selectedEdge.start.x : selectedEdge.end.x"
+                  :cy="end === 'from' ? selectedEdge.start.y : selectedEdge.end.y"
+                  :r="7 * unzoom"
+                  :stroke-width="2 * unzoom"
+                />
+                <circle
+                  class="endpoint"
+                  data-part="endpoint"
+                  :data-end="end"
+                  :cx="end === 'from' ? selectedEdge.start.x : selectedEdge.end.x"
+                  :cy="end === 'from' ? selectedEdge.start.y : selectedEdge.end.y"
+                  :r="12 * unzoom"
+                  @pointerdown.stop="startEndpoint($event, end)"
+                />
+              </template>
             </g>
             <line
               v-if="drag?.kind === 'connect'"
@@ -819,6 +943,51 @@ function key(event: KeyboardEvent): void {
   min-width: 0;
 }
 
+.canvas__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.canvas__add {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-end: auto;
+}
+
+.canvas__add-menu,
+.canvas__narrow {
+  display: none;
+}
+
+.canvas__zoom {
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+
+.canvas__glyph {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.canvas__zoom-value {
+  min-width: 3.25rem;
+  padding-inline: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-ink-muted);
+}
+
 .canvas__viewport {
   height: 100%;
   min-height: 22rem;
@@ -873,12 +1042,22 @@ function key(event: KeyboardEvent): void {
 }
 
 .edge__label {
+  cursor: pointer;
   font-size: 0.75rem;
   fill: var(--color-ink);
   paint-order: stroke;
   stroke: var(--color-surface);
   stroke-width: 4px;
   stroke-linejoin: round;
+}
+
+.edge__unpublished {
+  font-weight: 700;
+}
+
+.edge--unpublished .edge__line {
+  stroke: var(--color-ink);
+  stroke-width: 2.5;
 }
 
 .edge:hover .edge__line,
@@ -936,20 +1115,51 @@ function key(event: KeyboardEvent): void {
   stroke-dasharray: 5 4;
 }
 
+/* HTML in the drawing, so the name wraps and the seal is the panel's own. It takes no pointer: the press lands on the box, and it may overflow its box but is never clipped by it. */
+.node__face {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.node__content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-2) 1.875rem;
+}
+
+.node__content :deep(.seal) {
+  flex: none;
+}
+
+.node__text {
+  display: grid;
+  min-width: 0;
+}
+
 .node__name {
   font-size: var(--text-sm);
   font-weight: 600;
-  fill: var(--color-ink);
+  line-height: 1.25;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
 }
 
 .node__tag {
   font-size: 0.75rem;
-  fill: var(--color-ink-muted);
+  color: var(--color-ink-muted);
 }
 
 .node__handle {
   cursor: crosshair;
   outline: none;
+}
+
+.node__handle-hit {
+  fill: transparent;
+  stroke: none;
 }
 
 .node__handle circle {
@@ -980,10 +1190,15 @@ function key(event: KeyboardEvent): void {
   fill: color-mix(in srgb, var(--color-action) 25%, var(--color-surface));
 }
 
-.endpoint {
+.endpoint__dot {
   fill: var(--color-action);
   stroke: var(--color-surface);
-  stroke-width: 2;
+  pointer-events: none;
+}
+
+/* The target of an end: 24 px on screen around its dot. */
+.endpoint {
+  fill: transparent;
   cursor: grab;
 }
 
@@ -1054,5 +1269,49 @@ function key(event: KeyboardEvent): void {
 
 .node--selected .node__box {
   stroke-width: 3;
+}
+
+/* Below the width of the side panel the panel is a bottom sheet over the canvas (ADR-0099 §7): the top bar stays in sight and the sheet scrolls by itself. */
+@media (max-width: 63.99rem) {
+  .panel {
+    --color-surface: var(--color-surface-pop);
+    position: fixed;
+    inset: auto 0 0;
+    max-height: calc(100dvh - 8.5rem);
+    overscroll-behavior: contain;
+    background: var(--color-surface);
+    border-width: 1px 0 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: var(--shadow-pop);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .canvas__add {
+    display: none;
+  }
+
+  .canvas__add-menu {
+    display: block;
+    margin-inline-start: auto;
+  }
+
+  .canvas__wide,
+  .canvas__zoom-value {
+    display: none;
+  }
+
+  .canvas__narrow {
+    display: inline;
+  }
+
+  .canvas__main {
+    grid-template-rows: auto minmax(16rem, 1fr) auto;
+  }
+
+  /* The sheet leaves the two rows of the top bar in sight, and covers the toolbar under them. */
+  .panel {
+    max-height: calc(100dvh - 6.25rem);
+  }
 }
 </style>

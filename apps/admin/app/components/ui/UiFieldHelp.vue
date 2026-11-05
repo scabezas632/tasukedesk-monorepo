@@ -6,9 +6,10 @@ import UiIcon from './UiIcon.vue';
  * A toggletip: an information button beside a field's label that SAYS something more when pressed (click, tap, Enter or Space; never by hovering, WCAG 1.4.13) and goes away with Escape or a
  * press anywhere else. The button has a name of its own and names the text it controls; the text sits in a live region so a screen reader reads it when it appears. Escape is taken only
  * while it is open, and does not reach a dialog around it. The text is part of the flow of the field's head: it takes a row of its own under the label and pushes the control down, so it never covers
- * the control it explains, is never clipped by a dialog or leaves a phone's screen.
+ * the control it explains, is never clipped by a dialog or leaves a phone's screen. `word` draws the name beside the mark, for a toggletip that stands in a bar and not beside a label; on a phone
+ * the mark alone stays, with the same name.
  */
-defineProps<{ label: string; text: string }>();
+defineProps<{ label: string; text: string; word?: boolean }>();
 const open = ref(false);
 const id = useId();
 const root = useTemplateRef<HTMLElement>('root');
@@ -48,6 +49,7 @@ function onKeydown(event: KeyboardEvent): void {
     <button
       ref="trigger"
       class="help__button"
+      :class="{ 'help__button--word': word }"
       type="button"
       :aria-label="label"
       :aria-expanded="open ? 'true' : 'false'"
@@ -58,6 +60,11 @@ function onKeydown(event: KeyboardEvent): void {
         name="info"
         :size="18"
       />
+      <span
+        v-if="word"
+        class="help__word"
+        data-part="help-word"
+      >{{ label }}</span>
     </button>
     <span
       :id="id"
@@ -89,6 +96,32 @@ function onKeydown(event: KeyboardEvent): void {
   cursor: pointer;
 }
 
+.help__button--word {
+  display: inline-flex;
+  gap: var(--space-1);
+  width: auto;
+  padding-inline: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.help__button:focus-visible {
+  outline: var(--focus-ring);
+}
+
+@media (max-width: 47.99rem) {
+  .help__button--word {
+    justify-content: center;
+    width: var(--tap);
+    padding-inline: 0;
+  }
+
+  .help__word {
+    display: none;
+  }
+}
+
 .help__button[aria-expanded='true'] {
   background: var(--color-surface-sunken);
 }
@@ -100,6 +133,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 .help__content--open {
   display: block;
+  order: 1; /* after whatever else its row holds */
   flex: 1 0 100%;
   margin-block: var(--space-2) var(--space-1);
   padding: var(--space-2) var(--space-3);

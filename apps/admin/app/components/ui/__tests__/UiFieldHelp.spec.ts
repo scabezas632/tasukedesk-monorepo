@@ -11,6 +11,26 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+describe('the toggletip with its word in sight', () => {
+  it('shows its name beside the mark, as one name for assistive technology, and still opens only when pressed', async () => {
+    const wrapper = mount(UiFieldHelp, { props: { label: 'Cómo se usa', text: 'Arrastra un estado para moverlo.', word: true }, attachTo: document.body });
+    expect(wrapper.get('button').attributes('aria-label')).toBe('Cómo se usa');
+    expect(wrapper.get('[data-part="help-word"]').text()).toBe('Cómo se usa');
+    await wrapper.get('button').trigger('mouseenter');
+    await wrapper.get('button').trigger('pointerenter');
+    expect(wrapper.get('[data-part="content"]').text()).toBe('');
+    await wrapper.get('button').trigger('click');
+    expect(wrapper.get('[data-part="content"]').text()).toBe('Arrastra un estado para moverlo.');
+    wrapper.unmount();
+  });
+
+  it('draws no word unless it is asked to', () => {
+    const wrapper = make();
+    expect(wrapper.find('[data-part="help-word"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 describe('the toggletip of a field', () => {
   it('is a button with a name of its own, closed, that controls its content', () => {
     const wrapper = make();
