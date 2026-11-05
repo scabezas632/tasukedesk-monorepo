@@ -3358,6 +3358,7 @@
       "open": "An example opened with a button",
       "tabs": "Three tabs",
       "withHelp": "Field with help: press the icon",
+      "helpWord": "In a bar with no label: with its name; on a phone, the icon alone",
       "loading": "Loading",
       "empty": "Empty",
       "error": "Error, with an action",
@@ -3430,6 +3431,7 @@
       }
     },
     "fieldHelp": {
+      "wordLabel": "How it works",
       "label": "More information about the field",
       "text": "This text explains the field: it appears under the label, pushes the field down and closes with Escape."
     },

@@ -286,6 +286,15 @@ const cycle = (): void => {
         </template>
       </UiInput>
     </DesignSpecimen>
+    <DesignSpecimen :caption="t('design.caption.helpWord')">
+      <div class="help-bar">
+        <UiFieldHelp
+          :label="t('design.fieldHelp.wordLabel')"
+          :text="t('design.fieldHelp.text')"
+          word
+        />
+      </div>
+    </DesignSpecimen>
   </DesignSection>
 
   <DesignSection id="ui-state">
@@ -526,6 +535,12 @@ const cycle = (): void => {
 </template>
 
 <style scoped>
+/* A bar with no label: what holds the toggletip is the row its text wraps under. */
+.help-bar {
+  display: flex;
+  align-items: center;
+}
+
 .help {
   max-inline-size: 16rem;
   margin: var(--space-1) 0 0;

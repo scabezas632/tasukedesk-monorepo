@@ -25,6 +25,13 @@ describe('the Ui sections of the catalog', () => {
     expect(section(wrapper, 'ui-tabs').text()).not.toContain('Resumen');
   });
 
+  it('shows the toggletip beside a label and with its word in sight, for a bar with no label', () => {
+    const wrapper = mount(DesignUi);
+    const words = wrapper.findAll('[data-part="help-word"]');
+    expect(words.map((word) => word.text())).toEqual(['Cómo se usa']);
+    expect(wrapper.findAll('.help__button').length).toBeGreaterThanOrEqual(2);
+  });
+
   it('shows the notice in all four tones, each with its mark', () => {
     const notices = section(mount(DesignUi), 'ui-notice');
     for (const tone of ['info', 'warning', 'error', 'success']) expect(notices.find(`[data-tone="${tone}"] svg`).exists(), tone).toBe(true);

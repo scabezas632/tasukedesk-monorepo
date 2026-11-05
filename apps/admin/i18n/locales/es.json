@@ -3358,6 +3358,7 @@
       "open": "Ejemplo abierto con un botón",
       "tabs": "Tres pestañas",
       "withHelp": "Campo con ayuda: pulsa el icono",
+      "helpWord": "En una barra sin etiqueta: con su nombre; en un teléfono, solo el icono",
       "loading": "Cargando",
       "empty": "Vacío",
       "error": "Error, con una acción",
@@ -3430,6 +3431,7 @@
       }
     },
     "fieldHelp": {
+      "wordLabel": "Cómo se usa",
       "label": "Más información sobre el campo",
       "text": "Este texto explica el campo: aparece bajo la etiqueta, empuja el campo y se cierra con Escape."
     },
