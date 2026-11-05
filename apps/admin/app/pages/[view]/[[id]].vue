@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { TicketBulkActionResults, TicketList, TicketListItem, TicketSearchPage, TicketStatusCounts, WorkflowVersion } from '@tasuke/sdk';
 import type { RouteLocationRaw } from 'vue-router';
 import InboxFilters from '../../components/inbox/InboxFilters.vue';
@@ -233,6 +233,15 @@ const mainLink = computed<RouteLocationRaw | undefined>(() => {
 /** The refresh keeps its place from the first moment, but it has nothing to read again until the list has loaded (a list that failed has its own retry) or the board exists. */
 /** The list is on its way for the first time, or again after a failure or a change of filters. */
 const listLoading = computed(() => store.value === undefined || store.value.state.status === 'idle' || store.value.state.status === 'loading');
+const queue = useTemplateRef<HTMLElement>('queue');
+/** The table is what shows, with placeholders or rows, and not a state that says the list is empty or could not be read. */
+const tableShown = computed(() => listLoading.value || (store.value?.state.status === 'ready' && onScreen.value.length > 0));
+/** A state replaces the table and what had the focus in it is gone: the focus goes to the action of that state, or to the refresh when it has none. Focus anywhere else stays. */
+watch(tableShown, async (shown) => {
+  if (shown || queue.value?.querySelector('.inbox-table')?.contains(document.activeElement) !== true) return;
+  await nextTick();
+  (queue.value.querySelector<HTMLElement>('.state button:not(:disabled)') ?? queue.value.querySelector<HTMLElement>('[data-part="refresh"]:not(:disabled)'))?.focus();
+});
 const refreshable = computed(() => store.value?.state.status === 'ready' || board.value !== undefined);
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
 function refreshQueue(): void {
@@ -358,7 +367,10 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
     class="workspace"
     :class="{ 'workspace--open': selectedId !== undefined, 'workspace--full': expanded }"
   >
-  <div class="queue">
+  <div
+    ref="queue"
+    class="queue"
+  >
     <header class="queue__head">
       <div class="queue__title">
         <h1>{{ view ? t(`shell.queue.${view}`) : '' }}</h1>

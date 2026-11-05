@@ -191,6 +191,21 @@ test.describe('the right edge of a configuration screen', () => {
         expect(Math.abs((seen.foot?.[1] ?? 0) - seen.room[1]), 'the foot runs to the end of the card').toBeLessThanOrEqual(TOLERANCE);
         expect(seen.contents.length).toBeGreaterThan(0);
         for (const width of seen.contents) expect(width, 'what the form holds keeps its width').toBeLessThanOrEqual(measureOf * rem + TOLERANCE);
+        const limited = await page.locator(form).evaluate((element) => {
+          // As a panel's scoped rule is: one class and its scope attribute.
+          const style = document.createElement('style');
+          style.textContent = '.own-limit[data-own-limit] { max-width: 10rem; }';
+          document.head.append(style);
+          const child = document.createElement('div');
+          child.className = 'own-limit';
+          child.setAttribute('data-own-limit', '');
+          element.prepend(child);
+          const { width } = child.getBoundingClientRect();
+          child.remove();
+          style.remove();
+          return width;
+        });
+        expect(limited, 'a child with a narrower limit of its own keeps it').toBeLessThanOrEqual(10 * rem + TOLERANCE);
       });
     }
 

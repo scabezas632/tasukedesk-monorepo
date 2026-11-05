@@ -64,13 +64,17 @@ async function toggle(rule: AutomationRule): Promise<void> {
   }
 }
 
-/** The control is disabled while the order is saved, which drops the focus: it goes back there, or to the other arrow of the row when this one reached the end of the list. A user who moved on meanwhile (`movedTo`) keeps their place, also when the new order moved that row, which drops the focus too. */
+/**
+ * The control is disabled while the order is saved, which drops the focus: it goes back there, or to the other arrow of the row when this one reached the end of the list. A user who moved on meanwhile
+ * (`movedTo`) keeps their place, also when the new order moved that row, which drops the focus too; when that place can no longer take the focus, the control is what is left.
+ */
 function keepFocus(control: HTMLElement, movedTo: EventTarget | null): void {
-  if (movedTo instanceof HTMLElement) {
-    if (focusIsLost() && movedTo.isConnected) movedTo.focus();
+  const active = document.activeElement;
+  if (active !== control && active !== movedTo && !focusIsLost()) return;
+  if (movedTo instanceof HTMLElement && movedTo.isConnected && !movedTo.matches(':disabled')) {
+    movedTo.focus();
     return;
   }
-  if (document.activeElement !== control && !focusIsLost()) return;
   const target = control.matches(':disabled') ? control.parentElement?.querySelector<HTMLElement>('button:not(:disabled)') : control;
   target?.focus();
 }
@@ -87,7 +91,12 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   const noteFocus = (focus: FocusEvent): void => {
     movedTo = focus.target;
   };
+  // A press moves on too: on blank space no focus event follows, and the body is where the focus stays. On a control its focus event follows and wins.
+  const notePress = (): void => {
+    movedTo = document.body;
+  };
   document.addEventListener('focusin', noteFocus);
+  document.addEventListener('pointerdown', notePress);
   try {
     const ids = props.rules.map((item) => item.id);
     const next = [...ids];
@@ -101,6 +110,7 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
     document.removeEventListener('focusin', noteFocus);
+    document.removeEventListener('pointerdown', notePress);
     busy.value = undefined;
     await nextTick();
     if (control instanceof HTMLElement) keepFocus(control, movedTo);

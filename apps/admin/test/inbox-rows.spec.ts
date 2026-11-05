@@ -411,6 +411,7 @@ test.describe('the list while it loads for the first time', () => {
       await sort.focus();
       await page.keyboard.press('Enter');
       await expect(placeholder(page).first()).toBeVisible();
+      await expect(tickets, 'the rows of the old order are gone').toHaveCount(0);
       await expect(sort).toBeFocused();
       release();
       await expect(tickets).toHaveCount(2);
@@ -426,6 +427,22 @@ test.describe('the list while it loads for the first time', () => {
       await expect(tickets).toHaveCount(2);
       await expect(sort).toBeFocused();
     });
+  });
+
+  test('sends the focus to the refresh when a new order leaves the list empty', async ({ page }) => {
+    const world = await seedWorkspace();
+    await twoTickets(world);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    await expect(page.locator('tbody [data-ticket-id]')).toHaveCount(2);
+    await page.route(
+      (url) => url.pathname === '/api/tickets',
+      (route) => route.fulfill({ json: { items: [], nextCursor: null } }),
+    );
+    await page.getByRole('columnheader', { name: message('inbox.table.priority') }).getByRole('button').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(refresh(page)).toBeFocused();
   });
 
   test('shows no table placeholders on the board', async ({ page }) => {

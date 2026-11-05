@@ -173,6 +173,73 @@ test.describe('automation rules of a product', () => {
     });
   }
 
+  test.describe('while the order is saved', () => {
+    async function heldSave(page: Page): Promise<{ arrow: Locator; release: () => void }> {
+      await openAutomations(page);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        (url) => url.pathname.endsWith('/automation-rules/reorder'),
+        async (route) => {
+          await gate;
+          await route.continue();
+        },
+      );
+      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
+      await arrow.focus();
+      await page.keyboard.press('Enter');
+      await expect(arrow).toBeDisabled();
+      return { arrow, release };
+    }
+    const saved = async (page: Page, arrow: Locator): Promise<void> => {
+      await expect(rows(page).first()).toContainText(ESC_RULE);
+      await expect(arrow).toBeEnabled();
+      await settled(page);
+    };
+
+    for (const [name, spoil] of [
+      ['was removed', (button: HTMLButtonElement): void => button.remove()],
+      ['was disabled', (button: HTMLButtonElement): void => void (button.disabled = true)],
+    ] as const) {
+      test(`falls back to the arrow when what the user moved to ${name}`, async ({ page }) => {
+        const { arrow, release } = await heldSave(page);
+        await page.evaluate(() => {
+          const button = document.createElement('button');
+          button.id = 'moved-to';
+          document.querySelector('.cfg')?.append(button);
+          button.focus();
+        });
+        await page.locator('#moved-to').evaluate(spoil);
+        release();
+        await saved(page, arrow);
+        await expect(arrow).toBeFocused();
+      });
+    }
+
+    test('leaves the focus on the page after a press on its blank space, which takes it', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await page.locator('.cfg > .cfg__head h1').click();
+      release();
+      await saved(page, arrow);
+      await expect(page.locator('main')).toBeFocused();
+    });
+
+    test('leaves the focus on nothing after a press on blank space outside the page', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await page.evaluate(() => {
+        const blank = document.createElement('div');
+        blank.id = 'blank';
+        blank.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 40px; height: 40px; z-index: 9999';
+        document.body.append(blank);
+      });
+      await page.locator('#blank').click();
+      release();
+      await saved(page, arrow);
+      await expect(arrow).not.toBeFocused();
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    });
+  });
+
   test('sends the focus to a button that is still there when the editor closes or a delete is confirmed', async ({ page }) => {
     await openAutomations(page);
     const add = page.getByRole('button', { name: message('config.automations.add') });

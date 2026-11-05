@@ -135,6 +135,42 @@ describe('the queue page while its list loads for the first time', () => {
     wrapper.unmount();
   });
 
+  it('gives what had the focus in the table to the refresh when a new order leaves the list empty', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    wrapper.get<HTMLButtonElement>('thead button.sort').element.focus();
+    route.query = { sort: 'newest' };
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(false);
+    expect(document.activeElement).toBe(refresh(wrapper).element);
+    wrapper.unmount();
+  });
+
+  it('leaves the focus alone when the list empties while it is elsewhere', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
+    const wrapper = mountPage();
+    await flushPromises();
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    route.query = { sort: 'newest' };
+    await flushPromises();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+    wrapper.unmount();
+  });
+
+  it('gives what had the focus in the table to the retry when the new read fails', async () => {
+    listOutcome = [() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null }), () => Promise.reject(problem('RATE_LIMITED'))];
+    const wrapper = mountPage();
+    await flushPromises();
+    wrapper.get<HTMLButtonElement>('thead button.sort').element.focus();
+    route.query = { sort: 'newest' };
+    await flushPromises();
+    expect(document.activeElement).toBe(wrapper.findAll('button').find((button) => button.text() === es.common.retry)?.element);
+    wrapper.unmount();
+  });
+
   it('keeps the refresh in its place when the list cannot be read, and the retry still reads it', async () => {
     listOutcome = [() => Promise.reject(problem('RATE_LIMITED')), () => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
     const wrapper = mountPage();

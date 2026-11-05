@@ -45,10 +45,10 @@ const headingId = `card-${useId()}`;
 
 /*
  * The card reaches the edge of the page; what it holds keeps a form's width (`--config-card-measure`, which a form may narrow). Its foot, under a line, runs the width of the card, also when it
- * closes a form: whatever wraps the foot runs the card's width too, and the rest of it keeps the measure.
+ * closes a form: whatever wraps the foot runs the card's width too, and the rest of it keeps the measure. No weight of its own (`:where`), so a limit a panel gives one of its parts wins.
  */
-.config-card > :slotted(:not(.cfg-card__foot, :has(.cfg-card__foot))),
-.config-card :deep(:has(.cfg-card__foot) > :not(.cfg-card__foot, :has(.cfg-card__foot))) {
+:where(.config-card) > :slotted(:where(:not(.cfg-card__foot, :has(.cfg-card__foot)))),
+:where(.config-card) :deep(:where(:has(.cfg-card__foot) > :not(.cfg-card__foot, :has(.cfg-card__foot)))) {
   max-width: var(--config-card-measure, 48rem);
 }
 
