@@ -134,4 +134,27 @@ test.describe('the steps of the import and its mapping, with the routes of the p
     await expect(now).toContainText(message('zendeskImport.steps.finish'));
     await expect(page.locator('[data-part="zendesk-finish"]')).toBeVisible();
   });
+
+  test('says when a run failed or was cancelled, a preview is outdated or the connection stopped working', async ({ page }) => {
+    const open = async (state: { connection?: unknown; setup?: unknown; run?: unknown }): Promise<void> => {
+      await page.unrouteAll();
+      await stubImport(page, state);
+      await page.goto('/platform/import/zendesk');
+    };
+    const OVER = { queuedAt: '2026-10-23T12:00:00.000Z', finishedAt: '2026-10-23T13:00:00.000Z' };
+    await signIn(page, agent);
+
+    await open({ setup: SAVED, run: { ...RUN, ...OVER, state: 'FAILED', dryRun: true, failureReason: 'ABANDONED' } });
+    await expect(statusOf(page, 'preview')).toHaveText(message('zendeskImport.stepStatus.failed'));
+    await expect(page.locator('[data-part="step-preview"] [data-part="step-mark"]')).toHaveAttribute('data-kind', 'attention');
+
+    await open({ setup: SAVED, run: { ...RUN, ...OVER, state: 'CANCELLED' } });
+    await expect(statusOf(page, 'import')).toHaveText(message('zendeskImport.stepStatus.cancelled'));
+
+    await open({ setup: { ...SAVED, updatedAt: '2026-10-23T12:30:00.000Z' }, run: { ...RUN, ...OVER, state: 'COMPLETED', dryRun: true } });
+    await expect(statusOf(page, 'preview')).toHaveText(message('zendeskImport.stepStatus.mappingChanged'));
+
+    await open({ setup: SAVED, connection: { ...CONNECTION, lastTest: { ...CONNECTION.lastTest, outcome: 'UNAUTHORIZED' } } });
+    await expect(statusOf(page, 'connect')).toHaveText(message('zendeskImport.stepStatus.connectionFailed'));
+  });
 });

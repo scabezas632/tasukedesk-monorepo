@@ -40,7 +40,7 @@ const groups = reactive<Record<string, string>>({});
 const statuses = reactive<Record<string, string>>({});
 const priorities = reactive<Record<ZendeskPriority, Priority>>({ ...DEFAULT_PRIORITY });
 const tried = ref(false);
-/** Groups, statuses and priorities fold away under the brands, and open by themselves when the saved mapping holds a choice in them: a choice is never out of sight. */
+/** Groups, statuses and priorities fold away under the brands, and open by themselves when a saved mapping holds a choice in them. It follows the agent's toggle, so a new revision opens them again. */
 const optionalOpen = ref(false);
 const fileError = ref<string | undefined>();
 const replace = <V,>(target: Record<string, V>, entries: Record<string, V>): void => {
@@ -274,6 +274,7 @@ async function readFile(event: Event): Promise<void> {
       class="zd-map__optional"
       data-part="zendesk-mapping-optional"
       :open="optionalOpen"
+      @toggle="optionalOpen = ($event.target as HTMLDetailsElement).open"
     >
       <summary>{{ t('zendeskImport.map.optional') }}</summary>
       <div class="zd-map__optional-body">

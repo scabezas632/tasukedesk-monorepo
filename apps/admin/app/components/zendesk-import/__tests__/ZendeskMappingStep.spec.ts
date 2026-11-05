@@ -97,6 +97,18 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
     }
   });
 
+  it('opens the optional sections again for a new revision with choices after the agent closed them', async () => {
+    const wrapper = make({ mapping: { ...SAVED, groups: { '200': TEAM_ID } }, savedAt: '2026-10-23T11:00:00.000Z' });
+    const details = wrapper.get('[data-part="zendesk-mapping-optional"]');
+    (details.element as HTMLDetailsElement).open = false;
+    await details.trigger('toggle');
+
+    await wrapper.setProps({ mapping: { ...SAVED, priorities: { urgent: 'HIGH' } }, savedAt: '2026-10-23T12:00:00.000Z' });
+
+    expect((details.element as HTMLDetailsElement).open).toBe(true);
+    wrapper.unmount();
+  });
+
   it('says when the mapping was saved beside the save', () => {
     const wrapper = make({ mapping: SAVED, savedAt: '2026-10-23T11:00:00.000Z' });
 

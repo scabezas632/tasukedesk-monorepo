@@ -32,10 +32,26 @@ describe('what each step of the wizard says of itself', () => {
 
     expect(statuses.connect).toEqual({ kind: 'open', reason: 'notConnected' });
     expect(statuses.map).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.preview).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.import).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.cutover).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.finish).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+  });
+
+  it('asks for the connection first on the runs of a disconnected account, whatever it did before', () => {
+    const done = aRun({ state: 'COMPLETED', ...OVER });
+
+    const statuses = stepStatuses(facts({ connection: null, run: done, hasCompletedImport: true }), { runs: [done] });
+
+    for (const step of ['map', 'preview', 'import', 'cutover', 'finish'] as const) expect(statuses[step]).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+  });
+
+  it('names the mapping, then the import, as what the runs wait for once connected', () => {
+    const statuses = stepStatuses(facts({ setup: null }));
+
     expect(statuses.preview).toEqual({ kind: 'waiting', reason: 'needsMapping' });
     expect(statuses.import).toEqual({ kind: 'waiting', reason: 'needsMapping' });
     expect(statuses.cutover).toEqual({ kind: 'waiting', reason: 'needsImport' });
-    expect(statuses.finish).toEqual({ kind: 'waiting', reason: 'needsConnection' });
   });
 
   it('says the connection is done, and that the finish stays open, while the mapping is not saved', () => {
@@ -111,6 +127,16 @@ describe('what each step of the wizard says of itself', () => {
     expect(changed.import).toEqual({ kind: 'done', reason: 'done' });
   });
 
+  it('no longer calls a preview done when the mapping was saved while it ran, since the API allows that', () => {
+    const preview = aRun({ state: 'COMPLETED', dryRun: true, queuedAt: '2026-10-23T12:00:00.000Z', finishedAt: '2026-10-23T13:00:00.000Z' });
+
+    const during = stepStatuses(facts({ setup: { ...SETUP, updatedAt: '2026-10-23T12:30:00.000Z' }, run: preview }), { runs: [preview] });
+    const before = stepStatuses(facts({ setup: { ...SETUP, updatedAt: '2026-10-23T11:59:00.000Z' }, run: preview }), { runs: [preview] });
+
+    expect(during.preview).toEqual({ kind: 'attention', reason: 'mappingChanged' });
+    expect(before.preview).toEqual({ kind: 'done', reason: 'done' });
+  });
+
   it('closes every step but the summary and a new connection once the migration finished', () => {
     const statuses = stepStatuses(facts({ connection: null, setup: FINISHED, hasCompletedImport: true }));
 
@@ -120,12 +146,13 @@ describe('what each step of the wizard says of itself', () => {
   });
 
   it('never calls a step open that the wizard does not offer', () => {
-    const cases = [facts({ connection: null, setup: null }), facts({ setup: NOT_SAVED }), facts({ run: aRun() }), facts(), facts({ connection: null, setup: FINISHED })];
+    const done = aRun({ state: 'COMPLETED', ...OVER });
+    const cases = [facts({ connection: null, setup: null }), facts({ connection: null, run: done, hasCompletedImport: true }), facts({ setup: NOT_SAVED }), facts({ run: aRun() }), facts(), facts({ connection: null, setup: FINISHED })];
     for (const state of cases) {
       const statuses = stepStatuses(state);
       const offered = availableSteps(state);
       for (const step of ['connect', 'map', 'preview', 'import', 'cutover', 'finish'] as const) {
-        if (statuses[step].kind === 'open') expect(offered).toContain(step);
+        if (!offered.includes(step)) expect(statuses[step].kind, step).toBe('waiting');
       }
     }
   });

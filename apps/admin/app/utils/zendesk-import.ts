@@ -103,8 +103,8 @@ function runStatus(latest: ZendeskImportRun | null, doneBefore: boolean): StepSt
 
 /**
  * What each step says of itself, read from what the API keeps. «Done» means: connected (and the last test did not fail); a saved mapping with a brand; the newest run of the kind
- * completed. A preview stops being done when the mapping is saved after it, since it no longer says what a run would do; an import stays done, since its tickets are in Tasuke.
- * A step that waits names what it directly waits for. `unmappedBrands` is the count in the mapping form, known only while it is open: it says that some tickets stay out.
+ * completed. A preview stops being done when the mapping is saved after it was queued (the API takes a save during a run, and a run reads the mapping as it goes), since it no
+ * longer says what a run would do; an import stays done, since its tickets are in Tasuke. A step that waits names the connection first, then what it directly waits for. `unmappedBrands` is the count in the mapping form, known only while it is open: it says that some tickets stay out.
  */
 export function stepStatuses(facts: WizardFacts, seen: { readonly runs?: readonly ZendeskImportRun[]; readonly unmappedBrands?: number | undefined } = {}): Record<WizardStep, StepStatus> {
   const { connection, setup, run, hasCompletedImport } = facts;
@@ -115,20 +115,21 @@ export function stepStatuses(facts: WizardFacts, seen: { readonly runs?: readonl
   const runs = seen.runs ?? [];
   const latest = (kind: RunKind): ZendeskImportRun | null => latestRunOf(kind, run, runs);
   const saved = setup?.complete === true;
-  const preview = runStatus(latest('preview'), false);
-  const previewFinishedAt = latest('preview')?.finishedAt ?? null;
-  const previewOutdated = preview.kind === 'done' && setup !== null && previewFinishedAt !== null && Date.parse(setup.updatedAt) > Date.parse(previewFinishedAt);
+  const newestPreview = latest('preview');
+  const preview = runStatus(newestPreview, false);
+  const previewOutdated = preview.kind === 'done' && setup !== null && newestPreview !== null && Date.parse(setup.updatedAt) > Date.parse(newestPreview.queuedAt);
   const lastTest = connection?.lastTest?.outcome;
   const connectStatus: StepStatus = connection === null ? { kind: 'open', reason: 'notConnected' } : lastTest !== undefined && lastTest !== 'OK' ? { kind: 'attention', reason: 'connectionFailed' } : DONE;
   const unmapped = seen.unmappedBrands ?? 0;
   const mapStatus: StepStatus = connection === null ? waiting('needsConnection') : unmapped > 0 ? { kind: 'attention', reason: 'unmappedBrands', count: unmapped } : saved ? DONE : { kind: 'open', reason: 'notSaved' };
   const finishStatus: StepStatus = connection === null ? waiting('needsConnection') : isRunActive(run) ? waiting('runActive') : AVAILABLE;
+  const needsConnection = waiting('needsConnection');
   return {
     connect: connectStatus,
     map: mapStatus,
-    preview: !saved ? waiting('needsMapping') : previewOutdated ? { kind: 'attention', reason: 'mappingChanged' } : preview,
-    import: !saved ? waiting('needsMapping') : runStatus(latest('import'), hasCompletedImport),
-    cutover: !hasCompletedImport ? waiting('needsImport') : runStatus(latest('cutover'), false),
+    preview: connection === null ? needsConnection : !saved ? waiting('needsMapping') : previewOutdated ? { kind: 'attention', reason: 'mappingChanged' } : preview,
+    import: connection === null ? needsConnection : !saved ? waiting('needsMapping') : runStatus(latest('import'), hasCompletedImport),
+    cutover: connection === null ? needsConnection : !hasCompletedImport ? waiting('needsImport') : runStatus(latest('cutover'), false),
     finish: finishStatus,
   };
 }

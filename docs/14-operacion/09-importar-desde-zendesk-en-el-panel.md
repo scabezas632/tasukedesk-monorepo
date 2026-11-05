@@ -80,6 +80,10 @@ equipos, casillas y estados de la organización.
 | Estados personalizados (opcional) | Un estado de uno de los productos mapeados | El ticket toma el estado por defecto de su categoría |
 | Prioridades | La prioridad de Tasuke Desk de cada prioridad de Zendesk | Baja, normal, alta y urgente van a la misma; un ticket sin prioridad queda en Normal |
 
+Grupos, estados y prioridades van plegados bajo la tabla de marcas, en **Grupos, estados y prioridades (opcional)**, justo
+antes de **Guardar mapeo**, que guarda también lo que hay allí. La sección se abre sola cuando el mapeo guardado tiene una
+elección en ella.
+
 Pulsar **Guardar mapeo**. Tasuke Desk rechaza un producto que no recibe tickets, una casilla que no está conectada o no
 es de su producto, y un equipo o un estado que no es de ninguno de los productos mapeados, nombrando la sección.
 
