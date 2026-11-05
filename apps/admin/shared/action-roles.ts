@@ -8,10 +8,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { styleOf } from './color-literals.ts';
 
-/** The properties that draw text or a line: a colour here is read as a word or a stroke, never as an area. */
-const LINE_PROPERTY = /^(?:color|caret-color|text-decoration(?:-color)?|outline(?:-color)?|stroke|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?|column-rule(?:-color)?)$/;
-/** `var(--color-action)` itself, not one of its siblings (`-text`, `-ink`, `-hover`). */
-const ACTION = /var\(--color-action\)/;
+/** The properties that draw text, a line or a ring: a colour here is read as a word, a stroke or an edge, never as a filled area of a control. `fill` is an SVG shape's colour, most often a mark or a
+    line's end; `box-shadow` draws rings (an inset ring is a line). */
+const LINE_PROPERTY = /^(?:color|caret-color|text-decoration(?:-color)?|outline(?:-color)?|stroke|fill|box-shadow|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?|column-rule(?:-color)?)$/;
+/** `var(--color-action)` itself, with or without a fallback, not one of its siblings (`-text`, `-ink`, `-hover`). */
+const ACTION = /var\(--color-action\s*[,)]/;
 const FILL_PROPERTY = /^background(?:-color)?$/;
 
 export interface ActionAllowance {
@@ -28,6 +29,12 @@ export const ACTION_LINE_ALLOWED: readonly ActionAllowance[] = [
     selector: '.filters__go',
     property: 'border',
     reason: 'the edge of the search button, filled with the action itself: it keeps the fill the same size as the field it closes',
+  },
+  {
+    file: 'components/workflow/WorkflowCanvas.vue',
+    selector: '.endpoint__dot',
+    property: 'fill',
+    reason: 'the dot at an end of a selected arrow, a filled handle to drag (3.0:1 on the surface as a graphic), not a line',
   },
 ];
 

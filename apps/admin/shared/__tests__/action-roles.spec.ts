@@ -17,12 +17,16 @@ describe('the action fill used as text or a line', () => {
     ['caret-color', '.a { caret-color: var(--color-action); }'],
     ['outline-color', '.a { outline-color: var(--color-action); }'],
     ['a mix', '.a { color: color-mix(in srgb, var(--color-action) 50%, var(--color-ink)); }'],
+    ['an SVG fill', '.a { fill: var(--color-action); }'],
+    ['an inset ring', '.a { box-shadow: inset 0 0 0 2px var(--color-action); }'],
+    ['a value with a fallback', '.a { color: var(--color-action, #1e3a8a); }'],
+    ['a value with a spaced fallback', '.a { stroke: var(--color-action , currentColor); }'],
   ])('is found as %s', (_, style) => {
     expect(findActionAsLine(vue(style), 'components/A.vue')).toEqual([{ file: 'components/A.vue', line: 6, selector: '.a', property: expect.any(String) as string }]);
   });
 
   it('is not found where the action fills, or where a sibling token draws the line', () => {
-    const style = '.a { background: var(--color-action); color: var(--color-action-ink); border-color: var(--color-action-text); }\n.b:hover { background-color: var(--color-action-hover); }';
+    const style = '.a { background: var(--color-action); color: var(--color-action-ink); border-color: var(--color-action-text); fill: var(--color-action-text); }\n.b:hover { background-color: var(--color-action-hover, var(--color-action)); }';
     expect(findActionAsLine(vue(style), 'components/A.vue')).toEqual([]);
   });
 
