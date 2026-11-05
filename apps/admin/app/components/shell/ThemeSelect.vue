@@ -59,36 +59,47 @@ function changed(event: Event): void {
   padding-inline-start: var(--space-3);
 }
 
+/* The look on indigo, written once: the rail and the cover of the sign-in frame both read these. */
+.theme-select--rail,
+.theme-select--cover {
+  --theme-select-indigo-label: var(--color-rail-muted);
+  --theme-select-indigo-ink: var(--color-rail-ink);
+  --theme-select-indigo-ground: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
+  --theme-select-indigo-edge: 1px solid var(--color-rail-edge);
+  --theme-select-indigo-radius: var(--radius-sm);
+  --theme-select-indigo-option: var(--color-ink);
+}
+
 .theme-select--rail .theme-select__label {
-  color: var(--color-rail-muted);
+  color: var(--theme-select-indigo-label);
 }
 
 .theme-select--rail .theme-select__control {
-  color: var(--color-rail-ink);
-  background: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
-  border: 1px solid var(--color-rail-edge);
-  border-radius: var(--radius-sm);
+  color: var(--theme-select-indigo-ink);
+  background: var(--theme-select-indigo-ground);
+  border: var(--theme-select-indigo-edge);
+  border-radius: var(--theme-select-indigo-radius);
 }
 
 .theme-select--rail option {
-  color: var(--color-ink);
+  color: var(--theme-select-indigo-option);
 }
 
-/* The cover of the sign-in frame as a column (AuthFrame, from 48rem of frame): the rail's look, written again because a container query cannot share a selector list with the rail's rules. */
+/* The cover of the sign-in frame as a column (AuthFrame, from 48rem of frame) takes the same look; below, the selector lies on the paper and keeps its plain one. */
 @container auth-frame (min-width: 48rem) {
   .theme-select--cover .theme-select__label {
-    color: var(--color-rail-muted);
+    color: var(--theme-select-indigo-label);
   }
 
   .theme-select--cover .theme-select__control {
-    color: var(--color-rail-ink);
-    background: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
-    border: 1px solid var(--color-rail-edge);
-    border-radius: var(--radius-sm);
+    color: var(--theme-select-indigo-ink);
+    background: var(--theme-select-indigo-ground);
+    border: var(--theme-select-indigo-edge);
+    border-radius: var(--theme-select-indigo-radius);
   }
 
   .theme-select--cover option {
-    color: var(--color-ink);
+    color: var(--theme-select-indigo-option);
   }
 }
 </style>
