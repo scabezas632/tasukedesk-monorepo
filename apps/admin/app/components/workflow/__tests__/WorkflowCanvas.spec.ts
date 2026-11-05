@@ -964,6 +964,43 @@ describe('«Ajustar a la vista» (ADR-0099 §5)', () => {
   });
 });
 
+describe('stepping the zoom after a fit (ADR-0099 §5)', () => {
+  const scaleOf = (wrapper: Wrapper): string => /scale\(([\d.]+)\)/.exec(canvasOf(wrapper).get('svg.canvas__svg > g').attributes('transform') ?? '')?.[1] ?? '';
+  /** Fits the drawing into a viewport that asks for about 0.73, a zoom between two steps. */
+  async function fitOffGrid(opened: Opened): Promise<void> {
+    const { bounds } = canvasLayout(statuses, opened.store.state.draft, opened.layout.state.positions);
+    canvasOf(opened.wrapper).get('svg.canvas__svg').element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, x: 0, y: 0, width: bounds.width * 0.735, height: 8000, toJSON: () => ({}) });
+    await opened.wrapper.get('[data-part="zoom-fit"]').trigger('click');
+    expect(scaleOf(opened.wrapper)).toBe('0.73');
+  }
+
+  it('zooms in onto the steps again, so the buttons reach 100 %', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await fitOffGrid(opened);
+    const reached: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      await opened.wrapper.get('[data-part="zoom-in"]').trigger('click');
+      reached.push(scaleOf(opened.wrapper));
+    }
+    expect(reached).toEqual(['0.75', '1', '1.25']);
+    expect(opened.wrapper.get('[data-part="zoom-value"]').text()).toBe('125 %');
+    opened.wrapper.unmount();
+  });
+
+  it('zooms out onto the steps again, with the keys and the wheel as with the buttons', async () => {
+    const opened = await open();
+    await showCanvas(opened.wrapper);
+    await fitOffGrid(opened);
+    await canvasOf(opened.wrapper).get('svg.canvas__svg').trigger('keydown', { key: '-' });
+    expect(scaleOf(opened.wrapper)).toBe('0.5');
+    await fitOffGrid(opened);
+    await canvasOf(opened.wrapper).get('svg.canvas__svg').trigger('wheel', { deltaY: -100, ctrlKey: true });
+    expect(scaleOf(opened.wrapper)).toBe('0.75');
+    opened.wrapper.unmount();
+  });
+});
+
 describe('«Añadir» (ADR-0099 §7)', () => {
   it('offers the same two actions from one menu, for the phone', async () => {
     const opened = await open();

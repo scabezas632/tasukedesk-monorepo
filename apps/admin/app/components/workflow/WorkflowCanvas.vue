@@ -282,7 +282,12 @@ watch(
 const ZOOM = { min: 0.5, max: 2, step: 0.25 } as const;
 const zoom = ref(1);
 const pan = ref<CanvasPoint>({ x: 0, y: 0 });
-const zoomBy = (delta: number): void => void (zoom.value = Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round((zoom.value + delta) * 100) / 100)));
+/** One step in or out, always landing on a multiple of the step: after a fit left the zoom between two (0.73), the next press goes to 0.75, so the buttons still reach 100 %. */
+function stepZoom(direction: 1 | -1): void {
+  const steps = zoom.value / ZOOM.step;
+  const next = (direction > 0 ? Math.floor(steps + 1e-9) + 1 : Math.ceil(steps - 1e-9) - 1) * ZOOM.step;
+  zoom.value = Math.min(ZOOM.max, Math.max(ZOOM.min, next));
+}
 /** ADR-0099 §5: the whole drawing in view, up to its natural size and down to the floor of the zoom. Only the view changes: no status moves and nothing is saved. */
 function fitView(): void {
   const { bounds } = layout.value;
@@ -392,7 +397,7 @@ function clickHandle(event: MouseEvent, statusId: string): void {
 function wheel(event: WheelEvent): void {
   if (!event.ctrlKey && !event.metaKey) return; // the wheel alone scrolls the page
   event.preventDefault();
-  zoomBy(event.deltaY < 0 ? ZOOM.step : -ZOOM.step);
+  stepZoom(event.deltaY < 0 ? 1 : -1);
 }
 const PAN_STEP = 40;
 /** How far Alt and an arrow key move a node that has focus. */
@@ -414,8 +419,8 @@ function key(event: KeyboardEvent): void {
   const moves: Record<string, CanvasPoint> = { ArrowLeft: { x: PAN_STEP, y: 0 }, ArrowRight: { x: -PAN_STEP, y: 0 }, ArrowUp: { x: 0, y: PAN_STEP }, ArrowDown: { x: 0, y: -PAN_STEP } };
   const by = moves[event.key];
   if (by !== undefined) pan.value = { x: pan.value.x + by.x, y: pan.value.y + by.y };
-  else if (event.key === '+' || event.key === '=') zoomBy(ZOOM.step);
-  else if (event.key === '-') zoomBy(-ZOOM.step);
+  else if (event.key === '+' || event.key === '=') stepZoom(1);
+  else if (event.key === '-') stepZoom(-1);
   else return;
   event.preventDefault();
 }
@@ -458,7 +463,7 @@ function key(event: KeyboardEvent): void {
             data-part="zoom-out"
             :aria-label="t('config.workflow.canvas.zoomOut')"
             :disabled="zoom <= ZOOM.min"
-            @click="zoomBy(-ZOOM.step)"
+            @click="stepZoom(-1)"
           >
             <svg
               class="canvas__glyph"
@@ -476,7 +481,7 @@ function key(event: KeyboardEvent): void {
             data-part="zoom-in"
             :aria-label="t('config.workflow.canvas.zoomIn')"
             :disabled="zoom >= ZOOM.max"
-            @click="zoomBy(ZOOM.step)"
+            @click="stepZoom(1)"
           >
             <svg
               class="canvas__glyph"
