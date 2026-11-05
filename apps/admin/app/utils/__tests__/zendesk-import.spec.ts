@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { i18n } from '../../test-support/setup';
 import { aConnection, aRun, aSetup } from '../../test-support/zendesk';
-import { availableSteps, initialStep, isMigrationFinished, isRunActive, runKind, runZendeskAction, zendeskProblemText } from '../zendesk-import';
+import { availableSteps, initialStep, isMigrationFinished, isRunActive, runKind, runZendeskAction, stepStatuses, zendeskProblemText } from '../zendesk-import';
 import type { WizardFacts } from '../zendesk-import';
 
 const SETUP = aSetup();
@@ -19,6 +19,115 @@ describe('a run of the import', () => {
     expect(runKind(aRun({ dryRun: true }))).toBe('preview');
     expect(runKind(aRun())).toBe('import');
     expect(runKind(aRun({ start: { kind: 'CURSOR' } }))).toBe('cutover');
+  });
+});
+
+describe('what each step of the wizard says of itself', () => {
+  const NOT_SAVED = { ...SETUP, complete: false };
+  const FINISHED = { ...SETUP, finishedAt: '2026-10-24T09:00:00.000Z' };
+  const OVER = { finishedAt: '2026-10-23T13:00:00.000Z' };
+
+  it('names what each step waits for before anything is connected', () => {
+    const statuses = stepStatuses(facts({ connection: null, setup: null }));
+
+    expect(statuses.connect).toEqual({ kind: 'open', reason: 'notConnected' });
+    expect(statuses.map).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.preview).toEqual({ kind: 'waiting', reason: 'needsMapping' });
+    expect(statuses.import).toEqual({ kind: 'waiting', reason: 'needsMapping' });
+    expect(statuses.cutover).toEqual({ kind: 'waiting', reason: 'needsImport' });
+    expect(statuses.finish).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+  });
+
+  it('says the connection is done, and that the finish stays open, while the mapping is not saved', () => {
+    const statuses = stepStatuses(facts({ setup: NOT_SAVED }));
+
+    expect(statuses.connect).toEqual({ kind: 'done', reason: 'done' });
+    expect(statuses.map).toEqual({ kind: 'open', reason: 'notSaved' });
+    expect(statuses.preview.kind).toBe('waiting');
+    expect(statuses.finish).toEqual({ kind: 'open', reason: 'available' });
+  });
+
+  it('does not call a connection done when its last test failed', () => {
+    const statuses = stepStatuses(facts({ connection: aConnection({ lastTest: { at: '2026-10-23T10:00:00.000Z', outcome: 'UNAUTHORIZED' } }) }));
+
+    expect(statuses.connect).toEqual({ kind: 'attention', reason: 'connectionFailed' });
+  });
+
+  it('counts the unmapped brands while the mapping is open, whether it is saved or not', () => {
+    expect(stepStatuses(facts({ setup: NOT_SAVED }), { unmappedBrands: 3 }).map).toEqual({ kind: 'attention', reason: 'unmappedBrands', count: 3 });
+    expect(stepStatuses(facts(), { unmappedBrands: 1 }).map).toEqual({ kind: 'attention', reason: 'unmappedBrands', count: 1 });
+    expect(stepStatuses(facts(), { unmappedBrands: 0 }).map).toEqual({ kind: 'done', reason: 'done' });
+    expect(stepStatuses(facts()).map).toEqual({ kind: 'done', reason: 'done' });
+  });
+
+  it('offers the runs of a saved mapping, and waits for an import before the cutover', () => {
+    const statuses = stepStatuses(facts());
+
+    expect(statuses.preview).toEqual({ kind: 'open', reason: 'available' });
+    expect(statuses.import).toEqual({ kind: 'open', reason: 'available' });
+    expect(statuses.cutover).toEqual({ kind: 'waiting', reason: 'needsImport' });
+  });
+
+  it('says a run is in progress on its own step, and that the finish waits for it', () => {
+    const statuses = stepStatuses(facts({ run: aRun() }));
+
+    expect(statuses.import).toEqual({ kind: 'running', reason: 'running' });
+    expect(statuses.preview).toEqual({ kind: 'open', reason: 'available' });
+    expect(statuses.finish).toEqual({ kind: 'waiting', reason: 'runActive' });
+    expect(stepStatuses(facts({ run: aRun({ state: 'QUEUED', dryRun: true }) })).preview).toEqual({ kind: 'running', reason: 'running' });
+  });
+
+  it('reads the done, failed and cancelled runs of each kind from the newest one', () => {
+    const import_ = aRun({ id: 'import', state: 'COMPLETED', ...OVER });
+    const preview = aRun({ id: 'preview', state: 'FAILED', dryRun: true, ...OVER });
+    const cutover = aRun({ id: 'cutover', state: 'CANCELLED', start: { kind: 'CURSOR' }, ...OVER });
+
+    const statuses = stepStatuses(facts({ run: cutover, hasCompletedImport: true }), { runs: [cutover, preview, import_] });
+
+    expect(statuses.import).toEqual({ kind: 'done', reason: 'done' });
+    expect(statuses.preview).toEqual({ kind: 'attention', reason: 'failed' });
+    expect(statuses.cutover).toEqual({ kind: 'open', reason: 'cancelled' });
+  });
+
+  it('keeps the first pass done when a later attempt was cancelled, and offers the cutover after it', () => {
+    const later = aRun({ id: 'later', state: 'CANCELLED', ...OVER });
+    const first = aRun({ id: 'first', state: 'COMPLETED', ...OVER });
+
+    const statuses = stepStatuses(facts({ run: later, hasCompletedImport: true }), { runs: [later, first] });
+
+    expect(statuses.import).toEqual({ kind: 'done', reason: 'done' });
+    expect(statuses.cutover).toEqual({ kind: 'open', reason: 'available' });
+  });
+
+  it('no longer calls a preview done once the mapping was saved after it, while a real import stays done', () => {
+    const preview = aRun({ id: 'preview', state: 'COMPLETED', dryRun: true, finishedAt: '2026-10-23T13:00:00.000Z' });
+    const imported = aRun({ id: 'import', state: 'COMPLETED', finishedAt: '2026-10-23T14:00:00.000Z' });
+    const before = { ...SETUP, updatedAt: '2026-10-23T12:00:00.000Z' };
+    const after = { ...SETUP, updatedAt: '2026-10-23T15:00:00.000Z' };
+
+    expect(stepStatuses(facts({ setup: before, run: preview }), { runs: [preview] }).preview).toEqual({ kind: 'done', reason: 'done' });
+    const changed = stepStatuses(facts({ setup: after, run: imported, hasCompletedImport: true }), { runs: [imported, preview] });
+    expect(changed.preview).toEqual({ kind: 'attention', reason: 'mappingChanged' });
+    expect(changed.import).toEqual({ kind: 'done', reason: 'done' });
+  });
+
+  it('closes every step but the summary and a new connection once the migration finished', () => {
+    const statuses = stepStatuses(facts({ connection: null, setup: FINISHED, hasCompletedImport: true }));
+
+    expect(statuses.connect).toEqual({ kind: 'open', reason: 'available' });
+    expect(statuses.finish).toEqual({ kind: 'done', reason: 'done' });
+    for (const step of ['map', 'preview', 'import', 'cutover'] as const) expect(statuses[step]).toEqual({ kind: 'waiting', reason: 'migrationFinished' });
+  });
+
+  it('never calls a step open that the wizard does not offer', () => {
+    const cases = [facts({ connection: null, setup: null }), facts({ setup: NOT_SAVED }), facts({ run: aRun() }), facts(), facts({ connection: null, setup: FINISHED })];
+    for (const state of cases) {
+      const statuses = stepStatuses(state);
+      const offered = availableSteps(state);
+      for (const step of ['connect', 'map', 'preview', 'import', 'cutover', 'finish'] as const) {
+        if (statuses[step].kind === 'open') expect(offered).toContain(step);
+      }
+    }
   });
 });
 

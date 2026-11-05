@@ -3442,7 +3442,12 @@
     },
     "notice": {
       "title": "Revisa esto",
-      "tone": { "info": "Información", "warning": "Aviso", "error": "Error", "success": "Hecho" },
+      "tone": {
+        "info": "Información",
+        "warning": "Aviso",
+        "error": "Error",
+        "success": "Hecho"
+      },
       "text": {
         "info": "Esta lista se ordena por prioridad.",
         "warning": "Esta lista puede no estar al día.",
@@ -4277,21 +4282,25 @@
     },
     "map": {
       "title": "Mapeo",
-      "purpose": "A qué producto, casilla, equipo y estado de Tasuke Desk va cada cosa de Zendesk.",
       "loading": "Leyendo la cuenta de Zendesk…",
       "catalogError": "No pudimos leer las marcas, los grupos y los estados de Zendesk.",
       "inactive": "{name} (inactiva)",
       "option": "{product} · {name}",
       "brands": {
         "title": "Marcas",
-        "text": "Cada marca va a un producto y a una casilla conectada de ese producto. Los tickets de una marca sin producto quedan fuera de la importación.",
+        "text": "Cada marca va a un producto y a una casilla conectada de ese producto.",
+        "columns": {
+          "brand": "Marca de Zendesk",
+          "product": "Producto",
+          "mailbox": "Casilla"
+        },
         "product": "Producto de {brand}",
         "mailbox": "Casilla de {brand}",
         "noProduct": "Sin producto: fuera de la importación",
         "chooseMailbox": "Elige una casilla",
+        "chooseProductFirst": "Elige antes el producto",
         "noMailbox": "El producto no tiene casillas conectadas.",
         "incomplete": "Sin mapear",
-        "incompleteCount": "{count} marca sin mapear: sus tickets quedan fuera. | {count} marcas sin mapear: sus tickets quedan fuera.",
         "none": "La cuenta de Zendesk no tiene marcas."
       },
       "groups": {
@@ -4319,6 +4328,7 @@
         },
         "label": "Prioridad {priority} de Zendesk"
       },
+      "optional": "Grupos, estados y prioridades (opcional)",
       "save": "Guardar mapeo",
       "savedAt": "Guardado el {date}.",
       "notSaved": "Todavía no hay un mapeo guardado.",
@@ -4516,6 +4526,26 @@
       "cutover": "Corte",
       "finish": "Terminar"
     },
+    "stepStatus": {
+      "done": "Hecho",
+      "available": "Disponible",
+      "notConnected": "Sin conectar",
+      "connectionFailed": "Falló la última prueba",
+      "notSaved": "Sin guardar",
+      "unmappedBrands": "{count} marca sin mapear | {count} marcas sin mapear",
+      "mappingChanged": "El mapeo cambió después",
+      "running": "En curso",
+      "failed": "Falló",
+      "cancelled": "Cancelada",
+      "needsConnection": "Falta conectar",
+      "needsMapping": "Falta el mapeo",
+      "needsImport": "Falta importar",
+      "runActive": "Hay una corrida en curso",
+      "migrationFinished": "Migración terminada"
+    },
+    "stepsNow": "Paso {number} de {total} · {done} hecho | Paso {number} de {total} · {done} hechos",
+    "stepsGoTo": "Ir a otro paso",
+    "stepsOption": "{number}. {name}: {status}",
     "activeRun": {
       "text": "Hay una corrida en curso: {kind}, {state}.",
       "show": "Ver progreso"

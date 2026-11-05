@@ -24,13 +24,14 @@ import ZendeskMappingStep from '../../../components/zendesk-import/ZendeskMappin
 import ZendeskReport from '../../../components/zendesk-import/ZendeskReport.vue';
 import ZendeskRunHistory from '../../../components/zendesk-import/ZendeskRunHistory.vue';
 import ZendeskRunStep from '../../../components/zendesk-import/ZendeskRunStep.vue';
+import ZendeskSteps from '../../../components/zendesk-import/ZendeskSteps.vue';
 import { watchZendeskRun } from '../../../composables/useZendeskRun';
 import { createPagedList } from '../../../utils/paged-list';
 import type { PagedList } from '../../../utils/paged-list';
 import { platformScreenState } from '../../../utils/platform-screen';
 import { problemCode } from '../../../utils/problem';
 import { pushToast } from '../../../utils/toasts';
-import { availableSteps, initialStep, isMigrationFinished, isRunActive, RUN_POLL_MS, runKind, runZendeskAction, WIZARD_STEPS, zendeskProblemText } from '../../../utils/zendesk-import';
+import { availableSteps, initialStep, isMigrationFinished, isRunActive, latestRunOf, RUN_POLL_MS, runKind, runZendeskAction, stepStatuses, zendeskProblemText } from '../../../utils/zendesk-import';
 import type { RunKind, WizardFacts, WizardStep, ZendeskItemRow } from '../../../utils/zendesk-import';
 
 const { t, te } = useI18n();
@@ -153,13 +154,16 @@ const targets = useAsyncData('zendesk-targets', () => (onMap.value ? api<Zendesk
 const mapReady = computed(() => answered(catalog.data.value) && answered(targets.data.value));
 const mapError = computed(() => failure(catalog.error.value) ?? failure(targets.error.value));
 const retryMap = (): Promise<unknown> => Promise.all([catalog.refresh(), targets.refresh()]);
+// What each step says of itself; the count of unmapped brands comes from the form, so it follows the choices, and only holds while the form is open.
+const unmappedBrands = ref<number | undefined>();
+const statuses = computed(() => stepStatuses(facts.value, { runs: runs.state.items, unmappedBrands: step.value === 'map' && mapReady.value ? unmappedBrands.value : undefined }));
 const saveMapping = (mapping: ZendeskMapping): Promise<boolean> =>
   act(() => api('/api/imports/zendesk/setup', { method: 'PUT', body: { mapping } }), () => t('zendeskImport.map.toast.saved'), () => setupRead.refresh());
 const importMapping = (file: unknown): Promise<boolean> =>
   act(() => api('/api/imports/zendesk/setup/import', { method: 'POST', body: file as Record<string, unknown> }), () => t('zendeskImport.map.toast.imported'), () => setupRead.refresh());
 
 // §4–§6: the run of each step is the active one, else the newest of that kind.
-const runOf = (kind: RunKind): ZendeskImportRun | null => (run.value !== null && runKind(run.value) === kind ? run.value : (runs.state.items.find((candidate) => runKind(candidate) === kind) ?? null));
+const runOf = (kind: RunKind): ZendeskImportRun | null => latestRunOf(kind, run.value, runs.state.items);
 async function start(kind: RunKind, options: { includeClosed: boolean; createdSince?: string }): Promise<void> {
   const body = { dryRun: kind === 'preview', includeClosed: options.includeClosed, ...(options.createdSince === undefined ? {} : { createdSince: options.createdSince }) };
   await act(
@@ -220,32 +224,12 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
     @retry="retry"
   >
     <div class="zd-page">
-      <nav
-        class="zd-steps"
-        :aria-label="t('zendeskImport.stepsLabel')"
-      >
-        <ol>
-          <li
-            v-for="(name, index) in WIZARD_STEPS"
-            :key="name"
-          >
-            <UiButton
-              variant="quiet"
-              class="zd-steps__step"
-              :data-part="`step-${name}`"
-              :disabled="!available.includes(name)"
-              :aria-current="name === step ? 'step' : undefined"
-              @click="chosen = name"
-            >
-              <span
-                class="zd-steps__number"
-                aria-hidden="true"
-              >{{ index + 1 }}</span>
-              {{ t(`zendeskImport.steps.${name}`) }}
-            </UiButton>
-          </li>
-        </ol>
-      </nav>
+      <ZendeskSteps
+        :step="step"
+        :statuses="statuses"
+        :available="available"
+        @choose="(name) => (chosen = name)"
+      />
 
       <UiNotice
         v-if="activeKind !== undefined && activeKind !== step && run !== null"
@@ -303,6 +287,7 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
           :saved-at="setup?.updatedAt ?? null"
           :targets="targets.data.value.products"
           :busy="busy"
+          @unmapped="(count) => (unmappedBrands = count)"
           @save="saveMapping"
           @import-file="importMapping"
         />
@@ -357,34 +342,5 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
 .zd-page {
   display: grid;
   gap: var(--space-4);
-}
-
-.zd-steps ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.zd-steps__step {
-  gap: var(--space-2);
-}
-
-.zd-steps__step[aria-current='step'] {
-  font-weight: 700;
-  background: var(--color-selected);
-}
-
-.zd-steps__number {
-  display: inline-grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  border: 1px solid currentcolor;
-  border-radius: 50%;
 }
 </style>

@@ -3442,7 +3442,12 @@
     },
     "notice": {
       "title": "Check this",
-      "tone": { "info": "Information", "warning": "Warning", "error": "Error", "success": "Done" },
+      "tone": {
+        "info": "Information",
+        "warning": "Warning",
+        "error": "Error",
+        "success": "Done"
+      },
       "text": {
         "info": "This list is ordered by priority.",
         "warning": "This list may be out of date.",
@@ -4277,21 +4282,25 @@
     },
     "map": {
       "title": "Mapping",
-      "purpose": "Which Tasuke Desk product, mailbox, team and status each part of Zendesk goes to.",
       "loading": "Reading the Zendesk account…",
       "catalogError": "We could not read the Zendesk brands, groups and statuses.",
       "inactive": "{name} (inactive)",
       "option": "{product} · {name}",
       "brands": {
         "title": "Brands",
-        "text": "Each brand goes to a product and to a connected mailbox of that product. The tickets of a brand without a product are left out of the import.",
+        "text": "Each brand goes to a product and to a connected mailbox of that product.",
+        "columns": {
+          "brand": "Zendesk brand",
+          "product": "Product",
+          "mailbox": "Mailbox"
+        },
         "product": "Product for {brand}",
         "mailbox": "Mailbox for {brand}",
         "noProduct": "No product: left out of the import",
         "chooseMailbox": "Choose a mailbox",
+        "chooseProductFirst": "Choose the product first",
         "noMailbox": "The product has no connected mailboxes.",
         "incomplete": "Not mapped",
-        "incompleteCount": "{count} brand not mapped: its tickets are left out. | {count} brands not mapped: their tickets are left out.",
         "none": "The Zendesk account has no brands."
       },
       "groups": {
@@ -4319,6 +4328,7 @@
         },
         "label": "Zendesk priority {priority}"
       },
+      "optional": "Groups, statuses and priorities (optional)",
       "save": "Save mapping",
       "savedAt": "Saved on {date}.",
       "notSaved": "No mapping saved yet.",
@@ -4516,6 +4526,26 @@
       "cutover": "Cutover",
       "finish": "Finish"
     },
+    "stepStatus": {
+      "done": "Done",
+      "available": "Available",
+      "notConnected": "Not connected",
+      "connectionFailed": "Last test failed",
+      "notSaved": "Not saved",
+      "unmappedBrands": "{count} brand not mapped | {count} brands not mapped",
+      "mappingChanged": "Mapping changed since",
+      "running": "In progress",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "needsConnection": "Needs the connection",
+      "needsMapping": "Needs the mapping",
+      "needsImport": "Needs the import",
+      "runActive": "A run is in progress",
+      "migrationFinished": "Migration finished"
+    },
+    "stepsNow": "Step {number} of {total} · {done} done | Step {number} of {total} · {done} done",
+    "stepsGoTo": "Go to another step",
+    "stepsOption": "{number}. {name}: {status}",
     "activeRun": {
       "text": "A run is in progress: {kind}, {state}.",
       "show": "Show progress"

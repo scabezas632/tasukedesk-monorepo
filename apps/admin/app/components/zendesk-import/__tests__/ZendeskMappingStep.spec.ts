@@ -35,12 +35,72 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
     wrapper.unmount();
   });
 
-  it('flags the brands without a product as left out, and counts them', () => {
+  it('flags the brands without a product as left out, in words and with a mark', () => {
     const wrapper = make({ mapping: SAVED });
 
-    expect(wrapper.get('[data-part="brand-360002"]').text()).toContain(es.zendeskImport.map.brands.incomplete);
-    expect(wrapper.get('[data-part="brand-360001"]').text()).not.toContain(es.zendeskImport.map.brands.incomplete);
-    expect(wrapper.get('[data-part="brands-incomplete"]').text()).toBe('1 marca sin mapear: sus tickets quedan fuera.');
+    const flag = wrapper.get('[data-part="brand-360002"] [data-part="brand-flag"]');
+    expect(flag.text()).toBe(es.zendeskImport.map.brands.incomplete);
+    expect(flag.find('svg').exists()).toBe(true);
+    expect(wrapper.find('[data-part="brand-360001"] [data-part="brand-flag"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('tells its parent how many brands of the account are not mapped, as the form changes', async () => {
+    const wrapper = make({ mapping: SAVED });
+    expect(wrapper.emitted('unmapped')).toEqual([[1]]);
+
+    await select(wrapper, 'brand-product-360002').setValue(OTHER_PRODUCT_ID);
+    await select(wrapper, 'brand-mailbox-360002').setValue('labs@acme.test');
+
+    expect(wrapper.emitted('unmapped')?.at(-1)).toEqual([0]);
+    wrapper.unmount();
+  });
+
+  it('lays the brands out as a table with a column for the brand, the product and the mailbox', () => {
+    const wrapper = make({ mapping: SAVED });
+
+    const table = wrapper.get('[data-part="brands-table"]');
+    expect(table.element.tagName).toBe('TABLE');
+    expect(table.attributes('aria-label')).toBe(es.zendeskImport.map.brands.title);
+    expect(table.findAll('th').map((head) => head.text())).toEqual([es.zendeskImport.map.brands.columns.brand, es.zendeskImport.map.brands.columns.product, es.zendeskImport.map.brands.columns.mailbox]);
+    const cells = wrapper.get('[data-part="brand-360001"]').findAll('td');
+    expect(cells).toHaveLength(3);
+    expect(cells[1]?.attributes('data-label')).toBe(es.zendeskImport.map.brands.columns.product);
+    expect(cells[2]?.attributes('data-label')).toBe(es.zendeskImport.map.brands.columns.mailbox);
+    wrapper.unmount();
+  });
+
+  it('says a brand needs its product before a mailbox can be chosen', async () => {
+    const wrapper = make();
+    const cell = () => wrapper.get('[data-part="brand-360002"]').findAll('td')[2];
+    expect(cell()?.text()).toBe(es.zendeskImport.map.brands.chooseProductFirst);
+    expect(cell()?.find('select').exists()).toBe(false);
+
+    await select(wrapper, 'brand-product-360002').setValue(OTHER_PRODUCT_ID);
+
+    expect(cell()?.text()).not.toContain(es.zendeskImport.map.brands.chooseProductFirst);
+    expect(cell()?.find('select').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps the optional sections closed, ahead of the save, until the saved mapping holds a choice in them', () => {
+    const none = make({ mapping: SAVED });
+    const closed = none.get('[data-part="zendesk-mapping-optional"]');
+    expect(closed.attributes('open')).toBeUndefined();
+    expect(closed.element.compareDocumentPosition(none.get('[data-part="zendesk-save-mapping"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    none.unmount();
+
+    for (const saved of [{ groups: { '200': TEAM_ID } }, { customStatuses: { '300': STATUS_ID } }, { priorities: { urgent: 'HIGH' as const } }]) {
+      const wrapper = make({ mapping: { ...SAVED, ...saved } });
+      expect(wrapper.get('[data-part="zendesk-mapping-optional"]').attributes('open')).toBeDefined();
+      wrapper.unmount();
+    }
+  });
+
+  it('says when the mapping was saved beside the save', () => {
+    const wrapper = make({ mapping: SAVED, savedAt: '2026-10-23T11:00:00.000Z' });
+
+    expect(wrapper.get('[data-part="zendesk-mapping-foot"] [data-part="zendesk-mapping-saved"]').text()).toContain('2026');
     wrapper.unmount();
   });
 

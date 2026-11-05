@@ -230,6 +230,64 @@ describe('the «Importar desde Zendesk» page', () => {
     wrapper.unmount();
   });
 
+  it('has each step say its state in words, and the count of unmapped brands while the mapping is open', async () => {
+    setup = null;
+    const wrapper = mountPage();
+    await flushPromises();
+    await flushPromises();
+    const word = (name: string): string => wrapper.get(`[data-part="step-${name}"] [data-part="step-status"]`).text();
+
+    expect(current(wrapper)).toBe('step-map');
+    expect(word('connect')).toBe(es.zendeskImport.stepStatus.done);
+    expect(word('map')).toBe('2 marcas sin mapear');
+    expect(word('preview')).toBe(es.zendeskImport.stepStatus.needsMapping);
+    expect(word('import')).toBe(es.zendeskImport.stepStatus.needsMapping);
+    expect(word('cutover')).toBe(es.zendeskImport.stepStatus.needsImport);
+    expect(word('finish')).toBe(es.zendeskImport.stepStatus.available);
+    wrapper.unmount();
+  });
+
+  it('keeps the finish within reach from the mapping (ADR-0079 §1)', async () => {
+    setup = null;
+    const wrapper = mountPage();
+    await flushPromises();
+    await flushPromises();
+    expect(current(wrapper)).toBe('step-map');
+    expect(wrapper.get('[data-part="step-finish"]').attributes('disabled')).toBeUndefined();
+
+    await wrapper.get('[data-part="step-finish"]').trigger('click');
+    await flushPromises();
+
+    expect(current(wrapper)).toBe('step-finish');
+    wrapper.unmount();
+  });
+
+  it('leaves the count of brands behind with the mapping step', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[data-part="step-map"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.get('[data-part="step-map"] [data-part="step-status"]').text()).toBe('1 marca sin mapear');
+
+    await wrapper.get('[data-part="step-preview"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('[data-part="step-map"] [data-part="step-status"]').text()).toBe(es.zendeskImport.stepStatus.done);
+    wrapper.unmount();
+  });
+
+  it('moves between steps from the select a phone has', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.get('[data-part="steps-select"] select').setValue('import');
+    await flushPromises();
+
+    expect(current(wrapper)).toBe('step-import');
+    wrapper.unmount();
+  });
+
   it('finishes the migration after the confirmation and shows its summary', async () => {
     runs = [aRun({ state: 'COMPLETED' })];
     const wrapper = mountPage();
