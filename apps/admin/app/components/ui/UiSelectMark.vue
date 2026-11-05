@@ -9,6 +9,9 @@ import UiAgentMark from './UiAgentMark.vue';
  * the option stays the word alone: what a screen reader says, what a system list that draws no marks shows (Firefox, a phone), and what `selectOption({ label })` finds.
  */
 defineProps<{ word: string; mark?: SelectMark | undefined }>();
+// A kind of mark the template does not draw breaks the typecheck here, instead of drawing nothing or another kind's glyph.
+const EVERY_MARK_IS_DRAWN: Exclude<SelectMark['kind'], 'seal' | 'tape' | 'initials' | 'nobody'> extends never ? true : never = true;
+void EVERY_MARK_IS_DRAWN;
 </script>
 
 <template>
@@ -31,9 +34,10 @@ defineProps<{ word: string; mark?: SelectMark | undefined }>();
         mark
       />
       <UiAgentMark
-        v-else
-        :initials="mark.kind === 'initials' ? mark.initials : undefined"
+        v-else-if="mark.kind === 'initials'"
+        :initials="mark.initials"
       />
+      <UiAgentMark v-else-if="mark.kind === 'nobody'" />
     </span>
     <span class="select-mark__word">{{ word }}</span>
   </span>

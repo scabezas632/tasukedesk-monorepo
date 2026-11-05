@@ -70,8 +70,9 @@ test.describe('the quick replies of a product', () => {
 
     await test.step('its history says it was created and changed, by whom, without its text', async () => {
       // The audit trail is written by the API's dispatcher, a moment after the request, and the dialog reads it once: it opens when the change is there to read.
-      const [reply] = (await world.asAgent.cannedResponsesManaged({ productId: world.productId, scope: 'PRODUCT' })).items;
-      await expect.poll(async () => (await world.asAgent.cannedResponsesHistory(reply?.id ?? '')).items.map((entry) => entry.change), { timeout: 15_000 }).toContain('UPDATED');
+      const reply = (await world.asAgent.cannedResponsesManaged({ productId: world.productId, scope: 'PRODUCT' })).items.find((item) => item.title === 'Reembolso total');
+      if (reply === undefined) throw new Error('the product has no quick reply «Reembolso total» to read the history of');
+      await expect.poll(async () => (await world.asAgent.cannedResponsesHistory(reply.id)).items.map((entry) => entry.change), { timeout: 15_000 }).toContain('UPDATED');
       await action(page, 'historyOf', 'Reembolso total').click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.locator('[data-part="quick-reply-history-entry"]').first()).toHaveAttribute('data-change', 'UPDATED');
