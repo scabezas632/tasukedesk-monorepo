@@ -122,12 +122,12 @@ const title = computed(() => {
   border-top: 1px solid var(--color-line);
 }
 
+.bulk-result__body,
 .bulk-result__failed {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.bulk-result__body,
 .bulk-result__body {
   display: grid;
   gap: var(--space-1);
