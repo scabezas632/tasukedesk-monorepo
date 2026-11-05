@@ -165,6 +165,65 @@ test.describe('the list of the panel', () => {
     await expect(dialog).toBeHidden();
   });
 
+  test('shows the status the ticket is in when a move is refused or still on its way, never the one pressed', async ({ page }) => {
+    const world = await seedWorkspace();
+    const catalog = await world.asAgent.statusesRead(world.productId);
+    const v1 = await world.asAgent.workflowsRead(world.productId, '1');
+    const fromNew = v1.transitions.filter((edge) => edge.fromStatusId === catalog.defaultNewStatusId);
+    const restricted = fromNew[0]!;
+    const nameOf = (id: string): string => catalog.statuses.find((status) => status.id === id)!.name;
+    const current = nameOf(catalog.defaultNewStatusId);
+    const restrictedName = nameOf(restricted.toStatusId);
+    await world.asAgent.workflowsPublish(world.productId, {
+      basedOnVersion: 1,
+      transitions: v1.transitions.map((edge) => ({ fromStatusId: edge.fromStatusId, toStatusId: edge.toStatusId, validators: edge.validators, conditions: edge === restricted ? { ...edge.conditions, assigneeOnly: true } : edge.conditions })),
+    });
+    const { number } = await world.openTicket({ body: 'Un movimiento que el flujo rechaza', subject: 'Rechazo' });
+    await signIn(page, world.agent);
+    await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
+    const status = select(page, 'tickets.actions.status');
+    const chosen = status.locator('selectedcontent');
+    await expect(chosen).toHaveText(current);
+
+    await test.step('a move still on its way shows the status the ticket is in', async () => {
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/api/tickets/*/transitions', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await status.click();
+      await status.locator('option', { hasText: restrictedName }).click();
+      await expect(status).toBeDisabled();
+      await expect(chosen).toHaveText(current);
+      await expect(chosen.locator('.seal--new')).toBeVisible();
+      release();
+    });
+
+    await test.step('a move the API refused goes back to the status and the seal of the ticket', async () => {
+      await expect(detail(page).locator('[data-part="refused-moves"]')).toContainText(message('errors.TRANSITION_NOT_ALLOWED'));
+      await expect(status).toBeEnabled();
+      await expect(chosen).toHaveText(current);
+      await expect(chosen.locator('.seal--new')).toBeVisible();
+      await expect(status.locator('option:checked')).toHaveText(current);
+    });
+
+    await test.step('an assignment by script, with no render of the panel, is mirrored by the browser', async () => {
+      await status.evaluate((element) => {
+        const control = element as HTMLSelectElement;
+        control.value = control.options[1]!.value;
+      });
+      await expect(chosen).not.toHaveText(current);
+      await status.evaluate((element, statusId) => {
+        (element as HTMLSelectElement).value = statusId;
+      }, catalog.defaultNewStatusId);
+      await expect(chosen).toHaveText(current);
+      await expect(chosen.locator('.seal--new')).toBeVisible();
+    });
+  });
+
   test('keeps long, disabled and empty options in reach, and 44 px in a phone-sized window', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openTicket(page);
@@ -172,7 +231,7 @@ test.describe('the list of the panel', () => {
     await priority.evaluate((element) => {
       const options = (element as HTMLSelectElement).options;
       options[0]!.querySelector('.select-mark__word')!.textContent = 'Una opción con un nombre muy largo que no cabe en una sola línea de la lista del panel '.repeat(2);
-      options[1]!.disabled = true;
+      options[3]!.disabled = true; // Baja: another option than the current one
     });
     await priority.click();
     const first = priority.locator('option').first();
@@ -181,8 +240,25 @@ test.describe('the list of the panel', () => {
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await priority.locator('option').nth(1).click({ force: true });
-    await expect(priority).not.toHaveValue('NORMAL');
+    await test.step('a disabled option is no choice, and the value stays', async () => {
+      await priority.locator('option').nth(3).click({ force: true });
+      await expect(priority).toHaveValue('HIGH');
+      await page.keyboard.press('Escape');
+    });
+    await test.step('the empty option of a placeholder can be seen and chosen', async () => {
+      await detail(page).locator('[data-part="change-topic"]').click();
+      const topic = page.getByRole('dialog').getByRole('combobox').first();
+      await topic.click();
+      const empty = topic.locator('option').first();
+      await expect(empty).toHaveText(message('tickets.topic.none'));
+      expect((await empty.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await topic.locator('option').nth(1).click();
+      await expect(topic).not.toHaveValue('');
+      await topic.click();
+      await empty.click();
+      await expect(topic).toHaveValue('');
+      await expect(empty).toBeHidden();
+    });
   });
 });
 
