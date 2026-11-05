@@ -135,6 +135,14 @@ describe('the help desk teams of an agent', () => {
 });
 
 describe('what the panel offers on an escalation (ADR-0055 §1, the API decides)', () => {
+  // A row places its facts around the composer by `provideInformation`: no move can be in focus when that changes, since the moves and the answer never share a state.
+  it.each(['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'] as const)('never offers the answer beside a move on the escalation: %s', (state) => {
+    const both = agent({ teamIds: ['tech', 'desk'], memberships: [{ productId: 'p', role: 'SUPERVISOR' }] });
+    const offered = escalationCapabilities(both, { productId: 'p', ownerTeamId: 'desk', teamId: 'tech', takerId: 'x', state, redirectCount: 0 });
+    const moves = offered.take || offered.resolve || offered.redirect || offered.redirectLimitReached || offered.return;
+    expect(offered.provideInformation && moves).toBe(false);
+  });
+
   const member = agent();
   const desk = agent({ id: 'desk-agent', teamIds: ['desk'] });
   const supervisor = agent({ id: 'boss', memberships: [{ productId: 'p', role: 'SUPERVISOR' }] });

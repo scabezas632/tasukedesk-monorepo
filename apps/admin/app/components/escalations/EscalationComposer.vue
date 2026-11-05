@@ -35,20 +35,25 @@ const { t } = useI18n();
 const name = useId();
 
 const mode = ref<ComposerKind>(props.modes[0] ?? 'note');
-/** The default follows the modes: a question that starts waiting makes the answer the default, a mode no longer offered falls back to it. */
+const text = ref('');
+/**
+ * The default follows the modes: a question that starts waiting makes the answer the default, a mode no longer offered falls back to it. What is half written keeps its text and the kind
+ * it shows while that kind is offered, so a note never turns into an answer by itself; one whose kind went away shows the new kind in its label and button before it can be sent.
+ */
 watch(
   () => [...props.modes],
   (now, before) => {
     const first = now[0];
-    if (first !== undefined && (first !== before[0] || !now.includes(mode.value))) mode.value = first;
+    if (first === undefined) return;
+    if ((first !== before[0] && text.value.trim() === '') || !now.includes(mode.value)) mode.value = first;
   },
 );
-const text = ref('');
 const sending = ref(false);
 const key = computed(() => MODES[mode.value].key);
 const ready = computed(() => text.value.trim() !== '' && !props.busy && !sending.value);
 const input = useTemplateRef<{ control: HTMLInputElement | HTMLTextAreaElement | null }>('input');
 const field = computed(() => (input.value?.control ?? null) as HTMLTextAreaElement | null);
+const sendButton = useTemplateRef<{ $el: HTMLElement }>('sendButton');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const quickListId = `${name}-quick-replies`;
 const quickTarget = computed(() => (mode.value === 'note' && props.escalationId !== undefined ? { composer: 'ESCALATION_NOTE' as const, escalationId: props.escalationId } : undefined));
@@ -77,7 +82,9 @@ async function submit(): Promise<void> {
     if (await props.send({ kind: mode.value, text: text.value.trim() })) {
       text.value = '';
       reset();
-      field.value?.focus(); // the send button is off with the field empty, and a button that turns off drops the focus
+      // The send button is off with the field empty, and a button that turns off drops the focus: it comes back here, unless the agent has moved on.
+      const active = document.activeElement;
+      if (active === null || active === document.body || active === sendButton.value?.$el) field.value?.focus();
     }
   } catch {
     // A send that failed outright is one that did not go through: the text stays to try again.
@@ -185,6 +192,7 @@ function onKey(event: KeyboardEvent): void {
     <div class="composer__foot">
       <span class="composer__shortcut">{{ t('escalations.composer.shortcut') }}</span>
       <UiButton
+        ref="sendButton"
         type="submit"
         :variant="sendVariant"
         data-part="composer-send"

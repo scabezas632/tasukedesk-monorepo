@@ -269,10 +269,38 @@ test.describe('automation rules of a product', () => {
 
     test('gives the focus back to the arrow after a press on the scrollbar of the window', async ({ page }) => {
       const { arrow, release } = await heldSave(page);
-      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+      // Beyond the client box of <html>, where the scrollbar of the window lies: the event is built by hand, since a real press there would need the browser's own scrollbar in a headless run.
+      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', clientX: document.documentElement.clientWidth + 1, clientY: 1 })));
       release();
       await saved(page, arrow);
       await expect(arrow).toBeFocused();
+    });
+
+    test('gives the focus back to the arrow after a press on the scrollbar of a nested scroller', async ({ playwright, baseURL }) => {
+      // A headless browser hides its scrollbars unless told otherwise, and a real press needs a real one.
+      const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+      const context = await browser.newContext(baseURL === undefined ? {} : { baseURL });
+      const page = await context.newPage();
+      const { arrow, release } = await heldSave(page);
+      const scroller = await page.evaluate(() => {
+        const box = document.createElement('div');
+        box.id = 'scroller';
+        box.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 120px; height: 120px; overflow: scroll; z-index: 9999; background: white';
+        box.innerHTML = '<div style="height: 600px; width: 600px"></div>';
+        document.body.append(box);
+        const { x, y, width } = box.getBoundingClientRect();
+        return { barX: x + width - 5, y: y + 40, bar: box.offsetWidth - box.clientWidth };
+      });
+      expect(scroller.bar, 'the scroller has a real scrollbar in this run').toBeGreaterThan(0);
+      const target = page.evaluate(() => new Promise<string>((resolve) => document.addEventListener('pointerdown', (press) => resolve((press.target as Element).id), { once: true, capture: true })));
+      await page.mouse.move(scroller.barX, scroller.y);
+      await page.mouse.down();
+      await page.mouse.up();
+      expect(await target, 'the press targets the scroller itself').toBe('scroller');
+      release();
+      await saved(page, arrow);
+      await expect(arrow).toBeFocused();
+      await browser.close();
     });
 
     test('gives the focus back to the arrow after a touch that may start a scroll', async ({ page }) => {

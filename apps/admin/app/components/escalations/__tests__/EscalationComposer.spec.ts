@@ -132,6 +132,59 @@ describe('the composer of an escalation', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('keeps a draft under the kind it shows when an answer starts being offered, and sends it as that kind', async () => {
+    const { wrapper, send } = composer(['note']);
+    await textOf(wrapper).setValue('Una nota a medias');
+    await wrapper.setProps({ modes: ['provide-information', 'note'] });
+    expect(wrapper.get<HTMLInputElement>('[data-part="add-note"]').element.checked).toBe(true);
+    expect(textOf(wrapper).element.value).toBe('Una nota a medias');
+    expect(wrapper.get('[data-part="composer-unanswered"]').text()).toContain(es.escalations.composer.unanswered.text); // a note does not answer it, and says so
+    await sendOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ kind: 'note', text: 'Una nota a medias' });
+  });
+
+  it('makes the answer the default when one starts being offered with nothing written', async () => {
+    const { wrapper } = composer(['note']);
+    await wrapper.setProps({ modes: ['provide-information', 'note'] });
+    expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
+  });
+
+  it('keeps the draft and shows the kind that is offered when the chosen one goes away, and sends that kind', async () => {
+    const { wrapper, send } = composer(['provide-information', 'note']);
+    await textOf(wrapper).setValue('La 4.2');
+    await wrapper.setProps({ modes: ['note'] });
+    expect(textOf(wrapper).element.value).toBe('La 4.2');
+    expect(wrapper.get('[data-part="composer-text"] label').text()).toBe(es.escalations.composer.text.note);
+    expect(sendOf(wrapper).text()).toBe(es.escalations.actions.note);
+    await sendOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ kind: 'note', text: 'La 4.2' });
+  });
+
+  it('returns the focus to the field after a send from the button, which turns off', async () => {
+    const { wrapper } = composer(['note']);
+    await textOf(wrapper).setValue('Una nota');
+    (sendOf(wrapper).element as HTMLButtonElement).focus();
+    await sendOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(document.activeElement).toBe(textOf(wrapper).element);
+  });
+
+  it('leaves the focus where the agent moved it while the text was on its way', async () => {
+    let finish: (sent: boolean) => void = () => undefined;
+    const { wrapper } = composer(['note'], { send: () => new Promise((resolve) => (finish = resolve)) });
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    await textOf(wrapper).setValue('Una nota');
+    (sendOf(wrapper).element as HTMLButtonElement).focus();
+    await sendOf(wrapper).trigger('click');
+    elsewhere.focus();
+    finish(true);
+    await flushPromises();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it('falls back to the default mode when the chosen one is no longer offered', async () => {
     const { wrapper } = composer(['note', 'request-information']);
     await wrapper.get('[data-part="request-information"]').setValue(true);

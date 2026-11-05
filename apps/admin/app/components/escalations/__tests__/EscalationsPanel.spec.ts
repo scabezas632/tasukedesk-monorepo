@@ -199,7 +199,8 @@ describe('each escalation as a row that opens', () => {
       expect(expanded(wrapper, 'e1')).toBe('true');
       wrapper.unmount();
     } finally {
-      if (own !== undefined) Object.defineProperty(globalThis, 'sessionStorage', own);
+      if (own === undefined) Reflect.deleteProperty(globalThis, 'sessionStorage');
+      else Object.defineProperty(globalThis, 'sessionStorage', own);
     }
   });
 
