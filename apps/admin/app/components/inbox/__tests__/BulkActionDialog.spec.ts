@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AgentMe } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
+import type { Lookup } from '../../../utils/directory';
+import { bulkChoices } from '../../../utils/ticket-bulk-actions';
 import BulkActionDialog from '../BulkActionDialog.vue';
 
 const PRIORITIES = [
@@ -18,25 +21,23 @@ afterEach(() => {
 
 // ADR-0084 §6: before a bulk action the panel shows what it will do and asks for the word «confirmar»; there is no undo.
 describe('the confirmation of a bulk action', () => {
-  it('marks a priority with its tape and a status category with its seal', () => {
-    expect(make().find('option[value="HIGH"] .tape--high').exists()).toBe(true);
-    const status = make({ type: 'SET_STATUS_CATEGORY', choices: [{ value: 'SOLVED', label: 'Resuelto' }] });
-    expect(status.find('option[value="SOLVED"] .seal--solved').exists()).toBe(true);
+  it('draws the marks its choices carry, and no mark for a choice with none', () => {
+    const wrapper = make({ choices: [{ value: 'HIGH', label: 'Alta', mark: { kind: 'tape', priority: 'HIGH' } }, { value: 'x', label: 'Otra' }] });
+    expect(wrapper.find('option[value="HIGH"] .tape--high').exists()).toBe(true);
+    expect(wrapper.find('option[value="x"] [data-part="mark"]').exists()).toBe(false);
   });
 
-  it('marks the people of an assignment with their initials and nobody with the empty ring', () => {
-    const wrapper = make({ type: 'ASSIGN', choices: [{ value: 'b', label: 'Bruno Baja' }, { value: 'none', label: es.inbox.row.unassigned }] });
-    expect(wrapper.get('option[value="b"] [data-part="agent-mark"]').attributes('data-initials')).toBe('BB');
+  it('shows the viewer\'s initials on «Asignarme», and the ring only on nobody, even beside an agent called «Sin asignar»', () => {
+    const lookup = { activeAgents: () => [{ id: 'me', displayName: 'Grace Hopper', active: true }, { id: 'same', displayName: es.inbox.row.unassigned, active: true }] } as unknown as Lookup;
+    const t = (key: string): string => (key === 'inbox.assign.me' ? es.inbox.assign.me : es.inbox.row.unassigned);
+    const choices = bulkChoices('ASSIGN', { me: { id: 'me' } as AgentMe, lookup, tickets: [], t, separator: ' › ' });
+    const wrapper = make({ type: 'ASSIGN', choices });
+    const me = wrapper.get('option[value="me"]');
+    expect(me.text()).toBe(es.inbox.assign.me);
+    expect(me.get('[data-part="agent-mark"]').attributes('data-initials')).toBe('GH');
+    expect(wrapper.get('option[value="same"] [data-part="agent-mark"]').attributes('data-initials')).toBe('SA');
+    expect(wrapper.find('option[value="same"] .agent-mark--nobody').exists()).toBe(false);
     expect(wrapper.find('option[value="none"] .agent-mark--nobody').exists()).toBe(true);
-  });
-
-  it('never reads initials out of «Asignarme», which is not a name', () => {
-    const wrapper = make({ type: 'ASSIGN', choices: [{ value: 'me', label: es.inbox.assign.me }] });
-    expect(wrapper.find('option[value="me"] [data-part="mark"]').exists()).toBe(false);
-  });
-
-  it('leaves as words the choices that are no status, priority or person', () => {
-    expect(make({ type: 'SET_TOPIC', choices: [{ value: 't', label: 'Acceso' }] }).find('[data-part="mark"]').exists()).toBe(false);
   });
 
   it('says what it will change, as the value is chosen', async () => {

@@ -34,11 +34,26 @@ describe('the bulk actions a list offers (ADR-0084 §7)', () => {
 describe('the values of a bulk action', () => {
   const choices = (type: Parameters<typeof bulkChoices>[0]) => bulkChoices(type, { me, lookup, tickets, t, separator: ' › ' });
 
+  it('marks a person by their name and nobody by what they are, never by the words of the choice', () => {
+    const named = createLookup({ defaultNewStatusId: 'new', statuses: [], topics: [], teams: [], agents: [agent('me', 'Grace Hopper'), agent('same', 'inbox.row.unassigned'), agent('other', 'inbox.assign.me')], companies: [] });
+    const marks = Object.fromEntries(bulkChoices('ASSIGN', { me, lookup: named, tickets, t, separator: ' › ' }).map((choice) => [choice.value, choice.mark]));
+    expect(marks.me).toEqual({ kind: 'initials', initials: 'GH' }); // «Asignarme», with the initials of who that is
+    expect(marks.same).toEqual({ kind: 'initials', initials: 'I' }); // an agent called like «Sin asignar» is still someone
+    expect(marks.other).toEqual({ kind: 'initials', initials: 'I' }); // and one called like «Asignarme» is not the viewer
+    expect(marks.none).toEqual({ kind: 'nobody' });
+  });
+
+  it('marks a priority with its tape and a category with its seal, and leaves the other choices as words', () => {
+    expect(choices('SET_PRIORITY').find((choice) => choice.value === 'HIGH')?.mark).toEqual({ kind: 'tape', priority: 'HIGH' });
+    expect(choices('SET_STATUS_CATEGORY').find((choice) => choice.value === 'SOLVED')?.mark).toEqual({ kind: 'seal', category: 'SOLVED' });
+    for (const type of ['SET_TOPIC', 'RELATE', 'DISCARD'] as const) expect(choices(type).every((choice) => choice.mark === undefined)).toBe(true);
+  });
+
   it('assigns as the assignee picker does: «Asignarme», the other active agents of the product, «Sin asignar»', () => {
     expect(choices('ASSIGN')).toEqual([
-      { value: 'me', label: 'inbox.assign.me' },
-      { value: 'bo', label: 'Bruno' },
-      { value: 'none', label: 'inbox.row.unassigned' },
+      { value: 'me', label: 'inbox.assign.me', mark: { kind: 'initials', initials: 'A' } },
+      { value: 'bo', label: 'Bruno', mark: { kind: 'initials', initials: 'B' } },
+      { value: 'none', label: 'inbox.row.unassigned', mark: { kind: 'nobody' } },
     ]);
     expect(actionOf('ASSIGN', 'bo')).toEqual({ type: 'ASSIGN', agentId: 'bo' });
     expect(actionOf('ASSIGN', 'none')).toEqual({ type: 'ASSIGN', agentId: null });

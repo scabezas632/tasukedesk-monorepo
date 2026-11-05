@@ -3,6 +3,8 @@ import type { AgentMe, TicketBulkAction, TicketBulkActionRequest, TicketBulkActi
 import type { Lookup } from './directory';
 import type { View } from './navigation';
 import { problemCode } from './problem';
+import { agentMark, priorityMark, statusMark } from './select-marks';
+import type { SelectMark } from './select-marks';
 import { refusalMessageKey } from './transitions';
 
 /** ADR-0084 §1: what one bulk action does to every selected ticket. */
@@ -19,6 +21,8 @@ export interface BulkTicket {
 export interface BulkChoice {
   readonly value: string;
   readonly label: string;
+  /** What it wears beside its words, chosen here from the facts (who it is, nobody, the priority, the category), never from the words themselves. */
+  readonly mark?: SelectMark | undefined;
 }
 
 /** A ticket the action did not change, with the code (and the reason) of its refusal. `number` is absent for a ticket the selection did not name (the screen words it, never its id). */
@@ -92,18 +96,18 @@ export function bulkChoices(type: BulkActionType, { me, lookup, tickets, t, sepa
       const agents = lookup.activeAgents();
       const self = agents.find((agent) => agent.id === me?.id);
       return [
-        ...(self === undefined ? [] : [{ value: self.id, label: t('inbox.assign.me') }]),
-        ...agents.filter((agent) => agent !== self).map((agent) => ({ value: agent.id, label: agent.displayName })),
-        { value: NOBODY, label: t('inbox.row.unassigned') },
+        ...(self === undefined ? [] : [{ value: self.id, label: t('inbox.assign.me'), mark: agentMark(self.displayName) }]),
+        ...agents.filter((agent) => agent !== self).map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })),
+        { value: NOBODY, label: t('inbox.row.unassigned'), mark: agentMark(undefined) },
       ];
     }
     case 'SET_PRIORITY':
-      return PRIORITIES.map((priority) => ({ value: priority, label: t(`tickets.priority.${priority}`) }));
+      return PRIORITIES.map((priority) => ({ value: priority, label: t(`tickets.priority.${priority}`), mark: priorityMark(priority) }));
     case 'SET_TOPIC':
       return lookup.topicChoices().map((choice) => ({ value: choice.id, label: choice.path.join(separator) }));
     case 'SET_STATUS_CATEGORY': {
       const used = new Set(lookup.statuses().filter((status) => !status.archived).map((status) => status.category));
-      return CATEGORIES.filter((category) => used.has(category)).map((category) => ({ value: category, label: t(`tickets.category.${category}`) }));
+      return CATEGORIES.filter((category) => used.has(category)).map((category) => ({ value: category, label: t(`tickets.category.${category}`), mark: statusMark(category) }));
     }
     case 'RELATE':
       return tickets.map((ticket) => ({ value: ticket.id, label: ticket.subject ? `${ticket.number} · ${ticket.subject}` : ticket.number }));
