@@ -18,6 +18,27 @@ afterEach(() => {
 
 // ADR-0084 §6: before a bulk action the panel shows what it will do and asks for the word «confirmar»; there is no undo.
 describe('the confirmation of a bulk action', () => {
+  it('marks a priority with its tape and a status category with its seal', () => {
+    expect(make().find('option[value="HIGH"] .tape--high').exists()).toBe(true);
+    const status = make({ type: 'SET_STATUS_CATEGORY', choices: [{ value: 'SOLVED', label: 'Resuelto' }] });
+    expect(status.find('option[value="SOLVED"] .seal--solved').exists()).toBe(true);
+  });
+
+  it('marks the people of an assignment with their initials and nobody with the empty ring', () => {
+    const wrapper = make({ type: 'ASSIGN', choices: [{ value: 'b', label: 'Bruno Baja' }, { value: 'none', label: es.inbox.row.unassigned }] });
+    expect(wrapper.get('option[value="b"] [data-part="agent-mark"]').attributes('data-initials')).toBe('BB');
+    expect(wrapper.find('option[value="none"] .agent-mark--nobody').exists()).toBe(true);
+  });
+
+  it('never reads initials out of «Asignarme», which is not a name', () => {
+    const wrapper = make({ type: 'ASSIGN', choices: [{ value: 'me', label: es.inbox.assign.me }] });
+    expect(wrapper.find('option[value="me"] [data-part="mark"]').exists()).toBe(false);
+  });
+
+  it('leaves as words the choices that are no status, priority or person', () => {
+    expect(make({ type: 'SET_TOPIC', choices: [{ value: 't', label: 'Acceso' }] }).find('[data-part="mark"]').exists()).toBe(false);
+  });
+
   it('says what it will change, as the value is chosen', async () => {
     const wrapper = make();
     expect(wrapper.text()).toContain('Prioridad en bloque');

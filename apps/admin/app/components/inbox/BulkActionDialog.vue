@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
+import type { SelectMark } from '../../utils/select-marks';
 import { isConfirmation } from '../../utils/ticket-bulk-actions';
 import type { BulkActionType, BulkChoice } from '../../utils/ticket-bulk-actions';
 import ConfigDialog from '../config/ConfigDialog.vue';
@@ -26,6 +28,15 @@ watch(
   },
   { immediate: true },
 );
+
+/** A person's mark comes from a name, and a choice only has its words: «Asignarme» is no name and goes without, «Sin asignar» is nobody. */
+function markOf(choice: BulkChoice): SelectMark | undefined {
+  if (props.type === 'SET_PRIORITY') return priorityMark(choice.value);
+  if (props.type === 'SET_STATUS_CATEGORY') return statusMark(choice.value);
+  if (props.type !== 'ASSIGN' || choice.label === t('inbox.assign.me')) return undefined;
+  return agentMark(choice.label === t('inbox.row.unassigned') ? undefined : choice.label);
+}
+const options = computed(() => props.choices.map((choice) => ({ ...choice, mark: markOf(choice) })));
 
 const needsValue = computed(() => props.type !== 'RESTORE');
 const label = computed(() => props.choices.find((choice) => choice.value === value.value)?.label ?? '');
@@ -70,7 +81,7 @@ function submit(): void {
       v-model="value"
       :label="t(`inbox.bulk.field.${type}`)"
       :placeholder="t('inbox.bulk.choose')"
-      :options="choices"
+      :options="options"
     />
     <p
       class="bulk-summary"

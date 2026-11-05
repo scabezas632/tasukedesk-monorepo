@@ -5,6 +5,7 @@ import { formatDateTime } from '../../utils/format';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import { priorityMark, statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
@@ -95,8 +96,8 @@ const missingMailbox = (id: string): boolean => brandOf(id).productId !== '' && 
 /** The products the brands go to, in the order of the targets: their teams and statuses are what groups and statuses may go to. */
 const mappedProducts = computed(() => props.targets.filter((product) => Object.values(brands).some((brand) => brand.productId === product.id)));
 const teamOptions = computed(() => mappedProducts.value.flatMap((product) => product.teams.map((team) => ({ value: team.id, label: t('zendeskImport.map.option', { product: product.name, name: team.name }) }))));
-const statusOptions = computed(() => mappedProducts.value.flatMap((product) => product.statuses.map((status) => ({ value: status.id, label: t('zendeskImport.map.option', { product: product.name, name: status.name }) }))));
-const priorityOptions = computed(() => PRIORITIES.map((priority) => ({ value: priority, label: t(`tickets.priority.${priority}`) })));
+const statusOptions = computed(() => mappedProducts.value.flatMap((product) => product.statuses.map((status) => ({ value: status.id, label: t('zendeskImport.map.option', { product: product.name, name: status.name }), mark: statusMark(status.category) }))));
+const priorityOptions = computed(() => PRIORITIES.map((priority) => ({ value: priority, label: t(`tickets.priority.${priority}`), mark: priorityMark(priority) })));
 const setChoice = (section: Record<string, string>, id: string, value: string): void => {
   if (value === '') delete section[id];
   else section[id] = value;

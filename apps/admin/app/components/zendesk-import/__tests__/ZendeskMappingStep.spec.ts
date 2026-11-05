@@ -186,6 +186,10 @@ describe('the mapping step of the Zendesk import (ADR-0079 §3)', () => {
 
     expect(optionTexts(wrapper, 'group-200')).toEqual([es.zendeskImport.map.groups.noTeam, 'Acme Desk · Tier 2']);
     expect(optionTexts(wrapper, 'status-300')).toEqual([es.zendeskImport.map.statuses.noStatus, 'Acme Desk · On vendor']);
+    // The seal and the tape of what Tasuke will hold, beside the same words; the placeholder and the other choices stay words.
+    expect(select(wrapper, 'status-300').find(`option[value="${STATUS_ID}"] .seal`).exists()).toBe(true);
+    expect(select(wrapper, 'status-300').find('option[value=""] [data-part="mark"]').exists()).toBe(false);
+    expect(select(wrapper, 'priority-urgent').find('option[value="HIGH"] .tape--high').exists()).toBe(true);
     expect(wrapper.find('[data-part="targets-notice"]').exists()).toBe(false);
     wrapper.unmount();
   });
