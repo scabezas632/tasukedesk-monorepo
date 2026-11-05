@@ -771,6 +771,20 @@ describe('the draft on the canvas (ADR-0099 §1)', () => {
     opened.wrapper.unmount();
   });
 
+  it('names a step that is both unpublished and to review with both states, as the eye sees them', async () => {
+    const opened = await open([version(1, [transition('new', 'prog'), transition('prog', 'done')])]);
+    await showCanvas(opened.wrapper);
+    const arrow = () => opened.wrapper.get('g[data-edge="prog>done"]');
+    expect(arrow().attributes('aria-label')).toBe('Paso de En progreso a Resuelto, para revisar');
+    opened.store.setEdge(edgeOf({ fromStatusId: 'prog', toStatusId: 'done', minimumRole: 'SUPERVISOR' })); // changed, and still without the check it needs
+    await nextTick();
+    await nextTick();
+    expect(arrow().classes()).toEqual(expect.arrayContaining(['edge--flagged', 'edge--unpublished']));
+    expect(opened.wrapper.get('[data-edge-label="prog>done"] [data-part="edge-unpublished"]').text()).toBe(es.config.workflow.canvas.unpublished);
+    expect(arrow().attributes('aria-label')).toBe('Paso de En progreso a Resuelto, sin publicar, para revisar');
+    opened.wrapper.unmount();
+  });
+
   it('says both things on a step that is changed and has a condition', async () => {
     const opened = await open();
     await showCanvas(opened.wrapper);

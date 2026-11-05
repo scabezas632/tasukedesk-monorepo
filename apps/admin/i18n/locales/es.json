@@ -1789,6 +1789,7 @@
         "edge": "Paso de {from} a {to}",
         "edgeFlagged": "Paso de {from} a {to}, para revisar",
         "edgeUnpublished": "Paso de {from} a {to}, sin publicar",
+        "edgeUnpublishedFlagged": "Paso de {from} a {to}, sin publicar, para revisar",
         "assignee": "solo el asignado",
         "teams": "1 equipo | {count} equipos",
         "validator": "sin derivaciones abiertas",

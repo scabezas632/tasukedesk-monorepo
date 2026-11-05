@@ -1789,6 +1789,7 @@
         "edge": "Step from {from} to {to}",
         "edgeFlagged": "Step from {from} to {to}, to review",
         "edgeUnpublished": "Step from {from} to {to}, unpublished",
+        "edgeUnpublishedFlagged": "Step from {from} to {to}, unpublished, to review",
         "assignee": "assignee only",
         "teams": "1 team | {count} teams",
         "validator": "no open escalations",

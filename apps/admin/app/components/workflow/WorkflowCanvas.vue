@@ -116,9 +116,14 @@ const labelAt = computed(
 const labelPlaces = computed(() => placeLabels(layout.value, labelAt.value));
 /** The arrows with words: their labels are drawn after every line, so no line crosses over them. */
 const labelledEdges = computed(() => layout.value.edges.filter((edge) => labelPlaces.value.has(edge.key)));
-const EDGE_NAME_KEY = { flagged: 'config.workflow.canvas.edgeFlagged', unpublished: 'config.workflow.canvas.edgeUnpublished', plain: 'config.workflow.canvas.edge' } as const;
-const edgeName = (edge: CanvasEdge): string =>
-  t(EDGE_NAME_KEY[props.flagged.has(edge.key) ? 'flagged' : props.unpublished.has(edge.key) ? 'unpublished' : 'plain'], { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
+/** What an arrow is called, with every state its drawing shows: the eye reads both «to review» and «unpublished», so assistive technology hears both. */
+function edgeNameKey(key: string): string {
+  const [flagged, unpublished] = [props.flagged.has(key), props.unpublished.has(key)];
+  if (flagged && unpublished) return 'config.workflow.canvas.edgeUnpublishedFlagged';
+  if (flagged) return 'config.workflow.canvas.edgeFlagged';
+  return unpublished ? 'config.workflow.canvas.edgeUnpublished' : 'config.workflow.canvas.edge';
+}
+const edgeName = (edge: CanvasEdge): string => t(edgeNameKey(edge.key), { from: name(edge.fromStatusId), to: name(edge.toStatusId) });
 
 // The side panel, in one of its modes (ADR-0093 §4, §5): a status of the catalogue, a status being created, or a step being added or edited. `opening` remounts what the panel holds on every
 // opening, so nothing typed carries over. A step has its own origin and target fields here; the rest of it is the form shared with the list (`WorkflowStepForm`).
