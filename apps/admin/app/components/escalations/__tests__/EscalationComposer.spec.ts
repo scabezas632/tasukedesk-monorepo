@@ -164,6 +164,17 @@ describe('the composer of an escalation', () => {
     expect(wrapper.get<HTMLInputElement>('[data-part="provide-information"]').element.checked).toBe(true);
   });
 
+  it('keeps a kind the agent chose after the default moved when they erase what they wrote', async () => {
+    const { wrapper } = composer(['note']);
+    const field = wrapper.get('[data-part="composer-text"] textarea');
+    await field.setValue('Una nota a medias');
+    await wrapper.setProps({ modes: ['provide-information', 'note'] });
+    await wrapper.get('[data-part="provide-information"]').setValue(true);
+    await wrapper.get('[data-part="add-note"]').setValue(true);
+    await field.setValue('');
+    expect(wrapper.get<HTMLInputElement>('[data-part="add-note"]').element.checked).toBe(true);
+  });
+
   it('keeps a kind the agent chose when they erase what they wrote, since the default did not move', async () => {
     const { wrapper } = composer(['provide-information', 'note']);
     await wrapper.get('[data-part="add-note"]').setValue(true);

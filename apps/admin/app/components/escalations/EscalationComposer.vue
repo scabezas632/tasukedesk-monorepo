@@ -39,7 +39,7 @@ const text = ref('');
 /**
  * The default follows the modes: a question that starts waiting makes the answer the default, a mode no longer offered falls back to it. What is half written keeps its text and the kind
  * it shows while that kind is offered, so a note never turns into an answer by itself; one whose kind went away shows the new kind in its label and button before it can be sent. A draft kept while the default moved
- * under it goes to the new default once it is sent or cleared; a kind the agent chose with the default in place stays while they erase what they wrote.
+ * under it goes to the new default once it is sent or cleared; a kind the agent chose, before the default moved with nothing written or at any time after, stays while they erase what they wrote.
  */
 let defaultMoved = false;
 watch(
@@ -51,6 +51,9 @@ watch(
     else if (first !== before[0]) defaultMoved = true;
   },
 );
+const onChosen = (): void => {
+  defaultMoved = false;
+};
 watch(text, (now) => {
   if (!defaultMoved || now.trim() !== '') return;
   defaultMoved = false;
@@ -135,6 +138,7 @@ function onKey(event: KeyboardEvent): void {
           :name="name"
           :value="option"
           :data-part="MODES[option].part"
+          @change="onChosen"
         >
         <span>{{ t(`escalations.composer.modes.${MODES[option].key}`) }}</span>
       </label>

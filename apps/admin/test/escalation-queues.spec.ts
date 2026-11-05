@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { message } from './support/messages';
-import { seedWorkspace, signIn } from './support/seed';
+import { agentClient, seedWorkspace, signIn } from './support/seed';
 import { specialistOf } from './support/specialist';
 
 const ALL_DAY = [{ start: '00:00', end: '24:00' }];
@@ -110,13 +110,15 @@ async function escalatedWorld() {
     levelTargets: [],
   });
   const numbers: string[] = [];
+  const escalationIds: string[] = [];
   for (const subject of ['Exportar obras', 'Informe nuevo', 'Un asunto bastante largo para ver cómo se acomoda en la fila de la cola']) {
     const ticket = await world.openTicket({ body: 'No puedo exportar las obras', subject });
     await world.asAgent.ticketsAssign(ticket.id, { agentId: world.agent.id });
-    await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla', summary: 'Sale vacío' });
+    const { escalationId } = await world.asAgent.ticketEscalationsEscalate(ticket.id, { teamId: tomas.teamId, reason: 'Falla', summary: 'Sale vacío' });
     numbers.push(ticket.number);
+    escalationIds.push(escalationId);
   }
-  return { world, tomas, numbers };
+  return { world, tomas, numbers, escalationIds };
 }
 
 test.describe('the escalation queues as work views', () => {
@@ -155,6 +157,51 @@ test.describe('the escalation queues as work views', () => {
       await expect(page.locator('[data-part="queue-note"]')).toHaveText(`${message('escalations.mine.context')} · ${message('escalations.mine.order')}`);
     });
   });
+
+  test('the inline labels are for the filters: a field in the content keeps its own layout', async ({ page }) => {
+    const { world } = await escalatedWorld();
+    await signIn(page, world.agent);
+    await page.goto('/my-escalations');
+    await expect(page.locator('table[data-part="my-escalations"] tbody tr')).toHaveCount(3);
+    const seen = await page.locator('.queue-frame__body').evaluate((body) => {
+      const field = document.createElement('div');
+      field.className = 'field';
+      field.innerHTML = '<label class="field__label">x</label><select class="field__control"></select>';
+      body.append(field);
+      const [label, control] = [field.querySelector('label'), field.querySelector('select')];
+      return { gap: getComputedStyle(field).columnGap, label: label && getComputedStyle(label).whiteSpace, control: control && getComputedStyle(control).alignSelf };
+    });
+    expect(seen).toEqual({ gap: 'normal', label: 'normal', control: 'auto' });
+  });
+
+  // ADR-0062 §2: the view of the closed ones is for when each closed, so that date stays at the cost of the subject at 1024 px, where nothing else is left to drop (the team has gone, the state never goes).
+  for (const [width, height, floor] of [[1280, 800, 240], [1024, 768, 185]] as const) {
+    test(`the closed view holds at ${width.toString()}px: the subject's room, the badge in its cell and the date it closed`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const { world, tomas, escalationIds } = await escalatedWorld();
+      const asTomas = await agentClient(tomas.subject, tomas.email);
+      for (const id of escalationIds) {
+        await asTomas.escalationsTake(id);
+        await asTomas.escalationsResolve(id, { resolution: 'Corregido' });
+      }
+      await varyRows(page);
+      await signIn(page, world.agent);
+      await page.goto('/my-escalations?scope=opened&state=closed');
+      await expect(page.locator('table[data-part="my-escalations"] tbody tr')).toHaveCount(3);
+      const seen = await measureList(page, 'my-escalations');
+      expect.soft(seen.subjectRoom, 'the subject keeps its room').toBeGreaterThanOrEqual(floor);
+      expect.soft(seen.badgeCells.length, 'the badges are there to measure').toBeGreaterThan(0);
+      expect.soft(seen.badgesOut, 'the badge stays in its cell').toEqual([]);
+      expect.soft(new Set(seen.subjects).size, `every subject starts at one x: ${seen.subjects.join(', ')}`).toBe(1);
+      expect.soft(await sideways(page), 'no sideways scroll').toBeLessThanOrEqual(0);
+      await expect.soft(page.locator('th.col-age')).toHaveText(message('escalations.mine.columns.closed'));
+      const dates = page.locator('[data-part="age"]');
+      for (const date of await dates.all()) {
+        await expect.soft(date).toBeVisible();
+        expect.soft(await date.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the date reads whole').toBe(true);
+      }
+    });
+  }
 
   for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 768], [768, 1024], [390, 844], [320, 640]] as const) {
     for (const colorScheme of ['light', 'dark'] as const) {

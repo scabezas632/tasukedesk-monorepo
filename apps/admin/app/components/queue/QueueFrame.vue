@@ -48,18 +48,18 @@ defineProps<{ title: string; note?: string }>();
   max-width: 100%;
 }
 
-.queue-frame :deep(.field) {
+.queue-frame :deep(.queue-head__tools .field) {
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
 }
 
-.queue-frame :deep(.field__label) {
+.queue-frame :deep(.queue-head__tools .field__label) {
   white-space: nowrap;
 }
 
-.queue-frame :deep(.field__control) {
+.queue-frame :deep(.queue-head__tools .field__control) {
   align-self: center;
   min-width: 0;
 }
