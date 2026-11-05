@@ -3057,6 +3057,7 @@
       "secret": {
         "title": "Copy the key now",
         "warning": "This is the only time it is shown. If you lose it, revoke the key and create another.",
+        "notCopied": "You have not copied it yet",
         "label": "Secret key of {label}",
         "copy": "Copy",
         "copied": "Copied",

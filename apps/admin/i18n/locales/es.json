@@ -3057,6 +3057,7 @@
       "secret": {
         "title": "Copia la clave ahora",
         "warning": "Esta es la única vez que se muestra. Si la pierdes, revoca la clave y crea otra.",
+        "notCopied": "Aún no la copiaste",
         "label": "Clave secreta de {label}",
         "copy": "Copiar",
         "copied": "Copiada",

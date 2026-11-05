@@ -25,6 +25,40 @@ describe('the secret of a new API key', () => {
     wrapper.unmount();
   });
 
+  const times = (wrapper: ReturnType<typeof make>, words: string): number => wrapper.get('dialog').text().split(words).length - 1;
+
+  it('says the sentence once, as a warning from the start, with no alert until the agent tries to leave', () => {
+    const wrapper = make();
+    const notice = wrapper.get('[data-part="warning"]');
+    expect(notice.classes()).toContain('notice--warning');
+    expect(notice.attributes('role')).toBeUndefined();
+    expect(times(wrapper, es.platform.keys.secret.warning)).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('adds why it did not close when the agent tries to leave without copying, and still says the sentence once', async () => {
+    const wrapper = make();
+    await wrapper.get('[data-part="close"]').trigger('click');
+    const notice = wrapper.get('[data-part="not-copied"]');
+    expect(notice.attributes('role')).toBe('alert');
+    expect(notice.classes()).toContain('notice--warning');
+    expect(notice.get('.notice__title').text()).toBe(es.platform.keys.secret.notCopied);
+    expect(wrapper.find('[data-part="warning"]').exists()).toBe(false);
+    expect(times(wrapper, es.platform.keys.secret.warning)).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('goes back to the plain warning once the secret is copied after a try to leave', async () => {
+    withClipboard(() => Promise.resolve());
+    const wrapper = make();
+    await wrapper.get('[data-part="close"]').trigger('click');
+    await wrapper.get('[data-part="copy"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="not-copied"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="warning"]').find('.notice__title').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('copies it and says so', async () => {
     withClipboard(() => Promise.resolve());
     const wrapper = make();

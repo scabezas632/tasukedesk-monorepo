@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * Shows the secret of a new API key, the only time it exists in readable form. It is a field to select and a Copy button; the dialog is left with its button, and Escape or the X only leave
- * it once the secret was copied, so a stray key press cannot lose it. The parent owns the secret and drops it on `done`; nothing here keeps it.
+ * it once the secret was copied, so a stray key press cannot lose it. The warning is there from the start, in one place; a try to leave without copying adds why the dialog stayed, and announces it.
+ * The parent owns the secret and drops it on `done`; nothing here keeps it.
  */
 const props = defineProps<{ open: boolean; label: string; secret: string | undefined }>();
 const emit = defineEmits<{ done: [] }>();
@@ -15,6 +16,7 @@ const { t } = useI18n();
 const copied = ref(false);
 const copyFailed = ref(false);
 const warned = ref(false);
+const notCopied = computed(() => warned.value && !copied.value);
 const done = useTemplateRef<{ $el: HTMLButtonElement }>('doneButton');
 
 watch(
@@ -53,9 +55,23 @@ async function tryClose(): Promise<void> {
     :title="t('platform.keys.secret.title')"
     @close="tryClose"
   >
-    <p data-part="warning">
+    <UiNotice
+      v-if="notCopied"
+      tone="warning"
+      :title="t('platform.keys.secret.notCopied')"
+      role="alert"
+      data-part="not-copied"
+    >
       {{ t('platform.keys.secret.warning') }}
-    </p>
+    </UiNotice>
+    <UiNotice
+      v-else
+      tone="warning"
+      silent
+      data-part="warning"
+    >
+      {{ t('platform.keys.secret.warning') }}
+    </UiNotice>
     <div class="secret">
       <input
         class="secret__field"
@@ -89,14 +105,6 @@ async function tryClose(): Promise<void> {
     >
       {{ t('platform.keys.secret.copyFailed') }}
     </p>
-    <UiNotice
-      v-if="warned && !copied"
-      tone="warning"
-      role="alert"
-      data-part="not-copied"
-    >
-      {{ t('platform.keys.secret.warning') }}
-    </UiNotice>
     <template #footer>
       <UiButton
         ref="doneButton"
