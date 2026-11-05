@@ -77,6 +77,7 @@ async function submit(): Promise<void> {
     if (await props.send({ kind: mode.value, text: text.value.trim() })) {
       text.value = '';
       reset();
+      field.value?.focus(); // the send button is off with the field empty, and a button that turns off drops the focus
     }
   } catch {
     // A send that failed outright is one that did not go through: the text stays to try again.

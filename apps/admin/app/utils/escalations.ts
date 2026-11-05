@@ -99,7 +99,14 @@ export function openEscalationsFirst<T extends { readonly state: string }>(escal
 
 type RowStorage = Pick<Storage, 'getItem' | 'setItem'>;
 const rowsKey = (agentId: string, ticketId: string): string => `tasuke.ticket.escalation-rows.${agentId}.${ticketId}`;
-const sessionRows = (): RowStorage | null => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
+/** Reading the global itself throws where the browser denies the storage, so it stays inside a guard: it runs as a default parameter, outside the try of who uses it. */
+const sessionRows = (): RowStorage | null => {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+};
 
 /** The rows of a ticket this agent opened or closed by hand, by escalation, kept for the session of this tab. What cannot be read is as if nothing had been chosen. */
 export function readEscalationRows(agentId: string, ticketId: string, storage: RowStorage | null = sessionRows()): Record<string, boolean> {

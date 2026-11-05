@@ -187,6 +187,59 @@ describe('each escalation as a row that opens', () => {
     wrapper.unmount();
   });
 
+  it('still shows the escalations and opens a row when the browser denies the storage', async () => {
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => { throw new DOMException('denied', 'SecurityError'); } });
+    try {
+      stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas' })];
+      const wrapper = panel(deskTicket());
+      await flushPromises();
+      expect(wrapper.findAll('[data-escalation-id]')).toHaveLength(1);
+      await toggleOf(wrapper, 'e1').trigger('click');
+      expect(expanded(wrapper, 'e1')).toBe('true');
+      wrapper.unmount();
+    } finally {
+      if (own !== undefined) Object.defineProperty(globalThis, 'sessionStorage', own);
+    }
+  });
+
+  it('keeps one composer through a re-read that makes the row wait for the help desk, with what was half written', async () => {
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas' }), escalation({ id: 'e2', teamId: 'billing', state: 'IN_PROGRESS', takerId: 'tomas' })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await toggleOf(wrapper, 'e1').trigger('click');
+    await toggleOf(wrapper, 'e2').trigger('click');
+    const first = wrapper.get('[data-escalation-id="e1"]');
+    const field = first.get<HTMLTextAreaElement>('[data-part="composer-text"] textarea');
+    await field.setValue('Medio escrito');
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), stored[1]!];
+    const second = wrapper.get('[data-escalation-id="e2"]');
+    await second.get('[data-part="composer-text"] textarea').setValue('Otra nota');
+    await second.get('[data-part="composer-send"]').trigger('click');
+    await flushPromises();
+    expect(first.find('[data-part="pending-question"]').exists()).toBe(true);
+    const after = first.get<HTMLTextAreaElement>('[data-part="composer-text"] textarea');
+    expect(after.element).toBe(field.element);
+    expect(after.element.value).toBe('Medio escrito');
+    wrapper.unmount();
+  });
+
+  it('leaves the focus in the composer after the help desk answers, with the row reading on', async () => {
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', informationRequests: [{ ...question, answer: 'La 4.2', answeredAt: '2026-10-13T12:00:00.000Z', answeredBy: 'ada' }] })];
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
+    const send = wrapper.get<HTMLButtonElement>('[data-part="composer-send"]');
+    send.element.focus();
+    await send.trigger('click');
+    await flushPromises();
+    const field = wrapper.get('[data-part="composer-text"] textarea');
+    expect(document.activeElement).toBe(field.element);
+    expect([...wrapper.get('[data-part="escalation-body"]').element.children].indexOf(wrapper.get('[data-part="composer"]').element)).toBeGreaterThan(0); // back to its place, after the facts
+    wrapper.unmount();
+  });
+
   it('says who holds it, the level and how it opened in one line, the reason and the latest entry, with the team once', async () => {
     stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', notes: [{ id: 'n1', authorId: 'tomas', body: 'Lo reproduje', createdAt: '2026-10-13T12:00:00.000Z' }] })];
     const wrapper = panel(deskTicket());

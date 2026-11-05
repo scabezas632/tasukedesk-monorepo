@@ -90,8 +90,11 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   let movedTo: EventTarget | null = null;
   // A press on a disabled control (this arrow, pressed again) moves nobody on, yet the browser hands the focus to the page around it: that is dropped, so the focus counts as lost.
   let pressedDisabled = false;
+  // A mouse press elsewhere moves on too: on blank space no focus event follows, and the body is where the focus stays; on a control its focus event follows and wins. A press on the window's scrollbar (its
+  // target is <html>) and a touch that may start a scroll move nobody on.
   const notePress = (press: PointerEvent): void => {
     pressedDisabled = press.target instanceof Element && press.target.closest(':disabled') !== null;
+    if (!pressedDisabled && press.pointerType === 'mouse' && press.target !== document.documentElement) movedTo = document.body;
   };
   const noteKey = (): void => {
     pressedDisabled = false;

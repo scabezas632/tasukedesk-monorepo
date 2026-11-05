@@ -482,6 +482,18 @@ describe('the rows of the escalations of a ticket', () => {
     expect(readEscalationRows('ada', 'tk1', memory({ 'tasuke.ticket.escalation-rows.ada.tk1': stored }))).toEqual({});
   });
 
+  it('survives a browser that denies the storage on reading the global itself', () => {
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => { throw new DOMException('denied', 'SecurityError'); } });
+    try {
+      expect(readEscalationRows('ada', 'tk1')).toEqual({});
+      expect(() => storeEscalationRows('ada', 'tk1', { e1: true })).not.toThrow();
+    } finally {
+      if (own === undefined) Reflect.deleteProperty(globalThis, 'sessionStorage');
+      else Object.defineProperty(globalThis, 'sessionStorage', own);
+    }
+  });
+
   it('survives a storage that refuses', () => {
     const refusing = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(readEscalationRows('ada', 'tk1', refusing)).toEqual({});

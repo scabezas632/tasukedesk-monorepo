@@ -174,6 +174,7 @@ test.describe('the escalations in the ticket', () => {
     await send.click();
     await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.IN_PROGRESS'));
     await expect(asked).toHaveCount(0);
+    await expect(escalation.getByRole('textbox')).toBeFocused(); // the agent keeps their place: the send button is off with the field empty
     await expect(toggle(escalation)).toHaveAttribute('aria-expanded', 'true'); // not closed under the agent who just answered
     await expect(escalation.locator('[data-part="last-activity"]')).toContainText('Firefox');
     await expect(detail(page)).toContainText('Desde ayer no puedo exportar'); // the conversation is still there

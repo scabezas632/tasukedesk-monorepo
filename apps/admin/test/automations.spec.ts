@@ -247,6 +247,42 @@ test.describe('automation rules of a product', () => {
       await saved(page, arrow);
       await expect(page.locator('main')).toBeFocused();
     });
+
+    /** A blank place outside the page that cannot take the focus. */
+    const addBlank = (page: Page): Promise<void> =>
+      page.evaluate(() => {
+        const blank = document.createElement('div');
+        blank.id = 'blank';
+        blank.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 40px; height: 40px; z-index: 9999';
+        document.body.append(blank);
+      });
+
+    test('leaves the focus on nothing after a press on blank space outside the page', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await addBlank(page);
+      await page.locator('#blank').click();
+      release();
+      await saved(page, arrow);
+      await expect(arrow).not.toBeFocused();
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    });
+
+    test('gives the focus back to the arrow after a press on the scrollbar of the window', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+      release();
+      await saved(page, arrow);
+      await expect(arrow).toBeFocused();
+    });
+
+    test('gives the focus back to the arrow after a touch that may start a scroll', async ({ page }) => {
+      const { arrow, release } = await heldSave(page);
+      await addBlank(page);
+      await page.locator('#blank').evaluate((blank) => blank.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+      release();
+      await saved(page, arrow);
+      await expect(arrow).toBeFocused();
+    });
   });
 
   test('sends the focus to a button that is still there when the editor closes or a delete is confirmed', async ({ page }) => {
