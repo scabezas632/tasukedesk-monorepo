@@ -83,6 +83,7 @@ const SECTIONS = [
   'domain-stamp',
   'domain-note',
   'domain-tasu',
+  'domain-auth-frame',
   'domain-conflict',
 ] as const;
 

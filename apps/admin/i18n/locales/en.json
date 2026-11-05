@@ -9,6 +9,37 @@
       "endedTitle": "Your session ended",
       "endedText": "For safety, a session closes after a while or when an administrator ends it. Sign in again to keep working."
     },
+    "greeting": {
+      "night": {
+        "upEarly": "Up early?",
+        "longNight": "Long night?",
+        "onCall": "On call"
+      },
+      "morning": {
+        "goodMorning": "Good morning",
+        "coffee": "Coffee in hand?",
+        "letsGo": "Let's get going"
+      },
+      "midday": {
+        "lunch": "Had lunch yet?",
+        "enjoyYourMeal": "Enjoy your meal",
+        "halfway": "Halfway through the day"
+      },
+      "afternoon": {
+        "goodAfternoon": "Good afternoon",
+        "lastPush": "One last push",
+        "howIsItGoing": "How's the afternoon going?"
+      },
+      "evening": {
+        "ticketNight": "A night of tickets?",
+        "goodEvening": "Good evening",
+        "nightShift": "Night shift"
+      },
+      "special": {
+        "mondayMorning": "A new week",
+        "fridayAfternoon": "Almost the weekend"
+      }
+    },
     "logout": {
       "action": "Sign out"
     },
@@ -3331,6 +3362,10 @@
       "domain-tasu": {
         "title": "Tasu",
         "text": "The mascot, only at key moments: login, inbox zero, no results, errors, an empty product and a session that ended. Never in a working row."
+      },
+      "domain-auth-frame": {
+        "title": "Open planner",
+        "text": "The frame of the screens before sign-in: the indigo cover with the mark, today's date and Tasu, and the page with the title, the notice and the form. From 48rem wide the cover is a column; narrower, a strip on top. No seals, tape or texture."
       }
     },
     "tokens": {
@@ -3517,6 +3552,10 @@
       "large": "The large hanko of the header",
       "restamp": "Stamp again",
       "restampCaption": "A status change stamps the seal again"
+    },
+    "authFrame": {
+      "signIn": "Sign in, with the greeting of the hour",
+      "ended": "Session ended: the notice sits on the page and Tasu rests"
     }
   },
   "organization": {

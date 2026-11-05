@@ -16,6 +16,7 @@
   --color-rail-edge-current: #ff7d61; /* the coral inset edge of the page you are on */
   --color-focus-on-rail: #ffffff; /* the focus ring where the ground is navy: the action navy would vanish */
   --color-work-edge: rgb(255 255 255 / 0.6); /* the thin light edge where the work area tucks under the rail's strip: a drawn line, not an elevation */
+  --color-spine: rgb(23 37 84 / 0.18); /* the fold where the page of the sign-in frame meets its indigo cover: a drawn shade fading into the paper, not an elevation */
   /* The layers, from back to front: the rail, the canvas (ground), the raised surfaces (lists, cards, messages: --shadow-raised), the open ticket pane (--shadow-pane), and what pops above
      the page (dialogs, menus, toasts: --shadow-pop). Every surface is white; the layer is told by its shadow, never by a new color. */
   --color-ground: #eceff6; /* the canvas: a plain page tinted towards indigo, a step darker than the surfaces so each one reads as its own block. Never a pattern */
@@ -148,7 +149,7 @@
   /* Three levels of elevation, tinted with the rail's indigo (never black). Rows never carry one: a selected row is a wash. */
   --shadow-raised: 0 1px 2px rgb(23 37 84 / 0.06), 0 6px 16px -6px rgb(23 37 84 / 0.12); /* lists, cards, messages on the canvas */
   --shadow-pane: 0 2px 4px rgb(23 37 84 / 0.06), 0 22px 44px -14px rgb(23 37 84 / 0.26); /* the open ticket pane, the highest layer of the page */
-  --shadow-pop: 0 12px 28px rgb(23 37 84 / 0.22), 0 2px 6px rgb(23 37 84 / 0.12); /* above the page: dialogs, menus, the product switcher, toasts, the login card */
+  --shadow-pop: 0 12px 28px rgb(23 37 84 / 0.22), 0 2px 6px rgb(23 37 84 / 0.12); /* above the page: dialogs, menus, the product switcher, toasts */
   --focus-ring: 3px solid var(--color-focus);
   --focus-offset: 2px;
 
@@ -192,6 +193,7 @@
   --color-rail-edge-current: #ff7d61;
   --color-focus-on-rail: #eef1fb;
   --color-work-edge: rgb(170 182 232 / 0.14);
+  --color-spine: rgb(8 6 4 / 0.55); /* the warm near-black of the dark shadows: an indigo shade would vanish on the dark paper */
   --color-ground: #161412; /* the canvas: warm sumi ink, no longer tinted towards indigo (ADR-0100) */
   --color-surface: #201d1a;
   --color-surface-pane: #26221e; /* the open ticket pane: a lighter step of the same ink */

@@ -5,8 +5,10 @@ import type { ThemePreference } from '../../utils/theme-preference';
 /**
  * The agent's theme: Sistema, Claro or Oscuro (ADR-0097 §3, §4). A native select, like the language beside it on the rail, so the current option reaches assistive technology by itself. Its label stays
  * visible: unlike a language written in its own name, «Sistema» alone does not say what it chooses.
+ * `onCover`: at the foot of the sign-in frame (ADR-0101). Where the frame's cover is a column it takes the look of the rail, whose indigo the cover shares; where the cover is the strip of a
+ * phone the selector sits at the foot of the page, on the paper, and keeps its plain look. The frame is the `auth-frame` container, so the look follows the frame's width, not the screen's.
  */
-withDefaults(defineProps<{ modelValue: ThemePreference; onRail?: boolean }>(), { onRail: false });
+withDefaults(defineProps<{ modelValue: ThemePreference; onRail?: boolean; onCover?: boolean }>(), { onRail: false, onCover: false });
 const emit = defineEmits<{ 'update:modelValue': [preference: ThemePreference] }>();
 const { t } = useI18n();
 
@@ -19,7 +21,7 @@ function changed(event: Event): void {
 <template>
   <label
     class="theme-select"
-    :class="{ 'theme-select--rail': onRail }"
+    :class="{ 'theme-select--rail': onRail, 'theme-select--cover': onCover }"
     data-part="theme"
   >
     <span class="theme-select__label">{{ t('shell.theme.label') }}</span>
@@ -70,5 +72,23 @@ function changed(event: Event): void {
 
 .theme-select--rail option {
   color: var(--color-ink);
+}
+
+/* The cover of the sign-in frame as a column (AuthFrame, from 48rem of frame): the rail's look, written again because a container query cannot share a selector list with the rail's rules. */
+@container auth-frame (min-width: 48rem) {
+  .theme-select--cover .theme-select__label {
+    color: var(--color-rail-muted);
+  }
+
+  .theme-select--cover .theme-select__control {
+    color: var(--color-rail-ink);
+    background: var(--color-rail-hover) var(--chevron-down-on-rail) no-repeat right 0.5rem center / 1rem;
+    border: 1px solid var(--color-rail-edge);
+    border-radius: var(--radius-sm);
+  }
+
+  .theme-select--cover option {
+    color: var(--color-ink);
+  }
 }
 </style>

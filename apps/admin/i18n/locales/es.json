@@ -9,6 +9,37 @@
       "endedTitle": "Tu sesión terminó",
       "endedText": "Por seguridad, la sesión se cierra tras un tiempo o cuando un administrador la termina. Vuelve a entrar para seguir trabajando."
     },
+    "greeting": {
+      "night": {
+        "upEarly": "¿Madrugando?",
+        "longNight": "¿Noche larga?",
+        "onCall": "Turno de guardia"
+      },
+      "morning": {
+        "goodMorning": "Buenos días",
+        "coffee": "¿Ya con el café?",
+        "letsGo": "Arrancamos"
+      },
+      "midday": {
+        "lunch": "¿Ya almorzaste?",
+        "enjoyYourMeal": "Buen provecho",
+        "halfway": "Mitad del día"
+      },
+      "afternoon": {
+        "goodAfternoon": "Buenas tardes",
+        "lastPush": "Último empujón",
+        "howIsItGoing": "¿Cómo va la tarde?"
+      },
+      "evening": {
+        "ticketNight": "¿Noche de tickets?",
+        "goodEvening": "Buenas noches",
+        "nightShift": "Turno nocturno"
+      },
+      "special": {
+        "mondayMorning": "Nueva semana",
+        "fridayAfternoon": "Ya casi es fin de semana"
+      }
+    },
     "logout": {
       "action": "Cerrar sesión"
     },
@@ -3331,6 +3362,10 @@
       "domain-tasu": {
         "title": "Tasu",
         "text": "La mascota, solo en los momentos clave: inicio de sesión, bandeja al día, sin resultados, errores, un producto vacío y la sesión terminada. Nunca en una fila de trabajo."
+      },
+      "domain-auth-frame": {
+        "title": "Agenda abierta",
+        "text": "El marco de las pantallas antes de entrar: la tapa índigo con la marca, la fecha del día y Tasu, y la página con el título, el aviso y el formulario. Desde 48 rem de ancho la tapa es una columna; más angosta, una franja arriba. Sin sellos, cinta ni textura."
       }
     },
     "tokens": {
@@ -3517,6 +3552,10 @@
       "large": "Sello grande del encabezado",
       "restamp": "Estampar de nuevo",
       "restampCaption": "Un cambio de estado estampa el sello otra vez"
+    },
+    "authFrame": {
+      "signIn": "Iniciar sesión, con el saludo de la hora",
+      "ended": "Sesión terminada: el aviso va en la página y Tasu descansa"
     }
   },
   "organization": {

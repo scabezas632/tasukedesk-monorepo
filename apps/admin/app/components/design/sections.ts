@@ -32,5 +32,6 @@ export const SECTIONS: ReadonlyArray<{ readonly id: string; readonly group: Grou
   { id: 'domain-stamp', group: 'domain' },
   { id: 'domain-note', group: 'domain' },
   { id: 'domain-tasu', group: 'domain' },
+  { id: 'domain-auth-frame', group: 'domain' },
   { id: 'domain-conflict', group: 'domain' },
 ];

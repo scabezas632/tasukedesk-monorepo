@@ -5,6 +5,8 @@ import UiButton from '../ui/UiButton.vue';
 import UiTasu from '../ui/UiTasu.vue';
 import type { TasuPose } from '../ui/UiTasu.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
+import AuthFrame from '../auth/AuthFrame.vue';
 import DiscardStamp from '../tickets/DiscardStamp.vue';
 import InternalNote from '../tickets/InternalNote.vue';
 import PriorityTape from '../tickets/PriorityTape.vue';
@@ -136,6 +138,47 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
     </DesignRow>
   </DesignSection>
 
+  <DesignSection id="domain-auth-frame">
+    <DesignSpecimen :caption="t('design.authFrame.signIn')">
+      <AuthFrame
+        class="frame-specimen"
+        :title="t('auth.login.title')"
+        pose="hello"
+        :now="NOW"
+        embedded
+      >
+        <template #kicker>
+          {{ t('auth.greeting.morning.goodMorning') }}
+        </template>
+        <UiButton>
+          {{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}
+        </UiButton>
+      </AuthFrame>
+    </DesignSpecimen>
+    <DesignSpecimen :caption="t('design.authFrame.ended')">
+      <AuthFrame
+        class="frame-specimen"
+        :title="t('auth.login.title')"
+        pose="resting"
+        :now="NOW"
+        embedded
+      >
+        <template #notice>
+          <UiNotice
+            tone="warning"
+            :title="t('auth.login.endedTitle')"
+            silent
+          >
+            {{ t('auth.login.endedText') }}
+          </UiNotice>
+        </template>
+        <UiButton>
+          {{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}
+        </UiButton>
+      </AuthFrame>
+    </DesignSpecimen>
+  </DesignSection>
+
   <DesignSection id="domain-conflict">
     <DesignRow>
       <DesignSpecimen :caption="t('design.caption.blockedMove')">
@@ -154,3 +197,10 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
     </DesignRow>
   </DesignSection>
 </template>
+
+<style scoped>
+/* The frame takes the whole stage, so its own width decides between the column cover and the phone's strip. */
+.frame-specimen {
+  flex: 1 1 100%;
+}
+</style>
