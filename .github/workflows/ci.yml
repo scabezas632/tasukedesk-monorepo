@@ -68,12 +68,13 @@ jobs:
           out="${GITHUB_OUTPUT:-/dev/stdout}"
 
           # End-to-end suites, one matrix job each: every package that defines `test:e2e` must be listed. Timeouts: setup
-          # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the suites took: API over
-          # 8.5 min, panel 4.5 min, widget 1 min, dev-seed 0.5 min. Every suite but the API's starts the API and the
-          # development identity provider from their builds, so a change to either runs it too.
+          # takes about 1 min (install, browser), plus the builds on a turbo cache miss; the last runs took: API job 24 min
+          # of its former limit of 25, panel job 12 min on 0.6.0 and then cut at its former limit of 15; the suites took:
+          # widget 1 min, dev-seed 0.5 min. Every suite but the API's starts the API and the development identity provider
+          # from their builds, so a change to either runs it too.
           suites='[
-            {"suite": "api", "package": "api", "browser": false, "timeout": 25},
-            {"suite": "panel", "package": "admin", "browser": true, "timeout": 15},
+            {"suite": "api", "package": "api", "browser": false, "timeout": 30},
+            {"suite": "panel", "package": "admin", "browser": true, "timeout": 25},
             {"suite": "widget", "package": "@tasuke/widget", "browser": true, "timeout": 10},
             {"suite": "dev-seed", "package": "dev-seed", "browser": false, "timeout": 10}
           ]'
