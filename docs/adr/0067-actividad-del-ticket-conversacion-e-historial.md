@@ -4,6 +4,8 @@
 - Implementación: Completa
 - Decidida por: el dueño del producto (decisión de producto del 2026-10-18)
 - Fecha: 2026-10-18
+- Modificada por: [ADR-0098](0098-derivaciones-en-el-ticket-como-filas-y-selector-sobre-la-actividad.md) (el selector
+  queda directamente sobre la actividad, no al pie de la cabecera)
 - Complementa a: [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (la «línea de tiempo del ticket» que nombra y
   nunca se construyó), [ADR-0066](0066-vincular-varios-tickets-a-una-derivacion.md) (§6: vincular y desvincular llegan
   hoy solo a la auditoría)
@@ -128,6 +130,8 @@ Detalles de la implementación que precisan lo decidido arriba.
 
 - **Selector** (§1, §9): está al pie de la cabecera del ticket, no encima de la conversación, porque la prueba del
   diseño en el teléfono exige que el primer mensaje quede justo debajo de la cabecera.
+  > Modificado por [ADR-0098](0098-derivaciones-en-el-ticket-como-filas-y-selector-sobre-la-actividad.md): el selector
+  > está directamente sobre la actividad, debajo de la cabecera, sus avisos y las derivaciones.
 - **Textos** (§9): las claves son `tickets.activity.<TYPE>.*` (`summary` para la línea y `detail` para lo desplegado),
   con el `type` del contrato en mayúsculas.
 - **Vista elegida** (§1, §9): se guarda por agente en este navegador, con la clave
