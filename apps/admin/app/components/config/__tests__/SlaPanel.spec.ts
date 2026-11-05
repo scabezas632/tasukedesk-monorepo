@@ -48,6 +48,8 @@ describe('the SLA configuration of a product (ADR-0058)', () => {
     const card = wrapper.get('[data-part="sla-measurement"]');
     expect(card.classes()).toContain('cfg-card');
     expect(card.get('h2').text()).toBe(sla.measurementTitle);
+    expect(sla.measurementPurpose).toBeTruthy();
+    expect(card.get('[data-part="card-purpose"]').text()).toBe(sla.measurementPurpose);
     expect(card.find('[data-part="sla-enabled"]').exists()).toBe(true);
   });
 

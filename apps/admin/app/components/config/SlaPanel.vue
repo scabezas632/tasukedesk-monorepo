@@ -116,9 +116,17 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
         data-part="sla-measurement"
       >
         <header class="sla__head">
-          <h2>
-            {{ t('config.sla.measurementTitle') }}
-          </h2>
+          <div class="sla__heading">
+            <h2>
+              {{ t('config.sla.measurementTitle') }}
+            </h2>
+            <p
+              class="sla__note"
+              data-part="card-purpose"
+            >
+              {{ t('config.sla.measurementPurpose') }}
+            </p>
+          </div>
           <UiStateTag :state="settings.enabled ? 'on' : 'off'" />
         </header>
         <div class="sla__switches">
@@ -310,10 +318,15 @@ async function send(request: UpdateProductSlaRequest): Promise<void> {
 
 .sla__head {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-3);
+}
+
+.sla__heading {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .sla__head h2 {
