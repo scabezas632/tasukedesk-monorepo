@@ -83,8 +83,11 @@ Lo fijan `contrast.spec.ts`, `layers.spec.ts` y `dark-theme.spec.ts`. Los pares 
   sobre la capa, donde mide 6.18:1 o más (fila elegida). Ningún control de acción llena dibuja el anillo hacia adentro.
 - El texto de acción mide 6.18:1 o más en todas las capas.
 - La palabra del sello cerrado mide 4.65:1 sobre la fila elegida, y el borde de control 3.69:1.
-- Las palabras de un aviso (toast) pasan a ser la superficie sobre la tinta (13.51:1), porque la tinta sobre la acción ahora
-  es blanca.
+- Las palabras de un aviso (toast) pasan a ser la superficie base sobre la tinta (13.51:1), porque la tinta sobre la acción
+  ahora es blanca. Las lleva `--color-toast-ink`, un alias de la superficie escrito en `:root`: se resuelve allí, así que una
+  capa que cambia `--color-surface` para sí misma (un diálogo, el panel del ticket) no lo alcanza.
+- El foco fuera del riel es `--color-focus-on-surface`. La lista de la campana, que vive en el riel y flota sobre la página,
+  vuelve a ese foco en lugar de usar el color de acción.
 
 ## Consecuencias
 - Cada uso de la acción como texto o línea tiene que elegir `--color-action-text`. Un uso nuevo que se quede con

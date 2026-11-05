@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { declarationsOf, findFilledActionFocus, keepsRingOff } from '../../../../shared/action-roles';
-import { LAYERS, over, paletteOf, ratio, strokeOf, THEMES } from './theme-palette';
+import { declarationsOf, findFilledActionFocus, keepsRingOff, stylesOf } from '../../../../shared/action-roles';
+import { LAYERS, over, paletteOf, ratio, rootTokens, strokeOf, THEMES } from './theme-palette';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -48,8 +48,12 @@ describe.each(THEMES)('the colors as text and graphics, in the %s theme', (theme
     expect(raw('--focus-offset')).toMatch(/^[1-9]\d*px$/);
   });
 
-  it('keeps the words of a toast at 4.5:1: the surface on the ink', () => {
-    expect(ratio(hex('--color-surface'), hex('--color-ink'))).toBeGreaterThanOrEqual(4.5);
+  // The toast's words are --color-toast-ink, an alias of the surface written on :root, so it holds the base surface wherever the toast sits: a layer that lifts --color-surface on itself
+  // (a dialog, the pane) never reaches it.
+  it('keeps the words of a toast at 4.5:1: the base surface on the ink', () => {
+    expect(rootTokens().get('--color-toast-ink')).toBe('var(--color-surface)');
+    expect(hex('--color-toast-ink')).toBe(hex('--color-surface'));
+    expect(ratio(hex('--color-toast-ink'), hex('--color-ink'))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps the words of the rail at 4.5:1 and its focus ring at 3:1', () => {
@@ -112,5 +116,21 @@ describe('the focus ring of a control filled with the action', () => {
     const base = declarationsOf(readFileSync(`${APP}assets/css/base.css`, 'utf8'), 'assets/css/base.css').filter(({ selector }) => selector === ':focus-visible');
     expect(base.find(({ property }) => property === 'outline-offset')?.value).toBe('var(--focus-offset)');
     expect(base.find(({ property }) => property === 'outline')?.value).toBe('var(--focus-ring)');
+  });
+});
+
+/** The tokens a component sets on itself for its children: a ring is one of the two focus colours, and the toast's words never follow a lifted surface. */
+describe('the colours a component sets for what lies in it', () => {
+  const overrides = stylesOf(APP).flatMap(({ file, source }) => declarationsOf(source, file).map((declaration) => ({ file, ...declaration })));
+
+  it('rings with the focus of the rail or of the surfaces, never with another colour', () => {
+    const rings = overrides.filter(({ property }) => property === '--color-focus');
+    expect(rings.length).toBeGreaterThan(0);
+    expect(rings.filter(({ value }) => !['var(--color-focus-on-rail)', 'var(--color-focus-on-surface)'].includes(value)).map(({ file, selector, value }) => `${file} ${selector}: ${value}`)).toEqual([]);
+  });
+
+  it('writes the words of a toast in the toast ink', () => {
+    const toast = overrides.filter(({ file, selector }) => file === 'components/ui/UiToastRegion.vue' && selector === '.toast');
+    expect(toast.find(({ property }) => property === 'color')?.value).toBe('var(--color-toast-ink)');
   });
 });

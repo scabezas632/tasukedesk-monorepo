@@ -111,6 +111,7 @@ describe('the Sumi y añil palette of the dark theme', () => {
     '--color-action-ink': '#ffffff',
     '--color-action-text': '#9aa8ff',
     '--color-focus': '#9aa8ff',
+    '--color-focus-on-surface': '#9aa8ff',
     '--seal-open': '#9aa8ff',
     '--seal-hold': '#c4b79c',
     '--seal-closed': '#9c958a',

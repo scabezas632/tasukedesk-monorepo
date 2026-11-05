@@ -25,6 +25,8 @@
   --color-surface-sunken: #f4f6fa;
   --color-selected: #e4eaf9; /* the solved seal's word is 4.52:1 on it, the tightest pair of the panel (tests: layers.spec.ts) */ /* the selected row of a list: a wash and nothing else. The inset action ring belongs to keyboard focus alone, so j/k focus and the open ticket never look alike */
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
+  /* The words of a toast: the base surface on the ink. Written on :root, the alias is resolved there, so a layer that lifts --color-surface on itself (a dialog, the pane) never reaches a toast */
+  --color-toast-ink: var(--color-surface);
   --color-line: #e2e6ee; /* a rule between rows and inside a card */
   --color-line-tint: rgb(23 37 84 / 0.06); /* the faint indigo edge of a raised surface or the pane: the shadow does the separating, the edge only keeps it crisp */
   --color-line-strong: #76839a; /* 3.9:1 on white, 3.3:1 on the canvas: the edge of a control */
@@ -42,7 +44,8 @@
   --color-action-hover: #172e6e;
   --color-action-ink: #ffffff;
   --color-action-text: var(--color-action);
-  --color-focus: #1e3a8a;
+  --color-focus-on-surface: #1e3a8a; /* the ring on every layer off the rail; a component under the rail's ring sets --color-focus back to it */
+  --color-focus: var(--color-focus-on-surface);
 
   /* Priority tape (washi): flat, slightly translucent. The ramp is one coral family from solid to light, then amber and blue, so the four read as one scale.
      Ink on the tape composited over white, the ground, the selected row and the sunken surface: URG 4.6:1 (white), ALTA 7.7:1, NORM 8.3:1, BAJA 7.6:1. */
@@ -212,7 +215,7 @@
   --color-action-hover: #3f4fc4;
   --color-action-ink: #ffffff;
   --color-action-text: #9aa8ff;
-  --color-focus: #9aa8ff; /* 6.2:1 or more on every layer; around a filled action it lies on the layer, past --focus-offset */
+  --color-focus-on-surface: #9aa8ff; /* 6.2:1 or more on every layer; around a filled action it lies on the layer, past --focus-offset */
 
   /* Priority tape: the same ramp, from a bright vermilion strip to deep washes with light inks, nearly opaque because the ground under it is dark */
   --tape-alpha: 0.96;
