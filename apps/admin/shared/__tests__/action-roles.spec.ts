@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { ACTION_LINE_ALLOWED, findActionAsLine, findActionAsLineIn, staleAllowancesIn } from '../action-roles';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ACTION_LINE_ALLOWED, findActionAsLine, findActionAsLineIn, findFilledActionFocus, staleAllowancesIn } from '../action-roles';
 
 const APP = fileURLToPath(new URL('../../app', import.meta.url));
 const vue = (style: string) => `<template>\n  <div />\n</template>\n\n<style scoped>\n${style}\n</style>\n`;
@@ -49,5 +52,48 @@ describe('the action fill used as text or a line', () => {
   it('gives a reason for every allowed use, and keeps no allowance that matches nothing', () => {
     for (const entry of ACTION_LINE_ALLOWED) expect(entry.reason.length, `${entry.file} ${entry.selector}`).toBeGreaterThan(20);
     expect(staleAllowancesIn(APP)).toEqual([]);
+  });
+});
+
+/** The focus rules that can reach a control filled with the action, read across every stylesheet of an app. */
+describe('the focus rules of a control filled with the action', () => {
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+  function app(files: Record<string, string>): string {
+    const root = mkdtempSync(join(tmpdir(), 'action-focus-'));
+    roots.push(root);
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), content);
+    }
+    return root;
+  }
+  const ringsOf = (root: string): string[] => findFilledActionFocus(root).flatMap(({ filled, rings }) => rings.map((ring) => `${filled} <- ${ring.file} ${ring.selector} ${ring.offset ?? ''}`.trim()));
+
+  it('sees a ring set in another stylesheet, under an ancestor, through the BEM block of the filled modifier', () => {
+    const root = app({
+      'components/Button.vue': vue('.btn--action { background: var(--color-action); }'),
+      'components/Toolbar.vue': vue('.toolbar .btn:focus-visible { outline-offset: -2px; }'),
+    });
+    expect(ringsOf(root)).toEqual(['.btn--action <- components/Toolbar.vue .toolbar .btn:focus-visible -2px']);
+  });
+
+  it('sees a focus rule whose subject names no class, which may match the control', () => {
+    const root = app({ 'components/Go.vue': vue('.go { background-color: var(--color-action, #000); }'), 'assets/css/base.css': 'button:focus-visible { outline-offset: 0; }' });
+    expect(ringsOf(root)).toEqual(['.go <- assets/css/base.css button:focus-visible 0']);
+  });
+
+  it('sees an inset ring drawn with a shadow, and ignores a focus rule of another class', () => {
+    const root = app({
+      'components/Go.vue': vue('.go { background: var(--color-action); }\n.go:focus-visible { box-shadow: inset 0 0 0 2px var(--color-focus); }\n.row:focus-visible { outline-offset: -3px; }'),
+    });
+    expect(findFilledActionFocus(root)).toEqual([{ file: 'components/Go.vue', filled: '.go', rings: [{ file: 'components/Go.vue', selector: '.go:focus-visible', insetShadow: true }] }]);
+  });
+
+  it('skips what is not a control: a selection, the root', () => {
+    const root = app({ 'assets/css/base.css': '::selection { background: var(--color-action); }\nhtml { background: var(--color-action); }' });
+    expect(findFilledActionFocus(root)).toEqual([]);
   });
 });

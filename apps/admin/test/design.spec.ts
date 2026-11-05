@@ -122,6 +122,40 @@ test.describe('the component catalog, in development', () => {
     expect(problems).toEqual([]);
   });
 
+  // ADR-0100: the ring of a control filled with the action lies past --focus-offset, on the layer, never on the fill (2.49:1 in dark). The stylesheets are read by contrast.spec.ts; this reads
+  // the ring the browser computes for every control of the catalog filled with the action, whatever classes its template gives it.
+  test('draws the focus ring of every control filled with the action off the control, as the browser computes it', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    const count = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.background = 'var(--color-action)';
+      document.body.append(probe);
+      const action = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const filled = [...document.querySelectorAll<HTMLElement>('[data-design-catalog] :is(button, a[href])')].filter((element) => getComputedStyle(element).backgroundColor === action && !element.matches(':disabled') && element.checkVisibility());
+      filled.forEach((element, index) => element.setAttribute('data-filled-action', String(index)));
+      return filled.length; // the ones on view: a closed dialog's buttons are filled too, but nobody can reach them
+    });
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const control = page.locator(`[data-filled-action="${String(index)}"]`);
+      // A key first, so the page is in keyboard modality and the focus shows its ring, as it does for an agent who reaches the control with the keyboard.
+      await page.keyboard.press('Shift');
+      await control.focus();
+      await expect(control).toBeFocused();
+      const ring = await control.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { shown: element.matches(':focus-visible'), style: style.outlineStyle, offset: Number.parseFloat(style.outlineOffset), shadow: style.boxShadow };
+      });
+      const name = (await control.textContent())?.trim() ?? String(index);
+      expect(ring.shown, name).toBe(true);
+      expect(ring.style, name).not.toBe('none');
+      expect(ring.offset, name).toBeGreaterThan(0);
+      expect(ring.shadow, name).not.toContain('inset');
+    }
+  });
+
   test('draws every token of tokens.css from the stylesheet, so the catalog never drifts', async ({ page }) => {
     test.setTimeout(240_000);
     await open(page);

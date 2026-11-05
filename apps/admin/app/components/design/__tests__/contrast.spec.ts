@@ -42,7 +42,7 @@ describe.each(THEMES)('the colors as text and graphics, in the %s theme', (theme
   });
 
   // The accepted pair (ADR-0100): the ring against the action fill is 1:1 in light (one indigo) and 2.49:1 in dark. Neither is drawn, because the ring is never on the fill: it lies past
-  // --focus-offset, on the layer (the spec below proves no filled control pulls it in), where it holds 3:1 or more.
+  // --focus-offset, on the layer (the specs below read the stylesheets, and design.spec.ts the computed ring of the catalog's filled controls), where it holds 3:1 or more.
   it('accepts the focus ring against the action fill only because the ring never lies on it', () => {
     expect(ratio(hex('--color-focus'), hex('--color-action'))).toBeCloseTo(theme === 'light' ? 1 : 2.49, 2);
     expect(raw('--focus-offset')).toMatch(/^[1-9]\d*px$/);
@@ -97,7 +97,11 @@ describe('the graphics that only the dark theme holds to 3:1', () => {
   });
 });
 
-/** Where the focus ring of a control filled with the action lies: past --focus-offset, on the layer, so the 2.49:1 ring-on-fill pair of dark is never drawn. */
+/**
+ * Where the focus ring of a control filled with the action lies: past --focus-offset, on the layer, so the 2.49:1 ring-on-fill pair of dark is never drawn. Read from the stylesheets: every focus
+ * rule of every component and stylesheet whose subject names a class of a filled rule (or the BEM block of its modifier), under any ancestor, or names no class at all. Not seen: a class a
+ * template adds beside the filled one; the browser check of design.spec.ts reads the computed ring of the catalog's filled controls for that.
+ */
 describe('the focus ring of a control filled with the action', () => {
   const filled = findFilledActionFocus(APP);
 
@@ -105,9 +109,9 @@ describe('the focus ring of a control filled with the action', () => {
     expect(filled.map(({ file, filled: selector }) => `${file} ${selector}`)).toContain('components/ui/UiButton.vue .btn--action');
   });
 
-  it('is never pulled in: no filled control has a focus rule with a zero or negative offset, or an inset ring', () => {
+  it('is not pulled in by any focus rule of any stylesheet that can reach a filled control: no zero or negative offset, no inset ring', () => {
     const inset = filled.flatMap(({ file, filled: selector, rings }) =>
-      rings.filter((ring) => ring.insetShadow || (ring.offset !== undefined && !keepsRingOff(ring.offset))).map((ring) => `${file} ${selector}: ${ring.selector} ${ring.offset ?? 'inset shadow'}`),
+      rings.filter((ring) => ring.insetShadow || (ring.offset !== undefined && !keepsRingOff(ring.offset))).map((ring) => `${file} ${selector}: ${ring.file} ${ring.selector} ${ring.offset ?? 'inset shadow'}`),
     );
     expect(inset).toEqual([]);
   });

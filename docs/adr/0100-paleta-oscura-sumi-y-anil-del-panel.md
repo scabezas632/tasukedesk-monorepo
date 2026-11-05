@@ -80,7 +80,11 @@ Lo fijan `contrast.spec.ts`, `layers.spec.ts` y `dark-theme.spec.ts`. Los pares 
 - La acción llena mide 3.02:1 sobre la superficie y **2.56:1 sobre la capa que flota** (diálogos y menús). Se acepta porque su
   texto blanco (5.56:1) la identifica.
 - El anillo de foco (`#9aa8ff`) mide 2.49:1 contra la acción llena, pero se dibuja a `--focus-offset` del control y queda
-  sobre la capa, donde mide 6.18:1 o más (fila elegida). Ningún control de acción llena dibuja el anillo hacia adentro.
+  sobre la capa, donde mide 6.18:1 o más (fila elegida). Dos pruebas lo sostienen. `contrast.spec.ts` lee todas las hojas
+  de estilo del panel: ninguna regla de foco cuyo sujeto nombre una clase de una regla con relleno de acción (o el bloque BEM
+  de su modificador), bajo cualquier ancestro, o no nombre ninguna clase, acerca el anillo con un desplazamiento nulo o
+  negativo ni con una sombra interior. No ve una clase que una plantilla agregue junto a la del relleno; para eso,
+  `design.spec.ts` lee en el navegador el anillo calculado de cada control con relleno de acción del catálogo.
 - El texto de acción mide 6.18:1 o más en todas las capas.
 - La palabra del sello cerrado mide 4.65:1 sobre la fila elegida, y el borde de control 3.69:1.
 - Las palabras de un aviso (toast) pasan a ser la superficie base sobre la tinta (13.51:1), porque la tinta sobre la acción
