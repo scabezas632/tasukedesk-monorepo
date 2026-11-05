@@ -19,7 +19,7 @@ const integrations = {
 };
 const mountNav = (props: Record<string, unknown>) => mount(SectionNav, { props: props as never, global: { stubs: { NuxtLink } } });
 
-// DESIGN.md, Target layout (2026-10-29): a section page lists its sibling pages beside the content (a list) or above it on a phone (a select).
+// DESIGN.md, Sections and sub-navigation (2026-11-05): a section page lists its sibling pages in one row above the title (links) or, on a phone, in a select.
 describe('the sub-navigation of a section', () => {
   it('is a navigation landmark named by its section, with a link to each page in order', () => {
     const wrapper = mountNav({ section: tickets, currentPath: '/product/workflow' });
@@ -46,14 +46,29 @@ describe('the sub-navigation of a section', () => {
     const wrapper = mountNav({ section: tickets, currentPath: '/product/workflow' });
     const select = wrapper.get('[data-part="section-select"] select');
     expect(wrapper.get('[data-part="section-select"] label').text()).toBe('Tickets');
+    expect(wrapper.get('[data-part="section-select"] label').classes()).toContain('sr-only');
     expect(select.findAll('option').map((option) => [option.text(), option.attributes('value')])).toEqual([
-      ['Estados', '/product/statuses'],
-      ['Flujo', '/product/workflow'],
-      ['SLA', '/product/sla'],
+      ['Tickets: Estados', '/product/statuses'],
+      ['Tickets: Flujo', '/product/workflow'],
+      ['Tickets: SLA', '/product/sla'],
     ]);
     expect((select.element as HTMLSelectElement).value).toBe('/product/workflow');
     await select.setValue('/product/sla');
     expect(wrapper.emitted('navigate')).toEqual([['/product/sla']]);
+  });
+
+  it('starts with the name of the section and ends with what the section belongs to', () => {
+    const wrapper = mountNav({ section: tickets, currentPath: '/product/workflow', scopeName: 'iBuilder' });
+    const row = wrapper.get('[data-part="section-row"]');
+    expect(row.get('nav [data-part="section-name"]').text()).toBe('Tickets');
+    expect(row.element.querySelector('nav')?.firstElementChild).toBe(row.get('[data-part="section-name"]').element);
+    expect(row.get('[data-part="section-scope"]').text()).toBe('iBuilder');
+    expect(row.element.lastElementChild).toBe(row.get('[data-part="section-scope"]').element);
+    expect(row.find('[role="tab"]').exists()).toBe(false);
+  });
+
+  it('leaves out the end of the row until there is something to name', () => {
+    expect(mountNav({ section: tickets, currentPath: '/product/workflow', scopeName: '' }).find('[data-part="section-scope"]').exists()).toBe(false);
   });
 
   it('shows nothing for a section with a single page', () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, provide, useId } from 'vue';
-import { sectionLabelKey } from '../../utils/navigation';
+import { computed, inject, provide, useId } from 'vue';
+import { SECTION_ROW_SHOWN, sectionLabelKey } from '../../utils/navigation';
 import type { SectionId } from '../../utils/navigation';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
@@ -9,7 +9,7 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
 /**
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for), the way up when the screen is inside another (`breadcrumb`, above the title in every state) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
- * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none); the description stays in every state, so a screen that failed or is
+ * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
  * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails.
  */
@@ -26,12 +26,16 @@ const { t } = useI18n();
 
 const sectionName = computed(() => (props.section === undefined ? '' : t(sectionLabelKey(props.section))));
 const place = computed(() => (props.audience === 'platform' ? [t('shell.platform.title'), sectionName.value].filter((part) => part !== '').join(' · ') : sectionName.value));
+const underRow = inject(SECTION_ROW_SHOWN, undefined);
 const actionsId = `cfg-actions-${useId()}`;
 provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
 </script>
 
 <template>
-  <section class="cfg">
+  <section
+    class="cfg"
+    :class="{ 'cfg--under-row': underRow }"
+  >
     <nav
       v-if="breadcrumb"
       class="cfg__crumbs"
@@ -48,7 +52,7 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
     <header class="cfg__head">
       <div class="cfg__title">
         <p
-          v-if="place || productName"
+          v-if="!underRow && (place || productName)"
           class="cfg__context"
           data-part="context"
         >
@@ -142,7 +146,6 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   display: grid;
   gap: var(--space-4);
   align-content: start;
-  max-width: 72rem;
   padding: var(--space-5) var(--space-5) var(--space-6);
 }
 
@@ -207,5 +210,10 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   .cfg {
     padding: var(--space-4) var(--space-3) var(--space-6);
   }
+}
+
+/* The row of the section stands where the context line would, with its own height above the title. */
+.cfg--under-row {
+  padding-block-start: var(--space-3);
 }
 </style>

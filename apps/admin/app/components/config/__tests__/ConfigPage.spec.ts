@@ -2,9 +2,10 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import es from '../../../../i18n/locales/es.json';
-import { defineComponent, h, nextTick } from 'vue';
+import { computed, defineComponent, h, nextTick } from 'vue';
 import ConfigPage from '../ConfigPage.vue';
 import ConfigPageAction from '../ConfigPageAction.vue';
+import { SECTION_ROW_SHOWN } from '../../../utils/navigation';
 
 const make = (props: Record<string, unknown> = {}) =>
   mount(ConfigPage, {
@@ -101,6 +102,18 @@ describe('the frame of a configuration screen', () => {
   it('names the product alone for a page that is a section of its own, and the organization and its section for a page of the organization', () => {
     expect(make().get('[data-part="context"]').text()).toBe('iBuilder');
     expect(make({ productName: '', audience: 'platform', section: 'access' }).get('[data-part="context"]').text().replace(/\s+/g, ' ')).toBe(`${es.shell.platform.title} · ${es.shell.platform.sections.access}`);
+  });
+
+  // DESIGN.md, Sections and sub-navigation: the section's row names the section and the product, so the line above the title would say them twice.
+  it('drops the context line under the row of a section, and the row closes the gap above the title', () => {
+    const under = (shown: boolean) => mount(ConfigPage, {
+      props: { title: 'Estados', productName: 'iBuilder', state: 'ready', section: 'tickets' },
+      global: { provide: { [SECTION_ROW_SHOWN as symbol]: computed(() => shown) } },
+    });
+    expect(under(true).find('[data-part="context"]').exists()).toBe(false);
+    expect(under(true).get('section.cfg').classes()).toContain('cfg--under-row');
+    expect(under(false).find('[data-part="context"]').exists()).toBe(true);
+    expect(under(false).get('section.cfg').classes()).not.toContain('cfg--under-row');
   });
 
   it('keeps what chooses the content under the header in every state', () => {

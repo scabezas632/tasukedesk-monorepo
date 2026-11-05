@@ -1,4 +1,5 @@
 import type { AgentMe } from '@tasuke/sdk';
+import type { ComputedRef, InjectionKey } from 'vue';
 
 /** The roles of a product, as the API names them in an agent's memberships. */
 export type ProductRole = AgentMe['memberships'][number]['role'];
@@ -115,11 +116,14 @@ export const SECTIONS = {
 } as const;
 export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];
 
-/** The words of a section, by its id: what the context line of its pages names. */
+/** The words of a section, by its id: what the context line names on a page with no row of the section (an agent who sees one page of it). */
 export const sectionLabelKey = (id: SectionId): string => [...SECTIONS.product, ...SECTIONS.platform].find((section) => section.id === id)?.labelKey ?? '';
 
 /** The entries of the organization that are work, not configuration: they join the queue views at the top of the rail (ADR-0082 §2 keeps who sees «Búsqueda de tickets»). */
 const WORK_ENTRIES: Readonly<Record<string, string>> = { search: 'shell.work.search' };
+
+/** Whether the layout shows the row of a section above the page: the row then says what the frame's context line would say. */
+export const SECTION_ROW_SHOWN: InjectionKey<ComputedRef<boolean>> = Symbol('section row shown');
 
 export interface NavSection {
   readonly id: SectionId;

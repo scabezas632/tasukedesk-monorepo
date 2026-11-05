@@ -4,8 +4,8 @@ import { productSection, sectionNav } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 /**
- * The navigation by sections (DESIGN.md, Target layout, 2026-10-29): one rail entry per section, and on the section's page a sub-navigation of its pages, a list beside the
- * content and a select above it on a phone. The old addresses of the team and personal quick replies open the one quick replies page on their scope.
+ * The navigation by sections (DESIGN.md, Sections and sub-navigation, 2026-11-05): one rail entry per section, and on the section's page a sub-navigation of its pages, a row above
+ * the title and a select above it on a phone. The old addresses of the team and personal quick replies open the one quick replies page on their scope.
  */
 test.describe('the sections of the panel', () => {
   test('a rail entry opens its section, whose sub-navigation moves between its pages @smoke', async ({ page }) => {
@@ -25,7 +25,8 @@ test.describe('the sections of the panel', () => {
     await expect(page.getByRole('heading', { level: 1, name: message('config.topics.title') })).toBeVisible();
     await expect(sectionNav(page).getByRole('link', { name: message('shell.product.topics') })).toHaveAttribute('aria-current', 'page');
     await expect(tickets).toHaveAttribute('aria-current', 'page'); // the section stays current while the agent moves inside it
-    await expect(page.locator('[data-part="context"]')).toContainText(message('shell.product.sections.tickets'));
+    await expect(page.locator('[data-part="section-name"]')).toHaveText(message('shell.product.sections.tickets'));
+    await expect(page.locator('[data-part="context"]')).toHaveCount(0);
   });
 
   test('a section with one page has no sub-navigation', async ({ page }) => {
@@ -44,12 +45,13 @@ test.describe('the sections of the panel', () => {
     await page.goto('/product/statuses');
     await expect(sectionNav(page)).toBeHidden();
     const select = page.locator('[data-part="section-select"]').getByLabel(message('shell.product.sections.tickets'));
+    const optionOf = (key: string): string => `${message('shell.product.sections.tickets')}: ${message(key)}`;
     await expect(select).toBeVisible();
     await expect(select).toHaveValue('/product/statuses');
     const selectBox = await select.boundingBox();
     const titleBox = await page.getByRole('heading', { level: 1 }).boundingBox();
     expect(selectBox!.y).toBeLessThan(titleBox!.y);
-    await select.selectOption({ label: message('shell.product.workflow') });
+    await select.selectOption({ label: optionOf('shell.product.workflow') });
     await expect(page).toHaveURL(/\/product\/workflow$/);
     await expect(page.getByRole('heading', { level: 1, name: message('config.workflow.title') })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

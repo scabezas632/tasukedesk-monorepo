@@ -4,7 +4,7 @@ import { message } from './messages';
 /** The areas of the rail that list sections (DESIGN.md, Target layout): one link per section, leading to its first page. */
 export const productSection = (page: Page): Locator => page.locator('[data-part="product-section"]');
 export const platformSection = (page: Page): Locator => page.locator('[data-part="platform-section"]');
-/** The sub-navigation of the section page on screen (the list beside the content; a phone has a select instead). */
+/** The sub-navigation of the section page on screen (the row above the title; a phone has a select instead). */
 export const sectionNav = (page: Page): Locator => page.locator('[data-part="section-nav"]');
 
 /** The section that lists each page of several, by the page's entry; a page missing here is a section of its own (Equipos, Agentes...). */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, useTemplateRef, watch } from 'vue';
+import { computed, provide, ref, toRef, useTemplateRef, watch } from 'vue';
 import type { LocationQueryRaw } from 'vue-router';
 import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
@@ -11,7 +11,7 @@ import { redirectToLogin } from '../utils/login-redirect';
 import { leavePanel } from '../utils/logout';
 import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
-import { currentSection } from '../utils/navigation';
+import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
 
 const { t, setLocale } = useI18n();
@@ -67,13 +67,16 @@ const retryWorkspace = (): Promise<unknown> => Promise.all([me.refresh(), produc
 /** SP-17: one bell at a time, where the shell's chrome is: the top bar on a phone or small tablet, the rail beside the mark elsewhere. */
 const compact = useMediaQuery('(max-width: 63.99rem)');
 
-/** DESIGN.md, Target layout: the page of a section with more than one page carries the section's sub-navigation beside it (above it on a phone). */
+/** DESIGN.md, Sections and sub-navigation: the page of a section with more than one page carries a row of the section's pages above its title (a select on a phone). */
 const section = computed(() => {
   const found = currentSection([...(navigation.value.product ?? []), ...(navigation.value.platform ?? [])], route.path);
   return found !== undefined && found.pages.length > 1 ? found : undefined;
 });
 
 const currentProductName = computed(() => productList.value.find((product) => product.id === productId.value)?.name ?? '');
+/** What the row names at its end: the product, or the organization for a section of the organization, which is about no product. */
+const sectionScope = computed(() => (navigation.value.platform?.some((entry) => entry.id === section.value?.id) === true ? t('shell.platform.title') : currentProductName.value));
+provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
 </script>
 
 <template>
@@ -153,27 +156,21 @@ const currentProductName = computed(() => productList.value.find((product) => pr
         v-if="firstSteps.data.value && route.path !== '/platform/first-steps'"
         :steps="firstSteps.data.value"
       />
-      <div
+      <SectionNav
         v-if="section"
-        class="shell__section"
-      >
-        <SectionNav
-          class="shell__subnav"
-          :section="section"
-          :current-path="route.path"
-          @navigate="(path: string) => navigateTo(path)"
-        />
-        <div class="shell__page">
-          <slot />
-        </div>
-      </div>
-      <slot v-else />
+        :section="section"
+        :current-path="route.path"
+        :scope-name="sectionScope"
+        @navigate="(path: string) => navigateTo(path)"
+      />
+      <slot />
     </main>
   </div>
 </template>
 
 <style scoped>
 .shell {
+  --topbar-height: 3.5rem;
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
   min-height: 100vh;
@@ -225,31 +222,6 @@ const currentProductName = computed(() => productList.value.find((product) => pr
   border-start-start-radius: var(--radius-work);
   box-shadow: inset 1px 1px 0 var(--color-work-edge);
   outline: none;
-}
-
-/* A section page: its sub-navigation in a column at the leading side of the content, the page beside it; on a phone the select sits above the page. */
-.shell__section {
-  display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
-  align-items: start;
-}
-
-.shell__subnav {
-  padding: var(--space-5) 0 var(--space-6) var(--space-5);
-}
-
-.shell__page {
-  min-width: 0;
-}
-
-@media (max-width: 47.99rem) {
-  .shell__section {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .shell__subnav {
-    padding: var(--space-4) var(--space-3) 0;
-  }
 }
 
 /* The rail runs on as a thin strip across the top of the work area and stays there while the page scrolls under it, so the work area always reads as tucked under the rail. */
@@ -309,7 +281,7 @@ const currentProductName = computed(() => productList.value.find((product) => pr
     position: sticky;
     top: 0;
     z-index: 30;
-    min-height: 3.5rem;
+    min-height: var(--topbar-height);
     padding-inline: var(--space-2);
     color: var(--color-rail-ink);
     background: var(--color-rail);

@@ -102,6 +102,9 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/platform/first-steps', surface: '.steps' },
 ];
 
+/** Where a screen ends at this width: the work area less the frame's inset, with or without a section's row. */
+const edgeAt = (width: number): number => width - (width < 768 ? 12 : 24);
+
 async function expectOneEdge(page: Page, screen: Screen, width: number): Promise<void> {
   const label = `${screen.path}${screen.tab === undefined ? '' : ` (${message(screen.tab)})`} at ${width.toString()}px`;
   await page.goto(screen.path);
@@ -110,6 +113,7 @@ async function expectOneEdge(page: Page, screen: Screen, width: number): Promise
   await expect.soft(page.locator(screen.surface).first(), label).toBeVisible();
   await expect.configure({ soft: true }).poll(async () => (await page.evaluate(measure, { tolerance: TOLERANCE, named: screen.surface })).strays, { message: label, timeout: 3_000 }).toEqual([]);
   expect.soft(await sidewaysOverflow(page), `${label}, sideways`).toBeLessThanOrEqual(0);
+  expect.soft((await page.evaluate(measure, { tolerance: TOLERANCE })).edge, `${label}, the one edge of every screen`).toBe(edgeAt(width));
 }
 
 async function workspaceWithEveryScreen(): Promise<{ world: Workspace; contactId: string }> {
@@ -128,7 +132,7 @@ test.describe('the right edge of a configuration screen', () => {
   test.describe.configure({ timeout: 300_000 });
 
   for (const [width, height] of WIDTHS) {
-    test(`header, tabs and surfaces end at one edge at ${width.toString()}px, with no sideways scroll`, async ({ page }) => {
+    test(`header, tabs and surfaces end at the same edge on every screen at ${width.toString()}px, with no sideways scroll`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const { world, contactId } = await workspaceWithEveryScreen();
       await signIn(page, world.agent);
