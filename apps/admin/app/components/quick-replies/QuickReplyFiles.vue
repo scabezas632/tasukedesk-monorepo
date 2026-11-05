@@ -7,6 +7,7 @@ import { problemMessageKey } from '../../utils/problem';
 import { bodyReasonKey } from '../../utils/rich-text';
 import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFileUrl } from '../../utils/quick-replies';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The own files of a saved quick reply (ADR-0080 §7): each with its size and what the scanner said (a pending or infected one is never inserted in a ticket), removed one
@@ -149,14 +150,13 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
         @change="add"
       >
     </div>
-    <p
+    <UiNotice
       v-if="error"
-      class="qr-files__error"
-      role="alert"
+      tone="error"
       data-part="quick-reply-files-error"
     >
       {{ t(errorKey(error)) }}
-    </p>
+    </UiNotice>
   </section>
 </template>
 
@@ -227,15 +227,5 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
 
 .qr-files__label {
   font-weight: 600;
-}
-
-.qr-files__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 </style>

@@ -54,15 +54,14 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
           >
             {{ t('auth.login.endedText') }}
           </UiNotice>
-          <p
+          <UiNotice
             v-if="failure"
-            class="login__error"
-            role="alert"
+            tone="error"
             data-testid="login-error"
           >
             {{ t(`errors.${failure.key}`) }}
             <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-          </p>
+          </UiNotice>
           <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
           <ul
             v-else
@@ -146,17 +145,6 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
   flex: 1 1 15rem;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.login__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-}
-
-.login__error {
-  font-weight: 600;
 }
 
 .login__providers {

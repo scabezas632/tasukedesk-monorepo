@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import ConfigDialog from '../config/ConfigDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 
@@ -84,14 +85,13 @@ function submit(): void {
         {{ t('escalations.link.truncated', { count: truncatedAt }) }}
       </p>
     </template>
-    <p
+    <UiNotice
       v-if="errorKey"
-      class="link-dialog__error"
-      role="alert"
+      tone="error"
       data-part="link-error"
     >
       {{ t(errorKey) }}
-    </p>
+    </UiNotice>
   </ConfigDialog>
 </template>
 
@@ -100,14 +100,5 @@ function submit(): void {
   margin: 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
-}
-
-/* A refusal: the red error ground and words, never color alone (as the configuration dialogs say theirs). */
-.link-dialog__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

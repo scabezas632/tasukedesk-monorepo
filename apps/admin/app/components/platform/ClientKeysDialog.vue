@@ -8,6 +8,7 @@ import { certificateState } from '../../utils/identity-providers';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The client keys of a `private_key_jwt` provider (docs/09): Tasuke signs its client assertions with them and publishes their public part. The organization registers either the public
@@ -194,14 +195,13 @@ async function remove(kid: string): Promise<void> {
     <p class="cfg-muted hint">
       {{ t('platform.providers.keys.rotationHelp') }}
     </p>
-    <p
+    <UiNotice
       v-if="action.error.value"
-      role="alert"
-      class="error"
+      tone="error"
       data-part="error"
     >
       {{ t(problemMessageKey(action.error.value, (key) => te(key))) }}
-    </p>
+    </UiNotice>
     <template #footer>
       <UiButton
         variant="quiet"
@@ -296,14 +296,5 @@ async function remove(kid: string): Promise<void> {
 
 .download:hover {
   background: var(--color-surface-sunken);
-}
-
-.error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 </style>

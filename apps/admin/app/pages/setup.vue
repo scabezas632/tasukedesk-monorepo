@@ -2,6 +2,7 @@
 import BrandLockup from '../components/shell/BrandLockup.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiInput from '../components/ui/UiInput.vue';
+import UiNotice from '../components/ui/UiNotice.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
 
 /**
@@ -79,15 +80,14 @@ const message = computed(() => {
               autocomplete="one-time-code"
               required
             />
-            <p
+            <UiNotice
               v-if="message"
-              class="setup__error"
-              role="alert"
+              tone="error"
               data-testid="setup-error"
             >
               {{ message }}
               <template v-if="failure?.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-            </p>
+            </UiNotice>
             <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
             <ul
               v-else
@@ -164,14 +164,6 @@ const message = computed(() => {
 
 .setup__where {
   color: var(--color-ink-muted);
-}
-
-.setup__error {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 
 .setup__providers {

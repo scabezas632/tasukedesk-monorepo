@@ -82,14 +82,13 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
         </UiButton>
       </ConfigPageAction>
     </div>
-    <p
+    <UiNotice
       v-if="connectError"
-      class="panel__error"
-      role="alert"
+      tone="error"
       data-part="connect-error"
     >
       {{ t(problemMessageKey(connectError, (key) => te(key))) }}
-    </p>
+    </UiNotice>
 
     <UiState
       v-if="rows.length === 0"
@@ -252,18 +251,6 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
 .panel__help {
   flex: 1 1 20rem;
   margin: 0;
-}
-
-/* An error said in words on its own ground with its edge, never a colour alone. */
-.panel__error {
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 
 .revoked {

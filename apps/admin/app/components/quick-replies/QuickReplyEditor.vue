@@ -24,6 +24,7 @@ import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import QuickReplyFiles from './QuickReplyFiles.vue';
 
@@ -331,14 +332,13 @@ async function submit(): Promise<void> {
         </p>
       </figure>
 
-      <p
+      <UiNotice
         v-if="formError"
-        class="qr-editor__error"
-        role="alert"
+        tone="error"
         data-part="quick-reply-error"
       >
         {{ formError }}
-      </p>
+      </UiNotice>
       <div class="qr-editor__actions">
         <UiButton
           variant="quiet"
@@ -492,7 +492,6 @@ async function submit(): Promise<void> {
 }
 
 /* An error said in words on the error ground with its edge, never a colour alone. */
-.qr-editor__error,
 .qr-editor__field-error {
   margin: 0;
   padding: var(--space-2) var(--space-3);

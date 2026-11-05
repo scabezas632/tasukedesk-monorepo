@@ -8,6 +8,7 @@ import EscalationCard from '../../components/escalations/EscalationCard.vue';
 import ConfigDialog from '../../components/config/ConfigDialog.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { createEscalationRunner } from '../../utils/escalation-runner';
 import { canReplyToEscalationTickets, canUnlinkTicket, escalationAssignees, escalationTargets, escalationTicketsUrl, isDialogActionKind, isOriginTicket, ticketLinkErrorKey } from '../../utils/escalations';
@@ -317,14 +318,13 @@ function release(): void {
         @close="unlinking = undefined"
       >
         <p>{{ t('escalations.unlink.confirm', { number: unlinking.number }) }}</p>
-        <p
+        <UiNotice
           v-if="unlinkErrorKey"
-          class="escalation-page__error"
-          role="alert"
+          tone="error"
           data-part="link-error"
         >
           {{ t(unlinkErrorKey) }}
-        </p>
+        </UiNotice>
       </ConfigDialog>
     </template>
   </section>
@@ -427,15 +427,6 @@ function release(): void {
 .tickets__reply-all {
   justify-self: start;
   margin-top: var(--space-1);
-}
-
-/* A refusal: the red error ground and words, never color alone (as the configuration dialogs say theirs). */
-.escalation-page__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 
 .escalation-page__stale {

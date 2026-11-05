@@ -3,6 +3,7 @@ import { useId } from 'vue';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The dialog of a configuration form: the fields go in the default slot, the footer carries Cancel and the submit button (which belongs to the form by its id, because the dialog puts the
@@ -33,14 +34,13 @@ function submit(): void {
       @submit.prevent="submit"
     >
       <slot />
-      <p
+      <UiNotice
         v-if="error"
-        class="cfg-form__error"
-        role="alert"
+        tone="error"
         data-part="error"
       >
         {{ t(problemMessageKey(error, (key) => te(key))) }}
-      </p>
+      </UiNotice>
     </form>
     <template #footer>
       <UiButton
@@ -67,14 +67,5 @@ function submit(): void {
 .cfg-form {
   display: grid;
   gap: var(--space-4);
-}
-
-/* A refusal: the red error ground and words, never color alone. */
-.cfg-form__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

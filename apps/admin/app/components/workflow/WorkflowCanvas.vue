@@ -10,6 +10,7 @@ import type { CanvasAnchor, CanvasEdge, CanvasEdgeStyle, CanvasNode, CanvasPoint
 import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-editor';
 import type { Edge } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
 import WorkflowStatusPanel from './WorkflowStatusPanel.vue';
@@ -612,13 +613,14 @@ function key(event: KeyboardEvent): void {
           </g>
         </svg>
       </div>
-      <section
+      <UiNotice
         v-if="layout.unplaced.length > 0"
-        class="canvas__unplaced"
+        tone="error"
+        silent
+        :title="t('config.workflow.canvas.unplaced')"
         data-part="unplaced"
       >
-        <p>{{ t('config.workflow.canvas.unplaced') }}</p>
-        <ul>
+        <ul class="canvas__unplaced">
           <li
             v-for="edge in layout.unplaced"
             :key="`${edge.fromStatusId}>${edge.toStatusId}`"
@@ -635,7 +637,7 @@ function key(event: KeyboardEvent): void {
             </UiButton>
           </li>
         </ul>
-      </section>
+      </UiNotice>
     </div>
 
     <aside
@@ -712,14 +714,13 @@ function key(event: KeyboardEvent): void {
             :options="targetOptions"
             :disabled="origin === ''"
           />
-          <p
+          <UiNotice
             v-if="endpointError"
-            class="panel__error"
-            role="alert"
+            tone="error"
             data-part="endpoint-error"
           >
             {{ endpointError }}
-          </p>
+          </UiNotice>
           <WorkflowStepForm
             :key="selection.opening"
             ref="form"
@@ -995,21 +996,8 @@ function key(event: KeyboardEvent): void {
 
 .canvas__unplaced {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-}
-
-.canvas__unplaced p,
-.canvas__unplaced ul {
-  margin: 0;
-}
-
-.canvas__unplaced ul {
-  display: grid;
   gap: var(--space-1);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1062,15 +1050,6 @@ function key(event: KeyboardEvent): void {
 
 .panel__style h3 {
   font-size: var(--text-sm);
-}
-
-.panel__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 
 .node--selected .node__box {

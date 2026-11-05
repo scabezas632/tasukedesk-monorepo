@@ -3,6 +3,7 @@ import { ref, useId, watch } from 'vue';
 import type { TicketSearchEngineView, TicketSearchEngineViewEngine } from '@tasuke/sdk';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0082 §2, «Motor de búsqueda» (presentational): the engine the organization searches tickets with, MongoDB's text indexes (the default, always there) or Atlas Search. Atlas
@@ -91,22 +92,23 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
         >
           {{ t('ticketSearch.atlas.ready') }}
         </p>
-        <div
+        <UiNotice
           v-else-if="view.atlas.status === 'failed'"
-          class="engine__failed"
-          role="alert"
+          tone="error"
           data-part="search-engine-failed"
         >
-          <p>{{ t('ticketSearch.atlas.failed') }}</p>
-          <UiButton
-            variant="secondary"
-            data-part="search-engine-retry"
-            :busy="busy"
-            @click="emit('choose', 'atlas')"
-          >
-            {{ t('ticketSearch.atlas.retry') }}
-          </UiButton>
-        </div>
+          {{ t('ticketSearch.atlas.failed') }}
+          <template #actions>
+            <UiButton
+              variant="secondary"
+              data-part="search-engine-retry"
+              :busy="busy"
+              @click="emit('choose', 'atlas')"
+            >
+              {{ t('ticketSearch.atlas.retry') }}
+            </UiButton>
+          </template>
+        </UiNotice>
         <div
           v-else-if="view.atlas.status === 'missing'"
           class="engine__missing"
@@ -216,18 +218,6 @@ const disabled = (engine: TicketSearchEngineViewEngine): boolean => engine === '
   font-size: var(--text-sm);
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-}
-
-.engine__failed {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
 }
 

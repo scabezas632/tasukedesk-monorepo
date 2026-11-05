@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
 import { INVITATION_VALUE, PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
+import UiNotice from '../components/ui/UiNotice.vue';
 import { REDIRECT_DELAY_MS } from '../utils/invitation-redirect';
 import { problemCode } from '../utils/problem';
 
@@ -74,13 +75,12 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
         <div class="invitation__text">
           <h1>{{ t('auth.invitation.title') }}</h1>
           <template v-if="failure">
-            <p
-              class="invitation__error"
-              role="alert"
+            <UiNotice
+              tone="error"
               data-testid="invitation-error"
             >
               {{ t(`errors.${failure.key}`) }}<template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-            </p>
+            </UiNotice>
             <UiButton
               v-if="failure.retryable"
               data-part="retry"
@@ -162,14 +162,5 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
   justify-items: start;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.invitation__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 </style>

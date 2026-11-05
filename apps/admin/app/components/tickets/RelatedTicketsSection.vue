@@ -7,6 +7,7 @@ import { pushToast } from '../../utils/toasts';
 import { relatedMark, relatedTicketsUrl, relationCandidateQuery, relationCandidates, relationErrorKey } from '../../utils/ticket-relations';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import RelateTicketDialog from './RelateTicketDialog.vue';
 import type { RelationCandidate } from './RelateTicketDialog.vue';
@@ -237,14 +238,13 @@ defineExpose({ openRelate, items, reload: () => load(props.ticket.id) });
     @close="unrelating = undefined"
   >
     <p>{{ t('tickets.related.unrelate.confirm', { number: unrelating.number }) }}</p>
-    <p
+    <UiNotice
       v-if="unrelateError"
-      class="related__error"
-      role="alert"
+      tone="error"
       data-part="unrelate-error"
     >
       {{ t(unrelateError) }}
-    </p>
+    </UiNotice>
   </ConfigDialog>
   <RelateTicketDialog
     v-if="relating"
@@ -329,13 +329,5 @@ defineExpose({ openRelate, items, reload: () => load(props.ticket.id) });
 
 .related__unrelate {
   margin-inline-start: auto;
-}
-
-.related__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

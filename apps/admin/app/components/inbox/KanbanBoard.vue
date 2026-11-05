@@ -286,22 +286,28 @@ function check(item: TicketListItem, range: boolean): void {
             @dragstart="onDragStart(item, $event)"
             @dragend="endDrag"
           />
-          <p
+          <UiNotice
             v-if="failureOf(item) !== undefined"
+            tone="error"
+            compact
+            silent
             class="kanban__failure"
             data-part="move-error"
             :data-for="item.id"
           >
             {{ failureOf(item) }}
-          </p>
-          <p
+          </UiNotice>
+          <UiNotice
             v-if="assignFailureOf(item) !== undefined"
+            tone="error"
+            compact
+            silent
             class="kanban__failure"
             data-part="assign-error"
             :data-for="item.id"
           >
             {{ assignFailureOf(item) }}
-          </p>
+          </UiNotice>
         </template>
       </KanbanColumn>
     </div>
@@ -353,10 +359,5 @@ function check(item: TicketListItem, range: boolean): void {
 /* A refused move, in words, under the card that stayed where it was. */
 .kanban__failure {
   margin-top: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-xs);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-md);
 }
 </style>

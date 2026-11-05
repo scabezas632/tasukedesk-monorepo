@@ -19,6 +19,7 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiState from '../ui/UiState.vue';
 import RichTextEditor from '../editor/RichTextEditor.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
 import MessageMarkdown from './MessageMarkdown.vue';
 
@@ -455,22 +456,20 @@ const recipientLabel = (recipient: Recipient): string =>
       </ul>
     </section>
 
-    <p
+    <UiNotice
       v-if="progressLost && phase === 'progress'"
-      class="common__error"
-      role="alert"
+      tone="error"
       data-part="common-reply-error"
     >
       {{ t('tickets.commonReply.progressLost') }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-else-if="errorKey"
-      class="common__error"
-      role="alert"
+      tone="error"
       data-part="common-reply-error"
     >
       {{ t(errorKey) }}
-    </p>
+    </UiNotice>
 
     <template #footer>
       <template v-if="phase === 'compose'">
@@ -641,13 +640,5 @@ const recipientLabel = (recipient: Recipient): string =>
 
 .common__number {
   font-weight: 700;
-}
-
-.common__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

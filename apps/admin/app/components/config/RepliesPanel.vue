@@ -24,6 +24,7 @@ import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigCard from './ConfigCard.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
@@ -243,14 +244,13 @@ async function save(): Promise<void> {
         :invalid="signatureError !== undefined"
         @change="signatureText = $event"
       />
-      <p
+      <UiNotice
         v-if="signatureError"
-        class="replies__error"
-        role="alert"
+        tone="error"
         data-part="signature-error"
       >
         {{ signatureError }}
-      </p>
+      </UiNotice>
     </div>
     <section
       v-if="fileActions"
@@ -299,14 +299,13 @@ async function save(): Promise<void> {
       >
         {{ t('config.replies.files.none') }}
       </p>
-      <p
+      <UiNotice
         v-if="fileError"
-        class="replies__error"
-        role="alert"
+        tone="error"
         data-part="signature-files-error"
       >
         {{ fileError }}
-      </p>
+      </UiNotice>
     </section>
     <figure
       class="replies__preview"
@@ -361,14 +360,13 @@ async function save(): Promise<void> {
     />
 
     <div class="replies__actions cfg-card__foot">
-      <p
+      <UiNotice
         v-if="saveError"
-        class="replies__error"
-        role="alert"
+        tone="error"
         data-part="error"
       >
         {{ saveError }}
-      </p>
+      </UiNotice>
       <UiButton
         type="submit"
         data-part="save"
@@ -426,16 +424,6 @@ async function save(): Promise<void> {
   display: grid;
   gap: var(--space-2);
   justify-items: start;
-}
-
-/* An error said in words on the error ground with its edge, never a colour alone. */
-.replies__error {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 
 .replies__preview {

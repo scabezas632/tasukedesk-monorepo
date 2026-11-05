@@ -10,6 +10,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -362,14 +363,13 @@ async function restore(): Promise<void> {
       @close="archiving = undefined"
     >
       <p>{{ t('config.topics.archiveText') }}</p>
-      <p
+      <UiNotice
         v-if="(archiving?.activeChildren ?? 0) > 0"
-        class="cfg-form__error"
-        role="alert"
+        tone="error"
         data-part="active-children"
       >
         {{ t('config.topics.activeChildren', { count: archiving?.activeChildren ?? 0 }) }}
-      </p>
+      </UiNotice>
     </ConfigDialog>
 
     <ConfigDialog

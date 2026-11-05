@@ -13,6 +13,7 @@ import UiInput from '../ui/UiInput.vue';
 import UiState from '../ui/UiState.vue';
 import { wordsOfMarkdown } from '../../utils/rich-text';
 import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import QuickReplyEditor from './QuickReplyEditor.vue';
 import QuickReplyHistory from './QuickReplyHistory.vue';
 
@@ -145,14 +146,13 @@ async function confirmDelete(): Promise<void> {
           {{ t('config.quickReplies.count', { count: replies.length, max }) }}
         </p>
       </div>
-      <p
+      <UiNotice
         v-if="notice"
-        class="qr__error"
-        role="alert"
+        tone="error"
         data-part="quick-replies-error"
       >
         {{ t(problemMessageKey(notice, (key) => te(key))) }}
-      </p>
+      </UiNotice>
 
       <UiState
         v-if="replies.length === 0"
@@ -316,16 +316,6 @@ async function confirmDelete(): Promise<void> {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-}
-
-.qr__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  color: var(--color-ink);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 
 .qr__list {

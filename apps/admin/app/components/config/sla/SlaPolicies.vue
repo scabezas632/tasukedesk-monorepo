@@ -5,6 +5,7 @@ import { problemCode, problemMessageKey } from '../../../utils/problem';
 import { MAX_POLICIES, canAddPolicy } from '../../../utils/sla-policies';
 import type { PolicyOutcome } from '../../../utils/sla-policies';
 import UiButton from '../../ui/UiButton.vue';
+import UiNotice from '../../ui/UiNotice.vue';
 import ConfigDialog from '../ConfigDialog.vue';
 import SlaPolicyEditor from './SlaPolicyEditor.vue';
 import SlaTargetsSummary from './SlaTargetsSummary.vue';
@@ -126,14 +127,13 @@ async function confirmDelete(): Promise<void> {
             {{ t('config.sla.policies.add') }}
           </UiButton>
         </div>
-        <p
+        <UiNotice
           v-if="notice"
-          class="policies__error"
-          role="alert"
+          tone="error"
           data-part="sla-policies-error"
         >
           {{ t(problemMessageKey(notice, (key) => te(key))) }}
-        </p>
+        </UiNotice>
       </header>
 
       <ul
@@ -252,15 +252,6 @@ async function confirmDelete(): Promise<void> {
 .policies__count {
   margin: 0;
   font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.policies__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
   font-weight: 600;
 }
 

@@ -10,6 +10,7 @@ import { problemMessageKey } from '../../utils/problem';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import UiTabs from '../ui/UiTabs.vue';
 
@@ -118,14 +119,13 @@ async function create(): Promise<void> {
       class="suggestions__panel"
       :aria-label="t(`config.companies.suggestions.tabs.${view}`)"
     >
-      <p
+      <UiNotice
         v-if="rowError"
-        class="suggestions__error"
-        role="alert"
+        tone="error"
         data-part="suggestion-error"
       >
         {{ rowError }}
-      </p>
+      </UiNotice>
       <UiState
         v-if="status === 'loading'"
         kind="loading"
@@ -306,16 +306,6 @@ async function create(): Promise<void> {
 .suggestions__text {
   overflow-wrap: anywhere;
   min-width: 0;
-}
-
-/* A refusal: the red error ground and words, never color alone (as in a configuration dialog). */
-.suggestions__error {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 
 .suggestions__more {

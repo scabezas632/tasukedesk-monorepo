@@ -5,6 +5,7 @@ import type { Lookup } from '../../utils/directory';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import type { ActivityView } from '../../utils/ticket-activity';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import ActivityFact from './ActivityFact.vue';
 
@@ -160,14 +161,13 @@ const loadMore = (): void => {
         >
           {{ moreFailure === undefined ? t('tickets.activity.more') : t('common.retry') }}
         </UiButton>
-        <p
+        <UiNotice
           v-if="moreFailure !== undefined"
-          class="activity__more-error"
-          role="alert"
+          tone="error"
           data-part="more-error"
         >
           {{ moreFailure }}
-        </p>
+        </UiNotice>
       </div>
     </template>
     <template v-else>
@@ -183,14 +183,13 @@ const loadMore = (): void => {
         >
           {{ moreFailure === undefined ? t('tickets.activity.older') : t('common.retry') }}
         </UiButton>
-        <p
+        <UiNotice
           v-if="moreFailure !== undefined"
-          class="activity__more-error"
-          role="alert"
+          tone="error"
           data-part="more-error"
         >
           {{ moreFailure }}
-        </p>
+        </UiNotice>
       </div>
       <UiState
         v-if="view === 'all' && state.status === 'error'"
@@ -239,16 +238,6 @@ const loadMore = (): void => {
   align-items: center;
   gap: var(--space-2) var(--space-3);
   justify-self: start;
-}
-
-.activity__more-error {
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  color: var(--color-ink);
-  font-weight: 600;
 }
 
 .activity :deep(.state) {

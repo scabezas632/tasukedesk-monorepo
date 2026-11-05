@@ -7,6 +7,7 @@ import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * Chooses the tags of the open ticket (ADR-0091 §2): a box per active tag of the product, checked when the ticket has it, narrowed by what is typed. An archived tag the ticket still has is
@@ -167,14 +168,13 @@ function submit(): void {
     >
       {{ t('tags.ticket.create', { name: name.value }) }}
     </UiButton>
-    <p
+    <UiNotice
       v-if="actionError"
-      class="cfg-form__error"
-      role="alert"
+      tone="error"
       data-part="tag-action-error"
     >
       {{ t(problemMessageKey(actionError, (key) => te(key))) }}
-    </p>
+    </UiNotice>
     <div
       role="group"
       class="tags-dialog__choices"

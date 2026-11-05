@@ -10,6 +10,7 @@ import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -106,14 +107,13 @@ async function archive(): Promise<void> {
       </UiButton>
     </ConfigPageAction>
 
-    <p
+    <UiNotice
       v-if="notice"
-      class="panel__notice"
-      role="alert"
+      tone="error"
       data-part="notice"
     >
       {{ t(problemMessageKey(notice, (key) => te(key))) }}
-    </p>
+    </UiNotice>
 
     <!-- One table for the whole catalog: a seal row heads each category, so the columns are the same from one category to the next (DESIGN.md, summary cards). -->
     <table
@@ -322,14 +322,6 @@ async function archive(): Promise<void> {
   gap: var(--space-4);
 }
 
-
-.panel__notice {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-}
 
 .statuses__menu-col {
   width: 4rem; /* one «⋯» per row: the name and its details keep the room */

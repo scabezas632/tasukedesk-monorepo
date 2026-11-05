@@ -7,6 +7,7 @@ import { problemMessageKey } from '../../utils/problem';
 import { CATEGORY_ORDER, cleanName, statusActions } from '../../utils/product-config';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
@@ -119,14 +120,13 @@ async function create(): Promise<void> {
         >
           {{ t('config.statuses.rename') }}
         </UiButton>
-        <p
+        <UiNotice
           v-if="renameAction.error.value"
-          class="status-panel__refusal"
-          role="alert"
+          tone="error"
           data-part="rename-error"
         >
           {{ refusal(renameAction.error.value) }}
-        </p>
+        </UiNotice>
       </form>
 
       <div
@@ -144,14 +144,13 @@ async function create(): Promise<void> {
         >
           {{ t('config.statuses.archiveSubmit') }}
         </UiButton>
-        <p
+        <UiNotice
           v-if="archiveAction.error.value"
-          class="status-panel__refusal"
-          role="alert"
+          tone="error"
           data-part="archive-error"
         >
           {{ refusal(archiveAction.error.value) }}
-        </p>
+        </UiNotice>
       </div>
 
       <div class="cfg-actions">
@@ -193,22 +192,20 @@ async function create(): Promise<void> {
         :placeholder="t('config.workflow.canvas.categoryChoose')"
         :options="categoryOptions"
       />
-      <p
+      <UiNotice
         v-if="categoryError"
-        class="status-panel__refusal"
-        role="alert"
+        tone="error"
         data-part="category-error"
       >
         {{ categoryError }}
-      </p>
-      <p
+      </UiNotice>
+      <UiNotice
         v-if="createAction.error.value"
-        class="status-panel__refusal"
-        role="alert"
+        tone="error"
         data-part="create-error"
       >
         {{ refusal(createAction.error.value) }}
-      </p>
+      </UiNotice>
       <div class="cfg-actions">
         <UiButton
           variant="quiet"
@@ -268,13 +265,5 @@ async function create(): Promise<void> {
 .status-panel__archive {
   display: grid;
   gap: var(--space-2);
-}
-
-.status-panel__refusal {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

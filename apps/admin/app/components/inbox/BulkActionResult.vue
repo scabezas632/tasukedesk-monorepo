@@ -5,6 +5,7 @@ import { bulkAnnouncementText, bulkRefusalText } from '../../utils/ticket-bulk-a
 import type { BulkOutcome } from '../../utils/ticket-bulk-actions';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * What a bulk action is doing or did, under the line of the selection bar (ADR-0084 §7), presentational: while it applies, that it does (a polite status); then the summary of the
@@ -38,14 +39,14 @@ const title = computed(() => {
     :class="{ 'bulk-result--failed': outcome.kind === 'failed' }"
     data-part="bulk-result"
   >
-    <p
+    <UiNotice
       v-if="outcome.kind === 'failed'"
+      tone="error"
       class="bulk-result__failed"
-      role="alert"
       data-part="bulk-failed"
     >
       {{ bulkAnnouncementText(outcome, t, has) }}
-    </p>
+    </UiNotice>
     <div
       v-else
       class="bulk-result__body"
@@ -121,23 +122,15 @@ const title = computed(() => {
   border-top: 1px solid var(--color-line);
 }
 
-.bulk-result__body,
 .bulk-result__failed {
   flex: 1 1 auto;
   min-width: 0;
 }
 
+.bulk-result__body,
 .bulk-result__body {
   display: grid;
   gap: var(--space-1);
-}
-
-.bulk-result__failed {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-md);
 }
 
 .bulk-result__title {

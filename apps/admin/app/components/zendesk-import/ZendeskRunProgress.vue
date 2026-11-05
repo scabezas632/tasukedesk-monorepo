@@ -80,14 +80,13 @@ function confirmCancel(): void {
     >
       {{ t('zendeskImport.run.createdSince.shown', { date: formatDate(run.createdSince, locale) }) }}
     </p>
-    <p
+    <UiNotice
       v-if="failure"
-      class="zd-progress__failure"
-      role="alert"
+      tone="error"
       data-part="run-failure"
     >
       {{ failure }}
-    </p>
+    </UiNotice>
     <dl class="zd-progress__counters">
       <div
         v-for="counter in counters"
@@ -204,14 +203,6 @@ function confirmCancel(): void {
 .zd-progress__reasons {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
-}
-
-.zd-progress__failure {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-error-bg);
-  border: 1px dashed var(--color-error-line);
-  border-radius: var(--radius-sm);
 }
 
 .zd-progress__actions {

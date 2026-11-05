@@ -4,6 +4,7 @@ import type { RelatedTicketStatusCategory } from '@tasuke/sdk';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 import StatusSeal from './StatusSeal.vue';
 
@@ -134,14 +135,13 @@ function submit(): void {
         />
       </label>
     </fieldset>
-    <p
+    <UiNotice
       v-if="errorKey"
-      class="relate__error"
-      role="alert"
+      tone="error"
       data-part="relate-error"
     >
       {{ t(errorKey) }}
-    </p>
+    </UiNotice>
   </ConfigDialog>
 </template>
 
@@ -214,14 +214,5 @@ function submit(): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-ink-muted);
-}
-
-/* A refusal: the red error ground and words, never color alone (as the configuration dialogs say theirs). */
-.relate__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

@@ -13,6 +13,7 @@ import ConfigDialog from './ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiState from '../ui/UiState.vue';
 
 /** The ordered list of a product's automation rules (ADR-0085 §10): edit, reorder, enable and disable. */
@@ -264,13 +265,14 @@ async function confirmDelete(): Promise<void> {
           </UiMenu>
         </li>
       </ul>
-      <p
+      <UiNotice
         v-if="notice"
+        tone="error"
         class="automations__notice"
         role="status"
       >
         {{ notice }}
-      </p>
+      </UiNotice>
     </template>
 
     <UiDialog
@@ -396,11 +398,7 @@ async function confirmDelete(): Promise<void> {
   border-top: 1px solid var(--color-line);
 }
 .automations__notice {
-  margin: var(--space-4) 0 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
+  margin-top: var(--space-4);
 }
 /* A phone: the title and its state on one line and, after a forced break, the controls on the next, with the toggle and the menu at the end. The focus still walks them from the start of the line. */
 @media (max-width: 47.99rem) {

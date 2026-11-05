@@ -11,6 +11,7 @@ import PriorityTape from './PriorityTape.vue';
 import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import SlaPolicy from '../sla/SlaPolicy.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The top of an open ticket: the number in rounded heavy with the priority tape, the big hanko of the current status at the top right, the subject (or the start of the first message when there is none)
@@ -142,14 +143,13 @@ defineExpose({ settle });
         >
           {{ t('common.cancel') }}
         </UiButton>
-        <p
+        <UiNotice
           v-if="failure !== undefined"
-          class="head__error"
-          role="alert"
+          tone="error"
           data-part="subject-error"
         >
           {{ t(problemMessageKey(failure, (key) => te(key))) }}
-        </p>
+        </UiNotice>
         <p
           id="ticket-subject-hint"
           class="head__hint"
@@ -336,17 +336,6 @@ defineExpose({ settle });
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-}
-
-/* A refusal: the red error ground and words, never color alone (tokens.css). */
-.head__error {
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  color: var(--color-ink);
-  font-weight: 600;
 }
 
 .head__hint {

@@ -11,6 +11,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import ConfigDialog from './ConfigDialog.vue';
@@ -131,14 +132,13 @@ async function addMember(): Promise<void> {
       </UiButton>
     </ConfigPageAction>
 
-    <p
+    <UiNotice
       v-if="notice"
-      class="panel__notice"
-      role="alert"
+      tone="error"
       data-part="notice"
     >
       {{ t(problemMessageKey(notice, (key) => te(key))) }}
-    </p>
+    </UiNotice>
 
     <UiState
       v-if="rows.length === 0"
@@ -378,14 +378,5 @@ async function addMember(): Promise<void> {
   min-width: 14rem;
   padding: var(--space-1);
   text-align: start;
-}
-
-
-.panel__notice {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

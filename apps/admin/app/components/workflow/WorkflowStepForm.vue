@@ -4,6 +4,7 @@ import type { Status, Team } from '@tasuke/sdk';
 import { ROLES, NO_OPEN_ESCALATIONS, edgeOf } from '../../utils/workflow-editor';
 import type { Edge, Role } from '../../utils/workflow-editor';
 import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
@@ -90,14 +91,13 @@ defineExpose({ submit });
       :placeholder="t('config.workflow.step.targetChoose')"
       :options="targetOptions"
     />
-    <p
+    <UiNotice
       v-if="targetError"
-      class="step__error"
-      role="alert"
+      tone="error"
       data-part="target-error"
     >
       {{ targetError }}
-    </p>
+    </UiNotice>
   </template>
   <UiSelect
     v-model="role"
@@ -169,13 +169,5 @@ defineExpose({ submit });
 .step__validator {
   display: grid;
   gap: var(--space-1);
-}
-
-.step__error {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

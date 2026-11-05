@@ -12,6 +12,7 @@ import type { WorkflowStore } from '../../utils/workflow-store';
 import type { SubmitAction } from '../../composables/useDialogAction';
 import type { WorkflowCanvasLayoutStore } from '../../composables/useWorkflowCanvasLayout';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import WorkflowCanvasModal from './WorkflowCanvasModal.vue';
 import WorkflowConflict from './WorkflowConflict.vue';
 import WorkflowEdgeFacts from './WorkflowEdgeFacts.vue';
@@ -170,37 +171,39 @@ async function publish(): Promise<void> {
         </template>
       </section>
 
-      <p
+      <UiNotice
         v-if="state.failure"
-        class="editor__refusal"
-        role="alert"
+        tone="error"
         data-part="failure"
       >
         {{ t(problemMessageKey(state.failure, (key) => te(key))) }}
-      </p>
+      </UiNotice>
 
-      <section
+      <UiNotice
         v-if="issues.length > 0"
-        class="editor__problems"
+        tone="error"
+        role="region"
         data-part="problems"
         aria-labelledby="workflow-problems"
       >
-        <h2 id="workflow-problems">
-          {{ t('config.workflow.editor.problems') }}
-        </h2>
-        <ul>
-          <li
-            v-for="(issue, index) in issues"
-            :key="index"
-            :data-issue="issue.code"
-          >
-            {{ issueText(issue) }}
-          </li>
-        </ul>
-        <p class="cfg-muted">
-          {{ t('config.workflow.editor.problemsText') }}
-        </p>
-      </section>
+        <div class="editor__problems">
+          <h2 id="workflow-problems">
+            {{ t('config.workflow.editor.problems') }}
+          </h2>
+          <ul>
+            <li
+              v-for="(issue, index) in issues"
+              :key="index"
+              :data-issue="issue.code"
+            >
+              {{ issueText(issue) }}
+            </li>
+          </ul>
+          <p class="cfg-muted">
+            {{ t('config.workflow.editor.problemsText') }}
+          </p>
+        </div>
+      </UiNotice>
 
       <section
         v-if="changes.length > 0"
@@ -400,15 +403,6 @@ async function publish(): Promise<void> {
 .editor__facts {
   display: grid;
   gap: var(--space-1);
-}
-
-.editor__refusal,
-.editor__problems {
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-error-bg);
-  border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 
 .editor__problems {
