@@ -136,13 +136,35 @@ describe('the queue page while its list loads for the first time', () => {
   });
 
   it('keeps the refresh in its place when the list cannot be read, and the retry still reads it', async () => {
-    listOutcome = [() => Promise.reject(problem('RATE_LIMITED'))];
+    listOutcome = [() => Promise.reject(problem('RATE_LIMITED')), () => ({ items: [item('tk1', 'UNO-1')], nextCursor: null })];
     const wrapper = mountPage();
     await flushPromises();
     expect(wrapper.text()).toContain(es.errors.RATE_LIMITED);
     expect(placeholders(wrapper)).toHaveLength(0);
     expect(refresh(wrapper).exists()).toBe(true);
     expect(refresh(wrapper).element.disabled).toBe(true);
+    expect(listCalls).toBe(1);
+
+    await wrapper.findAll('button').find((button) => button.text() === es.common.retry)!.trigger('click');
+    await flushPromises();
+    expect(listCalls).toBe(2);
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(refresh(wrapper).element.disabled).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps one table from the placeholders to the rows, so what has the focus in its header stays', async () => {
+    const release = heldList();
+    const wrapper = mountPage();
+    await flushPromises();
+    const sort = wrapper.get<HTMLButtonElement>('thead button.sort').element;
+    sort.focus();
+
+    release(() => ({ items: [item('tk1', 'UNO-1')], nextCursor: null }));
+    await flushPromises();
+    expect(wrapper.text()).toContain('Asunto UNO-1');
+    expect(wrapper.get('thead button.sort').element).toBe(sort);
+    expect(document.activeElement).toBe(sort);
     wrapper.unmount();
   });
 

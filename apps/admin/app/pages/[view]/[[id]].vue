@@ -231,6 +231,8 @@ const mainLink = computed<RouteLocationRaw | undefined>(() => {
 });
 
 /** The refresh keeps its place from the first moment, but it has nothing to read again until the list has loaded (a list that failed has its own retry) or the board exists. */
+/** The list is on its way for the first time, or again after a failure or a change of filters. */
+const listLoading = computed(() => store.value === undefined || store.value.state.status === 'idle' || store.value.state.status === 'loading');
 const refreshable = computed(() => store.value?.state.status === 'ready' || board.value !== undefined);
 /** The table, or the pages and counts of the board, every 30 seconds and after an action. */
 function refreshQueue(): void {
@@ -553,30 +555,18 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         >
           {{ t('inbox.stale') }}
         </UiNotice>
-        <template v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'">
-          <!-- The words stay for screen readers; what shows is the frame of the list, so nothing moves when the rows arrive. -->
-          <div class="sr-only">
-            <UiState
-              kind="loading"
-              :title="t('inbox.loading')"
-            />
-          </div>
-          <InboxTable
-            v-if="view"
-            :items="[]"
-            :lookup="lookup"
-            :now="now"
-            :selected-id="activeId"
-            :ticket-link="rowLink"
-            :sort="filters.sort"
-            menu
-            loading
-            :selection="selection"
-            @toggle-priority-sort="togglePrioritySort"
+        <!-- The words stay for screen readers; what shows is the frame of the list, so nothing moves when the rows arrive. -->
+        <div
+          v-if="listLoading"
+          class="sr-only"
+        >
+          <UiState
+            kind="loading"
+            :title="t('inbox.loading')"
           />
-        </template>
+        </div>
         <UiState
-          v-else-if="store.state.status === 'error'"
+          v-if="store?.state.status === 'error'"
           kind="error"
           pose="fixing"
           :code="problemCode(store.state.error)"
@@ -591,7 +581,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           </template>
         </UiState>
         <UiState
-          v-else-if="store.state.items.length === 0 && filtered"
+          v-else-if="!listLoading && onScreen.length === 0 && filtered"
           kind="empty"
           pose="searching"
           :title="t('inbox.noResults.title')"
@@ -607,28 +597,33 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
           </template>
         </UiState>
         <UiState
-          v-else-if="store.state.items.length === 0 && view"
+          v-else-if="!listLoading && onScreen.length === 0 && view"
           kind="empty"
           :pose="view === 'discarded' ? undefined : 'inbox-zero'"
           :title="t(`inbox.empty.${view}.title`)"
           :description="t(`inbox.empty.${view}.text`)"
         />
         <template v-else-if="view">
+          <!-- One table from the placeholders to the rows: what has the focus in its header stays there when the list arrives. -->
           <InboxTable
-            :items="store.state.items"
+            :items="onScreen"
             :lookup="lookup"
             :now="now"
             :selected-id="activeId"
             :ticket-link="rowLink"
             :sort="filters.sort"
             menu
+            :loading="listLoading"
             :moves="moves"
             :assignments="assignments"
             :selection="selection"
             :announcement="bulkAnnouncement"
             @toggle-priority-sort="togglePrioritySort"
           />
-          <div class="queue__more">
+          <div
+            v-if="store && !listLoading"
+            class="queue__more"
+          >
             <UiState
               v-if="store.state.loadMoreError"
               kind="error"

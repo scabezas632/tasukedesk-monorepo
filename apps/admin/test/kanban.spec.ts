@@ -248,7 +248,7 @@ test.describe('the kanban board of the inbox (ADR-0064)', () => {
     await signIn(page, world.agent);
     await openBoard(page); // this browser now prefers the board
     await page.goto('/discarded?layout=kanban');
-    await expect(page.locator('[data-part="refresh"]')).toBeVisible(); // the list read its first page: the tools of the queue are all there
+    await expect(page.getByText(message('inbox.empty.discarded.title'))).toBeVisible(); // the list answered: its table is what shows, with no board
     await expect(page.locator('[data-layout]')).toHaveCount(0);
     await expect(columns(page)).toHaveCount(0);
   });

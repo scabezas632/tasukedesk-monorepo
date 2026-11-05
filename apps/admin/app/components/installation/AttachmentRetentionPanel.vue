@@ -262,7 +262,7 @@ function confirm(): void {
 .retention__form {
   display: grid;
   gap: var(--space-4);
-  max-width: 40rem;
+  --config-card-measure: 40rem;
 }
 
 .retention__group {

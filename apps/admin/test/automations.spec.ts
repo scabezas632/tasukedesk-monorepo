@@ -15,6 +15,8 @@ const openAutomations = async (page: Page): Promise<void> => {
 const rows = (page: Page): Locator => page.locator('[data-part="automation-rule"]');
 const rowOf = (page: Page, name: string): Locator => rows(page).filter({ hasText: name });
 const menuButton = (row: Locator, name: string): Locator => row.getByRole('button', { name: message('config.moreActionsOf', { name }) });
+/** Two frames: what the page does once an answer arrived has been done by the time the test looks. */
+const settled = (page: Page): Promise<unknown> => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 /** The contrast of the two colors `rgb()` the browser computed (WCAG relative luminance). */
 function contrast(first: string, second: string): number {
@@ -109,6 +111,7 @@ test.describe('automation rules of a product', () => {
       await expect(row.locator('[data-part="automation-move-up"]'), 'at the end of the list the focus goes to the control that still works').toBeFocused();
       await page.keyboard.press('Space');
       await expect(rows(page).nth(1)).toContainText(ACK_RULE);
+      await expect(row.locator('[data-part="automation-move-up"]'), 'the focus is back before the next press').toBeFocused();
       await page.keyboard.press('Space');
       await expect(rows(page).first()).toContainText(ACK_RULE);
     });
@@ -141,6 +144,82 @@ test.describe('automation rules of a product', () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('[data-part="automation-delete-dialog"]')).toHaveCount(0);
       await expect(trigger).toBeFocused();
+    });
+  });
+
+  for (const [name, focused] of [['its own row', ACK_RULE], ['the other row', ESC_RULE]] as const) {
+    test(`leaves the focus on the menu of ${name} when the user moved there while the order was saved`, async ({ page }) => {
+      await openAutomations(page);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(
+        (url) => url.pathname.endsWith('/automation-rules/reorder'),
+        async (route) => {
+          await gate;
+          await route.continue();
+        },
+      );
+      const arrow = rowOf(page, ACK_RULE).locator('[data-part="automation-move-down"]');
+      await arrow.focus();
+      await page.keyboard.press('Enter');
+      await expect(arrow).toBeDisabled();
+      const elsewhere = menuButton(rowOf(page, focused), focused);
+      await elsewhere.focus();
+      release();
+      await expect(rows(page).first()).toContainText(ESC_RULE);
+      await expect(arrow).toBeEnabled();
+      await settled(page);
+      await expect(elsewhere).toBeFocused();
+    });
+  }
+
+  test('sends the focus to a button that is still there when the editor closes or a delete is confirmed', async ({ page }) => {
+    await openAutomations(page);
+    const add = page.getByRole('button', { name: message('config.automations.add') });
+    const editor = page.locator('[data-part="automation-rule-editor"]');
+    const openEditor = async (name: string): Promise<void> => {
+      const row = rowOf(page, name);
+      await menuButton(row, name).click();
+      await row.getByRole('menuitem', { name: message('config.automations.edit') }).click();
+      await expect(editor).toBeVisible();
+    };
+    const confirmDelete = async (name: string): Promise<void> => {
+      const row = rowOf(page, name);
+      await menuButton(row, name).click();
+      await row.getByRole('menuitem', { name: message('config.automations.delete') }).click();
+      await page.locator('dialog[open] [data-part="submit"]').click();
+      await expect(row).toHaveCount(0);
+    };
+
+    await test.step('cancelling an edit returns to the menu button of its row', async () => {
+      await openEditor(ESC_RULE);
+      await editor.getByRole('button', { name: message('common.cancel') }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(menuButton(rowOf(page, ESC_RULE), ESC_RULE)).toBeFocused();
+    });
+    await test.step('saving an edit returns to the menu button of its row', async () => {
+      await openEditor(ESC_RULE);
+      await editor.getByRole('button', { name: message('common.save') }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(menuButton(rowOf(page, ESC_RULE), ESC_RULE)).toBeFocused();
+    });
+    await test.step('closing the editor of a new rule returns to «Nueva regla»', async () => {
+      await add.click();
+      await editor.getByRole('button', { name: message('common.cancel') }).click();
+      await expect(editor).toHaveCount(0);
+      await expect(add).toBeFocused();
+    });
+    await test.step('deleting a rule moves on to the next row', async () => {
+      const last = await rows(page).last().locator('.automations__name').innerText();
+      await confirmDelete(ESC_RULE);
+      await expect(menuButton(rowOf(page, last), last)).toBeFocused();
+      await test.step('deleting the last row moves on to «Nueva regla», and so does emptying the list', async () => {
+        await confirmDelete(last);
+        await expect(add).toBeFocused();
+        await confirmDelete(ACK_RULE);
+        await expect(rows(page)).toHaveCount(0);
+        await expect(add).toBeFocused();
+      });
     });
   });
 

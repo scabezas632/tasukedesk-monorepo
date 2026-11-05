@@ -43,9 +43,13 @@ const headingId = `card-${useId()}`;
   gap: var(--space-4);
 }
 
-/* The card reaches the edge of the page; what it holds keeps a form's width. Its foot, under a line, runs the width of the card. */
-.config-card > :slotted(:not(.cfg-card__foot)) {
-  max-width: 48rem;
+/*
+ * The card reaches the edge of the page; what it holds keeps a form's width (`--config-card-measure`, which a form may narrow). Its foot, under a line, runs the width of the card, also when it
+ * closes a form: whatever wraps the foot runs the card's width too, and the rest of it keeps the measure.
+ */
+.config-card > :slotted(:not(.cfg-card__foot, :has(.cfg-card__foot))),
+.config-card :deep(:has(.cfg-card__foot) > :not(.cfg-card__foot, :has(.cfg-card__foot))) {
+  max-width: var(--config-card-measure, 48rem);
 }
 
 .config-card__head {

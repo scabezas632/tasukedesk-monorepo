@@ -379,6 +379,55 @@ test.describe('the list while it loads for the first time', () => {
     await expect(refresh(page)).not.toHaveAttribute('aria-busy', 'true');
   });
 
+  test('draws the second bar of a phone placeholder at its own width, and the first bars at theirs', async ({ page }) => {
+    const world = await seedWorkspace();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await holdList(page);
+    await signIn(page, world.agent);
+    await expect(placeholder(page).first()).toBeVisible();
+    const shares = await placeholder(page).evaluateAll((rows) =>
+      rows.map((row) => {
+        const cell = row.querySelector('.row__summary');
+        const style = cell ? getComputedStyle(cell) : undefined;
+        const room = (cell?.getBoundingClientRect().width ?? 0) - parseFloat(style?.paddingLeft ?? '0') - parseFloat(style?.paddingRight ?? '0');
+        const share = (selector: string): number => Math.round(((cell?.querySelector(selector)?.getBoundingClientRect().width ?? 0) / room) * 100);
+        return { first: share('[data-part="placeholder-bar"]'), second: share('.placeholder-bar--second') };
+      }),
+    );
+    expect(shares.slice(0, 3)).toEqual([{ first: 70, second: 40 }, { first: 50, second: 40 }, { first: 60, second: 40 }]);
+  });
+
+  test('keeps the keyboard on the priority sort while the list loads and when it arrives', async ({ page }) => {
+    const world = await seedWorkspace();
+    await twoTickets(world);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signIn(page, world.agent);
+    const tickets = page.locator('tbody [data-ticket-id]');
+    await expect(tickets).toHaveCount(2);
+    const sort = page.getByRole('columnheader', { name: message('inbox.table.priority') }).getByRole('button');
+
+    await test.step('pressed on a loaded list, it keeps the focus through the placeholders and the new rows', async () => {
+      const release = await holdList(page);
+      await sort.focus();
+      await page.keyboard.press('Enter');
+      await expect(placeholder(page).first()).toBeVisible();
+      await expect(sort).toBeFocused();
+      release();
+      await expect(tickets).toHaveCount(2);
+      await expect(sort).toBeFocused();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    });
+    await test.step('reached while the first read is on its way, it keeps the focus when the rows arrive', async () => {
+      const release = await holdList(page);
+      await page.goto('/inbox');
+      await expect(placeholder(page).first()).toBeVisible();
+      await sort.focus();
+      release();
+      await expect(tickets).toHaveCount(2);
+      await expect(sort).toBeFocused();
+    });
+  });
+
   test('shows no table placeholders on the board', async ({ page }) => {
     const world = await seedWorkspace();
     await twoTickets(world);

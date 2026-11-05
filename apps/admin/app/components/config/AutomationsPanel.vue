@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, useTemplateRef } from 'vue';
 import type { AutomationRule } from '@tasuke/sdk';
 import type { AutomationRuleActions } from '../../composables/useAutomationRules';
 import type { Lookup } from '../../utils/directory';
@@ -34,9 +34,23 @@ const edited = (): AutomationRule | undefined => {
   if (state?.kind !== 'edit') return undefined;
   return props.rules.find((rule) => rule.id === state.id);
 };
-const closeEditor = (): void => {
+const list = useTemplateRef<HTMLElement>('list');
+const addButton = useTemplateRef<{ $el: HTMLElement }>('addButton');
+/** Whether nothing holds the focus: what had it is gone or disabled. Anywhere else, the user moved on and keeps their place. */
+const focusIsLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+/** After what held the focus went away: the menu button of the row at `index`, or «Nueva regla» when there is no such row. */
+function focusRow(index: number): void {
+  if (!focusIsLost()) return;
+  const menu = list.value?.children.item(index)?.querySelector<HTMLElement>('[data-part="automation-menu"]');
+  (menu ?? addButton.value?.$el)?.focus();
+}
+/** The editor replaced the list, so the button that opened it is gone: the focus goes to its new one. */
+async function closeEditor(): Promise<void> {
+  const closed = editing.value;
   editing.value = undefined;
-};
+  await nextTick();
+  focusRow(closed?.kind === 'edit' ? props.rules.findIndex((rule) => rule.id === closed.id) : -1);
+}
 
 async function toggle(rule: AutomationRule): Promise<void> {
   if (busy.value !== undefined) return;
@@ -50,8 +64,13 @@ async function toggle(rule: AutomationRule): Promise<void> {
   }
 }
 
-/** The control is disabled while the order is saved, which drops the focus: it goes back there, or to the other arrow of the row when this one reached the end of the list. */
-function keepFocus(control: HTMLElement): void {
+/** The control is disabled while the order is saved, which drops the focus: it goes back there, or to the other arrow of the row when this one reached the end of the list. A user who moved on meanwhile (`movedTo`) keeps their place, also when the new order moved that row, which drops the focus too. */
+function keepFocus(control: HTMLElement, movedTo: EventTarget | null): void {
+  if (movedTo instanceof HTMLElement) {
+    if (focusIsLost() && movedTo.isConnected) movedTo.focus();
+    return;
+  }
+  if (document.activeElement !== control && !focusIsLost()) return;
   const target = control.matches(':disabled') ? control.parentElement?.querySelector<HTMLElement>('button:not(:disabled)') : control;
   target?.focus();
 }
@@ -64,6 +83,11 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
   if (index < 0 || target < 0 || target >= props.rules.length) return;
   notice.value = undefined;
   busy.value = rule.id;
+  let movedTo: EventTarget | null = null;
+  const noteFocus = (focus: FocusEvent): void => {
+    movedTo = focus.target;
+  };
+  document.addEventListener('focusin', noteFocus);
   try {
     const ids = props.rules.map((item) => item.id);
     const next = [...ids];
@@ -76,9 +100,10 @@ async function move(rule: AutomationRule, offset: -1 | 1, event: MouseEvent): Pr
     const outcome = await props.actions.reorder(next);
     if (!outcome.ok) notice.value = t(problemMessageKey(outcome.code ?? 'UNKNOWN', (key) => te(key)));
   } finally {
+    document.removeEventListener('focusin', noteFocus);
     busy.value = undefined;
     await nextTick();
-    if (control instanceof HTMLElement) keepFocus(control);
+    if (control instanceof HTMLElement) keepFocus(control, movedTo);
   }
 }
 
@@ -94,11 +119,16 @@ async function confirmDelete(): Promise<void> {
   if (rule === undefined || busy.value !== undefined) return;
   busy.value = rule.id;
   deleteError.value = undefined;
+  const index = props.rules.findIndex((item) => item.id === rule.id);
   try {
     const outcome = await props.actions.remove(rule.id);
     // ConfigDialog maps :error through problemMessageKey (same as SlaPolicies).
     if (!outcome.ok) deleteError.value = outcome.code ?? 'UNKNOWN';
-    else pendingDelete.value = undefined;
+    else {
+      pendingDelete.value = undefined;
+      await nextTick();
+      focusRow(index); // the next row took the place of the one deleted
+    }
   } finally {
     busy.value = undefined;
   }
@@ -112,6 +142,7 @@ async function confirmDelete(): Promise<void> {
   >
     <ConfigPageAction v-if="editing === undefined">
       <UiButton
+        ref="addButton"
         data-part="automation-add"
         @click="editing = { kind: 'new' }"
       >
@@ -148,6 +179,7 @@ async function confirmDelete(): Promise<void> {
       />
       <ul
         v-else
+        ref="list"
         class="cfg-card automations__list"
       >
         <li

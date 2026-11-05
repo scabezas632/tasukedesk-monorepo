@@ -15,8 +15,9 @@ interface Measure { readonly edge: number; readonly blocks: readonly string[]; r
 /**
  * Where the blocks of the frame end. The header sets the edge; tabs must reach it, and so must each surface (a block with a fill, an edge or a shadow) that is outermost under the frame.
  * Surfaces side by side form a row, which reaches the edge through its last one. Controls, field groups, running text and chips are not blocks: a form may limit its fields, and text keeps its measure.
+ * The surface a screen `named` must reach the edge itself, whatever its width: it is what the screen is measured by.
  */
-function measure(tolerance: number): Measure {
+function measure({ tolerance, named }: { tolerance: number; named?: string }): Measure {
   const frame = document.querySelector('.cfg');
   const head = frame?.querySelector(':scope > .cfg__head');
   if (!frame || !head) return { edge: 0, blocks: [], strays: [] };
@@ -42,11 +43,13 @@ function measure(tolerance: number): Measure {
   const name = (element: Element): string => `${element.tagName.toLowerCase()}.${[...element.classList].join('.')}`;
   const reaches = (element: Element): boolean => Math.abs(rightOf(element) - edge) <= tolerance;
   const sameRow = (a: Element, b: Element): boolean => a.getBoundingClientRect().top < b.getBoundingClientRect().bottom && b.getBoundingClientRect().top < a.getBoundingClientRect().bottom;
+  const namedSurface = named === undefined ? undefined : document.querySelector(named);
   const strays = [
+    ...(namedSurface !== undefined && namedSurface !== null && !reaches(namedSurface) ? [namedSurface] : []),
     ...[...frame.querySelectorAll('[role="tablist"]')].filter((tabs) => !reaches(tabs)),
     ...surfaces.filter((surface) => !reaches(surface) && !surfaces.some((other) => reaches(other) && sameRow(other, surface))),
   ];
-  return { edge: Math.round(edge), blocks: surfaces.map(name), strays: strays.map((element) => `${name(element)} ends at ${Math.round(rightOf(element)).toString()}, the edge is ${Math.round(edge).toString()}`) };
+  return { edge: Math.round(edge), blocks: surfaces.map(name), strays: [...(namedSurface === null ? [`${named ?? ''} is not on screen`] : []), ...strays.map((element) => `${name(element)} ends at ${Math.round(rightOf(element)).toString()}, the edge is ${Math.round(edge).toString()}`)] };
 }
 
 /** How far the page or the frame runs past its own box sideways. */
@@ -79,10 +82,10 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/product/satisfaction-report', surface: '.cfg .state--card' },
   { path: '/companies', surface: '.cfg-table' },
   { path: `/companies/${world.company}`, surface: '.queue-sheet' },
-  { path: `/companies/${world.company}?tab=contacts`, surface: '.cfg [role="tablist"]' },
-  { path: `/companies/${world.company}?tab=policies`, surface: '.cfg [role="tablist"]' },
-  { path: `/companies/${world.company}?tab=tags`, surface: '.cfg [role="tablist"]' },
-  { path: `/companies/${world.company}?tab=settings`, surface: '.cfg [role="tablist"]' },
+  { path: `/companies/${world.company}?tab=contacts`, surface: '[data-part="company-contacts"] > :not(.state--loading)' },
+  { path: `/companies/${world.company}?tab=policies`, surface: '.company__policies' },
+  { path: `/companies/${world.company}?tab=tags`, surface: '.company-tags' },
+  { path: `/companies/${world.company}?tab=settings`, surface: '.settings' },
   { path: '/contacts', surface: '.cfg-table' },
   { path: `/contacts/${contactId}`, surface: '.queue-sheet' },
   { path: '/platform/products', surface: '.cfg-table' },
@@ -105,7 +108,7 @@ async function expectOneEdge(page: Page, screen: Screen, width: number): Promise
   await expect(page.locator('.cfg > .cfg__head h1'), label).toBeVisible();
   if (screen.tab !== undefined) await page.getByRole('tab', { name: message(screen.tab) }).click();
   await expect.soft(page.locator(screen.surface).first(), label).toBeVisible();
-  await expect.configure({ soft: true }).poll(async () => (await page.evaluate(measure, TOLERANCE)).strays, { message: label, timeout: 3_000 }).toEqual([]);
+  await expect.configure({ soft: true }).poll(async () => (await page.evaluate(measure, { tolerance: TOLERANCE, named: screen.surface })).strays, { message: label, timeout: 3_000 }).toEqual([]);
   expect.soft(await sidewaysOverflow(page), `${label}, sideways`).toBeLessThanOrEqual(0);
 }
 
@@ -132,6 +135,88 @@ test.describe('the right edge of a configuration screen', () => {
       for (const screen of screensOf(world, contactId)) await expectOneEdge(page, screen, width);
     });
   }
+
+  test('a surface under the width of a chip is dropped unless the screen names it, and then it must reach the edge', async ({ page }) => {
+    const { world } = await workspaceWithEveryScreen();
+    await signIn(page, world.agent);
+    await page.goto('/product/teams');
+    await expect(page.locator('.cfg-table').first()).toBeVisible();
+    await page.evaluate(() => {
+      const chip = document.createElement('div');
+      chip.id = 'chip';
+      chip.style.cssText = 'width: 200px; background: currentColor';
+      document.querySelector('.cfg')?.append(chip);
+    });
+    expect((await page.evaluate(measure, { tolerance: TOLERANCE })).strays).toEqual([]);
+    expect((await page.evaluate(measure, { tolerance: TOLERANCE, named: '#chip' })).strays).toHaveLength(1);
+    expect((await page.evaluate(measure, { tolerance: TOLERANCE, named: '#not-on-screen' })).strays).toHaveLength(1);
+  });
+
+  test('the card and its foot reach the edge while what the card holds keeps the width of a form', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const { world } = await workspaceWithEveryScreen();
+    await signIn(page, world.agent);
+    const rem = 16;
+
+    /** Where the card, its foot and each thing it holds end, for what `holder` holds. */
+    const widths = (holder: string): Promise<{ edge: number; card: number; room: readonly [number, number]; foot: readonly [number, number] | undefined; contents: readonly number[] }> =>
+      page.locator(holder).evaluate((element) => {
+        const card = element.closest('.config-card') ?? element;
+        const style = getComputedStyle(card);
+        const box = card.getBoundingClientRect();
+        const foot = element.querySelector(':scope > .cfg-card__foot')?.getBoundingClientRect();
+        return {
+          edge: document.querySelector('.cfg > .cfg__head')?.getBoundingClientRect().right ?? 0,
+          card: box.right,
+          room: [box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)],
+          foot: foot === undefined ? undefined : [foot.left, foot.right],
+          contents: [...element.children].filter((child) => !child.matches('.cfg-card__foot, .config-card__head')).map((child) => child.getBoundingClientRect().width),
+        };
+      });
+
+    for (const [path, form, measureOf] of [
+      ['/product/replies', '[data-part="replies-form"]', 48],
+      ['/platform/search', '[data-part="search-engine-form"]', 40],
+      ['/platform/retention', '[data-part="retention-form"]', 40],
+    ] as const) {
+      await test.step(`the form of ${path}`, async () => {
+        await page.goto(path);
+        const start = page.locator('[data-part="retention-start"]');
+        await expect(page.locator(form).or(start)).toBeVisible();
+        if (await start.isVisible()) await start.click();
+        const seen = await widths(form);
+        expect(Math.abs(seen.card - seen.edge), 'the card reaches the edge').toBeLessThanOrEqual(TOLERANCE);
+        expect(seen.foot, 'the foot closes the form').toBeDefined();
+        expect(Math.abs((seen.foot?.[0] ?? 0) - seen.room[0]), 'the foot starts with the card').toBeLessThanOrEqual(TOLERANCE);
+        expect(Math.abs((seen.foot?.[1] ?? 0) - seen.room[1]), 'the foot runs to the end of the card').toBeLessThanOrEqual(TOLERANCE);
+        expect(seen.contents.length).toBeGreaterThan(0);
+        for (const width of seen.contents) expect(width, 'what the form holds keeps its width').toBeLessThanOrEqual(measureOf * rem + TOLERANCE);
+      });
+    }
+
+    await test.step('a card with no form in it', async () => {
+      await page.goto('/product/satisfaction-survey');
+      await expect(page.locator('.config-card').first()).toBeVisible();
+      const seen = await widths('.config-card >> nth=0');
+      expect(Math.abs(seen.card - seen.edge)).toBeLessThanOrEqual(TOLERANCE);
+      expect(seen.contents.length).toBeGreaterThan(0);
+      for (const width of seen.contents) expect(width).toBeLessThanOrEqual(48 * rem + TOLERANCE);
+    });
+
+    await test.step('the form of the SLA, whose sections reach the edge', async () => {
+      await page.goto('/product/sla');
+      await expect(page.locator('[data-part="sla-form"]')).toBeVisible();
+      const seen = await page.evaluate(() => ({
+        edge: document.querySelector('.cfg > .cfg__head')?.getBoundingClientRect().right ?? 0,
+        sections: [...document.querySelectorAll('.sla__section')].map((section) => section.getBoundingClientRect().right),
+        contents: [...document.querySelectorAll('.sla__form > :not(.sla__section), .sla__section > *')].map((element) => element.getBoundingClientRect().width),
+      }));
+      expect(seen.sections.length).toBeGreaterThan(0);
+      for (const right of seen.sections) expect(Math.abs(right - seen.edge), 'a section reaches the edge').toBeLessThanOrEqual(TOLERANCE);
+      expect(seen.contents.length).toBeGreaterThan(0);
+      for (const width of seen.contents) expect(width, 'what it holds keeps the width of the form').toBeLessThanOrEqual(56 * rem + TOLERANCE);
+    });
+  });
 
   test('the read-only SLA a member sees ends at the same edge', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

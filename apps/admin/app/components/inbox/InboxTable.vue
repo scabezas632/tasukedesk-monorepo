@@ -422,15 +422,15 @@ function onAllTargetClick(event: MouseEvent): void {
   border-radius: var(--radius-sm);
 }
 
-.row--placeholder:nth-child(3n + 1) .row__summary .placeholder-bar {
+.row--placeholder:nth-child(3n + 1) .row__summary .placeholder-bar:not(.placeholder-bar--second) {
   width: 70%;
 }
 
-.row--placeholder:nth-child(3n + 2) .row__summary .placeholder-bar {
+.row--placeholder:nth-child(3n + 2) .row__summary .placeholder-bar:not(.placeholder-bar--second) {
   width: 50%;
 }
 
-.row--placeholder:nth-child(3n) .row__summary .placeholder-bar {
+.row--placeholder:nth-child(3n) .row__summary .placeholder-bar:not(.placeholder-bar--second) {
   width: 60%;
 }
 
