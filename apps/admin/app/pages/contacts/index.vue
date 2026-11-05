@@ -4,6 +4,7 @@ import type { Company, Contact, ContactList } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import ContactsTable from '../../components/contacts/ContactsTable.vue';
 import UiButton from '../../components/ui/UiButton.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
 import UiInput from '../../components/ui/UiInput.vue';
 import UiSelect from '../../components/ui/UiSelect.vue';
 import UiState from '../../components/ui/UiState.vue';
@@ -116,20 +117,23 @@ const retry = (): Promise<unknown> => me.refresh();
         :placeholder="t('contacts.filters.allCompanies')"
         :options="companies.map((company) => ({ value: company.id, label: company.name }))"
       />
-      <div
+      <UiNotice
         v-if="registryFailed"
+        tone="warning"
         class="contacts-page__companies-failed"
         role="alert"
         data-part="companies-failed"
       >
-        <p>{{ t('contacts.filters.companiesFailed') }}</p>
-        <UiButton
-          variant="secondary"
-          @click="registry.refresh()"
-        >
-          {{ t('common.retry') }}
-        </UiButton>
-      </div>
+        {{ t('contacts.filters.companiesFailed') }}
+        <template #actions>
+          <UiButton
+            variant="secondary"
+            @click="registry.refresh()"
+          >
+            {{ t('common.retry') }}
+          </UiButton>
+        </template>
+      </UiNotice>
     </div>
 
     <section
@@ -211,20 +215,7 @@ const retry = (): Promise<unknown> => me.refresh();
 }
 
 .contacts-page__companies-failed {
-  display: flex;
-  flex-wrap: wrap;
   grid-column: 1 / -1;
-  gap: var(--space-2);
-  align-items: center;
-  color: var(--color-ink);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.contacts-page__companies-failed p {
-  margin: 0;
 }
 
 .contacts-page__results {

@@ -226,6 +226,8 @@ describe('the contacts directory', () => {
     await flushPromises();
     const failure = wrapper.get('[data-part="companies-failed"]');
     expect(failure.attributes('role')).toBe('alert');
+    expect(failure.classes()).toContain('notice--warning');
+    expect(failure.get('.notice__actions button').text()).toBe(es.common.retry);
     expect(failure.text()).toContain(es.contacts.filters.companiesFailed);
     expect(wrapper.text()).toContain('Jane Customer');
     await failure.get('button').trigger('click');

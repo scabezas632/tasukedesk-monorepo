@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { TriagedTicket, TriageProductList, TriageTicketView } from '@tasuke/sdk';
 import TriageTicketPanel from '../../components/triage-queue/TriageTicketPanel.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
 import UiState from '../../components/ui/UiState.vue';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -85,14 +86,13 @@ const code = computed(() => (ticket.error.value ? problemCode(ticket.error.value
     >
       {{ t('triageQueue.back') }}
     </NuxtLink>
-    <p
+    <UiNotice
       v-if="failure"
-      class="triage-ticket__failure"
-      role="alert"
+      tone="error"
       data-part="failure"
     >
       {{ failure }}
-    </p>
+    </UiNotice>
     <UiState
       v-if="code !== undefined"
       kind="error"
@@ -121,14 +121,6 @@ const code = computed(() => (ticket.error.value ? problemCode(ticket.error.value
   gap: var(--space-4);
   padding: var(--space-5);
   max-width: 60rem;
-}
-
-.triage-ticket__failure {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 2px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
 }
 
 .triage-ticket__back {
