@@ -24,6 +24,22 @@ function fields(ticketOverrides: Record<string, unknown> = {}, props: Record<str
 const labels = (wrapper: ReturnType<typeof fields>) => wrapper.findAll('.fields__label, .field__label').map((label) => label.text());
 
 // T7: the header holds each fact of the ticket once, as its control for who may change it and as text for who may not.
+describe('the marks of its selects', () => {
+  const markOf = (wrapper: ReturnType<typeof fields>, id: string, value: string) => wrapper.get(`#${id} option[value="${value}"] [data-part="mark"]`);
+
+  it('wears the tape of each priority, the seal of each status and the initials of each person, with an empty ring for nobody', () => {
+    const wrapper = fields();
+    expect(markOf(wrapper, 'ticket-priority', 'URGENT').find('.tape--urgent').exists()).toBe(true);
+    expect(wrapper.get('#ticket-status').findAll('option').every((option) => option.find('[data-part="mark"] .seal').exists())).toBe(true);
+    expect(markOf(wrapper, 'ticket-assignee', 'a2').get('[data-part="agent-mark"]').attributes('data-initials')).toBe('BB');
+    expect(markOf(wrapper, 'ticket-assignee', '').find('.agent-mark--nobody').exists()).toBe(true);
+  });
+
+  it('reads the initials from the name, not from the words that mark the signed-in agent', () => {
+    expect(markOf(fields(), 'ticket-assignee', 'a1').get('[data-part="agent-mark"]').attributes('data-initials')).toBe('AA');
+  });
+});
+
 describe('the facts of the ticket', () => {
   it('are Tema, Etiquetas, Equipo, Prioridad, Asignado a and Estado, each named once, in that order', () => {
     expect(labels(fields())).toEqual(['Tema', 'Etiquetas', 'Equipo', 'Prioridad', 'Asignado a', 'Estado']);

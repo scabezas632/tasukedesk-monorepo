@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import { moveNoteKey } from '../../utils/kanban-moves';
 import type { KanbanMoves } from '../../utils/kanban-moves';
+import { statusMark } from '../../utils/select-marks';
+import UiSelectMark from '../ui/UiSelectMark.vue';
 import TicketPicker from './TicketPicker.vue';
 
 /**
@@ -55,7 +57,10 @@ const onOpen = (): void => void props.moves.prepare([props.item]);
           :disabled="moving"
           @click="choose(() => moves.move(item, target.statusId))"
         >
-          {{ target.name }}
+          <UiSelectMark
+            :word="target.name"
+            :mark="statusMark(target.category)"
+          />
         </button>
       </template>
     </template>

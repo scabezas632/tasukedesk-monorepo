@@ -10,6 +10,7 @@ import {
   withReferenced,
   type ConditionField,
 } from '../../utils/automation-rule-condition-fields';
+import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -67,10 +68,11 @@ const tagOptions = computed(() => props.lookup.activeTags().map((tag) => ({ valu
 
 const channelOptions = ['WEB', 'EMAIL', 'API'].map((value) => ({ value, label: t(`tickets.activity.source.${value}`) }));
 const originOptions = ['NEW', 'FOLLOW_UP', 'SPLIT', 'IMPORTED'].map((value) => ({ value, label: t(`config.automations.conditions.origin.${value}`) }));
-const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`) }));
+const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
 const categoryOptions = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'].map((value) => ({
   value,
   label: t(`config.automations.statusCategory.${value}`),
+  mark: statusMark(value),
 }));
 const slaClockOptions = [
   { value: 'FIRST_RESPONSE', label: t('tickets.sla.clock.FIRST_RESPONSE') },
@@ -89,8 +91,8 @@ const topicOptions = computed(() =>
 );
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 const agentOptions = computed(() => [
-  { value: '', label: t('config.automations.conditions.unassigned') },
-  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName })),
+  { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
+  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })),
 ]);
 const companyOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.noCompany') },
@@ -100,7 +102,7 @@ const statusOptions = computed(() =>
   props.lookup
     .statuses()
     .filter((status) => !status.archived)
-    .map((status) => ({ value: status.id, label: status.name }))
+    .map((status) => ({ value: status.id, label: status.name, mark: statusMark(status.category) }))
     .sort((a, b) => a.label.localeCompare(b.label)),
 );
 

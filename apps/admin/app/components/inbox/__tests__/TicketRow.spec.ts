@@ -350,6 +350,7 @@ describe('the pickers of a row of the inbox', () => {
     await flushPromises();
     const targets = wrapper.findAll('[data-part="picker-status-target"]');
     expect(targets.map((target) => target.text())).toEqual(['Resuelto']);
+    expect(targets[0]?.find('[data-part="mark"] .seal').exists()).toBe(true); // the seal of where it goes, beside the word
     expect(document.activeElement).toBe(targets[0]?.element);
     await targets[0]?.trigger('click');
     await flushPromises();
@@ -367,6 +368,7 @@ describe('the pickers of a row of the inbox', () => {
     const choices = wrapper.findAll('[data-part="picker-assign-target"]');
     expect(choices.map((choice) => choice.text())).toEqual([es.inbox.assign.me, 'Bruno Baja', es.inbox.row.unassigned]);
     expect(choices.map((choice) => choice.attributes('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(choices.map((choice) => choice.get('[data-part="agent-mark"]').attributes('data-initials'))).toEqual(['AA', 'BB', undefined]); // nobody is the empty ring
     expect(document.activeElement).toBe(choices[0]?.element);
     await choices[0]?.trigger('keydown', { key: 'ArrowDown' });
     expect(document.activeElement).toBe(choices[1]?.element);

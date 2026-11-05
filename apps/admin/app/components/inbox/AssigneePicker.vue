@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import type { TicketListItem } from '@tasuke/sdk';
 import { assignChoiceText, assignNoteKey } from '../../utils/ticket-assignments';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
+import { agentMark } from '../../utils/select-marks';
+import UiSelectMark from '../ui/UiSelectMark.vue';
 import TicketPicker from './TicketPicker.vue';
 
 /**
@@ -56,7 +58,10 @@ const assigning = computed(() => props.item.id in props.assignments.state.assign
           :disabled="choice.disabled || assigning"
           @click="choose(() => assignments.assign(item, choice.agentId))"
         >
-          {{ assignChoiceText(choice, t) }}
+          <UiSelectMark
+            :word="assignChoiceText(choice, t)"
+            :mark="agentMark(choice.name)"
+          />
         </button>
       </template>
     </template>

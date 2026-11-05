@@ -19,6 +19,7 @@ import AutomationRuleConditionsEditor from './AutomationRuleConditionsEditor.vue
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
+import { statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
 
 /** Form to create or change one automation rule (ADR-0085 §7): trigger, conditions, actions, stop flag. */
@@ -100,10 +101,11 @@ const timeStatusId = computed({
   },
 });
 
+const scopeOf = (trigger: typeof form.value.trigger): string | undefined => (trigger.kind === 'TIME' ? trigger.statusScope : undefined);
 const timeStatusOptions = computed(() => {
   if (form.value.trigger.kind !== 'TIME' || form.value.trigger.statusScope === 'any') return [];
   return withReferenced(
-    [{ value: '', label: t('config.automations.editor.timeStatusAnyInCategory') }, ...statusesInCategory(props.lookup, form.value.trigger.statusScope)],
+    [{ value: '', label: t('config.automations.editor.timeStatusAnyInCategory') }, ...statusesInCategory(props.lookup, form.value.trigger.statusScope)].map((option) => ({ ...option, mark: statusMark(scopeOf(form.value.trigger)) })),
     form.value.trigger.statusId,
     (id) => referenceLabel(props.lookup, 'status', id, t),
   );
@@ -119,6 +121,7 @@ const timeScopeOptions = computed(() => {
     ...categories.map((value) => ({
       value,
       label: t(`config.automations.statusCategory.${value}`),
+      mark: statusMark(value),
     })),
   ];
 });

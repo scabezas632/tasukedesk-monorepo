@@ -5,6 +5,7 @@ import type { AutomationAction } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { ACTION_TYPES, defaultAutomationAction } from '../../utils/automation-rule-actions';
 import { referenceLabel, withReferenced } from '../../utils/automation-rule-condition-fields';
+import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
 import { STATUS_CATEGORIES } from '../../utils/ticket-query';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -39,11 +40,11 @@ const typeOptions = computed(() =>
   ACTION_TYPES.map((value) => ({ value, label: t(`config.automations.runs.action.${value}`) })),
 );
 
-const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`) }));
-const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`) }));
+const priorityOptions = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) }));
+const categoryOptions = STATUS_CATEGORIES.map((value) => ({ value, label: t(`config.automations.statusCategory.${value}`), mark: statusMark(value) }));
 const agentOptions = computed(() => [
-  { value: '', label: t('config.automations.conditions.unassigned') },
-  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName })),
+  { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
+  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })),
 ]);
 const topicOptions = computed(() =>
   props.lookup.activeTopics().map((topic) => ({

@@ -15,6 +15,15 @@ const lookup = createLookup({
 });
 
 describe('AutomationRuleConditionsEditor', () => {
+  it('marks a priority with its tape and a status category with its seal, and leaves the other fields as words', () => {
+    const conditions: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }, { field: 'STATUS_CATEGORY', operator: 'IS', value: 'OPEN' }], any: [] };
+    const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: conditions } });
+    const [field, , priority] = wrapper.get('[data-part="condition-all-0"]').findAll('select');
+    expect(priority?.find('option[value="HIGH"] .tape--high').exists()).toBe(true);
+    expect(wrapper.get('[data-part="condition-all-1"]').find('option[value="OPEN"] .seal--open').exists()).toBe(true);
+    expect(field?.find('[data-part="mark"]').exists()).toBe(false);
+  });
+
   it('defaults owner team and status when the field changes', async () => {
     const model: AutomationConditions = { all: [{ field: 'PRIORITY', operator: 'IS', value: 'NORMAL' }], any: [] };
     const wrapper = mount(AutomationRuleConditionsEditor, { props: { lookup, modelValue: model } });

@@ -8,6 +8,7 @@ import type { Move, MoveRefusal } from '../../utils/transitions';
 import { PRIORITIES } from '../../utils/ticket-query';
 import type { PriorityName } from '../../utils/ticket-query';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
+import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
 import TagChips from '../tags/TagChips.vue';
 import { tagViews } from '../../utils/tags';
@@ -55,13 +56,13 @@ const topic = computed(() => cellText(props.ticket.topicId, props.lookup.topicPa
 const tags = computed(() => tagViews(props.ticket.tagIds, props.lookup));
 const team = computed(() => cellText(props.ticket.ownerTeamId, props.lookup.teamName(props.ticket.ownerTeamId)));
 const assignee = computed(() => cellText(props.ticket.assigneeId, props.lookup.agentName(props.ticket.assigneeId), t('inbox.row.unassigned')));
-const priorityOptions = computed(() => PRIORITIES.map((value) => ({ value, label: t(`tickets.priority.${value}`) })));
+const priorityOptions = computed(() => PRIORITIES.map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) })));
 
 /** «Sin asignar» is the empty value of the assignee select. */
 const UNASSIGNED = '';
 const assigneeOptions = computed(() => [
-  { value: UNASSIGNED, label: t('inbox.row.unassigned') },
-  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active })),
+  { value: UNASSIGNED, label: t('inbox.row.unassigned'), mark: agentMark(undefined) },
+  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active, mark: agentMark(agent.displayName) })),
 ]);
 function pickAssignee(value: string): void {
   if (value === (props.ticket.assigneeId ?? UNASSIGNED)) return;
@@ -71,10 +72,10 @@ function pickAssignee(value: string): void {
 /** The status is a select only when it can move somewhere: the current status first, then the moves; a move the API refused is shown and not offered, and why is said under the select. */
 const movable = computed(() => props.capabilities.transition && props.moves.length > 0);
 const statusOptions = computed(() => [
-  { value: props.ticket.statusId, label: props.statusName },
+  { value: props.ticket.statusId, label: props.statusName, mark: statusMark(props.ticket.statusCategory) },
   ...props.moves
     .filter((move) => move.statusId !== props.ticket.statusId)
-    .map((move) => (props.blocked[move.statusId] === undefined ? { value: move.statusId, label: move.name } : { value: move.statusId, label: t('tickets.actions.moveRefused', { status: move.name }), disabled: true })),
+    .map((move) => (props.blocked[move.statusId] === undefined ? { value: move.statusId, label: move.name, mark: statusMark(move.category) } : { value: move.statusId, label: t('tickets.actions.moveRefused', { status: move.name }), disabled: true, mark: statusMark(move.category) })),
 ]);
 /** The words of a refused move follow the reason the API gave (the validator that refused it, ADR-0064 §4), never the category of the target nor the escalations known here. */
 const reasonOf = (refusal: MoveRefusal): string => t(refusalMessageKey(refusal, (key) => te(key)));
