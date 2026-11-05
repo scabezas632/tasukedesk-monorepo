@@ -104,6 +104,21 @@ test.describe('the preference on the login page', () => {
   });
 });
 
+test.describe('the preference on every screen before sign-in (ADR-0101)', () => {
+  test('the invitation and the setup carry the selector, and a choice made there is the login\'s', async ({ page }) => {
+    await page.goto('/invitation');
+    await expect(page.getByTestId('invitation-error')).toHaveText(message('errors.INVITATION_INVALID'));
+    await choose(page, 'dark');
+    await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+    await page.goto('/setup');
+    await expect(page.getByRole('heading', { name: message('auth.setup.title') })).toBeVisible();
+    await expect(selector(page)).toHaveValue('dark');
+    await openLogin(page);
+    await expect(selector(page)).toHaveValue('dark');
+    await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+  });
+});
+
 test.describe('system follows the system (ADR-0097 §3)', () => {
   for (const [colorScheme, ground] of [['dark', DARK_GROUND], ['light', LIGHT_GROUND]] as const) {
     test(`opens ${colorScheme} when the system is ${colorScheme}, and writes the resolved value`, async ({ page }) => {
@@ -138,13 +153,13 @@ test.describe('system follows the system (ADR-0097 §3)', () => {
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
   });
 
-  test('changes live on a page with no selector', async ({ page }) => {
+  test('changes live on a page the agent has not touched the selector of', async ({ page }) => {
     await setSystem(page, 'light');
     await page.goto('/invitation');
     await expect(page.getByRole('heading', { name: message('auth.invitation.title') })).toBeVisible();
     await expect(page.getByTestId('invitation-error')).toHaveText(message('errors.INVITATION_INVALID')); // the page ended here, with no redirect to come
     await expect(theme(page)).toHaveAttribute('data-theme', 'light');
-    await expect(selector(page)).toHaveCount(0);
+    await expect(selector(page)).toHaveValue('system'); // ADR-0101: the invitation carries the selector too, and nobody chose
     // the app is mounted, so the plugin already ran its first apply: from here only its listener can repaint
     await setSystem(page, 'dark');
     await expect(theme(page)).toHaveAttribute('data-theme', 'dark');

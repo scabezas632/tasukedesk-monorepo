@@ -2,13 +2,17 @@ import { expect, test } from '@playwright/test';
 import { agent } from './support/ports';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
+import { GREETING_KEYS } from '../app/utils/greeting';
+
+/** Any phrase the greeting may draw: which one depends on the hour of the run and on chance. */
+const GREETINGS = new RegExp(`^(${GREETING_KEYS.map((key) => message(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`);
 
 test.describe('the logo of the login page', () => {
-  test('is the full lockup in light and the mark in dark, one image with the same name in each', async ({ page }) => {
+  test('is the mark on the indigo cover in light and in dark, one image with the same name in each', async ({ page }) => {
     await page.goto('/login');
     const logo = page.getByRole('img', { name: 'Tasuke Desk', exact: true });
     await expect(logo).toHaveCount(1);
-    await expect(logo).toHaveAttribute('src', '/brand/logo-lockup.webp');
+    await expect(logo).toHaveAttribute('src', '/brand/logo-mark-on-dark.webp'); // the cover is dark in both themes, so the full lockup (light grounds only) never shows here
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await expect(logo).toHaveCount(1);
     await expect(logo).toHaveAttribute('src', '/brand/logo-mark-on-dark.webp');
@@ -24,7 +28,7 @@ test.describe('signing in through the identity provider', () => {
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
       await expect(page.getByRole('img', { name: message('auth.login.hello') }), 'Tasu greets at the login').toBeVisible();
-      await expect(page.getByText(message('auth.login.tagline'))).toBeVisible();
+      await expect(page.locator('[data-part="greeting"]'), 'a phrase of the hour above the title').toHaveText(GREETINGS);
     });
 
     await test.step('the provider identifies the agent and hands the token back', async () => {

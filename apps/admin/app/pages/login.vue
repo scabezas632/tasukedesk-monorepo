@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import BrandLockup from '../components/shell/BrandLockup.vue';
-import ThemeSelect from '../components/shell/ThemeSelect.vue';
-import UiTasu from '../components/ui/UiTasu.vue';
+import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
-import { useThemePreference } from '../composables/useThemePreference';
+import type { TasuPose } from '../components/ui/UiTasu.vue';
+import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
 
 definePageMeta({ layout: false });
 
 const { t, te } = useI18n();
-const { preference: themePreference, choose: chooseTheme } = useThemePreference();
 onMounted(forgetAgentData); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
 const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
@@ -33,120 +31,76 @@ const failure = computed(() => {
 const ended = computed(() => endedOnArrival && failure.value === undefined);
 /** T18: the page a signed-out agent was going to (with the fragment the browser kept), handed to the BFF when a provider is chosen; the BFF checks it and seals it with the sign-in. */
 const startHref = (provider: string): string => providerLoginHref(provider, route.query.returnTo, route.hash);
+
+/** Tasu waves on the plain sign-in, rests when the session ended and fixes when a sign-in failed (DESIGN.md, Tasu moments). */
+const pose = computed<TasuPose>(() => (failure.value !== undefined ? 'fixing' : ended.value ? 'resting' : 'hello'));
+const tasuAlt = computed(() => (pose.value === 'hello' ? t('auth.login.hello') : pose.value === 'resting' ? t('auth.login.endedTitle') : ''));
+/**
+ * The greeting of the hour, only on the plain sign-in. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
+ * a change of theme does not draw again.
+ */
+const greeting = ref<string>();
+onMounted(() => (greeting.value = greetingKey(new Date(), Math.random)));
+const greetingText = computed(() => (greeting.value === undefined || failure.value !== undefined || ended.value ? undefined : t(greeting.value)));
 </script>
 
 <template>
-  <main class="login canvas">
-    <div class="login__card">
-      <BrandLockup />
-      <p class="login__tagline">
-        {{ t('auth.login.tagline') }}
-      </p>
-      <div class="login__body">
-        <div class="login__text">
-          <h1>{{ t('auth.login.title') }}</h1>
-          <UiNotice
-            v-if="ended"
-            tone="warning"
-            :title="t('auth.login.endedTitle')"
-            silent
-            data-part="ended"
-          >
-            {{ t('auth.login.endedText') }}
-          </UiNotice>
-          <UiNotice
-            v-if="failure"
-            tone="error"
-            data-testid="login-error"
-          >
-            {{ t(`errors.${failure.key}`) }}
-            <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-          </UiNotice>
-          <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
-          <ul
-            v-else
-            class="login__providers"
-          >
-            <li
-              v-for="provider in providers"
-              :key="provider.name"
-            >
-              <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
-              <a
-                class="login__provider"
-                :href="startHref(provider.name)"
-              >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
-            </li>
-          </ul>
-          <NuxtLink
-            v-if="setup?.status === 'UNCLAIMED'"
-            class="login__setup"
-            to="/setup"
-            data-testid="login-setup"
-          >{{ t('auth.setup.offer') }}</NuxtLink>
-        </div>
-        <UiTasu
-          :pose="ended ? 'resting' : 'hello'"
-          :alt="ended ? t('auth.login.endedTitle') : t('auth.login.hello')"
-          height="11rem"
-        />
-      </div>
-      <ThemeSelect
-        class="login__theme"
-        :model-value="themePreference"
-        @update:model-value="chooseTheme"
-      />
-    </div>
-  </main>
+  <AuthFrame
+    :title="t('auth.login.title')"
+    :pose="pose"
+    :tasu-alt="tasuAlt"
+  >
+    <template
+      v-if="greetingText"
+      #kicker
+    >
+      <span data-part="greeting">{{ greetingText }}</span>
+    </template>
+    <template #notice>
+      <UiNotice
+        v-if="ended"
+        tone="warning"
+        :title="t('auth.login.endedTitle')"
+        silent
+        data-part="ended"
+      >
+        {{ t('auth.login.endedText') }}
+      </UiNotice>
+      <UiNotice
+        v-if="failure"
+        tone="error"
+        data-testid="login-error"
+      >
+        {{ t(`errors.${failure.key}`) }}
+        <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+      </UiNotice>
+    </template>
+    <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
+    <ul
+      v-else
+      class="login__providers"
+    >
+      <li
+        v-for="provider in providers"
+        :key="provider.name"
+      >
+        <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
+        <a
+          class="login__provider"
+          :href="startHref(provider.name)"
+        >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
+      </li>
+    </ul>
+    <NuxtLink
+      v-if="setup?.status === 'UNCLAIMED'"
+      class="login__setup"
+      to="/setup"
+      data-testid="login-setup"
+    >{{ t('auth.setup.offer') }}</NuxtLink>
+  </AuthFrame>
 </template>
 
 <style scoped>
-.login {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: var(--space-4);
-}
-
-.login__card {
-  display: grid;
-  gap: var(--space-2);
-  width: min(100%, 38rem);
-  padding: var(--space-5);
-  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
-}
-
-.login__theme {
-  justify-content: flex-end;
-  margin-top: var(--space-3);
-}
-
-.login__tagline {
-  font-family: var(--font-planner);
-  font-weight: 600;
-  color: var(--color-ink-muted);
-}
-
-.login__body {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-}
-
-.login__text {
-  display: grid;
-  flex: 1 1 15rem;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
 .login__providers {
   display: grid;
   gap: var(--space-2);
@@ -169,6 +123,7 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
 }
 
 .login__setup {
+  justify-self: start;
   font-weight: 700;
   color: var(--color-action-text);
 }

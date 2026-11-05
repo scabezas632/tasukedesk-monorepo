@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import BrandLockup from '../components/shell/BrandLockup.vue';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
-import UiTasu from '../components/ui/UiTasu.vue';
 import { INVITATION_VALUE, PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import UiNotice from '../components/ui/UiNotice.vue';
 import { REDIRECT_DELAY_MS } from '../utils/invitation-redirect';
@@ -68,99 +67,70 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
 </script>
 
 <template>
-  <main class="invitation canvas">
-    <div class="invitation__card">
-      <BrandLockup />
-      <div class="invitation__body">
-        <div class="invitation__text">
-          <h1>{{ t('auth.invitation.title') }}</h1>
-          <template v-if="failure">
-            <UiNotice
-              tone="error"
-              data-testid="invitation-error"
-            >
-              {{ t(`errors.${failure.key}`) }}<template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-            </UiNotice>
-            <UiButton
-              v-if="failure.retryable"
-              data-part="retry"
-              :busy="pending"
-              @click="start"
-            >
-              {{ t('common.retry') }}
-            </UiButton>
-            <NuxtLink
-              class="invitation__link"
-              to="/login"
-            >
-              {{ t('auth.invitation.toLogin') }}
-            </NuxtLink>
-          </template>
-          <template v-else-if="redirect">
-            <p
-              role="status"
-              data-part="redirecting"
-            >
-              {{ t('auth.invitation.redirecting') }}
-            </p>
-            <a
-              class="invitation__link"
-              :href="redirect"
-              data-part="continue"
-            >{{ t('auth.invitation.continue') }}</a>
-          </template>
-          <p
-            v-else
-            role="status"
-            data-part="starting"
-          >
-            {{ t('auth.invitation.starting') }}
-          </p>
-        </div>
-        <UiTasu
-          pose="hello"
-          :alt="t('auth.login.hello')"
-          height="9rem"
-        />
-      </div>
+  <AuthFrame
+    :title="t('auth.invitation.title')"
+    :pose="failure ? 'fixing' : 'hello'"
+    :tasu-alt="failure ? '' : t('auth.login.hello')"
+  >
+    <template #notice>
+      <UiNotice
+        v-if="failure"
+        tone="error"
+        data-testid="invitation-error"
+      >
+        {{ t(`errors.${failure.key}`) }}<template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+      </UiNotice>
+    </template>
+    <div class="invitation__steps">
+      <template v-if="failure">
+        <UiButton
+          v-if="failure.retryable"
+          data-part="retry"
+          :busy="pending"
+          @click="start"
+        >
+          {{ t('common.retry') }}
+        </UiButton>
+        <NuxtLink
+          class="invitation__link"
+          to="/login"
+        >
+          {{ t('auth.invitation.toLogin') }}
+        </NuxtLink>
+      </template>
+      <template v-else-if="redirect">
+        <p
+          role="status"
+          data-part="redirecting"
+        >
+          {{ t('auth.invitation.redirecting') }}
+        </p>
+        <a
+          class="invitation__link"
+          :href="redirect"
+          data-part="continue"
+        >{{ t('auth.invitation.continue') }}</a>
+      </template>
+      <p
+        v-else
+        role="status"
+        data-part="starting"
+      >
+        {{ t('auth.invitation.starting') }}
+      </p>
     </div>
-  </main>
+  </AuthFrame>
 </template>
 
 <style scoped>
-.invitation {
+.invitation__steps {
   display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: var(--space-4);
-}
-
-.invitation__card {
-  display: grid;
-  gap: var(--space-2);
-  width: min(100%, 40rem);
-  padding: var(--space-5);
-  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
-}
-
-.invitation__body {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
-}
-
-.invitation__text {
-  display: grid;
-  flex: 1 1 18rem;
   justify-items: start;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.invitation__link {
+  font-weight: 700;
 }
 </style>

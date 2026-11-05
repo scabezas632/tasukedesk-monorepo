@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import BrandLockup from '../components/shell/BrandLockup.vue';
+import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiInput from '../components/ui/UiInput.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
-import UiTasu from '../components/ui/UiTasu.vue';
+import type { TasuPose } from '../components/ui/UiTasu.vue';
 
 /**
  * «Configurar Tasuke» (ADR-0052 §4): the first administrator of a self-hosted installation types the setup code of the API log and signs in with a provider of the code flow.
@@ -49,117 +49,85 @@ const message = computed(() => {
   if (current === undefined) return undefined;
   return current.key === 'codeRequired' ? t('auth.setup.codeRequired') : t(`errors.${current.key}`);
 });
+
+/** Tasu is at work on the installation's missing step, and fixes when something failed: a refused code or an API it cannot reach. */
+const pose = computed<TasuPose>(() => (message.value !== undefined || status.value === 'error' ? 'fixing' : 'at-work'));
 </script>
 
 <template>
-  <main class="setup canvas">
-    <div class="setup__card">
-      <BrandLockup />
-      <div class="setup__body">
-        <div class="setup__text">
-          <h1>{{ t('auth.setup.title') }}</h1>
-          <template v-if="status === 'success' && setup?.status === 'CLAIMED'">
-            <p data-testid="setup-claimed">{{ t('auth.setup.claimed') }}</p>
-            <NuxtLink
-              class="setup__link"
-              to="/login"
-            >{{ t('auth.setup.toLogin') }}</NuxtLink>
-          </template>
-          <form
-            v-else-if="status === 'success' && setup"
-            class="setup__form"
-            @submit.prevent="setup.providers[0] && claim(setup.providers[0].name)"
+  <AuthFrame
+    :title="t('auth.setup.title')"
+    :pose="pose"
+  >
+    <template v-if="status === 'success' && setup?.status === 'CLAIMED'">
+      <p data-testid="setup-claimed">{{ t('auth.setup.claimed') }}</p>
+      <NuxtLink
+        class="setup__link"
+        to="/login"
+      >{{ t('auth.setup.toLogin') }}</NuxtLink>
+    </template>
+    <form
+      v-else-if="status === 'success' && setup"
+      class="setup__form"
+      @submit.prevent="setup.providers[0] && claim(setup.providers[0].name)"
+    >
+      <p>{{ t('auth.setup.intro') }}</p>
+      <p class="setup__where">{{ t('auth.setup.where') }}</p>
+      <UiInput
+        v-model="code"
+        :label="t('auth.setup.code')"
+        :hint="t('auth.setup.codeHint')"
+        :maxlength="128"
+        autocomplete="one-time-code"
+        required
+      />
+      <UiNotice
+        v-if="message"
+        tone="error"
+        data-testid="setup-error"
+      >
+        {{ message }}
+        <template v-if="failure?.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+      </UiNotice>
+      <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
+      <ul
+        v-else
+        class="setup__providers"
+      >
+        <li
+          v-for="provider in setup.providers"
+          :key="provider.name"
+        >
+          <UiButton
+            :type="provider === setup.providers[0] ? 'submit' : 'button'"
+            :busy="pending === provider.name"
+            :disabled="pending !== undefined && pending !== provider.name"
+            @click.prevent="claim(provider.name)"
           >
-            <p>{{ t('auth.setup.intro') }}</p>
-            <p class="setup__where">{{ t('auth.setup.where') }}</p>
-            <UiInput
-              v-model="code"
-              :label="t('auth.setup.code')"
-              :hint="t('auth.setup.codeHint')"
-              :maxlength="128"
-              autocomplete="one-time-code"
-              required
-            />
-            <UiNotice
-              v-if="message"
-              tone="error"
-              data-testid="setup-error"
-            >
-              {{ message }}
-              <template v-if="failure?.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
-            </UiNotice>
-            <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
-            <ul
-              v-else
-              class="setup__providers"
-            >
-              <li
-                v-for="provider in setup.providers"
-                :key="provider.name"
-              >
-                <UiButton
-                  :type="provider === setup.providers[0] ? 'submit' : 'button'"
-                  :busy="pending === provider.name"
-                  :disabled="pending !== undefined && pending !== provider.name"
-                  @click.prevent="claim(provider.name)"
-                >
-                  {{ t('auth.setup.continueWith', { provider: provider.label }) }}
-                </UiButton>
-              </li>
-            </ul>
-          </form>
-          <p
-            v-else-if="status === 'error'"
-            role="alert"
-          >
-            {{ t('errors.API_UNREACHABLE') }}
-          </p>
-        </div>
-        <UiTasu
-          pose="hello"
-          :alt="t('auth.login.hello')"
-          height="9rem"
-        />
-      </div>
-    </div>
-  </main>
+            {{ t('auth.setup.continueWith', { provider: provider.label }) }}
+          </UiButton>
+        </li>
+      </ul>
+    </form>
+    <p
+      v-else-if="status === 'error'"
+      role="alert"
+    >
+      {{ t('errors.API_UNREACHABLE') }}
+    </p>
+  </AuthFrame>
 </template>
 
 <style scoped>
-.setup {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: var(--space-4);
-}
-
-.setup__card {
-  display: grid;
-  gap: var(--space-2);
-  width: min(100%, 40rem);
-  padding: var(--space-5);
-  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
-}
-
-.setup__body {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
-}
-
-.setup__text,
 .setup__form {
   display: grid;
-  flex: 1 1 18rem;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.setup__link {
+  justify-self: start;
+  font-weight: 700;
 }
 
 .setup__where {

@@ -62,6 +62,8 @@ test.describe('signing in through a provider of the code flow (ADR-0046 §3)', (
   test('says the sign-in was cancelled or refused at the provider, and offers to start again', async ({ page }) => {
     await page.goto('/login?error=SIGN_IN_CANCELLED');
     await expect(page.getByTestId('login-error')).toHaveText(message('errors.SIGN_IN_CANCELLED'));
+    await expect(page.locator('[data-part="tasu"]'), 'Tasu fixes, it does not wave').toHaveAttribute('src', '/brand/tasu-fixing.webp');
+    await expect(page.locator('[data-part="greeting"]'), 'and there is no greeting of the hour over an error').toHaveCount(0);
     await expect(page.getByRole('link', { name: message('auth.login.continueWith', { provider: oidcProvider.label }) })).toBeVisible();
   });
 

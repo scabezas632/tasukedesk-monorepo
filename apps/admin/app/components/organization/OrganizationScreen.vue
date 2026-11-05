@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import BrandLockup from '../shell/BrandLockup.vue';
 import { computed, ref } from 'vue';
+import AuthFrame from '../auth/AuthFrame.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
-import UiTasu from '../ui/UiTasu.vue';
+import type { TasuPose } from '../ui/UiTasu.vue';
 import { organizationLoginUrl } from '../../utils/organization';
 import type { PanelScreen } from '../../utils/organization';
 
@@ -30,115 +30,93 @@ function go(): void {
   window.location.assign(target);
 }
 const reload = (): void => window.location.reload();
+
+/** The title of each screen, and Tasu's pose: hello on the form, searching for an organization not found, fixing when it cannot be checked now. */
+const title = computed((): string => {
+  if (props.screen.kind === 'BASE') return t('organization.form.title');
+  if (props.screen.kind === 'NOT_FOUND') return t('organization.notFound.title');
+  return t('organization.unavailable.title');
+});
+const pose = computed<TasuPose>(() => (props.screen.kind === 'BASE' ? 'hello' : props.screen.kind === 'NOT_FOUND' ? 'searching' : 'fixing'));
 </script>
 
 <template>
-  <main class="organization canvas">
-    <div class="organization__card">
-      <BrandLockup />
-      <div class="organization__body">
-        <div
-          v-if="screen.kind === 'BASE'"
-          class="organization__text"
-          data-part="organization-form"
-        >
-          <h1>{{ t('organization.form.title') }}</h1>
-          <p>{{ t('organization.form.text') }}</p>
-          <form
-            class="organization__form"
-            novalidate
-            @submit.prevent="go"
-          >
-            <UiInput
-              v-model="address"
-              :label="t('organization.form.label')"
-              :hint="t('organization.form.hint', { base: baseHost })"
-              :error="error"
-              autocomplete="organization"
-              :maxlength="253"
-              required
-            />
-            <UiButton type="submit">
-              {{ t('organization.form.submit') }}
-            </UiButton>
-          </form>
-        </div>
-        <div
-          v-else-if="screen.kind === 'NOT_FOUND'"
-          class="organization__text"
-          data-part="organization-not-found"
-        >
-          <h1>{{ t('organization.notFound.title') }}</h1>
-          <p>{{ t('organization.notFound.text') }}</p>
-          <a
-            v-if="screen.baseUrl"
-            class="organization__link"
-            :href="screen.baseUrl"
-          >{{ t('organization.notFound.link') }}</a>
-        </div>
-        <div
-          v-else
-          class="organization__text"
-          data-part="organization-unavailable"
-        >
-          <h1>{{ t('organization.unavailable.title') }}</h1>
-          <p>{{ t('organization.unavailable.text') }}</p>
-          <UiButton
-            variant="secondary"
-            @click="reload"
-          >
-            {{ t('organization.unavailable.retry') }}
-          </UiButton>
-        </div>
-        <UiTasu
-          :pose="screen.kind === 'BASE' ? 'hello' : 'searching'"
-          alt=""
-          height="10rem"
+  <AuthFrame
+    :title="title"
+    :pose="pose"
+  >
+    <div
+      v-if="screen.kind === 'BASE'"
+      class="organization__text"
+      data-part="organization-form"
+    >
+      <p>{{ t('organization.form.text') }}</p>
+      <form
+        class="organization__form"
+        novalidate
+        @submit.prevent="go"
+      >
+        <UiInput
+          v-model="address"
+          :label="t('organization.form.label')"
+          :hint="t('organization.form.hint', { base: baseHost })"
+          :error="error"
+          autocomplete="organization"
+          :maxlength="253"
+          required
         />
-      </div>
+        <UiButton type="submit">
+          {{ t('organization.form.submit') }}
+        </UiButton>
+      </form>
     </div>
-  </main>
+    <div
+      v-else-if="screen.kind === 'NOT_FOUND'"
+      class="organization__text"
+      data-part="organization-not-found"
+    >
+      <p>{{ t('organization.notFound.text') }}</p>
+      <a
+        v-if="screen.baseUrl"
+        class="organization__link"
+        :href="screen.baseUrl"
+      >{{ t('organization.notFound.link') }}</a>
+    </div>
+    <div
+      v-else
+      class="organization__text"
+      data-part="organization-unavailable"
+    >
+      <p>{{ t('organization.unavailable.text') }}</p>
+      <UiButton
+        variant="secondary"
+        @click="reload"
+      >
+        {{ t('organization.unavailable.retry') }}
+      </UiButton>
+    </div>
+  </AuthFrame>
 </template>
 
 <style scoped>
-.organization {
-  display: grid;
-  place-items: center;
-  min-height: 100vh;
-  padding: var(--space-4);
-}
-
-.organization__card {
-  display: grid;
-  gap: var(--space-2);
-  width: min(100%, 38rem);
-  padding: var(--space-5);
-  --color-surface: var(--color-surface-pop); /* what lies on this layer takes its surface too */
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop);
-}
-
-.organization__body {
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-}
-
 .organization__text,
 .organization__form {
   display: grid;
-  flex: 1 1 15rem;
+  justify-items: start;
   gap: var(--space-3);
   min-width: 0;
 }
 
+.organization__form {
+  justify-self: stretch; /* the form takes the reading column; only its button keeps its own width */
+  justify-items: stretch;
+}
+
+.organization__form :deep(.btn) {
+  justify-self: start;
+}
+
 .organization__link {
   font-weight: 700;
-  color: var(--color-ink);
 }
 </style>

@@ -4,7 +4,6 @@
       "title": "Sign in",
       "continueWith": "Continue with {provider}",
       "noProviders": "No identity provider is configured.",
-      "tagline": "Help, without the hassle",
       "hello": "Tasu, the Tasuke Desk mascot, waves hello.",
       "endedTitle": "Your session ended",
       "endedText": "For safety, a session closes after a while or when an administrator ends it. Sign in again to keep working."
