@@ -47,7 +47,7 @@ const applicationPatterns = [
 ];
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/.openapi-build/**', '**/coverage/**', '**/.turbo/**', '**/.nuxt/**', '**/.output/**', '**/node_modules/**', '**/src/generated/**'] },
+  { ignores: ['**/dist/**', '**/.openapi-build/**', '**/coverage/**', '**/.turbo/**', '**/.nuxt/**', '**/.output/**', '**/node_modules/**', '**/src/generated/**', '**/playwright-report/**', '**/test-results/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
