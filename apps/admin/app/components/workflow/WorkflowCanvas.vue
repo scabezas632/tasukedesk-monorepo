@@ -11,6 +11,7 @@ import { NO_OPEN_ESCALATIONS, edgeKey, stepTargets } from '../../utils/workflow-
 import type { Edge } from '../../utils/workflow-editor';
 import StatusSeal from '../tickets/StatusSeal.vue';
 import UiButton from '../ui/UiButton.vue';
+import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
@@ -465,12 +466,7 @@ function key(event: KeyboardEvent): void {
             :disabled="zoom <= ZOOM.min"
             @click="stepZoom(-1)"
           >
-            <svg
-              class="canvas__glyph"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            ><path d="M5 12h14" /></svg>
+            <UiIcon name="minus" />
           </UiButton>
           <span
             class="canvas__zoom-value"
@@ -483,12 +479,7 @@ function key(event: KeyboardEvent): void {
             :disabled="zoom >= ZOOM.max"
             @click="stepZoom(1)"
           >
-            <svg
-              class="canvas__glyph"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            ><path d="M12 5v14 M5 12h14" /></svg>
+            <UiIcon name="plus" />
           </UiButton>
         </div>
         <UiButton
@@ -977,15 +968,6 @@ function key(event: KeyboardEvent): void {
   background: var(--color-surface);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-}
-
-.canvas__glyph {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
 }
 
 .canvas__zoom-value {

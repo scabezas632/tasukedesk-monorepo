@@ -12,6 +12,8 @@ const PATHS = {
   'chevron-up': 'M6 15l6-6 6 6',
   'arrow-left': 'M19 12H5 M11 6l-6 6 6 6',
   x: 'M6 6l12 12 M18 6L6 18',
+  plus: 'M12 5v14 M5 12h14',
+  minus: 'M5 12h14',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6',
   check: 'M5 12.5l4.5 4.5L19 7',
