@@ -10,6 +10,7 @@ import type { TicketListState } from '../../utils/ticket-list-store';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import KanbanCard from './KanbanCard.vue';
 
 /**
@@ -92,14 +93,14 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
       :id="bodyId"
       class="column__body"
     >
-      <p
+      <UiNotice
         v-if="list !== undefined && list.status === 'ready' && list.refreshFailed"
-        class="column__stale"
-        role="status"
+        tone="warning"
+        compact
         data-part="stale"
       >
         {{ t('inbox.kanban.staleColumn') }}
-      </p>
+      </UiNotice>
       <UiState
         v-if="list === undefined || list.status === 'idle' || list.status === 'loading'"
         kind="loading"
@@ -253,15 +254,6 @@ const linkTo = (item: TicketListItem) => ({ path: `/${props.view}/${item.id}`, q
 }
 
 /* The cards below may be old: their refresh failed. */
-.column__stale {
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-md);
-}
-
 .column__more {
   justify-self: center;
 }

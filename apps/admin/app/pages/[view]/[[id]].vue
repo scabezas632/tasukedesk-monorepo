@@ -14,6 +14,7 @@ import TicketDetail from '../../components/tickets/TicketDetail.vue';
 import UiButton from '../../components/ui/UiButton.vue';
 import UiIcon from '../../components/ui/UiIcon.vue';
 import UiState from '../../components/ui/UiState.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
 import { isView } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
@@ -529,14 +530,14 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         >
           {{ t('inbox.search.tableOnly') }}
         </p>
-        <p
+        <UiNotice
           v-if="searchNotice?.degraded"
-          class="queue__notice queue__notice--warning"
-          role="status"
+          tone="warning"
+          class="queue__warning"
           data-part="search-degraded"
         >
           {{ t('inbox.search.degraded') }}
-        </p>
+        </UiNotice>
         <p
           v-if="searchNotice?.truncated"
           class="queue__notice"
@@ -545,13 +546,13 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
         >
           {{ t('inbox.search.truncated') }}
         </p>
-        <p
+        <UiNotice
           v-if="store?.state.refreshFailed"
+          tone="warning"
           class="queue__stale"
-          role="status"
         >
           {{ t('inbox.stale') }}
-        </p>
+        </UiNotice>
         <template v-if="!store || store.state.status === 'idle' || store.state.status === 'loading'">
           <!-- The words stay for screen readers; what shows is the frame of the list, so nothing moves when the rows arrive. -->
           <div class="sr-only">
@@ -823,19 +824,12 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
 }
 
 /* ADR-0082 §3: the searcher must see that the basic engine answered (whole words only). */
-.queue__notice--warning {
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-line);
+.queue__warning {
+  margin: var(--space-3) var(--space-4) 0;
 }
 
 .queue__stale {
   margin: var(--space-3) var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-md);
 }
 
 .queue__more {

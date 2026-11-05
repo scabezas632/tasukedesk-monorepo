@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MAX_SELECTION } from '../../utils/ticket-selection';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The bar of the tickets marked in the inbox (ADR-0084 §2, §7), presentational: a named region that says how many are selected, the bulk actions (the `actions` slot), «Seleccionar
@@ -52,20 +53,22 @@ const { t } = useI18n();
         </UiButton>
       </div>
     </div>
-    <p
+    <UiNotice
       v-if="severalProducts"
-      class="selection-bar__note"
+      tone="warning"
       data-part="selection-products"
+      silent
     >
       {{ t('inbox.selection.severalProducts') }}
-    </p>
-    <p
+    </UiNotice>
+    <UiNotice
       v-if="capped"
-      class="selection-bar__note"
+      tone="warning"
       data-part="selection-capped"
+      silent
     >
       {{ t('inbox.selection.capped', { max: MAX_SELECTION }) }}
-    </p>
+    </UiNotice>
     <slot name="status" />
   </section>
 </template>
@@ -120,14 +123,5 @@ const { t } = useI18n();
 
 .selection-bar__tools {
   margin-inline-start: auto;
-}
-
-.selection-bar__note {
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-md);
 }
 </style>

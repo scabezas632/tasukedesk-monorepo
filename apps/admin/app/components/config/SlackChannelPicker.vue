@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { ChosenSlackChannel, SlackChannel } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The Slack channel of a product, a team or the triage queue (docs/06), chosen from the channels the bot was invited to (presentational). A Slack Connect channel
@@ -46,13 +47,14 @@ const changed = computed(() => selected.value !== '' && selected.value !== props
     >
       {{ t('slack.channels.none') }}
     </p>
-    <p
+    <UiNotice
       v-if="current?.external"
-      class="picker__external"
+      tone="warning"
       data-part="external-note"
+      silent
     >
       {{ t('slack.channels.externalNote') }}
-    </p>
+    </UiNotice>
     <p
       v-if="!connected"
       data-part="not-connected"
@@ -117,12 +119,5 @@ const changed = computed(() => selected.value !== '' && selected.value !== props
 .picker__hint {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
-}
-
-.picker__external {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 </style>

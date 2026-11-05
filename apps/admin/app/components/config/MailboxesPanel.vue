@@ -12,6 +12,7 @@ import MailboxDialog from './MailboxDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The support mailboxes (ADR-0048 §2-3): their address and aliases, whose they are (a product, or the default mailbox whose mail goes to triage), the state of the connection and what to do
@@ -164,14 +165,15 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
               v-if="row.mailbox.status === 'CONNECTED' && row.mailbox.connectedAt"
               class="cfg-muted since"
             >{{ t('mailboxes.connectedSince', { when: when(row.mailbox.connectedAt) }) }}</span>
-            <p
+            <UiNotice
               v-if="row.warning === 'revoked'"
-              class="warning"
-              role="status"
+              tone="warning"
+              compact
+              class="revoked"
               data-part="revoked"
             >
               {{ t('mailboxes.revoked') }}
-            </p>
+            </UiNotice>
           </td>
           <td role="cell" :data-label="t('config.actions')">
             <div class="cfg-actions">
@@ -252,9 +254,8 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
   margin: 0;
 }
 
-/* An error, or a revoked mailbox in its row, said in words on its own ground with its edge, never a colour alone. */
-.panel__error,
-.warning {
+/* An error said in words on its own ground with its edge, never a colour alone. */
+.panel__error {
   margin: 0;
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
@@ -265,10 +266,8 @@ const when = (value: string | null): string => (value === null ? '' : formatDate
   border-radius: var(--radius-sm);
 }
 
-.warning {
+.revoked {
   margin-top: var(--space-1);
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-line);
 }
 
 .alias,

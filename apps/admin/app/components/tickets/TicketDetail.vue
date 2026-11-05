@@ -18,6 +18,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import CompanyLinkDialog from './CompanyLinkDialog.vue';
 import TopicDialog from './TopicDialog.vue';
 import TicketTagsDialog from './TicketTagsDialog.vue';
@@ -539,42 +540,42 @@ const onTouchEnd = (event: TouchEvent): void => {
           />
         </template>
       </TicketHeader>
-      <p
+      <UiNotice
         v-if="store.state.stale"
-        class="detail__stale"
-        role="status"
+        tone="warning"
+        flush
         data-part="stale"
       >
         {{ t('inbox.stale') }}
-      </p>
-      <p
+      </UiNotice>
+      <UiNotice
         v-if="ticket.escalationAccess"
-        class="detail__stale"
-        role="status"
+        tone="warning"
+        flush
         data-part="escalation-access"
       >
         {{ t('escalations.panel.readOnly') }}
-      </p>
-      <p
+      </UiNotice>
+      <UiNotice
         v-if="ticket.mailboxReadOnly"
-        class="detail__stale"
-        role="status"
+        tone="warning"
+        flush
         data-part="read-only"
       >
         {{ t('tickets.readOnlyMailbox') }}
-      </p>
-      <p
+      </UiNotice>
+      <UiNotice
         v-if="ticket.satisfactionSurveySuppressed"
-        class="detail__stale"
-        role="status"
+        tone="warning"
+        flush
         data-part="survey-suppressed"
       >
         {{ t('tickets.surveySuppressed') }}
-      </p>
-      <p
+      </UiNotice>
+      <UiNotice
         v-if="ticket.reviewAutomationRules"
-        class="detail__stale"
-        role="status"
+        tone="warning"
+        flush
         data-part="review-automation-rules"
       >
         {{ t('tickets.reviewAutomationRules') }}
@@ -585,7 +586,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         >
           {{ t('tickets.reviewAutomationRulesLink') }}
         </NuxtLink>
-      </p>
+      </UiNotice>
       <AddressBounceNotice
         v-if="ticket.contact.addressBounce"
         :bounce="ticket.contact.addressBounce"
@@ -839,14 +840,6 @@ const onTouchEnd = (event: TouchEvent): void => {
 
 .detail__spacer {
   flex: 1;
-}
-
-.detail__stale {
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-warning-bg);
-  border-bottom: 1px solid var(--color-warning-line);
-  font-size: var(--text-sm);
 }
 .detail__stale-link {
   margin-inline-start: var(--space-2);

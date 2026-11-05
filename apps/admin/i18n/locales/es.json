@@ -3281,6 +3281,10 @@
         "title": "UiChip",
         "text": "Un dato pequeño de una lista: simple, como filtro activo, con editar, con quitar y desactivado. Cada acción lleva el nombre de lo que hace a ESE chip."
       },
+      "ui-notice": {
+        "title": "UiNotice",
+        "text": "Una frase que hay que leer, en el fondo de su tono. Cada tono lleva su marca, así que nunca depende solo del color. No es una nota interna: esa lleva papel y cinta."
+      },
       "ui-state-tag": {
         "title": "UiStateTag",
         "text": "El estado de una tarjeta de configuración: una marca y la palabra, nunca solo el color. «Encendido» y «Configurado» son verdes (los distingue la marca: el punto y el check); «Apagado» es neutro."
@@ -3343,6 +3347,8 @@
       "loading": "Cargando",
       "empty": "Vacío",
       "error": "Error, con una acción",
+      "noticeTitled": "Con título y una acción",
+      "noticeFlush": "De borde a borde",
       "icons": "Todos los iconos",
       "sort": "Pulsa la cabecera para cambiar de estado",
       "toast": "Pulsa para ver cada aviso",
@@ -3417,6 +3423,16 @@
       "emptyTitle": "Sin tickets",
       "emptyText": "Cuando llegue uno, aparecerá aquí.",
       "errorTitle": "No se pudo guardar"
+    },
+    "notice": {
+      "title": "Revisa esto",
+      "tone": { "info": "Información", "warning": "Aviso", "error": "Error", "success": "Hecho" },
+      "text": {
+        "info": "Esta lista se ordena por prioridad.",
+        "warning": "Esta lista puede no estar al día.",
+        "error": "No se pudo guardar el cambio.",
+        "success": "El cambio quedó guardado."
+      }
     },
     "sort": {
       "label": "Prioridad",

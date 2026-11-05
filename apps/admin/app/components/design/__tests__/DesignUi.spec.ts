@@ -25,6 +25,15 @@ describe('the Ui sections of the catalog', () => {
     expect(section(wrapper, 'ui-tabs').text()).not.toContain('Resumen');
   });
 
+  it('shows the notice in all four tones, each with its mark', () => {
+    const notices = section(mount(DesignUi), 'ui-notice');
+    for (const tone of ['info', 'warning', 'error', 'success']) expect(notices.find(`[data-tone="${tone}"] svg`).exists(), tone).toBe(true);
+  });
+
+  it.each(['triangle-alert', 'octagon-x'])('lists the %s mark of the notice with the other icons', (name) => {
+    expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
+  });
+
   it.each(['funnel', 'swap-user'])('lists the %s icon of the rail with the others', (name) => {
     expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
   });

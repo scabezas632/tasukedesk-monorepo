@@ -2,6 +2,7 @@
 import { nextTick, ref, useTemplateRef, watch } from 'vue';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * Shows the secret of a new API key, the only time it exists in readable form. It is a field to select and a Copy button; the dialog is left with its button, and Escape or the X only leave
@@ -88,14 +89,14 @@ async function tryClose(): Promise<void> {
     >
       {{ t('platform.keys.secret.copyFailed') }}
     </p>
-    <p
+    <UiNotice
       v-if="warned && !copied"
-      class="secret__warned"
+      tone="warning"
       role="alert"
       data-part="not-copied"
     >
       {{ t('platform.keys.secret.warning') }}
-    </p>
+    </UiNotice>
     <template #footer>
       <UiButton
         ref="doneButton"
@@ -127,13 +128,5 @@ async function tryClose(): Promise<void> {
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
-}
-
-.secret__warned {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 </style>

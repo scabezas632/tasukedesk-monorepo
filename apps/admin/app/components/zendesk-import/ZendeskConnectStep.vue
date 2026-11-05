@@ -6,6 +6,7 @@ import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0079 §2, «Conectar» (presentational): the Zendesk account of the organization, or the form that connects it. The token goes in a password field, is emitted once and
@@ -84,12 +85,13 @@ const lastTest = computed(() => {
     :state="connection === null ? 'off' : 'configured'"
     data-part="zendesk-connect"
   >
-    <p
+    <UiNotice
       v-if="finished && connection === null"
-      class="zd-connect__note"
+      tone="warning"
+      silent
     >
       {{ t('zendeskImport.connect.afterFinish') }}
-    </p>
+    </UiNotice>
     <template v-if="connection !== null && !editing">
       <dl class="zd-connect__facts">
         <dt>{{ t('zendeskImport.connect.facts.subdomain') }}</dt>
@@ -266,12 +268,5 @@ const lastTest = computed(() => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.zd-connect__note {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 </style>

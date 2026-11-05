@@ -4,6 +4,7 @@ import type { GmailClient } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import InstallationCopyField from './InstallationCopyField.vue';
 
 /**
@@ -136,9 +137,12 @@ function cancel(): void {
         </UiButton>
       </div>
     </form>
-    <p class="gmail__warning">
+    <UiNotice
+      tone="warning"
+      silent
+    >
       {{ t('installation.gmail.reconnect') }}
-    </p>
+    </UiNotice>
     <UiDialog
       :open="confirming"
       :title="t('installation.gmail.confirm.title')"
@@ -208,12 +212,5 @@ function cancel(): void {
   gap: var(--space-1);
   margin: 0;
   padding-inline-start: var(--space-4);
-}
-
-.gmail__warning {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 </style>

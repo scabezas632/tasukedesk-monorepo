@@ -8,6 +8,7 @@ import QuickReplyPicker from '../quick-replies/QuickReplyPicker.vue';
 import QuickReplySkipped from '../quick-replies/QuickReplySkipped.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /** The i18n segment and the `data-part` of each mode; the parts are the ones the toolbar buttons carried, now on the mode options. */
 const MODES: Record<ComposerKind, { readonly key: string; readonly part: string }> = {
@@ -163,20 +164,21 @@ function onKey(event: KeyboardEvent): void {
         @dismiss="skipped = []"
       />
     </template>
-    <p
+    <UiNotice
       v-if="unanswered"
-      class="composer__unanswered"
-      role="status"
+      tone="warning"
       data-part="composer-unanswered"
     >
-      <span>{{ t('escalations.composer.unanswered.text') }}</span>
-      <UiButton
-        variant="quiet"
-        @click="mode = 'provide-information'"
-      >
-        {{ t('escalations.composer.unanswered.action') }}
-      </UiButton>
-    </p>
+      {{ t('escalations.composer.unanswered.text') }}
+      <template #actions>
+        <UiButton
+          variant="quiet"
+          @click="mode = 'provide-information'"
+        >
+          {{ t('escalations.composer.unanswered.action') }}
+        </UiButton>
+      </template>
+    </UiNotice>
     <div class="composer__foot">
       <span class="composer__shortcut">{{ t('escalations.composer.shortcut') }}</span>
       <UiButton
@@ -250,20 +252,6 @@ function onKey(event: KeyboardEvent): void {
 }
 
 /* A note while a question waits: the warning ground and words, never color alone, with the switch back to the answer. */
-.composer__unanswered {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
-}
-
 .composer__quick {
   display: flex;
   flex-wrap: wrap;

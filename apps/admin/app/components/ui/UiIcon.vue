@@ -28,6 +28,8 @@ const PATHS = {
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15z M10 20.5a2 2 0 0 0 4 0',
   funnel: 'M4 5h16l-6.2 7.5V19l-3.6-2v-4.5z',
   'swap-user': 'M8 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M2.5 20.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5 M14 6h7.5 M18.5 3l3 3-3 3 M21.5 15H15 M18 12l-3 3 3 3',
+  'triangle-alert': 'M12 4L3 19.5h18z M12 10v4.5 M12 17h.01',
+  'octagon-x': 'M8.7 4h6.6L20 8.7v6.6L15.3 20H8.7L4 15.3V8.7z M9.5 9.5l5 5 M14.5 9.5l-5 5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

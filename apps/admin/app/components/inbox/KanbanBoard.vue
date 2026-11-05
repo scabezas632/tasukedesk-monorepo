@@ -12,6 +12,7 @@ import type { View } from '../../utils/navigation';
 import type { TicketSelection } from '../../utils/ticket-selection';
 import { canScrollToward, edgeScrollSpeed } from '../../utils/edge-scroll';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import KanbanCard from './KanbanCard.vue';
 import KanbanColumn from './KanbanColumn.vue';
 
@@ -225,13 +226,12 @@ function check(item: TicketListItem, range: boolean): void {
     >
       <span :key="said.key">{{ said.text }}</span>
     </p>
-    <p
+    <UiNotice
       v-if="board.state.countsFailed"
-      class="kanban__stale"
-      role="status"
+      tone="warning"
     >
       {{ t('inbox.kanban.staleCounts') }}
-    </p>
+    </UiNotice>
     <UiState
       v-if="board.columns.value.length === 0"
       kind="empty"
@@ -357,14 +357,6 @@ function check(item: TicketListItem, range: boolean): void {
   font-size: var(--text-xs);
   background: var(--color-error-bg);
   border: 1px solid var(--color-error-line);
-  border-radius: var(--radius-md);
-}
-
-.kanban__stale {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-md);
 }
 </style>

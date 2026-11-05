@@ -15,6 +15,7 @@ import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import SecretDialog from './SecretDialog.vue';
 
 /**
@@ -125,21 +126,22 @@ async function revoke(): Promise<void> {
       </ConfigPageAction>
     </div>
 
-    <p
+    <UiNotice
       v-if="stale"
-      class="stale"
-      role="status"
+      tone="warning"
       data-part="stale"
     >
       {{ t('platform.more.stale') }}
-      <UiButton
-        variant="secondary"
-        data-part="reload"
-        @click="emit('reload')"
-      >
-        {{ t('platform.more.reload') }}
-      </UiButton>
-    </p>
+      <template #actions>
+        <UiButton
+          variant="secondary"
+          data-part="reload"
+          @click="emit('reload')"
+        >
+          {{ t('platform.more.reload') }}
+        </UiButton>
+      </template>
+    </UiNotice>
 
     <UiState
       v-if="rows.length === 0"
@@ -393,19 +395,6 @@ async function revoke(): Promise<void> {
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-}
-
-.stale {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
 }
 
 .field-error {

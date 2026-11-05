@@ -6,6 +6,7 @@ import EscalationTable from '../components/escalations/EscalationTable.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiSelect from '../components/ui/UiSelect.vue';
 import UiState from '../components/ui/UiState.vue';
+import UiNotice from '../components/ui/UiNotice.vue';
 import { useProductDirectories } from '../composables/useProductDirectories';
 import { helpDeskTeams } from '../utils/escalations';
 import type { QueueTicket } from '../utils/escalations';
@@ -145,13 +146,12 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
           :description="t(closed ? 'escalations.mine.emptyClosed.text' : 'escalations.mine.empty.text')"
         />
         <template v-else>
-          <p
+          <UiNotice
             v-if="store.state.refreshFailed"
-            class="my-escalations__stale"
-            role="status"
+            tone="warning"
           >
             {{ t('inbox.stale') }}
-          </p>
+          </UiNotice>
           <EscalationTable
             data-part="my-escalations"
             variant="mine"
@@ -202,13 +202,5 @@ const code = computed(() => (store.value?.state.status === 'error' ? problemCode
   flex-wrap: wrap;
   align-items: end;
   gap: var(--space-3);
-}
-
-.my-escalations__stale {
-  padding: var(--space-2) var(--space-3);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-md);
 }
 </style>

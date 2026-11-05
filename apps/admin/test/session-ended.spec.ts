@@ -32,6 +32,43 @@ test.describe('a session the API ended behind the panel', () => {
       await expect(page.getByText(message('auth.login.endedTitle')), 'the page says the session ended').toBeVisible();
       await expect(page.locator('[data-part="tasu"]'), 'and Tasu rests').toHaveAttribute('src', '/brand/tasu-resting.webp');
     });
+
+    await test.step('its notice keeps one shape and its own tokens on both themes', async () => {
+      const notice = page.locator('[data-part="ended"]');
+      const paint = (): Promise<{ painted: Record<string, string>; tokens: Record<string, string> }> =>
+        notice.evaluate((element) => {
+          const probe = document.body.appendChild(document.createElement('div'));
+          probe.style.cssText = 'background: var(--color-warning-bg); border: 1px solid var(--color-warning-line); color: var(--color-ink)';
+          const box = getComputedStyle(element);
+          const token = getComputedStyle(probe);
+          const colors = {
+            painted: { ground: box.backgroundColor, edge: box.borderTopColor, ink: box.color, mark: getComputedStyle(element.querySelector('svg')!).color },
+            tokens: { ground: token.backgroundColor, edge: token.borderTopColor, ink: token.color, mark: token.borderTopColor },
+          };
+          probe.remove();
+          return colors;
+        });
+      const shape = (): Promise<string> =>
+        notice.evaluate((element) => {
+          const box = getComputedStyle(element);
+          const { width, height } = element.getBoundingClientRect();
+          return JSON.stringify({ width, height, radius: box.borderTopLeftRadius, edge: box.borderTopWidth, padding: box.padding, weight: box.fontWeight, size: box.fontSize });
+        });
+      const groundIn = async (theme: 'light' | 'dark'): Promise<string> => {
+        await page.evaluate((chosen) => document.documentElement.setAttribute('data-theme', chosen), theme);
+        await expect(async () => {
+          const { painted, tokens } = await paint();
+          expect(painted, `the ${theme} notice paints the warning ground and edge, the normal ink, and its mark in the colour of the edge`).toEqual(tokens);
+        }).toPass();
+        await expect(notice.locator('svg')).toBeVisible();
+        return (await paint()).painted['ground']!;
+      };
+
+      const lightGround = await groundIn('light');
+      const lightShape = await shape();
+      expect(await groundIn('dark'), 'the themes really differ').not.toBe(lightGround);
+      expect(await shape(), 'the same box in both themes').toBe(lightShape);
+    });
   });
 
   test('brings the agent back to the page the session ended on once they sign in again, with its fragment (T19) @critical', async ({ page }) => {

@@ -38,6 +38,14 @@ describe.each(THEMES)('the grounds of errors, warnings and done things, in the %
     for (const surface of ['--color-surface', '--color-surface-pane', '--color-surface-pop'] as const) expect(ratio(line, token(surface)), `edge on ${surface}`).toBeGreaterThanOrEqual(3);
   });
 
+  it('keeps the info notice in neutral tokens that read: the words at AA, the edge and its mark visible', () => {
+    const ground = token('--color-surface-sunken');
+    const line = token('--color-line-strong');
+    expect(ratio(token('--color-ink'), ground), 'words on the ground').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(line, ground), 'edge on the ground').toBeGreaterThanOrEqual(3);
+    for (const surface of ['--color-surface', '--color-surface-pane', '--color-surface-pop'] as const) expect(ratio(line, token(surface)), `edge on ${surface}`).toBeGreaterThanOrEqual(3);
+  });
+
   it('tells an error from a warning by more than a shade: red and yellow grounds apart', () => {
     expect(token('--color-error-bg')).not.toBe('');
     expect(token('--color-error-bg')).not.toBe(token('--color-warning-bg'));

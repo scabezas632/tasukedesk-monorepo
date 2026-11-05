@@ -4,6 +4,7 @@ import type { SlackApp } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import { formatDate } from '../../utils/format';
 
 /**
@@ -120,13 +121,14 @@ async function copyManifest(): Promise<void> {
       {{ t('slack.app.manifestUpdate') }}
     </p>
 
-    <p
+    <UiNotice
       v-if="!app.sealingAvailable"
-      class="slack__warning"
+      tone="warning"
       data-part="slack-no-sealing"
+      silent
     >
       {{ t('slack.app.noSealing') }}
-    </p>
+    </UiNotice>
     <form
       v-else
       class="slack__form"
@@ -275,12 +277,5 @@ async function copyManifest(): Promise<void> {
 .slack__hint {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
-}
-
-.slack__warning {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 </style>

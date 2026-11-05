@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiButton from '../components/ui/UiButton.vue';
+import UiNotice from '../components/ui/UiNotice.vue';
 import DesignDomain from '../components/design/DesignDomain.vue';
 import DesignTokens from '../components/design/DesignTokens.vue';
 import DesignUi from '../components/design/DesignUi.vue';
@@ -50,7 +51,12 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
       <header class="catalog__head">
         <h1>{{ t('design.title') }}</h1>
         <p class="catalog__lead">{{ t('design.lead') }}</p>
-        <p class="catalog__dev">{{ t('design.devOnly') }}</p>
+        <UiNotice
+          tone="warning"
+          silent
+        >
+          {{ t('design.devOnly') }}
+        </UiNotice>
         <div
           class="catalog__choice"
           role="group"
@@ -154,15 +160,6 @@ const inGroup = (group: Group) => SECTIONS.filter((section) => section.group ===
 
 .catalog__lead {
   max-inline-size: 70ch;
-}
-
-.catalog__dev {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 
 .catalog__choice {

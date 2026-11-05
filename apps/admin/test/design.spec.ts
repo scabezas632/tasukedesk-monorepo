@@ -71,6 +71,7 @@ const SECTIONS = [
   'ui-tabs',
   'ui-field-help',
   'ui-state',
+  'ui-notice',
   'ui-icon',
   'ui-sort-header',
   'ui-toast',

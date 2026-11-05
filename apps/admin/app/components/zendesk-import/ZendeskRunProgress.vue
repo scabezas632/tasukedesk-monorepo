@@ -5,6 +5,7 @@ import { formatDate, formatDateTime } from '../../utils/format';
 import { isRunActive } from '../../utils/zendesk-import';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0079 §5, the progress of one run (presentational): its state and phase in words, its counters (what a preview would do, what an import did), where it started, why it
@@ -110,13 +111,14 @@ function confirmCancel(): void {
         {{ ' ' }}{{ t('zendeskImport.run.polling') }}
       </template>
     </p>
-    <p
+    <UiNotice
       v-if="active && run.cancelRequested"
-      class="zd-progress__note"
+      tone="warning"
       data-part="run-cancelling"
+      silent
     >
       {{ t('zendeskImport.run.cancelling') }}
-    </p>
+    </UiNotice>
     <div
       v-else-if="active"
       class="zd-progress__actions"
@@ -209,13 +211,6 @@ function confirmCancel(): void {
   font-weight: 600;
   background: var(--color-error-bg);
   border: 1px dashed var(--color-error-line);
-  border-radius: var(--radius-sm);
-}
-
-.zd-progress__note {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
   border-radius: var(--radius-sm);
 }
 

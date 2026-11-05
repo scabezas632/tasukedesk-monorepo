@@ -2,6 +2,7 @@
 import BrandLockup from '../components/shell/BrandLockup.vue';
 import ThemeSelect from '../components/shell/ThemeSelect.vue';
 import UiTasu from '../components/ui/UiTasu.vue';
+import UiNotice from '../components/ui/UiNotice.vue';
 import { useThemePreference } from '../composables/useThemePreference';
 import { providerLoginHref } from '../utils/login-destination';
 
@@ -44,14 +45,15 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
       <div class="login__body">
         <div class="login__text">
           <h1>{{ t('auth.login.title') }}</h1>
-          <p
+          <UiNotice
             v-if="ended"
-            class="login__ended"
+            tone="warning"
+            :title="t('auth.login.endedTitle')"
+            silent
             data-part="ended"
           >
-            <strong>{{ t('auth.login.endedTitle') }}</strong>
             {{ t('auth.login.endedText') }}
-          </p>
+          </UiNotice>
           <p
             v-if="failure"
             class="login__error"
@@ -146,22 +148,11 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
   min-width: 0;
 }
 
-.login__ended,
 .login__error {
   padding: var(--space-2) var(--space-3);
   background: var(--color-error-bg);
   border: 1px solid var(--color-error-line);
   border-radius: var(--radius-sm);
-}
-
-/* A session that ended is not a failure: a warning, yellow. */
-.login__ended {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-line);
-}
-
-.login__ended strong {
-  display: block;
 }
 
 .login__error {

@@ -59,8 +59,7 @@ const sidewaysOverflow = (page: Page): Promise<number> => page.evaluate(() => {
 interface Screen { readonly path: string; readonly tab?: string; readonly surface: string }
 
 /**
- * Every screen in the frame. Left out: the workflow canvas (full-bleed) and the escalation queues, which change next. `/product/quick-replies` is out for now too: `.qr` in
- * QuickReplies.vue still limits itself to 56rem.
+ * Every screen in the frame. Left out: the workflow canvas (full-bleed) and the escalation queues, which change next.
  */
 const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/product/teams', surface: '.cfg-table' },

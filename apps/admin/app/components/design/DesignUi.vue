@@ -14,6 +14,7 @@ import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiState from '../ui/UiState.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiTabs from '../ui/UiTabs.vue';
 import { pushToast } from '../../utils/toasts';
 import DesignRow from './DesignRow.vue';
@@ -57,6 +58,7 @@ const tabs = computed(() => [
 const ICONS: Record<IconName, true> = {
   inbox: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
   sliders: true, shield: true, note: true, split: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
+  'triangle-alert': true, 'octagon-x': true,
 };
 const iconNames = Object.keys(ICONS) as IconName[];
 const cycle = (): void => {
@@ -307,6 +309,56 @@ const cycle = (): void => {
             <UiButton variant="secondary">{{ t('common.retry') }}</UiButton>
           </template>
         </UiState>
+      </DesignSpecimen>
+    </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-notice">
+    <DesignRow>
+      <DesignSpecimen
+        v-for="tone in (['info', 'warning', 'error', 'success'] as const)"
+        :key="tone"
+        :caption="t(`design.notice.tone.${tone}`)"
+      >
+        <UiNotice
+          :tone="tone"
+          silent
+          :data-tone="tone"
+        >
+          {{ t(`design.notice.text.${tone}`) }}
+        </UiNotice>
+      </DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.noticeTitled')">
+        <UiNotice
+          tone="warning"
+          :title="t('design.notice.title')"
+          silent
+        >
+          {{ t('design.notice.text.warning') }}
+          <template #actions>
+            <UiButton variant="secondary">{{ t('common.retry') }}</UiButton>
+          </template>
+        </UiNotice>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.compact')">
+        <UiNotice
+          tone="warning"
+          compact
+          silent
+        >
+          {{ t('design.notice.text.warning') }}
+        </UiNotice>
+      </DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.noticeFlush')">
+        <UiNotice
+          tone="warning"
+          flush
+          silent
+        >
+          {{ t('design.notice.text.warning') }}
+        </UiNotice>
       </DesignSpecimen>
     </DesignRow>
   </DesignSection>

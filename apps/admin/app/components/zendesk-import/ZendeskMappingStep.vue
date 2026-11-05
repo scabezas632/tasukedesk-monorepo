@@ -5,6 +5,7 @@ import { formatDateTime } from '../../utils/format';
 import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 type ZendeskPriority = 'low' | 'normal' | 'high' | 'urgent';
@@ -162,13 +163,14 @@ async function readFile(event: Event): Promise<void> {
       >
         {{ t('zendeskImport.map.brands.none') }}
       </p>
-      <p
+      <UiNotice
         v-if="incomplete > 0"
-        class="zd-map__warning"
+        tone="warning"
         data-part="brands-incomplete"
+        silent
       >
         {{ t('zendeskImport.map.brands.incompleteCount', { count: incomplete }, incomplete) }}
-      </p>
+      </UiNotice>
       <ul class="zd-map__rows">
         <li
           v-for="brand in brandRows"
@@ -372,13 +374,6 @@ async function readFile(event: Event): Promise<void> {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-3);
-}
-
-.zd-map__warning {
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 
 .zd-map__error {

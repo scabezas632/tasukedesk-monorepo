@@ -6,6 +6,7 @@ import { cellText } from '../../utils/directory';
 import type { WorkflowStore } from '../../utils/workflow-store';
 import { compareVersions, edgesOf, rebase } from '../../utils/workflow-editor';
 import UiButton from '../ui/UiButton.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import WorkflowGrid from './WorkflowGrid.vue';
 
 /**
@@ -28,12 +29,15 @@ const name = (id: string | undefined): string => cellText(id, props.lookup.statu
     data-part="conflict"
     :aria-labelledby="'conflict-title'"
   >
-    <div class="conflict__head">
+    <UiNotice
+      tone="warning"
+      silent
+    >
       <h2 id="conflict-title">
         {{ t('config.workflow.conflict.title') }}
       </h2>
-      <p>{{ t('config.workflow.conflict.text', { theirs: theirs.number, mine: store.state.basedOn ?? '' }) }}</p>
-    </div>
+      <p class="conflict__text">{{ t('config.workflow.conflict.text', { theirs: theirs.number, mine: store.state.basedOn ?? '' }) }}</p>
+    </UiNotice>
     <WorkflowGrid
       :rows="rows"
       :lookup="lookup"
@@ -89,13 +93,9 @@ const name = (id: string | undefined): string => cellText(id, props.lookup.statu
   border-radius: var(--radius-md);
 }
 
-.conflict__head {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
+.conflict__text {
+  margin-top: var(--space-1);
+  font-weight: 400;
 }
 
 .conflict__preview {

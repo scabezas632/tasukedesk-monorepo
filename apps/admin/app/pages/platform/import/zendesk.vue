@@ -17,6 +17,7 @@ import type {
 import ConfigPage from '../../../components/config/ConfigPage.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
 import UiState from '../../../components/ui/UiState.vue';
+import UiNotice from '../../../components/ui/UiNotice.vue';
 import ZendeskConnectStep from '../../../components/zendesk-import/ZendeskConnectStep.vue';
 import ZendeskFinishStep from '../../../components/zendesk-import/ZendeskFinishStep.vue';
 import ZendeskMappingStep from '../../../components/zendesk-import/ZendeskMappingStep.vue';
@@ -246,19 +247,22 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
         </ol>
       </nav>
 
-      <p
+      <UiNotice
         v-if="activeKind !== undefined && activeKind !== step && run !== null"
-        class="zd-page__active"
+        tone="warning"
         data-part="zendesk-active-run"
+        silent
       >
-        <span>{{ t('zendeskImport.activeRun.text', { kind: t(`zendeskImport.run.kind.${activeKind}`), state: t(`zendeskImport.run.state.${run.state}`) }) }}</span>
-        <UiButton
-          variant="link"
-          @click="chosen = activeKind"
-        >
-          {{ t('zendeskImport.activeRun.show') }}
-        </UiButton>
-      </p>
+        {{ t('zendeskImport.activeRun.text', { kind: t(`zendeskImport.run.kind.${activeKind}`), state: t(`zendeskImport.run.state.${run.state}`) }) }}
+        <template #actions>
+          <UiButton
+            variant="link"
+            @click="chosen = activeKind"
+          >
+            {{ t('zendeskImport.activeRun.show') }}
+          </UiButton>
+        </template>
+      </UiNotice>
 
       <ZendeskConnectStep
         v-if="step === 'connect'"
@@ -382,16 +386,5 @@ const brandCount = computed(() => Object.keys(setup.value?.mapping.brands ?? {})
   font-variant-numeric: tabular-nums;
   border: 1px solid currentcolor;
   border-radius: 50%;
-}
-
-.zd-page__active {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-line);
-  border-radius: var(--radius-sm);
 }
 </style>

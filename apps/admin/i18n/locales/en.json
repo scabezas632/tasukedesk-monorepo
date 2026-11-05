@@ -3281,6 +3281,10 @@
         "title": "UiChip",
         "text": "A small fact in a list: plain, as an active filter, with edit, with remove and disabled. Each action is named for what it does to THIS chip."
       },
+      "ui-notice": {
+        "title": "UiNotice",
+        "text": "A sentence to read, on the ground of its tone. Each tone has its own mark, so it never rests on colour alone. It is not an internal note: that one has paper and tape."
+      },
       "ui-state-tag": {
         "title": "UiStateTag",
         "text": "The state of a configuration card: a mark and the word, never colour alone. «On» and «Configured» are green (the dot and the check tell them apart); «Off» is neutral."
@@ -3343,6 +3347,8 @@
       "loading": "Loading",
       "empty": "Empty",
       "error": "Error, with an action",
+      "noticeTitled": "With a title and an action",
+      "noticeFlush": "Edge to edge",
       "icons": "Every icon",
       "sort": "Press the header to change its state",
       "toast": "Press to see each toast",
@@ -3417,6 +3423,16 @@
       "emptyTitle": "No tickets",
       "emptyText": "When one arrives, it will show up here.",
       "errorTitle": "It could not be saved"
+    },
+    "notice": {
+      "title": "Check this",
+      "tone": { "info": "Information", "warning": "Warning", "error": "Error", "success": "Done" },
+      "text": {
+        "info": "This list is ordered by priority.",
+        "warning": "This list may be out of date.",
+        "error": "The change could not be saved.",
+        "success": "The change was saved."
+      }
     },
     "sort": {
       "label": "Priority",
