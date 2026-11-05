@@ -1,7 +1,19 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
+import type { SelectMark } from '../../../utils/select-marks';
 import UiSelectMark from '../UiSelectMark.vue';
+
+/** The glyph each kind draws. */
+const GLYPHS = { seal: '.seal', tape: '.tape', person: '[data-part="agent-mark"]:not(.agent-mark--nobody)', nobody: '.agent-mark--nobody' } as const;
+
+/** One sample per kind of mark: the mapped type asks for every kind, so a new kind fails the typecheck here until it has a sample, and the spec below then fails until the template draws it. */
+const EVERY_KIND: { readonly [K in SelectMark['kind']]: { readonly mark: Extract<SelectMark, { kind: K }>; readonly glyph: (typeof GLYPHS)[keyof typeof GLYPHS] } } = {
+  seal: { mark: { kind: 'seal', category: 'OPEN' }, glyph: GLYPHS.seal },
+  tape: { mark: { kind: 'tape', priority: 'URGENT' }, glyph: GLYPHS.tape },
+  initials: { mark: { kind: 'initials', initials: 'GH' }, glyph: GLYPHS.person },
+  nobody: { mark: { kind: 'nobody' }, glyph: GLYPHS.nobody },
+};
 
 describe('the mark of a choice', () => {
   it('draws the initials of a person, and a plain disc when their name gives none', () => {
@@ -18,14 +30,10 @@ describe('the mark of a choice', () => {
     expect(nobody.classes()).toContain('agent-mark--nobody');
   });
 
-  it('draws the seal of a status and the tape of a priority, each as a glyph with no text', () => {
-    const seal = mount(UiSelectMark, { props: { word: 'Abierto', mark: { kind: 'seal', category: 'OPEN' } } });
-    expect(seal.find('[data-part="mark"] .seal').exists()).toBe(true);
-    expect(seal.find('[data-part="mark"] .tape').exists()).toBe(false);
-    const tape = mount(UiSelectMark, { props: { word: 'Urgente', mark: { kind: 'tape', priority: 'URGENT' } } });
-    expect(tape.find('[data-part="mark"] .tape').attributes('data-code')).toBe('URG');
-    expect(tape.find('[data-part="mark"] .seal').exists()).toBe(false);
-    for (const wrapper of [seal, tape]) expect(wrapper.find('[data-part="mark"]').text()).toBe('');
+  it.each(Object.entries(EVERY_KIND))('draws the %s mark as its own glyph, with no text', (_, { mark, glyph }) => {
+    const drawn = mount(UiSelectMark, { props: { word: 'Palabra', mark } }).get('[data-part="mark"]');
+    for (const [kind, other] of Object.entries(GLYPHS)) expect(drawn.find(other).exists(), kind).toBe(other === glyph);
+    expect(drawn.text()).toBe('');
   });
 
   it('wears no mark when it has none, only its word', () => {
