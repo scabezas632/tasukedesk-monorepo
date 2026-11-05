@@ -3340,6 +3340,9 @@
       "leadingSample": "Cada ticket lleva su prioridad\ny su espera en el borde."
     },
     "caption": {
+      "markSeal": "Con sello: solo estados",
+      "markTape": "Con cinta: solo prioridades",
+      "markInitials": "Con iniciales: personas, y un anillo vacío para nadie",
       "default": "Por defecto",
       "action": "Acción",
       "secondary": "Secundario",
@@ -3404,6 +3407,12 @@
     },
     "select": {
       "label": "Tema",
+      "status": "Estado",
+      "priority": "Prioridad",
+      "assignee": "Asignado a",
+      "unassigned": "Sin asignar",
+      "long": "Un nombre de estado muy largo que no cabe en una sola línea de la lista",
+      "refused": "Resuelto (no disponible)",
       "placeholder": "Elige un tema",
       "help": "Certificados no está disponible aquí."
     },

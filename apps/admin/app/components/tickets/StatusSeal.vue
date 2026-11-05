@@ -6,16 +6,17 @@ import { sealOf } from '../../utils/seal';
 /**
  * The status of a ticket as a hanko seal: a round stamp in the color of its category with the kanji cut in it (新 進 待 止 済 閉), and the status name, which is the accessible text. The kanji is decoration
  * (aria-hidden). When the status changes the seal is stamped again: a 160 ms press that settles into the paper, and nothing at all under prefers-reduced-motion. `large` is the hanko of the ticket header, where
- * the word is read in the facts beside it; `word` decides where the name is drawn: `beside` the seal, `below` it, or `hidden` (still read by assistive technology).
+ * the word is read in the facts beside it; `word` decides where the name is drawn: `beside` the seal, `below` it, `hidden` (still read by assistive technology), or `none`: the small mark of an option, whose own
+ * word says the status. That mark holds no text at all, its kanji is generated content, so the text of the option stays its name.
  */
-const props = withDefaults(defineProps<{ category: StatusCategory; name: string; size?: 'row' | 'large'; word?: 'beside' | 'below' | 'hidden'; showCategory?: boolean }>(), { size: 'row', word: 'beside', showCategory: false });
+const props = withDefaults(defineProps<{ category: StatusCategory; name: string; size?: 'row' | 'large'; word?: 'beside' | 'below' | 'hidden' | 'none'; showCategory?: boolean }>(), { size: 'row', word: 'beside', showCategory: false });
 const { t } = useI18n();
 
 const seal = computed(() => sealOf(props.category));
 const stamping = ref(false);
 const categoryLabel = computed(() => t(`tickets.category.${props.category}`));
 /** The category is said when the status is not called like it. The kanji is decoration and a title is not read by touch, so it is text: visually hidden in a row, in sight in the header (`showCategory`). */
-const categoryText = computed(() => (categoryLabel.value === props.name ? undefined : props.showCategory ? categoryLabel.value : `, ${t('tickets.seal.category', { category: categoryLabel.value })}`));
+const categoryText = computed(() => (props.word === 'none' || categoryLabel.value === props.name ? undefined : props.showCategory ? categoryLabel.value : `, ${t('tickets.seal.category', { category: categoryLabel.value })}`));
 const reducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // A change of status (not the first render: a list of fifty rows does not stamp itself) presses the seal again. Removing the class first lets a second change restart the animation.
@@ -41,8 +42,16 @@ watch(
       data-part="seal"
       aria-hidden="true"
       @animationend="stamping = false"
-    ><span class="seal__kanji">{{ seal.kanji }}</span></span>
+    ><span
+      v-if="word === 'none'"
+      class="seal__kanji"
+      :data-kanji="seal.kanji"
+    /><span
+      v-else
+      class="seal__kanji"
+    >{{ seal.kanji }}</span></span>
     <span
+      v-if="word !== 'none'"
       class="seal__word"
       :class="{ 'sr-only': word === 'hidden' }"
       data-part="status"
@@ -95,6 +104,15 @@ watch(
 .seal--large {
   --seal-diameter: 4.5rem;
   --seal-tilt: -7deg;
+}
+
+.seal--word-none {
+  --seal-diameter: 1.375rem;
+}
+
+.seal__kanji[data-kanji]::before {
+  content: attr(data-kanji);
+  content: attr(data-kanji) / '';
 }
 
 .seal--word-below {

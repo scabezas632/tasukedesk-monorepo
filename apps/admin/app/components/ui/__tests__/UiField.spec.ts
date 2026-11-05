@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import UiCheckbox from '../UiCheckbox.vue';
 import UiInput from '../UiInput.vue';
 import UiSelect from '../UiSelect.vue';
@@ -40,6 +40,58 @@ describe('the select', () => {
     { value: 'a', label: 'Alta' },
     { value: 'b', label: 'Baja' },
   ];
+  const marked = [
+    { value: 's', label: 'En progreso', mark: { kind: 'seal', category: 'OPEN' } },
+    { value: 't', label: 'Urgente', mark: { kind: 'tape', priority: 'URGENT' } },
+    { value: 'i', label: 'Grace Hopper (yo)', mark: { kind: 'initials', initials: 'GH' } },
+    { value: 'n', label: 'Sin asignar', mark: { kind: 'initials', initials: '' } },
+    { value: 'p', label: 'Sin marca' },
+  ] as const;
+
+  it('stays a real select whose button mirrors the chosen option', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 's', options: marked } });
+    const select = wrapper.get('select').element as HTMLSelectElement;
+    expect(select.firstElementChild?.tagName).toBe('BUTTON');
+    expect(select.firstElementChild?.firstElementChild?.tagName).toBe('SELECTEDCONTENT');
+    expect(select.options).toHaveLength(marked.length);
+  });
+
+  it('adds no button to a select with no marks: the browser shows its chosen word by itself', () => {
+    expect(mount(UiSelect, { props: { label: 'Tema', modelValue: 'a', options } }).find('select button').exists()).toBe(false);
+  });
+
+  it('keeps the words of an option alone in its text, so a mark never joins its name in a system list', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 's', options: marked, placeholder: 'Todos' } });
+    expect(wrapper.findAll('option').map((option) => (option.element.textContent ?? '').trim())).toEqual(['Todos', 'En progreso', 'Urgente', 'Grace Hopper (yo)', 'Sin asignar', 'Sin marca']);
+  });
+
+  it('draws the mark an option asks for, hidden from assistive technology, and no mark for the rest', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Estado', modelValue: 's', options: marked, placeholder: 'Todos' } });
+    const [placeholder, seal, tape, initials, nobody, plain] = wrapper.findAll('option');
+    expect(seal?.get('[data-part="mark"]').attributes('aria-hidden')).toBe('true');
+    expect(seal?.find('.seal').exists()).toBe(true);
+    expect(tape?.find('.tape').exists()).toBe(true);
+    expect(initials?.get('[data-part="agent-mark"]').attributes('data-initials')).toBe('GH');
+    expect(nobody?.get('[data-part="agent-mark"]').attributes('data-initials')).toBeUndefined();
+    expect(placeholder?.find('[data-part="mark"]').exists()).toBe(false);
+    expect(plain?.find('[data-part="mark"]').exists()).toBe(false);
+  });
+
+  it('keeps a key or a press inside an open list from reaching what holds the select', async () => {
+    const onKey = vi.fn();
+    const onClick = vi.fn();
+    const wrapper = mount({
+      components: { UiSelect },
+      setup: () => ({ onKey, onClick, options }),
+      template: '<div @keydown="onKey" @click="onClick"><UiSelect label="Estado" model-value="a" :options="options" /></div>',
+    });
+    await wrapper.get('option').trigger('keydown', { key: 'j' });
+    await wrapper.get('option').trigger('click');
+    expect(onKey).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+    await wrapper.get('select').trigger('keydown', { key: 'j' });
+    expect(onKey).toHaveBeenCalledOnce();
+  });
 
   it('lists its options under a label and reports the choice', async () => {
     const wrapper = mount(UiSelect, { props: { label: 'Prioridad', modelValue: 'a', options } });

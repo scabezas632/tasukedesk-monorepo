@@ -12,6 +12,7 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 import UiMultiSelect from '../ui/UiMultiSelect.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -48,6 +49,21 @@ const options = computed(() => [
 ]);
 /** The same list with an option that cannot be chosen: shown, not offered. */
 const withDisabled = computed(() => options.value.map((option) => (option.value === 'certificates' ? { ...option, disabled: true } : option)));
+const markedStatus = ref('open');
+const markedPriority = ref('NORMAL');
+const markedAssignee = ref('grace');
+const statusOptions = computed(() => [
+  { value: 'open', label: t('tickets.category.OPEN'), mark: statusMark('OPEN') },
+  { value: 'waiting', label: t('tickets.category.WAITING_CUSTOMER'), mark: statusMark('WAITING_CUSTOMER') },
+  { value: 'long', label: t('design.select.long'), mark: statusMark('ON_HOLD') },
+  { value: 'solved', label: t('design.select.refused'), mark: statusMark('SOLVED'), disabled: true },
+]);
+const priorityOptions = computed(() => ['URGENT', 'HIGH', 'NORMAL', 'LOW'].map((value) => ({ value, label: t(`tickets.priority.${value}`), mark: priorityMark(value) })));
+const assigneeOptions = computed(() => [
+  { value: '', label: t('design.select.unassigned'), mark: agentMark(undefined) },
+  { value: 'grace', label: 'Grace Hopper', mark: agentMark('Grace Hopper') },
+  { value: 'ada', label: 'Ada Lovelace', mark: agentMark('Ada Lovelace') },
+]);
 const tabs = computed(() => [
   { id: 'one', label: t('design.tabs.one') },
   { id: 'two', label: t('design.tabs.two') },
@@ -185,6 +201,23 @@ const cycle = (): void => {
           />
         </div>
       </DesignSpecimen>
+    </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.markSeal')"><UiSelect
+        v-model="markedStatus"
+        :label="t('design.select.status')"
+        :options="statusOptions"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.markTape')"><UiSelect
+        v-model="markedPriority"
+        :label="t('design.select.priority')"
+        :options="priorityOptions"
+      /></DesignSpecimen>
+      <DesignSpecimen :caption="t('design.caption.markInitials')"><UiSelect
+        v-model="markedAssignee"
+        :label="t('design.select.assignee')"
+        :options="assigneeOptions"
+      /></DesignSpecimen>
     </DesignRow>
   </DesignSection>
 

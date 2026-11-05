@@ -17,6 +17,14 @@ describe('the priority tape', () => {
     expect(wrapper.get('[data-part="wait"]').text()).toBe('12m');
   });
 
+  it('as the mark of an option holds no text at all and no wait, so the option keeps its own name alone', () => {
+    const wrapper = mount(PriorityTape, { props: { priority: 'HIGH', mark: true } });
+    expect(wrapper.element.textContent).toBe('');
+    expect(wrapper.attributes('data-code')).toBe('ALTA');
+    expect(wrapper.classes()).toContain('tape--high');
+    expect(wrapper.find('[data-part="wait"]').exists()).toBe(false);
+  });
+
   it.each([
     ['URGENT', 'URG', 'urgent'],
     ['HIGH', 'ALTA', 'high'],

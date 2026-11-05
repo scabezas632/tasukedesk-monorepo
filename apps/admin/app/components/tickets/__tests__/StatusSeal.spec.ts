@@ -26,6 +26,13 @@ describe('the status seal', () => {
     expect(wrapper.classes()).toContain('seal--large');
   });
 
+  it('as the mark of an option holds no text at all, so the option keeps its own name alone', () => {
+    const wrapper = seal({ word: 'none' });
+    expect(wrapper.element.textContent).toBe('');
+    expect(wrapper.get('.seal__kanji').attributes('data-kanji')).toBe('進');
+    expect(wrapper.classes()).toContain('seal--open');
+  });
+
   it('does not stamp on the first render, and stamps again when the status changes', async () => {
     const wrapper = seal();
     expect(wrapper.get('[data-part="seal"]').classes()).not.toContain('seal__stamp--press');

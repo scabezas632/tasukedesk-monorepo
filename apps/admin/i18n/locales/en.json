@@ -3340,6 +3340,9 @@
       "leadingSample": "Each ticket wears its priority\nand its wait at the edge."
     },
     "caption": {
+      "markSeal": "With a seal: statuses only",
+      "markTape": "With a tape: priorities only",
+      "markInitials": "With initials: people, and an empty ring for nobody",
       "default": "Default",
       "action": "Action",
       "secondary": "Secondary",
@@ -3404,6 +3407,12 @@
     },
     "select": {
       "label": "Topic",
+      "status": "Status",
+      "priority": "Priority",
+      "assignee": "Assigned to",
+      "unassigned": "Unassigned",
+      "long": "A very long status name that does not fit on one line of the list",
+      "refused": "Solved (not available)",
       "placeholder": "Choose a topic",
       "help": "Certificates is not available here."
     },

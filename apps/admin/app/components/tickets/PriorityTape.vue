@@ -5,9 +5,10 @@ import type { Priority } from '../../utils/triage';
 
 /**
  * The priority of a ticket as a strip of washi tape: flat colour, slightly translucent, with zig-zag cut ends, carrying the priority code and the time since the last message. It sits at the leading edge of a
- * row and in the ticket header, repaints in place when the priority changes and never animates for attention. The tape form is reserved for priority. It is not a control.
+ * row and in the ticket header, repaints in place when the priority changes and never animates for attention. The tape form is reserved for priority. It is not a control. With `mark` it is the small mark of an
+ * option, whose own word says the priority: only the code, as generated content, so the text of the option stays its name; it then needs no message times.
  */
-const props = defineProps<{ priority: Priority; lastMessageAt: string; now: number }>();
+const props = withDefaults(defineProps<{ priority: Priority; lastMessageAt?: string; now?: number; mark?: boolean }>(), { lastMessageAt: '', now: 0, mark: false });
 const { t } = useI18n();
 
 const tone = computed(() => bandTone(props.priority));
@@ -20,8 +21,10 @@ const description = computed(() =>
 <template>
   <div
     class="tape"
-    :class="`tape--${tone}`"
+    :class="[`tape--${tone}`, { 'tape--mark': mark }]"
+    :data-code="mark ? t(`tickets.tape.code.${priority}`) : undefined"
   >
+    <template v-if="!mark">
     <span
       class="tape__code"
       data-part="code"
@@ -33,6 +36,7 @@ const description = computed(() =>
       aria-hidden="true"
     >{{ t(`tickets.tape.wait.${wait.unit}`, { n: wait.count }) }}</span>
     <span class="sr-only">{{ description }}</span>
+    </template>
   </div>
 </template>
 
@@ -68,6 +72,19 @@ const description = computed(() =>
   transition:
     background-color var(--motion-quick) var(--ease),
     color var(--motion-quick) var(--ease);
+}
+
+.tape--mark {
+  --tape-min: 3.625rem;
+  --tape-size: 0.6875rem;
+  padding-block: 0.1875rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.tape--mark::before {
+  content: attr(data-code);
+  content: attr(data-code) / '';
 }
 
 .tape__code {
