@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { declarationsOf, findFilledActionFocus, keepsRingOff } from '../../../../shared/action-roles';
 import { LAYERS, over, paletteOf, ratio, strokeOf, THEMES } from './theme-palette';
+
+const APP = fileURLToPath(new URL('../../../', import.meta.url));
 
 const SEALS = ['new', 'open', 'waiting', 'hold', 'solved', 'closed'] as const;
 const TAPES = ['urgent', 'high', 'normal', 'low'] as const;
@@ -36,11 +41,11 @@ describe.each(THEMES)('the colors as text and graphics, in the %s theme', (theme
     expect(ratio(hex('--color-focus'), hex(layer)), 'focus').toBeGreaterThanOrEqual(3);
   });
 
-  // The ring is drawn off the control by --focus-offset, so around a filled action it lies on the layer, never on the fill (in light the two are the same indigo).
-  it.each(LAYERS)('draws the focus ring around a filled action on %s, where it lies on the layer', (layer) => {
+  // The accepted pair (ADR-0100): the ring against the action fill is 1:1 in light (one indigo) and 2.49:1 in dark. Neither is drawn, because the ring is never on the fill: it lies past
+  // --focus-offset, on the layer (the spec below proves no filled control pulls it in), where it holds 3:1 or more.
+  it('accepts the focus ring against the action fill only because the ring never lies on it', () => {
+    expect(ratio(hex('--color-focus'), hex('--color-action'))).toBeCloseTo(theme === 'light' ? 1 : 2.49, 2);
     expect(raw('--focus-offset')).toMatch(/^[1-9]\d*px$/);
-    expect(ratio(hex('--color-action'), hex('--color-action-ink')), 'the words of the button').toBeGreaterThanOrEqual(4.5);
-    expect(ratio(hex('--color-focus'), hex(layer)), 'the ring on the layer').toBeGreaterThanOrEqual(3);
   });
 
   it('keeps the words of a toast at 4.5:1: the surface on the ink', () => {
@@ -85,5 +90,27 @@ describe('the graphics that only the dark theme holds to 3:1', () => {
 
   it.each(['--color-surface-pane', '--color-surface-pop', '--color-selected'] as const)('keeps every tag mark at 3:1 on %s, where the chips of an open ticket or a menu lie', (layer) => {
     for (const tag of TAGS) expect(ratio(hex(`--color-tag-${tag}`), hex(layer)), tag).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/** Where the focus ring of a control filled with the action lies: past --focus-offset, on the layer, so the 2.49:1 ring-on-fill pair of dark is never drawn. */
+describe('the focus ring of a control filled with the action', () => {
+  const filled = findFilledActionFocus(APP);
+
+  it('is found on the filled controls of the panel, the action button among them', () => {
+    expect(filled.map(({ file, filled: selector }) => `${file} ${selector}`)).toContain('components/ui/UiButton.vue .btn--action');
+  });
+
+  it('is never pulled in: no filled control has a focus rule with a zero or negative offset, or an inset ring', () => {
+    const inset = filled.flatMap(({ file, filled: selector, rings }) =>
+      rings.filter((ring) => ring.insetShadow || (ring.offset !== undefined && !keepsRingOff(ring.offset))).map((ring) => `${file} ${selector}: ${ring.selector} ${ring.offset ?? 'inset shadow'}`),
+    );
+    expect(inset).toEqual([]);
+  });
+
+  it('otherwise takes the panel ring, drawn at --focus-offset', () => {
+    const base = declarationsOf(readFileSync(`${APP}assets/css/base.css`, 'utf8'), 'assets/css/base.css').filter(({ selector }) => selector === ':focus-visible');
+    expect(base.find(({ property }) => property === 'outline-offset')?.value).toBe('var(--focus-offset)');
+    expect(base.find(({ property }) => property === 'outline')?.value).toBe('var(--focus-ring)');
   });
 });
