@@ -3918,6 +3918,7 @@
     },
     "panel": {
       "title": "Escalations",
+      "count": "{count} open of {total} | {count} open of {total}",
       "escalate": "Escalate",
       "notEscalatable": {
         "DISCARDED": "A discarded ticket cannot be escalated.",
@@ -3931,6 +3932,8 @@
       "label": "Escalation to {team}",
       "level": "Level {level}",
       "opened": "Opened on {date} by {agent}",
+      "lastActivity": "Last activity",
+      "pendingQuestion": "Question from {agent} · internal, does not reach the customer",
       "reason": "Reason",
       "summary": "Summary",
       "notTaken": "Not taken",

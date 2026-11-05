@@ -529,16 +529,6 @@ const onTouchEnd = (event: TouchEvent): void => {
           @assign="store.assign"
           @transition="(statusId) => store.transition(statusId, moves.find((move) => move.statusId === statusId)?.name ?? '')"
         />
-        <template
-          v-if="!expanded"
-          #activity
-        >
-          <ActivityViewSwitch
-            :view="activityView"
-            controls="ticket-activity"
-            @update:view="chooseActivityView"
-          />
-        </template>
       </TicketHeader>
       <UiNotice
         v-if="store.state.stale"
@@ -603,6 +593,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         :lookup="lookup"
         :focus="focusEscalations"
         :related-count="relatedCount"
+        :foot-action="capabilities.reply || composing !== undefined"
         @changed="escalationChanged"
         @open-count="(count) => (openEscalations = count)"
       />
@@ -616,10 +607,8 @@ const onTouchEnd = (event: TouchEvent): void => {
       />
       </div>
       <div class="detail__main">
-      <div
-        v-if="expanded"
-        class="detail__switch"
-      >
+      <!-- The tabs sit right on what they control, under the header, its notices and the escalations. -->
+      <div class="detail__switch">
         <ActivityViewSwitch
           :view="activityView"
           controls="ticket-activity"
@@ -903,6 +892,10 @@ const onTouchEnd = (event: TouchEvent): void => {
 }
 
 .detail__switch {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
+
+.detail--wide .detail__switch {
   padding: var(--space-3) var(--space-4) 0;
 }
 

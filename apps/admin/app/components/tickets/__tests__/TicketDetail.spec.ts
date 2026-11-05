@@ -836,13 +836,26 @@ describe('the widened ticket in two columns', () => {
     wrapper.unmount();
   });
 
-  it('stays one column in the side panel, with the selector of «Actividad» under the header', async () => {
+  it('stays one column in the side panel, with the selector of «Actividad» right on the activity, under the escalations', async () => {
     const wrapper = mountWidened('tk1', false);
     await flushPromises();
     expect(wrapper.get('.detail').classes()).not.toContain('detail--wide');
-    expect(wrapper.get('header.head').find('.activity-switch').exists()).toBe(true);
+    expect(wrapper.get('header.head').find('.activity-switch').exists()).toBe(false);
     expect(wrapper.findAll('.activity-switch')).toHaveLength(1);
+    expect(wrapper.get('.detail__switch').element.nextElementSibling).toBe(wrapper.get('.detail__body').element);
     wrapper.unmount();
+  });
+
+  it('tells the escalations whether the pane already shows its main button: the reply, in the foot or in its open composer', async () => {
+    const footAction = (wrapper: ReturnType<typeof mountWidened>): boolean => (wrapper.findComponent(EscalationsPanel).vm as unknown as { footAction: boolean }).footAction;
+    const replies = mountWidened('tk1', false);
+    await flushPromises();
+    expect(footAction(replies)).toBe(true);
+    replies.unmount();
+    const through = mountWidened('tk3', false); // through an escalation: no reply and no foot
+    await flushPromises();
+    expect(footAction(through)).toBe(false);
+    through.unmount();
   });
 });
 
@@ -1246,10 +1259,10 @@ describe('the «Actividad» area in place of the conversation (ADR-0067 §1, §9
     wrapper.unmount();
   });
 
-  it('keeps the area in the header of the ticket, so nothing new sits between the header and the first message', async () => {
+  it('keeps the selector right on the area it controls, so nothing sits between them', async () => {
     const wrapper = mountDetail('tk1');
     await flushPromises();
-    expect(wrapper.get('header.head').find('[role="radiogroup"]').exists()).toBe(true);
+    expect(wrapper.get('.detail__switch').find('[role="radiogroup"]').exists()).toBe(true);
     expect(wrapper.get('[role="radio"]').attributes('aria-controls')).toBe(wrapper.get('[data-part="activity"]').attributes('id'));
     wrapper.unmount();
   });

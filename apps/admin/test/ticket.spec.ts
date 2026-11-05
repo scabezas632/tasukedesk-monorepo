@@ -442,8 +442,9 @@ test.describe('on a phone', () => {
       const header = await box(detail(page).locator('header.head'));
       const first = detail(page).getByRole('article', { name: message('tickets.message.customerOf', { author: 'Jane Customer' }) });
       const firstMessage = await box(first);
-      const firstBody = await box(first.locator('[data-part="body"]'));
-      expect(firstBody.y - (header.y + header.height), 'nothing but the card of the message sits between the header and the message').toBeLessThan(64);
+      const tabs = await box(detail(page).locator('.activity-switch'));
+      expect(tabs.y - (header.y + header.height), 'nothing sits between the header and the tabs on a ticket without escalations').toBeLessThan(16);
+      expect(firstMessage.y - (tabs.y + tabs.height), 'nothing sits between the tabs and the card of the message').toBeLessThan(32);
       // The invariant is where the first message starts, not how tall it is: it begins at or below the bar and its head (who wrote it and that it is public)
       // is wholly on screen. The body is left out on purpose, because its height follows the text and the fonts, not the layout.
       expect(firstMessage.y, 'the first message starts below the bar, not under it').toBeGreaterThanOrEqual(bar.y + bar.height);

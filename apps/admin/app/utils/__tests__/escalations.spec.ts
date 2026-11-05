@@ -16,6 +16,10 @@ import {
   helpDeskTeams,
   isOpenEscalation,
   isOriginTicket,
+  mustActOnEscalation,
+  openEscalationsFirst,
+  readEscalationRows,
+  storeEscalationRows,
   linkCandidates,
   MAX_LINKED_TICKETS,
   notEscalatableReason,
@@ -444,5 +448,44 @@ describe('who the panel offers to assign and release an escalation', () => {
     expect(escalationAssignees(lookup, escalation()).map((agent) => agent.id)).toEqual(['sara', 'tomas']);
     expect(escalationAssignees(lookup, escalation({ takerId: 'sara', state: 'IN_PROGRESS' })).map((agent) => agent.id)).toEqual(['tomas']);
     expect(escalationAssignees(lookup, escalation({ teamId: 'billing' }))).toEqual([]);
+  });
+});
+
+describe('the rows of the escalations of a ticket', () => {
+  const memory = (initial: Record<string, string> = {}) => {
+    const values = new Map(Object.entries(initial));
+    return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), values };
+  };
+
+  it('asks the viewer to act only when they can take it, resolve it or answer it', () => {
+    const none = { take: false, resolve: false, provideInformation: false };
+    expect(mustActOnEscalation(none)).toBe(false);
+    expect(mustActOnEscalation({ ...none, take: true })).toBe(true);
+    expect(mustActOnEscalation({ ...none, resolve: true })).toBe(true);
+    expect(mustActOnEscalation({ ...none, provideInformation: true })).toBe(true);
+  });
+
+  it('puts the open ones first and keeps the order within each', () => {
+    const states = ['RESOLVED', 'PENDING', 'RETURNED', 'AWAITING_INFORMATION', 'IN_PROGRESS'].map((state) => ({ state }));
+    expect(openEscalationsFirst(states).map(({ state }) => state)).toEqual(['PENDING', 'AWAITING_INFORMATION', 'IN_PROGRESS', 'RESOLVED', 'RETURNED']);
+  });
+
+  it('keeps the choice per agent and ticket, and gives it back', () => {
+    const storage = memory();
+    storeEscalationRows('ada', 'tk1', { e1: false }, storage);
+    expect(readEscalationRows('ada', 'tk1', storage)).toEqual({ e1: false });
+    expect(readEscalationRows('ada', 'tk2', storage)).toEqual({});
+    expect(readEscalationRows('tomas', 'tk1', storage)).toEqual({});
+  });
+
+  it.each([['not json', '{'], ['not an object', '[true]'], ['a value that is not a choice', '{"e1":"yes"}']])('forgets what it cannot read: %s', (_name, stored) => {
+    expect(readEscalationRows('ada', 'tk1', memory({ 'tasuke.ticket.escalation-rows.ada.tk1': stored }))).toEqual({});
+  });
+
+  it('survives a storage that refuses', () => {
+    const refusing = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    expect(readEscalationRows('ada', 'tk1', refusing)).toEqual({});
+    expect(() => storeEscalationRows('ada', 'tk1', { e1: true }, refusing)).not.toThrow();
+    expect(readEscalationRows('ada', 'tk1', null)).toEqual({});
   });
 });

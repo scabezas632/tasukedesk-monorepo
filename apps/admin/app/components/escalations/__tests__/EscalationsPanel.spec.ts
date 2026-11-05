@@ -24,6 +24,7 @@ beforeEach(() => {
   stored = [];
   refuse = undefined;
   toasts.value = [];
+  sessionStorage.clear();
   const api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
     calls.push({ url, method: options?.method ?? 'GET', ...(options?.body === undefined ? {} : { body: options.body }) });
     if ((options?.method ?? 'GET') === 'GET') return Promise.resolve({ items: stored });
@@ -39,18 +40,25 @@ afterEach(() => {
 });
 
 const deskTicket = (overrides: Partial<AgentTicketView> = {}): AgentTicketView => ticket({ ownerTeamId: 'desk', statusCategory: 'OPEN', ...overrides });
-const panel = (value: AgentTicketView, me: AgentMe = helpDesk, focus = false) =>
-  mount(EscalationsPanel, { props: { ticket: value, me, lookup, focus }, attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } } });
+const panel = (value: AgentTicketView, me: AgentMe = helpDesk, focus = false, footAction = false) =>
+  mount(EscalationsPanel, { props: { ticket: value, me, lookup, focus, footAction }, attachTo: document.body, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } } });
+const resolved = (overrides: Partial<Escalation> = {}): Escalation => escalation({ id: 'closed', teamId: 'billing', state: 'RESOLVED', takerId: 'tomas', closure: { kind: 'RESOLVED', by: 'tomas', at: '2026-10-13T13:00:00.000Z', text: 'Hecho' }, ...overrides });
+const toggleOf = (wrapper: ReturnType<typeof panel>, id: string) => wrapper.get(`[data-escalation-id="${id}"] [data-part="escalation-toggle"]`);
+const expanded = (wrapper: ReturnType<typeof panel>, id: string): string | undefined => toggleOf(wrapper, id).attributes('aria-expanded');
+/** The visible buttons by weight: a collapsed row's stay out of sight. */
+const visibleActions = (wrapper: ReturnType<typeof panel>) => wrapper.findAll('.btn--action').filter((button) => button.isVisible());
 
 describe('the escalations of a ticket', () => {
-  it('lists every escalation of the ticket, with a way to open each one', async () => {
-    stored = [escalation(), escalation({ id: 'e2', state: 'RESOLVED', closure: { kind: 'RESOLVED', by: 'tomas', at: '2026-10-13T13:00:00.000Z', text: 'Hecho' } })];
+  it('lists every escalation of the ticket, the open ones first, with a way to open each one', async () => {
+    stored = [resolved({ id: 'e2' }), escalation()];
     const wrapper = panel(deskTicket());
     await flushPromises();
     expect(calls[0]?.url).toBe('/api/tickets/tk1/escalations');
     expect(wrapper.findAll('[data-escalation-id]').map((item) => item.attributes('data-escalation-id'))).toEqual(['e1', 'e2']);
     expect(wrapper.findAll('[data-part="open-escalation"]').map((link) => link.attributes('href'))).toEqual(['/escalations/e1', '/escalations/e2']);
+    expect(wrapper.get('[data-part="open-escalation"]').text()).toBe(es.escalations.card.open);
     expect(wrapper.emitted('open-count')?.at(-1)).toEqual([1]);
+    expect(wrapper.get('[data-part="escalations-count"]').text()).toBe('1 abierta de 2');
     wrapper.unmount();
   });
 
@@ -78,6 +86,224 @@ describe('the escalations of a ticket', () => {
     await flushPromises();
     expect(wrapper.get('[data-part="escalations"] [role="alert"]').text()).toContain(es.errors.UNKNOWN);
     wrapper.unmount();
+  });
+});
+
+describe('each escalation as a row that opens', () => {
+  it('starts collapsed for a viewer with nothing to do, showing the team, the state, the SLA and who took it', async () => {
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', sla: { take: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-15T12:40:00.000Z' }, resolve: { state: 'RUNNING', standing: 'ON_TIME', dueAt: '2026-10-16T12:00:00.000Z' } } })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    const toggle = toggleOf(wrapper, 'e1');
+    expect(toggle.element.tagName).toBe('BUTTON');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(toggle.get('[data-part="team"]').text()).toBe('Tecnología');
+    expect(toggle.get('[data-part="escalation-state"]').text()).toBe(es.escalations.state.IN_PROGRESS);
+    expect(toggle.find('[data-part="sla-badge"]').exists()).toBe(true);
+    expect(toggle.get('[data-part="taker"]').text()).toBe('Tomás Técnico');
+    expect(wrapper.get(`#${toggle.attributes('aria-controls') ?? ''}`).isVisible()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['the team that can take it', () => escalation(), specialist],
+    ['who took it and can resolve it', () => escalation({ state: 'IN_PROGRESS', takerId: 'tomas' }), specialist],
+    ['the help desk it waits for', () => escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), helpDesk],
+  ] as const)('starts open for %s', async (_who, make, me) => {
+    stored = [make()];
+    const wrapper = panel(deskTicket(), me);
+    await flushPromises();
+    expect(expanded(wrapper, 'e1')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['a colleague of the team who did not take it', () => escalation({ state: 'IN_PROGRESS', takerId: 'sara' }), specialist],
+    ['the team while it waits for the help desk', () => escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), specialist],
+    ['the help desk while the team has it', () => escalation(), helpDesk],
+    ['anyone on a closed one', () => resolved({ id: 'e1' }), helpDesk],
+  ] as const)('starts collapsed for %s', async (_who, make, me) => {
+    stored = [make()];
+    const wrapper = panel(deskTicket(), me);
+    await flushPromises();
+    expect(expanded(wrapper, 'e1')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('opens and closes with a click, and stays as the agent left it when the escalations are read again', async () => {
+    stored = [escalation(), escalation({ id: 'e2', teamId: 'billing' })];
+    const wrapper = panel(deskTicket({ escalationAccess: true }), helpDesk);
+    await flushPromises();
+    await toggleOf(wrapper, 'e2').trigger('click');
+    expect(expanded(wrapper, 'e2')).toBe('true');
+    const row = wrapper.get('[data-escalation-id="e2"]');
+    expect(row.get('[data-part="escalation-body"]').isVisible()).toBe(true);
+    const reads = calls.length;
+    await row.get('[data-part="composer-text"] textarea').setValue('Una nota');
+    await row.get('[data-part="composer-send"]').trigger('click');
+    await flushPromises();
+    expect(calls.slice(reads).map((call) => call.method)).toEqual(['POST', 'GET']);
+    expect(expanded(wrapper, 'e2')).toBe('true');
+    expect(expanded(wrapper, 'e1')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('keeps a row the viewer closed closed, even while they must act on it, when the page comes back', async () => {
+    stored = [escalation()];
+    const first = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    await toggleOf(first, 'e1').trigger('click');
+    first.unmount();
+    const again = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    expect(expanded(again, 'e1')).toBe('false');
+    again.unmount();
+  });
+
+  it('does not close a row under the agent who just acted on it, nor carry the choice to another ticket', async () => {
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', informationRequests: [{ ...question, answer: 'La 4.2', answeredAt: '2026-10-13T12:00:00.000Z', answeredBy: 'ada' }] })];
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('La 4.2');
+    await wrapper.get('[data-part="composer-send"]').trigger('click');
+    await flushPromises();
+    expect(expanded(wrapper, 'e1')).toBe('true');
+    await wrapper.setProps({ ticket: deskTicket({ id: 'tk2' }) });
+    await flushPromises();
+    expect(expanded(wrapper, 'e1')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('keeps a draft written in a row while the row closes and opens', async () => {
+    stored = [escalation()];
+    const wrapper = panel(deskTicket({ escalationAccess: true }), helpDesk);
+    await flushPromises();
+    await toggleOf(wrapper, 'e1').trigger('click');
+    await wrapper.get('[data-part="composer-text"] textarea').setValue('Medio escrito');
+    await toggleOf(wrapper, 'e1').trigger('click');
+    await toggleOf(wrapper, 'e1').trigger('click');
+    expect(wrapper.get<HTMLTextAreaElement>('[data-part="composer-text"] textarea').element.value).toBe('Medio escrito');
+    wrapper.unmount();
+  });
+
+  it('says who holds it, the level and how it opened in one line, the reason and the latest entry, with the team once', async () => {
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', notes: [{ id: 'n1', authorId: 'tomas', body: 'Lo reproduje', createdAt: '2026-10-13T12:00:00.000Z' }] })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    await toggleOf(wrapper, 'e1').trigger('click');
+    const body = wrapper.get('[data-part="escalation-body"]');
+    const line = body.get('[data-part="ownership"]').text();
+    expect(line).toContain(`${es.escalations.card.takerLabel} Tomás Técnico`);
+    expect(line).toContain('Nivel 2');
+    expect(line).toContain('Ada Mesa');
+    expect(body.find('[data-part="redirects"]').exists()).toBe(false);
+    expect(body.get('[data-part="reason"]').text()).toBe('Falla la exportación');
+    const latest = body.get('[data-part="last-activity"]');
+    expect(latest.text()).toContain(es.escalations.card.lastActivity);
+    expect(latest.text()).toContain('Lo reproduje');
+    expect(latest.text()).toContain(es.escalations.card.note);
+    expect(body.text()).not.toContain('Tecnología');
+    expect(toggleOf(wrapper, 'e1').find('[data-part="taker"]').exists()).toBe(false); // the line says it while the row is open
+    expect(wrapper.find('[data-part="activity-thread"]').exists()).toBe(false); // the whole timeline is on the page of the escalation
+    wrapper.unmount();
+  });
+
+  it('counts the redirects only when there are any', async () => {
+    stored = [escalation({ state: 'IN_PROGRESS', takerId: 'tomas', redirectCount: 1 })];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    expect(wrapper.get('[data-part="redirects"]').text()).toContain('1 de 2');
+    wrapper.unmount();
+  });
+
+  it('has no latest entry to show on an escalation nobody wrote in', async () => {
+    stored = [escalation()];
+    const wrapper = panel(deskTicket());
+    await flushPromises();
+    expect(wrapper.find('[data-part="last-activity"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('the question waiting for the help desk', () => {
+  const waiting = () => escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] });
+
+  it('comes first with the composer, on the internal note material, in words that it stays inside', async () => {
+    stored = [waiting()];
+    const wrapper = panel(deskTicket(), helpDesk, false, true);
+    await flushPromises();
+    const body = wrapper.get('[data-part="escalation-body"]');
+    const asked = body.get('[data-part="pending-question"]');
+    expect(asked.classes()).toContain('internal');
+    expect(asked.text()).toContain('¿Qué versión usa?');
+    expect(asked.text()).toContain(es.escalations.card.pendingQuestion.replace('{agent}', 'Tomás Técnico'));
+    expect(asked.text()).toContain('interna, no sale al cliente');
+    const order = [...body.element.children];
+    expect(order[0]).toBe(asked.element);
+    expect(order[1]).toBe(body.get('[data-part="composer"]').element);
+    expect(order.indexOf(body.get('[data-part="ownership"]').element)).toBeGreaterThan(1);
+    expect(body.find('[data-part="last-activity"]').exists()).toBe(false); // the latest entry is that question: it is not said twice
+    wrapper.unmount();
+  });
+
+  it('leaves the team that asked with the question as its latest entry, still on the note material', async () => {
+    stored = [waiting()];
+    const wrapper = panel(deskTicket(), specialist);
+    await flushPromises();
+    await toggleOf(wrapper, 'e1').trigger('click');
+    const body = wrapper.get('[data-part="escalation-body"]');
+    expect([...body.element.children][0]).toBe(body.get('[data-part="ownership"]').element);
+    const latest = body.get('[data-part="last-activity"]');
+    expect(latest.get('.internal').text()).toContain('¿Qué versión usa?');
+    wrapper.unmount();
+  });
+});
+
+describe('the one main button of the pane', () => {
+  it('steps back for a viewer whose foot already shows «Responder al cliente»', async () => {
+    stored = [escalation()];
+    const wrapper = panel(deskTicket(), specialist, false, true);
+    await flushPromises();
+    expect(wrapper.get('[data-part="take"]').classes()).toContain('btn--secondary');
+    expect(visibleActions(wrapper)).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['take', () => escalation()],
+    ['resolve', () => escalation({ state: 'IN_PROGRESS', takerId: 'tomas' })],
+  ] as const)('stays the main button of a specialist with no foot: %s', async (part, make) => {
+    stored = [make()];
+    const wrapper = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    expect(wrapper.get(`[data-part="${part}"]`).classes()).toContain('btn--action');
+    expect(visibleActions(wrapper)).toHaveLength(1); // the send of the composer steps back
+    wrapper.unmount();
+  });
+
+  it('is one across rows: the first open row the viewer must act on holds it', async () => {
+    stored = [escalation(), escalation({ id: 'e2', teamId: 'tech' })];
+    const wrapper = panel(deskTicket({ escalationAccess: true }), specialist);
+    await flushPromises();
+    expect(wrapper.get('[data-escalation-id="e1"] [data-part="take"]').classes()).toContain('btn--action');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="take"]').classes()).toContain('btn--secondary');
+    await toggleOf(wrapper, 'e1').trigger('click');
+    expect(wrapper.get('[data-escalation-id="e2"] [data-part="take"]').classes()).toContain('btn--action'); // the row out of sight gives it up
+    expect(visibleActions(wrapper)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('is the answer of a help desk whose foot has no main button, and steps back when it has one', async () => {
+    stored = [escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
+    const locked = panel(deskTicket(), helpDesk);
+    await flushPromises();
+    expect(locked.get('[data-part="composer-send"]').classes()).toContain('btn--action');
+    locked.unmount();
+    const replying = panel(deskTicket(), helpDesk, false, true);
+    await flushPromises();
+    expect(replying.get('[data-part="composer-send"]').classes()).toContain('btn--secondary');
+    replying.unmount();
   });
 });
 
@@ -236,14 +462,45 @@ describe('reading the escalations again after a change', () => {
 });
 
 describe('the panel when the agent came for it', () => {
+  const scrolled = vi.fn();
+  beforeEach(() => {
+    scrolled.mockClear();
+    Element.prototype.scrollIntoView = scrolled;
+  });
+
   it('takes the focus once the escalations are there (a notice of a new escalation)', async () => {
     stored = [escalation()];
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
     const wrapper = panel(deskTicket({ escalationAccess: true }), specialist, true);
     await flushPromises();
-    expect(document.activeElement?.textContent?.trim()).toBe(es.escalations.panel.title);
+    expect(document.activeElement).toBe(toggleOf(wrapper, 'e1').element);
     expect(scrolled).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('expands the open escalation it came for when it was collapsed, and leaves a closed one alone', async () => {
+    stored = [resolved(), escalation({ state: 'IN_PROGRESS', takerId: 'tomas' })];
+    const wrapper = panel(deskTicket(), helpDesk, true);
+    await flushPromises();
+    expect(expanded(wrapper, 'e1')).toBe('true');
+    expect(expanded(wrapper, 'closed')).toBe('false');
+    expect(document.activeElement).toBe(toggleOf(wrapper, 'e1').element);
+    wrapper.unmount();
+  });
+
+  it('goes to the one the viewer must act on, even after the one before it', async () => {
+    stored = [escalation({ id: 'watched', teamId: 'billing', state: 'IN_PROGRESS', takerId: 'tomas' }), escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] })];
+    const wrapper = panel(deskTicket(), helpDesk, true);
+    await flushPromises();
+    expect(document.activeElement).toBe(toggleOf(wrapper, 'e1').element);
+    expect(expanded(wrapper, 'watched')).toBe('false');
+    wrapper.unmount();
+  });
+
+  it('expands a closed one when it is all the ticket has', async () => {
+    stored = [resolved()];
+    const wrapper = panel(deskTicket(), helpDesk, true);
+    await flushPromises();
+    expect(expanded(wrapper, 'closed')).toBe('true');
     wrapper.unmount();
   });
 });

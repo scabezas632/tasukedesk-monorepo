@@ -3918,6 +3918,7 @@
     },
     "panel": {
       "title": "Derivaciones",
+      "count": "{count} abierta de {total} | {count} abiertas de {total}",
       "escalate": "Derivar",
       "notEscalatable": {
         "DISCARDED": "Un ticket descartado no se puede derivar.",
@@ -3931,6 +3932,8 @@
       "label": "Derivación a {team}",
       "level": "Nivel {level}",
       "opened": "Abierta el {date} por {agent}",
+      "lastActivity": "Última actividad",
+      "pendingQuestion": "Pregunta de {agent} · interna, no sale al cliente",
       "reason": "Motivo",
       "summary": "Resumen",
       "notTaken": "Sin tomar",

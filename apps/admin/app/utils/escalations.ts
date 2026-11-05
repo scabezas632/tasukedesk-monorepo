@@ -87,6 +87,40 @@ export function escalationCapabilities(me: AgentMe, escalation: Parties): Escala
   };
 }
 
+/** Whether the viewer must act on it: they can take it or resolve it, or it waits for the help desk they belong to. A row of the ticket's escalations opens by itself only then. */
+export function mustActOnEscalation(capabilities: Pick<EscalationCapabilities, 'take' | 'resolve' | 'provideInformation'>): boolean {
+  return capabilities.take || capabilities.resolve || capabilities.provideInformation;
+}
+
+/** The open escalations first and the closed ones last, each in the order given. */
+export function openEscalationsFirst<T extends { readonly state: string }>(escalations: readonly T[]): T[] {
+  return [...escalations.filter((escalation) => isOpenEscalation(escalation.state)), ...escalations.filter((escalation) => !isOpenEscalation(escalation.state))];
+}
+
+type RowStorage = Pick<Storage, 'getItem' | 'setItem'>;
+const rowsKey = (agentId: string, ticketId: string): string => `tasuke.ticket.escalation-rows.${agentId}.${ticketId}`;
+const sessionRows = (): RowStorage | null => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
+
+/** The rows of a ticket this agent opened or closed by hand, by escalation, kept for the session of this tab. What cannot be read is as if nothing had been chosen. */
+export function readEscalationRows(agentId: string, ticketId: string, storage: RowStorage | null = sessionRows()): Record<string, boolean> {
+  try {
+    const read: unknown = JSON.parse(storage?.getItem(rowsKey(agentId, ticketId)) ?? '{}');
+    if (typeof read !== 'object' || read === null || Array.isArray(read) || Object.values(read).some((value) => typeof value !== 'boolean')) return {};
+    return read as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+/** A storage that refuses is not an error: the choice lasts while the page does. */
+export function storeEscalationRows(agentId: string, ticketId: string, rows: Readonly<Record<string, boolean>>, storage: RowStorage | null = sessionRows()): void {
+  try {
+    storage?.setItem(rowsKey(agentId, ticketId), JSON.stringify(rows));
+  } catch {
+    // Kept in memory by the caller.
+  }
+}
+
 /** ADR-0071: whether the panel offers to choose who holds the escalation («Asignar») and to let go of who holds it («Soltar»). */
 export interface EscalationStaffing {
   readonly assign: boolean;

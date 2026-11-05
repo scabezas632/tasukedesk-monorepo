@@ -24,10 +24,12 @@ const MODES: Record<ComposerKind, { readonly key: string; readonly part: string 
  * A note of the escalation (`escalationId` given) offers the quick replies for escalation notes (ADR-0080 §9): their text only, since the note takes no files (§7). The question and
  * the answer offer none.
  */
-const props = withDefaults(defineProps<{ modes: readonly ComposerKind[]; send: (action: EscalationAction) => Promise<boolean>; question?: string; busy?: boolean; escalationId?: string }>(), {
+/** `sendVariant`: the weight of the send button, where the screen holds its one `action` elsewhere (the ticket pane). */
+const props = withDefaults(defineProps<{ modes: readonly ComposerKind[]; send: (action: EscalationAction) => Promise<boolean>; question?: string; busy?: boolean; escalationId?: string; sendVariant?: 'action' | 'secondary' }>(), {
   question: undefined,
   busy: false,
   escalationId: undefined,
+  sendVariant: 'action',
 });
 const { t } = useI18n();
 const name = useId();
@@ -183,6 +185,7 @@ function onKey(event: KeyboardEvent): void {
       <span class="composer__shortcut">{{ t('escalations.composer.shortcut') }}</span>
       <UiButton
         type="submit"
+        :variant="sendVariant"
         data-part="composer-send"
         :busy="busy || sending"
         :disabled="text.trim() === ''"

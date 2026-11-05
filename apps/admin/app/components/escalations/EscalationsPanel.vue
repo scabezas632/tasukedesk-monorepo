@@ -4,7 +4,7 @@ import type { AgentMe, AgentTicketView, Escalation, EscalationQueue, EscalationS
 import { useNow } from '../../composables/useNow';
 import type { Lookup } from '../../utils/directory';
 import { createEscalationRunner } from '../../utils/escalation-runner';
-import { escalationTargets, escalationTicketsUrl, isDialogActionKind, isOpenEscalation, linkCandidates, ticketLinkErrorKey } from '../../utils/escalations';
+import { escalationCapabilities, escalationTargets, escalationTicketsUrl, isDialogActionKind, isOpenEscalation, linkCandidates, mustActOnEscalation, openEscalationsFirst, readEscalationRows, storeEscalationRows, ticketLinkErrorKey } from '../../utils/escalations';
 import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -12,17 +12,21 @@ import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 import EscalateDialog from './EscalateDialog.vue';
 import EscalationActionDialog from './EscalationActionDialog.vue';
-import EscalationCard from './EscalationCard.vue';
 import LinkEscalationDialog from './LinkEscalationDialog.vue';
+import TicketEscalationRow from './TicketEscalationRow.vue';
 
 /**
  * The escalations of the open ticket (ADR-0055), in the ticket itself: the help desk answers the questions of the specialists here, and the team of an escalation works it from here
  * too. «Derivar» is an action of the ticket that opens this panel's dialog (`openEscalate`); so is «Vincular a una derivación abierta» (ADR-0066 §7,
  * `openLink`). Both dialogs sit outside the panel, so they open on a ticket whose panel is hidden. A ticket without escalations shows nothing. It reads the escalations of the ticket again after every change and tells the ticket, whose status the API moves on its own (ADR-0055 §5).
- * `focus` brings it into view when the agent came for it (a notice of a new escalation).
+ * Each escalation is a row that opens (`TicketEscalationRow`), the open ones first: it starts open only when the viewer must act on it, and a click overrides that.
+ * `focus` brings it into view when the agent came for it (a notice of a new escalation), on the escalation they must act on, or else the first open one, opened if it had to be.
  */
-/** `relatedCount`: how many tickets are related with this one (ADR-0076 §2); «Derivar» says they will be linked too. */
-const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean; relatedCount?: number }>(), { focus: false, relatedCount: 0 });
+/**
+ * `relatedCount`: how many tickets are related with this one (ADR-0076 §2); «Derivar» says they will be linked too.
+ * `footAction`: the pane already shows its one `action` button (the reply, in the foot or in its open composer), so nothing here takes that weight.
+ */
+const props = withDefaults(defineProps<{ ticket: AgentTicketView; me: AgentMe; lookup: Lookup; focus?: boolean; relatedCount?: number; footAction?: boolean }>(), { focus: false, relatedCount: 0, footAction: false });
 const emit = defineEmits<{ changed: []; 'open-count': [count: number] }>();
 const { t, te } = useI18n();
 /** The time the SLA badges of the escalations read, so they age while the ticket stays open (ADR-0058 §6). Imported like the ticket's own, which hosts the panel. */
@@ -38,6 +42,17 @@ const error = ref<unknown>();
 const stale = ref(false);
 let generation = 0;
 
+const mustAct = (escalation: Escalation): boolean => mustActOnEscalation(escalationCapabilities(props.me, escalation));
+/** What the agent chose by hand, kept through the reads of this ticket and a reload. */
+const chosen = ref<Record<string, boolean>>({});
+/** The rows that opened by themselves. One stays open once the viewer has acted on it (they answered, or resolved), so it never closes under them. */
+const openedAlone = ref<ReadonlySet<string>>(new Set());
+const isRowOpen = (escalation: Escalation): boolean => chosen.value[escalation.id] ?? openedAlone.value.has(escalation.id);
+function setRow(id: string, open: boolean): void {
+  chosen.value = { ...chosen.value, [id]: open };
+  storeEscalationRows(props.me.id, props.ticket.id, chosen.value);
+}
+
 async function load(ticketId: string, quietly = false): Promise<void> {
   const mine = ++generation;
   if (!quietly) status.value = 'loading';
@@ -45,6 +60,7 @@ async function load(ticketId: string, quietly = false): Promise<void> {
     const answer = await api<{ items?: Escalation[] } | undefined>(`/api/tickets/${encodeURIComponent(ticketId)}/escalations`);
     if (mine !== generation) return;
     items.value = answer?.items ?? [];
+    openedAlone.value = new Set([...openedAlone.value, ...items.value.filter(mustAct).map((escalation) => escalation.id)]);
     status.value = 'ready';
     stale.value = false;
   } catch (failure) {
@@ -172,6 +188,8 @@ watch(
   () => props.ticket.id,
   (id) => {
     items.value = [];
+    chosen.value = readEscalationRows(props.me.id, id);
+    openedAlone.value = new Set();
     stale.value = false;
     escalating.value = false;
     closeLink();
@@ -180,18 +198,21 @@ watch(
   },
   { immediate: true },
 );
-watch(
-  () => items.value.filter((escalation) => isOpenEscalation(escalation.state)).length,
-  (count) => emit('open-count', count),
-  { immediate: true },
-);
+const ordered = computed(() => openEscalationsFirst(items.value));
+const openCount = computed(() => items.value.filter((escalation) => isOpenEscalation(escalation.state)).length);
+/** The pane has one `action` button: the foot's when it shows one, or else the first row in sight the viewer must act on. */
+const primaryRow = computed(() => (props.footAction ? undefined : ordered.value.find((escalation) => isRowOpen(escalation) && mustAct(escalation))?.id));
+watch(openCount, (count) => emit('open-count', count), { immediate: true });
 watch(
   [() => props.focus, status],
   async ([focus, current]) => {
     if (!focus || current !== 'ready') return;
+    const target = ordered.value.find(mustAct) ?? ordered.value[0];
+    if (target !== undefined && !isRowOpen(target)) setRow(target.id, true);
     await nextTick();
     heading.value?.scrollIntoView({ block: 'start' });
-    heading.value?.focus();
+    const toggle = heading.value?.closest('section')?.querySelector<HTMLElement>(`[data-escalation-id="${target?.id ?? ''}"] [data-part="escalation-toggle"]`);
+    (toggle ?? heading.value)?.focus({ preventScroll: true });
   },
   { immediate: true },
 );
@@ -215,14 +236,23 @@ const submitAction = (action: EscalationAction): void => {
     data-part="escalations"
     :aria-labelledby="headingId"
   >
-    <h3
-      :id="headingId"
-      ref="heading"
-      class="escalations__title"
-      tabindex="-1"
-    >
-      {{ t('escalations.panel.title') }}
-    </h3>
+    <div class="escalations__head">
+      <h3
+        :id="headingId"
+        ref="heading"
+        class="escalations__title"
+        tabindex="-1"
+      >
+        {{ t('escalations.panel.title') }}
+      </h3>
+      <p
+        v-if="items.length > 0"
+        class="escalations__count"
+        data-part="escalations-count"
+      >
+        {{ t('escalations.panel.count', { count: openCount, total: items.length }, openCount) }}
+      </p>
+    </div>
     <UiState
       v-if="status === 'error'"
       kind="error"
@@ -256,30 +286,22 @@ const submitAction = (action: EscalationAction): void => {
       class="escalations__list"
     >
       <li
-        v-for="escalation in items"
+        v-for="escalation in ordered"
         :key="escalation.id"
       >
-        <EscalationCard
+        <TicketEscalationRow
           :escalation="escalation"
           :me="me"
           :lookup="lookup"
           :now="now"
+          :open="isRowOpen(escalation)"
+          :primary="primaryRow === escalation.id"
           :busy="runner.state.busy"
-          :heading-level="4"
-          @take="runner.run(escalation.id, { kind: 'take' })"
           :send="(action) => runner.run(escalation.id, action)"
+          @toggle="setRow(escalation.id, !isRowOpen(escalation))"
+          @take="runner.run(escalation.id, { kind: 'take' })"
           @act="(kind) => runner.open(escalation.id, kind)"
-        >
-          <template #ticket>
-            <NuxtLink
-              class="escalations__open"
-              data-part="open-escalation"
-              :to="`/escalations/${escalation.id}`"
-            >
-              {{ t('escalations.card.open') }}
-            </NuxtLink>
-          </template>
-        </EscalationCard>
+        />
       </li>
     </ul>
   </section>
@@ -318,22 +340,33 @@ const submitAction = (action: EscalationAction): void => {
 <style scoped>
 .escalations {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-line);
 }
 
+
+.escalations__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
 
 .escalations__title {
   font-size: var(--text-md);
 }
 
-
+.escalations__count {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
 
 .escalations__list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -346,11 +379,6 @@ const submitAction = (action: EscalationAction): void => {
   gap: var(--space-2);
   margin: 0;
   color: var(--color-ink-muted);
-  font-size: var(--text-sm);
-}
-
-.escalations__open {
-  justify-self: start;
   font-size: var(--text-sm);
 }
 </style>

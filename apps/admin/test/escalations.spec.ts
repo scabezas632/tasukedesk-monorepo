@@ -131,10 +131,11 @@ test.describe('the escalations', () => {
       await signIn(page, world.agent);
       await page.goto(`/inbox/${ticket.id}`);
       const escalation = card(panel(page), tomas.teamName);
+      await escalation.getByRole('button', { expanded: false }).click(); // nothing for the help desk to act on: its row starts collapsed
       const write = composer(escalation);
       await write.getByRole('textbox', { name: message('escalations.composer.text.note') }).fill('El cliente usa Outlook');
       await write.getByRole('button', { name: message('escalations.actions.note') }).click();
-      await expect(escalation.locator('[data-part="notes"]').filter({ hasText: 'El cliente usa Outlook' })).toHaveCount(1);
+      await expect(escalation.locator('[data-part="last-activity"]')).toContainText('El cliente usa Outlook');
       await expect(write.getByRole('textbox', { name: message('escalations.composer.text.note') })).toHaveValue(''); // cleared once it went through
     });
 
