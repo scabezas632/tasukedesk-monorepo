@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createClient } from '@tasuke/sdk';
 import type { TasukeClient } from '@tasuke/sdk';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './admin-api';
 import { message } from './messages';
@@ -59,6 +60,9 @@ export async function seedWorkspace(options: { companyName?: string } = {}): Pro
 
   const asAgent = await agentClient(person.subject, person.email); // after the membership: a new token for the agent as they are now
   const { key } = await admin.apiKeysCreate({ label: 'e2e backoffice', productId, scopes: ['tickets:create'] });
+  // ADR-0085 §9: a product gets its rules when the API's dispatcher handles its creation, a moment after the request and behind the events of every other test of the run. The panel reads
+  // the list once, so a test that opened it first would see an empty list for good. They commit together: the first one means all of them.
+  await expect.poll(async () => (await asAgent.automationRulesList(productId)).items.length, { message: 'the rules a new product starts with', timeout: 25_000 }).toBeGreaterThan(0);
   const service = createClient({ baseUrl: urls.api, auth: { type: 'apiKey', key } });
 
   return {
