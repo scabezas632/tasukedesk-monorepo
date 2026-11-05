@@ -104,7 +104,7 @@ function runStatus(latest: ZendeskImportRun | null, doneBefore: boolean): StepSt
 /**
  * What each step says of itself, read from what the API keeps. «Done» means: connected (and the last test did not fail); a saved mapping with a brand; the newest run of the kind
  * completed. A preview stops being done when the mapping is saved after it was queued (the API takes a save during a run, and a run reads the mapping as it goes), since it no
- * longer says what a run would do; an import stays done, since its tickets are in Tasuke. A step that waits names the connection first, then what it directly waits for. `unmappedBrands` is the count in the mapping form, known only while it is open: it says that some tickets stay out.
+ * longer says what a run would do; an import stays done, since its tickets are in Tasuke. A step that waits names the connection first, then what it directly waits for, unless its own run is under way. `unmappedBrands` is the count in the mapping form, known only while it is open: it says that some tickets stay out.
  */
 export function stepStatuses(facts: WizardFacts, seen: { readonly runs?: readonly ZendeskImportRun[]; readonly unmappedBrands?: number | undefined } = {}): Record<WizardStep, StepStatus> {
   const { connection, setup, run, hasCompletedImport } = facts;
@@ -123,13 +123,14 @@ export function stepStatuses(facts: WizardFacts, seen: { readonly runs?: readonl
   const unmapped = seen.unmappedBrands ?? 0;
   const mapStatus: StepStatus = connection === null ? waiting('needsConnection') : unmapped > 0 ? { kind: 'attention', reason: 'unmappedBrands', count: unmapped } : saved ? DONE : { kind: 'open', reason: 'notSaved' };
   const finishStatus: StepStatus = connection === null ? waiting('needsConnection') : isRunActive(run) ? waiting('runActive') : AVAILABLE;
-  const needsConnection = waiting('needsConnection');
+  // A run under way says so first: the API lets the account be disconnected or the mapping change during one, and it stays active until a later batch ends it.
+  const runStep = (kind: RunKind, otherwise: StepStatus): StepStatus => (isRunActive(latest(kind)) ? { kind: 'running', reason: 'running' } : connection === null ? waiting('needsConnection') : otherwise);
   return {
     connect: connectStatus,
     map: mapStatus,
-    preview: connection === null ? needsConnection : !saved ? waiting('needsMapping') : previewOutdated ? { kind: 'attention', reason: 'mappingChanged' } : preview,
-    import: connection === null ? needsConnection : !saved ? waiting('needsMapping') : runStatus(latest('import'), hasCompletedImport),
-    cutover: connection === null ? needsConnection : !hasCompletedImport ? waiting('needsImport') : runStatus(latest('cutover'), false),
+    preview: runStep('preview', !saved ? waiting('needsMapping') : previewOutdated ? { kind: 'attention', reason: 'mappingChanged' } : preview),
+    import: runStep('import', !saved ? waiting('needsMapping') : runStatus(latest('import'), hasCompletedImport)),
+    cutover: runStep('cutover', !hasCompletedImport ? waiting('needsImport') : runStatus(latest('cutover'), false)),
     finish: finishStatus,
   };
 }

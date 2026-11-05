@@ -46,6 +46,23 @@ describe('what each step of the wizard says of itself', () => {
     for (const step of ['map', 'preview', 'import', 'cutover', 'finish'] as const) expect(statuses[step]).toEqual({ kind: 'waiting', reason: 'needsConnection' });
   });
 
+  // DisconnectZendesk does not refuse during a run, which stays active until its next batch fails with CONNECTION_UNAVAILABLE: the step says so, though the wizard no longer offers it.
+  it('keeps saying a run is under way when the account is disconnected meanwhile, on that step only', () => {
+    const statuses = stepStatuses(facts({ connection: null, run: aRun() }));
+
+    expect(availableSteps(facts({ connection: null, run: aRun() }))).toEqual(['connect']);
+    expect(statuses.import).toEqual({ kind: 'running', reason: 'running' });
+    expect(statuses.preview).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.cutover).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(statuses.finish).toEqual({ kind: 'waiting', reason: 'needsConnection' });
+    expect(stepStatuses(facts({ connection: null, run: aRun({ state: 'QUEUED', dryRun: true }) })).preview).toEqual({ kind: 'running', reason: 'running' });
+    expect(stepStatuses(facts({ connection: null, run: aRun({ start: { kind: 'CURSOR' } }) })).cutover).toEqual({ kind: 'running', reason: 'running' });
+  });
+
+  it('keeps saying a run is under way when the mapping stops being complete meanwhile', () => {
+    expect(stepStatuses(facts({ setup: NOT_SAVED, run: aRun() })).import).toEqual({ kind: 'running', reason: 'running' });
+  });
+
   it('names the mapping, then the import, as what the runs wait for once connected', () => {
     const statuses = stepStatuses(facts({ setup: null }));
 
