@@ -146,6 +146,19 @@ describe('an escalation as the panel shows it', () => {
     wrapper.unmount();
   });
 
+  // Golden rules 1 and 2: the words and the material both say it stays inside, and nothing about it reads as a warning.
+  it('draws the question waiting for the help desk on the note material, saying it is internal and does not reach the customer', () => {
+    const waiting = card(escalation({ state: 'AWAITING_INFORMATION', takerId: 'tomas', informationRequests: [question] }), helpDesk);
+    const pending = waiting.get('[data-part="pending-question"]');
+    expect(pending.classes()).toContain('note');
+    expect(pending.classes()).not.toContain('message');
+    expect(pending.classes()).not.toContain('message--pending');
+    expect(pending.find('.notice').exists()).toBe(false);
+    expect(pending.text()).toContain('interna, no sale al cliente');
+    expect(pending.text()).toContain(es.escalations.card.pendingQuestion.replace('{agent}', 'Tomás Técnico'));
+    waiting.unmount();
+  });
+
   // The question waiting for the help desk sits in its place in the thread, marked in words; there is no separate callout above.
   it('marks the question waiting for the help desk in the thread, and says an older one was never answered', () => {
     const older = { ...question, id: 'q0', question: '¿Qué navegador?', askedAt: '2026-10-13T10:30:00.000Z' };

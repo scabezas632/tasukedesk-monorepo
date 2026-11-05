@@ -82,7 +82,29 @@ test.describe('the escalations', () => {
       await write.getByRole('textbox', { name: message('escalations.composer.text.requestInformation') }).fill('¿Qué versión de la aplicación usa?');
       await write.getByRole('button', { name: message('escalations.actions.requestInformation') }).click();
       await expect(escalation.locator('[data-part="escalation-state"]')).toHaveText(message('escalations.state.AWAITING_INFORMATION'));
-      await expect(escalation.locator('[data-part="pending-question"]')).toContainText(message('escalations.card.awaitingAnswer')); // marked in its place in the thread
+      const asked = escalation.locator('[data-part="pending-question"]');
+      await expect(asked).toContainText(message('escalations.card.awaitingAnswer')); // marked in its place in the thread
+      await expect(asked).toContainText('interna, no sale al cliente'); // golden rules 1 and 2: never read as something the customer gets
+      /** The tokens as the browser resolves them, against the material and the pin the question really has. */
+      const onTheNote = async (): Promise<void> => {
+        const [ground, tape, wantedGround, wantedTape] = await asked.evaluate((element) => {
+          const resolved = (token: string): string => {
+            const probe = document.createElement('span');
+            probe.style.background = `var(${token})`;
+            document.body.append(probe);
+            const color = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return color;
+          };
+          return [getComputedStyle(element).backgroundColor, getComputedStyle(element, '::before').backgroundColor, resolved('--note-bg'), resolved('--note-tape')];
+        });
+        expect(ground).toBe(wantedGround);
+        expect(tape).toBe(wantedTape);
+      };
+      await onTheNote();
+      await specialist.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await onTheNote();
+      await specialist.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
     });
 
     await test.step('the help desk answers the escalation from the ticket', async () => {

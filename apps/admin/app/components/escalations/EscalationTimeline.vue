@@ -10,7 +10,7 @@ import { formatDateTime } from '../../utils/format';
 /**
  * The activity of an escalation as one conversation, oldest first (`escalationTimeline`), read like the ticket's: the team it is at speaks in the first column, the help desk in its own
  * indented one (its answers, its notes); a note is an internal-note card, a redirect and the closure are quiet lines of the history. The question waiting for the help desk sits in its
- * place in the thread, marked in words and with the warning ground (`pending-question`). The default slot is the foot of the activity (the composer); with it the activity shows even
+ * place in the thread, on the same internal-note card, saying in words that it stays inside (`pending-question`, golden rules 1 and 2). The default slot is the foot of the activity (the composer); with it the activity shows even
  * before anyone wrote. Each entry names its kind: `questions` (a question or its answer), `notes`, `legs` (a redirect), `closure`. Nothing of the customer is shown (golden rule 7).
  */
 const props = defineProps<{ escalation: Pick<Escalation, 'state' | 'ownerTeamId' | 'legs' | 'informationRequests' | 'notes' | 'closure'>; lookup: Lookup; headingLevel: number }>();
@@ -67,16 +67,25 @@ watch(
           :data-part="PARTS[item.kind]"
         >
           <article
-            v-if="item.kind === 'question'"
-            :class="['message', { 'message--pending': item.pending }]"
-            :data-part="item.pending ? 'pending-question' : undefined"
+            v-if="item.kind === 'question' && item.pending"
+            class="note"
+            data-part="pending-question"
           >
-            <p
-              v-if="item.pending"
-              class="message__flag"
-            >
-              {{ t('escalations.card.awaitingAnswer') }}
-            </p>
+            <header class="message__head">
+              <span class="note__label">{{ t('escalations.card.pendingQuestion', { agent: agent(item.request.askedBy) }) }}</span>
+              <span class="note__meta">{{ team(item.teamId) }}</span>
+              <time
+                class="note__meta"
+                :datetime="item.at"
+              >{{ date(item.at) }}</time>
+            </header>
+            <p class="message__body">{{ item.request.question }}</p>
+            <p class="note__waiting">{{ t('escalations.card.awaitingAnswer') }}</p>
+          </article>
+          <article
+            v-else-if="item.kind === 'question'"
+            class="message"
+          >
             <header class="message__head">
               <strong>{{ agent(item.request.askedBy) }}</strong>
               <span class="message__team">{{ team(item.teamId) }}</span>
@@ -87,7 +96,7 @@ watch(
             </header>
             <p class="message__body">{{ item.request.question }}</p>
             <p
-              v-if="item.request.answer === null && !item.pending"
+              v-if="item.request.answer === null"
               class="message__waiting"
             >
               {{ t('escalations.card.unanswered') }}
@@ -123,7 +132,7 @@ watch(
                 class="message__desk"
               >{{ t('escalations.card.helpDesk') }}</span>
               <time
-                class="note__time"
+                class="note__meta"
                 :datetime="item.at"
               >{{ date(item.at) }}</time>
             </header>
@@ -217,22 +226,6 @@ watch(
   margin-inline-start: var(--space-5);
 }
 
-/* The question waiting for the help desk: the warning ground and edge of the panel's attention states, with the words that say it (never color alone). */
-.message--pending {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-line);
-}
-
-.message__flag {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-title);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-ink);
-}
-
 .message__head {
   display: flex;
   flex-wrap: wrap;
@@ -271,7 +264,7 @@ watch(
   color: var(--color-ink-muted);
 }
 
-/* A note of either side: the panel's internal-note card, pinned by its strip of amber tape. */
+/* A note of either side, and the question waiting for the help desk: the panel's internal-note card, pinned by its strip of amber tape. */
 .note {
   position: relative;
   margin-block-start: var(--space-2);
@@ -297,7 +290,14 @@ watch(
   font-weight: 700;
 }
 
-.note__time {
+.note__meta {
+  color: var(--note-text);
+}
+
+.note__waiting {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  font-style: italic;
   color: var(--note-text);
 }
 
