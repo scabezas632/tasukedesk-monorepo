@@ -290,7 +290,7 @@ async function remove(kid: string): Promise<void> {
   min-height: 2rem;
   padding: 0 var(--space-2);
   font-weight: 600;
-  color: var(--color-action);
+  color: var(--color-action-text);
   border-radius: var(--radius-sm);
 }
 

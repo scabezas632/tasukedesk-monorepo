@@ -209,7 +209,7 @@ function keepInsideTheList(event: Event): void {
     .field__option::checkmark {
       order: 1;
       margin-inline-start: auto;
-      color: var(--color-action);
+      color: var(--color-action-text);
     }
 
     /* The 44 px of a phone-sized window (a phone itself keeps its own picker). */

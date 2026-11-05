@@ -163,7 +163,7 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   align-items: center;
   min-height: var(--tap);
   font-weight: 600;
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

@@ -95,7 +95,7 @@ const { t } = useI18n();
 }
 
 .contacts__company {
-  color: var(--color-action);
+  color: var(--color-action-text);
   overflow-wrap: anywhere;
 }
 </style>

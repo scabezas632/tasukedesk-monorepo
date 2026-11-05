@@ -162,7 +162,7 @@ const title = computed(() => {
 .bulk-result__main {
   justify-self: start;
   font-weight: 700;
-  color: var(--color-action);
+  color: var(--color-action-text);
 }
 
 .bulk-result__dismiss {

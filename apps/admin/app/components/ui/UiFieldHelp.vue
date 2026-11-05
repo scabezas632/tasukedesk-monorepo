@@ -89,7 +89,7 @@ function onKeydown(event: KeyboardEvent): void {
   height: var(--tap);
   margin-block: calc(var(--space-2) * -1);
   padding: 0;
-  color: var(--color-action);
+  color: var(--color-action-text);
   background: transparent;
   border: 0;
   border-radius: var(--radius-md);

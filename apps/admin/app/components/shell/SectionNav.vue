@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
 }
 
 .subnav__link:hover {
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   content: '';
-  background: var(--color-action);
+  background: var(--color-action-text);
   border-radius: 50%;
 }
 

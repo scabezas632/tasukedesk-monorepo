@@ -259,7 +259,7 @@ const textOf = (item: BellItem): string => {
   overflow-y: auto;
   padding: var(--space-2);
   color: var(--color-ink);
-  --color-focus: var(--color-action);
+  --color-focus: var(--color-action-text);
 }
 
 /* In the rail the list is wider than the rail, whose scrolling (`overflow-y`) clips whatever is positioned in it: the list is fixed instead, out of that clip, and opens beside the rail,
@@ -332,7 +332,7 @@ const textOf = (item: BellItem): string => {
   height: 0.5rem;
   margin-top: 0.4rem;
   border-radius: 50%;
-  background: var(--color-action);
+  background: var(--color-action-text);
 }
 
 .bell__body {

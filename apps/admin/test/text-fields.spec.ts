@@ -66,13 +66,13 @@ test.describe('the text fields of base.css', () => {
 
     for (const html of ['<input type="text">', '<input>', '<input type="search">', '<textarea></textarea>']) {
       test(`${html} takes the surface of the pop layer it lies on, and of the page elsewhere`, async ({ page }) => {
-        expect((await paintedOn(page, POP_LAYER, html)).background).toBe('rgb(41, 50, 87)');
-        expect((await paintedOn(page, PAGE_LAYER, html)).background).toBe('rgb(28, 35, 64)');
+        expect((await paintedOn(page, POP_LAYER, html)).background).toBe('rgb(46, 42, 37)');
+        expect((await paintedOn(page, PAGE_LAYER, html)).background).toBe('rgb(32, 29, 26)');
       });
     }
 
     test('a placeholder is the muted ink, whole', async ({ page }) => {
-      expect((await paintedOn(page, POP_LAYER, '<input placeholder="x">')).placeholder).toBe('rgb(179, 187, 210)');
+      expect((await paintedOn(page, POP_LAYER, '<input placeholder="x">')).placeholder).toBe('rgb(185, 176, 163)');
       const opacity = await page.evaluate(() => {
         const field = document.createElement('input');
         document.querySelector('.login__card')!.append(field);
@@ -82,7 +82,7 @@ test.describe('the text fields of base.css', () => {
     });
 
     test('a button-type input is not given a field surface', async ({ page }) => {
-      expect((await paintedOn(page, POP_LAYER, '<input type="submit">')).background).not.toBe('rgb(41, 50, 87)');
+      expect((await paintedOn(page, POP_LAYER, '<input type="submit">')).background).not.toBe('rgb(46, 42, 37)');
     });
   });
 });

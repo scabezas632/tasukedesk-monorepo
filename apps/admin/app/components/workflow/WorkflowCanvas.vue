@@ -1054,7 +1054,7 @@ function key(event: KeyboardEvent): void {
 
 .edge:hover .edge__line,
 .edge--selected .edge__line {
-  stroke: var(--color-action);
+  stroke: var(--color-action-text);
   stroke-width: 2.5;
 }
 
@@ -1064,7 +1064,7 @@ function key(event: KeyboardEvent): void {
 }
 
 .edge__line--provisional {
-  stroke: var(--color-action);
+  stroke: var(--color-action-text);
   stroke-dasharray: 6 4;
   opacity: 0.7;
   pointer-events: none;
@@ -1173,13 +1173,13 @@ function key(event: KeyboardEvent): void {
 
 .anchor {
   fill: var(--color-surface);
-  stroke: var(--color-action);
+  stroke: var(--color-action-text);
   stroke-width: 1.5;
   pointer-events: none;
 }
 
 .anchor--live {
-  fill: color-mix(in srgb, var(--color-action) 25%, var(--color-surface));
+  fill: color-mix(in srgb, var(--color-action-text) 25%, var(--color-surface));
 }
 
 .endpoint__dot {
@@ -1195,7 +1195,7 @@ function key(event: KeyboardEvent): void {
 }
 
 .canvas__draft-line {
-  stroke: var(--color-action);
+  stroke: var(--color-action-text);
   stroke-width: 2;
   stroke-dasharray: 4 4;
   pointer-events: none;

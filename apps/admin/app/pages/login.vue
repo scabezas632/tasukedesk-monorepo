@@ -170,7 +170,7 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
 
 .login__setup {
   font-weight: 700;
-  color: var(--color-action);
+  color: var(--color-action-text);
 }
 
 .login__provider:hover {

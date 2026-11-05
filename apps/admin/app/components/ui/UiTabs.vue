@@ -64,7 +64,7 @@ function onKey(event: KeyboardEvent, index: number): void {
 }
 
 .tabs__tab[aria-selected='true'] {
-  color: var(--color-action);
-  border-bottom-color: var(--color-action);
+  color: var(--color-action-text);
+  border-bottom-color: var(--color-action-text);
 }
 </style>

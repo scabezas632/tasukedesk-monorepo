@@ -12,7 +12,7 @@ html {
   background: var(--color-ground);
   -webkit-text-size-adjust: 100%;
   accent-color: var(--color-action);
-  caret-color: var(--color-action);
+  caret-color: var(--color-action-text);
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
@@ -86,7 +86,7 @@ select:disabled {
 }
 
 a {
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-underline-offset: 0.2em;
 }
 

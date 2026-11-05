@@ -7,10 +7,16 @@ const { hex: lightHex, raw: lightRaw } = paletteOf('light');
 describe.each(THEMES)('the layered canvas and surfaces, in the %s theme', (theme) => {
   const { hex } = paletteOf(theme);
 
-  it('tints the canvas towards indigo and keeps it a step darker than the surface', () => {
+  // The light canvas is tinted towards indigo; the dark one is warm sumi ink (ADR-0100).
+  it(theme === 'light' ? 'tints the canvas towards indigo and keeps it a step darker than the surface' : 'keeps the canvas a warm sumi and a step darker than the surface', () => {
     const [r, g, b] = rgb(hex('--color-ground'));
-    expect(b).toBeGreaterThan(r);
-    expect(b).toBeGreaterThan(g);
+    if (theme === 'light') {
+      expect(b).toBeGreaterThan(r);
+      expect(b).toBeGreaterThan(g);
+    } else {
+      expect(r).toBeGreaterThan(b);
+      expect(g).toBeGreaterThanOrEqual(b);
+    }
     expect(luminance(hex('--color-ground'))).toBeLessThan(luminance(hex('--color-surface')));
   });
 

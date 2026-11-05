@@ -189,7 +189,7 @@ async function create(): Promise<void> {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

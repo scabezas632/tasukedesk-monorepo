@@ -5,6 +5,7 @@
 - Fecha: 2026-11-02
 - Aceptada: 2026-11-02 (dueño del producto)
 - Relacionada con: [ADR-0091](0091-etiquetas-de-tickets-y-empresas.md) (§1: la paleta fija de las etiquetas)
+- Modificada por: [ADR-0100](0100-paleta-oscura-sumi-y-anil-del-panel.md) (los valores oscuros del panel; el widget no cambia)
 
 ## Contexto
 El panel de administración y el widget solo tienen un tema claro, pero cada uno responde a un dueño distinto. El panel
@@ -67,7 +68,8 @@ neutros se mezclan a partir de la tinta y la superficie. Eso no alcanza para un 
    - **Capas:** en oscuro, una capa más alta es una superficie más clara, con un borde tenue. La sombra queda como
      refuerzo de lo que flota sobre la página (diálogos, menús, avisos). `DESIGN.md` documenta esta excepción.
    - **Acción:** el índigo de acción se aclara, y su tinta cambia para mantener el contraste. Sigue siendo el único color
-     de lo que se puede presionar.
+     de lo que se puede presionar. En el panel, ADR-0100 reemplaza este punto y los valores oscuros: la acción es un
+     índigo lleno con texto blanco, y un token aparte la lleva como texto.
    - **Significado:** cinta de prioridad, sello de estado, notas internas, errores y etiquetas conservan su familia de
      color y su significado, con valores propios para el fondo oscuro. El bermellón sigue reservado para el sello de
      resuelto y la cinta urgente.

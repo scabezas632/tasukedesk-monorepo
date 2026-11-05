@@ -334,7 +334,7 @@ defineExpose({ settle });
 
 /* Type carries the hierarchy, not boxes: the contact on one row with its company and the way to change it, the history link on a row of its own, then the facts of the slot as label and value rows. */
 .head__contact-link {
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
   overflow-wrap: anywhere;
@@ -374,7 +374,7 @@ defineExpose({ settle });
   align-items: center;
   min-height: var(--tap);
   white-space: nowrap;
-  color: var(--color-action);
+  color: var(--color-action-text);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.2em;

@@ -5,7 +5,7 @@ import { message } from './support/messages';
 import { agent } from './support/ports';
 import { signIn } from './support/seed';
 
-const DARK_GROUND = 'rgb(18, 23, 43)';
+const DARK_GROUND = 'rgb(22, 20, 18)';
 const LIGHT_GROUND = 'rgb(236, 239, 246)';
 
 const selector = (page: Page): Locator => page.getByRole('combobox', { name: message('shell.theme.label') });

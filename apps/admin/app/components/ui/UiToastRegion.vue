@@ -51,7 +51,7 @@ const { t } = useI18n();
   gap: var(--space-3);
   max-inline-size: 28rem;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  color: var(--color-action-ink);
+  color: var(--color-surface);
   background: var(--color-ink);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);

@@ -71,8 +71,8 @@ const inert = computed(() => props.disabled || props.busy);
 
 .btn--secondary {
   background: var(--color-surface);
-  color: var(--color-action);
-  border-color: var(--color-action);
+  color: var(--color-action-text);
+  border-color: var(--color-action-text);
 }
 
 .btn--secondary:hover:not(:disabled) {
@@ -81,7 +81,7 @@ const inert = computed(() => props.disabled || props.busy);
 
 .btn--quiet {
   background: transparent;
-  color: var(--color-action);
+  color: var(--color-action-text);
 }
 
 .btn--quiet:hover:not(:disabled) {
@@ -92,7 +92,7 @@ const inert = computed(() => props.disabled || props.busy);
   min-inline-size: 1.5rem; /* WCAG 2.5.8: a target of at least 24 px; its height stays the base tap size */
   padding-inline: 0;
   background: transparent;
-  color: var(--color-action);
+  color: var(--color-action-text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

@@ -9,6 +9,7 @@ colors:
   action: "#1e3a8a"
   action-hover: "#172e6e"
   action-ink: "#ffffff"
+  action-text: "#1e3a8a"
   focus: "#1e3a8a"
   ground: "#eceff6"
   surface: "#ffffff"
@@ -51,27 +52,28 @@ colors:
   state-configured-line: "#1f7a3a"
   state-configured-mark: "#1f7a3a"
 colors-dark:
-  rail: "#0c1130"
-  rail-ink: "#f1f3fb"
-  rail-muted: "#b4bffd"
+  rail: "#101a3d"
+  rail-ink: "#eef1fb"
+  rail-muted: "#aab6e8"
   rail-edge-current: "#ff7d61"
-  action: "#a5b4fc"
-  action-hover: "#c0cbfd"
-  action-ink: "#12172b"
-  focus: "#c0cbfd"
-  ground: "#12172b"
-  surface: "#1c2340"
-  surface-pane: "#222a4b"
-  surface-pop: "#293257"
-  surface-sunken: "#171d36"
-  selected: "#2c3768"
-  line: "#2f3759"
-  line-tint: "rgb(180 191 253 / 0.1)"
-  line-strong: "#8591b6"
-  ink: "#e8eaf4"
-  ink-muted: "#b3bbd2"
-  blocked-bg: "#262d4a"
-  scrim: "rgb(5 8 22 / 0.66)"
+  action: "#4a5bd8"
+  action-hover: "#3f4fc4"
+  action-ink: "#ffffff"
+  action-text: "#9aa8ff"
+  focus: "#9aa8ff"
+  ground: "#161412"
+  surface: "#201d1a"
+  surface-pane: "#26221e"
+  surface-pop: "#2e2a25"
+  surface-sunken: "#1b1916"
+  selected: "#2b2c3a"
+  line: "#3b362f"
+  line-tint: "rgb(236 230 220 / 0.08)"
+  line-strong: "#8c8376"
+  ink: "#ece6dc"
+  ink-muted: "#b9b0a3"
+  blocked-bg: "#2a2723"
+  scrim: "rgb(8 7 6 / 0.66)"
   triage-urgent: "#f0705f"
   triage-urgent-ink: "#1e0805"
   triage-high: "#6b3024"
@@ -81,11 +83,11 @@ colors-dark:
   triage-low: "#24427a"
   triage-low-ink: "#d5e4fe"
   seal-new: "#9dbcff"
-  seal-open: "#b4bffd"
+  seal-open: "#9aa8ff"
   seal-waiting: "#e3b35c"
-  seal-hold: "#b4bccb"
+  seal-hold: "#c4b79c"
   seal-solved: "#ff9a88"
-  seal-closed: "#b7bfdc"
+  seal-closed: "#9c958a"
   note-bg: "#3b3013"
   note-line: "#b08a1f"
   note-text: "#f1e2b6"
@@ -93,8 +95,8 @@ colors-dark:
   state-on-bg: "#14321f"
   state-on-ink: "#aeeac3"
   state-on-line: "#55c27c"
-  state-off-bg: "#1c2340"
-  state-off-ink: "#b3bbd2"
+  state-off-bg: "#201d1a"
+  state-off-ink: "#b9b0a3"
   state-configured-bg: "#14321f"
   state-configured-ink: "#aeeac3"
   state-configured-line: "#55c27c"
@@ -308,7 +310,7 @@ Private content, refusals and differences are told apart by pattern and words, n
 Indigo shell and action, a neutral cool page, and four reserved colour families: tape, seal, note and the hanko red.
 
 ### Primary
-- **Planner Indigo** (rail / action): the rail and top bar ground, and the only colour of things that can be pressed (action fill, secondary edge and text, quiet and link text, links, `accent-color`, `::selection`). It is also the focus ring off the rail.
+- **Planner Indigo** (rail / action / action-text): the rail and top bar ground, and the only colour of things that can be pressed. `--color-action` is the fill (the action button, `accent-color`, `::selection`, the skip link); `--color-action-text` is the same indigo as text or a thin line (secondary edge and text, quiet and link text, links, tabs, the caret, the workflow's arrows and anchors). In light the two are one value; in dark the text is a lighter indigo (ADR-0100). It is also the focus ring off the rail.
 - **Pressed Indigo** (action-hover): the hover of the action fill.
 - **Rail Lavender** (rail-muted): the role section headings on the rail (7.6:1).
 - **Coral Edge** (rail-edge-current): the 3 px inset leading edge of the current rail item. It is the only coral in the shell.
@@ -342,7 +344,7 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Note Card** (note-bg), **Note Edge** (note-line), **Note Writing** (note-text, 9.9:1 on the card), **Pin Tape** (note-tape, the blank strip that pins the card).
 
 ### Neutral
-- **Canvas** (ground, `#eceff6`): the plain page under the work area (`.canvas`, the shell's work area, the conversation of a ticket), tinted a step towards indigo. It is darker than the surface so each white layer reads on its own; it never carries a pattern.
+- **Canvas** (ground, `#eceff6`): the plain page under the work area (`.canvas`, the shell's work area, the conversation of a ticket), tinted a step towards indigo in light (in dark it is warm sumi ink, ADR-0100). It is darker than the surface so each white layer reads on its own; it never carries a pattern.
 - **Surface White** (surface): every layer above the canvas (lists, cards, messages, the ticket pane, dialogs) and the controls. The layer is told by its shadow, never by a second white.
 - **Sunken** (surface-sunken): table heads, chips, quiet hovers.
 - **Selected Wash** (selected, `#e4eaf9`): the open ticket's row. It is a wash and nothing else. The solved seal's word on it is 4.52:1, the tightest pair of the panel; `layers.spec.ts` holds it at 4.5:1.
@@ -350,11 +352,12 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Slate Ink** (ink) for text. **Muted Ink** (ink-muted) for secondary text (7.6:1 on white, 6.6:1 on the canvas).
 - **Blocked** (blocked-bg) behind blocked and absent things. **Scrim** (scrim) behind dialogs and the drawer.
 
-### The dark theme (ADR-0097)
-The same families with their night values (`colors-dark` above); the names do not change, so a component does not know which theme it is in. Type, spacing, shapes and motion are the same in both. `data-theme` on `<html>` decides, and it always holds `light` or `dark`, never `system`. The catalog (`/_design`) previews either, with a control that sets the attribute while the page is open and gives the agent's theme back when it leaves. The token catalog says the values of the theme on view.
+### The dark theme (ADR-0097, values of ADR-0100)
+«Sumi y añil», a desk at night: warm sumi ink grounds instead of navy, washi off-white ink, and indigo (*ai*) kept for the rail, the selected row and what can be pressed. The same families with their night values (`colors-dark` above); the names do not change, so a component does not know which theme it is in. Type, spacing, shapes and motion are the same in both. `data-theme` on `<html>` decides, and it always holds `light` or `dark`, never `system`. The catalog (`/_design`) previews either, with a control that sets the attribute while the page is open and gives the agent's theme back when it leaves. The token catalog says the values of the theme on view.
 - **The selector:** `ThemeSelect`, a native select of Sistema, Claro and Oscuro with a visible label (a bare «Sistema» says nothing), between the language and the logout on the rail and at the foot of the card on the login page. No other screen carries it. The choice stays in this browser (`tasuke.theme`, ADR-0097 §5); Sistema is the default and follows the system live. A script in the head (`utils/theme-preference.ts`) applies it before the first paint.
-- **Action:** the indigo turns light (`#a5b4fc`) and its ink turns dark, because `--color-action-ink` is the only ink on it. It stays the only colour of what can be pressed. The toast is the ink colour with the action ink on it, so it inverts in dark too.
-- **The rail** goes to the back: a night indigo (`#0c1130`) darker than the canvas, its inks and control edges in lavender.
+- **Action:** a filled indigo (`#4a5bd8`) with white words (5.56:1). Under the pointer it darkens (`#3f4fc4`, 6.72:1), because a lighter fill would lose the white words. The fill reads 3.0:1 on the surface, too low for text, so a link, a tab, a quiet button or a thin line takes `--color-action-text` (`#9aa8ff`, 6.18:1 or more on every layer). It stays the only colour of what can be pressed. The toast is the ink colour with the surface as its words, so it inverts in dark too.
+- **The rail** is an indigo (`#101a3d`) behind the warm canvas, told from it by its hue rather than by being darker; its inks and control edges are a soft indigo (`rgb(170 182 232 / …)`), and nothing else of the panel is lavender.
+- **Grounds and lines:** warm sumi steps from the canvas (`#161412`) to what pops (`#2e2a25`); the selected row is an indigo wash over the ink (`#2b2c3a`); the faint edge is washi ink at 8 %. The focus ring, the in-progress seal and the action text share `#9aa8ff`; the on-hold and closed seals are warm (`#c4b79c`, `#9c958a`).
 - **Tape:** the same ramp, from a bright vermilion strip with a dark ink (URG) to deep washes of coral, amber and blue with light inks. Alpha rises to 0.96.
 - **Seals:** light inks that hold 4.5:1 on every layer, up to the selected row; the tint rises to 18 % so the inside of a seal still shows. Hanko Red stays reserved for the solved seal and the URG tape stays the only other vermilion; an error edge is a rosier red (`#f2838e`).
 - **Notes, feedback, state tags, tag marks:** deep grounds of the same hue, with a light edge and light words. Tag marks stay at 3:1 on every surface a chip can lie on.
@@ -362,7 +365,7 @@ The same families with their night values (`colors-dark` above); the names do no
 - **Chevrons:** `--chevron-down` holds its stroke inside the SVG, so it has a dark value of its own (the muted ink).
 - **Native controls:** the block sets `color-scheme: dark`. A native checkbox keeps the browser's dark look until it is checked; a text field takes the surface of its layer (`base.css`), and its placeholder the muted ink.
 
-Tightest pairs in dark: the control edge on the selected row 3.6:1, the note edge on its card 4.0:1 (graphics, 3:1 asked); every text pair the specs read is above 5.3:1 (4.5:1 asked). `contrast.spec.ts`, `layers.spec.ts` and `feedback-colors.spec.ts` read the pairs in both themes.
+Tightest pairs in dark: the action fill on the pop layer 2.56:1 and on the surface 3.02:1, accepted because its white words (5.56:1) identify it; the focus ring against the action fill 2.49:1, which never touches it (it lies past `--focus-offset`, on the layer, 6.18:1 or more); the control edge on the selected row 3.69:1, the note edge on its card 4.0:1 (graphics, 3:1 asked); the closed seal's word on the selected row 4.65:1, the tightest text pair (4.5:1 asked). `contrast.spec.ts`, `layers.spec.ts` and `feedback-colors.spec.ts` read the pairs in both themes.
 
 ### Named Rules
 **The Tape-Is-Priority Rule.** The zig-zag washi tape and the four `--triage-*` colours mark priority and nothing else. They are never a button, a status, a tag or an ornament. Coral elsewhere never takes tape form.
@@ -373,7 +376,7 @@ Tightest pairs in dark: the control edge on the selected row 3.6:1, the note edg
 
 **The Hanko Red Rule.** `seal-solved` appears only in the solved seal (済) and its word.
 
-**The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo.
+**The Pressable Indigo Rule.** Off the rail, indigo means "press me". Nothing non-interactive is drawn in action indigo, filled (`--color-action`) or as text and lines (`--color-action-text`). A fill holds only `--color-action-ink`; text or a thin line in the action colour is always `--color-action-text`, never `--color-action`.
 
 **The Word-And-Mark State Rule.** A configuration card says its state with a tag: a mark (a dot or a check) plus the word, «Configurado», «Encendido» or «Apagado». «Encendido» and «Configurado» are green (the dot and the check tell them apart); «Apagado» is neutral (or, where something needs attention, the warning amber with its words). A state is never colour alone, never a seal (seals are ticket statuses) and never a tape.
 
@@ -427,7 +430,7 @@ Tightest pairs in dark: the control edge on the selected row 3.6:1, the note edg
 The world is a planner in layers. Depth comes from where a thing sits: the rail behind, the canvas tucked under it, the work surfaces on the canvas, the open ticket above them, and the pop layers above the page. Every layer above the canvas is white; its shadow, tinted with the rail's indigo and never black, says its height. Lines stay for what is inside a layer (rows, card heads and feet).
 
 ### The dark exception (ADR-0097 §8)
-A shadow barely shows on a dark ground, so in dark the rule turns around: **a higher layer is a lighter surface with a faint edge**, and the shadow only reinforces what floats. From back to front: rail `#0c1130`, canvas `#12172b`, sunken `#171d36`, surface `#1c2340`, pane `#222a4b`, pop `#293257`. In light the pane and the pop tokens are the white surface, so nothing changes there. A layer declares `--color-surface: var(--color-surface-pane)` (or `-pop`) on itself, so what lies on it (a field, a seal's tint, a card) takes that surface too. A new pop surface does the same. The faint edge is lavender at 10 % instead of indigo at 6 %. The shadows stay three, tinted with a night indigo, never black.
+A shadow barely shows on a dark ground, so in dark the rule turns around: **a higher layer is a lighter surface with a faint edge**, and the shadow only reinforces what floats. From back to front: the indigo rail `#101a3d`, then the warm canvas `#161412`, sunken `#1b1916`, surface `#201d1a`, pane `#26221e`, pop `#2e2a25` (ADR-0100: the rail is told by its hue, not by being the darkest). In light the pane and the pop tokens are the white surface, so nothing changes there. A layer declares `--color-surface: var(--color-surface-pane)` (or `-pop`) on itself, so what lies on it (a field, a seal's tint, a card) takes that surface too. A new pop surface does the same. The faint edge is washi ink at 8 % instead of indigo at 6 %. The shadows stay three, a warm near-black of the sumi, never pure black.
 
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`: `0 1px 2px rgb(23 37 84 / 0.06), 0 6px 16px -6px rgb(23 37 84 / 0.12)`): the surfaces on the canvas. The inbox sheet, a configuration card (`.cfg-card`), a section or table, a message in the conversation, a state card. An internal note carries no shadow: its amber paper and pin tape say what it is.
@@ -443,7 +446,7 @@ Drawn rings that are not elevation: the seal's inner ring (`inset 0 0 0 2px surf
 
 **The Flat Row Rule.** Rows inside a list or table carry no shadow and do not lift on hover or selection. A selected row is a wash. Keyboard focus is the ring. A chip, a control, a tape and a seal carry no shadow either.
 
-**The Plain Canvas Rule.** The ground under the work area is one flat colour tinted towards indigo (`--color-ground`), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. The rail runs on as a thin strip (`--work-inset`, 8 px) across the top of the work area and stays there while the page scrolls; the canvas tucks under the rail and the strip with its top-leading corner rounded by `--radius-work` and a 1 px light inner edge (`--color-work-edge`, a drawn line, not a shadow). On the phone's top bar there is no strip and no corner. A section, table or card on it is a white surface (`--color-surface`) with the raised shadow, the faint indigo edge (`--color-line-tint`) and `--radius-card` corners (`.cfg-card` for a configuration section that is not a table; the inbox list is one raised sheet). A table has a sunken head row (`--color-surface-sunken`), a 1 px `--color-line` between rows and the sunken wash on the row under the pointer; no zebra stripes.
+**The Plain Canvas Rule.** The ground under the work area is one flat colour (`--color-ground`), tinted towards indigo in light and a warm sumi in dark (ADR-0100), never a grid, a texture or a gradient: a pattern competes with dense text and separates nothing. The rail runs on as a thin strip (`--work-inset`, 8 px) across the top of the work area and stays there while the page scrolls; the canvas tucks under the rail and the strip with its top-leading corner rounded by `--radius-work` and a 1 px light inner edge (`--color-work-edge`, a drawn line, not a shadow). On the phone's top bar there is no strip and no corner. A section, table or card on it is a white surface (`--color-surface`) with the raised shadow, the faint indigo edge (`--color-line-tint`) and `--radius-card` corners (`.cfg-card` for a configuration section that is not a table; the inbox list is one raised sheet). A table has a sunken head row (`--color-surface-sunken`), a 1 px `--color-line` between rows and the sunken wash on the row under the pointer; no zebra stripes.
 
 ## Shapes
 
@@ -453,10 +456,10 @@ Gently rounded controls (12px `--radius-md`) for buttons, inputs, dialogs, rail 
 
 ### Buttons (`UiButton`)
 - **Shape:** 12px radius, min-height 44 px, 8/16 px padding, weight 600. Background transitions over `--motion-quick` 150 ms.
-- **action:** indigo fill, white text. Use it for the one main move of a view.
-- **secondary:** white with indigo edge and text. Use it for parallel moves such as workflow transitions ("Mover a"). Hover is sunken.
-- **quiet:** transparent with indigo text, for low-weight moves ("Descartar…", "Actualizar").
-- **link:** underlined indigo text, ≥24 px wide, for inline navigation-like actions.
+- **action:** indigo fill (`--color-action`), white text. Use it for the one main move of a view.
+- **secondary:** the surface with an indigo edge and text (`--color-action-text`). Use it for parallel moves such as workflow transitions ("Mover a"). Hover is sunken.
+- **quiet:** transparent with indigo text (`--color-action-text`), for low-weight moves ("Descartar…", "Actualizar").
+- **link:** underlined indigo text (`--color-action-text`), ≥24 px wide, for inline navigation-like actions.
 - **icon:** a 44 px square in muted ink. It needs an accessible name.
 - **rail:** full-width, white on the rail.
 - **blocked:** a move the API refused. It is blocked-bg with a dashed control edge, and the reason as a sentence under the label. It is not pressable. Disabled is 0.6 opacity. Busy is `aria-busy`.
@@ -560,6 +563,7 @@ The plain surface holds no grid or dots; the list stays the accessible route and
 
 ## Recorded adaptations
 
+- **2026-11-05: the dark palette becomes «Sumi y añil» (ADR-0100).** The first dark palette translated the colours but not the planner: navy grounds, a pastel lavender action and lavender on the focus, the edges, two seals and the muted ink read as generic. The grounds are now warm sumi ink, the ink washi, and indigo is kept for the rail, the selected row and what can be pressed: a filled `#4a5bd8` with white words. Because that fill is 3.0:1 on the surface, `--color-action-text` carries the action as text or a line (in light it is `--color-action`, so light does not change), and the toast's words become the surface. The rail is told by its hue, the dark canvas is no longer tinted towards indigo and the dark shadows are warm. Tape, note, coral edge and the new, waiting and solved seals stay; the widget's dark theme does not change.
 - **2026-11-02: two themes (ADR-0097).** The dark palette, the layer exception and `--color-surface-pane` / `--color-surface-pop`: the light theme had one surface token for every layer, and a token alone could not lift the pane and the pop layers in dark. Light renders exactly as before.
 - **2026-11-04: one notice component.** Twenty-two views had copied their own yellow box, with two radii, five paddings and two weights, and the only sign of its meaning was the colour. They now use `UiNotice`, which also has the tones `info`, `error` and `success`; the panel's other error and success boxes move next. Every box keeps its copy, its condition and how it announces, and each now carries the triangle. All of them take the 6px of a small refusal. The SLA badge, the zendesk mapping flag and the untaken-escalation tag keep their form, since they are tags; the pending question in an escalation keeps its own too, until its material is decided.
 - **2026-11-05: the escalation queues become work views.** At 1440×900 they sat in `ConfigPage`, with the first row at y=262 and y=285 and the table ending at 1328 px, and in the queue the badge between the number and the subject started the subjects at three x positions in three rows. They now have the inbox's one-row head (`QueueFrame`), the first row at about y=106 and the sheet on the whole work area; the badge joins the state in both lists and the subjects line up. The context line goes with the frame; «Mis derivaciones» keeps its «Todos tus productos» in the sentence beside the title. At 1024 px a row with a badge takes two lines, so the subject keeps its room. On a phone a row of «Mis derivaciones» gains a fourth line, for the state and its badge.

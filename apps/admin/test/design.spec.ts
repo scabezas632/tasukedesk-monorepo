@@ -140,9 +140,9 @@ test.describe('the component catalog, in development', () => {
 
     await preview.getByRole('button', { name: message('design.theme.dark') }).click();
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    await expect(ground).toHaveText('#12172b');
-    await expect(page.locator('[data-design-token="--color-action-ink"] .tok__value')).toHaveText('#12172b');
-    await expect(page.locator('[data-design-catalog]')).toHaveCSS('background-color', 'rgb(18, 23, 43)');
+    await expect(ground).toHaveText('#161412');
+    await expect(page.locator('[data-design-token="--color-action-ink"] .tok__value')).toHaveText('#ffffff');
+    await expect(page.locator('[data-design-catalog]')).toHaveCSS('background-color', 'rgb(22, 20, 18)');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
 
     await preview.getByRole('button', { name: message('design.theme.light') }).click();
@@ -185,7 +185,7 @@ test.describe('the component catalog, in development', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await expect(darkControl).toHaveAttribute('aria-pressed', 'true');
-    await expect(ground).toHaveText('#12172b');
+    await expect(ground).toHaveText('#161412');
 
     await previewTheme(page, 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
@@ -217,7 +217,7 @@ test.describe('the component catalog, in development', () => {
     await dialogSection.getByRole('button', { name: message('design.dialog.open') }).click();
     await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(41, 50, 87)');
+    await expect(page.getByRole('dialog')).toHaveCSS('background-color', 'rgb(46, 42, 37)');
   });
 
   test('shows a dialog that opens and closes, and the toasts it is asked for', async ({ page }) => {

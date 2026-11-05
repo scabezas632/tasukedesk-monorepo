@@ -30,13 +30,21 @@ describe.each(THEMES)('the colors as text and graphics, in the %s theme', (theme
     expect(ratio(hex('--color-action-ink'), hex('--color-action-hover'))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(LAYERS)('keeps a link at 4.5:1 and the focus ring at 3:1 on %s', (layer) => {
-    expect(ratio(hex('--color-action'), hex(layer)), 'link').toBeGreaterThanOrEqual(4.5);
+  // A link, a tab, a quiet button and a thin line in the action colour use the action text (ADR-0100): the action fill is not a text colour in dark.
+  it.each(LAYERS)('keeps a link in the action text at 4.5:1 and the focus ring at 3:1 on %s', (layer) => {
+    expect(ratio(hex('--color-action-text'), hex(layer)), 'link').toBeGreaterThanOrEqual(4.5);
     expect(ratio(hex('--color-focus'), hex(layer)), 'focus').toBeGreaterThanOrEqual(3);
   });
 
-  it('keeps the words of a toast at 4.5:1: the action ink on the ink', () => {
-    expect(ratio(hex('--color-action-ink'), hex('--color-ink'))).toBeGreaterThanOrEqual(4.5);
+  // The ring is drawn off the control by --focus-offset, so around a filled action it lies on the layer, never on the fill (in light the two are the same indigo).
+  it.each(LAYERS)('draws the focus ring around a filled action on %s, where it lies on the layer', (layer) => {
+    expect(raw('--focus-offset')).toMatch(/^[1-9]\d*px$/);
+    expect(ratio(hex('--color-action'), hex('--color-action-ink')), 'the words of the button').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(hex('--color-focus'), hex(layer)), 'the ring on the layer').toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the words of a toast at 4.5:1: the surface on the ink', () => {
+    expect(ratio(hex('--color-surface'), hex('--color-ink'))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps the words of the rail at 4.5:1 and its focus ring at 3:1', () => {

@@ -529,7 +529,7 @@ async function readFile(event: Event): Promise<void> {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-  color: var(--color-action);
+  color: var(--color-action-text);
   font-weight: 600;
 }
 

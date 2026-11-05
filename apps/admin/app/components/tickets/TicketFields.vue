@@ -355,7 +355,7 @@ function pickStatus(value: string): void {
   padding: 0 var(--space-1);
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-action);
+  color: var(--color-action-text);
   background: transparent;
   border: 0;
   border-radius: var(--radius-sm);

@@ -141,7 +141,7 @@ function set(value: string, on: boolean): void {
   font-size: var(--text-sm);
   font-weight: 600;
   text-align: start;
-  color: var(--color-action);
+  color: var(--color-action-text);
   background: none;
   border: 0;
   border-top: 1px solid var(--color-line);
