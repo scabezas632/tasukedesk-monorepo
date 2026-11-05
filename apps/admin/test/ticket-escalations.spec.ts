@@ -64,6 +64,8 @@ test.describe('the escalations in the ticket', () => {
     const foot = await box(detail(page).locator('[data-part="compose-foot"]'));
     console.info(`first message y=${String(first.y)}, foot top y=${String(foot.y)}, section height=${String(section.height)}`);
     expect(first.y, 'the first message starts above the docked foot').toBeLessThanOrEqual(foot.y);
+    const mark = await box(detail(page).locator('#ticket-activity .message').first().locator('[data-part="visibility"]'));
+    expect(mark.y + mark.height, 'who wrote it and that it is public are in sight above the foot').toBeLessThanOrEqual(foot.y);
 
     await expect(detail(page).locator('.btn--action:visible')).toHaveCount(1); // «Responder al cliente», in the foot
   });

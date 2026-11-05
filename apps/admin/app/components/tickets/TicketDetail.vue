@@ -892,7 +892,7 @@ const onTouchEnd = (event: TouchEvent): void => {
 }
 
 .detail__switch {
-  padding: var(--space-1) var(--space-4) var(--space-2);
+  padding: var(--space-1) var(--space-4);
 }
 
 .detail--wide .detail__switch {

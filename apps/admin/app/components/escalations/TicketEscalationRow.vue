@@ -291,7 +291,7 @@ const composer = computed(() => ({
   align-items: center;
   width: 100%;
   min-height: var(--tap);
-  padding: var(--space-1) var(--space-2);
+  padding: calc(var(--space-1) / 2) var(--space-2);
   font: inherit;
   color: var(--color-ink);
   text-align: start;
@@ -324,7 +324,7 @@ const composer = computed(() => ({
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  gap: 0 var(--space-2);
   align-items: center;
   min-width: 0;
 }

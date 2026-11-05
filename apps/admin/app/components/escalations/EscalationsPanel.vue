@@ -340,9 +340,9 @@ const submitAction = (action: EscalationAction): void => {
 <style scoped>
 .escalations {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-1);
   border-bottom: 1px solid var(--color-line);
 }
 
@@ -366,7 +366,7 @@ const submitAction = (action: EscalationAction): void => {
 
 .escalations__list {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
