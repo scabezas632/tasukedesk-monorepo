@@ -16,6 +16,7 @@ import ThemeSelect from './ThemeSelect.vue';
  * The queue views carry no counts: the API has no count to give, and the rail does not invent one. The triage queue (ADR-0018, ADR-0051) is the exception: its link shows to the agents
  * who work it (any agent with a team), with the number of tickets waiting that the API gives them. The escalations (ADR-0055) show to the agents with a queue of them: a specialist team
  * of the product, or its supervisors.
+ * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  */
 const props = withDefaults(
   defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
@@ -99,7 +100,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
             data-part="triage-link"
             :aria-current="triageActive ? 'page' : undefined"
           >
-            <UiIcon name="inbox" />
+            <UiIcon name="funnel" />
             <span>{{ t('shell.triage.link') }}</span>
             <span
               v-if="triage.pending !== null && triage.pending > 0"
@@ -127,7 +128,7 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
             data-part="my-escalations-link"
             :aria-current="myEscalationsActive ? 'page' : undefined"
           >
-            <UiIcon name="swap" />
+            <UiIcon name="swap-user" />
             <span>{{ t('shell.escalations.mine') }}</span>
           </NuxtLink>
         </li>
@@ -246,6 +247,48 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
   gap: var(--space-5);
   flex: 1;
   align-content: start;
+}
+
+/*
+ * With the height for it, the foot is pinned and the navigation is the one thing that scrolls. Its links are what the keyboard reaches and scrolls it by, so it needs no tab stop of its own.
+ * Below this height (37.5rem, about 600 px, reached too at 200 % zoom) nothing here applies: the rail's own scroller takes everything, so the foot never covers the links (WCAG 1.4.10).
+ * The shell's rail is 100vh tall, more than the visible height under a phone's browser bar, and it no longer scrolls here to reveal the foot: hence the cap in dvh.
+ */
+@media (min-height: 37.51rem) {
+  .rail {
+    height: 100%;
+    min-height: 0;
+    max-height: 100dvh;
+  }
+
+  /* Reaches the edges of the rail, so the scroller clips neither the links' focus ring (5 px outside them) nor their rounded ends. */
+  .rail__nav {
+    min-height: 0;
+    margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+    padding: var(--space-2) var(--space-3);
+    overflow-y: auto;
+    scroll-padding-block: var(--space-2);
+    scrollbar-width: thin; /* not inherited, unlike the colour, which comes from the shell's rail */
+  }
+
+  /* The same thumb as the shell's rail, where only the WebKit scrollbar is styled (Safari). */
+  .rail__nav::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .rail__nav::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .rail__nav::-webkit-scrollbar-thumb {
+    background: var(--color-rail-hover);
+    border-radius: var(--radius-sm);
+  }
+
+  .rail__nav:hover::-webkit-scrollbar-thumb,
+  .rail__nav:focus-within::-webkit-scrollbar-thumb {
+    background: var(--color-rail-divider);
+  }
 }
 
 .rail__list {

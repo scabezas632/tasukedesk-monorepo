@@ -25,6 +25,10 @@ describe('the Ui sections of the catalog', () => {
     expect(section(wrapper, 'ui-tabs').text()).not.toContain('Resumen');
   });
 
+  it.each(['funnel', 'swap-user'])('lists the %s icon of the rail with the others', (name) => {
+    expect(section(mount(DesignUi), 'ui-icon').find(`[data-icon="${name}"] svg`).exists()).toBe(true);
+  });
+
   it('shows no placeholder: every Ui component has its specimens', () => {
     const wrapper = mount(DesignUi);
     expect(wrapper.find('[data-design-pending]').exists()).toBe(false);

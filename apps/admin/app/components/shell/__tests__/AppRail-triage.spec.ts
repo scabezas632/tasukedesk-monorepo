@@ -46,3 +46,25 @@ describe('the escalation queue in the rail', () => {
     expect(mountRail({}).find('[data-part="my-escalations-link"]').exists()).toBe(false);
   });
 });
+
+/** Two links with one icon read as one place: each queue of the rail draws its own. */
+describe('the icons of the queues in the rail', () => {
+  const wrapper = () => mountRail({ view: 'inbox', triage: { member: true, pending: 0 }, escalations: true, myEscalations: true });
+  const drawing = (link: ReturnType<ReturnType<typeof wrapper>['get']>): string | undefined => link.get('svg path').attributes('d');
+
+  it('draws Triage apart from Bandeja', () => {
+    const rail = wrapper();
+    const inbox = rail.findAll('nav a').find((link) => link.attributes('href') === '/inbox')!;
+    expect(drawing(rail.get('[data-part="triage-link"]'))).not.toBe(drawing(inbox));
+  });
+
+  it('draws «Mis derivaciones» apart from «Derivaciones»', () => {
+    const rail = wrapper();
+    expect(drawing(rail.get('[data-part="my-escalations-link"]'))).not.toBe(drawing(rail.get('[data-part="escalations-link"]')));
+  });
+
+  it('gives no two queue links the same icon', () => {
+    const drawings = wrapper().findAll('nav a').map((link) => link.get('svg path').attributes('d'));
+    expect(new Set(drawings).size).toBe(drawings.length);
+  });
+});
