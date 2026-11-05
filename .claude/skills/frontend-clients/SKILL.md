@@ -99,7 +99,7 @@ clients are thin.
 - Ticket detail activity (ADR-0067): `TicketActivity` replaces the conversation area with «Conversación»
   (`TicketMessages`), «Historial» (one `ActivityFact` line per entry of `GET /v1/tickets/:id/activity` through the BFF:
   newest first, `{ items, nextCursor }`) and «Todo» (`mergeTimeline` in `utils/ticket-activity.ts`). The selector
-  (`ActivityViewSwitch`) sits in `TicketHeader`'s `activity` slot; the view is kept per agent in this browser
+  (`ActivityViewSwitch`) sits directly on the activity in `TicketDetail`, after the header, its notices and the escalations (ADR-0098); the view is kept per agent in this browser
   (`tasuke.ticket.activity-view.<agentId>`); copy under `tickets.activity.<TYPE>.summary|detail`. A change of the ticket
   or of an escalation bumps `revision`, which reads the first page again.
 - Wide ticket view (ADR-0068): on a wide screen (≥ 80rem) the detail bar offers «Ampliar»/«Reducir» (`canExpand`,

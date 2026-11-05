@@ -239,13 +239,6 @@ defineExpose({ settle });
       word="below"
       show-category
     />
-    <!-- ADR-0067 §1: the selector of the «Actividad» area, the whole width of the header under its facts, so the first message stays right below the header. -->
-    <div
-      v-if="$slots.activity"
-      class="head__activity"
-    >
-      <slot name="activity" />
-    </div>
   </header>
 </template>
 
@@ -258,11 +251,6 @@ defineExpose({ settle });
   padding-inline-end: var(--space-4);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
-}
-
-.head__activity {
-  flex: 0 0 100%;
-  padding: 0 0 var(--space-3) var(--space-4);
 }
 
 .head__seal {
