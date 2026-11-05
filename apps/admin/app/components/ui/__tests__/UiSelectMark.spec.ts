@@ -18,6 +18,16 @@ describe('the mark of a choice', () => {
     expect(nobody.classes()).toContain('agent-mark--nobody');
   });
 
+  it('draws the seal of a status and the tape of a priority, each as a glyph with no text', () => {
+    const seal = mount(UiSelectMark, { props: { word: 'Abierto', mark: { kind: 'seal', category: 'OPEN' } } });
+    expect(seal.find('[data-part="mark"] .seal').exists()).toBe(true);
+    expect(seal.find('[data-part="mark"] .tape').exists()).toBe(false);
+    const tape = mount(UiSelectMark, { props: { word: 'Urgente', mark: { kind: 'tape', priority: 'URGENT' } } });
+    expect(tape.find('[data-part="mark"] .tape').attributes('data-code')).toBe('URG');
+    expect(tape.find('[data-part="mark"] .seal').exists()).toBe(false);
+    for (const wrapper of [seal, tape]) expect(wrapper.find('[data-part="mark"]').text()).toBe('');
+  });
+
   it('wears no mark when it has none, only its word', () => {
     const plain = mount(UiSelectMark, { props: { word: 'Abierto' } });
     expect(plain.find('[data-part="mark"]').exists()).toBe(false);
