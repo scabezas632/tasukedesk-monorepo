@@ -53,7 +53,8 @@ tarjeta entera. La propuesta dejó abierto dónde iba el resumen; esta decisión
 ### 5. La pregunta que espera a la mesa de ayuda
 Para la mesa de ayuda, la pregunta y el compositor van primero. La pregunta usa el material de la nota interna y dice
 «interna, no sale al cliente», no el fondo de advertencia (reglas de oro 1 y 2). Quién puede responder no cambia. En la
-línea de tiempo de la página de la derivación conserva su forma actual hasta la propuesta 14.
+línea de tiempo de la página de la derivación, la pregunta que espera respuesta usa el mismo material y las mismas
+palabras desde 0.7.0; las preguntas ya respondidas siguen como mensajes.
 
 ### 6. Un solo botón principal en el panel del ticket
 Hay como máximo un botón `action`. Es el de responder al cliente mientras el pie o su redactor lo muestran. Si no, es el

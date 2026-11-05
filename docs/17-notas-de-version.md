@@ -12,6 +12,168 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.7.0 — 2026-11-05
+
+Publicada desde la etiqueta `v0.7.0` (commit `070e657f`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Esta versión solo cambia el panel y el widget: sin migraciones, sin variables nuevas, sin cambios en la API ni en el
+chart.
+
+### Qué trae
+
+**Tema oscuro** ([ADR-0097](adr/0097-tema-oscuro-del-panel-y-del-widget.md))
+
+- **Panel:** cada agente elige **Sistema**, **Claro** u **Oscuro** en «Tema», en el pie del riel y en la pantalla de
+  inicio de sesión. Lo predeterminado es Sistema, que sigue al sistema operativo también con el panel abierto: **quien
+  tenga el sistema en oscuro verá el panel en oscuro al actualizar, sin elegir nada.** La elección se guarda en ese
+  navegador; en otro vuelve a Sistema.
+- **Widget:** todos los elementos `<tasuke-*>` aceptan `theme="light|dark|auto"`, como atributo o como propiedad, y
+  `<tasuke-launcher>` lo pasa a sus vistas. Lo decide la web que lo aloja: sin el atributo, o con un valor desconocido,
+  sigue en claro, así que una integración existente se ve igual. Las propiedades `--tasuke-*` ganan en cualquier tema, y
+  la nueva `--tasuke-accent-ink` es la tinta sobre el acento: quien defina su acento en oscuro la define también
+  ([README del widget](../packages/widget/README.md#theme)).
+- No cambian los correos, la página de la encuesta ni los mensajes de Slack.
+- **Un navegador que rechaza el almacenamiento** ya no deja el panel en la página de error: usa Sistema, y lo elegido
+  dura la visita.
+
+**Bandeja y navegación**
+
+- **La pestaña del navegador nombra la cola** (Bandeja, Sin asignar...), en lugar de mostrar la dirección.
+- **La bandeja conserva su forma al cargar:** la cabecera se queda, unas filas de relleno ocupan el lugar de las reales
+  y el botón de actualizar sigue en su sitio, desactivado hasta que hay algo que leer.
+- **La casilla de una fila tiene su propia columna** y ya no tapa la cinta de prioridad. Junto a un ticket abierto, la
+  fila queda en una línea (la empresa termina en puntos suspensivos, con su nombre entero al dejar el puntero encima) y
+  los filtros se pliegan tras «Filtros», con sus valores a la vista.
+- **El pie del riel queda siempre a la vista**, con la salida incluida; solo la navegación se desplaza. A unos 600 px de
+  alto o menos, o con 200 % de zoom, se desplaza el riel entero. Triage y «Mis derivaciones» tienen ícono propio.
+- **Las páginas de una sección van en una fila sobre el título**, con el nombre de la sección primero y el del producto
+  al final, y quedan fijas al desplazarse. El título empieza en el mismo lugar en todas las páginas, que terminan en un
+  mismo borde derecho. En un teléfono, la fila es un selector («Tickets: Estados»).
+
+**Ticket y derivaciones** ([ADR-0098](adr/0098-derivaciones-en-el-ticket-como-filas-y-selector-sobre-la-actividad.md))
+
+- **Las acciones de responder y de nota quedan al pie del panel del ticket**, y los datos del ticket van en dos
+  columnas. Así el primer mensaje se ve antes. Los textos del redactor y la ventana para deshacer no cambian.
+- **Las derivaciones son filas que se abren**, antes del selector de actividad, con un recuento («1 abierta de 2») y las
+  abiertas primero. Cada fila muestra equipo, estado, SLA y quién la tomó. Empieza abierta solo si quien mira debe
+  actuar, y un clic se mantiene durante la sesión de esa pestaña. El resumen, la línea de tiempo completa y la política
+  de SLA quedan en la página de la derivación.
+- **Como máximo un botón principal** en el panel del ticket.
+- **El selector «Conversación / Historial / Todo»** va justo encima de la actividad que controla.
+- **Colas de derivaciones:** «Derivaciones» y «Mis derivaciones» usan la misma cabecera de una fila que la bandeja y
+  toda el área de trabajo. El estado y la insignia de SLA van en una sola celda, y todos los asuntos empiezan a la misma
+  altura.
+- **La insignia de SLA tiene colores propios y un reloj**, en riesgo o vencida, para no confundirse con la cinta de
+  prioridad. Sus palabras no cambian.
+
+**Avisos que se distinguen**
+
+- **Cada aviso lleva su marca:** advertencias, errores y avisos informativos ya no dependen solo del color. Su texto y
+  sus condiciones no cambian. Los errores de los diálogos de etiquetas y de temas, que se veían como texto suelto, ahora
+  se ven como aviso.
+- **Un hecho es una línea gris:** una frase que no pide nada y no advierte de ningún riesgo deja de ser una caja
+  amarilla (por ejemplo, en la encuesta, el acceso a una derivación, la búsqueda, Zendesk y los canales compartidos de
+  Slack).
+- **La pregunta que espera a la mesa de ayuda** va en la fila de la derivación y en su página, con el material de la
+  nota interna y las palabras «interna, no sale al cliente». Quién puede responderla no cambia.
+- **El diálogo de una clave de API** da su advertencia una sola vez, desde el principio. Al intentar salir sin copiarla,
+  un título dice por qué sigue abierto.
+
+**Selectores con marcas**
+
+- **La lista abierta de un selector es del panel, y lleva marcas:** el sello junto a un estado, la cinta junto a una
+  prioridad y las iniciales junto a una persona, con un anillo vacío para nadie, también en el selector cerrado. Están
+  en el ticket, los selectores de la bandeja, las reglas de automatización, las acciones en lote, los miembros al
+  derivar y el mapeo de Zendesk. El teclado y los lectores de pantalla siguen como en un selector normal, y estos leen
+  solo la palabra.
+- **Dónde se ve:** con mouse, en los navegadores con `appearance: base-select`: Chrome y Edge desde la versión 135,
+  Safari desde la 27.
+- **Dónde no:** **una pantalla táctil y Firefox** conservan la lista del sistema, solo con palabras. En un teléfono
+  sigue su selector propio.
+
+**Configuración y automatizaciones**
+
+- **Un mismo borde derecho:** los bloques de una página de configuración, las respuestas rápidas incluidas, terminan en
+  el mismo lugar.
+- **La página de SLA abre con su interruptor,** en una tarjeta con una etiqueta del estado guardado. Cada sección es una
+  superficie propia, y el aviso queda junto a «Guardar», donde se sigue leyendo antes de guardar.
+- **Automatizaciones:** cada regla muestra su estado con una etiqueta (marca y palabra) y un solo botón para encenderla
+  o apagarla. El historial, «Editar» y «Eliminar» pasan a un menú de la fila, y eliminar sigue pidiendo confirmación. Al
+  reordenar con el teclado, el foco se queda en la flecha.
+
+**Pizarra del flujo** ([ADR-0099](adr/0099-borrador-sellos-y-etiquetas-de-la-pizarra.md); [guía](05-flujos.md))
+
+- **El borrador se ve:** la barra superior dice en qué versión se basa y cuántos cambios faltan publicar. «Revisar y
+  publicar» cierra la pizarra y lleva a los cambios pendientes de la lista: **la pizarra no publica.** Mover un estado
+  no cuenta como cambio, y la barra dice «Lugar guardado».
+- **Los estados muestran su sello y su nombre entero**, que se parte en líneas sin cortarse.
+- **Las flechas solo nombran condiciones,** o dicen «Sin publicar». Una flecha sin condición ya no nombra su destino:
+  hay que seguirla con la vista. Ninguna etiqueta cae sobre un estado ni sobre otra etiqueta.
+- **Controles que no se encogen:** el + y los extremos de una flecha miden lo mismo a cualquier zoom. «Ajustar a la
+  vista» reemplaza a «Tamaño original» y no mueve ni guarda nada, y los botones de zoom vuelven siempre a pasos de 25 %.
+- **Ninguna posición guardada cambia.** Bajo los 64rem, el formulario sube como una hoja desde abajo; bajo los 48rem,
+  «Añadir» agrupa «Nuevo estado» y «Nuevo paso».
+
+**Importación desde Zendesk** ([guía](14-operacion/09-importar-desde-zendesk-en-el-panel.md))
+
+- **Cada paso dice cómo está,** en palabras y con una marca: «Hecho», «Disponible», «En curso», «Falló» o lo que le
+  falta («Falta conectar», «Falta el mapeo»). Un paso desactivado se sigue leyendo y dice por qué. Un teléfono muestra
+  un resumen y un selector con los mismos pasos. Los seis pasos no cambian.
+- **Los estados se leen de lo que ya guarda la API:** con la cuenta desconectada, una corrida en curso sigue diciendo
+  que está en curso y los demás pasos piden la conexión. Una vista previa deja de contar como hecha si el mapeo se
+  guardó después.
+- **Las marcas de Zendesk van en una tabla,** y grupos, estados y prioridades se pliegan antes de «Guardar mapeo». La
+  sección se abre sola cuando el mapeo guardado tiene una elección en ella.
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.6.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). No hay pasos manuales propios de esta
+versión.
+
+- **Sin migraciones ni índices nuevos.** No cambia nada en `apps/api`, así que tampoco los eventos ni las tareas
+  programadas.
+- **Sin variables de entorno nuevas** y **sin cambios en el chart de Helm**, salvo su versión.
+- **Sin cambios en `/v1` ni en el SDK:** `openapi.json` y `@tasuke/sdk` son los de 0.6.0.
+- **No hace falta detener la API.** El aviso de `RollingUpdate` de 0.6.0 era por 0.5.0; esta vez nada lo pide, aunque no
+  se probó una convivencia real de las dos versiones.
+- **Volver a 0.6.0** es volver a sus imágenes, sin restaurar: no hay datos nuevos. La preferencia de tema queda sin usar
+  en cada navegador. Tampoco se probó.
+- **Una Content Security Policy propia** delante del panel tiene que permitir el script en línea del `head` que aplica
+  el tema. Ni el panel ni el chart definen una.
+- **El widget no tiene artefacto en esta versión:** una integración recibe `theme` cuando vuelve a construir o copiar su
+  paquete. No tiene que hacerlo para actualizar el servidor.
+- **Desde 0.5.0:** vale lo de [«Actualizar desde 0.5.0»](#actualizar-desde-050) y sus «Cambios que rompen».
+
+### Limitaciones conocidas (0.7.0)
+
+- Siguen las [limitaciones de 0.6.0](#limitaciones-conocidas-060): esta versión no toca la API.
+- **Navegadores:** las pruebas de navegador del panel corren solo en Chromium. En Firefox se probaron a mano las
+  pruebas de los selectores y de la pizarra; en Safari no se probó nada, tampoco el sello de los estados en la pizarra.
+- **Automatizaciones de un producto recién creado:** sus reglas precreadas llegan un instante después del alta. Si la
+  pantalla se abre antes, en un momento de mucha actividad, dice «Aún no hay reglas» hasta que se recarga.
+- **El tema del panel no acompaña al agente** entre navegadores o dispositivos.
+- **El tema del widget no detecta el de la web que lo aloja:** una web con su propio selector cambia el atributo; `auto`
+  solo sirve a la que sigue al sistema operativo. Quien cambia los colores en oscuro responde por su contraste.
+- **Derivaciones:** quien sigue una derivación sin tener que actuar suma un clic para leer el motivo y el diálogo. Lo
+  abierto o cerrado no se comparte entre pestañas ni navegadores.
+- **Pizarra:** con mucho zoom afuera el texto deja de leerse. Con estados muy juntos en posiciones guardadas, los
+  recuadros, ahora más grandes, pueden tocarse hasta que alguien los mueva, y una etiqueta puede quedar un poco separada
+  de su línea.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.7.0` (`sha256:81e95e362b86ab5fe48c5d1dd95b6ae30c56fb888ae908f450a475230c7bf2ee`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.7.0` (`sha256:eaa794e0d8eb412095dd1bfbe9efa8350c9553176347f17c399d3d309325c57e`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.7.0` (`sha256:94fc1766a8cbf6da79e72f6ed9d33e5da4d47b5f9f1623b34a062311409e8f0f`) |
+
 ## 0.6.0 — 2026-11-02
 
 Publicada desde la etiqueta `v0.6.0` (commit `955c3047`). Las referencias de las imágenes y del chart están en
