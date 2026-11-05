@@ -35,6 +35,7 @@ igual que «Publicar versión».
 **Esta decisión reemplaza la parte de ADR-0088 §2 que etiqueta una flecha con el estado de destino.** Una etiqueta dice qué
 pide el paso. Una flecha sin condición no lleva etiqueta y hay que seguirla con la vista; su nombre accesible sigue
 diciendo el origen y el destino. La única otra palabra sobre una flecha es «Sin publicar» (§1), que no nombra un destino.
+Ese nombre también dice «sin publicar» y «para revisar» cuando corresponde, los dos si el paso está en ambas situaciones.
 
 Ninguna etiqueta cae sobre un estado ni sobre otra etiqueta. Va en el medio de su flecha si está libre, si no en el primer
 punto libre de la flecha, y si no en el lugar libre más cercano a su medio. Esto vale también para los productos con
@@ -54,6 +55,7 @@ panel, que son la vía de teclado.
 ### 5. «Ajustar a la vista» solo cambia la vista
 Reemplaza a «Tamaño original». Encuadra todo el dibujo con el zoom, sin pasar del 100 % ni bajar del mínimo, y desplaza la
 vista para que el dibujo empiece en la esquina. No mueve ningún estado ni guarda nada.
+Después de un encuadre, los botones de zoom vuelven a los pasos de 25 %, así que siempre se llega al 100 %.
 
 ### 6. El nuevo espaciado solo sirve a estados sin posición
 El auto-layout separa más las columnas y las filas (320 px y 136 px de paso), para que quepa una etiqueta habitual entre dos

@@ -360,7 +360,7 @@ Las reglas leen categorías, nunca nombres (regla de oro 5).
    un ticket que el agente dejó en otra categoría (por ejemplo, en revisión interna) sigue ahí.
 3. Las derivaciones no cambian el estado que ve el cliente por esta vía.
 
-## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md), [ADR-0094](adr/0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md))
+## Editar el flujo del producto ([ADR-0027](adr/0027-estados-flujo-y-temas-del-producto.md), [ADR-0088](adr/0088-editor-visual-del-flujo-estilo-pizarra.md), [ADR-0093](adr/0093-pizarra-del-flujo-en-modal-con-posiciones-guardadas.md), [ADR-0094](adr/0094-anclajes-y-forma-de-las-flechas-de-la-pizarra.md), [ADR-0099](adr/0099-borrador-sellos-y-etiquetas-de-la-pizarra.md))
 
 En «Flujo» del producto, la pestaña «Editar» prepara la próxima versión a partir de la vigente. El borrador es uno solo:
 la lista y la pizarra lo editan por igual, y cerrar la pizarra no pierde lo que aún no se publicó. Los problemas que
@@ -370,14 +370,28 @@ impiden publicar y los cambios pendientes se muestran en la lista, y publicar ex
   en un diálogo. Es la vía completa con teclado y lector de pantalla, y la más cómoda para revisar condiciones paso a
   paso o trabajar en una pantalla pequeña.
 - **Pizarra** (botón «Abrir pizarra»): se abre en un modal a pantalla completa y se cierra con su botón o con Escape,
-  volviendo a la lista con el mismo borrador. Muestra un recuadro por estado activo, con el color de su categoría y **sin
-  columnas**, y una flecha por paso, rotulada con un resumen de sus condiciones o con el estado de destino. Sirve para ver
-  el mapa completo del flujo y detectar ramas o estados sin salida. La pizarra se desplaza arrastrando el fondo y tiene zoom.
+  volviendo a la lista con el mismo borrador. Muestra un recuadro por estado activo, con el sello de su categoría y su nombre
+  completo, **sin columnas**, y una flecha por paso. Sirve para ver el mapa completo del flujo y detectar ramas o estados sin
+  salida. «Cómo se usa» explica los gestos; se abre al presionarlo, nunca al pasar el puntero.
+  - **Flechas:** una flecha solo lleva texto si el paso pide algo (un resumen de sus condiciones) o si está sin publicar
+    («Sin publicar»). Una flecha sin condición no lleva texto y no nombra su destino: hay que seguirla con la vista. Ninguna
+    etiqueta cae sobre un estado ni sobre otra etiqueta; en un mapa con estados muy juntos, puede quedar un poco separada de
+    su línea.
+  - **Borrador y publicación:** la barra superior dice en qué versión se basa el borrador y cuántos cambios faltan publicar.
+    «Revisar y publicar» cierra la pizarra y lleva a los cambios pendientes de la lista: **la pizarra no publica**. Allí
+    siguen los problemas y el conflicto de versiones. Sin cambios, el botón queda desactivado.
+  - **Zoom:** la pizarra se desplaza arrastrando el fondo. Los botones acercan y alejan de a 25 %, entre 50 % y 200 %.
+    «Ajustar a la vista» encuadra todo el dibujo sin pasar del 100 %: solo cambia la vista, no mueve ningún estado ni guarda
+    nada. Si el mapa es muy grande, puede no caber entero al zoom mínimo.
+  - **En pantallas pequeñas:** bajo los 64rem, el formulario del panel sube como una hoja desde abajo y se desplaza por
+    dentro. Bajo los 48rem, la barra muestra solo los cambios sin publicar y «Revisar», y «Añadir» agrupa «Nuevo estado» y
+    «Nuevo paso».
   - **Mover estados:** cada estado se arrastra con el puntero (o con Alt y las flechas cuando tiene el foco). Su posición
     se guarda al soltarlo, sin publicar ni crear versión, y la ven todos los administradores del producto; si dos mueven el
-    mismo estado, queda el último. Un estado que nadie ubicó (nuevo, o de antes de esta función) se coloca solo, de
-    izquierda a derecha según los pasos desde los estados nuevos. Si no se puede guardar, el estado vuelve a su lugar y se
-    avisa. Las posiciones no afectan a tickets, SLA, estadísticas ni automatizaciones.
+    mismo estado, queda el último. La barra superior dice «Lugar guardado», porque mover un estado no cuenta como un cambio
+    del borrador. Un estado que nadie ubicó (nuevo, o de antes de esta función) se coloca solo, de izquierda a derecha según
+    los pasos desde los estados nuevos; una posición guardada no cambia. Si no se puede guardar, el estado vuelve a su lugar
+    y se avisa. Las posiciones no afectan a tickets, SLA, estadísticas ni automatizaciones.
   - **Panel de un estado** (al elegirlo): muestra su categoría, que **no se puede cambiar**; permite renombrarlo o
     archivarlo con las mismas reglas y avisos que la pantalla de estados (por ejemplo, no se archiva el último estado activo
     de una categoría). «Nuevo estado» crea uno, y **solo al crearlo se elige su categoría**. Estas son acciones del
