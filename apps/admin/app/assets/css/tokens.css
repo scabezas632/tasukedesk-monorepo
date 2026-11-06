@@ -28,6 +28,10 @@
   --color-scrim: rgb(17 24 39 / 0.5); /* what covers the page behind a dialog or the drawer */
   /* The words of a toast: the base surface on the ink. Written on :root, the alias is resolved there, so a layer that lifts --color-surface on itself (a dialog, the pane) never reaches a toast */
   --color-toast-ink: var(--color-surface);
+  /* Tasu's speech bubble on the indigo cover: white paper with ink in both themes, so it reads as a comic bubble and never as a dark card. The dark block repeats these same values */
+  --color-speech: #ffffff;
+  --color-speech-ink: #111827; /* 17.7:1 on the bubble */
+  --color-speech-line: #e2e6ee;
   --color-line: #e2e6ee; /* a rule between rows and inside a card */
   --color-line-tint: rgb(23 37 84 / 0.06); /* the faint indigo edge of a raised surface or the pane: the shadow does the separating, the edge only keeps it crisp */
   --color-line-strong: #76839a; /* 3.9:1 on white, 3.3:1 on the canvas: the edge of a control */
@@ -206,6 +210,10 @@
   --color-line-strong: #8c8376; /* 3.7:1 on the selected row and 3.8:1 on the pop layer, its tightest */
   --color-ink: #ece6dc; /* washi off-white */
   --color-ink-muted: #b9b0a3; /* 6.4:1 on the selected row, its tightest */
+  /* Tasu's speech bubble keeps its white paper and ink in dark too: the same values as light, on purpose */
+  --color-speech: #ffffff;
+  --color-speech-ink: #111827;
+  --color-speech-line: #e2e6ee;
 
   --brand-coral: #ff7d61;
   --brand-amber: #fbbf24;

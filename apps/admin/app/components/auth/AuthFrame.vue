@@ -236,9 +236,9 @@ const date = computed((): CoverDate | undefined => {
   font-weight: 600;
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  color: var(--color-speech-ink);
+  background: var(--color-speech);
+  border: 1px solid var(--color-speech-line);
   border-radius: var(--radius-md);
   transform-origin: 100% 50%;
   animation: auth-frame-speech var(--motion-pane) var(--ease) both;
@@ -251,8 +251,8 @@ const date = computed((): CoverDate | undefined => {
   inset-inline-end: calc(var(--speech-tail) / -2 - 1px);
   width: var(--speech-tail);
   height: var(--speech-tail);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  background: var(--color-speech);
+  border: 1px solid var(--color-speech-line);
   border-block-end: 0;
   border-inline-start: 0;
   transform: translateY(-50%) rotate(45deg);
@@ -397,7 +397,7 @@ const date = computed((): CoverDate | undefined => {
     inset-block-start: auto;
     inset-block-end: calc(var(--speech-tail) / -2 - 1px);
     inset-inline: 2rem auto;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-speech-line);
     border-block-start: 0;
     border-inline-start: 0;
     transform: rotate(45deg);
