@@ -1,10 +1,11 @@
 # ADR-0102: Perfil del agente
 
-- Estado: Propuesta (no implementar hasta aceptar)
-- Implementación: Pendiente (propuesta sin aceptar)
+- Estado: Aceptada
+- Implementación: Pendiente (en curso)
 - Fecha: 2026-11-06
+- Aceptada: 2026-11-06 (dueño del producto, con las preguntas abiertas 1, 2, 3 y 5 resueltas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (no la modifica: sigue sin haber contraseñas propias), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3 y §13: flujo OIDC y nombre tomado del proveedor), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacenamiento de archivos), [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (zona horaria del calendario), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
-- Modifica (si se acepta): [ADR-0097](0097-tema-oscuro-del-panel-y-del-widget.md) (§5: la preferencia de tema del panel pasa a guardarse en el agente; el navegador conserva una copia para pintar sin parpadeo)
+- Modifica: [ADR-0097](0097-tema-oscuro-del-panel-y-del-widget.md) (§5: la preferencia de tema del panel pasa a guardarse en el agente; el navegador conserva una copia para pintar sin parpadeo)
 
 > Los nombres de archivo de los ADR enlazados se comprueban al implementar; los números son los vigentes.
 
@@ -52,10 +53,12 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
 
 1. **El nombre lo manda el proveedor.** El agente no lo edita en el perfil. La página lo muestra como solo lectura, con el texto «Tu nombre viene de {proveedor}» y el enlace de gestión de la cuenta (§4.3) cuando lo hay.
 2. **Sincronización en cada ingreso.** Al completar un ingreso con un proveedor confiable (Google Workspace, OIDC genérico o el puente del producto), la API compara el claim `name` del token con el `displayName`. Si el claim no está vacío, es válido (máximo de 255 caracteres, sin caracteres de control) y es distinto, lo reemplaza dentro del mismo caso de uso de ingreso y emite `identity.agent-renamed`.
-3. **Google personal no sincroniza.** Con un proveedor `GOOGLE`, el nombre queda como estaba: el que se tomó al dar de alta o el que escribió el administrador en la invitación (ADR-0069).
+   Si el agente tiene varias identidades confiables con nombres distintos, gana la del último ingreso. En una migración (ADR-0011: vincular una identidad nueva y desactivar el proveedor anterior), el nombre del proveedor nuevo queda solo.
+3. **Google personal no sincroniza.** Con un proveedor `GOOGLE`, el nombre queda como estaba: el que se tomó al dar de alta o el que escribió el administrador en la invitación (ADR-0069). Para corregir un error, un `TENANT_ADMIN` puede cambiar el nombre (`RenameAgent`), pero solo mientras el agente no tenga ninguna identidad vinculada a un proveedor confiable. Si la tiene, el nombre lo manda ese proveedor y la API rechaza el cambio. Es la única excepción a «el nombre lo manda el proveedor», y queda auditada.
 4. **Un claim vacío o inválido nunca borra el nombre.** Se conserva el anterior, y el ingreso no falla por eso.
 5. **Lo que ya se envió no cambia.** Los correos ya enviados conservan el nombre congelado en cada respuesta (ADR-0048). Las respuestas siguientes y Slack usan el nombre nuevo.
-6. **El correo no se edita.** Se muestra como solo lectura porque identifica la cuenta y es el vínculo con Slack (ADR-0054 §5). Solo lo ve el propio agente en su perfil; sigue fuera de eventos, auditoría, registros y `GET /v1/me`. Su cambio, cuando haga falta, es tarea de un administrador y queda fuera de este ADR.
+6. **Aviso del cambio.** Cuando un ingreso o un administrador cambia el nombre visible, el agente recibe la notificación `AGENT_RENAMED` en la campana («Tu nombre visible ahora es {nombre}, tomado de {proveedor}»), porque cambia lo que ven los clientes en el remitente. La notificación va solo al propio agente y no pasa por las reglas de la organización.
+7. **El correo no se edita.** Se muestra como solo lectura porque identifica la cuenta y es el vínculo con Slack (ADR-0054 §5). Solo lo ve el propio agente en su perfil; sigue fuera de eventos, auditoría, registros y `GET /v1/me`. Su cambio, cuando haga falta, es tarea de un administrador y queda fuera de este ADR.
 
 ### 4. Acceso y cuentas vinculadas
 
@@ -94,7 +97,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
 1. **Quién recibe cada aviso lo sigue decidiendo la organización:** reglas, roles y automatizaciones (`notification.policy.ts`, ADR-0085). El agente no puede suscribirse a algo que la política no le envía.
 2. **El agente decide por qué canal le llega.** Las preferencias son una matriz de tipo de aviso (`NotificationKind`) por canal (`PANEL`, `EMAIL`, `SLACK`). Hoy solo existe `PANEL`; los otros dos se muestran deshabilitados con «Próximamente» y no se guardan hasta que haya un notificador (SP-18/19 para Slack, el correo a agentes que ADR-0069 dejó para después).
 3. **La campana del panel no se apaga.** El panel es el espacio de trabajo completo (ADR-0037), así que toda notificación queda en la campana. En `PANEL` el agente solo elige si un tipo **además** suena o aparece como aviso emergente.
-4. **Avisos que no se pueden silenciar.** `SLA_BREACHED` y las asignaciones directas (`TICKET_ASSIGNED`) no se pueden silenciar en ningún canal que exista.
+4. **Avisos que no se pueden silenciar.** Solo `SLA_BREACHED` y las asignaciones directas (`TICKET_ASSIGNED`) no se pueden silenciar, en ningún canal que exista. Las derivaciones (`ESCALATION_*`) sí se pueden silenciar, porque igual quedan en la campana.
 
 ### 7. Casos de uso, eventos y errores
 
@@ -106,6 +109,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    | `RemoveOwnAvatar` | el propio agente | `identity.agent-avatar-removed` |
    | `RemoveAgentAvatar` | `TENANT_ADMIN`, con motivo | `identity.agent-avatar-removed` (con `reason` y `removedBy`) |
    | `SyncAgentDisplayName` (dentro del ingreso) | el agente que ingresa | `identity.agent-renamed` |
+   | `RenameAgent` (solo sin proveedor confiable, §3.3) | `TENANT_ADMIN` | `identity.agent-renamed` (con `renamedBy`) |
    | `UpdateOwnPreferences` | el propio agente | `identity.agent-preferences-updated` (claves cambiadas, sin valores) |
    | `LinkOwnIdentity` | el propio agente | `identity.identity-linked` (ya existe) |
    | `UnlinkOwnIdentity` | el propio agente | `identity.identity-unlinked` (ya existe) |
@@ -125,6 +129,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    | `IDENTITY_ALREADY_LINKED` | 409 | la identidad ya pertenece a otro agente |
    | `INVALID_AGENT_PREFERENCES` | 422 | un valor desconocido, con `problemField` |
    | `SELF_ONLY_OPERATION` | 403 | un agente intenta cambiar el perfil de otro |
+   | `DISPLAY_NAME_MANAGED_BY_PROVIDER` | 409 | un administrador intenta renombrar a un agente que tiene un proveedor confiable vinculado |
 
 ### 8. Contrato de la API y del SDK
 
@@ -172,11 +177,9 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
 
 ## Preguntas abiertas
 
-1. **Nombre con varias identidades confiables.** Si un agente tiene dos proveedores confiables con nombres distintos, el nombre cambia según por cuál entre. ¿Se marca una identidad principal, o se acepta ese comportamiento?
-2. **Nombre con Google personal.** ¿Se permite que un `TENANT_ADMIN` lo corrija, como excepción justificada, o queda fijo desde la invitación?
-3. **Aviso del cambio de nombre.** ¿Debe ver el agente un aviso cuando un ingreso cambió su nombre visible, dado que afecta lo que ve el cliente?
-4. **Correo de un agente.** El cambio del correo (con su efecto en el vínculo con Slack) queda fuera. ¿Va en un ADR de administración de agentes?
-5. **Avisos sin silencio.** ¿Son `SLA_BREACHED` y `TICKET_ASSIGNED` los únicos que no se pueden silenciar, o se suma `ESCALATION_*` para los equipos que las reciben?
+1. **Correo de un agente.** El cambio del correo (con su efecto en el vínculo con Slack) queda fuera. ¿Va en un ADR de administración de agentes?
+
+Resueltas al aceptar (2026-11-06): con varias identidades confiables gana el último ingreso (§3.2); un `TENANT_ADMIN` corrige el nombre solo sin proveedor confiable (§3.3); el cambio de nombre se avisa con `AGENT_RENAMED` (§3.6); solo `SLA_BREACHED` y `TICKET_ASSIGNED` no se pueden silenciar (§6.4).
 
 ## Tareas de implementación (si se acepta)
 
