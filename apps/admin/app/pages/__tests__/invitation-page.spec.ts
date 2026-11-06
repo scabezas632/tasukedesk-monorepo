@@ -134,3 +134,37 @@ describe('the invitation page', () => {
     wrapper.unmount();
   });
 });
+
+// T4, proposal 5: the BFF sends an invitation whose account is already another agent's back here, without the value (ADR-0069 §6), so the page can only say what to do.
+describe('the invitation page after the account was already another agent\'s', () => {
+  it('says so under its title with the three steps, Tasu fixing and the way to the sign-in, without asking the BFF or retrying', async () => {
+    const wrapper = await open('/invitation?provider=google&error=IDENTITY_LINKED_TO_ANOTHER_AGENT');
+    expect(api).not.toHaveBeenCalled();
+    const notice = wrapper.get('[data-part="invitation-linked"]');
+    expect(notice.get('.notice__title').text()).toBe(es.auth.invitation.linkedTitle);
+    expect(notice.text()).toContain(es.auth.invitation.linkedIntro);
+    expect(wrapper.findAll('[data-part="linked-steps"] li').map((step) => step.text())).toEqual([es.auth.invitation.linkedStep1, es.auth.invitation.linkedStep2, es.auth.invitation.linkedStep3]);
+    expect(wrapper.get('[data-part="linked-steps"]').element.tagName).toBe('OL');
+    expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-fixing.webp');
+    expect(wrapper.find('[data-part="retry"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="invitation-failed"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="starting"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain(es.auth.invitation.toLogin);
+    wrapper.unmount();
+  });
+
+  it('says it even when the address still has a value in its fragment, and starts nothing with it', async () => {
+    const wrapper = await open(`/invitation?provider=google&error=IDENTITY_LINKED_TO_ANOTHER_AGENT#${VALUE}`);
+    expect(api).not.toHaveBeenCalled();
+    expect(window.location.href).not.toContain(VALUE);
+    expect(wrapper.find('[data-part="invitation-linked"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it.each(['AUTHENTICATION_FAILED', 'identity_linked_to_another_agent', 'whatever'])('reads any other error in the address (%s) as a link without a value, as before', async (error) => {
+    const wrapper = await open(`/invitation?provider=google&error=${error}`);
+    expect(wrapper.find('[data-part="invitation-linked"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="invitation-error"]').text()).toBe(es.errors.INVITATION_INVALID);
+    wrapper.unmount();
+  });
+});

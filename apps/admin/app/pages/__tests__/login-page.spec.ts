@@ -119,6 +119,65 @@ describe('the reason of a failed sign-in', () => {
   });
 });
 
+// T4, proposal 3 option A: one code and one text for every refused sign-in, a way to try another account, whom to ask, and the opaque reference of the BFF's log line.
+describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
+  it('says it under its title, with the proposal\'s wording, whom to ask, and the reference in two groups of four', async () => {
+    query = { error: 'AUTHENTICATION_FAILED', reference: 'K7Q29FD4' };
+    const wrapper = await open();
+    const notice = wrapper.get('[data-part="login-failed"]');
+    expect(notice.get('.notice__title').text()).toBe(es.auth.login.failedTitle);
+    expect(wrapper.get('[data-testid="login-error"]').text()).toBe(es.errors.AUTHENTICATION_FAILED);
+    expect(es.errors.AUTHENTICATION_FAILED.startsWith(es.auth.login.failedTitle), 'the text no longer repeats the title').toBe(false);
+    expect(wrapper.get('[data-part="ask-admin"]').text()).toBe(es.auth.login.askAdmin);
+    expect(wrapper.get('[data-part="reference"]').text()).toBe(es.auth.login.reference.replace('{reference}', 'K7Q2-9FD4'));
+    expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
+    wrapper.unmount();
+  });
+
+  it.each(['k7q29fd4', 'K7Q29FD', 'K7Q2-9FD4', '<i>K7Q29FD4</i>', 'K7Q29FDO'])('shows no reference for anything but exactly one (%s)', async (reference) => {
+    query = { error: 'AUTHENTICATION_FAILED', reference };
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="reference"]').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain(reference);
+    expect(wrapper.get('[data-part="ask-admin"]').text()).toBe(es.auth.login.askAdmin);
+    wrapper.unmount();
+  });
+
+  it('offers «Probar con otra cuenta» for the provider it failed with, as the main move, through the BFF\'s start with the fixed chooser value', async () => {
+    query = { error: 'AUTHENTICATION_FAILED', reference: 'K7Q29FD4', provider: 'dev', returnTo: '/inbox?product=p-1' };
+    const wrapper = await open();
+    const other = wrapper.get('[data-part="other-account"]');
+    expect(other.element.tagName).toBe('A');
+    expect(other.text()).toBe(es.auth.login.otherAccount);
+    expect(other.classes()).toContain('btn--action');
+    const href = new URL(other.attributes('href') ?? '', 'http://panel.test');
+    expect(href.pathname).toBe('/api/auth/login/dev');
+    expect(Object.fromEntries(href.searchParams)).toEqual({ returnTo: '/inbox?product=p-1', account: 'choose' });
+    expect(providerLinks(wrapper).map((link) => link.classes()), 'the providers step back').toEqual([expect.arrayContaining(['btn--secondary'])]);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['no provider was named (a bridge has no chooser)', { error: 'AUTHENTICATION_FAILED' }],
+    ['the provider named is not one the page offers', { error: 'AUTHENTICATION_FAILED', provider: 'elsewhere' }],
+    ['the provider named is not a slug', { error: 'AUTHENTICATION_FAILED', provider: 'Dev/../x' }],
+    ['the failure is another one', { error: 'RATE_LIMITED', provider: 'dev' }],
+  ])('offers no other account when %s', async (_label, given) => {
+    query = given;
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="other-account"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('says nothing of whom to ask or of a reference for another failure', async () => {
+    query = { error: 'RATE_LIMITED', reference: 'K7Q29FD4' };
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="ask-admin"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="reference"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
 const providerLinks = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.findAll('[data-part="providers"] a');
 
 describe('the ways to sign in (proposal 2)', () => {

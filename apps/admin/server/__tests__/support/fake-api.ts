@@ -118,6 +118,7 @@ export async function startFakeApi(): Promise<FakeApi> {
         if (!known) return problem(response, 401, 'AUTHENTICATION_FAILED');
         if (code === 'good') return json(response, 201, session(900));
         if (code === 'restart') return problem(response, 503, 'SIGN_IN_RESTART_REQUIRED');
+        if (code === 'linked') return problem(response, 409, 'IDENTITY_LINKED_TO_ANOTHER_AGENT'); // ADR-0069 §7: the account is already another agent's
         return problem(response, 401, 'AUTHENTICATION_FAILED');
       }
       if (request.method === 'POST' && path === '/v1/auth/sessions/refresh') {

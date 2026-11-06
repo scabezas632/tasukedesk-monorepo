@@ -168,8 +168,11 @@ test.describe('the administration of the platform', () => {
       await refused.getByLabel('Subject').fill(subject);
       await refused.getByLabel('Email').fill(`${subject}@example.test`);
       await refused.getByRole('button', { name: 'Sign in' }).click();
-      await expect(refused).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED/);
+      // T4: the same words as any refused sign-in (never «deactivated»), a reference, and no other account to try: a bridge has no account chooser.
+      await expect(refused).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/);
       await expect(refused.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
+      await expect(refused.locator('[data-part="reference"]')).toBeVisible();
+      await expect(refused.getByRole('link', { name: message('auth.login.otherAccount') })).toHaveCount(0);
       await context.close();
     });
 
@@ -241,8 +244,16 @@ test.describe('the administration of the platform', () => {
 
     await test.step('an account that is already another agent\'s is refused with its own reason, and the invitation stays alive', async () => {
       const refused = await redeem(link, { subject: holder.subject, email: `ezra-${tag()}@elsewhere.example.test` });
-      await expect(refused).toHaveURL(/\/login\?error=IDENTITY_LINKED_TO_ANOTHER_AGENT$/);
-      await expect(refused.getByTestId('login-error')).toHaveText(message('errors.IDENTITY_LINKED_TO_ANOTHER_AGENT'));
+      // T4: back to the invitation page, which says what to do; it holds no value any more (ADR-0069 §6) and never names the other agent.
+      await expect(refused).toHaveURL(new RegExp(`/invitation\\?provider=${oidcProvider.name}&error=IDENTITY_LINKED_TO_ANOTHER_AGENT$`));
+      const notice = refused.locator('[data-part="invitation-linked"]');
+      await expect(notice).toContainText(message('auth.invitation.linkedTitle'));
+      await expect(notice.locator('li')).toHaveText([message('auth.invitation.linkedStep1'), message('auth.invitation.linkedStep2'), message('auth.invitation.linkedStep3')]);
+      await expect(refused.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');
+      await expect(refused.locator('[data-part="retry"]')).toHaveCount(0);
+      await expect(refused.locator('body')).not.toContainText(holder.name);
+      await refused.getByRole('link', { name: message('auth.invitation.toLogin') }).click();
+      await expect(refused).toHaveURL('/login');
       await refused.context().close();
       expect((await admin.agentsGet(id)).invitation).not.toBeNull();
     });

@@ -53,10 +53,28 @@ test.describe('signing in through a provider of the code flow (ADR-0046 §3)', (
     expect(created?.platformAdmin).toBe(false);
   });
 
-  test('a person from a domain the provider does not admit stays on the login page with the generic reason', async ({ page }) => {
+  test('a person from a domain the provider does not admit stays on the login page with the generic reason, a reference and another account to try (T4)', async ({ page }) => {
     await signInWithOidc(page, { subject: `oidc-${tag()}`, email: `someone-${tag()}@elsewhere.example.test` });
-    await expect(page).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED$/);
+    await expect(page).toHaveURL(new RegExp(`/login\\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}&provider=${oidcProvider.name}$`));
     await expect(page.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
+    await expect(page.getByRole('alert'), 'the notice has its title').toContainText(message('auth.login.failedTitle'));
+    const reference = new URL(page.url()).searchParams.get('reference') ?? '';
+    await expect(page.locator('[data-part="reference"]')).toHaveText(message('auth.login.reference', { reference: `${reference.slice(0, 4)}-${reference.slice(4)}` }));
+    await expect(page.locator('[data-part="ask-admin"]')).toHaveText(message('auth.login.askAdmin'));
+    await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');
+
+    // «Probar con otra cuenta» goes through the BFF's start, which asks the API for the chooser; the API writes the prompt into the provider's address.
+    const authorize = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/oidc/authorize'));
+    await page.getByRole('link', { name: message('auth.login.otherAccount') }).click();
+    expect(new URL((await authorize).url()).searchParams.getAll('prompt')).toEqual(['select_account']);
+    await expect(page.getByRole('heading', { name: 'Development identity provider' })).toBeVisible();
+  });
+
+  test('a plain start of the same provider asks for no account chooser (T4)', async ({ page }) => {
+    await page.goto('/login');
+    const authorize = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/oidc/authorize'));
+    await page.getByRole('link', { name: message('auth.login.continueWith', { provider: oidcProvider.label }) }).click();
+    expect(new URL((await authorize).url()).searchParams.has('prompt')).toBe(false);
   });
 
   test('says the sign-in was cancelled or refused at the provider, and offers to start again', async ({ page }) => {

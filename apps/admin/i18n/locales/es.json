@@ -11,7 +11,10 @@
       "loadingProviders": "Cargando las formas de entrar…",
       "providersFailedTitle": "No pudimos cargar las formas de entrar",
       "providersFailed": "Tasuke Desk no respondió. Revisa tu conexión y vuelve a intentarlo.",
-      "noProvidersTitle": "Todavía no hay una forma de entrar"
+      "noProvidersTitle": "Todavía no hay una forma de entrar",
+      "otherAccount": "Probar con otra cuenta",
+      "askAdmin": "Si crees que deberías tener acceso, pide a quien administra tu organización que revise tu cuenta.",
+      "reference": "Referencia: {reference}"
     },
     "greeting": {
       "night": {
@@ -55,7 +58,12 @@
       "redirecting": "Te llevamos a tu proveedor de identidad en unos segundos para que inicies sesión…",
       "continue": "Continuar ahora",
       "toLogin": "Ir a iniciar sesión",
-      "failedTitle": "No pudimos abrir tu invitación"
+      "failedTitle": "No pudimos abrir tu invitación",
+      "linkedTitle": "Esa cuenta ya está vinculada a otro agente",
+      "linkedIntro": "Tu invitación sigue vigente. Para usarla, entra con otra cuenta:",
+      "linkedStep1": "Ten a mano la otra cuenta, o cierra la sesión de esta en tu proveedor de identidad.",
+      "linkedStep2": "Abre otra vez el enlace de invitación que te enviaron.",
+      "linkedStep3": "Cuando tu proveedor te pregunte, elige la otra cuenta."
     },
     "setup": {
       "title": "Configurar Tasuke",
@@ -77,7 +85,7 @@
     "IDENTITY_LINKED_TO_ANOTHER_AGENT": "Esta cuenta ya está vinculada a otro agente. Vuelve a abrir el enlace de invitación e inicia sesión con otra cuenta.",
     "AGENT_INACTIVE": "El agente está desactivado: reactívalo antes de invitarlo.",
     "INVITATION_PROVIDER_NOT_ALLOWED": "Ese proveedor no sirve para una invitación: elige uno del flujo de código (Google, Google Workspace u OIDC) que esté habilitado.",
-    "AUTHENTICATION_FAILED": "No pudimos iniciar tu sesión. Comprueba que tu cuenta esté activa y vuelve a intentarlo.",
+    "AUTHENTICATION_FAILED": "La cuenta con la que entraste no tiene acceso a este panel, o ya no lo tiene. Puede que hayas elegido otra cuenta en tu proveedor, o que hayan cambiado tu acceso.",
     "RATE_LIMITED": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
     "retryAfter": "Vuelve a intentarlo en {seconds} s.",
     "IDENTITY_PROVIDER_UNAVAILABLE": "El proveedor de identidad no está disponible ahora. Inténtalo de nuevo en unos minutos.",

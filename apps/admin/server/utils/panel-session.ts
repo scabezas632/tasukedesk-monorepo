@@ -4,17 +4,33 @@ import type { H3Event } from 'h3';
 import { panelContextOf } from './panel-context';
 import { safeReturnTo } from '../../shared/utils/return-to';
 import { sessionBelongsHere, sessionTenantOf } from './session-tenant';
+import { loginFailureLine, referenceFor } from './login-reference';
 
 /**
  * Where the browser lands when a sign-in fails: the login page, with the reason as a code the page has copy for. T18: the page the agent was going to rides along (`returnTo`, only a
- * safe one), so trying again still lands there.
+ * safe one), so trying again still lands there. T4: a refused sign-in also carries its opaque `reference` (drawn and logged by the BFF) and, when it failed with a provider of the
+ * code flow, that provider's slug (`provider`), so the page can offer «Probar con otra cuenta» with its account chooser. Neither says why the sign-in was refused.
  */
-export function loginPage(code: string, retryAfterSeconds?: number, returnTo?: string): string {
+export function loginPage(code: string, retryAfterSeconds?: number, returnTo?: string, refused: { readonly reference?: string; readonly provider?: string } = {}): string {
   const query = new URLSearchParams({ error: code });
   if (retryAfterSeconds !== undefined) query.set('retry', String(retryAfterSeconds));
+  if (refused.reference !== undefined) query.set('reference', refused.reference);
+  if (refused.provider !== undefined) query.set('provider', refused.provider);
   const destination = safeReturnTo(returnTo);
   if (destination !== undefined) query.set('returnTo', destination);
   return `/login?${query.toString()}`;
+}
+
+/**
+ * T4, proposal 5: where an invitation whose account is already another agent's lands: its own page, for the provider it was bound to, with the reason. The value of the invitation is
+ * not there and is never kept (ADR-0069 §6): the page tells the person to open the link again, and never names or describes the other agent.
+ */
+export const invitationPage = (provider: string, code: string): string => `/invitation?${new URLSearchParams({ provider, error: code }).toString()}`;
+
+/** What the start of a sign-in sealed about it, read back at its end (T4): the provider of a code-flow start and whether it was an invitation. */
+export interface SealedSignInStart {
+  readonly provider?: string;
+  readonly invitation?: boolean;
 }
 
 /**
@@ -22,11 +38,14 @@ export function loginPage(code: string, retryAfterSeconds?: number, returnTo?: s
  * signed in, seals that and the tokens in the panel session and sends the browser in. Any failure ends the API session it was given (nobody would hold its refresh token any more)
  * and sends the browser back to the login page with the reason. `open` is the call that opens the session; its failures are reasons too. Logs carry a constant key and the code only.
  * T18: `returnTo` is the page the sign-in was started for, read from the sealed state cookie (never from the provider's return) and checked again here; without a safe one, `/`.
+ * T4: `attempt` is what the start sealed (the code-flow provider, an invitation), which picks where a failure lands; a refused sign-in logs its reference on the same line.
  */
-export async function finishSignIn(event: H3Event, open: () => Promise<AgentSession>, returnTo?: string): Promise<void> {
+export async function finishSignIn(event: H3Event, open: () => Promise<AgentSession>, returnTo?: string, attempt: SealedSignInStart = {}): Promise<void> {
   const address = clientAddressOf(event);
   /** The refresh token of the API session once it is open: from then on a failure has to end that session. */
   let openedRefreshToken: string | undefined;
+  /** Why the BFF itself refused, for its log line only: the page says the same thing for every refusal. */
+  let reason: string | undefined;
   try {
     const opened = await open();
     openedRefreshToken = opened.refreshToken;
@@ -38,12 +57,15 @@ export async function finishSignIn(event: H3Event, open: () => Promise<AgentSess
       sessionExpiresAt: Date.parse(opened.sessionExpiresAt),
     };
     const me = await createClient({ baseUrl: useRuntimeConfig(event).tasukeApiUrl, auth: { type: 'bearer', getToken: () => tokens.accessToken } }).meGet(forwardedFor(address));
-    if (me.kind !== 'AGENT') throw new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' });
+    if (me.kind !== 'AGENT') {
+      reason = 'not_an_agent';
+      throw new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' });
+    }
     // S9: the session belongs to the agent's organization. A hosted panel opens it only on that organization's subdomain (the API was asked for this one, so another answer is
     // a fault somewhere): it fails like any refused sign-in, and the API session it opened is ended below.
     const tenant = sessionTenantOf(me);
     if (!sessionBelongsHere(panelContextOf(event), tenant)) {
-      console.warn('login_failed reason=organization_mismatch');
+      reason = 'organization_mismatch';
       throw new TasukeApiError({ status: 401, code: 'AUTHENTICATION_FAILED' });
     }
     await replaceUserSession(event, { user: { id: me.id, displayName: me.displayName }, secure: { ...tokens, ...(tenant === undefined ? {} : { tenant }) } });
@@ -53,7 +75,18 @@ export async function finishSignIn(event: H3Event, open: () => Promise<AgentSess
     // idles out. Best effort: the user is sent back with the reason either way.
     if (openedRefreshToken !== undefined) await revokeQuietly(openedRefreshToken, address);
     const code = loginFailureCode(error);
-    console.warn(`login_failed code=${code}`);
-    await sendRedirect(event, loginPage(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined, returnTo), 303);
+    const reference = referenceFor(code);
+    console.warn(loginFailureLine('login_failed', code, { reason, reference }));
+    await sendRedirect(event, failureDestination(code, error, returnTo, attempt, reference), 303);
   }
+}
+
+/**
+ * T4: an invitation whose account is already another agent's goes back to the invitation page; every other failure, of an invitation or not, goes to the login page as before. A
+ * refused sign-in names the code-flow provider it failed with (a bridge has none: the BFF sealed no provider for it), for the account chooser.
+ */
+function failureDestination(code: string, error: unknown, returnTo: string | undefined, attempt: SealedSignInStart, reference: string | undefined): string {
+  if (code === 'IDENTITY_LINKED_TO_ANOTHER_AGENT' && attempt.invitation === true && attempt.provider !== undefined) return invitationPage(attempt.provider, code);
+  const provider = reference === undefined ? undefined : attempt.provider;
+  return loginPage(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined, returnTo, { ...(reference === undefined ? {} : { reference }), ...(provider === undefined ? {} : { provider }) });
 }

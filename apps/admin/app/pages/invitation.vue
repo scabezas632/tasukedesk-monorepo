@@ -23,6 +23,12 @@ const INVALID = new Set(['INVITATION_INVALID', 'UNKNOWN_PROVIDER', 'VALIDATION_F
 
 type Failure = { readonly key: string; readonly retry?: number; readonly retryable: boolean };
 const failure = ref<Failure>();
+/**
+ * T4, proposal 5: the BFF sends an invitation whose account is already another agent's back here (`?error=IDENTITY_LINKED_TO_ANOTHER_AGENT`, that code exactly). The value is
+ * not kept anywhere (ADR-0069 §6), so the page cannot try again by itself: it says what to do, and never names or describes the other agent.
+ */
+const LINKED = 'IDENTITY_LINKED_TO_ANOTHER_AGENT';
+const linked = ref(false);
 const pending = ref(false);
 /** The provider's address once the BFF answered: the page says it is going there and offers a link, then goes after a pause the sentence can be read in. */
 const redirect = ref<string>();
@@ -56,6 +62,10 @@ onMounted(() => {
   const value = window.location.hash.slice(1);
   const provider = new URLSearchParams(window.location.search).get('provider') ?? '';
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
+  if (new URLSearchParams(window.location.search).get('error') === LINKED) {
+    linked.value = true; // whatever the fragment held, nothing starts from here
+    return;
+  }
   if (!INVITATION_VALUE.test(value) || !PROVIDER_SLUG.test(provider)) {
     failure.value = { key: 'INVITATION_INVALID', retryable: false };
     return;
@@ -70,9 +80,25 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
 <template>
   <AuthFrame
     :title="t('auth.invitation.title')"
-    :pose="failure ? 'fixing' : 'hello'"
+    :pose="failure || linked ? 'fixing' : 'hello'"
   >
     <template #notice>
+      <UiNotice
+        v-if="linked"
+        tone="error"
+        :title="t('auth.invitation.linkedTitle')"
+        data-part="invitation-linked"
+      >
+        <p class="invitation__intro">{{ t('auth.invitation.linkedIntro') }}</p>
+        <ol
+          class="invitation__linked-steps"
+          data-part="linked-steps"
+        >
+          <li>{{ t('auth.invitation.linkedStep1') }}</li>
+          <li>{{ t('auth.invitation.linkedStep2') }}</li>
+          <li>{{ t('auth.invitation.linkedStep3') }}</li>
+        </ol>
+      </UiNotice>
       <UiNotice
         v-if="failure"
         tone="error"
@@ -83,7 +109,15 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
       </UiNotice>
     </template>
     <div class="invitation__steps">
-      <template v-if="failure">
+      <NuxtLink
+        v-if="linked"
+        class="invitation__link"
+        to="/login"
+        data-part="to-login"
+      >
+        {{ t('auth.invitation.toLogin') }}
+      </NuxtLink>
+      <template v-else-if="failure">
         <UiButton
           v-if="failure.retryable"
           data-part="retry"
@@ -129,6 +163,17 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
   justify-items: start;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.invitation__intro {
+  margin: 0;
+}
+
+.invitation__linked-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
 }
 
 .invitation__link {

@@ -7,7 +7,8 @@ import { PANEL_COOKIES, panelCookieName, securePanel } from './session-tenant';
  * bridge's cookie. Its path is the callback's alone. It lives as long as the API's attempt (10 minutes).
  */
 export const oidcStateSession = (event: H3Event) =>
-  useSession<{ state?: string; returnTo?: string }>(event, {
+  // T4: also the slug of the provider the sign-in started with and whether it was an invitation, so a failed return knows where to land (never the invitation's value).
+  useSession<{ state?: string; returnTo?: string; provider?: string; invitation?: boolean }>(event, {
     // S9: `__Host-tasuke-oidc` on an https panel (Secure, on `/`, no Domain: no other subdomain can set or read it); today's name and path on local http.
     name: panelCookieName(PANEL_COOKIES.oidcState.name, useRuntimeConfig(event)),
     password: useRuntimeConfig(event).session.password,

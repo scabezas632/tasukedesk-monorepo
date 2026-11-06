@@ -28,7 +28,9 @@ export default defineEventHandler(async (event) => {
     );
     const state = authorizationState(authorizationUrl);
     if (state === undefined) throw new TasukeApiError({ status: 502, code: 'UNKNOWN' });
-    await (await oidcStateSession(event)).update({ state, returnTo: undefined }); // an invitation lands on the root, whatever an abandoned sign-in sealed
+    // An invitation lands on the root, whatever an abandoned sign-in sealed. T4: it seals that it is one, and for which provider, so an account already linked to another agent
+    // comes back to this page; the value itself is never sealed (ADR-0069 §6).
+    await (await oidcStateSession(event)).update({ state, returnTo: undefined, provider: provider.name, invitation: true });
     return { location: authorizationUrl };
   } catch (error) {
     console.warn(invitationStartFailureLog(error));

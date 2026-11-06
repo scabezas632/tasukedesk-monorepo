@@ -4,7 +4,9 @@ import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
+import { PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
+import { displayedLoginReference, loginReferenceOf } from '../../shared/utils/login-reference';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
 import { providerWeight } from '../utils/provider-weight';
@@ -32,7 +34,8 @@ watch(
 );
 const loadingProviders = computed(() => !providersFailed.value && status.value !== 'success' && status.value !== 'error');
 const noProviders = computed(() => status.value === 'success' && providers.value?.length === 0);
-const providerVariant = computed(() => providerWeight(providers.value?.length));
+/** With «Probar con otra cuenta» on offer, that is the view's main move and the providers step back; otherwise the weight rule. */
+const providerVariant = computed(() => (otherAccount.value === undefined ? providerWeight(providers.value?.length) : 'secondary'));
 function retryProviders(): void {
   void refresh();
 }
@@ -57,6 +60,29 @@ const failure = computed(() => {
   const key = LOGIN_ERROR_CODES.includes(code) && te(`errors.${code}`) ? code : 'UNKNOWN'; // not any key of the catalog: `?error=retryAfter` is not a reason
   const retry = typeof route.query.retry === 'string' ? Number(route.query.retry) : undefined;
   return { key, retry: Number.isInteger(retry) ? retry : undefined };
+});
+/**
+ * T4, proposal 3 option A: a refused sign-in is one code and one text whatever the case behind it (the page never says whether the account exists, is deactivated, is not an
+ * agent or is of another organization). It adds whom to ask and the opaque reference the BFF logged, shown only when it has exactly the reference's shape.
+ */
+const refused = computed(() => failure.value?.key === 'AUTHENTICATION_FAILED');
+const reference = computed(() => {
+  const value = refused.value ? loginReferenceOf(route.query.reference) : undefined;
+  return value === undefined ? undefined : displayedLoginReference(value);
+});
+/**
+ * «Probar con otra cuenta»: the BFF names the code-flow provider a refused sign-in failed with (a bridge has no account chooser and is never named). The page offers it only for a
+ * provider it lists, through the BFF's own start with the one fixed value that asks for the chooser; the BFF, not this link, decides what reaches the provider.
+ */
+const otherAccount = computed(() => {
+  const named = route.query.provider;
+  if (!refused.value || typeof named !== 'string' || !PROVIDER_SLUG.test(named)) return undefined;
+  return providers.value?.some((provider) => provider.name === named) === true ? named : undefined;
+});
+const otherAccountHref = computed(() => {
+  if (otherAccount.value === undefined) return undefined;
+  const start = providerLoginHref(otherAccount.value, route.query.returnTo, route.hash);
+  return `${start}${start.includes('?') ? '&' : '?'}account=choose`;
 });
 /** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
 const ended = computed(() => endedOnArrival && failure.value === undefined);
@@ -125,6 +151,27 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
         <span data-testid="login-error">{{ withRetryAfter(t(`errors.${failure.key}`), failure.retry, t) }}</span>
       </UiNotice>
     </template>
+    <div
+      v-if="refused"
+      class="login__refused"
+      data-part="refused-help"
+    >
+      <UiButton
+        v-if="otherAccountHref"
+        :href="otherAccountHref"
+        data-part="other-account"
+      >
+        {{ t('auth.login.otherAccount') }}
+      </UiButton>
+      <p data-part="ask-admin">{{ t('auth.login.askAdmin') }}</p>
+      <p
+        v-if="reference"
+        class="login__reference"
+        data-part="reference"
+      >
+        {{ t('auth.login.reference', { reference }) }}
+      </p>
+    </div>
     <template v-if="providersFailed">
       <UiNotice
         tone="error"
@@ -186,6 +233,26 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
 </template>
 
 <style scoped>
+.login__refused {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.login__refused p {
+  margin: 0;
+}
+
+.login__refused :deep(.btn) {
+  width: 100%;
+}
+
+.login__reference {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 .login__providers {
   display: grid;
   gap: var(--space-2);

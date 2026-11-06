@@ -260,7 +260,7 @@ describe('signing in through a provider of the code flow (ADR-0046 §3)', () => 
   it('reads a code the provider or the API refused as the generic failure', async () => {
     const jar = new Jar();
     const state = await startOidc(jar);
-    expect((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location')).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}&provider=dev-oidc$/);
   });
 
   it('says the sign-in was cancelled or refused at the provider when it returns an error, without asking the API', async () => {
@@ -363,7 +363,7 @@ describe('the callback of the identity provider', () => {
 
   it.each([
     ['the brake of the API', 'rate-limited', '/login?error=RATE_LIMITED&retry=7'],
-    ['a token the API does not accept', 'bad', '/login?error=AUTHENTICATION_FAILED'],
+    ['a token the API does not accept', 'bad', /^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/],
     ['an identity provider that is down', 'down', '/login?error=IDENTITY_PROVIDER_UNAVAILABLE'],
     ['an API that drops the connection', 'drop', '/login?error=API_UNREACHABLE'],
   ])('sends the user back to the login page with a code for %s', async (_label, token, location) => {
@@ -371,7 +371,8 @@ describe('the callback of the identity provider', () => {
     const state = await startLogin(jar);
     const response = await callback(jar, { state, subject_token: token });
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(location);
+    if (typeof location === 'string') expect(response.headers.get('location')).toBe(location);
+    else expect(response.headers.get('location')).toMatch(location);
     expect(jar.has('nuxt-session')).toBe(false);
   });
 });
@@ -648,7 +649,7 @@ describe('a login that fails after the API opened a session', () => {
   it('revokes it when the caller is not an agent', async () => {
     api.answerMeAsCustomer();
     const { jar, response } = await failedLogin();
-    expect(response.headers.get('location')).toBe('/login?error=AUTHENTICATION_FAILED');
+    expect(response.headers.get('location')).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/);
     expect(jar.has('nuxt-session')).toBe(false);
     expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
   });
@@ -810,5 +811,127 @@ describe('returning to the requested page after signing in (T18)', () => {
     const location = new URL(response.headers.get('location') ?? '', panelOrigin());
     expect(location.searchParams.get('error')).toBe('RATE_LIMITED');
     expect(location.searchParams.get('returnTo')).toBe(DESTINATION);
+  });
+});
+
+// T4 (proposal 3, option A): every refused sign-in keeps one code and one text, plus an opaque reference the BFF drew and logged, and «Probar con otra cuenta» for a provider of the code flow.
+describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
+  const REFERENCE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
+  const landing = (response: Response): URL => new URL(response.headers.get('location') ?? '', 'http://panel.test');
+
+  it('carries a fresh reference in the query, next to the one code: two refusals of the same token get two references', async () => {
+    const before = new Jar();
+    const first = landing(await callback(before, { state: await startLogin(before), subject_token: 'bad' }));
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const failed = landing(await callback(jar, { state, subject_token: 'bad' }));
+    expect(failed.pathname).toBe('/login');
+    expect(failed.searchParams.get('error')).toBe('AUTHENTICATION_FAILED');
+    expect(failed.searchParams.get('reference')).toMatch(REFERENCE);
+    const again = new Jar();
+    const second = landing(await callback(again, { state: await startLogin(again), subject_token: 'bad' }));
+    expect(new Set([first.searchParams.get('reference'), failed.searchParams.get('reference'), second.searchParams.get('reference')]).size).toBe(3);
+  });
+
+  it('derives it from nothing it was sent: the token, the state and the address never appear in it', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const reference = landing(await callback(jar, { state, subject_token: 'bad' })).searchParams.get('reference') ?? '';
+    expect(reference).toMatch(REFERENCE);
+    expect(state).not.toContain(reference);
+    expect('bad').not.toContain(reference);
+  });
+
+  it('keeps the page the agent was going to, with the reference', async () => {
+    const jar = new Jar();
+    const start = await send(jar, `/api/auth/login/dev-idp?${new URLSearchParams({ returnTo: '/inbox?product=p-1' }).toString()}`);
+    const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? '';
+    const failed = landing(await callback(jar, { state, subject_token: 'bad' }));
+    expect([failed.searchParams.get('error'), failed.searchParams.get('returnTo')]).toEqual(['AUTHENTICATION_FAILED', '/inbox?product=p-1']);
+    expect(failed.searchParams.get('reference')).toMatch(REFERENCE);
+  });
+
+  it('names the provider of the code flow it failed with, so the page can offer its account chooser; a bridge is not named', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    expect(landing(await oidcReturn(jar, { state, code: 'stolen' })).searchParams.get('provider')).toBe('dev-oidc');
+    const bridge = new Jar();
+    expect(landing(await callback(bridge, { state: await startLogin(bridge), subject_token: 'bad' })).searchParams.has('provider')).toBe(false);
+  });
+
+  it('gives no reference, and names no provider, to a failure that says its own reason', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    expect((await oidcReturn(jar, { state, code: 'restart' })).headers.get('location')).toBe('/login?error=SIGN_IN_RESTART_REQUIRED');
+  });
+});
+
+describe('«Probar con otra cuenta»: the start that asks for the account chooser (T4)', () => {
+  const startBody = (): unknown => api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations')?.body;
+
+  it('asks the API for the chooser only for the fixed `account=choose` of a code-flow start', async () => {
+    const response = await fetch('/api/auth/login/dev-oidc?account=choose', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    expect(startBody()).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback`, selectAccount: true });
+  });
+
+  it.each(['select_account', 'login', 'none', 'CHOOSE', '', 'choose&prompt=login'])('ignores any other value of the parameter (%s): a plain start', async (value) => {
+    await fetch(`/api/auth/login/dev-oidc?${new URLSearchParams({ account: value }).toString()}`, { redirect: 'manual' });
+    expect(startBody()).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback` });
+  });
+
+  it('ignores a repeated parameter and one named prompt: nothing a link writes reaches the provider as a prompt', async () => {
+    await fetch('/api/auth/login/dev-oidc?account=choose&account=choose', { redirect: 'manual' });
+    expect(startBody()).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback` });
+    api.reset();
+    await fetch('/api/auth/login/dev-oidc?prompt=login&selectAccount=true', { redirect: 'manual' });
+    expect(startBody()).toEqual({ provider: 'dev-oidc', redirectUri: `${panelOrigin()}/auth/oidc/callback` });
+  });
+
+  it('starts a bridge as always: it has no chooser to ask for, and its address gets no prompt', async () => {
+    const response = await fetch('/api/auth/login/dev-idp?account=choose', { redirect: 'manual' });
+    expect(response.status).toBe(302);
+    const target = new URL(response.headers.get('location') ?? '');
+    expect(target.origin + target.pathname).toBe(SSO_URL);
+    expect([...target.searchParams.keys()].sort()).toEqual(['redirect_uri', 'state']);
+  });
+});
+
+describe('an invitation whose account is already another agent\'s (T4, proposal 5)', () => {
+  const VALUE = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5';
+  async function startInvitation(jar: Jar): Promise<string> {
+    const response = await send(jar, '/api/invitation', { method: 'POST', headers: { ...mutatingHeaders(), 'content-type': 'application/json' }, body: JSON.stringify({ invitation: VALUE, provider: 'dev-oidc' }) });
+    expect(response.status).toBe(200);
+    const { location } = (await response.json()) as { location: string };
+    return new URL(location).searchParams.get('state') ?? '';
+  }
+
+  it('sends the person back to the invitation page of that provider, with the reason, and keeps nothing of the invitation', async () => {
+    const jar = new Jar();
+    const state = await startInvitation(jar);
+    const response = await oidcReturn(jar, { state, code: 'linked' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/invitation?provider=dev-oidc&error=IDENTITY_LINKED_TO_ANOTHER_AGENT');
+    expect(response.headers.get('location')).not.toContain(VALUE);
+    expect(jar.has('nuxt-session')).toBe(false);
+  });
+
+  it('keeps today\'s path for a sign-in that was not an invitation', async () => {
+    const jar = new Jar();
+    const state = await startOidc(jar);
+    expect((await oidcReturn(jar, { state, code: 'linked' })).headers.get('location')).toBe('/login?error=IDENTITY_LINKED_TO_ANOTHER_AGENT');
+  });
+
+  it('forgets an abandoned invitation once a plain sign-in starts in the same browser', async () => {
+    const jar = new Jar();
+    await startInvitation(jar);
+    const state = await startOidc(jar);
+    expect((await oidcReturn(jar, { state, code: 'linked' })).headers.get('location')).toBe('/login?error=IDENTITY_LINKED_TO_ANOTHER_AGENT');
+  });
+
+  it('sends any other failure of an invitation to the login page, as before', async () => {
+    const jar = new Jar();
+    const state = await startInvitation(jar);
+    expect((await oidcReturn(jar, { state, code: 'restart' })).headers.get('location')).toBe('/login?error=SIGN_IN_RESTART_REQUIRED');
   });
 });
