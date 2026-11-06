@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coverDate } from '../cover-date';
 
 const THURSDAY = Date.parse('2026-11-05T12:00:00Z');
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('the date on the cover of the sign-in frame', () => {
   it('splits the day into the parts the cover writes, in Spanish', () => {
@@ -28,5 +30,14 @@ describe('the date on the cover of the sign-in frame', () => {
       expect(shortMonth.length, long).toBeGreaterThan(0);
       expect(long.toLocaleLowerCase(locale).startsWith(shortMonth.toLocaleLowerCase(locale)), `${shortMonth} of ${long}`).toBe(true);
     }
+  });
+
+  it('refuses to write a malformed ISO day when the engine leaves out a part', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockReturnValue([
+      { type: 'year', value: '2026' },
+      { type: 'literal', value: '-' },
+      { type: 'month', value: '11' },
+    ]);
+    expect(() => coverDate(THURSDAY, 'es', 'UTC')).toThrow(/day/);
   });
 });

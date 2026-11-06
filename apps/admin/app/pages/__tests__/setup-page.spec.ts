@@ -5,7 +5,8 @@ import { defineComponent, h, ref, Suspense } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import SetupPage from '../setup.vue';
 
-/** «Configurar Tasuke» (ADR-0052 §4) outside Nuxt: the answer of `GET /api/setup` is stubbed, and the page is mounted in a Suspense because it awaits it. */
+// «Configurar Tasuke» (ADR-0052 §4) outside Nuxt: the answer of `GET /api/setup` is stubbed, and the page is mounted in a Suspense because it awaits it.
+
 let api: ReturnType<typeof vi.fn>;
 
 function answer(status: 'success' | 'error', data: unknown): void {
@@ -23,7 +24,7 @@ const tasu = (wrapper: Awaited<ReturnType<typeof open>>): string | undefined => 
 const UNCLAIMED = { status: 'UNCLAIMED', providers: [{ name: 'google', label: 'Google Workspace' }] };
 
 beforeEach(() => {
-  api = vi.fn(() => Promise.reject(Object.assign(new Error('refused'), { response: { headers: new Headers(), _data: { data: { code: 'INVALID_SETUP_CODE' } } } })));
+  api = vi.fn(() => Promise.reject(Object.assign(new Error('refused'), { response: { headers: new Headers(), _data: { data: { code: 'SETUP_CODE_INVALID' } } } })));
   Object.assign(globalThis, { useApi: () => api, definePageMeta: () => undefined });
 });
 afterEach(() => {
@@ -48,17 +49,25 @@ describe('the setup page on the sign-in frame', () => {
     wrapper.unmount();
   });
 
-  it('shows Tasu fixing when the code is missing or refused', async () => {
+  it('shows Tasu fixing when the code is missing', async () => {
     answer('success', UNCLAIMED);
     const wrapper = await open();
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.get('[data-testid="setup-error"]').text()).toBe(es.auth.setup.codeRequired);
     expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
+    wrapper.unmount();
+  });
+
+  it('shows Tasu fixing when the BFF refuses the code, from a page that was at work', async () => {
+    answer('success', UNCLAIMED);
+    const wrapper = await open();
+    expect(tasu(wrapper)).toBe('/brand/tasu-at-work.webp');
     await wrapper.get('input').setValue('ABCDE-FGHIJ');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(api).toHaveBeenCalledOnce();
+    expect(wrapper.get('[data-testid="setup-error"]').text()).toBe(es.errors.SETUP_CODE_INVALID);
     expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
     wrapper.unmount();
   });
