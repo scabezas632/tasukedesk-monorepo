@@ -31,7 +31,7 @@ test.describe('a session the API ended behind the panel', () => {
       await expect(page.getByTestId('agent-name')).toHaveCount(0);
       await expect(page.getByText(message('auth.login.endedTitle')), 'the page says the session ended').toBeVisible();
       await expect(page.locator('[data-part="tasu"]'), 'and Tasu rests').toHaveAttribute('src', '/brand/tasu-resting.webp');
-      await expect(page.locator('[data-part="greeting"]'), 'with no greeting of the hour').toHaveCount(0);
+      await expect(page.locator('[data-part="speech"]'), 'with no greeting of the hour').toHaveCount(0);
     });
 
     await test.step('its notice keeps one shape and its own tokens on both themes', async () => {

@@ -109,7 +109,7 @@ const pose = computed<TasuPose>(() => {
 });
 const tasuAlt = computed(() => (pose.value === 'resting' && ended.value ? t('auth.login.endedTitle') : undefined));
 /**
- * The greeting of the hour, only on the plain sign-in. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
+ * The greeting of the hour, only on the plain sign-in, said by Tasu in a speech bubble on the cover. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
  * a change of theme does not draw again.
  */
 const greeting = ref<string>();
@@ -123,13 +123,8 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
     :title="t('auth.login.title')"
     :pose="pose"
     :tasu-alt="tasuAlt"
+    :speech="greetingText"
   >
-    <template
-      v-if="greetingText"
-      #kicker
-    >
-      <span data-part="greeting">{{ greetingText }}</span>
-    </template>
     <template #notice>
       <UiNotice
         v-if="ended"

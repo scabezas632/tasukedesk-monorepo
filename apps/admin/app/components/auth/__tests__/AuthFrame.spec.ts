@@ -50,6 +50,20 @@ describe('the «Agenda abierta» frame of the screens before sign-in', () => {
     }
   });
 
+  it('lets Tasu say what the page gives it in a speech bubble on the cover, and leaves Tasu without alt so the words are read once', () => {
+    const wrapper = mount(AuthFrame, { props: { title: 'Iniciar sesión', pose: 'hello', speech: 'Arrancamos', now: THURSDAY } });
+    const cover = wrapper.get('[data-part="cover"]');
+    expect(cover.get('[data-part="speech"]').text()).toBe('Arrancamos');
+    expect(cover.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    expect(wrapper.get('main').find('[data-part="speech"]').exists(), 'never on the paper page').toBe(false);
+  });
+
+  it('draws no bubble when the page gives Tasu nothing to say', () => {
+    for (const pose of ['hello', 'fixing', 'resting'] as const) {
+      expect(mount(AuthFrame, { props: { title: 'x', pose, now: THURSDAY } }).find('[data-part="speech"]').exists(), pose).toBe(false);
+    }
+  });
+
   it('lets Tasu speak when the page gives it words', () => {
     const wrapper = mount(AuthFrame, { props: { title: 'Iniciar sesión', pose: 'hello', tasuAlt: 'Tasu te saluda.', now: THURSDAY } });
     expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('Tasu te saluda.');

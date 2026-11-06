@@ -73,7 +73,7 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
 
   it('greets nobody while it says so', async () => {
     const wrapper = await open({ signedOut: true });
-    expect(wrapper.find('[data-part="greeting"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="speech"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -83,9 +83,19 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
     wrapper.unmount();
     const again = await open();
     expect(again.find('[data-part="signed-out"]').exists()).toBe(false);
-    expect(again.find('[data-part="greeting"]').exists()).toBe(true);
+    expect(again.find('[data-part="speech"]').exists()).toBe(true);
     expect(tasu(again)).toBe('/brand/tasu-hello.webp');
     again.unmount();
+  });
+
+  it('greets on the plain sign-in from a speech bubble beside Tasu on the cover, read once, and no longer above the title', async () => {
+    const greetings = Object.values(es.auth.greeting).flatMap((slot) => Object.values(slot));
+    const wrapper = await open();
+    const speech = wrapper.get('[data-part="cover"]').get('[data-part="speech"]');
+    expect(greetings).toContain(speech.text());
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt'), 'the bubble says it: Tasu does not say it twice').toBe('');
+    expect(wrapper.find('[data-part="kicker"]').exists(), 'no eyebrow on the page').toBe(false);
+    wrapper.unmount();
   });
 
   it('is not said on a plain visit', async () => {
@@ -250,7 +260,7 @@ describe('the ways to sign in (proposal 2)', () => {
     expect(notice.text()).toContain(es.auth.login.providersFailed);
     expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
     expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
-    expect(wrapper.find('[data-part="greeting"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="speech"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="providers-loading"]').exists()).toBe(false);
     await wrapper.get('[data-part="providers-retry"]').trigger('click');
     expect(providers.refresh).toHaveBeenCalledOnce();
@@ -300,7 +310,7 @@ describe('the ways to sign in (proposal 2)', () => {
     expect(notice.get('.notice__title').text()).toBe(es.auth.login.noProvidersTitle);
     expect(notice.text()).toContain(es.auth.login.noProviders);
     expect(tasu(wrapper)).toBe('/brand/tasu-at-work.webp');
-    expect(wrapper.find('[data-part="greeting"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="speech"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="login-setup"]').exists(), 'the installation has an administrator').toBe(false);
     wrapper.unmount();
   });

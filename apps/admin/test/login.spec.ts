@@ -21,14 +21,56 @@ test.describe('the logo of the login page', () => {
   });
 });
 
+test.describe('the greeting in Tasu\'s speech bubble', () => {
+  test('fits beside the small Tasu of the strip at 320 px with every phrase, in light and in dark, and never moves the page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // measured at rest: the pop-in scales the bubble for its first 180 ms
+    await page.goto('/login');
+    const speech = page.locator('[data-part="cover"] [data-part="speech"]');
+    await expect(speech).toHaveText(GREETINGS);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined)); // the planner face is in, so the words have their real width
+    const title = page.getByRole('heading', { name: message('auth.login.title') });
+    const titleTop = (await title.boundingBox())?.y;
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
+      for (const key of GREETING_KEYS) {
+        const phrase = message(key);
+        // The page draws one phrase at random: write each one into the bubble to measure the longest too.
+        const fit = await page.evaluate((text) => {
+          const bubble = document.querySelector<HTMLElement>('[data-part="cover"] [data-part="speech"]');
+          const tasu = document.querySelector<HTMLElement>('[data-part="cover"] [data-part="tasu"]');
+          if (bubble === null || tasu === null) return undefined;
+          bubble.textContent = text;
+          const box = bubble.getBoundingClientRect();
+          const figure = tasu.getBoundingClientRect();
+          const words = document.createRange();
+          words.selectNodeContents(bubble);
+          const written = words.getBoundingClientRect();
+          const clipped = written.left < box.left || written.right > box.right || written.top < box.top || written.bottom > box.bottom; // the words leave the paper of the bubble
+          return { right: box.right, tasuLeft: figure.left, taller: box.height > figure.height, clipped, pageWidth: document.documentElement.scrollWidth };
+        }, phrase);
+        expect(fit, phrase).toBeDefined();
+        expect(fit?.right, `${theme}: «${phrase}» stays before Tasu`).toBeLessThanOrEqual(fit?.tasuLeft ?? 0);
+        expect(fit?.clipped, `${theme}: «${phrase}» is never clipped`).toBe(false);
+        expect(fit?.taller, `${theme}: «${phrase}» is no taller than Tasu, so the strip keeps the height it had before the bubble`).toBe(false);
+        expect(fit?.pageWidth, `${theme}: «${phrase}» adds no horizontal scroll`).toBeLessThanOrEqual(320);
+        expect((await title.boundingBox())?.y, `${theme}: «${phrase}» does not move the page`).toBe(titleTop);
+      }
+    }
+  });
+});
+
 test.describe('signing in through the identity provider', () => {
   test('an agent logs in, sees their name and logs out @smoke @critical', async ({ page }) => {
     await test.step('an anonymous visit is sent to the login page', async () => {
       await page.goto('/');
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
-      await expect(page.getByRole('img', { name: message('auth.login.hello') }), 'Tasu greets at the login').toBeVisible();
-      await expect(page.locator('[data-part="greeting"]'), 'a phrase of the hour above the title').toHaveText(GREETINGS);
+      await expect(page.locator('[data-part="tasu"]'), 'Tasu greets at the login').toHaveAttribute('src', '/brand/tasu-hello.webp');
+      const speech = page.locator('[data-part="cover"] [data-part="speech"]');
+      await expect(speech, 'a phrase of the hour in Tasu\'s speech bubble').toHaveText(GREETINGS);
+      await expect(page.locator('[data-part="tasu"]'), 'the bubble says it, so Tasu is not read a second time').toHaveAttribute('alt', '');
+      await expect(page.locator('[data-part="kicker"]'), 'no eyebrow above the title').toHaveCount(0);
     });
 
     await test.step('the provider identifies the agent and hands the token back', async () => {
@@ -63,14 +105,14 @@ test.describe('signing in through the identity provider', () => {
       await expect(notice).toContainText(message('auth.logout.doneTitle'));
       await expect(notice).toContainText(message('auth.logout.doneText'));
       await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-resting.webp');
-      await expect(page.locator('[data-part="greeting"]'), 'no greeting with it').toHaveCount(0);
+      await expect(page.locator('[data-part="speech"]'), 'no greeting with it').toHaveCount(0);
       await expect(page, 'nothing in the address could fake it').toHaveURL((url) => url.search === '');
     });
 
     await test.step('a reload drops it: the next visit greets again', async () => {
       await page.reload();
       await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
-      await expect(page.locator('[data-part="greeting"]')).toHaveText(GREETINGS);
+      await expect(page.locator('[data-part="speech"]')).toHaveText(GREETINGS);
       await expect(page.locator('[data-part="signed-out"]')).toHaveCount(0);
       await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-hello.webp');
     });
@@ -177,7 +219,7 @@ test.describe('the states of the sign-in', () => {
     await expect(notice).toContainText(message('auth.login.providersFailedTitle'));
     await expect(notice).toContainText(message('auth.login.providersFailed'));
     await expect(page.locator('[data-part="tasu"]'), 'Tasu fixes').toHaveAttribute('src', '/brand/tasu-fixing.webp');
-    await expect(page.locator('[data-part="greeting"]'), 'no greeting with an error').toHaveCount(0);
+    await expect(page.locator('[data-part="speech"]'), 'no greeting with an error').toHaveCount(0);
     await page.evaluate(() => Object.assign(window, { samePage: true }));
     await page.unroute('**/api/auth/providers');
     await page.getByRole('button', { name: message('common.retry') }).click();
