@@ -13,6 +13,7 @@ import { PermanentHandlerError } from '../../../../shared/application/permanent-
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { AgentAvatarBytes } from '../../../application/agent-avatar-bytes.js';
 import { EraseDeactivatedAgentProfile } from '../../../application/erase-deactivated-agent-profile.js';
+import { avatarKeyOf } from '../../../application/ports/agent-avatars.js';
 import { Agent } from '../../../domain/agent.js';
 import { EraseDeactivatedAgentProfileHandler } from '../erase-deactivated-agent-profile.handler.js';
 
@@ -53,7 +54,7 @@ describe('EraseDeactivatedAgentProfileHandler (ADR-0102 §9.2: identity.agent-de
     const avatar = expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
     expectOk(agent.deactivate(ctx));
     expectOk(await agents.save(agent));
-    await avatars.put({ tenantId: TEST_TENANT_ID, agentId: agent.id, version: avatar.version }, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
+    await avatars.put(avatarKeyOf(TEST_TENANT_ID, agent.id, avatar), { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
     agents.outbox.length = 0;
     await handler.handle(deactivated({ agentId: agent.id }));
     expect((await agents.findById(agent.id)).unwrap().toSnapshot().avatar).toBeNull();

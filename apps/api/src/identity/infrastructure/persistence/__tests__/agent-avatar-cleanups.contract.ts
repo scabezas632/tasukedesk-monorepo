@@ -33,6 +33,17 @@ export function agentAvatarCleanupsContract(make: () => Promise<{ readonly clean
       expect((await cleanups.oldest()).unwrap()).toEqual(at(2));
     });
 
+    it('keeps two attempts of one version apart by their storage id, and forgets one alone', async () => {
+      const first = { ...keyOf(ADA, 3), storageId: '00000000-0000-7000-8000-0000000000e1' };
+      const second = { ...keyOf(ADA, 3), storageId: '00000000-0000-7000-8000-0000000000e2' };
+      await cleanups.note(first, at(1));
+      await cleanups.note(second, at(2));
+      await cleanups.note(keyOf(ADA, 3), at(3));
+      expect(await cleanups.due(at(9), 10)).toEqual([first, second, keyOf(ADA, 3)]);
+      await cleanups.forget(first);
+      expect(await cleanups.due(at(9), 10)).toEqual([second, keyOf(ADA, 3)]);
+    });
+
     it('forgets a key, and forgetting one that is not there is no error', async () => {
       await cleanups.note(keyOf(ADA, 3), at(5));
       await cleanups.forget(keyOf(ADA, 3));

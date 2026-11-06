@@ -31,6 +31,19 @@ export function agentAvatarStoreContract(make: () => Promise<AgentAvatarStore> |
       expect(Buffer.from((await store.open(keyOf(2), 256)).unwrap())).toEqual(Buffer.from(avatarOf(9).webp256));
     });
 
+    // R3-sweep-version-reuse-race: a rolled-back attempt and the change committed later may share a version; their storage ids keep their bytes apart.
+    it('keeps two attempts of one version apart by their storage id, and deletes one alone', async () => {
+      const store = await make();
+      const rolledBack = { ...keyOf(2), storageId: '00000000-0000-7000-8000-0000000000e1' };
+      const committed = { ...keyOf(2), storageId: '00000000-0000-7000-8000-0000000000e2' };
+      await store.put(rolledBack, avatarOf(1));
+      await store.put(committed, avatarOf(2));
+      await store.delete(rolledBack);
+      expect((await store.open(rolledBack, 256)).isNone()).toBe(true);
+      expect(Buffer.from((await store.open(committed, 256)).unwrap())).toEqual(Buffer.from(avatarOf(2).webp256));
+      expect(Buffer.from((await store.open(committed, 64)).unwrap())).toEqual(Buffer.from(avatarOf(2).webp64));
+    });
+
     it('deletes both variants of one version only, and deleting what is not there is no error', async () => {
       const store = await make();
       await store.put(keyOf(2), avatarOf(1));

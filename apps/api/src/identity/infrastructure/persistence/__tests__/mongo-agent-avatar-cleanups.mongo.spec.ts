@@ -32,7 +32,7 @@ describe('MongoAgentAvatarCleanups', () => {
     expect(await cleanups.due(new Date(at.getTime() + 1), 10)).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => cleanups.due(new Date(at.getTime() + 1), 10))).toEqual([{ tenantId: OTHER_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000b1', version: 2 }]);
     const [stored] = await model.find({}).lean();
-    expect(Object.keys(stored ?? {}).sort()).toEqual(['_id', 'agentId', 'notedAt', 'tenantId', 'version']);
+    expect(Object.keys(stored ?? {}).sort()).toEqual(['_id', 'agentId', 'notedAt', 'storageId', 'tenantId', 'version']);
     expect(TEST_TENANT_ID).not.toBe(OTHER_TENANT_ID);
   });
 });

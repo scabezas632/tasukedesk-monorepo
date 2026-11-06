@@ -84,11 +84,27 @@ const MAX_TEXT = 255;
 // and the soft hyphen (U+00AD) only marks where a word may break.
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u;
+// A lone surrogate is no character at all (half of a pair cut away): with the `u` flag a whole pair is one code point, so only a lone half matches.
+const LONE_SURROGATE = /\p{Cs}/u;
+
+/**
+ * The longest start of `text` that fits a display name (255 UTF-16 code units), cut on a grapheme boundary: never through a surrogate pair, an emoji joined by
+ * ZWJ or a letter and its combining marks (R3-name-slice-surrogate).
+ */
+export function truncateDisplayName(text: string): string {
+  if (text.length <= MAX_TEXT) return text;
+  let cut = 0;
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    if (cut + segment.length > MAX_TEXT) break;
+    cut += segment.length;
+  }
+  return text.slice(0, cut);
+}
 
 /** ADR-0102 §3: whether `name`, once trimmed, may be an agent's display name. The one rule of a registration, a provisioning and a rename. */
 export function isValidDisplayName(name: string): boolean {
   const trimmed = name.trim();
-  return trimmed !== '' && trimmed.length <= MAX_TEXT && !CONTROL_CHARACTERS.test(trimmed);
+  return trimmed !== '' && trimmed.length <= MAX_TEXT && !CONTROL_CHARACTERS.test(trimmed) && !LONE_SURROGATE.test(trimmed);
 }
 
 /**
@@ -123,7 +139,7 @@ export class Agent extends AggregateRoot<string> {
    * link of the identity and the provisioning itself (ids and the provider only: never the e-mail, the name or the subject).
    */
   static provision(input: { readonly displayName: string; readonly email?: string | undefined; readonly identity: LinkedIdentity }, ctx: DomainContext): Result<Agent, InvalidAgentDataError> {
-    const registered = Agent.register({ displayName: input.displayName.trim().slice(0, MAX_TEXT), email: input.email }, ctx);
+    const registered = Agent.register({ displayName: truncateDisplayName(input.displayName.trim()), email: input.email }, ctx);
     if (registered.isErr()) return registered;
     const agent = registered.unwrap();
     const linked = agent.linkIdentity(input.identity, ctx);
@@ -189,7 +205,7 @@ export class Agent extends AggregateRoot<string> {
     // Newer than any version this agent ever had: each avatar got at least the version of the save that recorded it, so the stored version bounds the removed ones.
     const version = Math.max(this.version, this.lastAvatarVersion) + 1;
     this.lastAvatarVersion = version;
-    const avatar = { version };
+    const avatar = { version, storageId: ctx.nextId() }; // a fresh id per attempt, even when a rolled-back one took this version
     this.state = { ...this.state, avatar };
     this.emit(AGENT_AVATAR_CHANGED, { avatarVersion: version, source: source.kind, ...(source.kind === 'PROVIDER' ? { provider: source.provider } : {}) }, ctx);
     return Ok(avatar);

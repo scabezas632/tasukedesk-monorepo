@@ -8,6 +8,7 @@ import type { AgentAvatar } from '../domain/agent-avatar.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
 import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
+import { avatarKeyOf } from './ports/agent-avatars.js';
 import { loadAgent } from './load-agent.js';
 
 export interface EraseDeactivatedAgentProfileCommand {
@@ -50,7 +51,7 @@ export class EraseDeactivatedAgentProfile {
       return Ok(undefined);
     });
     if (result.isErr()) return result;
-    if (removed !== undefined) await this.bytes.discard({ tenantId: command.tenantId, agentId: removed.agentId, version: removed.avatar.version });
+    if (removed !== undefined) await this.bytes.discard(avatarKeyOf(command.tenantId, removed.agentId, removed.avatar));
     return Ok({ erased });
   }
 }

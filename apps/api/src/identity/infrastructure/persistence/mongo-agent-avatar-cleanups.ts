@@ -13,17 +13,17 @@ export class MongoAgentAvatarCleanups implements AgentAvatarCleanups {
   constructor(private readonly rows: TenantScopedCollection<AgentAvatarCleanupDoc>) {}
 
   async note(key: AgentAvatarKey, at: Date): Promise<void> {
-    await this.rows.updateOne({ agentId: toBinary(key.agentId), version: key.version }, { $min: { notedAt: at } }, { upsert: true });
+    await this.rows.updateOne(filterOf(key), { $min: { notedAt: at } }, { upsert: true });
   }
 
   async due(before: Date, limit: number): Promise<AgentAvatarKey[]> {
     const tenantId = this.rows.tenantId();
     const docs = await this.rows.find({ notedAt: { $lt: before } }, { sort: { notedAt: 1 }, limit });
-    return docs.map((doc) => ({ tenantId, agentId: fromBinary(doc.agentId), version: doc.version }));
+    return docs.map((doc) => ({ tenantId, agentId: fromBinary(doc.agentId), version: doc.version, ...(doc.storageId == null ? {} : { storageId: doc.storageId }) }));
   }
 
   async forget(key: AgentAvatarKey): Promise<void> {
-    await this.rows.deleteOne({ agentId: toBinary(key.agentId), version: key.version });
+    await this.rows.deleteOne(filterOf(key));
   }
 
   async oldest(): Promise<Option<Date>> {
@@ -31,3 +31,6 @@ export class MongoAgentAvatarCleanups implements AgentAvatarCleanups {
     return doc === null ? None : Some(doc.notedAt);
   }
 }
+
+/** A key without a storage id matches the row without one (`null` matches a missing field). */
+const filterOf = (key: AgentAvatarKey): Record<string, unknown> => ({ agentId: toBinary(key.agentId), version: key.version, storageId: key.storageId ?? null });

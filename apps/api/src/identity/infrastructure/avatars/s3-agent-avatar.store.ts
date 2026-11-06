@@ -5,6 +5,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AgentAvatarKey, AgentAvatarStore, NormalizedAvatar } from '../../application/ports/agent-avatars.js';
+import { avatarObjectNameOf } from './avatar-object-name.js';
 import { AVATAR_SIZES } from '../../domain/agent-avatar.js';
 import type { AvatarSize } from '../../domain/agent-avatar.js';
 
@@ -67,7 +68,7 @@ export class S3AgentAvatarStore implements AgentAvatarStore {
   /** The key of one variant. The agent id is canonicalized: a value that is not an id never reaches a key (it would be a path of somebody's choosing). */
   private objectKeyOf(key: AgentAvatarKey, size: AvatarSize): string {
     const agentId = canonicalUuid(key.agentId);
-    if (agentId === undefined || !Number.isSafeInteger(key.version) || key.version < 1) throw new TypeError('An avatar key is an agent id and a positive version');
-    return [this.options.prefix, key.tenantId, 'avatars', agentId, `${key.version}-${size}`].filter((segment) => segment !== '').join('/');
+    if (agentId === undefined) throw new TypeError('An avatar key is an agent id and a positive version');
+    return [this.options.prefix, key.tenantId, 'avatars', agentId, avatarObjectNameOf(key, size)].filter((segment) => segment !== '').join('/');
   }
 }

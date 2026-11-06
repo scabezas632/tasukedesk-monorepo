@@ -1,14 +1,30 @@
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { AvatarSize } from '../../domain/agent-avatar.js';
+import type { AgentAvatar, AvatarSize } from '../../domain/agent-avatar.js';
 import type { AvatarTooLargeError, InvalidAvatarImageError, ProviderPictureUnavailableError, UnsupportedAvatarTypeError } from '../../domain/agent-profile.errors.js';
 
-/** Where one version of an agent's image is kept (ADR-0102 §2.4): the tenant, the agent and the version name it, never a person's data. */
+/**
+ * Where one version of an agent's image is kept (ADR-0102 §2.4): the tenant, the agent, the version and the attempt that wrote it (`storageId`) name it, never a
+ * person's data. Two keys are the same bytes only when all four match; a key without `storageId` is an avatar stored before it existed.
+ */
 export interface AgentAvatarKey {
   readonly tenantId: TenantId;
   readonly agentId: string;
   readonly version: number;
+  readonly storageId?: string;
 }
+
+/** The key of the bytes an avatar of the agent names. */
+export const avatarKeyOf = (tenantId: TenantId, agentId: string, avatar: AgentAvatar): AgentAvatarKey => ({
+  tenantId,
+  agentId,
+  version: avatar.version,
+  ...(avatar.storageId === undefined ? {} : { storageId: avatar.storageId }),
+});
+
+/** Whether a key names the bytes of this avatar (the sweep keeps them). */
+export const namesAvatar = (key: AgentAvatarKey, avatar: AgentAvatar | null | undefined): boolean =>
+  avatar != null && avatar.version === key.version && avatar.storageId === key.storageId;
 
 /** The normalized variants of one image (ADR-0102 §2.3): square WebP, metadata stripped. The original is never kept. */
 export interface NormalizedAvatar {

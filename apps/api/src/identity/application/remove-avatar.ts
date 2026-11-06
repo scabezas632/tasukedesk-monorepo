@@ -12,6 +12,7 @@ import type { AgentRepository } from '../domain/agent.repository.js';
 import { InvalidAgentDataError } from '../domain/identity.errors.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError } from '../domain/identity.errors.js';
 import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
+import { avatarKeyOf } from './ports/agent-avatars.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
 
@@ -38,7 +39,7 @@ async function removeAvatar(
     return Ok(undefined);
   });
   if (result.isErr()) return result;
-  if (removed !== undefined) await deps.bytes.discard({ tenantId: ctx.tenantId, agentId: owner, version: removed.version });
+  if (removed !== undefined) await deps.bytes.discard(avatarKeyOf(ctx.tenantId, owner, removed));
   return Ok({ removed: removed !== undefined });
 }
 

@@ -52,7 +52,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
     if (doc === null) return None;
     return Some(Agent.fromSnapshot({
       id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc),
-      avatar: doc.avatar == null ? null : { version: doc.avatar.version },
+      avatar: doc.avatar == null ? null : { version: doc.avatar.version, ...(doc.avatar.storageId == null ? {} : { storageId: doc.avatar.storageId }) },
       preferences: doc.preferences, // the domain restores it leniently: absent or unknown values read as the defaults
     }));
   }
@@ -76,7 +76,7 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       tenantAdmin: s.tenantAdmin,
       identities: s.identities.map((i) => ({ provider: i.provider, subject: i.subject })),
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
-      avatar: s.avatar === null ? null : { version: s.avatar.version },
+      avatar: s.avatar === null ? null : { version: s.avatar.version, ...(s.avatar.storageId === undefined ? {} : { storageId: s.avatar.storageId }) },
       // A plain copy (the domain's objects are frozen); the notification choices are sparse, only what differs from the default.
       preferences: JSON.parse(JSON.stringify(s.preferences)) as Record<string, unknown>,
     };

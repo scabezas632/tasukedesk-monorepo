@@ -39,6 +39,7 @@ import { IdentityAlreadyLinkedError, InsufficientRoleError, InvalidAgentDataErro
 import { AgentProfilePolicy } from '../agent-profile.policy.js';
 import { AgentAvatarBytes, ORPHAN_AVATAR_GRACE_MS, SWEEP_ORPHAN_AVATARS_TASK } from '../agent-avatar-bytes.js';
 import { ChangeOwnAvatar } from '../change-own-avatar.js';
+import { avatarKeyOf } from '../ports/agent-avatars.js';
 import { EraseDeactivatedAgentProfile } from '../erase-deactivated-agent-profile.js';
 import { SweepOrphanAgentAvatars } from '../sweep-orphan-agent-avatars.js';
 import { LinkOwnIdentity } from '../link-own-identity.js';
@@ -163,7 +164,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       const done = expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
       // The version is the one of the save that records it (the agent was saved once already): never reused, as the served URL carries it.
       expect(done).toEqual({ avatarVersion: 2 });
-      expect((await stored(ada)).avatar).toEqual({ version: 2 });
+      expect((await stored(ada)).avatar).toEqual({ version: 2, storageId: expect.any(String) });
       expect(avatars.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
       expect(agents.outbox.map((e) => [e.type, e.payload])).toEqual([['identity.agent-avatar-changed', { agentId: ada.id, avatarVersion: 2, source: 'UPLOAD' }]]);
     });
@@ -180,7 +181,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
       avatars.failDeletes = true;
       expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
-      expect((await stored(ada)).avatar).toEqual({ version: 3 });
+      expect((await stored(ada)).avatar).toEqual({ version: 3, storageId: expect.any(String) });
       // R4: the class of the fault, never its message (which may echo a key or a host).
       expect(logger.warnings).toEqual([{ event: 'agent_avatar_delete_failed', fields: { agentId: ada.id, avatarVersion: 2, cause: 'Error' } }]);
       expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
@@ -218,7 +219,7 @@ describe('agent profile use cases (ADR-0102)', () => {
         afterCommit: (callback) => callback(),
       };
       const done = expectOk(await changeAvatar(retrying).execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
-      expect((await stored(ada)).avatar).toEqual({ version: done.avatarVersion });
+      expect((await stored(ada)).avatar).toEqual({ version: done.avatarVersion, storageId: expect.any(String) });
       expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
       expect(avatars.keys()).toContain(`${TEST_TENANT_ID}/${ada.id}/${done.avatarVersion}`);
     });
@@ -331,7 +332,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       const root = await anAgent([], { tenantAdmin: true });
       expectErr(await removeOther().execute({ actor: actorOf(grace), agentId: ada.id, reason: 'INAPPROPRIATE' }), InsufficientRoleError);
       expect(expectErr(await removeOther().execute({ actor: actorOf(root, true), agentId: ada.id, reason: 'she is rude' }), InvalidAgentDataError).field).toBe('reason');
-      expect((await stored(ada)).avatar).toEqual({ version: 2 });
+      expect((await stored(ada)).avatar).toEqual({ version: 2, storageId: expect.any(String) });
     });
   });
 
@@ -389,7 +390,7 @@ describe('agent profile use cases (ADR-0102)', () => {
       avatars.failDeletes = true;
       const current = expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
       avatars.failDeletes = false;
-      await cleanups.note({ tenantId: TEST_TENANT_ID, agentId: ada.id, version: current.avatarVersion }, clock.now()); // a stale note of the current version
+      await cleanups.note(avatarKeyOf(TEST_TENANT_ID, ada.id, (await stored(ada)).avatar!), clock.now()); // a stale note of the current image
       expect((await sweep().execute(TEST_TENANT_ID)).kind).toBe('RESCHEDULED');
       expect(avatars.keys()).toHaveLength(2); // nothing is judged before its grace
       clock.advance(PAST_GRACE);

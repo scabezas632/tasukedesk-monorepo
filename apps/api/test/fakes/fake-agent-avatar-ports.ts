@@ -5,22 +5,25 @@ import type { AvatarTooLargeError, UnsupportedAvatarTypeError } from '../../src/
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 
-const keyOf = (key: AgentAvatarKey): string => `${key.tenantId}/${key.agentId}/${key.version}`;
+/** Identifies the stored bytes: every member of the key, the storage id included. */
+const keyOf = (key: AgentAvatarKey): string => `${key.tenantId}/${key.agentId}/${key.version}/${key.storageId ?? ''}`;
+/** What `keys()` shows: `tenant/agent/version` (the storage id is random per attempt; tests that need it open the key). */
+const shownOf = (key: AgentAvatarKey): string => `${key.tenantId}/${key.agentId}/${key.version}`;
 
 /** The agents' images in memory, keyed like the real stores. `failDeletes` / `failPuts` make `delete` / `put` throw, as a store that is down would. */
 export class InMemoryAgentAvatarStore implements AgentAvatarStore {
-  private readonly rows = new Map<string, NormalizedAvatar>();
+  private readonly rows = new Map<string, { key: AgentAvatarKey; avatar: NormalizedAvatar }>();
   failDeletes = false;
   failPuts = false;
 
   put(key: AgentAvatarKey, avatar: NormalizedAvatar): Promise<void> {
     if (this.failPuts) return Promise.reject(new Error('avatar store unavailable'));
-    this.rows.set(keyOf(key), avatar);
+    this.rows.set(keyOf(key), { key, avatar });
     return Promise.resolve();
   }
 
   open(key: AgentAvatarKey, size: AvatarSize): Promise<Option<Uint8Array>> {
-    const row = this.rows.get(keyOf(key));
+    const row = this.rows.get(keyOf(key))?.avatar;
     return Promise.resolve(row === undefined ? None : Some(size === 64 ? row.webp64 : row.webp256));
   }
 
@@ -32,7 +35,7 @@ export class InMemoryAgentAvatarStore implements AgentAvatarStore {
 
   /** The keys stored, `tenant/agent/version`, sorted. */
   keys(): string[] {
-    return [...this.rows.keys()].sort();
+    return [...this.rows.values()].map((row) => shownOf(row.key)).sort();
   }
 }
 
@@ -89,6 +92,6 @@ export class InMemoryAgentAvatarCleanups implements AgentAvatarCleanups {
 
   /** The keys noted, `tenant/agent/version`, sorted. */
   keys(): string[] {
-    return [...this.rows.keys()].sort();
+    return [...this.rows.values()].map((row) => shownOf(row.key)).sort();
   }
 }

@@ -6,7 +6,7 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
-import { Agent } from '../domain/agent.js';
+import { Agent, truncateDisplayName } from '../domain/agent.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { formatSetupCode, normalizeSetupCode } from '../domain/setup-code.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
@@ -113,7 +113,7 @@ export class ClaimInstallation {
         agent.grantTenantAdmin(ctx);
       } else {
         const email = claims.emailVerified ? claims.email : undefined;
-        const registered = Agent.register({ displayName: displayNameOf(claims, provider.slug).slice(0, 255), email, tenantAdmin: true }, ctx);
+        const registered = Agent.register({ displayName: truncateDisplayName(displayNameOf(claims, provider.slug)), email, tenantAdmin: true }, ctx);
         if (registered.isErr()) return Err('INVALID_CLAIMS');
         agent = registered.unwrap();
         if (agent.linkIdentity({ provider: provider.slug, subject: claims.subject }, ctx).isErr()) return Err('INVALID_CLAIMS');

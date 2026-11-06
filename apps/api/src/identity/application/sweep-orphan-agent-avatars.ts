@@ -4,6 +4,7 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { ORPHAN_AVATAR_GRACE_MS } from './agent-avatar-bytes.js';
+import { namesAvatar } from './ports/agent-avatars.js';
 import type { AgentAvatarCleanups, AgentAvatarStore } from './ports/agent-avatars.js';
 
 /** How many noted keys one run looks at before it lets another task run (it is rescheduled at once when there are more). */
@@ -13,7 +14,7 @@ export const SWEEP_IDLE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * ADR-0102 §9.3: deletes the avatar bytes that no agent names, in the tenant of the run. For each key noted longer than the grace ago: when it is the agent's
- * current version, the row is dropped and the bytes kept; otherwise (another version, no image, no agent) the bytes are deleted, then the row. Idempotent: a store
+ * current image (version and storage id), the row is dropped and the bytes kept; otherwise (another version, no image, no agent) the bytes are deleted, then the row. Idempotent: a store
  * that fails throws, the row stays, and the task is retried. Never by age while the version is current (§9.3).
  */
 export class SweepOrphanAgentAvatars {
@@ -34,8 +35,8 @@ export class SweepOrphanAgentAvatars {
     let deleted = 0;
     for (const key of due) {
       const agent = await agents.findById(key.agentId);
-      const current = agent.isSome() ? agent.unwrap().toSnapshot().avatar?.version : undefined;
-      if (current !== key.version) {
+      // The same version is not enough: a rolled-back attempt and a later committed change may share it, never their storage id (R3-sweep-version-reuse-race).
+      if (!namesAvatar(key, agent.isSome() ? agent.unwrap().toSnapshot().avatar : null)) {
         await store.delete({ ...key, tenantId });
         deleted += 1;
       }

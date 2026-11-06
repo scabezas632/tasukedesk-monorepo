@@ -5,7 +5,7 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { IdentityAlreadyLinkedError, InvalidAgentDataError } from '../domain/identity.errors.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import { Agent, isValidDisplayName } from '../domain/agent.js';
+import { Agent, isValidDisplayName, truncateDisplayName } from '../domain/agent.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { ProviderKind } from '../domain/agent-identity-provider.js';
 import type { OidcSettings } from '../domain/agent-identity-provider.js';
@@ -40,7 +40,8 @@ export function provisionableDomainOf(settings: OidcSettings, claims: IdTokenCla
  * part of the e-mail under the same rule, else the provider (a slug, always valid).
  */
 export function displayNameOf(claims: IdTokenClaims, provider: string): string {
-  const name = claims.name?.trim().slice(0, 255);
+  const trimmed = claims.name?.trim();
+  const name = trimmed === undefined ? undefined : truncateDisplayName(trimmed).trim();
   if (name !== undefined && isValidDisplayName(name)) return name;
   const local = claims.email?.split('@')[0]?.trim();
   return local !== undefined && isValidDisplayName(local) ? local : provider;

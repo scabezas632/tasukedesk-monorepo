@@ -5,7 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AVATAR_MAX_SOURCE_BYTES, AVATAR_MAX_UPLOAD_BYTES, avatarImageTypeOf, offersProviderPicture } from '../domain/agent-avatar.js';
-import type { AgentAvatar, AvatarSource } from '../domain/agent-avatar.js';
+import type { AvatarSource } from '../domain/agent-avatar.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AvatarTooLargeError, ProviderPictureUnavailableError, UnsupportedAvatarTypeError } from '../domain/agent-profile.errors.js';
 import type { InvalidAvatarImageError, SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
@@ -14,6 +14,7 @@ import type { AgentNotFoundError, IdentityAlreadyLinkedError } from '../domain/i
 import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
+import { avatarKeyOf } from './ports/agent-avatars.js';
 import type { AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NormalizedAvatar, ProviderPictureFetcher } from './ports/agent-avatars.js';
 
 /** The image: the bytes the browser already cropped (§2.1), or the picture claim of the session's provider (§2.7), which the caller read at sign-in. */
@@ -89,14 +90,13 @@ export class ChangeOwnAvatar {
 
   private async store(command: ChangeOwnAvatarCommand, origin: AvatarSource, normalized: NormalizedAvatar): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const keyOf = (agentId: string, avatar: AgentAvatar): AgentAvatarKey => ({ tenantId: ctx.tenantId, agentId, version: avatar.version });
-    const written: AgentAvatarKey[] = []; // every attempt's key: the driver may re-run the work after a transient error, with another version
+    const written: AgentAvatarKey[] = []; // every attempt's key: the driver may re-run the work after a transient error, and each attempt has its own storage id
     let committed: AgentAvatarKey | undefined;
     let replaced: AgentAvatarKey | undefined;
     // A key no committed agent names (a failed attempt, a rolled-back put) goes to the sweep, never deleted here: only the sweep can tell it from a version a
     // concurrent change committed since (R4-orphan-avatar-on-uow-retry, R3-unproved-save-failure-cleanup).
     const leaveUnnamed = async (kept: AgentAvatarKey | undefined): Promise<void> => {
-      for (const key of written) if (key.version !== kept?.version) await this.bytes.leaveForSweep(key);
+      for (const key of written) if (key !== kept) await this.bytes.leaveForSweep(key);
     };
     let outcome: Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>;
     try {
@@ -111,11 +111,11 @@ export class ChangeOwnAvatar {
         // and the commit, after the put, still never names missing bytes.
         const saved = await this.agents.save(agent);
         if (saved.isErr()) return saved;
-        const key = keyOf(agent.id, avatar);
+        const key = avatarKeyOf(ctx.tenantId, agent.id, avatar);
         written.push(key);
         await this.avatars.put(key, normalized); // a fault throws: the transaction rolls back
         committed = key;
-        replaced = previous === null ? undefined : keyOf(agent.id, previous);
+        replaced = previous === null ? undefined : avatarKeyOf(ctx.tenantId, agent.id, previous);
         return Ok({ avatarVersion: avatar.version });
       });
     } catch (fault) {

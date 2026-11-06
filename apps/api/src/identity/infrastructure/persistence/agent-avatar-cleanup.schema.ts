@@ -9,6 +9,8 @@ export interface AgentAvatarCleanupDoc {
   tenantId: Binary;
   agentId: Binary;
   version: number;
+  /** The attempt that wrote the bytes; absent (null) for a key stored before storage ids existed. */
+  storageId?: string | null;
   /** When the version was first noted; the sweep judges it once its grace is over. */
   notedAt: Date;
 }
@@ -18,12 +20,13 @@ export const AgentAvatarCleanupSchema = new Schema<AgentAvatarCleanupDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     agentId: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
+    storageId: { type: String, required: false },
     notedAt: { type: Date, required: true },
   },
   { collection: AGENT_AVATAR_CLEANUPS_COLLECTION, versionKey: false, timestamps: false },
 );
 
-// One row per version of an agent: noting it again keeps the earliest date.
-AgentAvatarCleanupSchema.index({ tenantId: 1, agentId: 1, version: 1 }, { unique: true });
+// One row per stored attempt of an agent: noting it again keeps the earliest date.
+AgentAvatarCleanupSchema.index({ tenantId: 1, agentId: 1, version: 1, storageId: 1 }, { unique: true });
 // The sweep reads the oldest rows of its tenant first.
 AgentAvatarCleanupSchema.index({ tenantId: 1, notedAt: 1 });

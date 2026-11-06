@@ -57,7 +57,7 @@ describe('Agent profile (ADR-0102)', () => {
       expect(first.version).toBe(1);
       const second = expectOk(agent.changeAvatar({ kind: 'PROVIDER', provider: 'acme-sso' }, ctx));
       expect(second.version).toBe(2);
-      expect(agent.toSnapshot().avatar).toEqual({ version: 2 });
+      expect(agent.toSnapshot().avatar).toEqual({ version: 2, storageId: expect.any(String) });
       expect(events(agent)).toEqual([
         ['identity.agent-avatar-changed', { agentId: agent.id, avatarVersion: 1, source: 'UPLOAD' }],
         ['identity.agent-avatar-changed', { agentId: agent.id, avatarVersion: 2, source: 'PROVIDER', provider: 'acme-sso' }],
@@ -76,7 +76,7 @@ describe('Agent profile (ADR-0102)', () => {
       const agent = registered();
       expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
       quiet(agent);
-      expect(expectOk(agent.removeAvatar(ctx)).unwrap()).toEqual({ version: 1 });
+      expect(expectOk(agent.removeAvatar(ctx)).unwrap()).toEqual({ version: 1, storageId: expect.any(String) });
       expect(agent.toSnapshot().avatar).toBeNull();
       expect(events(agent)).toEqual([['identity.agent-avatar-removed', { agentId: agent.id, avatarVersion: 1 }]]);
       quiet(agent);
@@ -164,6 +164,8 @@ describe('Agent profile (ADR-0102)', () => {
       ['a right-to-left override (U+202E)', 'Ada\u202Eecalevol'],
       ['a zero-width space (U+200B)', 'Ada\u200BLovelace'],
       ['a byte order mark inside the name (U+FEFF)', 'Ada\uFEFFLovelace'],
+      ['a lone high surrogate (R3-name-slice-surrogate)', 'Ada\uD83D'],
+      ['a lone low surrogate', 'Ada\uDE00Lovelace'],
     ])('refuses to register or provision an agent whose name holds %s', (_, name) => {
       expect(expectErr(Agent.register({ displayName: name }, ctx), InvalidAgentDataError).field).toBe('displayName');
       expect(expectErr(Agent.provision({ displayName: name, identity: IDENTITY }, ctx), InvalidAgentDataError).field).toBe('displayName');
@@ -201,7 +203,7 @@ describe('Agent profile (ADR-0102)', () => {
     it('takes the image away and resets every preference, recording the version and the keys only', () => {
       const agent = deactivatedWithProfile();
       const erased = expectOk(agent.eraseProfile(ctx));
-      expect(erased.unwrap()).toEqual({ version: 1 });
+      expect(erased.unwrap()).toEqual({ version: 1, storageId: expect.any(String) });
       expect(agent.toSnapshot()).toMatchObject({ avatar: null, preferences: DEFAULT_AGENT_PREFERENCES, displayName: 'Ada' });
       expect(events(agent)).toEqual([
         ['identity.agent-avatar-removed', { agentId: agent.id, avatarVersion: 1 }],
@@ -223,7 +225,7 @@ describe('Agent profile (ADR-0102)', () => {
       expectOk(agent.reactivate(ctx));
       quiet(agent);
       expect(expectOk(agent.eraseProfile(ctx)).isNone()).toBe(true);
-      expect(agent.toSnapshot().avatar).toEqual({ version: 1 });
+      expect(agent.toSnapshot().avatar).toEqual({ version: 1, storageId: expect.any(String) });
       expect(events(agent)).toEqual([]);
     });
   });

@@ -136,6 +136,16 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(stored()[0]?.displayName).toBe(expected);
   });
 
+  // R3-name-slice-surrogate: a name claim over 255 is cut on a grapheme boundary, never through a surrogate pair or a joined emoji.
+  it.each([
+    ['an emoji pair astride the cut', `${'a'.repeat(254)}\u{1F600}tail`, 'a'.repeat(254)],
+    ['a zero-width joiner sequence astride the cut', `${'a'.repeat(252)}\u{1F469}\u200D\u{1F4BB}`, 'a'.repeat(252)],
+    ['a name of exactly 255', 'b'.repeat(255), 'b'.repeat(255)],
+  ])('keeps a long name claim, cut whole, when %s', async (_, name, expected) => {
+    await signIn(provider(), claims({ name }));
+    expect(stored()[0]?.displayName).toBe(expected);
+  });
+
   // F51 (c): every outcome of JIT says why in the log, a constant and the provider only (never the e-mail or the name); what is not expected is no refusal.
   it.each<[string, () => Promise<unknown>, string]>([
     ['a provisioning', () => signIn(provider(), claims()), 'PROVISIONED'],

@@ -7,6 +7,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AgentAvatarKey, AgentAvatarStore, NormalizedAvatar } from '../../application/ports/agent-avatars.js';
+import { avatarObjectNameOf } from './avatar-object-name.js';
 import { AVATAR_SIZES } from '../../domain/agent-avatar.js';
 import type { AvatarSize } from '../../domain/agent-avatar.js';
 
@@ -17,7 +18,7 @@ type Bucket = InstanceType<typeof mongo.GridFSBucket>;
 
 /**
  * The agents' images in GridFS (ADR-0102 §2.4), in the database where the organization lives, in a bucket of their own (never the attachments' one, nor their
- * retention). One file per variant, named `<agent id>/<version>-<size>` (ids only), with the organization, the agent, the version and the size in its metadata;
+ * retention). One file per variant, named `<agent id>/<version>.<storage id>-<size>` (ids only), with the organization, the agent, the version and the size in its metadata;
  * every read and delete filters on the organization too, as the tenant chokepoint does for the collections (GridFS needs the raw database: a listed exception).
  */
 export class GridFsAgentAvatarStore implements AgentAvatarStore {
@@ -28,8 +29,8 @@ export class GridFsAgentAvatarStore implements AgentAvatarStore {
     const bucket = await this.bucketOf(key);
     for (const size of AVATAR_SIZES) {
       await this.remove(bucket, key, agentId, size); // a re-run unit of work writes the same key again
-      const upload = bucket.openUploadStream(fileNameOf(agentId, key.version, size), {
-        metadata: { tenantId: toBinary(key.tenantId), agentId: toBinary(agentId), version: key.version, size, contentType: 'image/webp' },
+      const upload = bucket.openUploadStream(fileNameOf(agentId, key, size), {
+        metadata: { tenantId: toBinary(key.tenantId), agentId: toBinary(agentId), version: key.version, ...(key.storageId === undefined ? {} : { storageId: key.storageId }), size, contentType: 'image/webp' },
       });
       try {
         upload.end(Buffer.from(size === 64 ? avatar.webp64 : avatar.webp256));
@@ -77,14 +78,15 @@ export class GridFsAgentAvatarStore implements AgentAvatarStore {
 
 function agentIdOf(key: AgentAvatarKey): string {
   const agentId = canonicalUuid(key.agentId);
-  if (agentId === undefined || !Number.isSafeInteger(key.version) || key.version < 1) throw new TypeError('An avatar key is an agent id and a positive version');
+  if (agentId === undefined) throw new TypeError('An avatar key is an agent id and a positive version');
+  avatarObjectNameOf(key, 64); // refuses a version or a storage id that cannot name bytes
   return agentId;
 }
 
-const fileNameOf = (agentId: string, version: number, size: AvatarSize): string => `${agentId}/${version}-${size}`;
+const fileNameOf = (agentId: string, key: AgentAvatarKey, size: AvatarSize): string => `${agentId}/${avatarObjectNameOf(key, size)}`;
 
 const filterOf = (key: AgentAvatarKey, agentId: string, size: AvatarSize): Record<string, unknown> => ({
-  filename: fileNameOf(agentId, key.version, size),
+  filename: fileNameOf(agentId, key, size),
   'metadata.tenantId': toBinary(key.tenantId),
 });
 
