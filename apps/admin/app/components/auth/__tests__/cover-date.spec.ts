@@ -17,6 +17,10 @@ describe('the date on the cover of the sign-in frame', () => {
     expect(coverDate(lateEvening, 'es', 'America/Santiago')).toMatchObject({ iso: '2026-11-05', day: '5', weekday: 'jueves' });
   });
 
+  it('writes the ISO day in Latin digits whatever the language', () => {
+    expect(coverDate(THURSDAY, 'ar-EG', 'UTC').iso).toBe('2026-11-05');
+  });
+
   it('writes a short month without its dot', () => {
     expect(coverDate(Date.parse('2026-09-15T12:00:00Z'), 'es', 'UTC').shortMonth).toBe('sept');
   });

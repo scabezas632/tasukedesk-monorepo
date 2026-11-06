@@ -14,10 +14,17 @@ export function coverDate(now: number, locale: string, timeZone?: string): Cover
   const zone = timeZone === undefined ? {} : { timeZone };
   const part = (options: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(locale, { ...options, ...zone }).format(date);
   return {
-    iso: new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...zone }).format(date),
+    iso: isoDay(date, zone),
     day: part({ day: 'numeric' }),
     month: part({ month: 'long' }),
     shortMonth: part({ month: 'short' }).replace(/\./g, ''), // es-ES writes "nov." in some engines and "nov" in others: one spelling
     weekday: part({ weekday: 'long' }),
   };
+}
+
+/** `YYYY-MM-DD` from the parts of the day in the zone, in Latin digits whatever the locale: built from the parts, never from how one locale happens to write a date. */
+function isoDay(date: Date, zone: Intl.DateTimeFormatOptions): string {
+  const parts = new Intl.DateTimeFormat('en', { year: 'numeric', month: '2-digit', day: '2-digit', numberingSystem: 'latn', ...zone }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes): string => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
 }
