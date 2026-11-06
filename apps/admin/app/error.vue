@@ -25,16 +25,26 @@ function hasSession(): boolean {
   }
 }
 
-const view = errorPage(props.error, hasSession(), typeof window === 'undefined' ? undefined : window.location.pathname);
-const title = computed(() => t(`errorPage.${view.kind}.title`));
-const code = computed(() => (view.path === undefined ? t('errorPage.code', { status: view.status }) : `${t('errorPage.code', { status: view.status })} · ${view.path}`));
+const signedIn = hasSession();
+/** Follows the prop: a retry or a way out that fails again hands this page a new error, maybe with another status. */
+const view = computed(() => errorPage(props.error, signedIn, typeof window === 'undefined' ? undefined : window.location.pathname));
+const title = computed(() => t(`errorPage.${view.value.kind}.title`));
+const code = computed(() => {
+  const status = t('errorPage.code', { status: view.value.status });
+  return view.value.path === undefined ? status : `${status} · ${view.value.path}`;
+});
 useHead({ title: () => title.value });
 
 /** Every way out clears the error first: Nuxt keeps showing this page until it does. The retry shows the page again from the start, which runs everything that failed once more. */
-const leave = (): Promise<void> => clearError({ redirect: view.exit.to });
+const leave = (): Promise<void> => clearError({ redirect: view.value.exit.to });
 async function retry(): Promise<void> {
-  await clearError();
-  window.location.reload();
+  try {
+    await clearError();
+  } catch {
+    // Nothing to do: the reload below shows the page again from the start whatever clearing the error answered.
+  } finally {
+    window.location.reload();
+  }
 }
 </script>
 

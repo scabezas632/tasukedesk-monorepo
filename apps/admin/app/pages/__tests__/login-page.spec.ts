@@ -5,6 +5,7 @@ import { defineComponent, h, ref, Suspense } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import LoginPage from '../login.vue';
+import { SIGNED_OUT_STATE } from '../../utils/logout';
 
 // The sign-in page outside Nuxt: the providers are stubbed, `useState` is a plain map (the in-memory state of the SPA) and the query is the route's.
 
@@ -37,7 +38,7 @@ afterEach(() => {
 });
 
 async function open(flags: { signedOut?: boolean; ended?: boolean } = {}) {
-  if (flags.signedOut) state.set('signed-out', ref(true));
+  if (flags.signedOut) state.set(SIGNED_OUT_STATE, ref(true));
   if (flags.ended) state.set('session-ended', ref(true));
   const host = defineComponent({ render: () => h(Suspense, null, { default: () => h(LoginPage) }) });
   const wrapper = mount(host, { attachTo: document.body, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } });
@@ -67,7 +68,7 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
 
   it('says it once: the flag is spent when the page opens, so the next visit greets again', async () => {
     const wrapper = await open({ signedOut: true });
-    expect(state.get('signed-out')?.value).toBe(false);
+    expect(state.get(SIGNED_OUT_STATE)?.value).toBe(false);
     wrapper.unmount();
     const again = await open();
     expect(again.find('[data-part="signed-out"]').exists()).toBe(false);

@@ -6,6 +6,7 @@ import type { TasuPose } from '../components/ui/UiTasu.vue';
 import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
+import { SIGNED_OUT_STATE } from '../utils/logout';
 
 definePageMeta({ layout: false });
 
@@ -20,7 +21,7 @@ const { data: setup } = useFetch('/api/setup', { key: 'installation-setup', $fet
 const endedState = useState('session-ended', () => false);
 const endedOnArrival = endedState.value;
 /** Proposal 6: set by `leavePanel` when the agent signed out from the panel; in memory only, so a link cannot fake it and a reload drops it. Read once, like the one above. */
-const signedOutState = useState('signed-out', () => false);
+const signedOutState = useState(SIGNED_OUT_STATE, () => false);
 const signedOutOnArrival = signedOutState.value;
 onMounted(() => {
   endedState.value = false;

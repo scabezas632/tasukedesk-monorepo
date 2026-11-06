@@ -4,7 +4,7 @@ import { seedWorkspace, signIn } from './support/seed';
 
 // The panel's error page (proposal 1): on the sign-in frame, in Spanish, with a way out that depends on the agent's own session.
 
-test.describe('the error page of the panel', () => {
+test.describe('the error page of the panel, end to end', () => {
   test('says an address that matches no page was not found, with its path, and leads a signed-in agent back to the inbox', async ({ page }) => {
     const world = await seedWorkspace();
     await signIn(page, world.agent);

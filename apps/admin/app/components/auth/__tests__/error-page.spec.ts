@@ -3,7 +3,7 @@ import { errorPage } from '../error-page';
 
 // What the panel's error page (app/error.vue, proposal 1) shows for an error Nuxt hands it, and for whoever is looking.
 
-describe('the error page of the panel', () => {
+describe('the view model of the error page', () => {
   it('reads a missing page as «not found», with the path the router could not match, Tasu searching and no retry', () => {
     const view = errorPage({ status: 404, statusText: 'Page not found: /tickts/IBU-12', data: { path: '/tickts/IBU-12' } }, true);
     expect(view).toEqual({ kind: 'notFound', status: 404, path: '/tickts/IBU-12', pose: 'searching', retry: false, exit: { to: '/inbox', key: 'errorPage.toInbox' } });

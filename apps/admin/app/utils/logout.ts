@@ -32,12 +32,15 @@ export interface LeavePanelDeps {
   readonly currentPath: () => string;
 }
 
+/** The key of the in-memory flag `markSignedOut` sets and the login page reads (and spends). */
+export const SIGNED_OUT_STATE = 'signed-out';
+
 /**
  * Proposal 6: the flag the login page reads to say «Cerraste sesión». In memory (`useState`), never in the address, so a link cannot fake it and a reload drops it. Called after the awaits of
  * `leavePanel`, which is safe in the browser: the client keeps the Nuxt app as its context once the plugins ran.
  */
 export function markSignedOut(): void {
-  useState('signed-out', () => false).value = true;
+  useState(SIGNED_OUT_STATE, () => false).value = true;
 }
 
 /**
