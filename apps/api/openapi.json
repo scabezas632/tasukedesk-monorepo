@@ -5570,6 +5570,10 @@
       "IdentityProvider": {
         "additionalProperties": false,
         "properties": {
+          "accountManagementUrl": {
+            "nullable": true,
+            "type": "string"
+          },
           "allowedDomains": {
             "items": {
               "type": "string"
@@ -12636,6 +12640,12 @@
       "UpdateIdentityProviderRequest": {
         "additionalProperties": false,
         "properties": {
+          "accountManagementUrl": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
           "allowedDomains": {
             "items": {
               "maxLength": 253,

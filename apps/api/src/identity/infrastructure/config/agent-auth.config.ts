@@ -46,6 +46,8 @@ const providerSchema = z.strictObject({
   displayName: z.string().trim().min(1).max(100).optional(),
   /** F77, optional: where the login page sends the browser to sign in through it (public by nature). Absent: no button, as before. */
   ssoUrl: secureUrl.optional(),
+  /** ADR-0102 §4.3, optional: where the agent manages the account at the provider (https only: the browser opens it). Absent: none. */
+  accountManagementUrl: z.url({ protocol: /^https$/ }).max(2048).optional(),
 });
 /** The name of the variable that holds an entry's client secret: the JSON names it, the secret itself never is in it (F38). */
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
@@ -61,6 +63,8 @@ const oidcFields = {
   /** ADR-0052 §2: optional when `PUBLIC_URL` is set, which then gives the panel's callback (`oidcCallbackOf`). */
   redirectUris: z.array(secureUrl).min(1).max(MAX_REDIRECT_URIS).optional(),
   jit: jitSchema.optional(),
+  /** ADR-0102 §4.3, optional: where the agent manages the account at the provider (https only). Absent: none, or Google's for the Google kinds. */
+  accountManagementUrl: z.url({ protocol: /^https$/ }).max(2048).optional(),
 };
 /** F52: never Google's issuer: that is the kind GOOGLE or GOOGLE_WORKSPACE (ADR-0047). */
 const oidcEntrySchema = z.strictObject({ kind: z.literal('OIDC'), issuer: secureUrl.refine((issuer) => !isGoogleIssuer(issuer)), ...oidcFields, allowedDomains: z.array(z.string().max(253)).max(MAX_DOMAINS).optional() });
@@ -102,6 +106,7 @@ export interface OidcProviderConfig {
   readonly redirectUris: readonly string[];
   readonly allowedDomains: readonly string[];
   readonly jit: { readonly enabled: boolean; readonly allowedDomains: readonly string[] };
+  readonly accountManagementUrl?: string;
 }
 
 export type AgentIdentityProviderConfig = BridgeProviderConfig | OidcProviderConfig;
@@ -156,6 +161,7 @@ function configOf(entry: RawEntry, env: NodeJS.ProcessEnv, position: number): Ag
     redirectUris,
     allowedDomains: 'allowedDomains' in entry ? (entry.allowedDomains ?? []) : [], // GOOGLE takes none (ADR-0047)
     jit: entry.jit ?? { enabled: false, allowedDomains: [] },
+    ...(entry.accountManagementUrl === undefined ? {} : { accountManagementUrl: entry.accountManagementUrl }),
   };
 }
 

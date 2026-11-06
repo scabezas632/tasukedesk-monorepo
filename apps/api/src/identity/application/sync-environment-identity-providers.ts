@@ -32,6 +32,8 @@ export interface EnvironmentOidcEntry {
   readonly redirectUris: readonly string[];
   readonly allowedDomains: readonly string[];
   readonly jit: JitSettings;
+  /** ADR-0102 §4.3: where the agent manages the account (https). */
+  readonly accountManagementUrl?: string;
 }
 
 /** An entry of `AGENT_IDENTITY_PROVIDERS`: a bridge (no `kind`, as it always was) or an OIDC kind. */
@@ -146,7 +148,7 @@ export class SyncEnvironmentIdentityProviders {
     }
     if (endpoints === undefined) return missing === undefined ? {} : { missing };
     const ready: PreparedOidcEntry = {
-      input: { kind: entry.kind, slug: entry.slug, displayName: entry.displayName, issuer: entry.issuer, clientId: entry.clientId, redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints, discoveredAt },
+      input: { kind: entry.kind, slug: entry.slug, displayName: entry.displayName, issuer: entry.issuer, clientId: entry.clientId, redirectUris: entry.redirectUris, allowedDomains: entry.allowedDomains, jit: entry.jit, endpoints, discoveredAt, ...(entry.accountManagementUrl === undefined ? {} : { accountManagementUrl: entry.accountManagementUrl }) },
       method: entry.clientAuthMethod,
       clientSecret: entry.clientSecret,
     };

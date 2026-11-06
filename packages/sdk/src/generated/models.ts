@@ -3047,6 +3047,8 @@ export const IdentityProviderManagedBy = {
 } as const;
 
 export interface IdentityProvider {
+  /** @nullable */
+  accountManagementUrl?: string | null;
   allowedDomains?: string[];
   authorizationEndpoint?: string;
   clientAuthMethod?: IdentityProviderClientAuthMethod;
@@ -6016,6 +6018,12 @@ export const UpdateIdentityProviderRequestClientAuthMethod = {
 } as const;
 
 export interface UpdateIdentityProviderRequest {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     * @nullable
+     */
+  accountManagementUrl?: string | null;
   /**
      * @maxItems 20
      * @items.minLength 1

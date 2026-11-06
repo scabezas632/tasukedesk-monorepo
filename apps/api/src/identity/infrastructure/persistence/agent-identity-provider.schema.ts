@@ -58,6 +58,8 @@ export interface AgentIdentityProviderDoc extends VersionedDoc {
   holdsIssuer: boolean;
   deletedAt: Date | null;
   createdAt: Date;
+  /** ADR-0102 §4.3: absent on providers stored before it existed (read as none). */
+  accountManagementUrl?: string | null;
 }
 
 export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
@@ -100,6 +102,7 @@ export const AgentIdentityProviderSchema = new Schema<AgentIdentityProviderDoc>(
     holdsIssuer: { type: Boolean, required: true },
     deletedAt: { type: Date, default: null },
     createdAt: { type: Date, required: true },
+    accountManagementUrl: { type: String, default: undefined },
   },
   { collection: AGENT_IDENTITY_PROVIDERS_COLLECTION, versionKey: false, timestamps: false },
 );

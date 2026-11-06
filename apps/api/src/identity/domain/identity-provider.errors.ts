@@ -4,7 +4,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 export type IdentityProviderField =
   | 'kind' | 'slug' | 'displayName' | 'issuer' | 'jwksUri' | 'ssoUrl' | 'requireJti' | 'maxTokenAgeSeconds'
-  | 'clientId' | 'clientAuthMethod' | 'clientSecret' | 'redirectUris' | 'allowedDomains' | 'jit';
+  | 'clientId' | 'clientAuthMethod' | 'clientSecret' | 'redirectUris' | 'allowedDomains' | 'jit' | 'accountManagementUrl';
 
 export class InvalidIdentityProviderDataError extends DomainError {
   readonly code = 'INVALID_IDENTITY_PROVIDER_DATA';

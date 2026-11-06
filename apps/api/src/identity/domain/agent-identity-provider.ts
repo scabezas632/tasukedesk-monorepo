@@ -113,6 +113,8 @@ export interface CreateOidcProviderInput extends OidcProviderInput {
 
 export interface UpdateOidcProviderInput extends OidcProviderInput {
   readonly displayName: string;
+  /** ADR-0102 §4.3: left out, kept; `null`, cleared. */
+  readonly accountManagementUrl?: string | null | undefined;
 }
 
 export const isOidcSettings = (settings: ProviderSettings): settings is OidcSettings => settings.kind !== ProviderKind.BRIDGE;
@@ -128,6 +130,11 @@ export interface AgentIdentityProviderSnapshot {
   enabled: boolean;
   createdAt: Date;
   deletedAt: Date | null;
+  /**
+   * ADR-0102 §4.3: where the agent manages the account at the provider (password, MFA), an https URL. Absent or `null`: none set (the Google kinds then answer
+   * `GOOGLE_ACCOUNT_MANAGEMENT_URL`). Providers stored before it existed have none.
+   */
+  accountManagementUrl?: string | null;
 }
 
 export interface CreateBridgeProviderInput {
@@ -143,6 +150,8 @@ export interface UpdateBridgeProviderInput {
   readonly issuer?: string | undefined;
   readonly jwksUri?: string | undefined;
   readonly ssoUrl?: string | undefined;
+  /** ADR-0102 §4.3: left out, kept; `null`, cleared. */
+  readonly accountManagementUrl?: string | null | undefined;
 }
 
 /** A BRIDGE entry of `AGENT_IDENTITY_PROVIDERS`, with the defaults applied. */
@@ -156,6 +165,8 @@ export interface EnvironmentProviderInput {
   readonly ssoUrl?: string | undefined;
   readonly requireJti: boolean;
   readonly maxTokenAgeSeconds: number;
+  /** ADR-0102 §4.3: where the agent manages the account (https). Absent: none. */
+  readonly accountManagementUrl?: string | undefined;
 }
 
 /**
@@ -166,7 +177,12 @@ export interface EnvironmentOidcInput extends OidcProviderInput {
   readonly kind: OidcKind;
   readonly slug: string;
   readonly displayName: string;
+  /** ADR-0102 §4.3: where the agent manages the account (https). Absent: none (the Google kinds then answer Google's). */
+  readonly accountManagementUrl?: string | undefined;
 }
+
+/** ADR-0102 §4.3: where a Google account (Workspace or personal) is managed, prefilled for the Google kinds. */
+export const GOOGLE_ACCOUNT_MANAGEMENT_URL = 'https://myaccount.google.com';
 
 export const IDENTITY_PROVIDER_CREATED = 'identity.identity-provider-created';
 export const IDENTITY_PROVIDER_UPDATED = 'identity.identity-provider-updated';
@@ -205,7 +221,24 @@ function installationIssuerOf(raw: string): Checked<string> {
   return issuer.length > MAX_ISSUER || !isSecureOrLoopbackUrl(issuer) ? invalid('issuer') : Ok(issuer);
 }
 
-function strictUrlOf(raw: string, field: 'jwksUri' | 'ssoUrl'): Checked<string> {
+/**
+ * ADR-0102 §4.3: the next account management link. `undefined` keeps `current`, `null` or a blank text clears it. An organization's must be https on a public name
+ * (the rule of its other URLs); the installation's (`environment`) any https URL, as it may name an intranet page.
+ */
+function accountManagementUrlOf(raw: string | null | undefined, current: string | null, environment = false): Checked<string | null> {
+  if (raw === undefined) return Ok(current);
+  if (raw === null || (typeof raw === 'string' && raw.trim() === '')) return Ok(null);
+  if (typeof raw !== 'string') return invalid('accountManagementUrl');
+  if (!environment) return strictUrlOf(raw, 'accountManagementUrl');
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === 'https:' && url.username === '' && url.password === '' ? Ok(url.href) : invalid('accountManagementUrl');
+  } catch {
+    return invalid('accountManagementUrl');
+  }
+}
+
+function strictUrlOf(raw: string, field: 'jwksUri' | 'ssoUrl' | 'accountManagementUrl'): Checked<string> {
   const url = parsePublicHttpsUrl(raw);
   return url === undefined ? invalid(field) : Ok(url);
 }
@@ -348,24 +381,28 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   static fromEnvironment(input: EnvironmentProviderInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
     const checked = environmentBridgeOf(input);
     if (checked.isErr()) return checked;
+    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
-    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
+    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx, account.unwrap()));
   }
 
   /** An OIDC or Google Workspace entry of `AGENT_IDENTITY_PROVIDERS` seen for the first time (F38, §10): enabled, with the installation's URL rule. */
   static fromEnvironmentOidc(input: EnvironmentOidcInput, ctx: DomainContext): Result<AgentIdentityProvider, InvalidIdentityProviderDataError> {
     const checked = environmentOidcOf(input, ctx.now, ctx.now);
     if (checked.isErr()) return checked;
+    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
-    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx));
+    return Ok(AgentIdentityProvider.created(input.slug, displayName, ProviderManagement.ENVIRONMENT, settings, ctx, account.unwrap()));
   }
 
   static fromSnapshot(snapshot: AgentIdentityProviderSnapshot): AgentIdentityProvider {
     return new AgentIdentityProvider({ ...snapshot, settings: { ...snapshot.settings } });
   }
 
-  private static created(slug: string, displayName: string, managedBy: ProviderManagement, settings: ProviderSettings, ctx: DomainContext): AgentIdentityProvider {
-    const provider = new AgentIdentityProvider({ id: ctx.nextId(), version: 0, slug, displayName, managedBy, settings, enabled: true, createdAt: ctx.now, deletedAt: null });
+  private static created(slug: string, displayName: string, managedBy: ProviderManagement, settings: ProviderSettings, ctx: DomainContext, accountManagementUrl: string | null = null): AgentIdentityProvider {
+    const provider = new AgentIdentityProvider({ id: ctx.nextId(), version: 0, slug, displayName, managedBy, settings, enabled: true, createdAt: ctx.now, deletedAt: null, accountManagementUrl });
     provider.emit(IDENTITY_PROVIDER_CREATED, { kind: settings.kind, managedBy }, ctx);
     return provider;
   }
@@ -384,6 +421,15 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
 
   get settings(): ProviderSettings {
     return this.state.settings;
+  }
+
+  /** ADR-0102 §4.3: where the agent manages the account at this provider: the one set, else Google's for the Google kinds, else none. */
+  accountManagementUrl(): string | null {
+    return this.storedAccountManagementUrl() ?? (isGoogleKind(this.state.settings.kind) ? GOOGLE_ACCOUNT_MANAGEMENT_URL : null);
+  }
+
+  private storedAccountManagementUrl(): string | null {
+    return this.state.accountManagementUrl ?? null;
   }
 
   get kind(): ProviderKind {
@@ -460,12 +506,15 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
       if (value.isErr()) return value;
       next.settings = { ...next.settings, [field]: value.unwrap() };
     }
+    const account = accountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
+    if (account.isErr()) return account;
     const fields = [
       ...(next.displayName === this.state.displayName ? [] : ['displayName']),
       ...(['jwksUri', 'ssoUrl'] as const).filter((field) => next.settings[field] !== current[field]),
+      ...(account.unwrap() === this.storedAccountManagementUrl() ? [] : ['accountManagementUrl']),
     ];
     if (fields.length === 0) return Ok(undefined);
-    this.state = { ...this.state, displayName: next.displayName, settings: next.settings };
+    this.state = { ...this.state, displayName: next.displayName, settings: next.settings, accountManagementUrl: account.unwrap() };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(undefined);
   }
@@ -488,9 +537,15 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (displayName.isErr()) return displayName;
     const settings = oidcSettingsOf(current.kind, input, current.discoveredAt, ctx.now);
     if (settings.isErr()) return settings;
-    const fields = [...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']), ...changedOidcFields(current, settings.unwrap())];
+    const account = accountManagementUrlOf(input.accountManagementUrl, this.storedAccountManagementUrl());
+    if (account.isErr()) return account;
+    const fields = [
+      ...(displayName.unwrap() === this.state.displayName ? [] : ['displayName']),
+      ...changedOidcFields(current, settings.unwrap()),
+      ...(account.unwrap() === this.storedAccountManagementUrl() ? [] : ['accountManagementUrl']),
+    ];
     if (fields.length === 0) return Ok(undefined);
-    this.state = { ...this.state, displayName: displayName.unwrap(), settings: settings.unwrap() };
+    this.state = { ...this.state, displayName: displayName.unwrap(), settings: settings.unwrap(), accountManagementUrl: account.unwrap() };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(undefined);
   }
@@ -619,14 +674,18 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
   private followBridgeEntry(input: EnvironmentProviderInput, ctx: DomainContext): Result<boolean, InvalidIdentityProviderDataError> {
     const checked = environmentBridgeOf(input);
     if (checked.isErr()) return checked;
+    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
     const current = this.state.settings;
-    if (current.kind !== ProviderKind.BRIDGE || (displayName === this.state.displayName && sameSettings(settings, current))) return Ok(false);
+    const sameAccount = account.unwrap() === this.storedAccountManagementUrl();
+    if (current.kind !== ProviderKind.BRIDGE || (displayName === this.state.displayName && sameSettings(settings, current) && sameAccount)) return Ok(false);
     const fields = [
       ...(displayName === this.state.displayName ? [] : ['displayName']),
       ...(['issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds'] as const).filter((field) => settings[field] !== current[field]),
+      ...(sameAccount ? [] : ['accountManagementUrl']),
     ];
-    this.state = { ...this.state, displayName, settings };
+    this.state = { ...this.state, displayName, settings, accountManagementUrl: account.unwrap() };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(true);
   }
@@ -637,13 +696,20 @@ export class AgentIdentityProvider extends AggregateRoot<string> {
     if (current.kind === ProviderKind.BRIDGE) return invalid('kind');
     const checked = environmentOidcOf(input, current.discoveredAt, ctx.now);
     if (checked.isErr()) return checked;
+    const account = accountManagementUrlOf(input.accountManagementUrl ?? null, null, true);
+    if (account.isErr()) return account;
     const { displayName, settings } = checked.unwrap();
-    const fields = [...(displayName === this.state.displayName ? [] : ['displayName']), ...(settings.issuer === current.issuer ? [] : ['issuer']), ...changedOidcFields(current, settings)];
+    const fields = [
+      ...(displayName === this.state.displayName ? [] : ['displayName']),
+      ...(settings.issuer === current.issuer ? [] : ['issuer']),
+      ...changedOidcFields(current, settings),
+      ...(account.unwrap() === this.storedAccountManagementUrl() ? [] : ['accountManagementUrl']),
+    ];
     if (fields.length === 0) {
       this.state = { ...this.state, settings: { ...current, discoveredAt: settings.discoveredAt } }; // a boot that read the document again: when, without an event
       return Ok(false);
     }
-    this.state = { ...this.state, displayName, settings };
+    this.state = { ...this.state, displayName, settings, accountManagementUrl: account.unwrap() };
     this.emit(IDENTITY_PROVIDER_UPDATED, { fields }, ctx);
     return Ok(true);
   }

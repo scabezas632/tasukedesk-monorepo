@@ -30,6 +30,8 @@ export interface UpdateIdentityProviderCommand extends OidcProviderRequest {
   /** BRIDGE only, required there. */
   readonly jwksUri?: string | undefined;
   readonly ssoUrl?: string | undefined;
+  /** ADR-0102 §4.3 (`SetProviderAccountManagementUrl`): left out, kept; `null`, cleared. Any kind. */
+  readonly accountManagementUrl?: string | null | undefined;
   readonly correlationId?: string;
 }
 
@@ -92,12 +94,12 @@ export class UpdateIdentityProvider {
       const current = provider.oidc();
       let updated: Result<void, UpdateIdentityProviderError>;
       if (prepared === undefined || current === undefined) {
-        updated = provider.update({ displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl }, ctx);
+        updated = provider.update({ displayName: command.displayName, issuer: command.issuer, jwksUri: command.jwksUri, ssoUrl: command.ssoUrl, accountManagementUrl: command.accountManagementUrl }, ctx);
       } else {
         // F43: the credentials kept are the ones this transaction read: a secret rotated meanwhile by another edit is never reverted.
         const input = oidcEditInputOf(prepared, current, provider.id);
         if (input.isErr()) return input;
-        updated = provider.updateOidc({ displayName: command.displayName, ...input.unwrap() }, ctx);
+        updated = provider.updateOidc({ displayName: command.displayName, ...input.unwrap(), accountManagementUrl: command.accountManagementUrl }, ctx);
       }
       if (updated.isErr()) return updated;
       if (provider.peekEvents().length === 0) return Ok(undefined); // nothing changed: nothing to write

@@ -101,6 +101,7 @@ describe.each<[string, boolean]>([
         id, slug: 'acme-entra', kind: 'OIDC', displayName: 'Acme staff', managedBy: 'TENANT', enabled: true, issuer: ISSUER, jwksUri: 'https://login.acme.example.com/keys', ssoUrl: null,
         createdAt: expect.any(String) as string, clientId: 'tasuke-staff', clientAuthMethod: 'client_secret_basic', redirectUris: [CALLBACK], allowedDomains: [],
         jit: { enabled: false, allowedDomains: [] }, authorizationEndpoint: 'https://login.acme.example.com/authorize', tokenEndpoint: 'https://login.acme.example.com/token',
+        accountManagementUrl: null,
       },
     ]);
     expect(JSON.stringify([res.body, listed.body])).not.toContain(SECRET);

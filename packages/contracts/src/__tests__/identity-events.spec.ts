@@ -107,6 +107,8 @@ describe('identity.identity-provider-* (the providers of an organization)', () =
     ['identity.identity-provider-client-key-removed', { providerId: PROVIDER_ID, slug: 'acme-okta', kid: 'Xf3k9_2' }],
     ['identity.identity-provider-created', { providerId: PROVIDER_ID, slug: 'google', kind: 'GOOGLE_WORKSPACE', managedBy: 'TENANT' }],
     ['identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-okta', fields: ['clientSecret', 'redirectUris', 'jit'] }],
+    // ADR-0102 §4.3, §7.1: setting the account management link is recorded as an update of the provider.
+    ['identity.identity-provider-updated', { providerId: PROVIDER_ID, slug: 'acme-sso', fields: ['accountManagementUrl'] }],
   ] as const)('%s takes %j', (type, payload) => {
     expect(identityEventSchemas[type].parse(payload)).toEqual(payload);
   });

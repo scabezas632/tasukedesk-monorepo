@@ -176,6 +176,15 @@ describe('provider names: the configuration and the agent session agree', () => 
       ]);
     });
 
+    // ADR-0102 §4.3: where the agent manages the account at the provider, optional on any entry, https only (the browser opens it).
+    it('reads the account management link of an entry, and refuses one that is not https', () => {
+      const account = 'https://account.acme.example.com/security';
+      const [bridge, oidc] = parseAgentAuthEnv({ ...providers({ ...PROVIDER, accountManagementUrl: account }, { ...OIDC_ENTRY, accountManagementUrl: account }), ...SECRETS, ...KEY }).providers;
+      expect(bridge).toMatchObject({ accountManagementUrl: account });
+      expect(oidc).toMatchObject({ accountManagementUrl: account });
+      expect(failure({ ...providers({ ...PROVIDER, accountManagementUrl: 'http://account.acme.example.com' }), ...KEY }).variables).toEqual(['AGENT_IDENTITY_PROVIDERS']);
+    });
+
     it('fails naming the secret variable (never its value) when it is unset or blank', () => {
       expect(failure({ ...providers(OIDC_ENTRY), ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);
       expect(failure({ ...providers(OIDC_ENTRY), DEV_OIDC_CLIENT_SECRET: '  ', ...KEY }).variables).toEqual(['DEV_OIDC_CLIENT_SECRET']);

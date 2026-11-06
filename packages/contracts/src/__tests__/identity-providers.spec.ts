@@ -8,7 +8,7 @@ const OIDC = {
   kind: 'OIDC', slug: 'acme-entra', displayName: 'Acme staff', issuer: 'https://login.acme.example.com', clientId: 'tasuke-staff', clientAuthMethod: 'private_key_jwt',
   redirectUris: ['https://acme.desk.example.com/cb'], jit: { enabled: true, allowedDomains: ['acme.example.com'] },
 } as const;
-const ROW = { id: ID, slug: 'acme-sso', kind: 'BRIDGE', displayName: 'Acme staff', managedBy: 'TENANT', enabled: true, issuer: BRIDGE.issuer, jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl, createdAt: '2026-06-01T12:00:00.000Z' } as const;
+const ROW = { id: ID, slug: 'acme-sso', kind: 'BRIDGE', displayName: 'Acme staff', managedBy: 'TENANT', enabled: true, issuer: BRIDGE.issuer, jwksUri: BRIDGE.jwksUri, ssoUrl: BRIDGE.ssoUrl, createdAt: '2026-06-01T12:00:00.000Z', accountManagementUrl: null } as const;
 
 /** ADR-0046 §11: the agent identity providers of an organization, administered by its TENANT_ADMIN. */
 describe('createIdentityProviderRequestSchema', () => {
@@ -55,6 +55,15 @@ describe('updateIdentityProviderRequestSchema', () => {
   it('replaces an OIDC provider\'s settings without a secret (the stored one is kept)', () => {
     const settings = { displayName: OIDC.displayName, issuer: OIDC.issuer, clientId: OIDC.clientId, clientAuthMethod: OIDC.clientAuthMethod, redirectUris: OIDC.redirectUris, jit: OIDC.jit };
     expect(updateIdentityProviderRequestSchema.parse(settings)).toEqual(settings);
+  });
+});
+
+// ADR-0102 §4.3: the account management link, set or cleared with the edit of any kind.
+describe('the account management link of a provider', () => {
+  it('is taken by the edit, null clearing it, and answered with the provider', () => {
+    expect(updateIdentityProviderRequestSchema.parse({ displayName: 'Acme', accountManagementUrl: 'https://account.acme.example.com' })).toMatchObject({ accountManagementUrl: 'https://account.acme.example.com' });
+    expect(updateIdentityProviderRequestSchema.parse({ displayName: 'Acme', accountManagementUrl: null })).toMatchObject({ accountManagementUrl: null });
+    expect(identityProviderSchema.parse({ ...ROW, accountManagementUrl: 'https://myaccount.google.com' }).accountManagementUrl).toBe('https://myaccount.google.com');
   });
 });
 

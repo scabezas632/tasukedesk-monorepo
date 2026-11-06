@@ -9,6 +9,7 @@ const providerId = z.uuid();
 const providerField = z.enum([
   'displayName', 'issuer', 'jwksUri', 'ssoUrl', 'requireJti', 'maxTokenAgeSeconds',
   'clientId', 'clientAuthMethod', 'clientSecret', 'redirectUris', 'allowedDomains', 'jit', 'authorizationEndpoint', 'tokenEndpoint',
+  'accountManagementUrl',
 ]);
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
 /** ADR-0102: the version of an agent's image (the served URL carries it). */

@@ -42,6 +42,8 @@ export interface IdentityProviderRow {
   /** `null` for a provider of the environment and for the OIDC kinds. */
   readonly ssoUrl: string | null;
   readonly createdAt: Date;
+  /** ADR-0102 §4.3: where agents manage their account (Google's prefilled for the Google kinds), or `null`. */
+  readonly accountManagementUrl: string | null;
   /** Only for the OIDC kinds. */
   readonly oidc?: OidcProviderRow;
 }
@@ -64,7 +66,7 @@ export class ListIdentityProviders {
     return Ok(
       (await this.providers.list()).map((provider): IdentityProviderRow => {
         const { id, slug, displayName, managedBy, enabled, settings, createdAt } = provider.toSnapshot();
-        const common = { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, createdAt };
+        const common = { id, slug, kind: settings.kind, displayName, managedBy, enabled, issuer: settings.issuer, jwksUri: settings.jwksUri, createdAt, accountManagementUrl: provider.accountManagementUrl() };
         if (settings.kind === 'BRIDGE') return { ...common, ssoUrl: settings.ssoUrl };
         const { clientId, credentials, redirectUris, allowedDomains, jit, authorizationEndpoint, tokenEndpoint } = settings;
         const schedule = credentials.method === 'private_key_jwt' ? clientKeySchedule(credentials.keys, now) : [];

@@ -105,6 +105,7 @@ const toAggregate = (doc: AgentIdentityProviderDoc): AgentIdentityProvider =>
     enabled: doc.enabled,
     createdAt: doc.createdAt,
     deletedAt: doc.deletedAt,
+    accountManagementUrl: doc.accountManagementUrl ?? null,
   });
 
 const ORDER = { createdAt: 1, _id: 1 } as const;
@@ -156,6 +157,7 @@ export class MongoAgentIdentityProviderRepository implements AgentIdentityProvid
       holdsIssuer: provider.holdsIssuer(),
       deletedAt: s.deletedAt,
       createdAt: s.createdAt,
+      accountManagementUrl: s.accountManagementUrl ?? null,
     };
     try {
       return await this.writer.saveAggregate(this.providers, provider, { aggregateType: 'AgentIdentityProvider', document });

@@ -73,7 +73,18 @@ export type CreateIdentityProviderRequest = z.infer<typeof createIdentityProvide
  * nor the issuer: it must be the provider's own (409 otherwise). STRICT.
  */
 export const updateIdentityProviderRequestSchema = z
-  .strictObject({ displayName, issuer: url.optional(), jwksUri: url.optional(), ssoUrl: url.optional(), ...oidcFields })
+  .strictObject({
+    displayName,
+    issuer: url.optional(),
+    jwksUri: url.optional(),
+    ssoUrl: url.optional(),
+    ...oidcFields,
+    /**
+     * ADR-0102 §4.3, any kind: where agents manage their account at the provider (password, MFA), shown on their profile. https on a public name. Left out, the
+     * provider keeps its own; `null` clears it (the Google kinds then show Google's).
+     */
+    accountManagementUrl: url.nullable().optional(),
+  })
   .meta({ id: 'UpdateIdentityProviderRequest' });
 export type UpdateIdentityProviderRequest = z.infer<typeof updateIdentityProviderRequestSchema>;
 
@@ -90,6 +101,11 @@ export const identityProviderSchema = z
     jwksUri: z.string(),
     /** `null` for a provider of the environment and for the OIDC kinds. */
     ssoUrl: z.string().nullable(),
+    /**
+     * ADR-0102 §4.3: where agents manage their account at the provider; `https://myaccount.google.com` for the Google kinds unless one was set; `null`: none.
+     * Always answered; optional in the schema only so that clients written before it keep compiling.
+     */
+    accountManagementUrl: z.string().nullable().optional(),
     createdAt: instant,
     /** The OIDC kinds only. Never the client secret. */
     clientId: z.string().optional(),

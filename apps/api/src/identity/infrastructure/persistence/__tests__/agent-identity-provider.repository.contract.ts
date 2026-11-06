@@ -47,6 +47,17 @@ export function agentIdentityProviderRepositoryContract(make: () => Promise<Agen
       }
     });
 
+    it('persists and reloads the account management link (ADR-0102 §4.3), set or cleared', async () => {
+      const provider = aProvider();
+      expectOk(provider.update({ accountManagementUrl: 'https://account.acme.example.com' }, ctx));
+      expectOk(await world.repository.save(provider));
+      expect((await stored(provider)).accountManagementUrl()).toBe('https://account.acme.example.com/'); // normalized as the other URLs
+      const reloaded = await stored(provider);
+      expectOk(reloaded.update({ accountManagementUrl: null }, ctx));
+      expectOk(await world.repository.save(reloaded));
+      expect((await stored(provider)).accountManagementUrl()).toBeNull();
+    });
+
     it('persists and reloads every setting of the OIDC kinds, their credentials sealed as they came (ADR-0046 §4)', async () => {
       const issuer = 'https://login.acme.example.com';
       const endpoints = { authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUri: `${issuer}/keys` };

@@ -139,6 +139,7 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
       expect(rows[1]).toEqual({
         id: own, slug: 'acme-sso', kind: 'BRIDGE', displayName: 'Acme staff', managedBy: 'TENANT', enabled: true,
         issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso', createdAt: ctx.now,
+        accountManagementUrl: null,
       });
     });
   });
@@ -190,6 +191,17 @@ describe('the administration of an organization\'s identity providers (ADR-0046 
       expectOk(await edit(id.toUpperCase()));
       expect(await stateOf(id)).toMatchObject({ displayName: 'Acme', settings: { jwksUri: 'https://keys.acme.example.com/jwks' } });
       expect(providers.outbox.at(-1)?.payload).toEqual({ providerId: id, slug: 'acme-sso', fields: ['displayName', 'jwksUri'] });
+    });
+
+    // ADR-0102 §4.3, §7.1 (SetProviderAccountManagementUrl): with the edit of the provider, recorded as one of its fields; left out, kept; null, cleared.
+    it('sets the account management link with the edit, keeps it when left out and clears it with null', async () => {
+      const id = await created();
+      expectOk(await administration.update({ actor: admin, providerId: id, displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://login.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso', accountManagementUrl: 'https://account.acme.example.com/' }));
+      expect(providers.outbox.at(-1)?.payload).toEqual({ providerId: id, slug: 'acme-sso', fields: ['displayName', 'accountManagementUrl'] });
+      expectOk(await edit(id));
+      expect(expectOk(await administration.list({ actor: admin })).find((row) => row.id === id)?.accountManagementUrl).toBe('https://account.acme.example.com/');
+      expectOk(await administration.update({ actor: admin, providerId: id, displayName: 'Acme', issuer: 'https://login.acme.example.com', jwksUri: 'https://keys.acme.example.com/jwks', ssoUrl: 'https://login.acme.example.com/sso', accountManagementUrl: null }));
+      expect(expectOk(await administration.list({ actor: admin })).find((row) => row.id === id)?.accountManagementUrl).toBeNull();
     });
 
     it.each([
