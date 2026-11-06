@@ -69,10 +69,12 @@ describe('the error page component', () => {
   it('still reloads when clearing the error fails: the retry shows the page again whatever Nuxt answered', async () => {
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
     clearError.mockImplementationOnce(() => Promise.reject(new Error('router refused')));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const wrapper = open(FAILED);
-    await wrapper.get('[data-part="retry"]').trigger('click').catch(() => undefined);
+    await wrapper.get('[data-part="retry"]').trigger('click');
     await flushPromises();
     expect(reload).toHaveBeenCalledOnce();
+    expect(warn, 'the rejection is logged, by its kind only: its message could carry an address').toHaveBeenCalledExactlyOnceWith('error page: clearing the error failed before the reload', 'Error');
   });
 
   it('follows a new error: a retry or a way out that fails again with another status shows that one', async () => {
@@ -86,6 +88,7 @@ describe('the error page component', () => {
     expect(title()).toBe(es.errorPage.notFound.title);
     await wrapper.setProps({ error: { status: 503 } });
     expect(wrapper.get('[data-part="error-code"]').text()).toBe('Error 503');
+    expect(title()).toBe(es.errorPage.failed.title);
     expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-fixing.webp');
     expect(wrapper.find('[data-part="retry"]').exists()).toBe(true);
     expect(wrapper.get('[data-part="exit"]').classes()).toContain('btn--secondary');

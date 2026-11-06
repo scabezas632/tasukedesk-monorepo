@@ -25,6 +25,7 @@ function hasSession(): boolean {
   }
 }
 
+/** Read once, on purpose: the page never reads the auth state again while it stands, so only the error below follows the prop; the way out it offers stays the one of the session it opened with. */
 const signedIn = hasSession();
 /** Follows the prop: a retry or a way out that fails again hands this page a new error, maybe with another status. */
 const view = computed(() => errorPage(props.error, signedIn, typeof window === 'undefined' ? undefined : window.location.pathname));
@@ -40,11 +41,11 @@ const leave = (): Promise<void> => clearError({ redirect: view.value.exit.to });
 async function retry(): Promise<void> {
   try {
     await clearError();
-  } catch {
-    // Nothing to do: the reload below shows the page again from the start whatever clearing the error answered.
-  } finally {
-    window.location.reload();
+  } catch (reason) {
+    // The panel has no client logger: the browser console, with the kind of failure only (its message could carry an address). The reload shows the page again whatever clearing answered.
+    console.warn('error page: clearing the error failed before the reload', reason instanceof Error ? reason.name : typeof reason);
   }
+  window.location.reload();
 }
 </script>
 
