@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiInput from '../components/ui/UiInput.vue';
@@ -16,7 +16,23 @@ definePageMeta({ layout: false });
 
 const { t, te } = useI18n();
 const api = useApi();
-const { data: setup, status } = await useFetch('/api/setup', { key: 'installation-setup', $fetch: api });
+const { data: setup, status, refresh } = await useFetch('/api/setup', { key: 'installation-setup', $fetch: api });
+/**
+ * Proposal 8: an installation the panel cannot read is a titled error with «Reintentar», which asks again without reloading the page. The notice stays while the retry is pending,
+ * so the page does not go blank in between, and goes once the API answers.
+ */
+const unreachable = ref(status.value === 'error');
+watch(status, (now) => {
+  if (now === 'error') unreachable.value = true;
+  else if (now === 'success') unreachable.value = false;
+});
+function retry(): void {
+  void refresh();
+}
+const read = computed(() => !unreachable.value && status.value === 'success' && setup.value);
+const claimed = computed(() => read.value && setup.value?.status === 'CLAIMED');
+/** Without a provider of the code flow the setup cannot be finished: the warning says what to configure and the form offers no way on, so nothing looks finishable. */
+const noProviders = computed(() => read.value && !claimed.value && setup.value?.providers.length === 0);
 
 const code = ref('');
 const pending = ref<string | undefined>(undefined);
@@ -53,8 +69,11 @@ const message = computed(() => {
   return current.key === 'codeRequired' ? t('auth.setup.codeRequired') : t(`errors.${current.key}`);
 });
 
-/** Tasu is at work on the installation's missing step, and fixes when something failed: a refused code or an API it cannot reach. */
-const pose = computed<TasuPose>(() => (message.value !== undefined || status.value === 'error' ? 'fixing' : 'at-work'));
+/** Tasu is at work on the installation's missing step, fixes when something failed (a refused code or an API it cannot reach) and rests once there is nothing left to set up. */
+const pose = computed<TasuPose>(() => {
+  if (message.value !== undefined || unreachable.value) return 'fixing';
+  return claimed.value ? 'resting' : 'at-work';
+});
 </script>
 
 <template>
@@ -62,15 +81,41 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
     :title="t('auth.setup.title')"
     :pose="pose"
   >
-    <template v-if="status === 'success' && setup?.status === 'CLAIMED'">
-      <p data-testid="setup-claimed">{{ t('auth.setup.claimed') }}</p>
-      <NuxtLink
-        class="setup__link"
-        to="/login"
-      >{{ t('auth.setup.toLogin') }}</NuxtLink>
+    <template v-if="unreachable">
+      <UiNotice
+        tone="error"
+        :title="t('auth.setup.unreachableTitle')"
+        data-part="setup-unreachable"
+      >
+        {{ t('errors.API_UNREACHABLE') }}
+      </UiNotice>
+      <UiButton
+        class="setup__retry"
+        data-part="setup-retry"
+        :busy="status === 'pending'"
+        @click="retry"
+      >
+        {{ t('common.retry') }}
+      </UiButton>
+    </template>
+    <!-- A fact, not a notice: nothing is at risk, and the one move left is the main action. -->
+    <template v-else-if="claimed">
+      <UiNotice
+        tone="fact"
+        data-part="setup-claimed"
+      >
+        <span data-testid="setup-claimed">{{ t('auth.setup.claimed') }}</span>
+      </UiNotice>
+      <UiButton
+        class="setup__to-login"
+        href="/login"
+        data-part="to-login"
+      >
+        {{ t('auth.setup.toLogin') }}
+      </UiButton>
     </template>
     <form
-      v-else-if="status === 'success' && setup"
+      v-else-if="read && setup"
       class="setup__form"
       @submit.prevent="setup.providers[0] && claim(setup.providers[0].name)"
     >
@@ -92,7 +137,14 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
       >
         <span data-testid="setup-error">{{ withRetryAfter(message, failure?.retry, t) }}</span>
       </UiNotice>
-      <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
+      <UiNotice
+        v-if="noProviders"
+        tone="warning"
+        :title="t('auth.setup.noProvidersTitle')"
+        data-part="setup-no-providers"
+      >
+        {{ t('auth.setup.noProviders') }}
+      </UiNotice>
       <ul
         v-else
         class="setup__providers"
@@ -113,12 +165,6 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
         </li>
       </ul>
     </form>
-    <p
-      v-else-if="status === 'error'"
-      role="alert"
-    >
-      {{ t('errors.API_UNREACHABLE') }}
-    </p>
   </AuthFrame>
 </template>
 
@@ -129,9 +175,9 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
   min-width: 0;
 }
 
-.setup__link {
+.setup__retry,
+.setup__to-login {
   justify-self: start;
-  font-weight: 700;
 }
 
 .setup__where {

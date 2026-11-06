@@ -20,6 +20,35 @@ test.afterAll(async () => {
   await stack.stop();
 });
 
+// Proposal 8, before the claim (the real answer is still UNCLAIMED): the states of an answer the page cannot use, stubbed at the browser's call to the BFF.
+test('an installation the panel cannot read says so and «Reintentar» asks again without reloading the page', async ({ page }) => {
+  let refused = true;
+  await page.route('**/api/setup', (route) => (refused ? route.fulfill({ status: 503, json: { code: 'API_UNREACHABLE' } }) : route.continue()));
+  await page.goto(`${setupUrls.admin}/setup`);
+  const notice = page.locator('[data-part="setup-unreachable"]');
+  await expect(notice).toContainText(message('auth.setup.unreachableTitle'));
+  await expect(notice).toContainText(message('errors.API_UNREACHABLE'));
+  await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');
+  await page.evaluate(() => Object.assign(window, { stayedOnPage: true }));
+  refused = false;
+  await page.getByRole('button', { name: message('common.retry') }).click();
+  await expect(page.getByLabel(message('auth.setup.code'))).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { stayedOnPage?: boolean }).stayedOnPage), 'no reload').toBe(true);
+  await page.unroute('**/api/setup');
+});
+
+test('an installation without a provider of the code flow keeps the code field and offers no way to finish', async ({ page }) => {
+  await page.route('**/api/setup', (route) => route.fulfill({ json: { status: 'UNCLAIMED', providers: [] } }));
+  await page.goto(`${setupUrls.admin}/setup`);
+  const notice = page.locator('[data-part="setup-no-providers"]');
+  await expect(notice).toContainText(message('auth.setup.noProvidersTitle'));
+  await expect(notice).toContainText('AGENT_IDENTITY_PROVIDERS');
+  await expect(page.getByLabel(message('auth.setup.code'))).toBeVisible();
+  await expect(page.locator('form button')).toHaveCount(0);
+  await page.unroute('**/api/setup');
+});
+
 test('the first administrator claims the installation with the setup code of the API log @critical', async ({ page }) => {
   await page.goto(`${setupUrls.admin}/login`);
   await page.getByTestId('login-setup').click();
@@ -58,4 +87,7 @@ test('the first administrator claims the installation with the setup code of the
   await page.context().clearCookies();
   await page.goto(`${setupUrls.admin}/setup`);
   await expect(page.getByTestId('setup-claimed')).toHaveText(message('auth.setup.claimed'));
+  await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-resting.webp');
+  await page.getByRole('link', { name: message('auth.setup.toLogin') }).click();
+  await expect(page).toHaveURL(`${setupUrls.admin}/login`);
 });

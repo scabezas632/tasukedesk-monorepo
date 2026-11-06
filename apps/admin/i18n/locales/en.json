@@ -72,12 +72,14 @@
       "code": "Setup code",
       "codeHint": "Thirty letters and digits in groups of five; case and dashes do not matter.",
       "continueWith": "Continue with {provider}",
-      "noProviders": "No code-flow provider (Google Workspace, Google or OIDC) is configured for the installation. Configure one in AGENT_IDENTITY_PROVIDERS or use BOOTSTRAP_ADMIN_*.",
+      "noProvidersTitle": "A code-flow provider is missing",
+      "noProviders": "Configure one (Google Workspace, Google or OIDC) in AGENT_IDENTITY_PROVIDERS, or use BOOTSTRAP_ADMIN_*.",
       "claimed": "This installation already has an administrator.",
       "toLogin": "Go to sign in",
       "offer": "First time? Set up Tasuke",
       "codeRequired": "Enter the setup code.",
-      "failedTitle": "We could not start the setup"
+      "failedTitle": "We could not start the setup",
+      "unreachableTitle": "We could not read the state of the installation"
     }
   },
   "errors": {

@@ -72,12 +72,14 @@
       "code": "Código de configuración",
       "codeHint": "Treinta letras y números en grupos de cinco; no importan las mayúsculas ni los guiones.",
       "continueWith": "Continuar con {provider}",
-      "noProviders": "No hay un proveedor del flujo de código (Google Workspace, Google u OIDC) configurado en la instalación. Configura uno en AGENT_IDENTITY_PROVIDERS o usa BOOTSTRAP_ADMIN_*.",
+      "noProvidersTitle": "Falta un proveedor del flujo de código",
+      "noProviders": "Configura uno (Google Workspace, Google u OIDC) en AGENT_IDENTITY_PROVIDERS, o usa BOOTSTRAP_ADMIN_*.",
       "claimed": "Esta instalación ya tiene administrador.",
       "toLogin": "Ir a iniciar sesión",
       "offer": "¿Primera vez? Configurar Tasuke",
       "codeRequired": "Escribe el código de configuración.",
-      "failedTitle": "No pudimos empezar la configuración"
+      "failedTitle": "No pudimos empezar la configuración",
+      "unreachableTitle": "No pudimos leer el estado de la instalación"
     }
   },
   "errors": {
