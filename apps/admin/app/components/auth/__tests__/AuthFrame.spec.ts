@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../test-support/setup';
 import AuthFrame from '../AuthFrame.vue';
 
 const THURSDAY = new Date(2026, 10, 5, 9, 30).getTime();
 
-afterEach(() => setLocale('es'));
+afterEach(() => {
+  setLocale('es');
+  vi.restoreAllMocks();
+});
 
 describe('the «Agenda abierta» frame of the screens before sign-in', () => {
   it('puts the page in a main landmark, under its title, with the notice between them', () => {
@@ -66,5 +69,14 @@ describe('the «Agenda abierta» frame of the screens before sign-in', () => {
     expect(wrapper.find('[data-part="theme"]').exists()).toBe(false);
     expect(wrapper.get('.auth-frame__title').text()).toBe('Iniciar sesión');
     expect(wrapper.classes()).toContain('auth-frame--embedded');
+  });
+
+  it('still shows the page, with a cover without a date, when the date cannot be built', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockReturnValue([{ type: 'year', value: '2026' }, { type: 'month', value: '11' }]); // the engine leaves out the day
+    const wrapper = mount(AuthFrame, { props: { title: 'Iniciar sesión', pose: 'hello', now: THURSDAY }, slots: { default: '<p data-part="the-page">Contenido</p>' } });
+    expect(wrapper.get('[data-part="the-page"]').text()).toBe('Contenido');
+    expect(wrapper.get('h1').text()).toBe('Iniciar sesión');
+    expect(wrapper.get('[data-part="cover"]').find('time').exists()).toBe(false);
+    expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-hello.webp');
   });
 });

@@ -6,6 +6,7 @@ import UiTasu from '../ui/UiTasu.vue';
 import type { TasuPose } from '../ui/UiTasu.vue';
 import { useThemePreference } from '../../composables/useThemePreference';
 import { coverDate } from './cover-date';
+import type { CoverDate } from './cover-date';
 
 /**
  * «Agenda abierta»: the frame of every screen before sign-in (login, invitation, setup, organization; DESIGN.md «Components»). The screen is an open planner: the indigo cover (the rail's
@@ -23,7 +24,14 @@ const { locale } = useI18n();
 const { preference, choose } = useThemePreference();
 // Computed in setup, which is safe only because the panel has no SSR (`ssr: false`, nuxt.config.ts): if SSR is ever enabled, move the date to onMounted so the server's day cannot mismatch the browser's.
 const today = props.now ?? Date.now(); // read once: the date of this visit, not a clock
-const date = computed(() => coverDate(today, locale.value));
+/** The date is decoration: if the engine cannot build it (`coverDate` throws on a missing part), the cover goes without it rather than take the page down. */
+const date = computed((): CoverDate | undefined => {
+  try {
+    return coverDate(today, locale.value);
+  } catch {
+    return undefined;
+  }
+});
 </script>
 
 <template>
@@ -41,6 +49,7 @@ const date = computed(() => coverDate(today, locale.value));
           on-dark
         />
         <time
+          v-if="date"
           class="auth-frame__date"
           :datetime="date.iso"
         >
@@ -141,6 +150,7 @@ const date = computed(() => coverDate(today, locale.value));
 
 .auth-frame__brand {
   flex: none;
+  margin-inline-end: auto; /* the date and Tasu go to the strip's end, and Tasu stays there when there is no date */
 }
 
 .auth-frame__brand :deep(.brand-lockup__word) {
@@ -149,7 +159,6 @@ const date = computed(() => coverDate(today, locale.value));
 
 .auth-frame__date {
   display: block;
-  margin-inline-start: auto;
   font-family: var(--font-planner); /* the date line: Klee One's one use besides the seal kanji */
   font-weight: 600;
   text-align: end;
@@ -257,7 +266,6 @@ const date = computed(() => coverDate(today, locale.value));
   }
 
   .auth-frame__date {
-    margin-inline-start: 0;
     text-align: start;
   }
 
@@ -280,6 +288,7 @@ const date = computed(() => coverDate(today, locale.value));
   }
 
   .auth-frame__cover .auth-frame__tasu {
+    grid-row: 3; /* at the foot of the cover, with or without the date above */
     align-self: end;
     height: 9rem;
   }

@@ -38,6 +38,6 @@ describe('the date on the cover of the sign-in frame', () => {
       { type: 'literal', value: '-' },
       { type: 'month', value: '11' },
     ]);
-    expect(() => coverDate(THURSDAY, 'es', 'UTC')).toThrow(/day/);
+    expect(() => coverDate(THURSDAY, 'es', 'UTC')).toThrow(/wrote no day/);
   });
 });
