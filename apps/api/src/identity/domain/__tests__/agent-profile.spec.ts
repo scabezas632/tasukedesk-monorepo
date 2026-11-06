@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { Agent } from '../agent.js';
+import { Agent, isValidDisplayName, truncateDisplayName } from '../agent.js';
 import { avatarImageTypeOf } from '../agent-avatar.js';
 import { DEFAULT_AGENT_PREFERENCES, restorePreferences } from '../agent-preferences.js';
 import { CurrentSessionIdentityCannotBeUnlinkedError, InvalidAgentPreferencesError, LastIdentityCannotBeUnlinkedError } from '../agent-profile.errors.js';
@@ -173,6 +173,22 @@ describe('Agent profile (ADR-0102)', () => {
 
     it('still registers a name with letters of any script and inner spaces', () => {
       expect(expectOk(Agent.register({ displayName: '  José Ñúñez 李  ' }, ctx)).toSnapshot().displayName).toBe('José Ñúñez 李');
+    });
+  });
+
+  // R3-single-oversized-grapheme: one grapheme longer than the cap (a letter with hundreds of combining marks) is cut on a code point, never emptied.
+  describe('truncateDisplayName', () => {
+    it('cuts a single grapheme over the cap on a code point boundary instead of emptying the name', () => {
+      const cut = truncateDisplayName(`a${'\u0301'.repeat(300)}`);
+      expect(cut).toHaveLength(255);
+      expect(cut.startsWith('a\u0301')).toBe(true);
+    });
+
+    it('never splits a surrogate pair in that cut', () => {
+      // U+1D167 is an astral combining mark: still the same grapheme, two code units at positions 254-255.
+      const cut = truncateDisplayName(`a${'\u0301'.repeat(253)}\u{1D167}${'\u0301'.repeat(10)}`);
+      expect(cut).toHaveLength(254);
+      expect(isValidDisplayName(cut)).toBe(true);
     });
   });
 

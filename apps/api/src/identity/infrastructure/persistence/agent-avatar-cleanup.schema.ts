@@ -27,6 +27,7 @@ export const AgentAvatarCleanupSchema = new Schema<AgentAvatarCleanupDoc>(
 );
 
 // One row per stored attempt of an agent: noting it again keeps the earliest date.
+// No deployment ever held the earlier { tenantId, agentId, version } index: the collection is new on this branch (R3-legacy-unique-index-collision).
 AgentAvatarCleanupSchema.index({ tenantId: 1, agentId: 1, version: 1, storageId: 1 }, { unique: true });
 // The sweep reads the oldest rows of its tenant first.
 AgentAvatarCleanupSchema.index({ tenantId: 1, notedAt: 1 });

@@ -98,7 +98,14 @@ export function truncateDisplayName(text: string): string {
     if (cut + segment.length > MAX_TEXT) break;
     cut += segment.length;
   }
-  return text.slice(0, cut);
+  if (cut > 0) return text.slice(0, cut);
+  // The first grapheme alone is over the cap (R3-single-oversized-grapheme): cut it on a code point, so the name is never emptied nor a pair split.
+  let points = '';
+  for (const point of text) {
+    if (points.length + point.length > MAX_TEXT) break;
+    points += point;
+  }
+  return points;
 }
 
 /** ADR-0102 §3: whether `name`, once trimmed, may be an agent's display name. The one rule of a registration, a provisioning and a rename. */
