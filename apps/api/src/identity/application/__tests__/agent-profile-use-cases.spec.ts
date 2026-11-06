@@ -1,16 +1,20 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { FakeAvatarImageNormalizer, FakeProviderPictureFetcher, InMemoryAgentAvatarStore } from '../../../../test/fakes/fake-agent-avatar-ports.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAvatarImageNormalizer, FakeProviderPictureFetcher, InMemoryAgentAvatarCleanups, InMemoryAgentAvatarStore } from '../../../../test/fakes/fake-agent-avatar-ports.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { InMemoryAgentSessionRepository } from '../../../../test/in-memory/in-memory-agent-session.repository.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err } from '../../../shared/kernel/result.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
 import { Agent } from '../../domain/agent.js';
 import type { LinkedIdentity } from '../../domain/agent.js';
@@ -33,7 +37,10 @@ import {
 } from '../../domain/agent-profile.errors.js';
 import { IdentityAlreadyLinkedError, InsufficientRoleError, InvalidAgentDataError } from '../../domain/identity.errors.js';
 import { AgentProfilePolicy } from '../agent-profile.policy.js';
+import { AgentAvatarBytes, ORPHAN_AVATAR_GRACE_MS, SWEEP_ORPHAN_AVATARS_TASK } from '../agent-avatar-bytes.js';
 import { ChangeOwnAvatar } from '../change-own-avatar.js';
+import { EraseDeactivatedAgentProfile } from '../erase-deactivated-agent-profile.js';
+import { SweepOrphanAgentAvatars } from '../sweep-orphan-agent-avatars.js';
 import { LinkOwnIdentity } from '../link-own-identity.js';
 import { RemoveAgentAvatar, RemoveOwnAvatar } from '../remove-avatar.js';
 import { RenameAgent } from '../rename-agent.js';
@@ -86,6 +93,9 @@ describe('agent profile use cases (ADR-0102)', () => {
   let pictures: FakeProviderPictureFetcher;
   let logger: FakeAppLogger;
   let contexts: DefaultDomainContextFactory;
+  let clock: FakeClock;
+  let cleanups: InMemoryAgentAvatarCleanups;
+  let scheduler: InMemoryScheduler;
 
   beforeEach(() => {
     agents = new InMemoryAgentRepository();
@@ -95,15 +105,22 @@ describe('agent profile use cases (ADR-0102)', () => {
     normalizer = new FakeAvatarImageNormalizer();
     pictures = new FakeProviderPictureFetcher();
     logger = new FakeAppLogger();
-    contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
+    clock = new FakeClock();
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    cleanups = new InMemoryAgentAvatarCleanups();
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
   });
 
   const system = () => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const deps = [() => agents, () => new AgentProfilePolicy(), () => new InMemoryUnitOfWork(), () => contexts] as const;
   const base = () => [deps[0](), deps[1](), deps[2](), deps[3]()] as const;
-  const changeAvatar = () => new ChangeOwnAvatar(...base(), avatars, normalizer, pictures, providers, logger);
-  const removeOwn = () => new RemoveOwnAvatar(...base(), avatars, logger);
-  const removeOther = () => new RemoveAgentAvatar(...base(), avatars, logger);
+  const bytes = () => new AgentAvatarBytes(avatars, cleanups, scheduler, clock, logger);
+  const changeAvatar = (unitOfWork: UnitOfWork = new InMemoryUnitOfWork()) =>
+    new ChangeOwnAvatar(agents, new AgentProfilePolicy(), unitOfWork, contexts, avatars, normalizer, pictures, providers, bytes());
+  const removeOwn = () => new RemoveOwnAvatar(...base(), bytes());
+  const removeOther = () => new RemoveAgentAvatar(...base(), bytes());
+  const erase = () => new EraseDeactivatedAgentProfile(agents, new InMemoryUnitOfWork(), contexts, bytes());
+  const sweep = () => new SweepOrphanAgentAvatars({ agents, cleanups, store: avatars, clock, logger });
   const preferences = () => new UpdateOwnPreferences(...base());
   const rename = () => new RenameAgent(...base(), providers);
   const unlink = () => new UnlinkOwnIdentity(...base(), sessions, providers);
@@ -164,7 +181,54 @@ describe('agent profile use cases (ADR-0102)', () => {
       avatars.failDeletes = true;
       expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
       expect((await stored(ada)).avatar).toEqual({ version: 3 });
-      expect(logger.warnings).toEqual([{ event: 'agent_avatar_delete_failed', fields: { agentId: ada.id, avatarVersion: 2 } }]);
+      // R4: the class of the fault, never its message (which may echo a key or a host).
+      expect(logger.warnings).toEqual([{ event: 'agent_avatar_delete_failed', fields: { agentId: ada.id, avatarVersion: 2, cause: 'Error' } }]);
+      expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+      expect(scheduler.pending().map((task) => [task.type, task.dedupeKey])).toEqual([[SWEEP_ORPHAN_AVATARS_TASK, SWEEP_ORPHAN_AVATARS_TASK]]);
+    });
+
+    // R3-unproved-save-failure-cleanup: a save that fails writes no bytes; a put that fails leaves its key to the sweep, never a committed agent naming it.
+    it('writes no bytes when the save of the agent fails (a stale version)', async () => {
+      const ada = await anAgent();
+      vi.spyOn(agents, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Agent', ada.id)));
+      expect((await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } })).isErr()).toBe(true);
+      expect(avatars.keys()).toEqual([]);
+      expect(cleanups.keys()).toEqual([]);
+    });
+
+    it('leaves the key of a put that failed to the sweep and lets the fault through', async () => {
+      const ada = await anAgent();
+      avatars.failPuts = true;
+      await expect(changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } })).rejects.toThrow('avatar store unavailable');
+      expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+    });
+
+    // R4-orphan-avatar-on-uow-retry: the driver re-runs the work after a transient error; the first attempt's key, if no longer the one committed, goes to the sweep.
+    it('leaves the bytes of an attempt the unit of work re-ran under another version to the sweep, keeping the committed ones', async () => {
+      const ada = await anAgent();
+      const retrying: UnitOfWork = {
+        run: async (work) => {
+          const first = await work();
+          expect(first.isOk()).toBe(true);
+          const other = (await agents.findById(ada.id)).unwrap(); // a concurrent change committed meanwhile: the re-run sees a newer agent
+          expectOk(other.updatePreferences({ theme: 'dark' }, system()));
+          expectOk(await agents.save(other));
+          return work();
+        },
+        afterCommit: (callback) => callback(),
+      };
+      const done = expectOk(await changeAvatar(retrying).execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      expect((await stored(ada)).avatar).toEqual({ version: done.avatarVersion });
+      expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+      expect(avatars.keys()).toContain(`${TEST_TENANT_ID}/${ada.id}/${done.avatarVersion}`);
+    });
+
+    it('logs ids and the fault class only when even the note for the sweep cannot be written', async () => {
+      const ada = await anAgent();
+      expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      [avatars.failDeletes, cleanups.failNotes] = [true, true];
+      expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      expect(logger.errors).toEqual([{ event: 'agent_avatar_cleanup_not_noted', fields: { agentId: ada.id, avatarVersion: 2, cause: 'Error' } }]);
     });
 
     it('refuses to change the avatar of another agent, even for a tenant admin', async () => {
@@ -268,6 +332,96 @@ describe('agent profile use cases (ADR-0102)', () => {
       expectErr(await removeOther().execute({ actor: actorOf(grace), agentId: ada.id, reason: 'INAPPROPRIATE' }), InsufficientRoleError);
       expect(expectErr(await removeOther().execute({ actor: actorOf(root, true), agentId: ada.id, reason: 'she is rude' }), InvalidAgentDataError).field).toBe('reason');
       expect((await stored(ada)).avatar).toEqual({ version: 2 });
+    });
+  });
+
+  describe('EraseDeactivatedAgentProfile (ADR-0102 §9.2)', () => {
+    const deactivatedWithProfile = async (): Promise<Agent> => {
+      const ada = await anAgent();
+      expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      expectOk(await preferences().execute({ actor: actorOf(ada), agentId: ada.id, preferences: { theme: 'dark', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } } }));
+      const agent = (await agents.findById(ada.id)).unwrap();
+      expectOk(agent.deactivate(system()));
+      expectOk(await agents.save(agent));
+      agents.outbox.length = 0;
+      return agent;
+    };
+    const command = (agent: Agent) => ({ tenantId: TEST_TENANT_ID, agentId: agent.id, causationId: '00000000-0000-7000-8000-0000000000ce' });
+
+    it('erases the image, its bytes and the preferences, recorded by the system as the cause of the deactivation', async () => {
+      const ada = await deactivatedWithProfile();
+      expect(expectOk(await erase().execute(command(ada)))).toEqual({ erased: true });
+      expect(await stored(ada)).toMatchObject({ avatar: null, preferences: DEFAULT_AGENT_PREFERENCES, displayName: 'Ada' });
+      expect(avatars.keys()).toEqual([]);
+      expect(agents.outbox.map((e) => [e.type, e.payload, e.actor.type, e.causationId])).toEqual([
+        ['identity.agent-avatar-removed', { agentId: ada.id, avatarVersion: 2 }, 'SYSTEM', '00000000-0000-7000-8000-0000000000ce'],
+        ['identity.agent-preferences-updated', { agentId: ada.id, keys: ['theme', 'notifications'] }, 'SYSTEM', '00000000-0000-7000-8000-0000000000ce'],
+      ]);
+    });
+
+    it('is idempotent: a second delivery erases and records nothing', async () => {
+      const ada = await deactivatedWithProfile();
+      expectOk(await erase().execute(command(ada)));
+      agents.outbox.length = 0;
+      expect(expectOk(await erase().execute(command(ada)))).toEqual({ erased: false });
+      expect(agents.outbox).toEqual([]);
+    });
+
+    it('answers nothing erased for an agent that does not exist', async () => {
+      expect(expectOk(await erase().execute({ tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-000000000999' }))).toEqual({ erased: false });
+    });
+
+    it('keeps the erasure when the bytes cannot be deleted, leaving them to the sweep', async () => {
+      const ada = await deactivatedWithProfile();
+      avatars.failDeletes = true;
+      expectOk(await erase().execute(command(ada)));
+      expect((await stored(ada)).avatar).toBeNull();
+      expect(cleanups.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/2`]);
+    });
+  });
+
+  describe('SweepOrphanAgentAvatars (ADR-0102 §9.3)', () => {
+    const PAST_GRACE = { milliseconds: ORPHAN_AVATAR_GRACE_MS + 1 };
+
+    it('deletes the bytes of a noted version the agent no longer holds, after the grace, and keeps its current one', async () => {
+      const ada = await anAgent();
+      expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      avatars.failDeletes = true;
+      const current = expectOk(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: PNG } }));
+      avatars.failDeletes = false;
+      await cleanups.note({ tenantId: TEST_TENANT_ID, agentId: ada.id, version: current.avatarVersion }, clock.now()); // a stale note of the current version
+      expect((await sweep().execute(TEST_TENANT_ID)).kind).toBe('RESCHEDULED');
+      expect(avatars.keys()).toHaveLength(2); // nothing is judged before its grace
+      clock.advance(PAST_GRACE);
+      await sweep().execute(TEST_TENANT_ID);
+      expect(avatars.keys()).toEqual([`${TEST_TENANT_ID}/${ada.id}/${current.avatarVersion}`]);
+      expect(cleanups.keys()).toEqual([]);
+      expect(logger.infos).toContainEqual({ event: 'orphan_agent_avatars_swept', fields: { checked: 2, deleted: 1 } });
+    });
+
+    it('deletes the bytes of an agent that no longer exists', async () => {
+      const key = { tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-000000000999', version: 3 };
+      await avatars.put(key, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
+      await cleanups.note(key, clock.now());
+      clock.advance(PAST_GRACE);
+      await sweep().execute(TEST_TENANT_ID);
+      expect(avatars.keys()).toEqual([]);
+    });
+
+    it('keeps the row when the store fails, so the retried task deletes it then', async () => {
+      const key = { tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-000000000999', version: 3 };
+      await cleanups.note(key, clock.now());
+      clock.advance(PAST_GRACE);
+      avatars.failDeletes = true;
+      await expect(sweep().execute(TEST_TENANT_ID)).rejects.toThrow();
+      expect(cleanups.keys()).toHaveLength(1);
+    });
+
+    it('looks again when the oldest note is due, or in a day when nothing is noted; never completes', async () => {
+      expect(await sweep().execute(TEST_TENANT_ID)).toEqual({ kind: 'RESCHEDULED', runAt: new Date(clock.now().getTime() + 24 * 60 * 60 * 1000) });
+      const at = clock.now();
+      await cleanups.note({ tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-000000000999', version: 1 }, at);
+      expect(await sweep().execute(TEST_TENANT_ID)).toEqual({ kind: 'RESCHEDULED', runAt: new Date(at.getTime() + ORPHAN_AVATAR_GRACE_MS) });
     });
   });
 

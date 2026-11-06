@@ -116,6 +116,9 @@ import { MongoUsedTokenStore } from './infrastructure/persistence/mongo-used-tok
 import { UsedTokenSchema } from './infrastructure/persistence/used-token.schema.js';
 import type { UsedTokenDoc } from './infrastructure/persistence/used-token.schema.js';
 import type { UsedTokenStore } from './application/ports/used-token.store.js';
+import { AGENT_PROFILE_EXPORTS, AGENT_PROFILE_PROVIDERS } from './agent-profile.providers.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { MongoAgentReader } from './infrastructure/persistence/mongo-agent.reader.js';
 
 /** Registers the payload contract of every identity event before the dispatcher starts (ADR-0021). */
@@ -142,7 +145,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
   controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -367,6 +370,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     ...OIDC_SIGN_IN_PROVIDERS,
     ...INSTALLATION_SETUP_PROVIDERS,
     ...AGENT_INVITATION_PROVIDERS,
+    ...AGENT_PROFILE_PROVIDERS,
     IdentityEventRegistration,
   ],
   exports: [
@@ -384,6 +388,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     AGENT_BY_IDENTITY_QUERY,
     AgentStoreModule, // re-exports AGENT_REPOSITORY (the guards inject it) and the agents model
     AgentAdministrationPolicy,
+    ...AGENT_PROFILE_EXPORTS,
     ...API_KEY_EXPORTS, // what `ApiKeyGuard` injects in the module that uses it, and the use cases
   ],
 })

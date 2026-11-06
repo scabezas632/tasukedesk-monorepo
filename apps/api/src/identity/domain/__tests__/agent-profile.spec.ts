@@ -189,6 +189,45 @@ describe('Agent profile (ADR-0102)', () => {
     });
   });
 
+  describe('erasure on deactivation (ADR-0102 §9.2)', () => {
+    const deactivatedWithProfile = (): Agent => {
+      const agent = registered();
+      expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
+      expectOk(agent.updatePreferences({ theme: 'dark', timeZone: 'America/Santiago', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }, ctx));
+      expectOk(agent.deactivate(ctx));
+      return quiet(agent);
+    };
+
+    it('takes the image away and resets every preference, recording the version and the keys only', () => {
+      const agent = deactivatedWithProfile();
+      const erased = expectOk(agent.eraseProfile(ctx));
+      expect(erased.unwrap()).toEqual({ version: 1 });
+      expect(agent.toSnapshot()).toMatchObject({ avatar: null, preferences: DEFAULT_AGENT_PREFERENCES, displayName: 'Ada' });
+      expect(events(agent)).toEqual([
+        ['identity.agent-avatar-removed', { agentId: agent.id, avatarVersion: 1 }],
+        ['identity.agent-preferences-updated', { agentId: agent.id, keys: ['theme', 'timeZone', 'notifications'] }],
+      ]);
+      expect(JSON.stringify(agent.peekEvents())).not.toMatch(/santiago|dark/i);
+    });
+
+    it('erases nothing and records nothing a second time (an event delivered again)', () => {
+      const agent = deactivatedWithProfile();
+      expectOk(agent.eraseProfile(ctx));
+      quiet(agent);
+      expect(expectOk(agent.eraseProfile(ctx)).isNone()).toBe(true);
+      expect(events(agent)).toEqual([]);
+    });
+
+    it('leaves an agent that is active again alone: what it chose after the reactivation is its own', () => {
+      const agent = deactivatedWithProfile();
+      expectOk(agent.reactivate(ctx));
+      quiet(agent);
+      expect(expectOk(agent.eraseProfile(ctx)).isNone()).toBe(true);
+      expect(agent.toSnapshot().avatar).toEqual({ version: 1 });
+      expect(events(agent)).toEqual([]);
+    });
+  });
+
   describe('preferences', () => {
     it('merges a partial update, recording the changed keys only (never their values)', () => {
       const agent = registered();

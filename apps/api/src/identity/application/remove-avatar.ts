@@ -1,4 +1,3 @@
-import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -12,16 +11,15 @@ import type { Agent } from '../domain/agent.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import { InvalidAgentDataError } from '../domain/identity.errors.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError, InsufficientRoleError } from '../domain/identity.errors.js';
-import { discardAvatarBytes } from './agent-avatar-bytes.js';
+import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
-import type { AgentAvatarStore } from './ports/agent-avatars.js';
 
 type RemovalError = AgentNotFoundError | ConcurrencyError | IdentityAlreadyLinkedError;
 
 /** Shared by both use cases: removes the image in one unit of work, then deletes its bytes (§9.3, best effort). */
 async function removeAvatar(
-  deps: { agents: AgentRepository; unitOfWork: UnitOfWork; avatars: AgentAvatarStore; logger: AppLogger },
+  deps: { agents: AgentRepository; unitOfWork: UnitOfWork; bytes: AgentAvatarBytes },
   agentId: string,
   ctx: DomainContext,
   remove: (agent: Agent, ctx: DomainContext) => ReturnType<Agent['removeAvatar']>,
@@ -40,7 +38,7 @@ async function removeAvatar(
     return Ok(undefined);
   });
   if (result.isErr()) return result;
-  if (removed !== undefined) await discardAvatarBytes(deps.avatars, deps.logger, { tenantId: ctx.tenantId, agentId: owner, version: removed.version });
+  if (removed !== undefined) await deps.bytes.discard({ tenantId: ctx.tenantId, agentId: owner, version: removed.version });
   return Ok({ removed: removed !== undefined });
 }
 
@@ -59,15 +57,14 @@ export class RemoveOwnAvatar {
     private readonly policy: AgentProfilePolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
-    private readonly avatars: AgentAvatarStore,
-    private readonly logger: AppLogger,
+    private readonly bytes: AgentAvatarBytes,
   ) {}
 
   async execute(command: RemoveOwnAvatarCommand): Promise<Result<{ readonly removed: boolean }, RemoveOwnAvatarError>> {
     const allowed = this.policy.ownProfile(command.actor, command.agentId);
     if (allowed.isErr()) return allowed;
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return removeAvatar({ agents: this.agents, unitOfWork: this.unitOfWork, avatars: this.avatars, logger: this.logger }, command.agentId, ctx, (agent, c) => agent.removeAvatar(c));
+    return removeAvatar({ agents: this.agents, unitOfWork: this.unitOfWork, bytes: this.bytes }, command.agentId, ctx, (agent, c) => agent.removeAvatar(c));
   }
 }
 
@@ -88,8 +85,7 @@ export class RemoveAgentAvatar {
     private readonly policy: AgentProfilePolicy,
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
-    private readonly avatars: AgentAvatarStore,
-    private readonly logger: AppLogger,
+    private readonly bytes: AgentAvatarBytes,
   ) {}
 
   async execute(command: RemoveAgentAvatarCommand): Promise<Result<{ readonly removed: boolean }, RemoveAgentAvatarError>> {
@@ -98,6 +94,6 @@ export class RemoveAgentAvatar {
     if (!isAvatarRemovalReason(command.reason)) return Err(new InvalidAgentDataError('reason'));
     const byAdmin: { removedBy: string; reason: AvatarRemovalReason } = { removedBy: allowed.unwrap().agentId, reason: command.reason };
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    return removeAvatar({ agents: this.agents, unitOfWork: this.unitOfWork, avatars: this.avatars, logger: this.logger }, command.agentId, ctx, (agent, c) => agent.removeAvatar(c, byAdmin));
+    return removeAvatar({ agents: this.agents, unitOfWork: this.unitOfWork, bytes: this.bytes }, command.agentId, ctx, (agent, c) => agent.removeAvatar(c, byAdmin));
   }
 }

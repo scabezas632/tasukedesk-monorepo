@@ -1,4 +1,3 @@
-import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -12,7 +11,7 @@ import { AvatarTooLargeError, ProviderPictureUnavailableError, UnsupportedAvatar
 import type { InvalidAvatarImageError, SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
-import { discardAvatarBytes } from './agent-avatar-bytes.js';
+import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
 import type { AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NormalizedAvatar, ProviderPictureFetcher } from './ports/agent-avatars.js';
@@ -44,8 +43,8 @@ const isHttpsUrl = (value: string): boolean => {
 
 /**
  * ADR-0102 §2: the agent's own image. The server trusts neither the crop nor the type: it checks the byte signature, then the normalizer decodes and re-encodes it
- * (square WebP 256 and 64, no metadata). The bytes are stored under the new version BEFORE the agent is saved, so a saved agent never names missing bytes; the
- * version it replaces is deleted afterwards (§9.3).
+ * (square WebP 256 and 64, no metadata). The bytes are put inside the unit of work, after the save, so a committed agent never names missing bytes; the version
+ * it replaces is deleted after the commit, and any version written that no committed agent names is left to the orphan sweep (§9.3).
  */
 export class ChangeOwnAvatar {
   constructor(
@@ -57,7 +56,7 @@ export class ChangeOwnAvatar {
     private readonly normalizer: AvatarImageNormalizer,
     private readonly pictures: ProviderPictureFetcher,
     private readonly providers: Pick<AgentIdentityProviderRepository, 'findBySlug'>,
-    private readonly logger: AppLogger,
+    private readonly bytes: AgentAvatarBytes,
   ) {}
 
   async execute(command: ChangeOwnAvatarCommand): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> {
@@ -91,26 +90,40 @@ export class ChangeOwnAvatar {
   private async store(command: ChangeOwnAvatarCommand, origin: AvatarSource, normalized: NormalizedAvatar): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     const keyOf = (agentId: string, avatar: AgentAvatar): AgentAvatarKey => ({ tenantId: ctx.tenantId, agentId, version: avatar.version });
-    let written: AgentAvatarKey | undefined;
+    const written: AgentAvatarKey[] = []; // every attempt's key: the driver may re-run the work after a transient error, with another version
+    let committed: AgentAvatarKey | undefined;
     let replaced: AgentAvatarKey | undefined;
-    const result = await this.unitOfWork.run(async (): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> => {
-      const loaded = await loadAgent(this.agents, command.agentId);
-      if (loaded.isErr()) return loaded;
-      const agent = loaded.unwrap();
-      const previous = agent.toSnapshot().avatar;
-      const avatar = agent.changeAvatar(origin, ctx).unwrap(); // Result<_, never>
-      written = keyOf(agent.id, avatar);
-      await this.avatars.put(written, normalized); // a re-run of the unit of work writes the same key again
-      const saved = await this.agents.save(agent);
-      if (saved.isErr()) return saved;
-      replaced = previous === null ? undefined : keyOf(agent.id, previous);
-      return Ok({ avatarVersion: avatar.version });
-    });
-    if (result.isErr()) {
-      if (written !== undefined) await discardAvatarBytes(this.avatars, this.logger, written); // nobody names these bytes
-      return result;
+    // A key no committed agent names (a failed attempt, a rolled-back put) goes to the sweep, never deleted here: only the sweep can tell it from a version a
+    // concurrent change committed since (R4-orphan-avatar-on-uow-retry, R3-unproved-save-failure-cleanup).
+    const leaveUnnamed = async (kept: AgentAvatarKey | undefined): Promise<void> => {
+      for (const key of written) if (key.version !== kept?.version) await this.bytes.leaveForSweep(key);
+    };
+    let outcome: Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>;
+    try {
+      outcome = await this.unitOfWork.run(async (): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> => {
+        const loaded = await loadAgent(this.agents, command.agentId);
+        if (loaded.isErr()) return loaded;
+        const agent = loaded.unwrap();
+        const previous = agent.toSnapshot().avatar;
+        const avatar = agent.changeAvatar(origin, ctx).unwrap(); // Result<_, never>
+        // Saved BEFORE the bytes are put: inside the transaction the save holds the agent's document until the commit, so a concurrent change of the same agent
+        // conflicts here, before writing anything, and is re-run on the committed version. Two changes therefore never put the same key (R3-avatar-key-collision),
+        // and the commit, after the put, still never names missing bytes.
+        const saved = await this.agents.save(agent);
+        if (saved.isErr()) return saved;
+        const key = keyOf(agent.id, avatar);
+        written.push(key);
+        await this.avatars.put(key, normalized); // a fault throws: the transaction rolls back
+        committed = key;
+        replaced = previous === null ? undefined : keyOf(agent.id, previous);
+        return Ok({ avatarVersion: avatar.version });
+      });
+    } catch (fault) {
+      await leaveUnnamed(undefined);
+      throw fault;
     }
-    if (replaced !== undefined) await discardAvatarBytes(this.avatars, this.logger, replaced);
-    return result;
+    await leaveUnnamed(outcome.isOk() ? committed : undefined);
+    if (outcome.isOk() && replaced !== undefined) await this.bytes.discard(replaced);
+    return outcome;
   }
 }

@@ -1,4 +1,4 @@
-import type { AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NormalizedAvatar, ProviderPictureFetcher } from '../../src/identity/application/ports/agent-avatars.js';
+import type { AgentAvatarCleanups, AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NormalizedAvatar, ProviderPictureFetcher } from '../../src/identity/application/ports/agent-avatars.js';
 import type { AvatarSize } from '../../src/identity/domain/agent-avatar.js';
 import { InvalidAvatarImageError, ProviderPictureUnavailableError } from '../../src/identity/domain/agent-profile.errors.js';
 import type { AvatarTooLargeError, UnsupportedAvatarTypeError } from '../../src/identity/domain/agent-profile.errors.js';
@@ -7,12 +7,14 @@ import type { Option, Result } from '../../src/shared/kernel/result.js';
 
 const keyOf = (key: AgentAvatarKey): string => `${key.tenantId}/${key.agentId}/${key.version}`;
 
-/** The agents' images in memory, keyed like the real stores. `failDeletes` makes `delete` throw, as a store that is down would. */
+/** The agents' images in memory, keyed like the real stores. `failDeletes` / `failPuts` make `delete` / `put` throw, as a store that is down would. */
 export class InMemoryAgentAvatarStore implements AgentAvatarStore {
   private readonly rows = new Map<string, NormalizedAvatar>();
   failDeletes = false;
+  failPuts = false;
 
   put(key: AgentAvatarKey, avatar: NormalizedAvatar): Promise<void> {
+    if (this.failPuts) return Promise.reject(new Error('avatar store unavailable'));
     this.rows.set(keyOf(key), avatar);
     return Promise.resolve();
   }
@@ -56,5 +58,37 @@ export class FakeProviderPictureFetcher implements ProviderPictureFetcher {
     this.requests.push({ url, maxBytes });
     const bytes = this.pictures.get(url);
     return Promise.resolve(bytes === undefined ? Err(new ProviderPictureUnavailableError('FETCH_FAILED')) : Ok(bytes));
+  }
+}
+
+/** The noted orphan candidates in memory, for one tenant. `failNotes` makes `note` throw, as a database that is down would. */
+export class InMemoryAgentAvatarCleanups implements AgentAvatarCleanups {
+  private readonly rows = new Map<string, { key: AgentAvatarKey; at: Date }>();
+  failNotes = false;
+
+  note(key: AgentAvatarKey, at: Date): Promise<void> {
+    if (this.failNotes) return Promise.reject(new Error('database unavailable'));
+    const existing = this.rows.get(keyOf(key));
+    this.rows.set(keyOf(key), { key, at: existing !== undefined && existing.at < at ? existing.at : at });
+    return Promise.resolve();
+  }
+
+  due(before: Date, limit: number): Promise<AgentAvatarKey[]> {
+    return Promise.resolve([...this.rows.values()].filter((row) => row.at < before).sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, limit).map((row) => row.key));
+  }
+
+  forget(key: AgentAvatarKey): Promise<void> {
+    this.rows.delete(keyOf(key));
+    return Promise.resolve();
+  }
+
+  oldest(): Promise<Option<Date>> {
+    const dates = [...this.rows.values()].map((row) => row.at.getTime());
+    return Promise.resolve(dates.length === 0 ? None : Some(new Date(Math.min(...dates))));
+  }
+
+  /** The keys noted, `tenant/agent/version`, sorted. */
+  keys(): string[] {
+    return [...this.rows.keys()].sort();
   }
 }

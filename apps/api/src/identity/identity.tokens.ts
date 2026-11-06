@@ -77,3 +77,9 @@ export const INVITATION_RATE_LIMITER = Symbol('InvitationRateLimiter');
 
 /** `AgentActors` (shared): the actor an agent acts as now, for work done later on its behalf (ADR-0076 §2). */
 export const AGENT_ACTORS = Symbol('AgentActors');
+
+// ADR-0102 §2, §9: the agent's image, its store and its cleanup.
+export const AGENT_AVATAR_STORE = Symbol('AgentAvatarStore');
+export const AVATAR_IMAGE_NORMALIZER = Symbol('AvatarImageNormalizer');
+export const PROVIDER_PICTURE_FETCHER = Symbol('ProviderPictureFetcher');
+export const AGENT_AVATAR_CLEANUPS = Symbol('AgentAvatarCleanups');

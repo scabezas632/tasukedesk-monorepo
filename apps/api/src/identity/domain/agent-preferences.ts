@@ -165,6 +165,11 @@ export function mergePreferences(current: AgentPreferences, patch: AgentPreferen
   return Ok({ preferences: changed.length === 0 ? current : next, changed });
 }
 
+/** The keys whose value differs between two sets of preferences, in the order of `PREFERENCE_KEYS`. */
+export function changedPreferenceKeys(before: AgentPreferences, after: AgentPreferences): PreferenceKey[] {
+  return PREFERENCE_KEYS.filter((key) => !sameValue(before[key], after[key]));
+}
+
 /**
  * Reads stored preferences leniently: a document written before the profile existed, or a value this version no longer knows (a kind or a zone removed), reads as
  * its default, never as an error (staging and every installation hold agents without preferences, ADR-0102 needs no migration).

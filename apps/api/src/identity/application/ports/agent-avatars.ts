@@ -44,3 +44,19 @@ export interface AvatarImageNormalizer {
 export interface ProviderPictureFetcher {
   fetch(url: string, maxBytes: number): Promise<Result<Uint8Array, ProviderPictureUnavailableError>>;
 }
+
+/**
+ * ADR-0102 §9.3: the versions whose bytes may be left in `AgentAvatarStore` with no agent naming them (a delete that failed, a unit of work that wrote its bytes
+ * and did not commit). The orphan sweep reads it instead of listing the store: an S3 role may not list its bucket (SP-10), and a list is the same for every
+ * adapter this way. Rows carry ids and a date only. Called outside a unit of work, so a row outlives a transaction that rolled back.
+ */
+export interface AgentAvatarCleanups {
+  /** Notes that the bytes of `key` may be orphaned since `at`. Noting a key again keeps the earliest date. */
+  note(key: AgentAvatarKey, at: Date): Promise<void>;
+  /** The keys of the current tenant noted before `before`, oldest first, at most `limit`. */
+  due(before: Date, limit: number): Promise<AgentAvatarKey[]>;
+  /** Drops the row of `key`: its bytes are gone, or they are an agent's current image. */
+  forget(key: AgentAvatarKey): Promise<void>;
+  /** When the oldest row of the current tenant was noted, if there is one. */
+  oldest(): Promise<Option<Date>>;
+}

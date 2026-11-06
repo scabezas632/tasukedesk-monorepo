@@ -5,7 +5,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { AgentAvatar, AvatarRemovalReason, AvatarSource } from './agent-avatar.js';
-import { DEFAULT_AGENT_PREFERENCES, mergePreferences, restorePreferences } from './agent-preferences.js';
+import { changedPreferenceKeys, DEFAULT_AGENT_PREFERENCES, mergePreferences, restorePreferences } from './agent-preferences.js';
 import type { AgentPreferences, AgentPreferencesPatch } from './agent-preferences.js';
 import { CurrentSessionIdentityCannotBeUnlinkedError, LastIdentityCannotBeUnlinkedError } from './agent-profile.errors.js';
 import type { InvalidAgentPreferencesError } from './agent-profile.errors.js';
@@ -229,6 +229,22 @@ export class Agent extends AggregateRoot<string> {
     this.state = { ...this.state, preferences };
     this.emit(AGENT_PREFERENCES_UPDATED, { keys: changed }, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * ADR-0102 §9.2: what a deactivated agent's profile keeps of the person is erased: the image goes (the use case deletes its bytes), the notification preferences are
+   * erased and the others reset to their defaults. The display name and the identities stay (the history and ADR-0046 §13 need them). Recorded as a removal of the
+   * image and an update of the preferences (version and keys only). Idempotent, and nothing for an agent that is active again: what it chose since is its own.
+   */
+  eraseProfile(ctx: DomainContext): Result<Option<AgentAvatar>, never> {
+    if (this.state.active) return Ok(None);
+    const removed = this.removeAvatar(ctx).unwrap(); // Result<_, never>
+    const changed = changedPreferenceKeys(this.state.preferences, DEFAULT_AGENT_PREFERENCES);
+    if (changed.length > 0) {
+      this.state = { ...this.state, preferences: DEFAULT_AGENT_PREFERENCES };
+      this.emit(AGENT_PREFERENCES_UPDATED, { keys: changed }, ctx);
+    }
+    return Ok(removed);
   }
 
   grantProductRole(productId: string, role: ProductRole, ctx: DomainContext): Result<void, MembershipAlreadyExistsError> {
