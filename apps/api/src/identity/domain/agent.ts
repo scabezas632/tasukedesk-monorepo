@@ -77,9 +77,11 @@ export const AGENT_PREFERENCES_UPDATED = 'identity.agent-preferences-updated';
 const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/; // a slug: also keeps the provider free of personal data
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 const MAX_TEXT = 255;
-// C0 and C1 control characters (line breaks and tabs included): a display name is one line of text that reaches the customer's sender line (ADR-0048).
+// C0 and C1 control characters (line breaks and tabs included) and Unicode format characters (category Cf: bidi overrides and isolates, zero-width
+// characters, the byte order mark): a display name is one line of text that reaches the customer's sender line (ADR-0048), and a provider's claim
+// (ADR-0102 §3.2) must not be able to reorder or hide what the customer reads there.
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\p{Cf}]/u;
 
 /**
  * Aggregate of the identity context (ADR-0017): linked identities, one role per product and the platform

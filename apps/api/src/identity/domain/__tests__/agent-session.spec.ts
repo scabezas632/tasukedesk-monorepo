@@ -30,6 +30,33 @@ describe('AgentSession (ADR-0040)', () => {
     expectOk(session.rotate(hash(from), hash(to), POLICY, ctx()));
   };
 
+  describe('the picture of the provider (ADR-0102 §2.7: kept on the session only, for "use the photo of my account")', () => {
+    const withPicture = (pictureUrl: string | undefined): AgentSession =>
+      expectOk(AgentSession.open({ agentId: AGENT, provider: 'google', subject: 'sub-1', tokenHash: hash(1), ...(pictureUrl === undefined ? {} : { pictureUrl }) }, POLICY, ctx()));
+
+    it('keeps an https URL, out of the event, and keeps it across a rotation', () => {
+      const session = withPicture('https://lh3.example.com/a/photo.jpg');
+      expect(session.toSnapshot().pictureUrl).toBe('https://lh3.example.com/a/photo.jpg');
+      expect(JSON.stringify(session.peekEvents())).not.toContain('lh3');
+      expectOk(session.rotate(hash(1), hash(2), POLICY, ctx()));
+      expect(session.toSnapshot().pictureUrl).toBe('https://lh3.example.com/a/photo.jpg');
+    });
+
+    it.each([
+      ['an http URL', 'http://lh3.example.com/a.jpg'],
+      ['a data URL', 'data:image/png;base64,AAAA'],
+      ['text that is no URL', 'not a url'],
+      ['a URL with credentials', 'https://user:secret@lh3.example.com/a.jpg'],
+      ['a URL longer than 2048 characters', `https://lh3.example.com/${'a'.repeat(2048)}`],
+    ])('drops %s and still opens the session: the picture is optional', (_, url) => {
+      expect(withPicture(url).toSnapshot().pictureUrl).toBeUndefined();
+    });
+
+    it('has none when the sign-in brought none (and a session stored before it has none either)', () => {
+      expect(withPicture(undefined).toSnapshot()).not.toHaveProperty('pictureUrl');
+    });
+  });
+
   it('opens with the absolute and the idle expiry counted from now, and records one event with ids only', () => {
     const session = opened();
     expect(session.toSnapshot()).toMatchObject({ agentId: AGENT, provider: 'google', subject: 'sub-1', tokenHash: hash(1), retiredHashes: [], rotatedAt: null, revokedAt: null, absoluteExpiresAt: at(36_000), idleExpiresAt: at(7_200) });

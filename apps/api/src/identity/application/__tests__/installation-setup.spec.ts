@@ -77,7 +77,7 @@ describe('the setup code of a self-hosted installation (ADR-0052)', () => {
       endpoints: { authorizationEndpoint: `${ISSUER}/a`, tokenEndpoint: `${ISSUER}/t`, jwksUri: `${ISSUER}/k` },
     }, ctx()));
   const claims = (overrides: Partial<IdTokenClaims> = {}): IdTokenClaims => ({
-    subject: 'subject-of-ada', nonce: 'n', email: 'ada@acme.example.com', emailVerified: true, hostedDomain: 'acme.example.com', name: 'Ada Lovelace', ...overrides,
+    subject: 'subject-of-ada', nonce: 'n', email: 'ada@acme.example.com', emailVerified: true, hostedDomain: 'acme.example.com', name: 'Ada Lovelace', picture: undefined, ...overrides,
   });
   const signIn = async (setupCodeHash: string | undefined, with_: IdTokenClaims = claims()): Promise<AdmittedAgent | null> => {
     const of = provider();

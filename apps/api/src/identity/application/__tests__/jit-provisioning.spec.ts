@@ -46,7 +46,7 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
   const google = (jit = { enabled: true, allowedDomains: ['acme.example.com'] }): AgentIdentityProvider =>
     provider({ kind: 'GOOGLE_WORKSPACE', slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com', 'acme.example.org'], jit });
   const claims = (overrides: Partial<IdTokenClaims> = {}): IdTokenClaims => ({
-    subject: SUBJECT, nonce: 'n', email: 'grace@acme.example.com', emailVerified: true, hostedDomain: undefined, name: 'Grace Hopper', ...overrides,
+    subject: SUBJECT, nonce: 'n', email: 'grace@acme.example.com', emailVerified: true, hostedDomain: undefined, name: 'Grace Hopper', picture: undefined, ...overrides,
   });
   const signIn = async (of: AgentIdentityProvider, with_: IdTokenClaims) => agentOf({ provider: of, settings: of.oidc() as OidcSettings, claims: with_, tenantId: TEST_TENANT_ID });
   const stored = () => agents.snapshots();

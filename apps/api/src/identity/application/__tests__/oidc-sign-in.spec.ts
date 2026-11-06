@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock, TTL_SAFE_EPOCH } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
@@ -34,6 +34,8 @@ import { ProviderDiscoveryRefresher } from '../provider-discovery-refresher.js';
 import { FakeProviderDiscovery } from '../../../../test/fakes/fake-provider-discovery.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { AGENT_RENAMED } from '../../domain/agent.js';
+import { SyncAgentDisplayName } from '../sync-agent-display-name.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const CALLBACK = 'https://acme.desk.example.com/auth/callback';
@@ -73,7 +75,7 @@ class StubIdTokens implements IdTokenVerifier {
   verify(_idToken: string, expected: IdTokenExpectation): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
     this.expected.push(expected);
     if (this.failure !== undefined) return Promise.resolve(Err(this.failure));
-    return Promise.resolve(Ok({ subject: SUBJECT, nonce: this.nonceOf(), email: undefined, emailVerified: false, hostedDomain: undefined, name: undefined, ...this.claims }));
+    return Promise.resolve(Ok({ subject: SUBJECT, nonce: this.nonceOf(), email: undefined, emailVerified: false, hostedDomain: undefined, name: undefined, picture: undefined, ...this.claims }));
   }
 }
 
@@ -104,7 +106,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     const secrets = new CountingSecrets();
     const issuer = sessionsEnabled ? { issue: (agentId: string, tenantId: TenantId) => Promise.resolve({ accessToken: `access-${agentId}@${tenantId}`, expiresIn: 900 }) } : undefined;
-    const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 });
+    const opener = new AgentSessionOpener(issuer, sessions, new FakeSessionTokens(), contexts, { maxSeconds: 36_000, idleSeconds: 7_200 }, new SyncAgentDisplayName(agents, new InMemoryUnitOfWork(), contexts, logger));
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
     start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, invitations, agents, logger, setupCodes);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, agentOf?.(contexts) ?? linkedAgentOf(agents), opener, clock, refresher);
@@ -610,5 +612,92 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     idTokens.claims = { email: 'solo@gmail.com', emailVerified: true, hostedDomain: undefined };
     expectOk(await complete.execute({ state: stateOf(url), code: 'the-code' }));
     expect(idTokens.expected[0]?.issuers).toEqual(['https://accounts.google.com', 'accounts.google.com']);
+  });
+
+  // ADR-0102 §3.2-§3.4, §2.7: the name and the picture of a sign-in through a provider the organization trusts.
+  describe('the profile of the sign-in (ADR-0102)', () => {
+    const WORKSPACE = { kind: 'GOOGLE_WORKSPACE' as const, slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com'] };
+    const PERSONAL = { kind: 'GOOGLE' as const, slug: 'google', issuer: GOOGLE_ISSUER, allowedDomains: [] };
+    const signedInThrough = async (overrides: Partial<CreateOidcProviderInput>, claims: Partial<IdTokenClaims>): Promise<string> => {
+      await aProvider(overrides);
+      const agentId = await anAgent(overrides.slug ?? 'acme-entra');
+      idTokens.claims = { ...(overrides.kind === 'GOOGLE_WORKSPACE' ? { hostedDomain: 'acme.example.com' } : {}), ...claims };
+      expectOk(await complete.execute({ state: stateOf(await started(overrides.slug ?? 'acme-entra')), code: 'c' }));
+      return agentId;
+    };
+    const nameOf = async (agentId: string): Promise<string> => (await agents.findById(agentId)).unwrap().toSnapshot().displayName;
+    const renames = () => agents.outbox.filter((event) => event.type === AGENT_RENAMED);
+
+    it.each([['OIDC', { kind: 'OIDC' as const }], ['GOOGLE_WORKSPACE', WORKSPACE]])('takes the name of a %s provider, last sign-in wins, and records who renamed it without the name', async (_, overrides) => {
+      const agentId = await signedInThrough(overrides, { name: '  Ada Lovelace ' });
+      expect(await nameOf(agentId)).toBe('Ada Lovelace');
+      expect(renames().map((event) => event.payload)).toEqual([{ agentId, provider: 'slug' in overrides ? overrides.slug : 'acme-entra' }]);
+      expect(JSON.stringify(agents.outbox)).not.toContain('Lovelace');
+    });
+
+    it('never takes the name of a personal Google account (ADR-0047): it stays the one given at the start', async () => {
+      const agentId = await signedInThrough(PERSONAL, { name: 'Somebody Else' });
+      expect(await nameOf(agentId)).toBe('Ada');
+      expect(renames()).toEqual([]);
+    });
+
+    it('saves nothing when the name is the one the agent has', async () => {
+      const save = vi.spyOn(agents, 'save');
+      await signedInThrough({ kind: 'OIDC' }, { name: 'Ada' });
+      expect(renames()).toEqual([]);
+      expect(save).toHaveBeenCalledOnce(); // the agent of the test, never again by the sign-in
+    });
+
+    it('changes nothing and says nothing when the token carries no name', async () => {
+      const agentId = await signedInThrough({ kind: 'OIDC' }, { name: undefined });
+      expect(await nameOf(agentId)).toBe('Ada');
+      expect(logger.lines()).toEqual([]);
+    });
+
+    it.each([
+      ['an empty name', '   ', 'EMPTY_CLAIM'],
+      ['a name with control characters', 'Ada\u0000Lovelace', 'INVALID_CLAIM'],
+      ['a name with a bidi override', 'Ada\u202ELovelace', 'INVALID_CLAIM'],
+      ['a name over 255 characters', 'A'.repeat(256), 'INVALID_CLAIM'],
+    ])('keeps the name and still signs in with %s, logging why with ids only', async (_, name, reason) => {
+      const agentId = await signedInThrough({ kind: 'OIDC' }, { name });
+      expect(await nameOf(agentId)).toBe('Ada');
+      expect(renames()).toEqual([]);
+      expect(logger.warnings).toEqual([{ event: 'agent_display_name_sync_skipped', fields: { reason, agentId, provider: 'acme-entra' } }]);
+    });
+
+    it('still signs in when the rename cannot be saved: the next sign-in tries again', async () => {
+      await aProvider({ kind: 'OIDC' });
+      const agentId = await anAgent();
+      const save = vi.spyOn(agents, 'save').mockResolvedValueOnce(Err(new ConcurrencyError('Agent', agentId)));
+      idTokens.claims = { name: 'Ada Lovelace' };
+      expectOk(await complete.execute({ state: stateOf(await started()), code: 'c' }));
+      expect(save).toHaveBeenCalledOnce();
+      expect(sessions.snapshots()).toHaveLength(1);
+      expect(logger.warnings).toEqual([{ event: 'agent_display_name_sync_failed', fields: { reason: 'CONCURRENCY', agentId, provider: 'acme-entra' } }]);
+      save.mockRejectedValueOnce(new Error('the store did not answer'));
+      expectOk(await complete.execute({ state: stateOf(await started()), code: 'c' }));
+      expect(logger.warnings.at(-1)).toEqual({ event: 'agent_display_name_sync_failed', fields: { reason: 'ERROR', agentId, provider: 'acme-entra' } });
+      expect(JSON.stringify(logger.lines())).not.toContain('Lovelace');
+    });
+
+    describe('the picture of the provider (§2.7): kept on the session, never logged', () => {
+      const PICTURE = 'https://lh3.example.com/a/ada.jpg';
+
+      it.each([['OIDC', { kind: 'OIDC' as const }], ['GOOGLE_WORKSPACE', WORKSPACE]])('keeps the https picture of a %s sign-in on its session', async (_, overrides) => {
+        await signedInThrough(overrides, { picture: PICTURE });
+        expect(sessions.snapshots().map((session) => session.pictureUrl)).toEqual([PICTURE]);
+        expect(JSON.stringify([logger.lines(), agents.outbox, sessions.outbox])).not.toContain('lh3');
+      });
+
+      it.each([
+        ['of a personal Google account', PERSONAL, PICTURE],
+        ['that is not https', { kind: 'OIDC' as const }, 'http://lh3.example.com/a/ada.jpg'],
+        ['that is missing', { kind: 'OIDC' as const }, undefined],
+      ])('keeps no picture %s', async (_, overrides, picture) => {
+        await signedInThrough(overrides, { picture });
+        expect(sessions.snapshots()[0]).not.toHaveProperty('pictureUrl');
+      });
+    });
   });
 });

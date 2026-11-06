@@ -6,6 +6,8 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 export interface AgentSessionRepository {
   /** The session whose current OR retired token has this hash. Hashes of 256-bit secrets do not repeat, so it is at most one. */
   findByTokenHash(hash: string): Promise<Option<AgentSession>>;
+  /** The session with this id, in the tenant of the work in progress (ADR-0102 §4: the one an access token names). */
+  findById(id: string): Promise<Option<AgentSession>>;
   /** The sessions of an agent that were not revoked (expired ones included: they are revoked or purged, not guessed). Read inside the unit of work that deactivates the agent. */
   findActiveByAgent(agentId: string): Promise<AgentSession[]>;
   /**

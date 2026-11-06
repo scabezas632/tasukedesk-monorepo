@@ -255,6 +255,13 @@ describe('JoseExternalTokenVerifier (ADR-0016: external agent tokens, asymmetric
       expectOk(await verifier.verify(jwt)); // nothing identifies it, so nothing can be remembered: its short life is the only guard
     });
 
+    it('answers the name of the hand-off when the product sends one (ADR-0102 §3.2), and nothing for an empty or non-text one', async () => {
+      const named = async (name: unknown) => expectOk(await verifier.verify(await token({ claims: { iss: OIDC_ISSUER, jti: undefined, exp: nowSeconds + 3600, name } })));
+      expect(await named('Ada Lovelace')).toEqual({ provider: 'oidc', subject: SECRET_SUBJECT, name: 'Ada Lovelace' });
+      expect(await named('')).toEqual({ provider: 'oidc', subject: SECRET_SUBJECT });
+      expect(await named(42)).toEqual({ provider: 'oidc', subject: SECRET_SUBJECT });
+    });
+
     it('still remembers the jti of such a provider when the token carries one', async () => {
       const jwt = await token({ claims: { iss: OIDC_ISSUER, exp: nowSeconds + 3600 } });
       expectOk(await verifier.verify(jwt));

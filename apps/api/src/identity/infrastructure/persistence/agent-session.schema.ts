@@ -26,6 +26,8 @@ export interface AgentSessionDoc extends VersionedDoc {
   rotatedAt: Date | null;
   revokedAt: Date | null;
   revokedReason: string | null;
+  /** ADR-0102 §2.7: the https picture of a trusted sign-in. Optional: absent on sessions stored before it. Never logged. */
+  pictureUrl?: string | null;
   /** When the TTL index may remove the document: the absolute expiry plus the retention. Derived on every save. */
   purgeAt: Date;
 }
@@ -46,6 +48,7 @@ export const AgentSessionSchema = new Schema<AgentSessionDoc>(
     rotatedAt: { type: Date, default: null },
     revokedAt: { type: Date, default: null },
     revokedReason: { type: String, default: null },
+    pictureUrl: { type: String, required: false },
     purgeAt: { type: Date, required: true },
   },
   { collection: AGENT_SESSIONS_COLLECTION, versionKey: false, timestamps: false },

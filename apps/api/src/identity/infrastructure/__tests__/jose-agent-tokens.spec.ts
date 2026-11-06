@@ -54,6 +54,24 @@ describe('JoseAgentTokens (Tasuke agent access tokens, EdDSA)', () => {
     expect(expectOk(await tokens.verify((await tokens.issue(AGENT_ID, OTHER_TENANT_ID)).accessToken))).toEqual({ agentId: AGENT_ID, tenantId: OTHER_TENANT_ID });
   });
 
+  describe('the panel session it was issued for (`sid`, ADR-0102 §4: which identity signed this request in)', () => {
+    const SESSION_ID = '00000000-0000-7000-8000-00000000c001';
+
+    it('names the session of a panel token, and answers it on verification', async () => {
+      const { accessToken } = await tokens.issue(AGENT_ID, OTHER_TENANT_ID, SESSION_ID);
+      expect(decodeJwt(accessToken).sid).toBe(SESSION_ID);
+      expect(expectOk(await tokens.verify(accessToken))).toEqual({ agentId: AGENT_ID, tenantId: OTHER_TENANT_ID, sessionId: SESSION_ID });
+    });
+
+    it('takes a token without a session (the exchange, or one issued before sessions were named)', async () => {
+      expect(expectOk(await tokens.verify(await forged(good())))).toEqual({ agentId: AGENT_ID, tenantId: OTHER_TENANT_ID });
+    });
+
+    it.each([['not an id', 'session-1'], ['not text', 42]])('rejects a session that is %s', async (_, sid) => {
+      expect(await reasonOf(await forged({ ...good(), sid }))).toBe('INVALID_CLAIMS');
+    });
+  });
+
   it('rejects an expired token, with a few seconds of tolerance', async () => {
     const { accessToken } = await tokens.issue(AGENT_ID, OTHER_TENANT_ID);
     clock.advance({ seconds: 900 + 3 });

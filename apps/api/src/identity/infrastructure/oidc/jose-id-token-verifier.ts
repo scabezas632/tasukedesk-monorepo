@@ -76,6 +76,7 @@ export class JoseIdTokenVerifier implements IdTokenVerifier {
         emailVerified: emailVerified === true || emailVerified === 'true',
         hostedDomain: text(payload['hd']),
         name: text(payload['name']),
+        picture: text(payload['picture']),
       });
     } catch (error) {
       const reason = credentialFailureReason(error);

@@ -29,6 +29,9 @@ describe('JoseIdTokenVerifier (OIDC Core §3.1.3.7, ADR-0046 §3)', () => {
   it('answers the subject and the claims Tasuke reads', async () => {
     const claims = expectOk(await verifier().verify(await token({ email: 'ada@acme.example.com', email_verified: true, hd: 'acme.example.com', name: 'Ada' }), EXPECTED));
     expect(claims).toEqual({ subject: 'subject-1', nonce: 'n-1', email: 'ada@acme.example.com', emailVerified: true, hostedDomain: 'acme.example.com', name: 'Ada' });
+    // ADR-0102 §2.7: the picture claim as it came; whether it is usable is the session's to decide.
+    const pictured = expectOk(await verifier().verify(await token({ picture: 'https://lh3.example.com/a.jpg' }), EXPECTED));
+    expect(pictured.picture).toBe('https://lh3.example.com/a.jpg');
   });
 
   it('reads `email_verified` sent as text (some providers do), and treats anything but true as unverified', async () => {

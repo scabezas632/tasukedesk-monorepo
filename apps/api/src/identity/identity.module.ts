@@ -10,6 +10,7 @@ import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { InvalidEnvironmentError } from '../config/env.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { GetCurrentSessionIdentity } from './application/get-current-session-identity.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { EVENT_RECORDER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { EventSchemaRegistry } from '../shared/infrastructure/persistence/event-schema-registry.js';
@@ -351,6 +352,12 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
       provide: RevokeAgentSession,
       useFactory: (sessions: AgentSessionRepository, secrets: SessionTokens, contexts: DomainContextFactory) => new RevokeAgentSession(sessions, secrets, contexts),
       inject: [AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY],
+    },
+    // ADR-0102 §4, §2.7: which identity a request of the panel signed in with (the session its access token names), for the profile controllers.
+    {
+      provide: GetCurrentSessionIdentity,
+      useFactory: (sessions: AgentSessionRepository, clock: Clock) => new GetCurrentSessionIdentity(sessions, clock),
+      inject: [AGENT_SESSION_REPOSITORY, CLOCK],
     },
     ExchangeAddressBrake,
     ExchangeAddressGuard,

@@ -21,6 +21,17 @@ export interface AdmittedAgent extends ActiveAgentAccess {
    * fails for certain BEFORE anything was written; never after a write that may have happened.
    */
   readonly release: () => Promise<void>;
+  /**
+   * ADR-0102 §3.2, §2.7: what the sign-in says of the person, set only when the provider is one the organization trusts with it (never a personal Google account):
+   * the `name` claim, synced into the display name once the session is open, and the `picture` claim, kept on the session. Never logged, never in an event.
+   */
+  readonly profile?: SignInProfile;
+}
+
+/** The claims of a trusted sign-in about the person, as they came: the opener validates them and never refuses a sign-in for them. */
+export interface SignInProfile {
+  readonly name?: string | undefined;
+  readonly pictureUrl?: string | undefined;
 }
 
 /** What signing an agent in needs (ADR-0016, ADR-0040, ADR-0046): shared by the token exchange and the opening of a panel session. */
@@ -70,7 +81,7 @@ export async function admitAgentIdentity(
   const enabled = (await providers.findEnabledOf(tenantId)).map(trustedProviderOf).filter((provider) => provider !== undefined);
   const verified = await verifier.verify(subjectToken, enabled);
   if (verified.isErr()) return verified;
-  const { provider, subject, release: giveBack } = verified.unwrap();
+  const { provider, subject, name, release: giveBack } = verified.unwrap();
   const release = async (): Promise<void> => {
     try {
       await giveBack?.();
@@ -91,7 +102,8 @@ export async function admitAgentIdentity(
       await release();
       return Err(new AuthenticationFailedError('AGENT_UNAVAILABLE', provider));
     }
-    return Ok({ ...access.unwrap(), provider, subject, release });
+    // Only a bridge vouches for a token here (`trustedProviderOf`), and a bridge manages the display name (ADR-0102 §3.2); it has no picture to offer (§2.7).
+    return Ok({ ...access.unwrap(), provider, subject, release, ...(name === undefined ? {} : { profile: { name } }) });
   } catch (error) {
     await release();
     throw error;

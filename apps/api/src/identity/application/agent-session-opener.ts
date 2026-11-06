@@ -1,3 +1,4 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -11,6 +12,7 @@ import { releasingOnFailure } from './admit-agent-identity.js';
 import type { AdmittedAgent } from './admit-agent-identity.js';
 import type { AgentTokenIssuer } from './ports/agent-tokens.js';
 import type { SessionTokens } from './ports/session-tokens.js';
+import type { SyncAgentDisplayName } from './sync-agent-display-name.js';
 
 export interface OpenedAgentSession {
   readonly accessToken: string;
@@ -34,6 +36,8 @@ export class AgentSessionOpener {
     private readonly tokens: SessionTokens,
     private readonly contexts: DomainContextFactory,
     private readonly policy: AgentSessionPolicy,
+    /** ADR-0102 §3.2: takes the provider's name of a trusted sign-in once its session is saved. Without it (tests of the session alone) no name is synced. */
+    private readonly displayNames?: SyncAgentDisplayName,
   ) {}
 
   /** Whether sessions can be served here: without a signing key no token can be issued. */
@@ -44,16 +48,19 @@ export class AgentSessionOpener {
   async open(admitted: AdmittedAgent, tenantId: TenantId): Promise<Result<OpenedAgentSession, AuthenticationFailedError | TokenExchangeDisabledError | ConcurrencyError>> {
     const { issuer } = this;
     if (issuer === undefined) return Err(new TokenExchangeDisabledError());
-    const { agentId, tenantAdmin, memberships, provider, subject } = admitted;
-    const ctx = this.contexts.create({ actor: { type: 'AGENT', tenantId, agentId, tenantAdmin, memberships: [...memberships], teamIds: [] } });
+    const { agentId, tenantAdmin, memberships, provider, subject, profile } = admitted;
+    const actor: Extract<ActorRef, { type: 'AGENT' }> = { type: 'AGENT', tenantId, agentId, tenantAdmin, memberships: [...memberships], teamIds: [] };
+    const ctx = this.contexts.create({ actor });
     // Until the session is written, a failure is not the token's: it is given back, so the same token can be presented again (the refusal below is the safety net of a login that did not happen).
     const prepared = await releasingOnFailure<{ session: AgentSession; access: Awaited<ReturnType<AgentTokenIssuer['issue']>>; refreshToken: string }, AuthenticationFailedError>(admitted, async () => {
       const refresh = this.tokens.generate();
       // What was checked before is valid by construction (a uuid from the store, a configured provider slug, a verified non-empty subject, a SHA-256 digest of our own token), so this
       // refusal is a safety net: an identity the session cannot be made of is a refusal of this login (the same one a token with unusable claims gets), never an exception (a 500).
-      const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash }, this.policy, ctx);
+      // ADR-0102 §2.7: the picture of a trusted sign-in rides on the session; one that is not a usable https URL is dropped by the session, never a refusal.
+      const opened = AgentSession.open({ agentId, provider, subject, tokenHash: refresh.hash, pictureUrl: profile?.pictureUrl }, this.policy, ctx);
       if (opened.isErr()) return Err(new AuthenticationFailedError('INVALID_CLAIMS', provider));
-      return Ok({ session: opened.unwrap(), access: await issuer.issue(agentId, tenantId), refreshToken: refresh.plaintext });
+      const session = opened.unwrap();
+      return Ok({ session, access: await issuer.issue(agentId, tenantId, session.id), refreshToken: refresh.plaintext });
     });
     if (prepared.isErr()) return prepared;
     const { session, access, refreshToken } = prepared.unwrap();
@@ -64,6 +71,8 @@ export class AgentSessionOpener {
       await admitted.release();
       return saved;
     }
+    // The sign-in happened: the display name follows the provider's (last sign-in wins). It never fails the sign-in, which is already decided (it logs instead).
+    if (profile?.name !== undefined && this.displayNames !== undefined) await this.displayNames.execute({ actor, provider, name: profile.name });
     return Ok({ accessToken: access.accessToken, expiresIn: access.expiresIn, refreshToken, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
   }
 }

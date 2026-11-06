@@ -12,6 +12,7 @@ import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { AgentSessionOpener } from './application/agent-session-opener.js';
+import { SyncAgentDisplayName } from './application/sync-agent-display-name.js';
 import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
 import { jitAgentOf } from './application/provision-agent-just-in-time.js';
 import { ClaimInstallation, claimingAgentOf } from './application/installation-setup.js';
@@ -84,9 +85,16 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: AgentSessionOpener,
-    useFactory: (tokens: AgentTokenIssuer | undefined, sessions: AgentSessionRepository, secrets: SessionTokens, contexts: DomainContextFactory, config: ConfigType<typeof agentSessionConfig>) =>
-      new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy),
-    inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY],
+    useFactory: (
+      tokens: AgentTokenIssuer | undefined,
+      sessions: AgentSessionRepository,
+      secrets: SessionTokens,
+      contexts: DomainContextFactory,
+      config: ConfigType<typeof agentSessionConfig>,
+      agents: AgentRepository,
+      unitOfWork: UnitOfWork,
+    ) => new AgentSessionOpener(tokens, sessions, secrets, contexts, config.policy, new SyncAgentDisplayName(agents, unitOfWork, contexts, new NestAppLogger('SyncAgentDisplayName'))),
+    inject: [AGENT_TOKENS, AGENT_SESSION_REPOSITORY, SESSION_TOKENS, DOMAIN_CONTEXT_FACTORY, agentSessionConfig.KEY, AGENT_REPOSITORY, UNIT_OF_WORK],
   },
   // F41: one refresher for both doors, so its single flight and its interval hold across them (per process).
   {

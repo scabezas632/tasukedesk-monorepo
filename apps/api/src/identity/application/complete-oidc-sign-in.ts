@@ -12,7 +12,8 @@ import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.
 import { IdentityLinkedToAnotherAgentError, IdentityProviderUnavailableError, SignInMustRestartError } from '../domain/identity.errors.js';
 import type { AuthenticationFailureReason, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
-import type { AdmittedAgent } from './admit-agent-identity.js';
+import type { AdmittedAgent, SignInProfile } from './admit-agent-identity.js';
+import { managesDisplayName, offersProviderPicture } from '../domain/agent-avatar.js';
 import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { IdTokenClaims, IdTokenVerifier, OidcTokenClient, SignInAttempt, SignInAttemptStore, SignInSecrets, SignInTenant } from './ports/oidc-sign-in.js';
@@ -59,6 +60,17 @@ export interface SignInIdentity {
   readonly setupCodeHash?: string;
   /** ADR-0069 §6: the digest of the agent invitation the sign-in started with (it is redeemed), when it did. */
   readonly invitationHash?: string;
+}
+
+/**
+ * ADR-0102 §3.2, §3.3, §2.7: what the sign-in tells of the person, only from a provider the organization trusts with it. A personal Google account (`GOOGLE`)
+ * tells nothing: its name never replaces the one given at the start, and its picture is never offered.
+ */
+function profileOf(settings: OidcSettings, claims: IdTokenClaims): { profile?: SignInProfile } {
+  const name = managesDisplayName(settings.kind) ? claims.name : undefined;
+  const pictureUrl = offersProviderPicture(settings.kind) ? claims.picture : undefined;
+  if (name === undefined && pictureUrl === undefined) return {};
+  return { profile: { ...(name === undefined ? {} : { name }), ...(pictureUrl === undefined ? {} : { pictureUrl }) } };
 }
 
 /** No JIT: the ACTIVE agent of the organization that holds the identity, or nobody. A deactivated agent is nobody: it is never revived by a sign-in. */
@@ -130,7 +142,7 @@ export class CompleteOidcSignIn {
     if (admitted instanceof IdentityLinkedToAnotherAgentError) return Err(admitted);
     // ADR-0052, ADR-0069: a sign-in that started with a setup code or an invitation was a claim or a redeem; its refusal is logged as such (the use case logged why).
     if (admitted === null) return refused(refusalOf(attempt), provider.slug);
-    return this.opener.open(admitted, attempt.tenantId);
+    return this.opener.open({ ...admitted, ...profileOf(settings, claims) }, attempt.tenantId);
   }
 
   private async verifiedIdentity(attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {

@@ -51,6 +51,11 @@ export interface AgentSessionSnapshot {
   rotatedAt: Date | null;
   revokedAt: Date | null;
   revokedReason: SessionRevocationReason | null;
+  /**
+   * ADR-0102 §2.7: the `picture` claim of a sign-in through a trusted provider, an https URL, so «use the photo of my account» can fetch it once while the session
+   * lives. Never in an event, a log or a response; absent on sessions opened before it, through the bridge, or when the claim was missing or unusable.
+   */
+  pictureUrl?: string;
 }
 
 export interface OpenAgentSessionInput {
@@ -58,6 +63,18 @@ export interface OpenAgentSessionInput {
   readonly provider: string;
   readonly subject: string;
   readonly tokenHash: string;
+  /** The provider's picture claim, as it came: kept only when it is a usable https URL (`providerPictureUrlOf`); anything else is dropped, never a refusal. */
+  readonly pictureUrl?: string | undefined;
+}
+
+/** The longest picture URL a session keeps: the claim is the provider's, and a URL that long is no photo link. */
+export const MAX_PICTURE_URL_LENGTH = 2048;
+
+/** The claim as an https URL without credentials, or nothing: an unusable picture is never a reason to refuse a sign-in (ADR-0102 §2.7). */
+export function providerPictureUrlOf(claim: string | undefined): string | undefined {
+  if (claim === undefined || claim.length > MAX_PICTURE_URL_LENGTH || !URL.canParse(claim)) return undefined;
+  const url = new URL(claim);
+  return url.protocol === 'https:' && url.username === '' && url.password === '' && url.hostname !== '' ? claim : undefined;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -79,6 +96,7 @@ export class AgentSession extends AggregateRoot<string> {
     if (!PROVIDER.test(input.provider)) return Err(new InvalidAgentSessionDataError('provider'));
     if (input.subject === '') return Err(new InvalidAgentSessionDataError('subject'));
     if (!SHA256_HEX.test(input.tokenHash)) return Err(new InvalidAgentSessionDataError('tokenHash'));
+    const pictureUrl = providerPictureUrlOf(input.pictureUrl);
     const session = new AgentSession({
       id: ctx.nextId(),
       version: 0,
@@ -93,6 +111,7 @@ export class AgentSession extends AggregateRoot<string> {
       rotatedAt: null,
       revokedAt: null,
       revokedReason: null,
+      ...(pictureUrl === undefined ? {} : { pictureUrl }),
     });
     session.record(eventOf(AGENT_SESSION_STARTED, { type: 'AgentSession', id: session.id, productId: null }, { sessionId: session.id, agentId: input.agentId, provider: input.provider }, ctx));
     return Ok(session);
@@ -156,6 +175,12 @@ export class AgentSession extends AggregateRoot<string> {
 
   get agentId(): string {
     return this.state.agentId;
+  }
+
+  /** Whether the session is still usable as of `now`: not revoked, not past either expiry. */
+  isOpenAt(now: Date): boolean {
+    const { state } = this;
+    return state.revokedAt === null && now < state.absoluteExpiresAt && now < state.idleExpiresAt;
   }
 
   toSnapshot(): AgentSessionSnapshot {

@@ -95,6 +95,8 @@ export interface IdTokenClaims {
   /** Google's hosted domain (the Workspace), when the account belongs to one. */
   readonly hostedDomain: string | undefined;
   readonly name: string | undefined;
+  /** ADR-0102 §2.7: the `picture` claim as it came, a URL of the provider. Never logged. Kept only on the session, and only when it is https and the provider is trusted. */
+  readonly picture: string | undefined;
 }
 
 /** Verifies an ID token (OIDC Core §3.1.3.7): signature with the provider's keys (guarded fetch), `iss`, `aud`/`azp`, `exp`, `iat`. The nonce is the caller's to compare. */

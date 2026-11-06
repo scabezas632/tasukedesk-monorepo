@@ -26,6 +26,8 @@ const toAggregate = (doc: AgentSessionDoc): AgentSession =>
     rotatedAt: doc.rotatedAt,
     revokedAt: doc.revokedAt,
     revokedReason: doc.revokedReason as SessionRevocationReason | null,
+    // Absent on sessions opened before ADR-0102 and on those without a usable picture.
+    ...(doc.pictureUrl === undefined || doc.pictureUrl === null ? {} : { pictureUrl: doc.pictureUrl }),
   });
 
 export class MongoAgentSessionRepository implements AgentSessionRepository {
@@ -36,6 +38,11 @@ export class MongoAgentSessionRepository implements AgentSessionRepository {
 
   async findByTokenHash(hash: string): Promise<Option<AgentSession>> {
     const doc = await this.sessions.findOne({ $or: [{ tokenHash: hash }, { retiredHashes: hash }] });
+    return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async findById(id: string): Promise<Option<AgentSession>> {
+    const doc = await this.sessions.findOne({ _id: toBinary(id) });
     return doc === null ? None : Some(toAggregate(doc));
   }
 
@@ -74,6 +81,7 @@ export class MongoAgentSessionRepository implements AgentSessionRepository {
       rotatedAt: s.rotatedAt,
       revokedAt: s.revokedAt,
       revokedReason: s.revokedReason,
+      ...(s.pictureUrl === undefined ? {} : { pictureUrl: s.pictureUrl }),
       purgeAt: new Date(s.absoluteExpiresAt.getTime() + AGENT_SESSION_RETENTION_DAYS * 86_400_000),
     };
     return this.writer.saveAggregate(this.sessions, session, { aggregateType: 'AgentSession', document });

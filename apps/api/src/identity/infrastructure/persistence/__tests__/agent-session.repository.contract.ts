@@ -48,6 +48,14 @@ export function agentSessionRepositoryContract(make: () => Promise<AgentSessionR
       expect(await world.eventTypes()).toEqual(['identity.agent-session-started']);
     });
 
+    it('keeps the picture of the provider (ADR-0102 §2.7) and finds a session by its id, None for another id', async () => {
+      counter += 1;
+      const session = expectOk(AgentSession.open({ agentId: AGENT, provider: 'google', subject: `sub-${counter}`, tokenHash: hash(counter * 1000), pictureUrl: 'https://lh3.example.com/a.jpg' }, POLICY, ctx));
+      expectOk(await world.repository.save(session));
+      expect((await world.repository.findById(session.id)).unwrap().toSnapshot()).toEqual({ ...session.toSnapshot(), version: 1 });
+      expect((await world.repository.findById('00000000-0000-7000-8000-00000000ffff')).isNone()).toBe(true);
+    });
+
     it('finds a session by its current token and by a retired one, and answers None for any other hash', async () => {
       const session = aSession();
       const first = session.toSnapshot().tokenHash;

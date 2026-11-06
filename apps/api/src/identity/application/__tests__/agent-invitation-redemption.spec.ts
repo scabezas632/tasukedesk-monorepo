@@ -66,7 +66,7 @@ describe('redeeming an agent invitation (ADR-0069)', () => {
     redirectUris: ['https://desk.example.com/auth/oidc/callback'], allowedDomains: [], jit: { enabled: false, allowedDomains: [] },
     endpoints: { authorizationEndpoint: `${ISSUER}/a`, tokenEndpoint: `${ISSUER}/t`, jwksUri: `${ISSUER}/k` },
   }, new DefaultDomainContextFactory(new FakeClock(TTL_SAFE_EPOCH), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
-  const claims = (subject = SUBJECT): IdTokenClaims => ({ subject, nonce: 'n', email: 'ada@gmail.com', emailVerified: true, hostedDomain: undefined, name: 'Ada Lovelace' });
+  const claims = (subject = SUBJECT): IdTokenClaims => ({ subject, nonce: 'n', email: 'ada@gmail.com', emailVerified: true, hostedDomain: undefined, name: 'Ada Lovelace', picture: undefined });
   const signIn = (invitationHash: string | undefined, subject = SUBJECT, of = agentOf) =>
     of({ provider: theProvider, settings: theProvider.oidc() as OidcSettings, claims: claims(subject), tenantId: TEST_TENANT_ID, ...(invitationHash === undefined ? {} : { invitationHash }) });
 

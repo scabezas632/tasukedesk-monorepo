@@ -8,6 +8,8 @@ export interface ExternalIdentity {
   readonly provider: string;
   /** Opaque, possibly personal: never logged. */
   readonly subject: string;
+  /** ADR-0102 §3.2: the `name` claim of the hand-off, when the product sends one (optional in the bridge contract). Never logged, never recorded. */
+  readonly name?: string;
   /**
    * Gives back the single-use claim the verification took on the token, so the same token can be presented again. A login calls it when it fails after the verification for a reason that is
    * not the token's and BEFORE anything was written (the budget of the identity, no agent, a token that could not be signed, a write refused for certain). Absent when nothing was claimed.
@@ -51,13 +53,16 @@ export interface IssuedAgentToken {
  * (rule 9), and the tenant is checked against the agent the guard loads, so it grants nothing by itself.
  */
 export interface AgentTokenIssuer {
-  issue(agentId: string, tenantId: TenantId): Promise<IssuedAgentToken>;
+  /** `sessionId`: the panel session the token belongs to (ADR-0040), named in the token (`sid`) so a request can tell which session it came through (ADR-0102 §4, §2.7); absent for a token exchange. */
+  issue(agentId: string, tenantId: TenantId, sessionId?: string): Promise<IssuedAgentToken>;
 }
 
 /** Who a verified Tasuke agent access token was issued for. */
 export interface VerifiedAgentToken {
   readonly agentId: string;
   readonly tenantId: TenantId;
+  /** The panel session it was issued for; absent for a token of the exchange and for tokens issued before sessions were named. Grants nothing by itself. */
+  readonly sessionId?: string;
 }
 
 /** Verifies a Tasuke agent access token and answers the agent and the tenant it was issued for. */

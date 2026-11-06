@@ -117,7 +117,9 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       const hasJti = jti !== undefined;
       if (hasJti && (typeof jti !== 'string' || jti === '' || jti.length > MAX_JTI_LENGTH)) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
       if (!hasJti && provider.requireJti) return Err(new AuthenticationFailedError('INVALID_CLAIMS'));
-      if (!hasJti) return Ok({ provider: provider.slug, subject });
+      // ADR-0102 §3.2: a product may name the person in its hand-off; the sign-in syncs it into the display name. Never logged.
+      const name = typeof payload['name'] === 'string' && payload['name'] !== '' ? { name: payload['name'] } : {};
+      if (!hasJti) return Ok({ provider: provider.slug, subject, ...name });
       // Until the token could no longer verify (its `exp` plus the tolerance `jwtVerify` allows): a replay inside the tolerance is still a replay. A store that cannot answer throws.
       // Bound to the key that verified the signature (F27, F33): the same keys under two spellings of a URL are one namespace, keys of one's own another.
       if (key instanceof Uint8Array) throw new Error('A provider token was verified with a symmetric key'); // unreachable: the algorithm allowlist is asymmetric only
@@ -126,7 +128,7 @@ export class JoseExternalTokenVerifier implements ExternalTokenVerifier {
       if (!fresh) return Err(new AuthenticationFailedError('TOKEN_REPLAYED', provider.slug));
       // F43: the claim is taken here, atomically with the verification (so of concurrent presentations exactly one wins), but the login still has steps that can fail for reasons that are
       // not the token's. The caller gives the claim back through `release` when one does, instead of this verifier claiming later and opening a window where two presentations both pass.
-      return Ok({ provider: provider.slug, subject, release: () => this.usedTokens.release(used) });
+      return Ok({ provider: provider.slug, subject, ...name, release: () => this.usedTokens.release(used) });
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the provider (503); an error
       // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller.

@@ -23,6 +23,12 @@ import type { OpenedAgentSession } from '../open-agent-session.js';
 import type { AgentTokenIssuer, ExternalIdentity, ExternalTokenVerifier } from '../ports/agent-tokens.js';
 import { RefreshAgentSession } from '../refresh-agent-session.js';
 import { RevokeAgentSession } from '../revoke-agent-session.js';
+import { GetCurrentSessionIdentity } from '../get-current-session-identity.js';
+import { SyncAgentDisplayName } from '../sync-agent-display-name.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
+import { AGENT_RENAMED } from '../../domain/agent.js';
+import type { AgentActorRef } from '../actor-ref.assembler.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { admissionOf } from '../../../../test/support/admission.js';
 import { InMemoryAgentIdentityProviderRepository } from '../../../../test/in-memory/in-memory-agent-identity-provider.repository.js';
@@ -421,6 +427,65 @@ describe('agent session use cases (ADR-0040)', () => {
       expectOk(await revoke().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
       expectOk(await revoke().execute({ tenantId: TEST_TENANT_ID, refreshToken: first.refreshToken }));
       expect(eventTypes()).toEqual([AGENT_SESSION_STARTED, AGENT_SESSION_REVOKED]);
+    });
+  });
+
+  // ADR-0102 §3.2: the bridge manages the display name; its hand-off may carry one (`name`, optional in the contract).
+  describe('the name of a sign-in through the bridge', () => {
+    const openWithName = (name: string | undefined) => {
+      const verifier = new StubVerifier(Ok({ ...IDENTITY, ...(name === undefined ? {} : { name }) }));
+      const sync = new SyncAgentDisplayName(agents, new InMemoryUnitOfWork(), contexts, new FakeAppLogger());
+      return new OpenAgentSession(admissionOf({ verifier, agents }), new AgentSessionOpener(issuer, sessions, tokens, contexts, POLICY, sync)).execute({ tenantId: TEST_TENANT_ID, subjectToken: 't' });
+    };
+    const nameOf = async (): Promise<string> => (await agents.findById(agentId)).unwrap().toSnapshot().displayName;
+
+    it('takes the name the hand-off carries, recording the provider without the name', async () => {
+      expectOk(await openWithName('Ada Lovelace'));
+      expect(await nameOf()).toBe('Ada Lovelace');
+      expect(agents.outbox.filter((event) => event.type === AGENT_RENAMED).map((event) => event.payload)).toEqual([{ agentId, provider: 'google' }]);
+    });
+
+    it('keeps the name when the hand-off carries none', async () => {
+      expectOk(await openWithName(undefined));
+      expect(await nameOf()).toBe('Ada');
+    });
+  });
+
+  // ADR-0102 §4, §2.7: what a request of the panel signed in with, for the controllers that unlink an identity or take the provider's photo.
+  describe('GetCurrentSessionIdentity', () => {
+    const actorOf = (id: string): AgentActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id, tenantAdmin: false, memberships: [], teamIds: [] });
+    const query = () => new GetCurrentSessionIdentity(sessions, clock);
+    const openedSession = async (): Promise<string> => {
+      await opened();
+      return sessions.snapshots()[0]?.id ?? '';
+    };
+
+    it('answers the provider and subject the session was opened with, for its own agent', async () => {
+      const sessionId = await openedSession();
+      expect((await query().execute({ actor: actorOf(agentId), sessionId })).unwrap()).toEqual({ provider: 'google', subject: 'sub-1' });
+    });
+
+    it('names the session in the access token of the opening and of every refresh', async () => {
+      const issue = vi.fn((id: string, tenantId: TenantId, sessionId?: string) => issuer.issue(id, tenantId, sessionId));
+      const { refreshToken } = expectOk(await open(undefined, undefined, { issue }).execute({ tenantId: TEST_TENANT_ID, subjectToken: 'provider-token' }));
+      expectOk(await refresh({ issue }).execute({ refreshToken, tenantId: TEST_TENANT_ID }));
+      const sessionId = sessions.snapshots()[0]?.id;
+      expect(issue.mock.calls.map((call) => call[2])).toEqual([sessionId, sessionId]);
+    });
+
+    it.each([
+      ['another agent', (sessionId: string) => ({ actor: actorOf('00000000-0000-7000-8000-00000000ffff'), sessionId })],
+      ['an unknown session', () => ({ actor: actorOf(agentId), sessionId: '00000000-0000-7000-8000-00000000eeee' })],
+      ['a value that is not an id', () => ({ actor: actorOf(agentId), sessionId: 'nope' })],
+    ])('answers nothing for %s', async (_, input) => {
+      const sessionId = await openedSession();
+      expect((await query().execute(input(sessionId))).isNone()).toBe(true);
+    });
+
+    it('answers nothing once the session was revoked or has expired', async () => {
+      const sessionId = await openedSession();
+      clock.advance({ seconds: POLICY.idleSeconds });
+      expect((await query().execute({ actor: actorOf(agentId), sessionId })).isNone()).toBe(true);
     });
   });
 });

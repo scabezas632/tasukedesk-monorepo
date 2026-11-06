@@ -98,12 +98,12 @@ export class RefreshAgentSession {
       // A repetition (the answer was lost, or a slow original finishing after its retry) inside the grace window: the session already holds the successor. Nothing changes and nothing is saved.
       const confirmed = session.confirmGraceReplay(hash, next.hash, ctx.now);
       if (confirmed.isErr()) return Err(new AuthenticationFailedError('SESSION_INVALID')); // the current token is not that successor (the secret changed since): only this retry is lost
-      const replayed = await (this.issuer as AgentTokenIssuer).issue(agentId, ctx.tenantId);
+      const replayed = await (this.issuer as AgentTokenIssuer).issue(agentId, ctx.tenantId, session.id);
       return Ok({ accessToken: replayed.accessToken, expiresIn: replayed.expiresIn, refreshToken: next.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });
     }
     const rotated = session.rotate(hash, next.hash, this.policy, ctx);
     if (rotated.isErr()) return Err(new AuthenticationFailedError('SESSION_INVALID')); // cannot happen: the verdict was REFRESHABLE a moment ago with the same clock reading
-    const issued = await (this.issuer as AgentTokenIssuer).issue(agentId, ctx.tenantId); // the tenant of the request, which is the session's (ADR-0030)
+    const issued = await (this.issuer as AgentTokenIssuer).issue(agentId, ctx.tenantId, session.id); // the tenant of the request, which is the session's (ADR-0030)
     const saved = await this.sessions.save(session);
     if (saved.isErr()) return saved.unwrapErr();
     return Ok({ accessToken: issued.accessToken, expiresIn: issued.expiresIn, refreshToken: next.plaintext, sessionExpiresAt: session.toSnapshot().absoluteExpiresAt });

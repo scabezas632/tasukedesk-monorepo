@@ -93,6 +93,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
       refreshed: () => done,
       sessions: {
         findByTokenHash: (hash) => sessionRepository.findByTokenHash(hash),
+        findById: (id) => sessionRepository.findById(id),
         revokeOpenByProvider: (provider, reason, ctx) => sessionRepository.revokeOpenByProvider(provider, reason, ctx),
         save: (session) => sessionRepository.save(session),
         findActiveByAgent: async (agentId) => {
@@ -136,6 +137,7 @@ describe('DeactivateAgent against a panel refresh racing it (ADR-0040)', () => {
     const { agentId, sessionId } = await seed();
     const refusing: AgentSessionRepository = {
       findByTokenHash: (hash) => sessionRepository.findByTokenHash(hash),
+      findById: (id) => sessionRepository.findById(id),
       findActiveByAgent: (id) => sessionRepository.findActiveByAgent(id),
       revokeOpenByProvider: (provider, reason, ctx) => sessionRepository.revokeOpenByProvider(provider, reason, ctx),
       save: (session) => Promise.resolve(Err(new ConcurrencyError('AgentSession', session.id))),

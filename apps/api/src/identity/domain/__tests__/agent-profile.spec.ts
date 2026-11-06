@@ -138,6 +138,11 @@ describe('Agent profile (ADR-0102)', () => {
       ['a control character', 'Ada\u0007'],
       ['a line break', 'Ada\nLovelace'],
       ['a C1 control character', 'Ada\u0085'],
+      ['a right-to-left override (U+202E)', 'Ada\u202Eecalevol'],
+      ['a bidi isolate (U+2066)', 'Ada\u2066Lovelace'],
+      ['a zero-width space (U+200B)', 'Ada\u200BLovelace'],
+      ['a zero-width joiner (U+200D)', 'Ada\u200DLovelace'],
+      ['a byte order mark inside the name (U+FEFF; trim drops one at either end)', 'Ada\uFEFFLovelace'],
     ])('refuses %s and keeps the name', (_, name) => {
       const agent = registered();
       expect(expectErr(agent.rename(name, { renamedBy: ADMIN }, ctx), InvalidAgentDataError).field).toBe('displayName');

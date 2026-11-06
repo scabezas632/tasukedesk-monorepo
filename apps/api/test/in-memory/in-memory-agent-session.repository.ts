@@ -18,6 +18,11 @@ export class InMemoryAgentSessionRepository implements AgentSessionRepository {
     return Promise.resolve(row === undefined ? None : Some(AgentSession.fromSnapshot(row)));
   }
 
+  findById(id: string): Promise<Option<AgentSession>> {
+    const row = this.rows.get(id);
+    return Promise.resolve(row === undefined ? None : Some(AgentSession.fromSnapshot(row)));
+  }
+
   findActiveByAgent(agentId: string): Promise<AgentSession[]> {
     return Promise.resolve([...this.rows.values()].filter((r) => r.agentId === agentId && r.revokedAt === null).map((r) => AgentSession.fromSnapshot(r)));
   }
