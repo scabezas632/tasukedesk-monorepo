@@ -21,6 +21,8 @@ export interface SignInAttemptDoc {
   setupCodeHash?: string | null;
   /** ADR-0069 §6: the digest of the agent invitation the sign-in started with, when it did. */
   invitationHash?: string | null;
+  /** ADR-0102 §4.4: the agent a link attempt is bound to, when it is one. */
+  linkAgentId?: Binary | null;
 }
 
 export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
@@ -35,6 +37,7 @@ export const SignInAttemptSchema = new Schema<SignInAttemptDoc>(
     expiresAt: { type: Date, required: true },
     setupCodeHash: { type: String, required: false },
     invitationHash: { type: String, required: false },
+    linkAgentId: { type: Schema.Types.UUID, required: false },
   },
   { collection: SIGN_IN_ATTEMPTS_COLLECTION, versionKey: false, timestamps: false },
 );

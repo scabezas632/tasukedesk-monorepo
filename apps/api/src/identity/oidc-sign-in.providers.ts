@@ -30,6 +30,9 @@ import { StartOidcSignIn } from './application/start-oidc-sign-in.js';
 import { ProviderDiscoveryRefresher } from './application/provider-discovery-refresher.js';
 import type { ProviderDiscovery } from './application/ports/provider-discovery.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
+import { AgentProfilePolicy } from './application/agent-profile.policy.js';
+import { LinkOwnIdentity } from './application/link-own-identity.js';
+import { CompleteOwnIdentityLink, StartOwnIdentityLink } from './application/own-identity-link.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import {
@@ -121,6 +124,17 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
       AGENT_IDENTITY_PROVIDER_REPOSITORY, SIGN_IN_ATTEMPT_STORE, SIGN_IN_SECRETS, SECRET_SEALER, CLOCK, AgentSessionOpener, ProviderDiscoveryRefresher, AGENT_INVITATION_STORE, AGENT_REPOSITORY,
       SETUP_CODE_CHECK,
     ],
+  },
+  { provide: StartOwnIdentityLink, useFactory: (policy: AgentProfilePolicy, start: StartOidcSignIn) => new StartOwnIdentityLink(policy, start), inject: [AgentProfilePolicy, StartOidcSignIn] },
+  {
+    // ADR-0102 §4.4: the return of a link verifies the code flow with the very ports of the sign-in.
+    provide: CompleteOwnIdentityLink,
+    useFactory: (complete: CompleteOidcSignIn, attempts: SignInAttemptStore, providers: AgentIdentityProviderRepository, clock: Clock, link: LinkOwnIdentity) =>
+      new CompleteOwnIdentityLink(
+        { attempts, providers, clock, logger: new NestAppLogger(CompleteOwnIdentityLink.name), secrets: complete.secrets, sealer: complete.sealer, tokenClient: complete.tokenClient, idTokens: complete.idTokens, discovery: complete.discovery },
+        link,
+      ),
+    inject: [CompleteOidcSignIn, SIGN_IN_ATTEMPT_STORE, AGENT_IDENTITY_PROVIDER_REPOSITORY, CLOCK, LinkOwnIdentity],
   },
   {
     provide: CompleteOidcSignIn,

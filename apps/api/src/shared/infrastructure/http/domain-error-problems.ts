@@ -118,6 +118,7 @@ import {
   SelfOnlyOperationError,
   CurrentSessionUnknownError,
   AgentAvatarNotFoundError,
+  IdentityLinkRefusedError,
   UnsupportedAvatarTypeError,
 } from '../../../identity/domain/agent-profile.errors.js';
 import {
@@ -290,6 +291,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SelfOnlyOperationError, 403, 'Self only operation'],
   [CurrentSessionUnknownError, 409, 'Current session unknown'],
   [AgentAvatarNotFoundError, 404, 'Agent avatar not found'],
+  [IdentityLinkRefusedError, 422, 'Identity link refused'],
   [InvalidAgentPreferencesError, 422, 'Invalid agent preferences'],
   [LastIdentityCannotBeUnlinkedError, 409, 'Last identity cannot be unlinked'],
   [CurrentSessionIdentityCannotBeUnlinkedError, 409, 'Current session identity cannot be unlinked'],

@@ -27,6 +27,8 @@ export interface SignInAttempt {
   readonly setupCodeHash?: string;
   /** ADR-0069 §6: the digest of the valid agent invitation the sign-in started with; the return redeems it. */
   readonly invitationHash?: string;
+  /** ADR-0102 §4.4: the agent of the session that started a link of another identity; only its own return completes it, and it never signs anybody in. */
+  readonly linkAgentId?: string;
 }
 
 /**

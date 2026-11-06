@@ -255,6 +255,25 @@ export const agentProfileSchema = z
   .meta({ id: 'AgentProfile' });
 export type AgentProfile = z.infer<typeof agentProfileSchema>;
 
+/**
+ * `POST /v1/me/identities/link` (ADR-0102 §4.4): starts linking an identity of another provider of the organization to the agent of the session, through the code flow
+ * of ADR-0046 §3 with the account chooser. Answers where to send the browser (`OidcAuthorization`). STRICT.
+ */
+export const startIdentityLinkRequestSchema = z
+  .strictObject({
+    provider: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+    /** One of the provider's registered redirect URIs, exactly: the panel's page that finishes the link. */
+    redirectUri: z.string().min(1).max(2048),
+  })
+  .meta({ id: 'StartIdentityLinkRequest' });
+export type StartIdentityLinkRequest = z.infer<typeof startIdentityLinkRequestSchema>;
+
+/** `POST /v1/me/identities/link/callback`: what the provider sent the browser back with. Single use; only the agent that started the link completes it. STRICT. */
+export const completeIdentityLinkRequestSchema = z
+  .strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) })
+  .meta({ id: 'CompleteIdentityLinkRequest' });
+export type CompleteIdentityLinkRequest = z.infer<typeof completeIdentityLinkRequestSchema>;
+
 /** `DELETE /v1/agents/{id}/avatar` (ADR-0102 §2.10): a TENANT_ADMIN removes another agent's image, with a reason of a closed set that goes into the audit. STRICT. */
 export const removeAgentAvatarRequestSchema = z
   .strictObject({ reason: z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']) })

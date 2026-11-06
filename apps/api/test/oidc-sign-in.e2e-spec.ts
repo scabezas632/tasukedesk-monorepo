@@ -403,4 +403,41 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     generic401(await http.post('/v1/auth/sessions/refresh').send({ refreshToken: session.refreshToken }));
     generic401(await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }));
   });
+
+  // ADR-0102 §4.4: the agent links another account through the same code flow, bound to the agent of the session; no session is opened.
+  describe('linking another identity: POST /v1/me/identities/link and its callback', () => {
+    const tokenOf = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await testApp.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
+    const startLink = async (who: Headers): Promise<string> => {
+      const res = await http.post('/v1/me/identities/link').set(who).send({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201);
+      expect(res.headers['cache-control']).toBe('no-store');
+      return oidcAuthorizationSchema.parse(res.body).authorizationUrl;
+    };
+
+    it('links the account Ada proves at the provider, with the account chooser, and she signs in with it afterwards', async () => {
+      await configure('client_secret_basic');
+      const ada = await tokenOf(adaId);
+      const authorizationUrl = await startLink(ada);
+      expect(new URL(authorizationUrl).searchParams.get('prompt')).toBe('select_account');
+      const { code, state } = idp.authorize(authorizationUrl, { subject: 'ada-linked-subject' });
+      await http.post('/v1/me/identities/link/callback').set(ada).send({ state, code }).expect(204);
+      expect((await signIn({ subject: 'ada-linked-subject' })).status).toBe(201);
+    });
+
+    it('refuses the return to another agent than the one that started it, and the attempt is spent', async () => {
+      await configure('client_secret_basic');
+      const ada = await tokenOf(adaId);
+      const grace = await tokenOf(expectOk(await testApp.get(RegisterAgent).execute({ actor: root, displayName: 'Grace' })).agentId);
+      const { code, state } = idp.authorize(await startLink(ada), { subject: 'ada-linked-subject' });
+      const refused = await http.post('/v1/me/identities/link/callback').set(grace).send({ state, code }).expect(422);
+      expect(problemDetailsSchema.parse(refused.body).code).toBe('IDENTITY_LINK_REFUSED');
+      await http.post('/v1/me/identities/link/callback').set(ada).send({ state, code }).expect(422);
+      generic401(await signIn({ subject: 'ada-linked-subject' })); // nothing was linked
+    });
+
+    it('never signs anybody in with the return of a link', async () => {
+      await configure('client_secret_basic');
+      const { code, state } = idp.authorize(await startLink(await tokenOf(adaId)), { subject: 'ada-linked-subject' });
+      generic401(await http.post('/v1/auth/oidc/sessions').send({ state, code }));
+    });
+  });
 });

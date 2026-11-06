@@ -70,6 +70,17 @@ export class AgentAvatarNotFoundError extends DomainError {
   }
 }
 
+/**
+ * ADR-0102 §4.4: the link of another identity could not be started or finished (an unknown or disabled provider, a redirect URI it did not register, a state that is
+ * unknown, used, expired or another agent's, a code or ID token the provider or Tasuke refused). One answer for all; `reason` is a constant for the log, never sent.
+ */
+export class IdentityLinkRefusedError extends DomainError {
+  readonly code = 'IDENTITY_LINK_REFUSED';
+  constructor(readonly reason: string) {
+    super('The identity could not be linked: start the link again');
+  }
+}
+
 /** ADR-0102 §3.3: the name of an agent with an identity at a trusted provider (Google Workspace, OIDC, the bridge) is the provider's, synced at every sign-in. */
 export class DisplayNameManagedByProviderError extends DomainError {
   readonly code = 'DISPLAY_NAME_MANAGED_BY_PROVIDER';

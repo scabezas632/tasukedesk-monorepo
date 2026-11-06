@@ -1,12 +1,18 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBody, ApiConsumes } from '@nestjs/swagger';
-import { agentAvatarSchema, agentPreferencesSchema, agentProfileSchema, updateAgentPreferencesRequestSchema } from '@tasuke/contracts';
-import type { AgentAvatar, AgentPreferences, AgentProfile, UpdateAgentPreferencesRequest } from '@tasuke/contracts';
+import { agentAvatarSchema, agentPreferencesSchema, agentProfileSchema, completeIdentityLinkRequestSchema, oidcAuthorizationSchema, startIdentityLinkRequestSchema, updateAgentPreferencesRequestSchema } from '@tasuke/contracts';
+import type { AgentAvatar, AgentPreferences, AgentProfile, CompleteIdentityLinkRequest, OidcAuthorization, StartIdentityLinkRequest, UpdateAgentPreferencesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
+import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
+import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
+import { CompleteOwnIdentityLink, StartOwnIdentityLink } from '../../application/own-identity-link.js';
+import { IdentityLinkRefusedError } from '../../domain/agent-profile.errors.js';
+import { TenantProfileDirectory } from '../tenant-profile.directory.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { ChangeOwnAvatar } from '../../application/change-own-avatar.js';
 import { GetCurrentSessionIdentity } from '../../application/get-current-session-identity.js';
@@ -41,6 +47,10 @@ export class ProfileController {
     private readonly updateOwnPreferences: UpdateOwnPreferences,
     private readonly unlinkOwnIdentity: UnlinkOwnIdentity,
     private readonly currentSessionIdentity: GetCurrentSessionIdentity,
+    private readonly startOwnIdentityLink: StartOwnIdentityLink,
+    private readonly completeOwnIdentityLink: CompleteOwnIdentityLink,
+    private readonly tenants: TenantProfileDirectory,
+    @Inject(tenancyConfig.KEY) private readonly tenancy: TenancyConfig,
   ) {}
 
   /** The identity of the request's session, or `null` when its token names no open session of this agent. */
@@ -134,5 +144,37 @@ export class ProfileController {
     const session = await this.sessionOf(actor, sessionId);
     const currentSession = session === null ? null : { provider: session.provider, subject: session.subject };
     orProblem(await this.unlinkOwnIdentity.execute({ actor, agentId: actor.agentId, provider: path.provider, currentSession }));
+  }
+
+  /**
+   * ADR-0102 §4.4: starts linking an identity of another usable code-flow provider of the organization (never a bridge): where to send the browser, with the account
+   * chooser. The attempt is single use and bound to this agent. 422 `IDENTITY_LINK_REFUSED` for a provider it cannot use or a redirect URI it did not register (F82,
+   * hosted mode: the organization's own panel only); 404 without a signing key.
+   */
+  @Post('identities/link')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(oidcAuthorizationSchema, { status: 201, description: "Where to send the browser: the provider's authorization endpoint with the attempt's state, nonce and PKCE challenge" })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async startLink(@Body({ schema: startIdentityLinkRequestSchema }) body: StartIdentityLinkRequest, @CurrentActor() actor: AgentActorRef): Promise<OidcAuthorization> {
+    const tenant = await this.tenants.profileOf(actor.tenantId);
+    const rule = redirectOriginRuleOf(this.tenancy, tenant.isSome() ? tenant.unwrap().slug : undefined);
+    if (rule.kind === 'UNAVAILABLE') throw new DomainProblemException(new IdentityLinkRefusedError('REDIRECT_URI_NOT_ALLOWED')); // fail closed, as the sign-in does
+    const started = orProblem(
+      await this.startOwnIdentityLink.execute({ actor, provider: body.provider, redirectUri: body.redirectUri, ...(rule.kind === 'ORIGIN' ? { redirectOrigin: rule.origin } : {}) }),
+    );
+    return { authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt.toISOString() };
+  }
+
+  /**
+   * ADR-0102 §4.4: finishes the link with what the provider sent the browser back with, for the agent that started it; no session is opened. 422
+   * `IDENTITY_LINK_REFUSED` for a state that is unknown, used, expired or another agent's, or a code or token that does not verify (start again); 409
+   * `IDENTITY_ALREADY_LINKED` when another agent holds that account; 503 `SIGN_IN_RESTART_REQUIRED` when the provider cannot answer (the attempt is spent).
+   */
+  @Post('identities/link/callback')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The identity is linked to the agent' })
+  @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  async completeLink(@Body({ schema: completeIdentityLinkRequestSchema }) body: CompleteIdentityLinkRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.completeOwnIdentityLink.execute({ actor, state: body.state, code: body.code }));
   }
 }

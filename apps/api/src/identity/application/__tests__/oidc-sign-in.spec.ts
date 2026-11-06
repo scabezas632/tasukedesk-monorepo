@@ -36,6 +36,12 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { AGENT_RENAMED } from '../../domain/agent.js';
 import { SyncAgentDisplayName } from '../sync-agent-display-name.js';
+import { AgentProfilePolicy } from '../agent-profile.policy.js';
+import { LinkOwnIdentity } from '../link-own-identity.js';
+import { CompleteOwnIdentityLink, StartOwnIdentityLink } from '../own-identity-link.js';
+import { IdentityLinkRefusedError, SelfOnlyOperationError } from '../../domain/agent-profile.errors.js';
+import { IdentityAlreadyLinkedError } from '../../domain/identity.errors.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 
 const ISSUER = 'https://login.acme.example.com';
 const CALLBACK = 'https://acme.desk.example.com/auth/callback';
@@ -94,6 +100,8 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
   let knownTenants: Set<TenantId>;
   let start: StartOidcSignIn;
   let complete: CompleteOidcSignIn;
+  let linkStart: StartOwnIdentityLink;
+  let linkComplete: CompleteOwnIdentityLink;
   /** The nonce the last authorization URL asked for: what an honest provider signs. */
   let lastNonce: string | undefined;
   let discovery: FakeProviderDiscovery;
@@ -110,6 +118,9 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     const refresher = new ProviderDiscoveryRefresher(providers, discovery, new InMemoryUnitOfWork(), contexts, clock, new FakeAppLogger());
     start = new StartOidcSignIn(providers, attempts, secrets, sealer, clock, sessionsEnabled, refresher, invitations, agents, logger, setupCodes);
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, agentOf?.(contexts) ?? linkedAgentOf(agents), opener, clock, refresher);
+    const policy = new AgentProfilePolicy();
+    linkStart = new StartOwnIdentityLink(policy, start);
+    linkComplete = new CompleteOwnIdentityLink({ attempts, providers, secrets, sealer, tokenClient, idTokens, clock, discovery: refresher, logger }, new LinkOwnIdentity(agents, policy, new InMemoryUnitOfWork(), contexts, providers));
   };
 
   beforeEach(() => {
@@ -698,6 +709,65 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
         await signedInThrough(overrides, { picture });
         expect(sessions.snapshots()[0]).not.toHaveProperty('pictureUrl');
       });
+    });
+  });
+
+  // ADR-0102 §4.4: the agent links an identity of another provider of its organization through the same code flow, bound to the agent of the session.
+  describe('linking another identity of the signed-in agent', () => {
+    const OTHER = 'subject-at-the-other-provider';
+    const actorOf = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] });
+    const linkStarted = async (agentId: string): Promise<URL> => {
+      const url = new URL(expectOk(await linkStart.execute({ actor: actorOf(agentId), provider: 'other-sso', redirectUri: CALLBACK })).authorizationUrl);
+      lastNonce = url.searchParams.get('nonce') ?? undefined;
+      return url;
+    };
+    const otherProvider = () => aProvider({ slug: 'other-sso', issuer: 'https://login.other.example.com' });
+
+    it('starts the code flow with the account chooser, bound to the agent of the session, and links the verified identity on the return', async () => {
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      const url = await linkStarted(ada);
+      expect(url.searchParams.get('prompt')).toBe('select_account');
+      expect([...attempts.attempts.values()][0]).toMatchObject({ linkAgentId: ada });
+      idTokens.claims = { subject: OTHER };
+      expectOk(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' }));
+      expect((await agents.findById(ada)).unwrap().toSnapshot().identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }, { provider: 'other-sso', subject: OTHER }]);
+      expect(await sessions.findActiveByAgent(ada)).toEqual([]); // a link opens no session
+    });
+
+    it('refuses the return of a link to another agent than the one that started it, and spends the attempt', async () => {
+      await aProvider();
+      await otherProvider();
+      const [ada, grace] = [await anAgent(), await anAgent('acme-entra-2')];
+      const url = await linkStarted(ada);
+      expect(expectErr(await linkComplete.execute({ actor: actorOf(grace), state: stateOf(url), code: 'the-code' }), IdentityLinkRefusedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+      expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' }), IdentityLinkRefusedError);
+      expect(tokenClient.redeemed).toEqual([]);
+    });
+
+    it('never signs anybody in with a link attempt, nor links with a sign-in attempt', async () => {
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      expect(expectErr(await complete.execute({ state: stateOf(await linkStarted(ada)), code: 'the-code' }), AuthenticationFailedError).reason).toBe('UNKNOWN_SIGN_IN_ATTEMPT');
+      expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await started('other-sso')), code: 'the-code' }), IdentityLinkRefusedError);
+    });
+
+    it('refuses an identity another agent holds (409), and a token that does not verify', async () => {
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      await anAgent('other-sso'); // another agent holds SUBJECT at other-sso
+      expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), IdentityAlreadyLinkedError);
+      idTokens.failure = new AuthenticationFailedError('BAD_SIGNATURE', 'other-sso');
+      expect(expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), IdentityLinkRefusedError).reason).toBe('BAD_SIGNATURE');
+    });
+
+    it('refuses to start a link for anybody but an agent, and for a provider the organization does not have', async () => {
+      await aProvider();
+      expectErr(await linkStart.execute({ actor: { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: 'p', apiKeyId: 'k', scopes: [] }, provider: 'acme-entra', redirectUri: CALLBACK }), SelfOnlyOperationError);
+      expect(expectErr(await linkStart.execute({ actor: actorOf(await anAgent()), provider: 'nowhere', redirectUri: CALLBACK }), IdentityLinkRefusedError).reason).toBe('UNKNOWN_PROVIDER');
     });
   });
 });

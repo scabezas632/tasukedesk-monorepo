@@ -257,6 +257,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/me/avatar': () => [probe('attacker', 'DELETE', '/v1/me/avatar', 204)],
   'PATCH /v1/me/preferences': () => [probe('attacker', 'PATCH', '/v1/me/preferences', 200, { theme: 'dark' })],
   'DELETE /v1/me/identities/{provider}': () => [probe('attacker', 'DELETE', '/v1/me/identities/staff', 409)], // the token names no session: CURRENT_SESSION_UNKNOWN
+  'POST /v1/me/identities/link': () => [probe('attacker', 'POST', '/v1/me/identities/link', 422, { provider: 'staff', redirectUri: 'https://desk.example.com/cb' })], // B's providers are not A's
+  'POST /v1/me/identities/link/callback': () => [probe('attacker', 'POST', '/v1/me/identities/link/callback', 422, { state: 'b-state', code: 'b-code' })],
   'GET /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bossId}/avatar?size=64&v=1`, NOT_FOUND)],
   'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],

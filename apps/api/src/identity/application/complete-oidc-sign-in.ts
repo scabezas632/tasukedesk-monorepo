@@ -95,42 +95,36 @@ export function linkedAgentOf(agents: AgentByIdentityQuery): AgentOfIdentity {
  * must be started again; the same return is then the 401). The code is single use at the provider and the attempt here, so the ID token
  * needs no `jti` (§5).
  */
-export class CompleteOidcSignIn {
+export class CompleteOidcSignIn implements CodeFlowVerification {
   constructor(
     private readonly attempts: SignInAttemptStore,
     private readonly tenant: SignInTenant,
     private readonly providers: Pick<AgentIdentityProviderRepository, 'findById'>,
-    private readonly secrets: SignInSecrets,
-    private readonly sealer: SecretSealer,
-    private readonly tokenClient: OidcTokenClient,
-    private readonly idTokens: IdTokenVerifier,
+    readonly secrets: SignInSecrets,
+    readonly sealer: SecretSealer,
+    readonly tokenClient: OidcTokenClient,
+    readonly idTokens: IdTokenVerifier,
     private readonly identityLimiter: RateLimiter,
     private readonly agentOf: SignInAdmission,
     private readonly opener: AgentSessionOpener,
     private readonly clock: Clock,
     /** F41: a failure of the provider's token endpoint or key set has its discovery document read again (bounded), for the next sign-in. */
-    private readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshAfterFailure'>,
+    readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshAfterFailure'>,
   ) {}
 
   async execute(command: CompleteOidcSignInCommand): Promise<Result<OpenedAgentSession, CompleteOidcSignInError>> {
     const consumed = await this.attempts.consume(this.secrets.digestOf(command.state), this.clock.now());
     if (consumed.isNone()) return refused('UNKNOWN_SIGN_IN_ATTEMPT');
     const attempt = consumed.unwrap();
+    if (attempt.linkAgentId !== undefined) return refused('UNKNOWN_SIGN_IN_ATTEMPT'); // ADR-0102 §4.4: a link signs nobody in
     if (!(await this.tenant.enter(attempt.tenantId))) return refused('UNKNOWN_TENANT');
     const found = await this.providers.findById(attempt.providerId);
     const provider = found.isSome() && found.unwrap().isUsable() ? found.unwrap() : undefined;
     const settings = provider?.oidc();
     if (provider === undefined || settings === undefined) return refused('PROVIDER_DISABLED');
     if (!settings.redirectUris.includes(attempt.redirectUri)) return refused('REDIRECT_URI_NOT_ALLOWED', provider.slug);
-    const verified = await this.verifiedIdentity(attempt, provider, settings, command.code);
-    if (verified.isErr()) {
-      const error = verified.unwrapErr();
-      // The endpoints or the keys may have moved: the next attempt starts from the document read again. A refusal of the person or of the token says nothing of that.
-      if (error instanceof IdentityProviderUnavailableError || error.reason === 'UNKNOWN_KEY') await this.discovery.refreshAfterFailure(provider, attempt.tenantId);
-      // F48: the attempt is spent (consumed first; the code is single use at the provider anyway): an outage means a new sign-in, never a retry of this return.
-      if (error instanceof IdentityProviderUnavailableError) return Err(new SignInMustRestartError(error.provider, error.reason));
-      return Err(error);
-    }
+    const verified = await verifiedCodeFlowIdentity(this, attempt, provider, settings, command.code);
+    if (verified.isErr()) return verified;
     const claims = verified.unwrap();
     const budget = await this.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${claims.subject}`);
     if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
@@ -144,26 +138,56 @@ export class CompleteOidcSignIn {
     if (admitted === null) return refused(refusalOf(attempt), provider.slug);
     return this.opener.open({ ...admitted, ...profileOf(settings, claims) }, attempt.tenantId);
   }
+}
 
-  private async verifiedIdentity(attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
-    const codeVerifier = await this.sealer.unseal(attempt.codeVerifier, verifierContextOf(attempt.stateHash));
-    const urlRule = provider.endpointRule(); // F53: the issuer's endpoints, never the relaxed rule of a remote document
-    const redeemed = await this.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier, urlRule });
-    if (redeemed.isErr()) return redeemed;
-    const google = isGoogleKind(settings.kind); // both Google kinds: Google's issuer in either spelling (F52)
-    const workspace = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
-    const verified = await this.idTokens.verify(redeemed.unwrap().idToken, {
-      slug: provider.slug,
-      issuers: google ? GOOGLE_ISSUER_ALIASES : [settings.issuer],
-      clientId: settings.clientId,
-      jwksUri: settings.jwksUri,
-      issuedNotBefore: attempt.createdAt,
-      urlRule,
-    });
-    if (verified.isErr()) return verified;
-    const claims = verified.unwrap();
-    if (claims.nonce === undefined || this.secrets.digestOf(claims.nonce) !== attempt.nonceHash) return refused('NONCE_MISMATCH', provider.slug);
-    if (workspace && (claims.hostedDomain === undefined || !settings.allowedDomains.includes(claims.hostedDomain.toLowerCase()))) return refused('DOMAIN_NOT_ALLOWED', provider.slug);
-    return verified;
-  }
+/** What verifying the return of a code flow needs: the sign-in's and the link's (ADR-0102 §4.4) alike. */
+export interface CodeFlowVerification {
+  readonly secrets: SignInSecrets;
+  readonly sealer: SecretSealer;
+  readonly tokenClient: OidcTokenClient;
+  readonly idTokens: IdTokenVerifier;
+  readonly discovery: Pick<ProviderDiscoveryRefresher, 'refreshAfterFailure'>;
+}
+
+/**
+ * Steps 3 to 5 of the sign-in, shared with the link of an identity: the code is redeemed with the attempt's PKCE verifier, the ID token verified (signature, issuer,
+ * audience, expiry, issued after the attempt started) and its nonce compared; a Google Workspace account must be of one of the provider's domains. A failure of the
+ * provider's endpoints or keys has its discovery read again; an outage is `SignInMustRestartError` (F48: the attempt is spent).
+ */
+export async function verifiedCodeFlowIdentity(
+  deps: CodeFlowVerification,
+  attempt: SignInAttempt,
+  provider: AgentIdentityProvider,
+  settings: OidcSettings,
+  code: string,
+): Promise<Result<IdTokenClaims, AuthenticationFailedError | SignInMustRestartError>> {
+  const verified = await redeemAndVerify(deps, attempt, provider, settings, code);
+  if (verified.isOk()) return verified;
+  const error = verified.unwrapErr();
+  // The endpoints or the keys may have moved: the next attempt starts from the document read again. A refusal of the person or of the token says nothing of that.
+  if (error instanceof IdentityProviderUnavailableError || error.reason === 'UNKNOWN_KEY') await deps.discovery.refreshAfterFailure(provider, attempt.tenantId);
+  if (error instanceof IdentityProviderUnavailableError) return Err(new SignInMustRestartError(error.provider, error.reason));
+  return Err(error);
+}
+
+async function redeemAndVerify(deps: CodeFlowVerification, attempt: SignInAttempt, provider: AgentIdentityProvider, settings: OidcSettings, code: string): Promise<Result<IdTokenClaims, AuthenticationFailedError | IdentityProviderUnavailableError>> {
+  const codeVerifier = await deps.sealer.unseal(attempt.codeVerifier, verifierContextOf(attempt.stateHash));
+  const urlRule = provider.endpointRule(); // F53: the issuer's endpoints, never the relaxed rule of a remote document
+  const redeemed = await deps.tokenClient.redeem({ provider: settings, tenantId: attempt.tenantId, slug: provider.slug, code, redirectUri: attempt.redirectUri, codeVerifier, urlRule });
+  if (redeemed.isErr()) return redeemed;
+  const google = isGoogleKind(settings.kind); // both Google kinds: Google's issuer in either spelling (F52)
+  const workspace = settings.kind === ProviderKind.GOOGLE_WORKSPACE;
+  const verified = await deps.idTokens.verify(redeemed.unwrap().idToken, {
+    slug: provider.slug,
+    issuers: google ? GOOGLE_ISSUER_ALIASES : [settings.issuer],
+    clientId: settings.clientId,
+    jwksUri: settings.jwksUri,
+    issuedNotBefore: attempt.createdAt,
+    urlRule,
+  });
+  if (verified.isErr()) return verified;
+  const claims = verified.unwrap();
+  if (claims.nonce === undefined || deps.secrets.digestOf(claims.nonce) !== attempt.nonceHash) return refused('NONCE_MISMATCH', provider.slug);
+  if (workspace && (claims.hostedDomain === undefined || !settings.allowedDomains.includes(claims.hostedDomain.toLowerCase()))) return refused('DOMAIN_NOT_ALLOWED', provider.slug);
+  return verified;
 }

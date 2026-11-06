@@ -43,6 +43,12 @@ export function signInAttemptStoreContract(make: () => Promise<SignInAttemptStor
       expect((await world.store.consume('e'.repeat(64), at(1))).unwrap()).toEqual(claim);
     });
 
+    it('gives back the agent a link attempt is bound to (ADR-0102 §4.4)', async () => {
+      const linking = { ...attempt('c'.repeat(64)), linkAgentId: '00000000-0000-7000-8000-0000000000b7' };
+      await world.store.save(linking);
+      expect((await world.store.consume('c'.repeat(64), at(1))).unwrap()).toEqual(linking);
+    });
+
     it('gives back the digest of the agent invitation an attempt started with (ADR-0069)', async () => {
       const invited = { ...attempt('f'.repeat(64)), invitationHash: 'i'.repeat(64) };
       await world.store.save(invited);

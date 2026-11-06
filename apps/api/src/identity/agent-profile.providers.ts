@@ -27,6 +27,10 @@ import { RemoveAgentAvatar, RemoveOwnAvatar } from './application/remove-avatar.
 import { SweepOrphanAgentAvatars } from './application/sweep-orphan-agent-avatars.js';
 import { GetAgentAvatar } from './application/get-agent-avatar.js';
 import { GetOwnProfile } from './application/get-own-profile.js';
+import { LinkOwnIdentity } from './application/link-own-identity.js';
+import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
+import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
+import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import { UnlinkOwnIdentity } from './application/unlink-own-identity.js';
 import { UpdateOwnPreferences } from './application/update-own-preferences.js';
 import type { AgentSessionRepository } from './domain/agent-session.repository.js';
@@ -128,6 +132,12 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
       new UnlinkOwnIdentity(agents, policy, uow, contexts, sessions, providers),
     inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
   },
+  {
+    provide: LinkOwnIdentity,
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, uow: UnitOfWork, contexts: DomainContextFactory, providers: AgentIdentityProviderRepository) => new LinkOwnIdentity(agents, policy, uow, contexts, providers),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+  },
+  { provide: TenantProfileDirectory, useFactory: (tenants: TenantRepository) => new TenantProfileDirectory(tenants), inject: [TENANT_REPOSITORY] },
   {
     provide: GetOwnProfile,
     useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository) => new GetOwnProfile(agents, policy, providers),

@@ -74,6 +74,7 @@ import type {
   CompanyTags,
   CompanyTagsByProduct,
   CompanyTagsCompaniesParams,
+  CompleteIdentityLinkRequest,
   CompleteMailboxConnectionRequest,
   CompleteOidcSignInRequest,
   ConfigureAcknowledgementRequest,
@@ -213,6 +214,7 @@ import type {
   SlackApp,
   SlackAppConnected,
   SlackChannelList,
+  StartIdentityLinkRequest,
   StartOidcSignInRequest,
   StartZendeskImportRunRequest,
   StartedZendeskImportRun,
@@ -3648,6 +3650,76 @@ export const myEscalationsList = async (params?: MyEscalationsListParams, option
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getProfileStartLinkUrl = () => {
+
+
+
+
+  return `/v1/me/identities/link`
+}
+
+export const profileStartLink = async (startIdentityLinkRequest: StartIdentityLinkRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<OidcAuthorization> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<OidcAuthorization>(getProfileStartLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startIdentityLinkRequest)
+  }
+);}
+
+
+
+export const getProfileCompleteLinkUrl = () => {
+
+
+
+
+  return `/v1/me/identities/link/callback`
+}
+
+export const profileCompleteLink = async (completeIdentityLinkRequest: CompleteIdentityLinkRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getProfileCompleteLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeIdentityLinkRequest)
   }
 );}
 

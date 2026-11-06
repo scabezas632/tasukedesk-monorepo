@@ -42,6 +42,8 @@ export interface StartOidcSignInCommand {
    * yes or no: the value sent is always `prompt=select_account` (OpenID Connect Core §3.1.2.1), never one a caller chose. Left out or false, no prompt is added.
    */
   readonly selectAccount?: boolean;
+  /** ADR-0102 §4.4: the agent of the session linking another identity (`StartOwnIdentityLink` only, after its policy). Never with a setup code or an invitation. */
+  readonly linkAgentId?: string;
 }
 
 /** The provider kinds whose authorization endpoint takes `prompt=select_account`: standard OpenID Connect and both Google kinds. A bridge never starts here. */
@@ -114,7 +116,7 @@ export class StartOidcSignIn {
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + SIGN_IN_ATTEMPT_TTL_SECONDS * 1000);
     // F47: an attempt that was not kept could never be completed: no authorization URL then.
-    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }), ...(invitationHash === undefined ? {} : { invitationHash }) });
+    const saved = await this.attempts.save({ stateHash, tenantId: command.tenantId, providerId: provider.id, redirectUri, nonceHash: this.secrets.digestOf(nonce), codeVerifier: sealed.unwrap(), createdAt: now, expiresAt, ...(setupCodeHash === undefined ? {} : { setupCodeHash }), ...(invitationHash === undefined ? {} : { invitationHash }), ...(command.linkAgentId === undefined ? {} : { linkAgentId: command.linkAgentId }) });
     if (saved.isErr()) return saved;
     const url = new URL(settings.authorizationEndpoint);
     const params: Record<string, string> = {

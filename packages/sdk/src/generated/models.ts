@@ -1621,6 +1621,19 @@ export interface CompanyTagsByProduct {
   items: CompanyTagsByProductItemsItem[];
 }
 
+export interface CompleteIdentityLinkRequest {
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
+  state: string;
+}
+
 export interface CompleteMailboxConnectionRequest {
   /**
      * @minLength 1
@@ -4769,6 +4782,16 @@ export interface SlackChannel {
 export interface SlackChannelList {
   channels: SlackChannel[];
   connected: boolean;
+}
+
+export interface StartIdentityLinkRequest {
+  /** @pattern ^[a-z][a-z0-9-]{1,31}$ */
+  provider: string;
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  redirectUri: string;
 }
 
 export interface StartOidcSignInRequest {

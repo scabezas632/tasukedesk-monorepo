@@ -27,6 +27,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
         expiresAt: attempt.expiresAt,
         ...(attempt.setupCodeHash === undefined ? {} : { setupCodeHash: attempt.setupCodeHash }),
         ...(attempt.invitationHash === undefined ? {} : { invitationHash: attempt.invitationHash }),
+        ...(attempt.linkAgentId === undefined ? {} : { linkAgentId: toBinary(attempt.linkAgentId) }),
         },
       ]);
     } catch (error) {
@@ -50,6 +51,7 @@ export class MongoSignInAttemptStore implements SignInAttemptStore {
       expiresAt: doc.expiresAt,
       ...(doc.setupCodeHash === undefined || doc.setupCodeHash === null ? {} : { setupCodeHash: doc.setupCodeHash }),
       ...(doc.invitationHash === undefined || doc.invitationHash === null ? {} : { invitationHash: doc.invitationHash }),
+      ...(doc.linkAgentId === undefined || doc.linkAgentId === null ? {} : { linkAgentId: fromBinary(doc.linkAgentId) }),
     });
   }
 }
