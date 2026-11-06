@@ -189,11 +189,39 @@ describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
     wrapper.unmount();
   });
 
-  it('says nothing of whom to ask or of a reference for another failure', async () => {
-    query = { error: 'RATE_LIMITED', reference: 'K7Q29FD4' };
+  it('says nothing of whom to ask for another failure', async () => {
+    query = { error: 'RATE_LIMITED' };
     const wrapper = await open();
     expect(wrapper.find('[data-part="ask-admin"]').exists()).toBe(false);
     expect(wrapper.find('[data-part="reference"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+// The BFF decides which failure gets a reference (`referenceFor`); the page does not second-guess it by the code, and the chooser has a switch of its own.
+describe('the reference of a failed sign-in', () => {
+  it('shows a valid reference with another failure, without the chooser or whom to ask', async () => {
+    query = { error: 'RATE_LIMITED', reference: 'K7Q29FD4', provider: 'dev' };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="reference"]').text()).toBe(es.auth.login.reference.replace('{reference}', 'K7Q2-9FD4'));
+    expect(wrapper.find('[data-part="other-account"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="ask-admin"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers the chooser for a refusal that carries no reference', async () => {
+    query = { error: 'AUTHENTICATION_FAILED', provider: 'dev' };
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="other-account"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="reference"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows no reference on a sign-in that did not fail: a reference belongs to a failure notice', async () => {
+    query = { reference: 'K7Q29FD4' };
+    const wrapper = await open();
+    expect(wrapper.find('[data-part="reference"]').exists()).toBe(false);
+    expect(wrapper.html()).not.toContain('K7Q2');
     wrapper.unmount();
   });
 });

@@ -364,7 +364,6 @@ describe('the callback of the identity provider', () => {
 
   it.each([
     ['the brake of the API', 'rate-limited', '/login?error=RATE_LIMITED&retry=7'],
-    ['a token the API does not accept', 'bad', 'REFUSED'],
     ['an identity provider that is down', 'down', '/login?error=IDENTITY_PROVIDER_UNAVAILABLE'],
     ['an API that drops the connection', 'drop', '/login?error=API_UNREACHABLE'],
   ])('sends the user back to the login page with a code for %s', async (_label, token, location) => {
@@ -372,8 +371,16 @@ describe('the callback of the identity provider', () => {
     const state = await startLogin(jar);
     const response = await callback(jar, { state, subject_token: token });
     expect(response.status).toBe(303);
-    if (location === 'REFUSED') expectRefusedLogin(response.headers.get('location'));
-    else expect(response.headers.get('location')).toBe(location);
+    expect(response.headers.get('location')).toBe(location);
+    expect(jar.has('nuxt-session')).toBe(false);
+  });
+
+  it('sends the user back to the login page as a refused sign-in, with a fresh reference, for a token the API does not accept', async () => {
+    const jar = new Jar();
+    const state = await startLogin(jar);
+    const response = await callback(jar, { state, subject_token: 'bad' });
+    expect(response.status).toBe(303);
+    expectRefusedLogin(response.headers.get('location'));
     expect(jar.has('nuxt-session')).toBe(false);
   });
 });
@@ -818,16 +825,28 @@ describe('returning to the requested page after signing in (T18)', () => {
 // T4 (proposal 3, option A): every refused sign-in keeps one code and one text, plus an opaque reference the BFF drew and logged, and «Probar con otra cuenta» for a provider of the code flow.
 describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
   const landing = (response: Response): URL => new URL(response.headers.get('location') ?? '', 'http://panel.test');
-  /** A refusal of the bridge for the same token every time, in a fresh browser. */
-  const refusedReference = async (): Promise<string> => {
+  const REFUSED_TOKEN = 'bad';
+  /** A refusal of the bridge for the same token every time, in a fresh browser; answers the reference with the state the browser submitted. */
+  const refusal = async (): Promise<{ readonly reference: string; readonly state: string }> => {
     const jar = new Jar();
     const state = await startLogin(jar);
-    return expectRefusedLogin((await callback(jar, { state, subject_token: 'bad' })).headers.get('location'));
+    return { reference: expectRefusedLogin((await callback(jar, { state, subject_token: REFUSED_TOKEN })).headers.get('location')), state };
   };
 
-  it('carries a fresh reference in the query, next to the one code: refusals of the same token give different references (the random source is real)', async () => {
-    const references = [await refusedReference(), await refusedReference(), await refusedReference()];
-    expect(new Set(references).size).toBe(3);
+  /*
+   * What the boundary can prove about where a reference comes from: from outside, the BFF is a black box fed the state and the token, so «derives from nothing it was sent»
+   * cannot be observed directly. Two properties can: each reference holds neither input (nor sits inside one), and identical inputs give different references, which no
+   * function of those inputs could do. That it takes no input at all is proven where it can be, by the generator's own unit test (`server/utils/__tests__/login-reference.spec.ts`).
+   */
+  it('carries a fresh reference that holds neither the state nor the token, and differs across refusals of the same token (the random source is real)', async () => {
+    const refusals = [await refusal(), await refusal(), await refusal()];
+    for (const { reference, state } of refusals) {
+      for (const input of [state, REFUSED_TOKEN]) {
+        expect(reference.toLowerCase(), 'the reference does not carry an input').not.toContain(input.toLowerCase());
+        expect(input.toLowerCase(), 'the reference is not cut from an input').not.toContain(reference.toLowerCase());
+      }
+    }
+    expect(new Set(refusals.map(({ reference }) => reference)).size).toBe(3);
   });
 
   it('keeps the page the agent was going to, with the reference', async () => {

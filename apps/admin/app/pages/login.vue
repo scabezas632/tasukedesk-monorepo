@@ -63,11 +63,15 @@ const failure = computed(() => {
 });
 /**
  * T4, proposal 3 option A: a refused sign-in is one code and one text whatever the case behind it (the page never says whether the account exists, is deactivated, is not an
- * agent or is of another organization). It adds whom to ask and the opaque reference the BFF logged, shown only when it has exactly the reference's shape.
+ * agent or is of another organization). It adds whom to ask and «Probar con otra cuenta», both decided by the code alone.
  */
 const refused = computed(() => failure.value !== undefined && offersAccountChooser(failure.value.key));
+/**
+ * The opaque reference the BFF logged. The BFF decides which failure gets one (`referenceFor`), so the page shows it with any failure, not by the code; only a value of exactly the
+ * reference's shape, and never without a failure notice to belong to.
+ */
 const reference = computed(() => {
-  const value = refused.value ? loginReferenceOf(route.query.reference) : undefined;
+  const value = failure.value === undefined ? undefined : loginReferenceOf(route.query.reference);
   return value === undefined ? undefined : displayedLoginReference(value);
 });
 /**
@@ -155,7 +159,7 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
       </UiNotice>
     </template>
     <div
-      v-if="refused"
+      v-if="refused || reference"
       class="login__refused"
       data-part="refused-help"
     >
@@ -166,7 +170,12 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
       >
         {{ t('auth.login.otherAccount') }}
       </UiButton>
-      <p data-part="ask-admin">{{ t('auth.login.askAdmin') }}</p>
+      <p
+        v-if="refused"
+        data-part="ask-admin"
+      >
+        {{ t('auth.login.askAdmin') }}
+      </p>
       <p
         v-if="reference"
         class="login__reference"
