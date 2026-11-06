@@ -94,7 +94,7 @@ describe('the invitation page', () => {
     api.mockRejectedValueOnce(refusal('RATE_LIMITED', '30'));
     const wrapper = await open(`/invitation?provider=google#${VALUE}`);
     expect(wrapper.get('[data-testid="invitation-error"]').text()).toContain(es.errors.RATE_LIMITED);
-    expect(wrapper.get('[data-testid="invitation-error"]').text()).toContain('30');
+    expect(wrapper.get('[data-testid="invitation-error"]').text()).toBe(`${es.errors.RATE_LIMITED} ${es.errors.retryAfter.replace('{seconds}', '30')}`);
     await wrapper.get('[data-part="retry"]').trigger('click');
     await flushPromises();
     expect(api).toHaveBeenCalledTimes(2);
@@ -123,6 +123,14 @@ describe('the invitation page', () => {
     api.mockRejectedValueOnce(refusal('API_UNREACHABLE'));
     const wrapper = await open(`/invitation?provider=google#${VALUE}`);
     expect(wrapper.get('[data-testid="invitation-error"]').text()).toBe(es.errors.API_UNREACHABLE);
+    wrapper.unmount();
+  });
+
+  it('titles every failure, like every error notice before sign-in', async () => {
+    const wrapper = await open('/invitation?provider=google');
+    const notice = wrapper.get('[data-part="invitation-failed"]');
+    expect(notice.classes()).toContain('notice--error');
+    expect(notice.get('.notice__title').text()).toBe(es.auth.invitation.failedTitle);
     wrapper.unmount();
   });
 });

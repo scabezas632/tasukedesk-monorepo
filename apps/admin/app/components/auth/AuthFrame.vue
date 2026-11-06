@@ -19,8 +19,10 @@ import type { CoverDate } from './cover-date';
  * `embedded`: inside another page (the catalog): no `main` landmark, no `h1`, no viewport height and no theme selector, which would change the agent's theme. `now` fixes the date for the catalog and
  * the tests; otherwise it is the clock when the page opened.
  */
-const props = withDefaults(defineProps<{ title: string; pose: TasuPose; tasuAlt?: string; embedded?: boolean; now?: number }>(), { tasuAlt: '', embedded: false, now: undefined });
-const { locale } = useI18n();
+const props = withDefaults(defineProps<{ title: string; pose: TasuPose; tasuAlt?: string; embedded?: boolean; now?: number }>(), { tasuAlt: undefined, embedded: false, now: undefined });
+const { locale, t } = useI18n();
+/** Tasu speaks only where it greets: waving, it says so in words; in any other pose it is `alt=""`, because the title and the notice say the moment. A page may still give it words (`tasuAlt`). */
+const alt = computed(() => props.tasuAlt ?? (props.pose === 'hello' ? t('auth.login.hello') : ''));
 const { preference, choose } = useThemePreference();
 // Computed in setup, which is safe only because the panel has no SSR (`ssr: false`, nuxt.config.ts): if SSR is ever enabled, move the date to onMounted so the server's day cannot mismatch the browser's.
 const today = props.now ?? Date.now(); // read once: the date of this visit, not a clock
@@ -65,7 +67,7 @@ const date = computed((): CoverDate | undefined => {
         <UiTasu
           class="auth-frame__tasu"
           :pose="pose"
-          :alt="tasuAlt"
+          :alt="alt"
         />
       </div>
       <component

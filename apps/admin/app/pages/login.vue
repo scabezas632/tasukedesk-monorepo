@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import AuthFrame from '../components/auth/AuthFrame.vue';
+import UiButton from '../components/ui/UiButton.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
 import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
@@ -13,7 +14,27 @@ definePageMeta({ layout: false });
 const { t, te } = useI18n();
 onMounted(forgetAgentData); // whoever signs in next must not find the tickets of the one before
 const route = useRoute();
-const { data: providers, status } = await useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi() });
+/**
+ * Proposal 2: not awaited, so the page shows while the list loads (a quiet line) and when it fails (a titled error with «Reintentar», which asks again without reloading the page).
+ * The failure stays on view while a retry is pending, so the page does not flash back to the loading line, and goes once the list answers.
+ */
+const { data: providers, status, refresh } = useFetch('/api/auth/providers', { key: 'auth-providers', $fetch: useApi(), lazy: true });
+const providersFailed = ref(false);
+watch(
+  status,
+  (now) => {
+    if (now === 'error') providersFailed.value = true;
+    else if (now === 'success') providersFailed.value = false;
+  },
+  { immediate: true },
+);
+const loadingProviders = computed(() => !providersFailed.value && status.value !== 'success' && status.value !== 'error');
+const noProviders = computed(() => status.value === 'success' && providers.value?.length === 0);
+/** The weight rule (DESIGN.md, Buttons): one provider is the view's main move, the action fill; two or more are parallel moves, all secondary. */
+const providerVariant = computed(() => (providers.value?.length === 1 ? 'action' : 'secondary'));
+function retryProviders(): void {
+  void refresh();
+}
 /** ADR-0052: a self-hosted installation without an administrator offers «Configurar Tasuke». Not awaited: the login page never waits for it (a hosted panel answers 404). */
 const { data: setup } = useFetch('/api/setup', { key: 'installation-setup', $fetch: useApi(), lazy: true });
 
@@ -43,16 +64,24 @@ const signedOut = computed(() => signedOutOnArrival && failure.value === undefin
 /** T18: the page a signed-out agent was going to (with the fragment the browser kept), handed to the BFF when a provider is chosen; the BFF checks it and seals it with the sign-in. */
 const startHref = (provider: string): string => providerLoginHref(provider, route.query.returnTo, route.hash);
 
-/** Tasu waves on the plain sign-in, rests when the session ended or the agent signed out, and fixes when a sign-in failed (DESIGN.md, Tasu moments). */
-const pose = computed<TasuPose>(() => (failure.value !== undefined ? 'fixing' : ended.value || signedOut.value ? 'resting' : 'hello'));
-const tasuAlt = computed(() => (pose.value === 'hello' ? t('auth.login.hello') : ended.value ? t('auth.login.endedTitle') : '')); // after a sign-out the notice beside it says the moment
+/**
+ * Tasu waves on the plain sign-in, fixes when a sign-in or the list of providers failed, is at work when there is no provider yet (configuration that is missing), and rests when the session
+ * ended or the agent signed out (DESIGN.md, Tasu moments). The frame gives it words when it waves; after a session ended it says so too, and after a sign-out the notice says the moment.
+ */
+const pose = computed<TasuPose>(() => {
+  if (failure.value !== undefined || providersFailed.value) return 'fixing';
+  if (noProviders.value) return 'at-work';
+  return ended.value || signedOut.value ? 'resting' : 'hello';
+});
+const tasuAlt = computed(() => (pose.value === 'resting' && ended.value ? t('auth.login.endedTitle') : undefined));
 /**
  * The greeting of the hour, only on the plain sign-in. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
  * a change of theme does not draw again.
  */
 const greeting = ref<string>();
 onMounted(() => (greeting.value = greetingKey(new Date(), Math.random)));
-const greetingText = computed(() => (greeting.value === undefined || failure.value !== undefined || ended.value || signedOut.value ? undefined : t(greeting.value)));
+const plain = computed(() => pose.value === 'hello'); // no failure, no missing provider, no session that ended, no sign-out
+const greetingText = computed(() => (greeting.value === undefined || !plain.value ? undefined : t(greeting.value)));
 </script>
 
 <template>
@@ -89,26 +118,62 @@ const greetingText = computed(() => (greeting.value === undefined || failure.val
       <UiNotice
         v-if="failure"
         tone="error"
-        data-testid="login-error"
+        :title="t('auth.login.failedTitle')"
+        data-part="login-failed"
       >
-        {{ t(`errors.${failure.key}`) }}
-        <template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+        <!-- The wait is its own sentence after the reason, so the space between them is written, not left to whitespace that Vue condenses. -->
+        <span data-testid="login-error">{{ t(`errors.${failure.key}`) }}{{ failure.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
       </UiNotice>
     </template>
-    <p v-if="status === 'success' && providers?.length === 0">{{ t('auth.login.noProviders') }}</p>
+    <template v-if="providersFailed">
+      <UiNotice
+        tone="error"
+        :title="t('auth.login.providersFailedTitle')"
+        data-part="providers-failed"
+      >
+        {{ t('auth.login.providersFailed') }}
+      </UiNotice>
+      <UiButton
+        class="login__retry"
+        data-part="providers-retry"
+        :busy="status === 'pending'"
+        @click="retryProviders"
+      >
+        {{ t('common.retry') }}
+      </UiButton>
+    </template>
+    <p
+      v-else-if="loadingProviders"
+      class="login__loading"
+      role="status"
+      data-part="providers-loading"
+    >
+      {{ t('auth.login.loadingProviders') }}
+    </p>
+    <UiNotice
+      v-else-if="noProviders"
+      tone="warning"
+      :title="t('auth.login.noProvidersTitle')"
+      data-part="no-providers"
+    >
+      {{ t('auth.login.noProviders') }}
+    </UiNotice>
     <ul
       v-else
       class="login__providers"
+      data-part="providers"
     >
       <li
         v-for="provider in providers"
         :key="provider.name"
       >
         <!-- A full navigation on purpose: the BFF answers with a redirect to the identity provider. -->
-        <a
-          class="login__provider"
+        <UiButton
           :href="startHref(provider.name)"
-        >{{ t('auth.login.continueWith', { provider: provider.label }) }}</a>
+          :variant="providerVariant"
+        >
+          {{ t('auth.login.continueWith', { provider: provider.label }) }}
+        </UiButton>
       </li>
     </ul>
     <NuxtLink
@@ -129,26 +194,22 @@ const greetingText = computed(() => (greeting.value === undefined || failure.val
   list-style: none;
 }
 
-.login__provider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--tap);
-  padding: var(--space-2) var(--space-4);
-  font-weight: 700;
-  color: var(--color-action-ink);
-  text-decoration: none;
-  background: var(--color-action);
-  border-radius: var(--radius-md);
+.login__providers :deep(.btn) {
+  width: 100%;
+}
+
+.login__retry {
+  justify-self: start;
+}
+
+.login__loading {
+  margin: 0;
+  color: var(--color-ink-muted);
 }
 
 .login__setup {
   justify-self: start;
   font-weight: 700;
   color: var(--color-action-text);
-}
-
-.login__provider:hover {
-  background: var(--color-action-hover);
 }
 </style>

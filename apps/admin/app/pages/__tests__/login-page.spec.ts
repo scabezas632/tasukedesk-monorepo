@@ -11,15 +11,24 @@ import { SIGNED_OUT_STATE } from '../../utils/logout';
 
 let state: Map<string, Ref<unknown>>;
 let query: Record<string, string>;
+let providers: { data: Ref<unknown>; status: Ref<string>; refresh: ReturnType<typeof vi.fn<() => Promise<void>>> };
+let setupStatus: string;
 
 function fetched(data: unknown) {
   const result = { data: ref(data), status: ref('success') };
-  return Object.assign(Promise.resolve(result), result); // awaited for the providers, read at once for the lazy setup offer
+  return Object.assign(Promise.resolve(result), result);
+}
+
+/** The providers' answer as the page reads it, not awaited: `status` moves from pending to success or error, and `refresh` asks again. */
+function answerProviders(status: 'pending' | 'success' | 'error', data: unknown = null): void {
+  providers = { data: ref(data), status: ref(status), refresh: vi.fn<() => Promise<void>>(() => Promise.resolve()) };
 }
 
 beforeEach(() => {
   state = new Map();
   query = {};
+  setupStatus = 'CLAIMED';
+  answerProviders('success', [{ name: 'dev', label: 'Development' }]);
   Object.assign(globalThis, {
     useApi: () => vi.fn(),
     definePageMeta: () => undefined,
@@ -29,7 +38,7 @@ beforeEach(() => {
       if (!state.has(key)) state.set(key, ref(init()));
       return state.get(key) as Ref<T>;
     },
-    useFetch: (url: string) => fetched(url === '/api/auth/providers' ? [{ name: 'dev', label: 'Development' }] : { status: 'CLAIMED' }),
+    useFetch: (url: string) => (url === '/api/auth/providers' ? Object.assign(Promise.resolve(providers), providers) : fetched({ status: setupStatus })),
   });
 });
 afterEach(() => {
@@ -88,6 +97,7 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
     const wrapper = await open({ signedOut: true });
     expect(wrapper.find('[data-part="signed-out"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="login-error"]').text()).toBe(es.errors.AUTHENTICATION_FAILED);
+    expect(wrapper.get('[data-part="login-failed"]').get('.notice__title').text(), 'every error notice has a title').toBe(es.auth.login.failedTitle);
     expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
     wrapper.unmount();
   });
@@ -96,6 +106,105 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
     const wrapper = await open({ signedOut: true, ended: true });
     expect(wrapper.find('[data-part="signed-out"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="ended"]').text()).toContain(es.auth.login.endedTitle);
+    wrapper.unmount();
+  });
+});
+
+describe('the reason of a failed sign-in', () => {
+  it('says how long to wait after the reason, as one sentence after another', async () => {
+    query = { error: 'RATE_LIMITED', retry: '7' };
+    const wrapper = await open();
+    expect(wrapper.get('[data-testid="login-error"]').text()).toBe(`${es.errors.RATE_LIMITED} ${es.errors.retryAfter.replace('{seconds}', '7')}`);
+    wrapper.unmount();
+  });
+});
+
+const providerLinks = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.findAll('[data-part="providers"] a');
+
+describe('the ways to sign in (proposal 2)', () => {
+  it('says while the list loads, in a quiet line a screen reader hears, with Tasu waving', async () => {
+    answerProviders('pending');
+    const wrapper = await open();
+    const line = wrapper.get('[data-part="providers-loading"]');
+    expect(line.text()).toBe(es.auth.login.loadingProviders);
+    expect(line.attributes('role')).toBe('status');
+    expect(providerLinks(wrapper)).toHaveLength(0);
+    expect(tasu(wrapper)).toBe('/brand/tasu-hello.webp');
+    wrapper.unmount();
+  });
+
+  it('says the list failed, with a title, Tasu fixing and no greeting, and «Reintentar» asks again without reloading the page', async () => {
+    answerProviders('error');
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
+    const wrapper = await open();
+    const notice = wrapper.get('[data-part="providers-failed"]');
+    expect(notice.classes()).toContain('notice--error');
+    expect(notice.get('.notice__title').text()).toBe(es.auth.login.providersFailedTitle);
+    expect(notice.text()).toContain(es.auth.login.providersFailed);
+    expect(tasu(wrapper)).toBe('/brand/tasu-fixing.webp');
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    expect(wrapper.find('[data-part="greeting"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="providers-loading"]').exists()).toBe(false);
+    await wrapper.get('[data-part="providers-retry"]').trigger('click');
+    expect(providers.refresh).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('keeps the failure on view while it asks again, then shows the list once it answers', async () => {
+    answerProviders('error');
+    const wrapper = await open();
+    providers.status.value = 'pending';
+    await flushPromises();
+    expect(wrapper.find('[data-part="providers-failed"]').exists()).toBe(true);
+    expect(wrapper.get('[data-part="providers-retry"]').attributes('aria-busy')).toBe('true');
+    providers.data.value = [{ name: 'dev', label: 'Development' }];
+    providers.status.value = 'success';
+    await flushPromises();
+    expect(wrapper.find('[data-part="providers-failed"]').exists()).toBe(false);
+    expect(providerLinks(wrapper)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('says there is no way to sign in yet and whom to ask, with Tasu at work and no greeting', async () => {
+    answerProviders('success', []);
+    const wrapper = await open();
+    const notice = wrapper.get('[data-part="no-providers"]');
+    expect(notice.classes()).toContain('notice--warning');
+    expect(notice.get('.notice__title').text()).toBe(es.auth.login.noProvidersTitle);
+    expect(notice.text()).toContain(es.auth.login.noProviders);
+    expect(tasu(wrapper)).toBe('/brand/tasu-at-work.webp');
+    expect(wrapper.find('[data-part="greeting"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="login-setup"]').exists(), 'the installation has an administrator').toBe(false);
+    wrapper.unmount();
+  });
+
+  it('offers «Configurar Tasuke» beside an empty list when the installation has no administrator yet', async () => {
+    answerProviders('success', []);
+    setupStatus = 'UNCLAIMED';
+    const wrapper = await open();
+    expect(wrapper.get('[data-testid="login-setup"]').text()).toBe(es.auth.setup.offer);
+    wrapper.unmount();
+  });
+
+  it('makes one provider the action fill, a link in a button shape that leaves the panel', async () => {
+    const wrapper = await open();
+    const [only] = providerLinks(wrapper);
+    expect(only!.classes()).toEqual(expect.arrayContaining(['btn', 'btn--action']));
+    expect(only!.attributes('href')).toBe('/api/auth/login/dev');
+    expect(only!.text()).toBe('Continuar con Development');
+    wrapper.unmount();
+  });
+
+  it('gives two or more providers the same secondary weight: none of them is the main move', async () => {
+    answerProviders('success', [
+      { name: 'google', label: 'Google Workspace' },
+      { name: 'okta', label: 'Okta' },
+    ]);
+    const wrapper = await open();
+    const links = providerLinks(wrapper);
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.classes()).toContain('btn--secondary');
     wrapper.unmount();
   });
 });

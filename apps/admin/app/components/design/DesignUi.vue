@@ -117,6 +117,19 @@ const cycle = (): void => {
         <div class="rail-stage"><UiButton variant="rail">{{ t('design.button.railLabel') }}</UiButton></div>
       </DesignSpecimen>
     </DesignRow>
+    <DesignRow>
+      <DesignSpecimen :caption="t('design.caption.linkForm')">
+        <UiButton
+          href="#ui-button"
+          data-part="link-form"
+        >{{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}</UiButton>
+        <UiButton
+          href="#ui-button"
+          variant="secondary"
+          data-part="link-form"
+        >{{ t('auth.login.continueWith', { provider: 'Okta' }) }}</UiButton>
+      </DesignSpecimen>
+    </DesignRow>
   </DesignSection>
 
   <DesignSection id="ui-input">

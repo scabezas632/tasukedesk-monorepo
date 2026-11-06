@@ -70,15 +70,15 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
   <AuthFrame
     :title="t('auth.invitation.title')"
     :pose="failure ? 'fixing' : 'hello'"
-    :tasu-alt="failure ? '' : t('auth.login.hello')"
   >
     <template #notice>
       <UiNotice
         v-if="failure"
         tone="error"
-        data-testid="invitation-error"
+        :title="t('auth.invitation.failedTitle')"
+        data-part="invitation-failed"
       >
-        {{ t(`errors.${failure.key}`) }}<template v-if="failure.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+        <span data-testid="invitation-error">{{ t(`errors.${failure.key}`) }}{{ failure.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
       </UiNotice>
     </template>
     <div class="invitation__steps">

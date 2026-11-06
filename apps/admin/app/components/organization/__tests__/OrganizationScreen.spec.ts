@@ -40,19 +40,21 @@ describe('OrganizationScreen (S9)', () => {
   });
 
   it.each([
-    [{ kind: 'BASE', baseUrl: 'https://desk.example.com' }, es.organization.form.title, 'hello'],
-    [{ kind: 'NOT_FOUND', baseUrl: 'https://desk.example.com' }, es.organization.notFound.title, 'searching'],
-    [{ kind: 'UNAVAILABLE' }, es.organization.unavailable.title, 'fixing'],
-  ] as const)('titles the %o screen and gives Tasu its pose', (screen, title, pose) => {
+    [{ kind: 'BASE', baseUrl: 'https://desk.example.com' }, es.organization.form.title, 'hello', es.auth.login.hello],
+    [{ kind: 'NOT_FOUND', baseUrl: 'https://desk.example.com' }, es.organization.notFound.title, 'searching', ''],
+    [{ kind: 'UNAVAILABLE' }, es.organization.unavailable.title, 'fixing', ''],
+  ] as const)('titles the %o screen and gives Tasu its pose, with words only where it waves', (screen, title, pose, alt) => {
     const wrapper = mount(OrganizationScreen, { props: { screen } });
     expect(wrapper.get('h1').text()).toBe(title);
     expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe(`/brand/tasu-${pose}.webp`);
-    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe(alt);
   });
 
-  it('asks to try again when the organization cannot be checked now', () => {
+  it('asks to try again when the organization cannot be checked now, as the one main move of the screen', () => {
     const wrapper = mount(OrganizationScreen, { props: { screen: { kind: 'UNAVAILABLE' } } });
     expect(wrapper.text()).toContain(es.organization.unavailable.title);
-    expect(wrapper.text()).toContain(es.organization.unavailable.retry);
+    const retry = wrapper.get('[data-part="organization-unavailable"] .btn');
+    expect(retry.text()).toBe(es.organization.unavailable.retry);
+    expect(retry.classes()).toContain('btn--action');
   });
 });

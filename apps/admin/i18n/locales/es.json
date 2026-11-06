@@ -3,10 +3,15 @@
     "login": {
       "title": "Iniciar sesión",
       "continueWith": "Continuar con {provider}",
-      "noProviders": "No hay ningún proveedor de identidad configurado.",
+      "noProviders": "Esta organización no tiene ningún proveedor de identidad habilitado. Pide a quien administra Tasuke Desk que habilite uno.",
       "hello": "Tasu, la mascota de Tasuke Desk, te saluda.",
       "endedTitle": "Tu sesión terminó",
-      "endedText": "Por seguridad, la sesión se cierra tras un tiempo o cuando un administrador la termina. Vuelve a entrar para seguir trabajando."
+      "endedText": "Por seguridad, la sesión se cierra tras un tiempo o cuando un administrador la termina. Vuelve a entrar para seguir trabajando.",
+      "failedTitle": "No pudimos iniciar tu sesión",
+      "loadingProviders": "Cargando las formas de entrar…",
+      "providersFailedTitle": "No pudimos cargar las formas de entrar",
+      "providersFailed": "Tasuke Desk no respondió. Revisa tu conexión y vuelve a intentarlo.",
+      "noProvidersTitle": "Todavía no hay una forma de entrar"
     },
     "greeting": {
       "night": {
@@ -49,7 +54,8 @@
       "starting": "Te estamos llevando a tu proveedor de identidad para que inicies sesión…",
       "redirecting": "Te llevamos a tu proveedor de identidad en unos segundos para que inicies sesión…",
       "continue": "Continuar ahora",
-      "toLogin": "Ir a iniciar sesión"
+      "toLogin": "Ir a iniciar sesión",
+      "failedTitle": "No pudimos abrir tu invitación"
     },
     "setup": {
       "title": "Configurar Tasuke",
@@ -62,7 +68,8 @@
       "claimed": "Esta instalación ya tiene administrador.",
       "toLogin": "Ir a iniciar sesión",
       "offer": "¿Primera vez? Configurar Tasuke",
-      "codeRequired": "Escribe el código de configuración."
+      "codeRequired": "Escribe el código de configuración.",
+      "failedTitle": "No pudimos empezar la configuración"
     }
   },
   "errors": {
@@ -3291,7 +3298,7 @@
       },
       "ui-button": {
         "title": "UiButton",
-        "text": "Acción, secundario, discreto y enlace; ocupado, desactivado y bloqueado. Bloqueado lleva el motivo en palabras y no se puede pulsar. Icono es solo una imagen con su nombre; rail es el aspecto sobre el riel azul marino."
+        "text": "Acción, secundario, discreto y enlace; ocupado, desactivado y bloqueado. Bloqueado lleva el motivo en palabras y no se puede pulsar. Icono es solo una imagen con su nombre; rail es el aspecto sobre el riel azul marino. Con href es un enlace con la forma y los aspectos del botón, para una navegación completa."
       },
       "ui-input": {
         "title": "UiInput",
@@ -3439,7 +3446,8 @@
       "describedBy": "Descrita por un texto",
       "controlled": "Controlada: vuelve a su valor",
       "severalChosen": "Varias elegidas",
-      "maxReached": "Con el máximo elegido"
+      "maxReached": "Con el máximo elegido",
+      "linkForm": "Enlace con forma de botón: una navegación completa"
     },
     "button": {
       "label": "Guardar cambios",

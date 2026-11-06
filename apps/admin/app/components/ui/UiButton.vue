@@ -4,14 +4,17 @@ import { computed } from 'vue';
 /**
  * A button. Action (navy) is the one look that says "press me for the main thing"; secondary and quiet step back from it; link has no padding of its own, so it lines up with the text it sits beside; icon is a button that is only a picture (give it an `aria-label`); rail is the look on the navy rail, with the focus ring of the rail. The triage colors are never used here.
  * `blocked` is for a move the API refused with a reason: gray with a dashed edge, with the reason in words, and not pressable.
+ * With an `href` it is a link in the button's shape: an `<a>` with the same looks and focus ring, for a full navigation on purpose (the sign-in's providers, where the BFF answers with a
+ * redirect), never a router link. A link cannot be busy, disabled nor blocked, so those props do nothing there: a move that can be any of them is a button.
  */
-const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet' | 'link' | 'icon' | 'rail'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string }>(), {
+const props = withDefaults(defineProps<{ variant?: 'action' | 'secondary' | 'quiet' | 'link' | 'icon' | 'rail'; type?: 'button' | 'submit'; busy?: boolean; disabled?: boolean; blocked?: boolean; blockedReason?: string; href?: string }>(), {
   variant: 'action',
   type: 'button',
   busy: false,
   disabled: false,
   blocked: false,
   blockedReason: undefined,
+  href: undefined,
 });
 
 const emit = defineEmits<{ click: [event: MouseEvent] }>();
@@ -20,7 +23,15 @@ const inert = computed(() => props.disabled || props.busy);
 </script>
 
 <template>
+  <a
+    v-if="href !== undefined"
+    class="btn"
+    :class="`btn--${variant}`"
+    :href="href"
+    @click="(event) => emit('click', event)"
+  ><span class="btn__label"><slot /></span></a>
   <button
+    v-else
     class="btn"
     :class="[`btn--${variant}`, { 'btn--blocked': blocked }]"
     :type="type"
@@ -52,6 +63,11 @@ const inert = computed(() => props.disabled || props.busy);
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color var(--motion-quick) var(--ease);
+}
+
+/* The link form: no underline of its own (the link look draws one), and the label keeps the button's ink rather than the page's link colour. */
+.btn:where(a) {
+  text-decoration: none;
 }
 
 .btn__label {

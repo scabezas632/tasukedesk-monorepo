@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import es from '../../../../i18n/locales/es.json';
 import { setLocale } from '../../../test-support/setup';
 import AuthFrame from '../AuthFrame.vue';
 
@@ -40,6 +41,13 @@ describe('the «Agenda abierta» frame of the screens before sign-in', () => {
     expect(cover.get('[data-part="date-short"]').text()).toBe('5 nov jueves');
     expect(cover.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-at-work.webp');
     expect(cover.get('[data-part="tasu"]').attributes('alt')).toBe('');
+  });
+
+  it('lets Tasu greet in words whenever it waves, and keeps it silent in any other pose', () => {
+    expect(mount(AuthFrame, { props: { title: 'Ingresa a tu organización', pose: 'hello', now: THURSDAY } }).get('[data-part="tasu"]').attributes('alt')).toBe(es.auth.login.hello);
+    for (const pose of ['fixing', 'searching', 'resting', 'at-work'] as const) {
+      expect(mount(AuthFrame, { props: { title: 'x', pose, now: THURSDAY } }).get('[data-part="tasu"]').attributes('alt'), pose).toBe('');
+    }
   });
 
   it('lets Tasu speak when the page gives it words', () => {

@@ -31,7 +31,7 @@ function go(): void {
 }
 const reload = (): void => window.location.reload();
 
-/** The title of each screen, and Tasu's pose: hello on the form, searching for an organization not found, fixing when it cannot be checked now. */
+/** The title of each screen, and Tasu's pose: hello on the form (where the frame gives it its words), searching only for an organization not found, fixing when it cannot be checked now. */
 const title = computed((): string => {
   if (props.screen.kind === 'BASE') return t('organization.form.title');
   if (props.screen.kind === 'NOT_FOUND') return t('organization.notFound.title');
@@ -88,10 +88,7 @@ const pose = computed<TasuPose>(() => (props.screen.kind === 'BASE' ? 'hello' : 
       data-part="organization-unavailable"
     >
       <p>{{ t('organization.unavailable.text') }}</p>
-      <UiButton
-        variant="secondary"
-        @click="reload"
-      >
+      <UiButton @click="reload">
         {{ t('organization.unavailable.retry') }}
       </UiButton>
     </div>

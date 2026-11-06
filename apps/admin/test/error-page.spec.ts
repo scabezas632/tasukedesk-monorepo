@@ -29,11 +29,11 @@ test.describe('the error page of the panel, end to end', () => {
   });
 
   test('says a page failed to render with its status only, and a retry shows it again once it can', async ({ page }) => {
-    // A list of providers the page cannot draw: the sign-in page throws while it renders, before it is shown.
-    await page.route('**/api/auth/providers', (route) => route.fulfill({ json: [null], headers: { 'x-detail': 'internal' } }));
+    // An answer the setup screen cannot draw: it awaits /api/setup, so it throws while it renders, before it is shown. (The sign-in no longer awaits its providers: it shows its own states.)
+    await page.route('**/api/setup', (route) => route.fulfill({ json: { status: 'UNCLAIMED', providers: [null] }, headers: { 'x-detail': 'internal' } }));
 
     await test.step('the failure shows the page with the status, Tasu fixing and no internal detail', async () => {
-      await page.goto('/login');
+      await page.goto('/setup');
       await expect(page.getByRole('heading', { level: 1, name: message('errorPage.failed.title') })).toBeVisible();
       await expect(page.locator('[data-part="error-code"]')).toHaveText('Error 500');
       await expect(page.locator('[data-part="tasu"]'), 'Tasu fixes').toHaveAttribute('src', '/brand/tasu-fixing.webp');
@@ -43,10 +43,10 @@ test.describe('the error page of the panel, end to end', () => {
     });
 
     await test.step('once the page can render, «Reintentar» shows it', async () => {
-      await page.unroute('**/api/auth/providers');
+      await page.unroute('**/api/setup');
       await page.getByRole('button', { name: message('common.retry') }).click();
-      await expect(page.getByRole('heading', { level: 1, name: message('auth.login.title') })).toBeVisible();
-      await expect(page.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: message('auth.setup.title') })).toBeVisible();
+      await expect(page.locator('[data-part="error-code"]')).toHaveCount(0);
     });
   });
 });

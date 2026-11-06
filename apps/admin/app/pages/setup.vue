@@ -85,10 +85,10 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
       <UiNotice
         v-if="message"
         tone="error"
-        data-testid="setup-error"
+        :title="t('auth.setup.failedTitle')"
+        data-part="setup-failed"
       >
-        {{ message }}
-        <template v-if="failure?.retry !== undefined"> {{ t('errors.retryAfter', { seconds: failure.retry }) }}</template>
+        <span data-testid="setup-error">{{ message }}{{ failure?.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
       </UiNotice>
       <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
       <ul
@@ -99,7 +99,9 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
           v-for="provider in setup.providers"
           :key="provider.name"
         >
+          <!-- The weight rule of the providers (DESIGN.md, Buttons): one is the action fill, two or more are all secondary. -->
           <UiButton
+            :variant="setup.providers.length === 1 ? 'action' : 'secondary'"
             :type="provider === setup.providers[0] ? 'submit' : 'button'"
             :busy="pending === provider.name"
             :disabled="pending !== undefined && pending !== provider.name"

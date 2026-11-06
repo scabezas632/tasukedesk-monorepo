@@ -150,7 +150,7 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
         <template #kicker>
           {{ t('auth.greeting.morning.goodMorning') }}
         </template>
-        <UiButton>
+        <UiButton href="#domain-auth-frame">
           {{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}
         </UiButton>
       </AuthFrame>
@@ -172,7 +172,7 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
             {{ t('auth.login.endedText') }}
           </UiNotice>
         </template>
-        <UiButton>
+        <UiButton href="#domain-auth-frame">
           {{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}
         </UiButton>
       </AuthFrame>

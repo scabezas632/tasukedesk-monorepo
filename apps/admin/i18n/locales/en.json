@@ -3,10 +3,15 @@
     "login": {
       "title": "Sign in",
       "continueWith": "Continue with {provider}",
-      "noProviders": "No identity provider is configured.",
+      "noProviders": "This organization has no identity provider enabled. Ask whoever administers Tasuke Desk to enable one.",
       "hello": "Tasu, the Tasuke Desk mascot, waves hello.",
       "endedTitle": "Your session ended",
-      "endedText": "For safety, a session closes after a while or when an administrator ends it. Sign in again to keep working."
+      "endedText": "For safety, a session closes after a while or when an administrator ends it. Sign in again to keep working.",
+      "failedTitle": "We could not sign you in",
+      "loadingProviders": "Loading the ways to sign in…",
+      "providersFailedTitle": "We could not load the ways to sign in",
+      "providersFailed": "Tasuke Desk did not answer. Check your connection and try again.",
+      "noProvidersTitle": "There is no way to sign in yet"
     },
     "greeting": {
       "night": {
@@ -49,7 +54,8 @@
       "starting": "Taking you to your identity provider to sign in…",
       "redirecting": "Taking you to your identity provider in a few seconds to sign in…",
       "continue": "Continue now",
-      "toLogin": "Go to sign in"
+      "toLogin": "Go to sign in",
+      "failedTitle": "We could not open your invitation"
     },
     "setup": {
       "title": "Set up Tasuke",
@@ -62,7 +68,8 @@
       "claimed": "This installation already has an administrator.",
       "toLogin": "Go to sign in",
       "offer": "First time? Set up Tasuke",
-      "codeRequired": "Enter the setup code."
+      "codeRequired": "Enter the setup code.",
+      "failedTitle": "We could not start the setup"
     }
   },
   "errors": {
@@ -3291,7 +3298,7 @@
       },
       "ui-button": {
         "title": "UiButton",
-        "text": "Action, secondary, quiet and link; busy, disabled and blocked. Blocked carries its reason in words and cannot be pressed. Icon is only a picture with its name; rail is the look on the navy rail."
+        "text": "Action, secondary, quiet and link; busy, disabled and blocked. Blocked carries its reason in words and cannot be pressed. Icon is only a picture with its name; rail is the look on the navy rail. With an href it is a link with the shape and looks of a button, for a full navigation."
       },
       "ui-input": {
         "title": "UiInput",
@@ -3439,7 +3446,8 @@
       "describedBy": "Described by a text",
       "controlled": "Controlled: goes back to its value",
       "severalChosen": "Several chosen",
-      "maxReached": "With the maximum chosen"
+      "maxReached": "With the maximum chosen",
+      "linkForm": "A link in a button’s shape: a full navigation"
     },
     "button": {
       "label": "Save changes",

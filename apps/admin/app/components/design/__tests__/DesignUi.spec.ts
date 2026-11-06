@@ -109,4 +109,12 @@ describe('the Ui sections of the catalog', () => {
     expect(buttons.find('.btn--icon').exists()).toBe(true);
     expect(buttons.find('.btn--rail').exists()).toBe(true);
   });
+
+  it('shows the link form of the button, filled and secondary, as links in a button shape', () => {
+    const links = section(mount(DesignUi), 'ui-button').findAll('[data-part="link-form"]');
+    expect(links.map((link) => [link.element.tagName, link.classes().includes('btn--action') ? 'action' : 'secondary'])).toEqual([
+      ['A', 'action'],
+      ['A', 'secondary'],
+    ]);
+  });
 });

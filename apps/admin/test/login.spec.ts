@@ -135,6 +135,7 @@ test.describe('signing in through the identity provider', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED/);
     await expect(page.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
+    await expect(page.getByRole('alert'), 'the notice has its title').toContainText(message('auth.login.failedTitle'));
   });
 
   // The login page shows the reason the BFF put in the address, but only in words it has: a code that is not one of its own reads as the generic error and is never reflected.
@@ -164,5 +165,40 @@ test.describe('signing in through the identity provider', () => {
       await page.goto('/login?error=RATE_LIMITED&retry=soon');
       await expect(page.getByTestId('login-error')).toHaveText(message('errors.RATE_LIMITED'));
     });
+  });
+});
+
+// Proposal 2: the list of providers comes from the BFF's /api/auth/providers. Its answer is replaced in the browser to reach the states a working stack never shows.
+test.describe('the states of the sign-in', () => {
+  test('says the list of providers failed, and «Reintentar» brings it without reloading the page', async ({ page }) => {
+    await page.route('**/api/auth/providers', (route) => route.fulfill({ status: 503, json: { statusCode: 503 } }));
+    await page.goto('/login');
+    const notice = page.locator('[data-part="providers-failed"]');
+    await expect(notice).toContainText(message('auth.login.providersFailedTitle'));
+    await expect(notice).toContainText(message('auth.login.providersFailed'));
+    await expect(page.locator('[data-part="tasu"]'), 'Tasu fixes').toHaveAttribute('src', '/brand/tasu-fixing.webp');
+    await expect(page.locator('[data-part="greeting"]'), 'no greeting with an error').toHaveCount(0);
+    await page.evaluate(() => Object.assign(window, { samePage: true }));
+    await page.unroute('**/api/auth/providers');
+    await page.getByRole('button', { name: message('common.retry') }).click();
+    const provider = page.getByRole('link', { name: message('auth.login.continueWith', { provider: 'Development' }) });
+    await expect(provider).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(await page.evaluate(() => (window as { samePage?: boolean }).samePage), 'no reload').toBe(true);
+  });
+
+  test('says there is no way to sign in yet and whom to ask, with Tasu at work', async ({ page }) => {
+    await page.route('**/api/auth/providers', (route) => route.fulfill({ json: [] }));
+    await page.goto('/login');
+    const notice = page.locator('[data-part="no-providers"]');
+    await expect(notice).toContainText(message('auth.login.noProvidersTitle'));
+    await expect(notice).toContainText(message('auth.login.noProviders'));
+    await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-at-work.webp');
+  });
+
+  test('gives two providers the same secondary weight', async ({ page }) => {
+    await page.route('**/api/auth/providers', (route) => route.fulfill({ json: [{ name: 'dev', label: 'Development' }, { name: 'okta', label: 'Okta' }] }));
+    await page.goto('/login');
+    for (const label of ['Development', 'Okta']) await expect(page.getByRole('link', { name: message('auth.login.continueWith', { provider: label }) })).toHaveClass(/btn--secondary/);
   });
 });

@@ -53,6 +53,23 @@ describe('the button', () => {
     expect(wrapper.get('.btn__reason').text()).toBe('Necesitas el rol de supervisor');
   });
 
+  it('becomes a link with an href: an <a> with the same look, for a full navigation, with no button type', async () => {
+    const wrapper = mount(UiButton, { props: { href: '/api/auth/login/google' }, slots: { default: 'Continuar con Google Workspace' } });
+    expect(wrapper.element.tagName).toBe('A');
+    expect(wrapper.attributes('href')).toBe('/api/auth/login/google');
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(['btn', 'btn--action']));
+    expect(wrapper.attributes('type')).toBeUndefined();
+    expect(wrapper.text()).toBe('Continuar con Google Workspace');
+    await wrapper.trigger('click');
+    expect(wrapper.emitted('click')).toHaveLength(1);
+  });
+
+  it('wears any look as a link, as a secondary one beside another', () => {
+    const wrapper = mount(UiButton, { props: { href: '/x', variant: 'secondary' }, slots: { default: 'x' } });
+    expect(wrapper.element.tagName).toBe('A');
+    expect(wrapper.classes()).toContain('btn--secondary');
+  });
+
   it('emits click once when it is pressed, and nothing while it is blocked', async () => {
     const open = mount(UiButton, { slots: { default: 'x' } });
     await open.trigger('click');

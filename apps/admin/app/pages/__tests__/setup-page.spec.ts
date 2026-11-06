@@ -72,6 +72,28 @@ describe('the setup page on the sign-in frame', () => {
     wrapper.unmount();
   });
 
+  it('titles the refusal, like every error notice before sign-in', async () => {
+    answer('success', UNCLAIMED);
+    const wrapper = await open();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[data-part="setup-failed"]').get('.notice__title').text()).toBe(es.auth.setup.failedTitle);
+    wrapper.unmount();
+  });
+
+  it('makes one provider the action fill and gives two or more the same secondary weight', async () => {
+    answer('success', UNCLAIMED);
+    const one = await open();
+    expect(one.get('form .btn').classes()).toContain('btn--action');
+    one.unmount();
+    answer('success', { status: 'UNCLAIMED', providers: [...UNCLAIMED.providers, { name: 'oidc', label: 'Okta' }] });
+    const two = await open();
+    const buttons = two.findAll('form .btn');
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button.classes()).toContain('btn--secondary');
+    two.unmount();
+  });
+
   it('shows Tasu fixing when the panel cannot reach the API', async () => {
     answer('error', null);
     const wrapper = await open();
