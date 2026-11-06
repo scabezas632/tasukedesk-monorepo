@@ -2,8 +2,13 @@ import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { ProductMembership, ProductRole } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
-import { Err, Ok } from '../../shared/kernel/result.js';
-import type { Result } from '../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { AgentAvatar, AvatarRemovalReason, AvatarSource } from './agent-avatar.js';
+import { DEFAULT_AGENT_PREFERENCES, mergePreferences, restorePreferences } from './agent-preferences.js';
+import type { AgentPreferences, AgentPreferencesPatch } from './agent-preferences.js';
+import { CurrentSessionIdentityCannotBeUnlinkedError, LastIdentityCannotBeUnlinkedError } from './agent-profile.errors.js';
+import type { InvalidAgentPreferencesError } from './agent-profile.errors.js';
 import {
   IdentityAlreadyLinkedError,
   IdentityNotLinkedError,
@@ -28,6 +33,22 @@ export interface AgentSnapshot {
   tenantAdmin: boolean;
   identities: LinkedIdentity[];
   memberships: ProductMembership[];
+  /** ADR-0102 §2: the version of the agent's own image, `null` for the initials. The bytes are in `AgentAvatarStore`. */
+  avatar: AgentAvatar | null;
+  /** ADR-0102 §5, §6: never in an event (only the keys that changed). */
+  preferences: AgentPreferences;
+}
+
+/** A snapshot as a store may hold it: documents written before ADR-0102 have no avatar and no preferences, and read as the defaults. */
+export type StoredAgentSnapshot = Omit<AgentSnapshot, 'avatar' | 'preferences'> & { avatar?: AgentAvatar | null | undefined; preferences?: unknown };
+
+/** Who renamed the agent (ADR-0102 §3): a TENANT_ADMIN (§3.3) or a sign-in through a trusted provider (§3.2). */
+export type RenameOrigin = { readonly renamedBy: string } | { readonly provider: string };
+
+/** The rules of ADR-0102 §4.5 need what the agent cannot know: the identity of the session that asks, and the providers of the organization that are active. */
+export interface UnlinkOwnIdentityRules {
+  readonly current: LinkedIdentity;
+  readonly activeProviders: ReadonlySet<string>;
 }
 
 export interface RegisterAgentInput {
@@ -48,18 +69,29 @@ export const TENANT_ADMIN_REVOKED = 'identity.platform-admin-revoked';
 export const AGENT_DEACTIVATED = 'identity.agent-deactivated';
 export const AGENT_REACTIVATED = 'identity.agent-reactivated';
 export const AGENT_PROVISIONED = 'identity.agent-provisioned';
+export const AGENT_AVATAR_CHANGED = 'identity.agent-avatar-changed';
+export const AGENT_AVATAR_REMOVED = 'identity.agent-avatar-removed';
+export const AGENT_RENAMED = 'identity.agent-renamed';
+export const AGENT_PREFERENCES_UPDATED = 'identity.agent-preferences-updated';
 
 const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/; // a slug: also keeps the provider free of personal data
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 const MAX_TEXT = 255;
+// C0 and C1 control characters (line breaks and tabs included): a display name is one line of text that reaches the customer's sender line (ADR-0048).
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
 
 /**
  * Aggregate of the identity context (ADR-0017): linked identities, one role per product and the platform
  * admin mark. Events carry ids, roles and provider names only; the e-mail and the subject stay in the aggregate.
  */
 export class Agent extends AggregateRoot<string> {
+  /** The newest avatar version this instance has seen, removed ones included: a version is never handed out twice, not even before a save. */
+  private lastAvatarVersion: number;
+
   private constructor(private state: AgentSnapshot) {
     super(state.id, state.version);
+    this.lastAvatarVersion = state.avatar?.version ?? 0;
   }
 
   static register(input: RegisterAgentInput, ctx: DomainContext): Result<Agent, InvalidAgentDataError> {
@@ -68,7 +100,9 @@ export class Agent extends AggregateRoot<string> {
     const email = input.email?.trim().toLowerCase() ?? null;
     if (email !== null && (!EMAIL.test(email) || email.length > MAX_TEXT)) return Err(new InvalidAgentDataError('email'));
     const tenantAdmin = input.tenantAdmin === true;
-    const agent = new Agent({ id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [] });
+    const agent = new Agent({
+      id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [], avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
+    });
     agent.emit(AGENT_REGISTERED, { platformAdmin: tenantAdmin }, ctx); // the published payload key keeps its name (ADR-0030)
     return Ok(agent);
   }
@@ -91,8 +125,14 @@ export class Agent extends AggregateRoot<string> {
     return Ok(agent);
   }
 
-  static fromSnapshot(snapshot: AgentSnapshot): Agent {
-    return new Agent({ ...snapshot, identities: [...snapshot.identities], memberships: [...snapshot.memberships] });
+  static fromSnapshot(snapshot: StoredAgentSnapshot): Agent {
+    return new Agent({
+      ...snapshot,
+      identities: [...snapshot.identities],
+      memberships: [...snapshot.memberships],
+      avatar: snapshot.avatar ?? null,
+      preferences: restorePreferences(snapshot.preferences),
+    });
   }
 
   linkIdentity(identity: LinkedIdentity, ctx: DomainContext): Result<void, InvalidAgentDataError | IdentityAlreadyLinkedError> {
@@ -109,6 +149,75 @@ export class Agent extends AggregateRoot<string> {
     if (index < 0) return Err(new IdentityNotLinkedError(identity.provider));
     this.state = { ...this.state, identities: this.state.identities.filter((_, i) => i !== index) };
     this.emit(IDENTITY_UNLINKED, { provider: identity.provider }, ctx);
+    return Ok(undefined);
+  }
+
+  /**
+   * ADR-0102 §4.5: the agent unlinks its identities at `provider` itself. Never the identity of the current session, never the last one, and never so that no identity
+   * at an active provider is left. Answers what it removed (an agent may, rarely, hold two accounts at one provider: both go). Each one is recorded as an unlink.
+   */
+  unlinkOwnIdentity(
+    provider: string,
+    rules: UnlinkOwnIdentityRules,
+    ctx: DomainContext,
+  ): Result<LinkedIdentity[], IdentityNotLinkedError | CurrentSessionIdentityCannotBeUnlinkedError | LastIdentityCannotBeUnlinkedError> {
+    const removed = this.state.identities.filter((i) => i.provider === provider);
+    if (removed.length === 0) return Err(new IdentityNotLinkedError(provider));
+    if (removed.some((i) => i.subject === rules.current.subject && i.provider === rules.current.provider)) return Err(new CurrentSessionIdentityCannotBeUnlinkedError());
+    const remaining = this.state.identities.filter((i) => i.provider !== provider);
+    if (!remaining.some((i) => rules.activeProviders.has(i.provider))) return Err(new LastIdentityCannotBeUnlinkedError());
+    this.state = { ...this.state, identities: remaining };
+    for (const identity of removed) this.emit(IDENTITY_UNLINKED, { provider: identity.provider }, ctx);
+    return Ok(removed.map((i) => ({ provider: i.provider, subject: i.subject })));
+  }
+
+  /**
+   * ADR-0102 §2: a new image, with a version this agent never used (the served URL carries it and is cached for long). The use case stores the bytes under the
+   * version it answers. The event carries the version and where it came from, never the image.
+   */
+  changeAvatar(source: AvatarSource, ctx: DomainContext): Result<AgentAvatar, never> {
+    // Newer than any version this agent ever had: each avatar got at least the version of the save that recorded it, so the stored version bounds the removed ones.
+    const version = Math.max(this.version, this.lastAvatarVersion) + 1;
+    this.lastAvatarVersion = version;
+    const avatar = { version };
+    this.state = { ...this.state, avatar };
+    this.emit(AGENT_AVATAR_CHANGED, { avatarVersion: version, source: source.kind, ...(source.kind === 'PROVIDER' ? { provider: source.provider } : {}) }, ctx);
+    return Ok(avatar);
+  }
+
+  /**
+   * ADR-0102 §2.6, §2.10: back to the initials. `byAdmin`: a TENANT_ADMIN removed it, with a reason that goes into the audit. Answers the avatar removed, so the use case
+   * deletes its bytes; removing nothing changes and records nothing.
+   */
+  removeAvatar(ctx: DomainContext, byAdmin?: { readonly removedBy: string; readonly reason: AvatarRemovalReason }): Result<Option<AgentAvatar>, never> {
+    const current = this.state.avatar;
+    if (current === null) return Ok(None);
+    this.state = { ...this.state, avatar: null };
+    this.emit(AGENT_AVATAR_REMOVED, { avatarVersion: current.version, ...(byAdmin === undefined ? {} : { reason: byAdmin.reason, removedBy: byAdmin.removedBy }) }, ctx);
+    return Ok(Some(current));
+  }
+
+  /**
+   * ADR-0102 §3: the display name, one line of at most 255 characters without control characters. Recorded with who renamed it, never the name (the audit says THAT
+   * it changed). The same name changes and records nothing.
+   */
+  rename(displayName: string, origin: RenameOrigin, ctx: DomainContext): Result<void, InvalidAgentDataError> {
+    const name = displayName.trim();
+    if (name === '' || name.length > MAX_TEXT || CONTROL_CHARACTERS.test(name)) return Err(new InvalidAgentDataError('displayName'));
+    if (name === this.state.displayName) return Ok(undefined);
+    this.state = { ...this.state, displayName: name };
+    this.emit(AGENT_RENAMED, 'renamedBy' in origin ? { renamedBy: origin.renamedBy } : { provider: origin.provider }, ctx);
+    return Ok(undefined);
+  }
+
+  /** ADR-0102 §5.5, §6: a partial update, each key validated; an unknown value is refused and nothing changes. Recorded with the keys that changed, never their values. */
+  updatePreferences(patch: AgentPreferencesPatch, ctx: DomainContext): Result<void, InvalidAgentPreferencesError> {
+    const merged = mergePreferences(this.state.preferences, patch);
+    if (merged.isErr()) return merged;
+    const { preferences, changed } = merged.unwrap();
+    if (changed.length === 0) return Ok(undefined);
+    this.state = { ...this.state, preferences };
+    this.emit(AGENT_PREFERENCES_UPDATED, { keys: changed }, ctx);
     return Ok(undefined);
   }
 

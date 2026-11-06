@@ -5,6 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
 import { Agent } from '../agent.js';
+import { DEFAULT_AGENT_PREFERENCES } from '../agent-preferences.js';
 import {
   IdentityAlreadyLinkedError,
   IdentityNotLinkedError,
@@ -33,6 +34,7 @@ describe('Agent', () => {
       const agent = expectOk(Agent.register({ displayName: ' Ada ', email: 'Ada@Example.test' }, ctx));
       expect(agent.toSnapshot()).toEqual({
         id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [],
+        avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
       });
       expect(events(agent)).toEqual([['identity.agent-registered', { agentId: agent.id, platformAdmin: false }]]);
       expect(JSON.stringify(agent.peekEvents())).not.toMatch(/ada|example/i);

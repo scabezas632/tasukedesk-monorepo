@@ -108,6 +108,17 @@ import {
   TokenExchangeDisabledError,
 } from '../../../identity/domain/identity.errors.js';
 import {
+  AvatarTooLargeError,
+  CurrentSessionIdentityCannotBeUnlinkedError,
+  DisplayNameManagedByProviderError,
+  InvalidAgentPreferencesError,
+  InvalidAvatarImageError,
+  LastIdentityCannotBeUnlinkedError,
+  ProviderPictureUnavailableError,
+  SelfOnlyOperationError,
+  UnsupportedAvatarTypeError,
+} from '../../../identity/domain/agent-profile.errors.js';
+import {
   CompanyAdministrationNotAllowedError,
   CompanyDomainTakenError,
   CompanyNameTakenError,
@@ -273,6 +284,16 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MembershipNotFoundError, 404, 'Membership not found'],
   [InsufficientRoleError, 403, 'Insufficient role'],
   [SelfAdministrationNotAllowedError, 403, 'Self administration not allowed'],
+  // ADR-0102 §7.3, the agent profile.
+  [SelfOnlyOperationError, 403, 'Self only operation'],
+  [InvalidAgentPreferencesError, 422, 'Invalid agent preferences'],
+  [LastIdentityCannotBeUnlinkedError, 409, 'Last identity cannot be unlinked'],
+  [CurrentSessionIdentityCannotBeUnlinkedError, 409, 'Current session identity cannot be unlinked'],
+  [DisplayNameManagedByProviderError, 409, 'Display name managed by provider'],
+  [AvatarTooLargeError, 413, 'Avatar too large'],
+  [UnsupportedAvatarTypeError, 415, 'Unsupported avatar type'],
+  [InvalidAvatarImageError, 422, 'Invalid avatar image'],
+  [ProviderPictureUnavailableError, 422, 'Provider picture unavailable'],
   [LastTenantAdminError, 409, 'Last platform admin'],
   // ADR-0046 §11, agent side: the sibling of `LastAdminSignInProviderError`.
   [LastSigningInTenantAdminError, 409, 'Last signing in tenant admin'],
