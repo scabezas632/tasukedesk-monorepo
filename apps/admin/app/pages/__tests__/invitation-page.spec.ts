@@ -104,6 +104,21 @@ describe('the invitation page', () => {
     wrapper.unmount();
   });
 
+  it('shows Tasu waving, with its words, while the sign-in starts', async () => {
+    api.mockReturnValueOnce(new Promise(() => undefined));
+    const wrapper = await open(`/invitation?provider=google#${VALUE}`);
+    expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-hello.webp');
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe(es.auth.login.hello);
+    wrapper.unmount();
+  });
+
+  it('shows Tasu fixing, with no words of its own, when the link fails', async () => {
+    const wrapper = await open('/invitation?provider=google');
+    expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe('/brand/tasu-fixing.webp');
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    wrapper.unmount();
+  });
+
   it('says the panel could not reach Tasuke when the API is down', async () => {
     api.mockRejectedValueOnce(refusal('API_UNREACHABLE'));
     const wrapper = await open(`/invitation?provider=google#${VALUE}`);

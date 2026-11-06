@@ -39,6 +39,17 @@ describe('OrganizationScreen (S9)', () => {
     expect(wrapper.find('form').exists()).toBe(false);
   });
 
+  it.each([
+    [{ kind: 'BASE', baseUrl: 'https://desk.example.com' }, es.organization.form.title, 'hello'],
+    [{ kind: 'NOT_FOUND', baseUrl: 'https://desk.example.com' }, es.organization.notFound.title, 'searching'],
+    [{ kind: 'UNAVAILABLE' }, es.organization.unavailable.title, 'fixing'],
+  ] as const)('titles the %o screen and gives Tasu its pose', (screen, title, pose) => {
+    const wrapper = mount(OrganizationScreen, { props: { screen } });
+    expect(wrapper.get('h1').text()).toBe(title);
+    expect(wrapper.get('[data-part="tasu"]').attributes('src')).toBe(`/brand/tasu-${pose}.webp`);
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+  });
+
   it('asks to try again when the organization cannot be checked now', () => {
     const wrapper = mount(OrganizationScreen, { props: { screen: { kind: 'UNAVAILABLE' } } });
     expect(wrapper.text()).toContain(es.organization.unavailable.title);
