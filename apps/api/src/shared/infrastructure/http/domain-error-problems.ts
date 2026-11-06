@@ -116,6 +116,8 @@ import {
   LastIdentityCannotBeUnlinkedError,
   ProviderPictureUnavailableError,
   SelfOnlyOperationError,
+  CurrentSessionUnknownError,
+  AgentAvatarNotFoundError,
   UnsupportedAvatarTypeError,
 } from '../../../identity/domain/agent-profile.errors.js';
 import {
@@ -286,6 +288,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [SelfAdministrationNotAllowedError, 403, 'Self administration not allowed'],
   // ADR-0102 §7.3, the agent profile.
   [SelfOnlyOperationError, 403, 'Self only operation'],
+  [CurrentSessionUnknownError, 409, 'Current session unknown'],
+  [AgentAvatarNotFoundError, 404, 'Agent avatar not found'],
   [InvalidAgentPreferencesError, 422, 'Invalid agent preferences'],
   [LastIdentityCannotBeUnlinkedError, 409, 'Last identity cannot be unlinked'],
   [CurrentSessionIdentityCannotBeUnlinkedError, 409, 'Current session identity cannot be unlinked'],

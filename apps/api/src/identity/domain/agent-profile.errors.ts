@@ -51,6 +51,25 @@ export class SelfOnlyOperationError extends DomainError {
   }
 }
 
+/**
+ * T4: the request's token names no session (issued before the `sid` claim, or by the exchange), so the identity it signed in with is unknown. Fails closed: any identity
+ * could be the current one, so none is unlinked until the next sign-in or refresh of the panel session.
+ */
+export class CurrentSessionUnknownError extends DomainError {
+  readonly code = 'CURRENT_SESSION_UNKNOWN';
+  constructor() {
+    super('The identity of the current session is unknown: sign in again to unlink an identity');
+  }
+}
+
+/** ADR-0102 §2.5: no image of that version for that agent in the caller's organization (none, another version, another organization's agent: all alike). */
+export class AgentAvatarNotFoundError extends DomainError {
+  readonly code = 'AGENT_AVATAR_NOT_FOUND';
+  constructor() {
+    super('Agent avatar not found');
+  }
+}
+
 /** ADR-0102 §3.3: the name of an agent with an identity at a trusted provider (Google Workspace, OIDC, the bridge) is the provider's, synced at every sign-in. */
 export class DisplayNameManagedByProviderError extends DomainError {
   readonly code = 'DISPLAY_NAME_MANAGED_BY_PROVIDER';
@@ -83,13 +102,16 @@ export class InvalidAvatarImageError extends DomainError {
   }
 }
 
-/** Why the provider picture could not be used: constants for the log, never the URL. */
-export type ProviderPictureUnavailableReason = 'UNTRUSTED_PROVIDER' | 'NOT_LINKED' | 'NO_PICTURE' | 'FETCH_FAILED';
+/**
+ * Why the provider picture could not be used: fixed codes, never the URL. `SESSION_UNKNOWN`: the token names no session (issued before the `sid` claim), so the
+ * sign-in's provider is unknown until the next sign-in or refresh.
+ */
+export type ProviderPictureUnavailableReason = 'UNTRUSTED_PROVIDER' | 'NOT_LINKED' | 'NO_PICTURE' | 'FETCH_FAILED' | 'SESSION_UNKNOWN';
 
-/** ADR-0102 §2.7: the provider is not a trusted one, the session brought no `https` picture, or the download failed. */
+/** ADR-0102 §2.7: the provider is not a trusted one, the session brought no `https` picture, the download failed, or the session is unknown. The reason reaches the client. */
 export class ProviderPictureUnavailableError extends DomainError {
   readonly code = 'PROVIDER_PICTURE_UNAVAILABLE';
   constructor(readonly reason: ProviderPictureUnavailableReason) {
-    super('The picture of the identity provider is not available');
+    super('The picture of the identity provider is not available', { problemField: { field: 'picture', reason } });
   }
 }

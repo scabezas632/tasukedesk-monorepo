@@ -1,0 +1,187 @@
+import { agentAvatarSchema, agentPreferencesSchema, agentProfileSchema, meSchema } from '@tasuke/contracts';
+import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import type request from 'supertest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LinkAgentIdentity } from '../src/identity/application/link-agent-identity.js';
+import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
+import { AgentSession } from '../src/identity/domain/agent-session.js';
+import type { AgentSessionRepository } from '../src/identity/domain/agent-session.repository.js';
+import { AGENT_SESSION_REPOSITORY, AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
+import { TENANT_CONTEXT } from '../src/shared/infrastructure/tenancy/tenancy.tokens.js';
+import type { DomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../src/shared/shared.tokens.js';
+import { configureProvider } from './support/identity-providers.js';
+import { expectOk } from './support/result.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import { admin, ticketingWorld } from './support/ticketing-world.js';
+import type { Headers } from './support/ticketing-world.js';
+
+/** Reads a binary answer whole (an image), whatever its media type. */
+const binary = (res: request.Response, done: (error: Error | null, body: Buffer) => void): void => {
+  const chunks: Buffer[] = [];
+  res.on('data', (chunk: Buffer) => chunks.push(chunk));
+  res.on('end', () => done(null, Buffer.concat(chunks)));
+};
+
+/**
+ * The agent profile through the real app (ADR-0102 §8): the avatar (upload, serving, removal), the preferences, the profile and the unlink, with the agent's own token
+ * only. The guard authenticates; who may do what is the use cases' (golden rule 9). Tokens of the world name no session (`sid`), as those issued before T2.
+ */
+describe('the agent profile through the app (ADR-0102 §8)', () => {
+  const w = ticketingWorld();
+  let png: Buffer;
+
+  beforeAll(async () => {
+    png = await sharp({ create: { width: 300, height: 300, channels: 3, background: { r: 200, g: 30, b: 90 } } }).png().toBuffer();
+    await configureProvider(w.app, TEST_TENANT_ID, 'profile-one', 'https://one.profile.example.com');
+    await configureProvider(w.app, TEST_TENANT_ID, 'profile-two', 'https://two.profile.example.com');
+  });
+
+  const upload = (who: Headers, bytes: Buffer = png, name = 'me.png') => w.as(w.http.put('/v1/me/avatar'), who).attach('file', bytes, name);
+  const fetchAvatar = (who: Headers, url: string) => w.as(w.http.get(url), who).buffer(true).parse(binary);
+  const profileOf = async (who: Headers) => agentProfileSchema.parse((await w.as(w.http.get('/v1/me/profile'), who).expect(200)).body);
+
+  describe('the avatar', () => {
+    it('stores an upload re-encoded and serves it, versioned and immutable, to another agent of the organization; /v1/me and the profile name it', async () => {
+      const res = await upload(w.agent(w.ada)).expect(200);
+      const avatar = agentAvatarSchema.parse(res.body);
+      expect(avatar.url64).toBe(`/v1/agents/${w.ada}/avatar?size=64&v=${avatar.version}`);
+      // R3-optional-storage-id-read-path-unproved: served by the key the stored avatar names (its storage id included), written after that change.
+      for (const [url, size] of [[avatar.url64, 64], [avatar.url256, 256]] as const) {
+        const served = await fetchAvatar(w.agent(w.grace), url).expect(200);
+        expect(served.headers['content-type']).toBe('image/webp');
+        expect(served.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+        expect(served.headers['x-content-type-options']).toBe('nosniff');
+        expect(await sharp(served.body as Buffer).metadata()).toMatchObject({ format: 'webp', width: size, height: size });
+      }
+      const me = meSchema.parse((await w.as(w.http.get('/v1/me'), w.agent(w.ada)).expect(200)).body);
+      expect(me).toMatchObject({ kind: 'AGENT', avatar });
+      expect((await profileOf(w.agent(w.ada))).avatar).toEqual(avatar);
+    });
+
+    it('answers 404 for a version that is no longer the current one, and for an agent without an image', async () => {
+      const first = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      const second = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      expect(second.version).toBeGreaterThan(first.version);
+      const stale = await fetchAvatar(w.agent(w.grace), first.url64).expect(404);
+      expect(stale.headers['cache-control'] ?? '').not.toContain('immutable'); // a 404 is never cached for a year
+      await fetchAvatar(w.agent(w.grace), `/v1/agents/${w.grace}/avatar?size=64&v=1`).expect(404);
+    });
+
+    it('refuses an upload over 1 MB while it streams (413), a GIF however it is named (415) and a request without the file (422)', async () => {
+      const big = Buffer.concat([png, Buffer.alloc(1024 * 1024)]);
+      expect(w.problem(await upload(w.agent(w.ada), big).expect(413)).code).toBe('AVATAR_TOO_LARGE');
+      const gif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]);
+      expect(w.problem(await upload(w.agent(w.ada), gif, 'me.png').expect(415)).code).toBe('UNSUPPORTED_AVATAR_TYPE');
+      expect(w.problem(await w.as(w.http.put('/v1/me/avatar'), w.agent(w.ada)).expect(422)).code).toBe('INVALID_AVATAR_IMAGE');
+      expect((await profileOf(w.agent(w.ada))).avatar).toBeNull();
+    });
+
+    it('goes back to the initials with DELETE /v1/me/avatar, idempotently', async () => {
+      const avatar = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      await w.as(w.http.delete('/v1/me/avatar'), w.agent(w.ada)).expect(204);
+      await w.as(w.http.delete('/v1/me/avatar'), w.agent(w.ada)).expect(204);
+      await fetchAvatar(w.agent(w.grace), avatar.url64).expect(404);
+      expect((await profileOf(w.agent(w.ada))).avatar).toBeNull();
+    });
+
+    it('lets no other agent remove my avatar, and lets a TENANT_ADMIN remove it with a reason that is audited', async () => {
+      const avatar = agentAvatarSchema.parse((await upload(w.agent(w.ada)).expect(200)).body);
+      const remove = (who: Headers, body: object) => w.as(w.http.delete(`/v1/agents/${w.ada}/avatar`), who).send(body);
+      expect(w.problem(await remove(w.agent(w.grace), { reason: 'INAPPROPRIATE' }).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+      await fetchAvatar(w.agent(w.grace), avatar.url64).expect(200);
+      expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true }));
+      expect(w.problem(await remove(w.agent(w.root), { reason: 'BECAUSE' }).expect(422)).code).toBe('VALIDATION_FAILED');
+      await remove(w.agent(w.root), { reason: 'INAPPROPRIATE' }).expect(204);
+      await fetchAvatar(w.agent(w.grace), avatar.url64).expect(404);
+      const removed = await w.connection.collection('outbox').findOne({ type: 'identity.agent-avatar-removed' });
+      expect(removed?.['payload']).toMatchObject({ agentId: w.ada, avatarVersion: avatar.version, reason: 'INAPPROPRIATE', removedBy: w.root });
+    });
+
+    it('answers the provider picture as unavailable until the next sign-in when the token names no session', async () => {
+      const problem = w.problem(await w.as(w.http.post('/v1/me/avatar/from-provider'), w.agent(w.ada)).expect(422));
+      expect(problem).toMatchObject({ code: 'PROVIDER_PICTURE_UNAVAILABLE', field: 'picture', reason: 'SESSION_UNKNOWN' });
+    });
+  });
+
+  describe('agent tokens only (golden rule 10)', () => {
+    it.each([
+      ['GET', '/v1/me/profile'], ['PUT', '/v1/me/avatar'], ['DELETE', '/v1/me/avatar'], ['PATCH', '/v1/me/preferences'], ['DELETE', '/v1/me/identities/profile-one'],
+    ] as const)('refuses a customer token and an API key on %s %s', async (method, path) => {
+      const send = (headers: Headers) => w.as(w.http[method.toLowerCase() as 'get' | 'put' | 'delete' | 'patch'](path), headers);
+      await send(await w.customer()).expect(401);
+      await send(w.service(w.serviceKeyA)).expect(401);
+    });
+
+    it('refuses a customer token on an agent avatar', async () => {
+      await w.as(w.http.get(`/v1/agents/${w.ada}/avatar?size=64&v=1`), await w.customer()).expect(401);
+    });
+  });
+
+  describe('the preferences', () => {
+    it('merges a partial update, answers them all, and /v1/me carries them', async () => {
+      const res = await w.as(w.http.patch('/v1/me/preferences'), w.agent(w.ada)).send({ theme: 'dark', timeZone: 'America/Santiago', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }).expect(200);
+      expect(agentPreferencesSchema.parse(res.body)).toMatchObject({ theme: 'dark', timeZone: 'America/Santiago', inboxDensity: 'comfortable', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } });
+      expect(meSchema.parse((await w.as(w.http.get('/v1/me'), w.agent(w.ada)).expect(200)).body)).toMatchObject({ preferences: { theme: 'dark' } });
+      expect((await profileOf(w.agent(w.grace))).preferences.theme).toBe('system'); // another agent's are its own
+    });
+
+    it('refuses an unknown key, an unknown value and a notice that cannot be silenced, naming the field', async () => {
+      const patch = (body: object) => w.as(w.http.patch('/v1/me/preferences'), w.agent(w.ada)).send(body).expect(422);
+      expect(w.problem(await patch({ colour: 'red' })).code).toBe('VALIDATION_FAILED');
+      expect(w.problem(await patch({ timeZone: 'Mars/Olympus' }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'timeZone' });
+      expect(w.problem(await patch({ notifications: { SLA_BREACHED: { PANEL: false } } }))).toMatchObject({ code: 'INVALID_AGENT_PREFERENCES', field: 'notifications', reason: 'UNSILENCEABLE_NOTIFICATION' });
+    });
+  });
+
+  describe('the profile and the linked identities', () => {
+    const link = async (agentId: string, provider: string, subject: string) => expectOk(await w.app.get(LinkAgentIdentity).execute({ actor: admin, agentId, provider, subject }));
+    /** A token naming an open panel session opened with that identity, as the panel's are since T2. */
+    const sessionToken = async (agentId: string, provider: string, subject: string): Promise<Headers> => {
+      const sessionId = await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, async () => {
+        const ctx = w.app.get<DomainContextFactory>(DOMAIN_CONTEXT_FACTORY).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+        const session = expectOk(AgentSession.open({ agentId, provider, subject, tokenHash: createHash('sha256').update(randomUUID()).digest('hex') }, { maxSeconds: 36_000, idleSeconds: 7_200 }, ctx));
+        expectOk(await w.app.get<AgentSessionRepository>(AGENT_SESSION_REPOSITORY).save(session));
+        return session.id;
+      });
+      return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID, sessionId)).accessToken}` };
+    };
+
+    beforeEach(async () => {
+      await link(w.ada, 'profile-one', 'ada-one-subject-canary');
+      await link(w.ada, 'profile-two', 'ada-two-subject-canary');
+    });
+
+    it('answers the agent its profile: the e-mail here only, the identities with their provider and never a subject, the current one marked', async () => {
+      const ada = await sessionToken(w.ada, 'profile-one', 'ada-one-subject-canary');
+      const res = await w.as(w.http.get('/v1/me/profile'), ada).expect(200);
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      const profile = agentProfileSchema.parse(res.body);
+      expect(profile).toMatchObject({ id: w.ada, displayName: 'Ada Lovelace', displayNameProvider: 'profile-one', avatar: null });
+      expect(profile.identities).toEqual([
+        { provider: 'profile-one', providerDisplayName: 'Staff of profile-one', kind: 'BRIDGE', accountManagementUrl: null, current: true },
+        { provider: 'profile-two', providerDisplayName: 'Staff of profile-two', kind: 'BRIDGE', accountManagementUrl: null, current: false },
+      ]);
+      expect(JSON.stringify(res.body)).not.toContain('subject-canary');
+      expect(JSON.stringify((await w.as(w.http.get('/v1/me'), ada).expect(200)).body)).not.toContain(profile.email ?? '@');
+    });
+
+    it('never unlinks the identity of the current session, unlinks another one, and fails closed when the token names no session', async () => {
+      const ada = await sessionToken(w.ada, 'profile-one', 'ada-one-subject-canary');
+      expect(w.problem(await w.as(w.http.delete('/v1/me/identities/profile-one'), ada).expect(409)).code).toBe('CURRENT_SESSION_IDENTITY_CANNOT_BE_UNLINKED');
+      expect(w.problem(await w.as(w.http.delete('/v1/me/identities/profile-two'), w.agent(w.ada)).expect(409)).code).toBe('CURRENT_SESSION_UNKNOWN');
+      await w.as(w.http.delete('/v1/me/identities/profile-two'), ada).expect(204);
+      expect((await profileOf(ada)).identities.map((identity) => identity.provider)).toEqual(['profile-one']);
+      expect(w.problem(await w.as(w.http.delete('/v1/me/identities/profile-two'), ada).expect(404)).code).toBe('IDENTITY_NOT_LINKED');
+    });
+
+    it('acts on the caller\'s own agent only: another agent\'s token never reaches my identities', async () => {
+      const grace = await sessionToken(w.grace, 'profile-one', 'grace-subject');
+      await w.as(w.http.delete('/v1/me/identities/profile-two'), grace).expect(404); // Grace holds none there: my identity is untouched
+      expect((await profileOf(await sessionToken(w.ada, 'profile-one', 'ada-one-subject-canary'))).identities).toHaveLength(2);
+    });
+  });
+});

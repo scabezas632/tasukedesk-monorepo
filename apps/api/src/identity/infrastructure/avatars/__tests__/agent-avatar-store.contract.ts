@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
-import type { AgentAvatarKey, AgentAvatarStore, NormalizedAvatar } from '../../../application/ports/agent-avatars.js';
+import type { AgentAvatarStore, NewAvatarKey, NormalizedAvatar } from '../../../application/ports/agent-avatars.js';
 
 const ADA = '00000000-0000-7000-8000-0000000000a1';
-const keyOf = (version: number, agentId = ADA, tenantId = TEST_TENANT_ID): AgentAvatarKey => ({ tenantId, agentId, version });
+/** New writes always carry a storage id (R3-optional-storage-id-read-path-unproved). */
+const keyOf = (version: number, agentId = ADA, tenantId = TEST_TENANT_ID): NewAvatarKey => ({ tenantId, agentId, version, storageId: '00000000-0000-7000-8000-0000000000e0' });
 const avatarOf = (seed: number): NormalizedAvatar => ({ webp256: Uint8Array.of(0x52, 0x49, 0x46, 0x46, seed, 2, 5, 6), webp64: Uint8Array.of(0x52, 0x49, 0x46, 0x46, seed, 6, 4) });
 
 /** What every adapter of `AgentAvatarStore` does (ADR-0102 §2.4), run against each one. */

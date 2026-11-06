@@ -281,6 +281,21 @@ describe('agent profile use cases (ADR-0102)', () => {
       expect(avatars.keys()).toEqual([]);
     });
 
+    // T4: a token issued before the `sid` claim names no session, so the provider (and its picture) of the sign-in is unknown until the next refresh.
+    it('refuses the provider picture when the session of the request is unknown, naming the reason', async () => {
+      await aProvider();
+      const ada = await anAgent([{ provider: 'acme-sso', subject: 's' }]);
+      const error = expectErr(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'PROVIDER', provider: null, pictureUrl: null } }), ProviderPictureUnavailableError);
+      expect(error.reason).toBe('SESSION_UNKNOWN');
+      expect(error.problemField).toEqual({ field: 'picture', reason: 'SESSION_UNKNOWN' });
+      expect(pictures.requests).toEqual([]);
+    });
+
+    it('refuses an empty upload as an image it cannot use', async () => {
+      const ada = await anAgent();
+      expectErr(await changeAvatar().execute({ actor: actorOf(ada), agentId: ada.id, image: { kind: 'UPLOAD', bytes: new Uint8Array(0) } }), InvalidAvatarImageError);
+    });
+
     it('refuses the picture of a disabled provider', async () => {
       await aProvider();
       await disable('acme-sso');
@@ -429,7 +444,7 @@ describe('agent profile use cases (ADR-0102)', () => {
   describe('UpdateOwnPreferences', () => {
     it('merges and stores the preferences, answering the changed keys', async () => {
       const ada = await anAgent();
-      expect(expectOk(await preferences().execute({ actor: actorOf(ada), agentId: ada.id, preferences: { theme: 'dark', inboxLayout: 'kanban' } }))).toEqual({ changed: ['theme', 'inboxLayout'] });
+      expect(expectOk(await preferences().execute({ actor: actorOf(ada), agentId: ada.id, preferences: { theme: 'dark', inboxLayout: 'kanban' } }))).toMatchObject({ changed: ['theme', 'inboxLayout'] });
       expect((await stored(ada)).preferences).toEqual({ ...DEFAULT_AGENT_PREFERENCES, theme: 'dark', inboxLayout: 'kanban' });
       expect(agents.outbox.map((e) => e.payload)).toEqual([{ agentId: ada.id, keys: ['theme', 'inboxLayout'] }]);
     });

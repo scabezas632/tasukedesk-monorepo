@@ -1,6 +1,6 @@
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
-import type { AgentAvatar, AvatarSize } from '../../domain/agent-avatar.js';
+import type { AgentAvatar, AvatarSize, NewAgentAvatar } from '../../domain/agent-avatar.js';
 import type { AvatarTooLargeError, InvalidAvatarImageError, ProviderPictureUnavailableError, UnsupportedAvatarTypeError } from '../../domain/agent-profile.errors.js';
 
 /**
@@ -14,7 +14,15 @@ export interface AgentAvatarKey {
   readonly storageId?: string;
 }
 
-/** The key of the bytes an avatar of the agent names. */
+/** The key of bytes written now: always with the storage id of its attempt (R3-optional-storage-id-read-path-unproved), so no new write takes a version-only name. */
+export interface NewAvatarKey extends AgentAvatarKey {
+  readonly storageId: string;
+}
+
+/** The key a new avatar's bytes are written under. */
+export const newAvatarKeyOf = (tenantId: TenantId, agentId: string, avatar: NewAgentAvatar): NewAvatarKey => ({ tenantId, agentId, version: avatar.version, storageId: avatar.storageId });
+
+/** The key of the bytes an avatar of the agent names: every read and serve path builds it from the stored avatar, its storage id included. */
 export const avatarKeyOf = (tenantId: TenantId, agentId: string, avatar: AgentAvatar): AgentAvatarKey => ({
   tenantId,
   agentId,
@@ -38,7 +46,7 @@ export interface NormalizedAvatar {
  */
 export interface AgentAvatarStore {
   /** Writes both variants of a version. Writing the same key again replaces it (a re-run unit of work puts the same bytes again). */
-  put(key: AgentAvatarKey, avatar: NormalizedAvatar): Promise<void>;
+  put(key: NewAvatarKey, avatar: NormalizedAvatar): Promise<void>;
   /** One variant of a version; `None` when it is not stored (removed, or never written). */
   open(key: AgentAvatarKey, size: AvatarSize): Promise<Option<Uint8Array>>;
   /** Removes both variants of a version; removing what is not there is no error. */

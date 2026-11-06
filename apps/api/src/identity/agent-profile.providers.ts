@@ -25,6 +25,11 @@ import { EraseDeactivatedAgentProfile } from './application/erase-deactivated-ag
 import type { AgentAvatarCleanups, AgentAvatarStore, AvatarImageNormalizer, ProviderPictureFetcher } from './application/ports/agent-avatars.js';
 import { RemoveAgentAvatar, RemoveOwnAvatar } from './application/remove-avatar.js';
 import { SweepOrphanAgentAvatars } from './application/sweep-orphan-agent-avatars.js';
+import { GetAgentAvatar } from './application/get-agent-avatar.js';
+import { GetOwnProfile } from './application/get-own-profile.js';
+import { UnlinkOwnIdentity } from './application/unlink-own-identity.js';
+import { UpdateOwnPreferences } from './application/update-own-preferences.js';
+import type { AgentSessionRepository } from './domain/agent-session.repository.js';
 import type { AgentIdentityProviderRepository } from './domain/agent-identity-provider.repository.js';
 import type { AgentRepository } from './domain/agent.repository.js';
 import {
@@ -32,6 +37,7 @@ import {
   AGENT_AVATAR_STORE,
   AGENT_IDENTITY_PROVIDER_REPOSITORY,
   AGENT_REPOSITORY,
+  AGENT_SESSION_REPOSITORY,
   AVATAR_IMAGE_NORMALIZER,
   PROVIDER_PICTURE_FETCHER,
 } from './identity.tokens.js';
@@ -112,6 +118,27 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
     inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AgentAvatarBytes],
   })),
   {
+    provide: UpdateOwnPreferences,
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, uow: UnitOfWork, contexts: DomainContextFactory) => new UpdateOwnPreferences(agents, policy, uow, contexts),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  },
+  {
+    provide: UnlinkOwnIdentity,
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, uow: UnitOfWork, contexts: DomainContextFactory, sessions: AgentSessionRepository, providers: AgentIdentityProviderRepository) =>
+      new UnlinkOwnIdentity(agents, policy, uow, contexts, sessions, providers),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AGENT_SESSION_REPOSITORY, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+  },
+  {
+    provide: GetOwnProfile,
+    useFactory: (agents: AgentRepository, policy: AgentProfilePolicy, providers: AgentIdentityProviderRepository) => new GetOwnProfile(agents, policy, providers),
+    inject: [AGENT_REPOSITORY, AgentProfilePolicy, AGENT_IDENTITY_PROVIDER_REPOSITORY],
+  },
+  {
+    provide: GetAgentAvatar,
+    useFactory: (agents: AgentRepository, store: AgentAvatarStore) => new GetAgentAvatar(agents, store),
+    inject: [AGENT_REPOSITORY, AGENT_AVATAR_STORE],
+  },
+  {
     provide: EraseDeactivatedAgentProfile,
     useFactory: (agents: AgentRepository, uow: UnitOfWork, contexts: DomainContextFactory, bytes: AgentAvatarBytes) => new EraseDeactivatedAgentProfile(agents, uow, contexts, bytes),
     inject: [AGENT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, AgentAvatarBytes],
@@ -125,5 +152,5 @@ export const AGENT_PROFILE_PROVIDERS: Provider[] = [
   AgentProfileRegistration,
 ];
 
-/** The use cases the profile endpoints (T4) will call. */
+/** What other modules may use: the avatar use cases and their store. The profile controllers live in this module. */
 export const AGENT_PROFILE_EXPORTS = [ChangeOwnAvatar, RemoveOwnAvatar, RemoveAgentAvatar, AGENT_AVATAR_STORE] as const;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { InMemoryAgentReader } from '../../../../test/in-memory/in-memory-agent.reader.js';
+import { DEFAULT_AGENT_PREFERENCES } from '../../domain/agent-preferences.js';
 import { InMemoryAgentRepository } from '../../../../test/in-memory/in-memory-agent.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -45,7 +45,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     repository = new InMemoryAgentRepository();
     profiles = new FakeContactProfiles(new Map([[CONTACT, 'Jane Doe']]));
     tenantsAsked = [];
-    me = new GetMe(new InMemoryAgentReader(repository), profiles, tenants);
+    me = new GetMe(repository, profiles, tenants);
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const stored = async (options: { active?: boolean } = {}): Promise<string> => {
@@ -73,6 +73,8 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
         teamIds: [TEAM],
         tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }, // Q7: the organization of the actor, for agents only
+        avatar: null, // ADR-0102 §8
+        preferences: DEFAULT_AGENT_PREFERENCES,
       });
     });
 

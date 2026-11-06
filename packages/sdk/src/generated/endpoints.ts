@@ -13,10 +13,14 @@ import type {
   AddTeamMemberRequest,
   AddTopicRequest,
   Agent,
+  AgentAvatar,
+  AgentAvatarsGetParams,
   AgentCreated,
   AgentInvitationIssued,
   AgentList,
   AgentNotificationList,
+  AgentPreferences,
+  AgentProfile,
   AgentSession,
   AgentsListParams,
   ApiKeyCreated,
@@ -157,6 +161,7 @@ import type {
   ProductsSatisfactionSurveyBreakdownParams,
   ProductsSatisfactionSurveyMetrics200,
   ProductsSatisfactionSurveyMetricsParams,
+  ProfileUploadAvatarBody,
   ProvideEscalationInformationRequest,
   PublicSatisfactionSurveyPostBody,
   PublicSatisfactionSurveyShowParams,
@@ -170,6 +175,7 @@ import type {
   RegisterMailboxRequest,
   RelateTicketRequest,
   RelatedTicketList,
+  RemoveAgentAvatarRequest,
   RenameCompanyRequest,
   RenameProductRequest,
   RenameStatusRequest,
@@ -251,6 +257,7 @@ import type {
   TriageTicketView,
   TriagedTicket,
   UnreadNotificationCount,
+  UpdateAgentPreferencesRequest,
   UpdateAutomationRuleRequest,
   UpdateCannedResponseRequest,
   UpdateIdentityProviderRequest,
@@ -353,6 +360,72 @@ export const getAgentsGetUrl = (id: string,) => {
 export const agentsGet = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Agent> => {
 
   return tasukeFetch<Agent>(getAgentsGetUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAgentAvatarsRemoveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/avatar`
+}
+
+export const agentAvatarsRemove = async (id: string,
+    removeAgentAvatarRequest: RemoveAgentAvatarRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getAgentAvatarsRemoveUrl(id),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(removeAgentAvatarRequest)
+  }
+);}
+
+
+
+export const getAgentAvatarsGetUrl = (id: string,
+    params: AgentAvatarsGetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/agents/${encodeURIComponent(String(id))}/avatar?${stringifiedParams}` : `/v1/agents/${encodeURIComponent(String(id))}/avatar`
+}
+
+export const agentAvatarsGet = async (id: string,
+    params: AgentAvatarsGetParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getAgentAvatarsGetUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -3487,6 +3560,71 @@ export const meGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promi
 
 
 
+export const getProfileRemoveAvatarUrl = () => {
+
+
+
+
+  return `/v1/me/avatar`
+}
+
+export const profileRemoveAvatar = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProfileRemoveAvatarUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getProfileUploadAvatarUrl = () => {
+
+
+
+
+  return `/v1/me/avatar`
+}
+
+export const profileUploadAvatar = async (profileUploadAvatarBody: ProfileUploadAvatarBody, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentAvatar> => {
+    const formData = new FormData();
+formData.append(`file`, profileUploadAvatarBody.file);
+
+  return tasukeFetch<AgentAvatar>(getProfileUploadAvatarUrl(),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
+export const getProfileAvatarFromProviderUrl = () => {
+
+
+
+
+  return `/v1/me/avatar/from-provider`
+}
+
+export const profileAvatarFromProvider = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentAvatar> => {
+
+  return tasukeFetch<AgentAvatar>(getProfileAvatarFromProviderUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getMyEscalationsListUrl = (params?: MyEscalationsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -3508,6 +3646,27 @@ export const myEscalationsList = async (params?: MyEscalationsListParams, option
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getProfileUnlinkIdentityUrl = (provider: string,) => {
+
+
+
+
+  return `/v1/me/identities/${encodeURIComponent(String(provider))}`
+}
+
+export const profileUnlinkIdentity = async (provider: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getProfileUnlinkIdentityUrl(provider),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }
@@ -3599,6 +3758,62 @@ export const myNotificationsMarkRead = async (id: string, options?: Parameters<t
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getProfileUpdatePreferencesUrl = () => {
+
+
+
+
+  return `/v1/me/preferences`
+}
+
+export const profileUpdatePreferences = async (updateAgentPreferencesRequest: UpdateAgentPreferencesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentPreferences> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<AgentPreferences>(getProfileUpdatePreferencesUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateAgentPreferencesRequest)
+  }
+);}
+
+
+
+export const getProfileGetUrl = () => {
+
+
+
+
+  return `/v1/me/profile`
+}
+
+export const profileGet = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<AgentProfile> => {
+
+  return tasukeFetch<AgentProfile>(getProfileGetUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

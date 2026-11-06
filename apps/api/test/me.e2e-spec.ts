@@ -51,6 +51,9 @@ describe('who is calling through the app: GET /v1/me', () => {
         teamIds: [w.helpDeskA],
         // Q7 (ADR-0030): the organization of the agent; in single mode the default one, under its default name.
         tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' },
+        // ADR-0102 §8: the initials and the default preferences until the agent chooses.
+        avatar: null,
+        preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} },
       });
     });
 

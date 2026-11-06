@@ -103,6 +103,8 @@ import { ProductAgentsController } from './infrastructure/http/product-agents.co
 import { ApiKeysController } from './infrastructure/http/api-keys.controller.js';
 import { CallerGuard } from './infrastructure/http/caller.guard.js';
 import { MeController } from './infrastructure/http/me.controller.js';
+import { AgentAvatarsController } from './infrastructure/http/agent-avatars.controller.js';
+import { ProfileController } from './infrastructure/http/profile.controller.js';
 import { IdentityProvidersController } from './infrastructure/http/identity-providers.controller.js';
 import { AuthController } from './infrastructure/http/auth.controller.js';
 import { ExchangeAddressBrake } from './infrastructure/http/exchange-address-brake.js';
@@ -146,7 +148,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
-  controllers: [AuthController, AgentsController, ProductAgentsController, ApiKeysController, MeController, IdentityProvidersController, InstallationController],
+  controllers: [AuthController, AgentsController, AgentAvatarsController, ProductAgentsController, ApiKeysController, MeController, ProfileController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
     { provide: TICKET_AGENT_DIRECTORY, useFactory: (agents: AgentRepository) => new TicketAgentDirectory(agents), inject: [AGENT_REPOSITORY] },
@@ -234,8 +236,8 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, LinkAgentIdentity, Se
     { provide: CONTACT_PROFILE_READER, useExisting: CONTACT_PROFILE_DIRECTORY },
     {
       provide: GetMe,
-      useFactory: (agents: AgentReader, contacts: ContactProfileReader, tenants: TenantRepository) => new GetMe(agents, contacts, new TenantProfileDirectory(tenants)),
-      inject: [AGENT_READER, CONTACT_PROFILE_READER, TENANT_REPOSITORY],
+      useFactory: (agents: AgentRepository, contacts: ContactProfileReader, tenants: TenantRepository) => new GetMe(agents, contacts, new TenantProfileDirectory(tenants)),
+      inject: [AGENT_REPOSITORY, CONTACT_PROFILE_READER, TENANT_REPOSITORY],
     },
     // The guards `CallerGuard` chooses between: Nest builds a guard named in `@UseGuards` in the module of its controller, and the one that chooses injects the two.
     AgentAuthGuard,

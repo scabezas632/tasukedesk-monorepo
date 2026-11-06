@@ -138,6 +138,16 @@ export interface Agent {
   platformAdmin: boolean;
 }
 
+export interface AgentAvatar {
+  url256: string;
+  url64: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  version: number;
+}
+
 export interface AgentCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -177,6 +187,57 @@ export type AgentMeMembershipsItem = {
   role: AgentMeMembershipsItemRole;
 };
 
+export type AgentPreferencesInboxDensity = typeof AgentPreferencesInboxDensity[keyof typeof AgentPreferencesInboxDensity];
+
+
+export const AgentPreferencesInboxDensity = {
+  comfortable: 'comfortable',
+  compact: 'compact',
+} as const;
+
+export type AgentPreferencesInboxLayout = typeof AgentPreferencesInboxLayout[keyof typeof AgentPreferencesInboxLayout];
+
+
+export const AgentPreferencesInboxLayout = {
+  table: 'table',
+  kanban: 'kanban',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AgentPreferencesLocale = typeof AgentPreferencesLocale[keyof typeof AgentPreferencesLocale] | null;
+
+
+export const AgentPreferencesLocale = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type AgentPreferencesTheme = typeof AgentPreferencesTheme[keyof typeof AgentPreferencesTheme];
+
+
+export const AgentPreferencesTheme = {
+  system: 'system',
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export type AgentPreferencesNotifications = {[key: string]: {[key: string]: boolean}};
+
+export interface AgentPreferences {
+  inboxDensity: AgentPreferencesInboxDensity;
+  inboxLayout: AgentPreferencesInboxLayout;
+  /** @nullable */
+  initialView: string | null;
+  /** @nullable */
+  locale: AgentPreferencesLocale;
+  notifications: AgentPreferencesNotifications;
+  theme: AgentPreferencesTheme;
+  /** @nullable */
+  timeZone: string | null;
+}
+
 export interface MeTenant {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -186,12 +247,14 @@ export interface MeTenant {
 
 export interface AgentMe {
   active: boolean;
+  avatar?: AgentAvatar | null;
   displayName: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   kind: AgentMeKind;
   memberships: AgentMeMembershipsItem[];
   platformAdmin: boolean;
+  preferences?: AgentPreferences;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   teamIds: string[];
   tenant: MeTenant;
@@ -299,6 +362,30 @@ export interface AgentNotificationList {
      * @maximum 9007199254740991
      */
   unreadCount: number;
+}
+
+export interface AgentProfileIdentity {
+  /** @nullable */
+  accountManagementUrl: string | null;
+  current: boolean;
+  /** @nullable */
+  kind: string | null;
+  provider: string;
+  /** @nullable */
+  providerDisplayName: string | null;
+}
+
+export interface AgentProfile {
+  avatar: AgentAvatar | null;
+  displayName: string;
+  /** @nullable */
+  displayNameProvider: string | null;
+  /** @nullable */
+  email: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  identities: AgentProfileIdentity[];
+  preferences: AgentPreferences;
 }
 
 export type AgentSessionTokenType = typeof AgentSessionTokenType[keyof typeof AgentSessionTokenType];
@@ -3979,6 +4066,19 @@ export interface RelatedTicketList {
   items: RelatedTicket[];
 }
 
+export type RemoveAgentAvatarRequestReason = typeof RemoveAgentAvatarRequestReason[keyof typeof RemoveAgentAvatarRequestReason];
+
+
+export const RemoveAgentAvatarRequestReason = {
+  INAPPROPRIATE: 'INAPPROPRIATE',
+  IMPERSONATION: 'IMPERSONATION',
+  OTHER: 'OTHER',
+} as const;
+
+export interface RemoveAgentAvatarRequest {
+  reason: RemoveAgentAvatarRequestReason;
+}
+
 export interface RenameCompanyRequest {
   /**
      * @minLength 1
@@ -5967,6 +6067,65 @@ export interface UnreadNotificationCount {
   unreadCount: number;
 }
 
+export type UpdateAgentPreferencesRequestInboxDensity = typeof UpdateAgentPreferencesRequestInboxDensity[keyof typeof UpdateAgentPreferencesRequestInboxDensity];
+
+
+export const UpdateAgentPreferencesRequestInboxDensity = {
+  comfortable: 'comfortable',
+  compact: 'compact',
+} as const;
+
+export type UpdateAgentPreferencesRequestInboxLayout = typeof UpdateAgentPreferencesRequestInboxLayout[keyof typeof UpdateAgentPreferencesRequestInboxLayout];
+
+
+export const UpdateAgentPreferencesRequestInboxLayout = {
+  table: 'table',
+  kanban: 'kanban',
+} as const;
+
+/**
+ * @nullable
+ */
+export type UpdateAgentPreferencesRequestLocale = typeof UpdateAgentPreferencesRequestLocale[keyof typeof UpdateAgentPreferencesRequestLocale] | null;
+
+
+export const UpdateAgentPreferencesRequestLocale = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type UpdateAgentPreferencesRequestNotifications = {[key: string]: {[key: string]: boolean}};
+
+export type UpdateAgentPreferencesRequestTheme = typeof UpdateAgentPreferencesRequestTheme[keyof typeof UpdateAgentPreferencesRequestTheme];
+
+
+export const UpdateAgentPreferencesRequestTheme = {
+  system: 'system',
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export interface UpdateAgentPreferencesRequest {
+  inboxDensity?: UpdateAgentPreferencesRequestInboxDensity;
+  inboxLayout?: UpdateAgentPreferencesRequestInboxLayout;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     * @nullable
+     */
+  initialView?: string | null;
+  /** @nullable */
+  locale?: UpdateAgentPreferencesRequestLocale;
+  notifications?: UpdateAgentPreferencesRequestNotifications;
+  theme?: UpdateAgentPreferencesRequestTheme;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @nullable
+     */
+  timeZone?: string | null;
+}
+
 export interface UpdateAutomationRuleRequest {
   /** @maxItems 50 */
   actions: AutomationAction[];
@@ -6892,6 +7051,23 @@ limit?: number;
 cursor?: string;
 };
 
+export type AgentAvatarsGetParams = {
+size: AgentAvatarsGetSize;
+/**
+ * @maximum 9007199254740991
+ * @exclusiveMinimum 0
+ */
+v: number;
+};
+
+export type AgentAvatarsGetSize = typeof AgentAvatarsGetSize[keyof typeof AgentAvatarsGetSize];
+
+
+export const AgentAvatarsGetSize = {
+  NUMBER_64: '64',
+  NUMBER_256: '256',
+} as const;
+
 export type ApiKeysListParams = {
 /**
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
@@ -7140,6 +7316,11 @@ export type InstallationSettingsAttachmentRetentionPreviewParams = {
  */
 days: number;
 startsFrom: AttachmentRetentionStartsFrom;
+};
+
+export type ProfileUploadAvatarBody = {
+  /** The cropped image (PNG, JPEG or WebP), at most 1 MB */
+  file: Blob | File;
 };
 
 export type MyEscalationsListParams = {

@@ -1,0 +1,138 @@
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ApiBody, ApiConsumes } from '@nestjs/swagger';
+import { agentAvatarSchema, agentPreferencesSchema, agentProfileSchema, updateAgentPreferencesRequestSchema } from '@tasuke/contracts';
+import type { AgentAvatar, AgentPreferences, AgentProfile, UpdateAgentPreferencesRequest } from '@tasuke/contracts';
+import { z } from 'zod';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
+import { ChangeOwnAvatar } from '../../application/change-own-avatar.js';
+import { GetCurrentSessionIdentity } from '../../application/get-current-session-identity.js';
+import type { CurrentSessionIdentity } from '../../application/get-current-session-identity.js';
+import { GetOwnProfile } from '../../application/get-own-profile.js';
+import { RemoveOwnAvatar } from '../../application/remove-avatar.js';
+import { UnlinkOwnIdentity } from '../../application/unlink-own-identity.js';
+import { UpdateOwnPreferences } from '../../application/update-own-preferences.js';
+import { AgentAuthGuard, CurrentActor, CurrentSessionId } from './agent-auth.guard.js';
+import { avatarWireOf } from './agent-avatar.wire.js';
+import { AVATAR_UPLOAD_FIELD, AvatarUploadInterceptor } from './avatar-upload.interceptor.js';
+import type { UploadedAvatarPart } from './avatar-upload.interceptor.js';
+
+const identityPath = z.object({ provider: z.string().min(1).max(64) });
+type IdentityPath = z.infer<typeof identityPath>;
+
+/** ADR-0102 §8: the wire shape of the preferences (a plain copy of the frozen domain value). */
+const preferencesWireOf = (preferences: AgentProfile['preferences']): AgentPreferences => JSON.parse(JSON.stringify(preferences)) as AgentPreferences;
+
+/**
+ * The agent's own profile (ADR-0102 §8), additive to `/v1`. Agent tokens only (golden rule 10: `AgentAuthGuard`; a customer token or an API key is a 401). The guard
+ * only authenticates; every route acts on the actor's own agent and its use case's policy decides (golden rule 9). The session the token names (`sid`) tells which
+ * identity this request signed in with; a token issued before that claim names none, which the use cases refuse safely.
+ */
+@Controller({ path: 'me', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class ProfileController {
+  constructor(
+    private readonly getOwnProfile: GetOwnProfile,
+    private readonly changeOwnAvatar: ChangeOwnAvatar,
+    private readonly removeOwnAvatar: RemoveOwnAvatar,
+    private readonly updateOwnPreferences: UpdateOwnPreferences,
+    private readonly unlinkOwnIdentity: UnlinkOwnIdentity,
+    private readonly currentSessionIdentity: GetCurrentSessionIdentity,
+  ) {}
+
+  /** The identity of the request's session, or `null` when its token names no open session of this agent. */
+  private async sessionOf(actor: AgentActorRef, sessionId: string | undefined): Promise<CurrentSessionIdentity | null> {
+    if (sessionId === undefined) return null;
+    return (await this.currentSessionIdentity.execute({ actor, sessionId })).match({ Some: (identity) => identity, None: () => null });
+  }
+
+  /** Everything the profile page shows: the name and where it comes from, the e-mail (here only), the avatar, the preferences and the linked identities (never a subject). */
+  @Get('profile')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOk(agentProfileSchema)
+  @ApiProblems(401, 403, 404, 500)
+  async get(@CurrentActor() actor: AgentActorRef, @CurrentSessionId() sessionId: string | undefined): Promise<AgentProfile> {
+    const session = await this.sessionOf(actor, sessionId);
+    const profile = orProblem(await this.getOwnProfile.execute({ actor, currentSession: session === null ? null : { provider: session.provider, subject: session.subject } }));
+    return {
+      id: profile.id,
+      displayName: profile.displayName,
+      displayNameProvider: profile.displayNameProvider,
+      email: profile.email,
+      avatar: avatarWireOf(profile.id, profile.avatar),
+      preferences: preferencesWireOf(profile.preferences),
+      identities: profile.identities.map((identity) => ({ ...identity })),
+    };
+  }
+
+  /**
+   * ADR-0102 §2.1-§2.3: a new image, the browser's square crop, as the multipart field `file` (at most 1 MB, 413 `AVATAR_TOO_LARGE` beyond, cut while it streams). Its
+   * type is read from its bytes, never from a name or a declared type: PNG, JPEG or WebP (415 `UNSUPPORTED_AVATAR_TYPE` otherwise); 422 `INVALID_AVATAR_IMAGE` for one
+   * that cannot be decoded or is under 128 px, or a request without the file. Stored re-encoded as WebP 256 and 64 px, without metadata; answers the new avatar.
+   */
+  @Put('avatar')
+  @UseInterceptors(AvatarUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    required: true,
+    schema: { type: 'object', required: [AVATAR_UPLOAD_FIELD], properties: { [AVATAR_UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The cropped image (PNG, JPEG or WebP), at most 1 MB' } } },
+  })
+  @ApiOk(agentAvatarSchema, { description: 'The new avatar' })
+  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500)
+  async uploadAvatar(@UploadedFile() file: UploadedAvatarPart | undefined, @CurrentActor() actor: AgentActorRef): Promise<AgentAvatar> {
+    const bytes = file === undefined ? new Uint8Array(0) : new Uint8Array(file.buffer);
+    const done = orProblem(await this.changeOwnAvatar.execute({ actor, agentId: actor.agentId, image: { kind: 'UPLOAD', bytes } }));
+    return avatarWireOf(actor.agentId, { version: done.avatarVersion }) as AgentAvatar;
+  }
+
+  /**
+   * ADR-0102 §2.7: «use the photo of my account», once: the picture the trusted provider of THIS session sent at sign-in, downloaded (bounded), checked and stored as an
+   * upload would be. 422 `PROVIDER_PICTURE_UNAVAILABLE` with a `reason`: `UNTRUSTED_PROVIDER` (Google personal accounts, the bridge), `NOT_LINKED`, `NO_PICTURE`,
+   * `FETCH_FAILED`, or `SESSION_UNKNOWN` (a token issued before sessions were named: available after the next sign-in or refresh).
+   */
+  @Post('avatar/from-provider')
+  @HttpCode(200)
+  @ApiOk(agentAvatarSchema, { description: 'The new avatar' })
+  @ApiProblems(401, 403, 404, 409, 413, 415, 422, 500)
+  async avatarFromProvider(@CurrentActor() actor: AgentActorRef, @CurrentSessionId() sessionId: string | undefined): Promise<AgentAvatar> {
+    const session = await this.sessionOf(actor, sessionId);
+    const image = { kind: 'PROVIDER', provider: session?.provider ?? null, pictureUrl: session?.pictureUrl ?? null } as const;
+    const done = orProblem(await this.changeOwnAvatar.execute({ actor, agentId: actor.agentId, image }));
+    return avatarWireOf(actor.agentId, { version: done.avatarVersion }) as AgentAvatar;
+  }
+
+  /** ADR-0102 §2.6: back to the initials. Idempotent: 204 with or without an image. */
+  @Delete('avatar')
+  @ApiNoContent({ description: 'The agent shows its initials' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async removeAvatar(@CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.removeOwnAvatar.execute({ actor, agentId: actor.agentId }));
+  }
+
+  /** ADR-0102 §5: a partial merge of the agent's preferences, each value validated (422 `INVALID_AGENT_PREFERENCES` naming the field). Answers them all, as they are now. */
+  @Patch('preferences')
+  @ApiOk(agentPreferencesSchema, { description: 'The preferences after the merge' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async updatePreferences(@Body({ schema: updateAgentPreferencesRequestSchema }) body: UpdateAgentPreferencesRequest, @CurrentActor() actor: AgentActorRef): Promise<AgentPreferences> {
+    const done = orProblem(await this.updateOwnPreferences.execute({ actor, agentId: actor.agentId, preferences: body }));
+    return preferencesWireOf(done.preferences);
+  }
+
+  /**
+   * ADR-0102 §4.5: unlinks the agent's identity at a provider; the panel sessions opened with it are revoked. Never the current session's (409
+   * `CURRENT_SESSION_IDENTITY_CANNOT_BE_UNLINKED`), never the last one or the last at an enabled provider (409 `LAST_IDENTITY_CANNOT_BE_UNLINKED`); 404
+   * `IDENTITY_NOT_LINKED` for a provider it holds none at. A token that names no session (issued before sessions were named) cannot tell which identity is the
+   * current one: 409 `CURRENT_SESSION_UNKNOWN`, nothing unlinked, until the next sign-in or refresh.
+   */
+  @Delete('identities/:provider')
+  @ApiNoContent({ description: 'The identity is no longer linked' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async unlinkIdentity(@Param({ schema: identityPath }) path: IdentityPath, @CurrentActor() actor: AgentActorRef, @CurrentSessionId() sessionId: string | undefined): Promise<void> {
+    const session = await this.sessionOf(actor, sessionId);
+    const currentSession = session === null ? null : { provider: session.provider, subject: session.subject };
+    orProblem(await this.unlinkOwnIdentity.execute({ actor, agentId: actor.agentId, provider: path.provider, currentSession }));
+  }
+}

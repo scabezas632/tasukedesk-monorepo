@@ -131,7 +131,7 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
       await store.put(key, [Buffer.from('audit')], { contentType: 'text/plain' });
       await store.delete(key);
       const avatars = testApp.app.get<AgentAvatarStore>(AGENT_AVATAR_STORE, { strict: false });
-      const avatar = { tenantId, agentId: randomUUID(), version: 1 };
+      const avatar = { tenantId, agentId: randomUUID(), version: 1, storageId: randomUUID() };
       await avatars.put(avatar, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
       await avatars.delete(avatar);
     };

@@ -47,6 +47,18 @@ export type OidcKind = { [K in ProviderKind]: (typeof FAMILY_OF_KIND)[K] extends
 export const isOidcKind = (kind: unknown): kind is OidcKind => typeof kind === 'string' && Object.hasOwn(FAMILY_OF_KIND, kind) && FAMILY_OF_KIND[kind as ProviderKind] === 'OIDC';
 
 /** The kinds on Google's issuer (F52): Workspace accounts (`hd` restricted) and personal accounts (ADR-0047). Exhaustive: a new kind must say whether it is one. */
+/** ADR-0102 §3.2, §3.3: the kinds whose `name` claim is the agent's display name, synced at every sign-in. A GOOGLE (personal) identity never manages the name. */
+export function managesDisplayName(kind: ProviderKind): boolean {
+  switch (kind) {
+    case ProviderKind.GOOGLE_WORKSPACE:
+    case ProviderKind.OIDC:
+    case ProviderKind.BRIDGE:
+      return true;
+    case ProviderKind.GOOGLE:
+      return false;
+  }
+}
+
 export function isGoogleKind(kind: ProviderKind): kind is typeof ProviderKind.GOOGLE_WORKSPACE | typeof ProviderKind.GOOGLE {
   switch (kind) {
     case ProviderKind.GOOGLE_WORKSPACE:

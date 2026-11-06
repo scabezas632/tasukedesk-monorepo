@@ -165,6 +165,103 @@ export const meTenantSchema = z
 export type MeTenant = z.infer<typeof meTenantSchema>;
 
 /**
+ * ADR-0102 §2.5, §8: an agent's own image, as square WebP, served by the API to the agents of its organization only. The URLs carry the version, so a client may cache
+ * them for long; a new image has a new version. `null` where an avatar is answered: the initials.
+ */
+export const agentAvatarSchema = z
+  .object({
+    version: z.number().int().positive(),
+    /** `GET /v1/agents/{id}/avatar?size=64&v=<version>` */
+    url64: z.string(),
+    /** `GET /v1/agents/{id}/avatar?size=256&v=<version>` */
+    url256: z.string(),
+  })
+  .meta({ id: 'AgentAvatar' });
+export type AgentAvatar = z.infer<typeof agentAvatarSchema>;
+
+/** ADR-0102 §5.2: the fixed values of the preferences. */
+export const AGENT_THEMES = ['system', 'light', 'dark'] as const;
+export const PANEL_LOCALES = ['es', 'en'] as const;
+export const INBOX_DENSITIES = ['comfortable', 'compact'] as const;
+export const INBOX_LAYOUTS = ['table', 'kanban'] as const;
+
+/**
+ * ADR-0102 §5, §6: the agent's own preferences, kept on the agent so they follow the person. `null` for the language, the time zone and the initial view: not chosen
+ * (the panel uses the browser's language and zone, and the default inbox). `notifications`: per kind of notice and channel, `false` where the agent chose not to be
+ * ALSO alerted (the bell keeps every notice, §6.3); only the choices that differ from the default are listed.
+ */
+export const agentPreferencesSchema = z
+  .object({
+    theme: z.enum(AGENT_THEMES),
+    locale: z.enum(PANEL_LOCALES).nullable(),
+    timeZone: z.string().nullable(),
+    inboxDensity: z.enum(INBOX_DENSITIES),
+    inboxLayout: z.enum(INBOX_LAYOUTS),
+    initialView: z.string().nullable(),
+    notifications: z.record(z.string(), z.record(z.string(), z.boolean())),
+  })
+  .meta({ id: 'AgentPreferences' });
+export type AgentPreferences = z.infer<typeof agentPreferencesSchema>;
+
+/**
+ * `PATCH /v1/me/preferences` (ADR-0102 §5.5): a partial merge, only the keys given change. STRICT. Every value is checked again by the API: an unknown one is refused
+ * with 422 `INVALID_AGENT_PREFERENCES` naming the field (and, for notifications, a reason: `UNKNOWN_NOTIFICATION_KIND`, `UNAVAILABLE_NOTIFICATION_CHANNEL`,
+ * `UNSILENCEABLE_NOTIFICATION`), never dropped in silence. Only the `PANEL` channel can be chosen today.
+ */
+export const updateAgentPreferencesRequestSchema = z
+  .strictObject({
+    theme: z.enum(AGENT_THEMES).optional(),
+    locale: z.enum(PANEL_LOCALES).nullable().optional(),
+    /** An IANA zone (`America/Santiago`). */
+    timeZone: z.string().min(1).max(64).nullable().optional(),
+    inboxDensity: z.enum(INBOX_DENSITIES).optional(),
+    inboxLayout: z.enum(INBOX_LAYOUTS).optional(),
+    initialView: z.string().min(1).max(128).nullable().optional(),
+    /** A partial merge too: per kind, per channel, `true` (the default) or `false`. */
+    notifications: z.record(z.string().min(1).max(64), z.record(z.string().min(1).max(16), z.boolean())).optional(),
+  })
+  .meta({ id: 'UpdateAgentPreferencesRequest' });
+export type UpdateAgentPreferencesRequest = z.infer<typeof updateAgentPreferencesRequestSchema>;
+
+/** A linked identity on the profile (ADR-0102 §4.2): the provider and its kind, never the subject. */
+export const agentProfileIdentitySchema = z
+  .object({
+    /** The provider's slug: what `DELETE /v1/me/identities/{provider}` names. */
+    provider: z.string(),
+    /** `null` (and `kind` too) for a provider deleted since: that identity can never sign in again. */
+    providerDisplayName: z.string().nullable(),
+    kind: z.string().nullable().meta({ 'x-extensible-enum': ['BRIDGE', 'OIDC', 'GOOGLE_WORKSPACE', 'GOOGLE'] }),
+    /** §4.3: where the account is managed at that provider (password, MFA), when it has one. */
+    accountManagementUrl: z.string().nullable(),
+    /** The identity this session signed in with: it cannot be unlinked. */
+    current: z.boolean(),
+  })
+  .meta({ id: 'AgentProfileIdentity' });
+
+/**
+ * `GET /v1/me/profile` (ADR-0102 §1, §8): what the profile page needs, for the agent itself. The e-mail is read here only (never in `GET /v1/me`, events or logs).
+ * `displayNameProvider`: the provider whose sign-in sets the name (§3.1), `null` when none syncs it (§3.3).
+ */
+export const agentProfileSchema = z
+  .object({
+    id,
+    displayName: z.string(),
+    displayNameProvider: z.string().nullable(),
+    email: z.string().nullable(),
+    avatar: agentAvatarSchema.nullable(),
+    preferences: agentPreferencesSchema,
+    identities: z.array(agentProfileIdentitySchema),
+  })
+  .meta({ id: 'AgentProfile' });
+export type AgentProfile = z.infer<typeof agentProfileSchema>;
+
+/** `DELETE /v1/agents/{id}/avatar` (ADR-0102 §2.10): a TENANT_ADMIN removes another agent's image, with a reason of a closed set that goes into the audit. STRICT. */
+export const removeAgentAvatarRequestSchema = z
+  .strictObject({ reason: z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']) })
+  .meta({ id: 'RemoveAgentAvatarRequest' });
+export type RemoveAgentAvatarRequest = z.infer<typeof removeAgentAvatarRequestSchema>;
+
+/**
  * What an AGENT reads of themselves at `GET /v1/me`: who they are, whether they are active, the platform mark, their role in each product, the teams they belong to and
  * their organization.
  * All of it is what Tasuke Desk holds (golden rule 9), loaded for this request: never read from the token. No e-mail: the schema is an allowlist (golden rule 7).
@@ -179,6 +276,9 @@ export const agentMeSchema = z
     memberships: z.array(z.object({ productId: id, role: productRole })),
     teamIds: z.array(id),
     tenant: meTenantSchema,
+    /** ADR-0102 §8: always answered; optional in the schema only so that clients written before it keep compiling. */
+    avatar: agentAvatarSchema.nullable().optional(),
+    preferences: agentPreferencesSchema.optional(),
   })
   .meta({ id: 'AgentMe' });
 export type AgentMe = z.infer<typeof agentMeSchema>;

@@ -5,7 +5,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { isGoogleKind, ProviderKind } from '../domain/agent-identity-provider.js';
+import { isGoogleKind, managesDisplayName, ProviderKind } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProvider, OidcSettings } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { AuthenticationFailedError, RateLimitedError } from '../domain/identity.errors.js';
@@ -13,7 +13,7 @@ import { IdentityLinkedToAnotherAgentError, IdentityProviderUnavailableError, Si
 import type { AuthenticationFailureReason, TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import { GOOGLE_ISSUER_ALIASES } from '../domain/oidc-settings.js';
 import type { AdmittedAgent, SignInProfile } from './admit-agent-identity.js';
-import { managesDisplayName, offersProviderPicture } from '../domain/agent-avatar.js';
+import { offersProviderPicture } from '../domain/agent-avatar.js';
 import type { AgentSessionOpener, OpenedAgentSession } from './agent-session-opener.js';
 import type { AgentByIdentityQuery } from './ports/agent-by-identity.query.js';
 import type { IdTokenClaims, IdTokenVerifier, OidcTokenClient, SignInAttempt, SignInAttemptStore, SignInSecrets, SignInTenant } from './ports/oidc-sign-in.js';

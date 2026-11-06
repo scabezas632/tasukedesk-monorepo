@@ -93,7 +93,9 @@ export type {
   RevokeSessionRequest,
   StartOidcSignInRequest,
 } from './auth.js';
+export { AGENT_THEMES, agentAvatarSchema, agentPreferencesSchema, agentProfileIdentitySchema, agentProfileSchema, INBOX_DENSITIES, INBOX_LAYOUTS, PANEL_LOCALES, removeAgentAvatarRequestSchema, updateAgentPreferencesRequestSchema } from './identity.js';
 export { agentCreatedSchema, agentInvitationIssuedSchema, agentListSchema, agentSchema, apiKeyCreatedSchema, apiKeyListSchema, apiKeySchema, createApiKeyRequestSchema, grantProductRoleRequestSchema, issueAgentInvitationRequestSchema, linkIdentityRequestSchema, listAgentsQuerySchema, listApiKeysQuerySchema, listProductAgentsQuerySchema, meSchema, meTenantSchema, productAgentListSchema, productAgentSchema, registerAgentRequestSchema } from './identity.js';
+export type { AgentAvatar, AgentPreferences, AgentProfile, RemoveAgentAvatarRequest, UpdateAgentPreferencesRequest } from './identity.js';
 export type { Agent, AgentCreated, AgentInvitationIssued, AgentList, AgentMe, ApiKey, ApiKeyCreated, ApiKeyList, ContactMe, CreateApiKeyRequest, GrantProductRoleRequest, IssueAgentInvitationRequest, LinkIdentityRequest, ListAgentsQuery, ListApiKeysQuery, ListProductAgentsQuery, Me, MeTenant, ProductAgent, ProductAgentList, RegisterAgentRequest } from './identity.js';
 export { clientJwksSchema, clientKeyCreatedSchema, createIdentityProviderRequestSchema, identityProviderCreatedSchema, identityProviderKindSchema, identityProviderListSchema, identityProviderSchema, signInOptionsQuerySchema, signInOptionsSchema, updateIdentityProviderRequestSchema } from './identity-providers.js';
 export type { ClientJwks, ClientKeyCreated, CreateIdentityProviderRequest, IdentityProvider, IdentityProviderCreated, IdentityProviderList, SignInOptions, SignInOptionsQuery, UpdateIdentityProviderRequest } from './identity-providers.js';

@@ -4,7 +4,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { managesDisplayName } from '../domain/agent-avatar.js';
+import { managesDisplayName } from '../domain/agent-identity-provider.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { DisplayNameManagedByProviderError } from '../domain/agent-profile.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';

@@ -16,6 +16,9 @@ export interface AgentAvatar {
   readonly storageId?: string;
 }
 
+/** An image changed now: its storage id always exists (only avatars stored before it existed lack one). */
+export type NewAgentAvatar = AgentAvatar & { readonly storageId: string };
+
 /** Where a new image came from: a file the agent uploaded, or the picture of a trusted provider it holds an identity at (§2.7). */
 export type AvatarSource = { readonly kind: 'UPLOAD' } | { readonly kind: 'PROVIDER'; readonly provider: string };
 
@@ -68,18 +71,6 @@ export function offersProviderPicture(kind: ProviderKind): boolean {
     case ProviderKind.OIDC:
       return true;
     case ProviderKind.BRIDGE:
-    case ProviderKind.GOOGLE:
-      return false;
-  }
-}
-
-/** §3.2, §3.3: the kinds whose `name` claim is the agent's display name, synced at every sign-in. A GOOGLE (personal) identity never manages the name. */
-export function managesDisplayName(kind: ProviderKind): boolean {
-  switch (kind) {
-    case ProviderKind.GOOGLE_WORKSPACE:
-    case ProviderKind.OIDC:
-    case ProviderKind.BRIDGE:
-      return true;
     case ProviderKind.GOOGLE:
       return false;
   }

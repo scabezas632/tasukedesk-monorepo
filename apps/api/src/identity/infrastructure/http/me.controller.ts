@@ -7,6 +7,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
 import { GetMe } from '../../application/get-me.js';
+import { avatarWireOf } from './agent-avatar.wire.js';
 import type { Me } from '../../application/get-me.js';
 import { Caller, CallerGuard } from './caller.guard.js';
 
@@ -14,8 +15,15 @@ import { Caller, CallerGuard } from './caller.guard.js';
 const toWire = (me: Me): WireMe => {
   if (me.kind !== 'AGENT') return me;
   // ADR-0030: the tenant admin mark keeps its published name on the wire.
-  const { tenantAdmin, ...rest } = me;
-  return { ...rest, platformAdmin: tenantAdmin, memberships: me.memberships.map((m) => ({ ...m })), teamIds: [...me.teamIds] };
+  const { tenantAdmin, avatar, preferences, ...rest } = me;
+  return {
+    ...rest,
+    platformAdmin: tenantAdmin,
+    memberships: me.memberships.map((m) => ({ ...m })),
+    teamIds: [...me.teamIds],
+    avatar: avatarWireOf(me.id, avatar),
+    preferences: JSON.parse(JSON.stringify(preferences)) as NonNullable<Extract<WireMe, { kind: 'AGENT' }>['preferences']>,
+  };
 };
 
 /**

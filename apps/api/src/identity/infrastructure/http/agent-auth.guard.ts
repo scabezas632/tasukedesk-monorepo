@@ -14,10 +14,13 @@ import { AGENT_TOKEN_SIGNING_KEY_VARIABLE } from '../config/agent-auth.config.js
 
 /** Where the guard leaves the `ActorRef` on the request (the framework request object is not typed here). */
 export const AGENT_ACTOR_KEY = 'tasukeActor';
+/** ADR-0102 §4: the panel session the token names (`sid`), if any. An opaque id the profile routes ask about; it grants nothing. */
+export const AGENT_SESSION_ID_KEY = 'tasukeSessionId';
 
 interface AuthenticatedRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   [AGENT_ACTOR_KEY]?: AgentActorRef;
+  [AGENT_SESSION_ID_KEY]?: string;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: a request without credentials gets the bare scheme. */
@@ -65,7 +68,7 @@ export class AgentAuthGuard implements CanActivate {
 
     const verified = await this.tokens.verify(token);
     if (verified.isErr()) return this.reject(verified.unwrapErr().reason);
-    const { agentId, tenantId } = verified.unwrap();
+    const { agentId, tenantId, sessionId } = verified.unwrap();
     // ADR-0030 §3, Q5: the token names the tenant it was issued in (`tid`). The request is stamped with it, if the directory still holds it, BEFORE the agent
     // is read, so the agent is loaded in that tenant only: an agent of another tenant is not found there. `tid` grants nothing (golden rule 9).
     const stamped = await this.tenants.stampFromAgentToken(tenantId);
@@ -79,6 +82,7 @@ export class AgentAuthGuard implements CanActivate {
     const actor = agent.isSome() ? await this.assembler.forAgent(agent.unwrap(), tenantId) : undefined;
     if (actor === undefined || actor.isNone()) return this.reject('AGENT_UNAVAILABLE'); // unknown and inactive look alike
     request[AGENT_ACTOR_KEY] = actor.unwrap();
+    if (sessionId !== undefined) request[AGENT_SESSION_ID_KEY] = sessionId;
     return true;
   }
 
@@ -90,6 +94,9 @@ export class AgentAuthGuard implements CanActivate {
 
 /** The agent actor `AgentAuthGuard` left on the request, if it ran: for a guard that chooses between mechanisms (it composes the guards, it never authenticates by itself). */
 export const agentActorOf = (request: unknown): AgentActorRef | undefined => (request as AuthenticatedRequest)[AGENT_ACTOR_KEY];
+
+/** The panel session the agent's token names (`sid`), or `undefined` for a token without one (issued before the claim, or by the exchange). Routes with `AgentAuthGuard` only. */
+export const CurrentSessionId = createParamDecorator((_: unknown, context: ExecutionContext): string | undefined => context.switchToHttp().getRequest<AuthenticatedRequest>()[AGENT_SESSION_ID_KEY]);
 
 /** The authenticated agent's `ActorRef`. Only valid on routes protected by `AgentAuthGuard`. */
 export const CurrentActor = createParamDecorator((_: unknown, context: ExecutionContext): AgentActorRef => {

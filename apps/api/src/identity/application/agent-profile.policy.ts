@@ -16,7 +16,7 @@ const sameAgent = (a: string, b: string): boolean => a.trim().toLowerCase() === 
  * The profile is the agent's own; a TENANT_ADMIN may only remove another agent's image (§2.10) and rename an agent with no trusted provider (§3.3).
  */
 export class AgentProfilePolicy {
-  /** The agent itself, and nobody else: a tenant admin included, a customer or a service never. */
+  /** Only the agent itself: nobody else may, not even a tenant admin, and never a customer, a service or the system. */
   ownProfile(actor: ActorRef, targetAgentId: string): Result<void, SelfOnlyOperationError> {
     return actor.type === 'AGENT' && targetAgentId.trim() !== '' && sameAgent(actor.agentId, targetAgentId) ? Ok(undefined) : Err(new SelfOnlyOperationError());
   }

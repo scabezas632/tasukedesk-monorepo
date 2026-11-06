@@ -3,7 +3,9 @@ import type { ActorRef, ProductMembership } from '../../shared/kernel/actor-ref.
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AuthenticationFailedError } from '../domain/identity.errors.js';
-import type { AgentReader } from './ports/agent.reader.js';
+import type { AgentAvatar } from '../domain/agent-avatar.js';
+import type { AgentPreferences } from '../domain/agent-preferences.js';
+import type { AgentRepository } from '../domain/agent.repository.js';
 import type { ContactProfileReader } from './ports/contact-profile.reader.js';
 import type { TenantProfile, TenantProfileReader } from './ports/tenant-profile.reader.js';
 
@@ -23,14 +25,17 @@ export type Me =
       readonly teamIds: readonly string[];
       /** Q7 of ADR-0030: the organization of the agent. A customer is never told it. */
       readonly tenant: TenantProfile;
+      /** ADR-0102 §8: the agent's own image (`null`: the initials) and preferences, so the panel paints with them from the first request. */
+      readonly avatar: AgentAvatar | null;
+      readonly preferences: AgentPreferences;
     }
   | { readonly kind: 'CONTACT'; readonly id: string; readonly displayName: string; readonly productId: string };
 
 export type GetMeError = AuthenticationFailedError;
 
 /**
- * "Who is calling" (`GET /v1/me`, ADR-0016): the identity of the actor the guard authenticated, as Tasuke Desk holds it. For an agent that is its name and activity (from the
- * agents' read model) and what the guard loaded for THIS request: the tenant admin mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
+ * "Who is calling" (`GET /v1/me`, ADR-0016): the identity of the actor the guard authenticated, as Tasuke Desk holds it. For an agent that is its name, activity, avatar and preferences (from the
+ * agent itself) and what the guard loaded for THIS request: the tenant admin mark, the roles and the teams of the `ActorRef`, which is the truth the policies use (golden rule
  * 9: never read from a token), and its organization (Q7: id, slug and name). For a customer it is their own name (asked of the contacts context) and the product of their token. No e-mail of either (golden rule 7).
  *
  * Anything that is not a person (a service, an automation, the system) or that no longer exists (an agent deactivated since the guard let them in, a contact that is gone) is the generic
@@ -38,7 +43,7 @@ export type GetMeError = AuthenticationFailedError;
  */
 export class GetMe {
   constructor(
-    private readonly agents: AgentReader,
+    private readonly agents: Pick<AgentRepository, 'findById'>,
     private readonly contacts: ContactProfileReader,
     private readonly tenants: TenantProfileReader,
   ) {}
@@ -47,19 +52,22 @@ export class GetMe {
     const { actor } = query;
     switch (actor.type) {
       case 'AGENT': {
-        const row = await this.agents.findById(actor.agentId);
-        if (row.isNone() || !row.unwrap().active) return Err(new AuthenticationFailedError('AGENT_UNAVAILABLE'));
+        const found = await this.agents.findById(actor.agentId);
+        const agent = found.isSome() ? found.unwrap().toSnapshot() : undefined;
+        if (agent === undefined || !agent.active) return Err(new AuthenticationFailedError('AGENT_UNAVAILABLE'));
         const tenant = await this.tenants.profileOf(actor.tenantId); // the actor's: what the guard resolved and stamped for this request
         if (tenant.isNone()) return Err(new AuthenticationFailedError('UNKNOWN_TENANT'));
         return Ok({
           kind: 'AGENT',
           id: actor.agentId,
-          displayName: row.unwrap().displayName,
+          displayName: agent.displayName,
           tenantAdmin: isTenantAdmin(actor),
           active: true,
           memberships: actor.memberships,
           teamIds: actor.teamIds,
           tenant: tenant.unwrap(),
+          avatar: agent.avatar,
+          preferences: agent.preferences,
         });
       }
       case 'CONTACT': {

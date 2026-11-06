@@ -39,7 +39,7 @@ export class InMemoryAgentAvatarStore implements AgentAvatarStore {
   }
 }
 
-/** Stands for the imaging adapter: "normalizes" to tagged copies, and refuses an image whose first byte is 0x00 (as an undecodable file), or what `refuseWith` says. */
+/** Stands for the imaging adapter: "normalizes" to fixed tagged copies, and refuses an empty image or one whose LAST byte is 0x00 (as an undecodable file), or what `refuseWith` says. */
 export class FakeAvatarImageNormalizer implements AvatarImageNormalizer {
   refuseWith: AvatarTooLargeError | UnsupportedAvatarTypeError | InvalidAvatarImageError | undefined;
   readonly seen: Uint8Array[] = [];

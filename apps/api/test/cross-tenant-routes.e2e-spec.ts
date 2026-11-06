@@ -250,6 +250,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
   'GET /v1/me': () => [ownRows(probe('attacker', 'GET', '/v1/me', 200)), probe('customer', 'GET', '/v1/me', 200)],
+  // ADR-0102 §8: the agent's own profile acts on the caller's own agent only; B's agents are named by the avatar routes, and are not found from A.
+  'GET /v1/me/profile': () => [probe('attacker', 'GET', '/v1/me/profile', 200)],
+  'PUT /v1/me/avatar': () => [probe('attacker', 'PUT', '/v1/me/avatar', 422)], // no file: INVALID_AVATAR_IMAGE
+  'POST /v1/me/avatar/from-provider': () => [probe('attacker', 'POST', '/v1/me/avatar/from-provider', 422)], // the token names no session: SESSION_UNKNOWN
+  'DELETE /v1/me/avatar': () => [probe('attacker', 'DELETE', '/v1/me/avatar', 204)],
+  'PATCH /v1/me/preferences': () => [probe('attacker', 'PATCH', '/v1/me/preferences', 200, { theme: 'dark' })],
+  'DELETE /v1/me/identities/{provider}': () => [probe('attacker', 'DELETE', '/v1/me/identities/staff', 409)], // the token names no session: CURRENT_SESSION_UNKNOWN
+  'GET /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'GET', `/v1/agents/${b.bossId}/avatar?size=64&v=1`, NOT_FOUND)],
+  'DELETE /v1/agents/{id}/avatar': (_, b) => [probe('attacker', 'DELETE', `/v1/agents/${b.bossId}/avatar`, NOT_FOUND, { reason: 'OTHER' })],
   'GET /v1/me/tickets': () => [probe('customer', 'GET', '/v1/me/tickets', 200)],
   'GET /v1/me/topics': () => [probe('customer', 'GET', '/v1/me/topics', 200)],
   // SP-17: the attacker's own notices; an id of B is no notice of theirs, and reading all marks only A's.

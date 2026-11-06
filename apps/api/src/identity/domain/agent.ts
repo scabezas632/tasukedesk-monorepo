@@ -4,8 +4,9 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
-import type { AgentAvatar, AvatarRemovalReason, AvatarSource } from './agent-avatar.js';
+import type { AgentAvatar, AvatarRemovalReason, AvatarSource, NewAgentAvatar } from './agent-avatar.js';
 import { changedPreferenceKeys, DEFAULT_AGENT_PREFERENCES, mergePreferences, restorePreferences } from './agent-preferences.js';
+import type { PreferenceKey } from './agent-preferences.js';
 import type { AgentPreferences, AgentPreferencesPatch } from './agent-preferences.js';
 import { CurrentSessionIdentityCannotBeUnlinkedError, LastIdentityCannotBeUnlinkedError } from './agent-profile.errors.js';
 import type { InvalidAgentPreferencesError } from './agent-profile.errors.js';
@@ -208,7 +209,7 @@ export class Agent extends AggregateRoot<string> {
    * ADR-0102 §2: a new image, with a version this agent never used (the served URL carries it and is cached for long). The use case stores the bytes under the
    * version it answers. The event carries the version and where it came from, never the image.
    */
-  changeAvatar(source: AvatarSource, ctx: DomainContext): Result<AgentAvatar, never> {
+  changeAvatar(source: AvatarSource, ctx: DomainContext): Result<NewAgentAvatar, never> {
     // Newer than any version this agent ever had: each avatar got at least the version of the save that recorded it, so the stored version bounds the removed ones.
     const version = Math.max(this.version, this.lastAvatarVersion) + 1;
     this.lastAvatarVersion = version;
@@ -244,14 +245,14 @@ export class Agent extends AggregateRoot<string> {
   }
 
   /** ADR-0102 §5.5, §6: a partial update, each key validated; an unknown value is refused and nothing changes. Recorded with the keys that changed, never their values. */
-  updatePreferences(patch: AgentPreferencesPatch, ctx: DomainContext): Result<void, InvalidAgentPreferencesError> {
+  updatePreferences(patch: AgentPreferencesPatch, ctx: DomainContext): Result<readonly PreferenceKey[], InvalidAgentPreferencesError> {
     const merged = mergePreferences(this.state.preferences, patch);
     if (merged.isErr()) return merged;
     const { preferences, changed } = merged.unwrap();
-    if (changed.length === 0) return Ok(undefined);
+    if (changed.length === 0) return Ok([]);
     this.state = { ...this.state, preferences };
     this.emit(AGENT_PREFERENCES_UPDATED, { keys: changed }, ctx);
-    return Ok(undefined);
+    return Ok(changed);
   }
 
   /**

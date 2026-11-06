@@ -2,10 +2,11 @@ import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { LinkedIdentity } from '../domain/agent.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
+import { CurrentSessionUnknownError } from '../domain/agent-profile.errors.js';
 import type { CurrentSessionIdentityCannotBeUnlinkedError, LastIdentityCannotBeUnlinkedError, SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
 import { SessionRevocationReason } from '../domain/agent-session.js';
 import type { AgentSessionRepository } from '../domain/agent-session.repository.js';
@@ -19,13 +20,16 @@ export interface UnlinkOwnIdentityCommand {
   readonly agentId: string;
   /** The provider (slug) whose identity goes: the subject is never shown to the agent, so it is never what the caller names. */
   readonly provider: string;
-  /** The identity the current panel session was opened with (ADR-0040): the access token names the agent only, so the caller supplies it. */
-  readonly currentSession: LinkedIdentity;
+  /**
+   * The identity the current panel session was opened with (ADR-0040): the access token names the agent only, so the caller supplies it. `null`: the token names no
+   * session (issued before the `sid` claim), and nothing is unlinked (fails closed: any identity could be the current one).
+   */
+  readonly currentSession: LinkedIdentity | null;
   readonly correlationId?: string;
 }
 
 export type UnlinkOwnIdentityError =
-  | SelfOnlyOperationError | AgentNotFoundError | IdentityNotLinkedError | CurrentSessionIdentityCannotBeUnlinkedError | LastIdentityCannotBeUnlinkedError
+  | SelfOnlyOperationError | AgentNotFoundError | IdentityNotLinkedError | CurrentSessionIdentityCannotBeUnlinkedError | LastIdentityCannotBeUnlinkedError | CurrentSessionUnknownError
   | ConcurrencyError | IdentityAlreadyLinkedError;
 
 /**
@@ -47,13 +51,15 @@ export class UnlinkOwnIdentity {
   async execute(command: UnlinkOwnIdentityCommand): Promise<Result<void, UnlinkOwnIdentityError>> {
     const allowed = this.policy.ownProfile(command.actor, command.agentId);
     if (allowed.isErr()) return allowed;
+    const current = command.currentSession;
+    if (current === null) return Err(new CurrentSessionUnknownError());
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return this.unitOfWork.run(async (): Promise<Result<void, UnlinkOwnIdentityError>> => {
       const loaded = await loadAgent(this.agents, command.agentId);
       if (loaded.isErr()) return loaded;
       const agent = loaded.unwrap();
       const activeProviders = new Set((await this.providers.findEnabled()).map((provider) => provider.slug));
-      const unlinked = agent.unlinkOwnIdentity(command.provider, { current: command.currentSession, activeProviders }, ctx);
+      const unlinked = agent.unlinkOwnIdentity(command.provider, { current, activeProviders }, ctx);
       if (unlinked.isErr()) return unlinked;
       const saved = await this.agents.save(agent);
       if (saved.isErr()) return saved;

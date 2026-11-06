@@ -7,20 +7,21 @@ import type { Result } from '../../shared/kernel/result.js';
 import { AVATAR_MAX_SOURCE_BYTES, AVATAR_MAX_UPLOAD_BYTES, avatarImageTypeOf, offersProviderPicture } from '../domain/agent-avatar.js';
 import type { AvatarSource } from '../domain/agent-avatar.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
-import { AvatarTooLargeError, ProviderPictureUnavailableError, UnsupportedAvatarTypeError } from '../domain/agent-profile.errors.js';
-import type { InvalidAvatarImageError, SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
+import { AvatarTooLargeError, InvalidAvatarImageError, ProviderPictureUnavailableError, UnsupportedAvatarTypeError } from '../domain/agent-profile.errors.js';
+import type { SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { AgentNotFoundError, IdentityAlreadyLinkedError } from '../domain/identity.errors.js';
 import type { AgentAvatarBytes } from './agent-avatar-bytes.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { loadAgent } from './load-agent.js';
-import { avatarKeyOf } from './ports/agent-avatars.js';
-import type { AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NormalizedAvatar, ProviderPictureFetcher } from './ports/agent-avatars.js';
+import { avatarKeyOf, newAvatarKeyOf } from './ports/agent-avatars.js';
+import type { AgentAvatarKey, AgentAvatarStore, AvatarImageNormalizer, NewAvatarKey, NormalizedAvatar, ProviderPictureFetcher } from './ports/agent-avatars.js';
 
 /** The image: the bytes the browser already cropped (§2.1), or the picture claim of the session's provider (§2.7), which the caller read at sign-in. */
 export type NewAvatarImage =
   | { readonly kind: 'UPLOAD'; readonly bytes: Uint8Array }
-  | { readonly kind: 'PROVIDER'; readonly provider: string; readonly pictureUrl: string | null };
+  /** `provider: null`: the token of the request names no session (issued before the `sid` claim), so the sign-in's provider is unknown. */
+  | { readonly kind: 'PROVIDER'; readonly provider: string | null; readonly pictureUrl: string | null };
 
 export interface ChangeOwnAvatarCommand {
   readonly actor: ActorRef;
@@ -74,23 +75,28 @@ export class ChangeOwnAvatar {
 
   private async sourceBytes(command: ChangeOwnAvatarCommand): Promise<Result<{ bytes: Uint8Array; origin: AvatarSource }, ChangeOwnAvatarError>> {
     const { image } = command;
-    if (image.kind === 'UPLOAD') return image.bytes.length > AVATAR_MAX_UPLOAD_BYTES ? Err(new AvatarTooLargeError()) : Ok({ bytes: image.bytes, origin: { kind: 'UPLOAD' } });
+    if (image.kind === 'UPLOAD') {
+      if (image.bytes.length === 0) return Err(new InvalidAvatarImageError()); // a request without its file
+      return image.bytes.length > AVATAR_MAX_UPLOAD_BYTES ? Err(new AvatarTooLargeError()) : Ok({ bytes: image.bytes, origin: { kind: 'UPLOAD' } });
+    }
+    if (image.provider === null) return Err(new ProviderPictureUnavailableError('SESSION_UNKNOWN'));
+    const provider = image.provider;
     const loaded = await loadAgent(this.agents, command.agentId);
     if (loaded.isErr()) return loaded;
-    if (!loaded.unwrap().toSnapshot().identities.some((identity) => identity.provider === image.provider)) return Err(new ProviderPictureUnavailableError('NOT_LINKED'));
-    const provider = await this.providers.findBySlug(image.provider);
-    if (provider.isNone() || !provider.unwrap().isUsable() || !offersProviderPicture(provider.unwrap().kind)) return Err(new ProviderPictureUnavailableError('UNTRUSTED_PROVIDER'));
+    if (!loaded.unwrap().toSnapshot().identities.some((identity) => identity.provider === provider)) return Err(new ProviderPictureUnavailableError('NOT_LINKED'));
+    const found = await this.providers.findBySlug(provider);
+    if (found.isNone() || !found.unwrap().isUsable() || !offersProviderPicture(found.unwrap().kind)) return Err(new ProviderPictureUnavailableError('UNTRUSTED_PROVIDER'));
     if (image.pictureUrl === null || !isHttpsUrl(image.pictureUrl)) return Err(new ProviderPictureUnavailableError('NO_PICTURE'));
     const fetched = await this.pictures.fetch(image.pictureUrl, AVATAR_MAX_SOURCE_BYTES);
     if (fetched.isErr()) return fetched;
     const bytes = fetched.unwrap();
     if (bytes.length > AVATAR_MAX_SOURCE_BYTES) return Err(new AvatarTooLargeError()); // the fetcher's own cap, checked again
-    return Ok({ bytes, origin: { kind: 'PROVIDER', provider: image.provider } });
+    return Ok({ bytes, origin: { kind: 'PROVIDER', provider } });
   }
 
   private async store(command: ChangeOwnAvatarCommand, origin: AvatarSource, normalized: NormalizedAvatar): Promise<Result<{ readonly avatarVersion: number }, ChangeOwnAvatarError>> {
     const ctx = this.contexts.create({ actor: command.actor, correlationId: command.correlationId });
-    const written: AgentAvatarKey[] = []; // every attempt's key: the driver may re-run the work after a transient error, and each attempt has its own storage id
+    const written: NewAvatarKey[] = []; // every attempt's key: the driver may re-run the work after a transient error, and each attempt has its own storage id
     let committed: AgentAvatarKey | undefined;
     let replaced: AgentAvatarKey | undefined;
     // A key no committed agent names (a failed attempt, a rolled-back put) goes to the sweep, never deleted here: only the sweep can tell it from a version a
@@ -111,7 +117,7 @@ export class ChangeOwnAvatar {
         // and the commit, after the put, still never names missing bytes.
         const saved = await this.agents.save(agent);
         if (saved.isErr()) return saved;
-        const key = avatarKeyOf(ctx.tenantId, agent.id, avatar);
+        const key = newAvatarKeyOf(ctx.tenantId, agent.id, avatar);
         written.push(key);
         await this.avatars.put(key, normalized); // a fault throws: the transaction rolls back
         committed = key;
