@@ -32,26 +32,35 @@ export interface AuditEntry {
  * spelled, so a payload that carries personal data by mistake (`customeremail`, `e_mail`, `notes`) does not
  * reach the audit trail, and a harmless key such as `contextId` is not lost to a substring match.
  * Adding a key here is a privacy decision: it needs a review, and the contract of the event must never put
- * personal data under it. `ID_SET_KEYS` are the only lists that enter (ADR-0091 §7: which tags a company was left
- * with), and only when every value is a canonical id; a list that holds anything else is dropped whole.
+ * personal data under it. `ID_SET_KEYS` and `NAME_SET_KEYS` are the only lists that enter (ADR-0091 §7: which tags a
+ * company was left with; ADR-0102 §7.2: which preferences an agent changed), and only when every value is a canonical id or,
+ * for a set of names, a camelCase identifier (a key, never its value); a list that holds anything else is dropped whole.
  */
 const ID_KEY = /^(?:id|[a-z][A-Za-z0-9]*Id)$/;
-const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'source', 'role', 'provider', 'platformAdmin', 'level', 'prefix', 'domain', 'reason', 'originKind', 'enabled']);
+const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'statusCategory', 'count', 'visibility', 'priority', 'source', 'role', 'provider', 'platformAdmin', 'level', 'prefix', 'domain', 'reason', 'originKind', 'enabled', 'avatarVersion', 'removedBy', 'renamedBy']);
 /** Second line of defense on values: nothing that looks like an e-mail address, under any key. */
 const EMAIL_LIKE = /\S@\S/;
 const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds']);
+/** Sets of names of fields (ADR-0102 §7.2: the preference keys that changed), never of values. */
+const NAME_SET_KEYS: ReadonlySet<string> = new Set(['keys']);
+const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 
 const isIdSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && isCanonicalUuid(item));
+const isNameSet = (value: unknown): value is readonly string[] => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string' && FIELD_NAME.test(item));
 
-export const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_SET_KEYS.has(key) || ID_KEY.test(key);
+export const isAuditedKey = (key: string): boolean => STATE_KEYS.has(key) || ID_SET_KEYS.has(key) || NAME_SET_KEYS.has(key) || ID_KEY.test(key);
 
-/** Reduces an event payload to the facts whose key is on the allowlist: scalars, and the sets of ids of `ID_SET_KEYS`. */
+/** Reduces an event payload to the facts whose key is on the allowlist: scalars, the sets of ids of `ID_SET_KEYS` and the sets of names of `NAME_SET_KEYS`. */
 export function factsOf(payload: Readonly<Record<string, unknown>>): Record<string, AuditFact> {
   const facts: Record<string, AuditFact> = {};
   for (const [key, value] of Object.entries(payload)) {
     if (!isAuditedKey(key)) continue;
     if (ID_SET_KEYS.has(key)) {
       if (isIdSet(value)) facts[key] = [...value];
+      continue;
+    }
+    if (NAME_SET_KEYS.has(key)) {
+      if (isNameSet(value)) facts[key] = [...value];
       continue;
     }
     if (typeof value === 'string' && !EMAIL_LIKE.test(value)) facts[key] = value;

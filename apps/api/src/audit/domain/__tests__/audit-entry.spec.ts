@@ -71,6 +71,30 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
   });
 
   // ADR-0091 §7: a change of a company's tags stays in the audit, so the trail must answer who added a tag. The set is ids, or it does not enter.
+  describe('the agent profile facts (ADR-0102 §7.2: ids, the avatar version and the names of the changed preferences, never a value)', () => {
+    const ADMIN = '00000000-0000-7000-8000-0000000000b1';
+
+    it('keeps who removed an avatar or renamed an agent, and the avatar version', () => {
+      expect(factsOf({ agentId: 'a-1', avatarVersion: 3, removedBy: ADMIN, reason: 'inappropriate' })).toEqual({ agentId: 'a-1', avatarVersion: 3, removedBy: ADMIN, reason: 'inappropriate' });
+      expect(factsOf({ agentId: 'a-1', renamedBy: ADMIN })).toEqual({ agentId: 'a-1', renamedBy: ADMIN });
+    });
+
+    it('keeps the names of the preferences that changed, in their order', () => {
+      expect(factsOf({ agentId: 'a-1', keys: ['theme', 'timeZone', 'notifications'] })).toEqual({ agentId: 'a-1', keys: ['theme', 'timeZone', 'notifications'] });
+    });
+
+    it.each<[string, unknown]>([
+      ['a value instead of a name', ['America/Santiago']],
+      ['an e-mail address', ['jane@acme.example.com']],
+      ['a number', [1]],
+      ['an object', [{ theme: 'DARK' }]],
+      ['a plain string instead of a list', 'theme'],
+      ['an empty list', []],
+    ])('drops the whole set of keys when it holds %s: names or nothing', (_, keys) => {
+      expect(factsOf({ agentId: 'a-1', keys })).toEqual({ agentId: 'a-1' });
+    });
+  });
+
   describe('the set of tag ids of a company (the one list the trail keeps)', () => {
     const CHURN = '00000000-0000-7000-8000-0000000000a1';
     const MIGRATION = '00000000-0000-7000-8000-0000000000a2';
