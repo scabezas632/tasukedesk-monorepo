@@ -166,6 +166,25 @@ describe('the ways to sign in (proposal 2)', () => {
     wrapper.unmount();
   });
 
+  it('keeps the failure when the retry fails again, and «Reintentar» can be pressed again once it is no longer busy', async () => {
+    answerProviders('error');
+    const wrapper = await open();
+    await wrapper.get('[data-part="providers-retry"]').trigger('click');
+    providers.status.value = 'pending';
+    await flushPromises();
+    expect(wrapper.get('[data-part="providers-retry"]').attributes('aria-busy')).toBe('true');
+    providers.status.value = 'error';
+    await flushPromises();
+    expect(wrapper.find('[data-part="providers-failed"]').exists()).toBe(true);
+    expect(wrapper.find('[data-part="providers-loading"]').exists()).toBe(false);
+    const retry = wrapper.get('[data-part="providers-retry"]');
+    expect(retry.attributes('aria-busy')).not.toBe('true');
+    expect(retry.attributes('disabled')).toBeUndefined();
+    await retry.trigger('click');
+    expect(providers.refresh).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
   it('says there is no way to sign in yet and whom to ask, with Tasu at work and no greeting', async () => {
     answerProviders('success', []);
     const wrapper = await open();

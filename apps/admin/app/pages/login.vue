@@ -7,6 +7,8 @@ import type { TasuPose } from '../components/ui/UiTasu.vue';
 import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
+import { providerWeight } from '../utils/provider-weight';
+import { withRetryAfter } from '../utils/retry-sentence';
 import { SIGNED_OUT_STATE } from '../utils/logout';
 
 definePageMeta({ layout: false });
@@ -30,8 +32,7 @@ watch(
 );
 const loadingProviders = computed(() => !providersFailed.value && status.value !== 'success' && status.value !== 'error');
 const noProviders = computed(() => status.value === 'success' && providers.value?.length === 0);
-/** The weight rule (DESIGN.md, Buttons): one provider is the view's main move, the action fill; two or more are parallel moves, all secondary. */
-const providerVariant = computed(() => (providers.value?.length === 1 ? 'action' : 'secondary'));
+const providerVariant = computed(() => providerWeight(providers.value?.length));
 function retryProviders(): void {
   void refresh();
 }
@@ -121,8 +122,7 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
         :title="t('auth.login.failedTitle')"
         data-part="login-failed"
       >
-        <!-- The wait is its own sentence after the reason, so the space between them is written, not left to whitespace that Vue condenses. -->
-        <span data-testid="login-error">{{ t(`errors.${failure.key}`) }}{{ failure.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
+        <span data-testid="login-error">{{ withRetryAfter(t(`errors.${failure.key}`), failure.retry, t) }}</span>
       </UiNotice>
     </template>
     <template v-if="providersFailed">

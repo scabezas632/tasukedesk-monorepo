@@ -65,7 +65,10 @@ const inert = computed(() => props.disabled || props.busy);
   transition: background-color var(--motion-quick) var(--ease);
 }
 
-/* The link form: no underline of its own (the link look draws one), and the label keeps the button's ink rather than the page's link colour. */
+/*
+ * The link form drops the underline every link has (the link look draws its own again below). This rule sets no colour: the ink is the variant's, from its `.btn--*` rule, which
+ * outranks the page's `a` rule (base.css), so the label never takes the page's link colour.
+ */
 .btn:where(a) {
   text-decoration: none;
 }

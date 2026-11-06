@@ -6,6 +6,7 @@ import { INVITATION_VALUE, PROVIDER_SLUG } from '../../shared/utils/agent-invita
 import UiNotice from '../components/ui/UiNotice.vue';
 import { REDIRECT_DELAY_MS } from '../utils/invitation-redirect';
 import { problemCode } from '../utils/problem';
+import { withRetryAfter } from '../utils/retry-sentence';
 
 /**
  * The page an invitation link opens (ADR-0069 §6): `/invitation?provider=<slug>#<value>`. It reads the value from the fragment, takes it out of the address bar at once (no history
@@ -78,7 +79,7 @@ onBeforeUnmount(() => clearTimeout(redirectTimer));
         :title="t('auth.invitation.failedTitle')"
         data-part="invitation-failed"
       >
-        <span data-testid="invitation-error">{{ t(`errors.${failure.key}`) }}{{ failure.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
+        <span data-testid="invitation-error">{{ withRetryAfter(t(`errors.${failure.key}`), failure.retry, t) }}</span>
       </UiNotice>
     </template>
     <div class="invitation__steps">

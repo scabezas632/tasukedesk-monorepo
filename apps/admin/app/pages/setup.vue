@@ -5,6 +5,8 @@ import UiButton from '../components/ui/UiButton.vue';
 import UiInput from '../components/ui/UiInput.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
+import { providerWeight } from '../utils/provider-weight';
+import { withRetryAfter } from '../utils/retry-sentence';
 
 /**
  * «Configurar Tasuke» (ADR-0052 §4): the first administrator of a self-hosted installation types the setup code of the API log and signs in with a provider of the code flow.
@@ -88,7 +90,7 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
         :title="t('auth.setup.failedTitle')"
         data-part="setup-failed"
       >
-        <span data-testid="setup-error">{{ message }}{{ failure?.retry === undefined ? '' : ` ${t('errors.retryAfter', { seconds: failure.retry })}` }}</span>
+        <span data-testid="setup-error">{{ withRetryAfter(message, failure?.retry, t) }}</span>
       </UiNotice>
       <p v-if="setup.providers.length === 0">{{ t('auth.setup.noProviders') }}</p>
       <ul
@@ -99,9 +101,8 @@ const pose = computed<TasuPose>(() => (message.value !== undefined || status.val
           v-for="provider in setup.providers"
           :key="provider.name"
         >
-          <!-- The weight rule of the providers (DESIGN.md, Buttons): one is the action fill, two or more are all secondary. -->
           <UiButton
-            :variant="setup.providers.length === 1 ? 'action' : 'secondary'"
+            :variant="providerWeight(setup.providers.length)"
             :type="provider === setup.providers[0] ? 'submit' : 'button'"
             :busy="pending === provider.name"
             :disabled="pending !== undefined && pending !== provider.name"
