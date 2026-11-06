@@ -22,6 +22,9 @@ catalog:
   jose: ^6.2.12
   # Attachments on S3 (ADR-0049, P10): the store adapter of the API, credentials from the default chain (IRSA on EKS)
   "@aws-sdk/client-s3": ^3.1140.0
+  # Agent avatars (ADR-0102 §2.3): decode, auto-orient, strip metadata and re-encode as WebP. Native libvips comes as prebuilt
+  # optional packages (@img/sharp-<platform>), so no install script needs to run.
+  sharp: ^0.35.5
   # E-mail channel (ADR-0048): MIME parsing of inbound mail (no dependencies), HTML to sanitized text, and where the quoted
   # history of a reply starts. Gmail itself is reached with plain `fetch` (no googleapis client).
   postal-mime: ^4.0.5

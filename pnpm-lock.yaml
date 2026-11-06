@@ -257,6 +257,9 @@ catalogs:
     satteri:
       specifier: 0.10.5
       version: 0.10.5
+    sharp:
+      specifier: ^0.35.5
+      version: 0.35.5
     starlight-links-validator:
       specifier: 0.26.0
       version: 0.26.0
@@ -455,6 +458,9 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.19.1)
       uuid:
         specifier: ^14.0.2
         version: 14.0.2
@@ -8995,8 +9001,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.5':
     optionalDependencies:
@@ -15049,7 +15054,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
       '@types/node': 24.19.1
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:
