@@ -11,6 +11,12 @@ const providerField = z.enum([
   'clientId', 'clientAuthMethod', 'clientSecret', 'redirectUris', 'allowedDomains', 'jit', 'authorizationEndpoint', 'tokenEndpoint',
 ]);
 const apiKeyScope = z.enum(['tickets:create', 'tickets:read', 'analytics:read']);
+/** ADR-0102: the version of an agent's image (the served URL carries it). */
+const avatarVersion = z.int().min(1);
+/** ADR-0102 §2.10: why an administrator removed another agent's image. A closed set: the audit never holds text typed by a person. */
+const avatarRemovalReason = z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
+/** ADR-0102 §5: the preference keys an update changed (never their values). */
+const preferenceKey = z.enum(['theme', 'locale', 'timeZone', 'inboxDensity', 'inboxLayout', 'initialView', 'notifications']);
 
 /**
  * Payload contract of the identity events (outbox, ADR-0021). Strict on purpose: a key that is not listed
@@ -70,4 +76,21 @@ export const identityEventSchemas = {
   'identity.agent-invitation-issued': z.strictObject({ agentId, invitationId: z.uuid(), provider, expiresAt: z.iso.datetime() }),
   'identity.agent-invitation-revoked': z.strictObject({ agentId, invitationId: z.uuid(), reason: z.enum(['REVOKED', 'REPLACED', 'IDENTITY_LINKED', 'AGENT_DEACTIVATED']) }),
   'identity.agent-invitation-redeemed': z.strictObject({ agentId, invitationId: z.uuid(), provider, issuedBy: agentId }),
+  /**
+   * ADR-0102 §2: the agent changed its own image, uploaded or taken once from the picture of a trusted provider (then `provider` names it). The version only: never
+   * the image, its URL or the provider's URL.
+   */
+  'identity.agent-avatar-changed': z
+    .strictObject({ agentId, avatarVersion, source: z.enum(['UPLOAD', 'PROVIDER']), provider: provider.optional() })
+    .refine((p) => (p.source === 'PROVIDER') === (p.provider !== undefined), { message: 'provider names the source of a PROVIDER picture only' }),
+  /** ADR-0102 §2.6, §2.10: back to the initials, by the agent itself or by a TENANT_ADMIN, who must give a reason (`reason` and `removedBy` go together). */
+  'identity.agent-avatar-removed': z
+    .strictObject({ agentId, avatarVersion, reason: avatarRemovalReason.optional(), removedBy: agentId.optional() })
+    .refine((p) => (p.reason === undefined) === (p.removedBy === undefined), { message: 'an administrator removal carries both the reason and the admin' }),
+  /** ADR-0102 §3: THAT the display name changed, by a TENANT_ADMIN (`renamedBy`) or by a sign-in through a trusted provider (`provider`). Never the name. */
+  'identity.agent-renamed': z
+    .strictObject({ agentId, renamedBy: agentId.optional(), provider: provider.optional() })
+    .refine((p) => (p.renamedBy === undefined) !== (p.provider === undefined), { message: 'a rename names exactly one origin' }),
+  /** ADR-0102 §5, §6: which preferences changed, never their values (a time zone says where a person is). */
+  'identity.agent-preferences-updated': z.strictObject({ agentId, keys: z.array(preferenceKey).min(1) }),
 } as const;

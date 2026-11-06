@@ -180,3 +180,37 @@ describe('agent invitation events', () => {
     expect(issued.safeParse({ ...anIssue, expiresAt: 'in three days' }).success).toBe(false);
   });
 });
+
+/** ADR-0102 §7.2: the agent profile. Ids, the provider, the image version and the changed keys only: never the name, the e-mail, the image or a preference value. */
+describe('identity.agent-* of the agent profile (ADR-0102)', () => {
+  const ADMIN = '00000000-0000-7000-8000-0000000000a2';
+
+  it.each([
+    ['identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 3, source: 'UPLOAD' }],
+    ['identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 4, source: 'PROVIDER', provider: 'acme-sso' }],
+    ['identity.agent-avatar-removed', { agentId: AGENT, avatarVersion: 4 }],
+    ['identity.agent-avatar-removed', { agentId: AGENT, avatarVersion: 4, reason: 'INAPPROPRIATE', removedBy: ADMIN }],
+    ['identity.agent-renamed', { agentId: AGENT, renamedBy: ADMIN }],
+    ['identity.agent-renamed', { agentId: AGENT, provider: 'acme-sso' }],
+    ['identity.agent-preferences-updated', { agentId: AGENT, keys: ['theme', 'timeZone', 'notifications'] }],
+  ] as const)('%s takes %j', (type, payload) => {
+    expect(identityEventSchemas[type].parse(payload)).toEqual(payload);
+  });
+
+  it.each([
+    ['the new name', 'identity.agent-renamed', { agentId: AGENT, renamedBy: ADMIN, displayName: 'Ada Lovelace' }],
+    ['no origin', 'identity.agent-renamed', { agentId: AGENT }],
+    ['both origins', 'identity.agent-renamed', { agentId: AGENT, renamedBy: ADMIN, provider: 'acme-sso' }],
+    ['a free-text removal reason', 'identity.agent-avatar-removed', { agentId: AGENT, avatarVersion: 1, reason: 'Jane said it was rude', removedBy: ADMIN }],
+    ['a reason without the admin', 'identity.agent-avatar-removed', { agentId: AGENT, avatarVersion: 1, reason: 'OTHER' }],
+    ['a version that is not a positive integer', 'identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 0, source: 'UPLOAD' }],
+    ['an unknown source', 'identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 1, source: 'URL' }],
+    ['a provider picture without the provider', 'identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 1, source: 'PROVIDER' }],
+    ['the image or its URL', 'identity.agent-avatar-changed', { agentId: AGENT, avatarVersion: 1, source: 'PROVIDER', provider: 'acme-sso', url: 'https://x.example.com/p.jpg' }],
+    ['a preference value', 'identity.agent-preferences-updated', { agentId: AGENT, keys: ['timeZone'], timeZone: 'America/Santiago' }],
+    ['an unknown key name', 'identity.agent-preferences-updated', { agentId: AGENT, keys: ['email'] }],
+    ['no changed key', 'identity.agent-preferences-updated', { agentId: AGENT, keys: [] }],
+  ] as const)('refuses %s', (_, type, payload) => {
+    expect(identityEventSchemas[type].safeParse(payload).success).toBe(false);
+  });
+});
