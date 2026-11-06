@@ -145,11 +145,9 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
         :title="t('auth.login.title')"
         pose="hello"
         :now="NOW"
+        :speech="t('auth.greeting.morning.goodMorning')"
         embedded
       >
-        <template #kicker>
-          {{ t('auth.greeting.morning.goodMorning') }}
-        </template>
         <UiButton href="#domain-auth-frame">
           {{ t('auth.login.continueWith', { provider: 'Google Workspace' }) }}
         </UiButton>

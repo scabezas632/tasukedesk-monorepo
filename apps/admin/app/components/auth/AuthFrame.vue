@@ -33,7 +33,9 @@ const { locale, t } = useI18n();
  * With a bubble, the bubble is the spoken text (real text, read once in the cover's order) and Tasu is a decorative image beside it (`alt=""`): giving the image a greeting too would make a
  * screen reader say hello twice.
  */
-const alt = computed(() => props.tasuAlt ?? (props.pose === 'hello' && props.speech === undefined ? t('auth.login.hello') : ''));
+/** One rule for both the bubble and the alt: an empty phrase draws no bubble, so Tasu keeps its words. */
+const hasSpeech = computed(() => Boolean(props.speech));
+const alt = computed(() => props.tasuAlt ?? (props.pose === 'hello' && !hasSpeech.value ? t('auth.login.hello') : ''));
 const { preference, choose } = useThemePreference();
 // Computed in setup, which is safe only because the panel has no SSR (`ssr: false`, nuxt.config.ts): if SSR is ever enabled, move the date to onMounted so the server's day cannot mismatch the browser's.
 const today = props.now ?? Date.now(); // read once: the date of this visit, not a clock
@@ -77,7 +79,7 @@ const date = computed((): CoverDate | undefined => {
         </time>
         <div class="auth-frame__speaker">
           <p
-            v-if="speech"
+            v-if="hasSpeech"
             class="auth-frame__speech"
             data-part="speech"
           >

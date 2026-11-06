@@ -64,6 +64,12 @@ describe('the «Agenda abierta» frame of the screens before sign-in', () => {
     }
   });
 
+  it('treats an empty phrase as nothing to say: no bubble, and Tasu keeps its greeting in words', () => {
+    const wrapper = mount(AuthFrame, { props: { title: 'Iniciar sesión', pose: 'hello', speech: '', now: THURSDAY } });
+    expect(wrapper.find('[data-part="speech"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).not.toBe('');
+  });
+
   it('lets Tasu speak when the page gives it words', () => {
     const wrapper = mount(AuthFrame, { props: { title: 'Iniciar sesión', pose: 'hello', tasuAlt: 'Tasu te saluda.', now: THURSDAY } });
     expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('Tasu te saluda.');
