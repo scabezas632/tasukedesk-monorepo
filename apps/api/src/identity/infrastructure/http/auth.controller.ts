@@ -236,7 +236,7 @@ export class AuthController {
    * minutes. 404 without a signing key (no session could be opened at the end). ADR-0052 §4: `setupCode` (single mode only) makes the return claim an installation without an
    * administrator; a code that is not valid, and any code in hosted mode, is the generic 401, and the starts that bring one have their own limit per address. ADR-0069 §6:
    * `invitation` (both modes, never with `setupCode`: 422) makes the return link the identity to the invited agent; one that is not valid is the generic 401, with its own
-   * limit per address too.
+   * limit per address too. T4: `selectAccount` asks the provider for its account chooser (the fixed `prompt=select_account`); nothing else of a prompt comes from a caller.
    */
   @Post('oidc/authorizations')
   @UseGuards(ExchangeAddressGuard, SetupCodeAddressGuard, InvitationAddressGuard)
@@ -259,6 +259,7 @@ export class AuthController {
       ...(redirectOrigin !== undefined && { redirectOrigin }),
       ...(body.setupCode !== undefined && { setupCode: body.setupCode }),
       ...(body.invitation !== undefined && { invitation: body.invitation }),
+      ...(body.selectAccount === true && { selectAccount: true }),
     });
     this.logOrThrowRefusal(result, 'oidc_sign_in_start', 'identity');
     const started = orProblem(result);

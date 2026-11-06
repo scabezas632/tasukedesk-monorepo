@@ -4681,6 +4681,7 @@ export interface StartOidcSignInRequest {
      * @maxLength 2048
      */
   redirectUri: string;
+  selectAccount?: boolean;
   /**
      * @minLength 1
      * @maxLength 128

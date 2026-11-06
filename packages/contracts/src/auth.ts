@@ -84,6 +84,11 @@ export const startOidcSignInRequestSchema = z
      * invitation that is not valid is the generic 401. Never together with `setupCode` (422).
      */
     invitation: z.string().min(43).max(128).optional(),
+    /**
+     * Ask the provider to show its account chooser (`prompt=select_account`), for a person who signed in with the wrong account. A yes or no only: the API writes the one
+     * fixed prompt value itself, for the provider kinds that take it. Left out or false, no prompt is sent.
+     */
+    selectAccount: z.boolean().optional(),
   })
   .refine((start) => start.setupCode === undefined || start.invitation === undefined, { path: ['invitation'], error: 'validation.not_allowed' })
   .meta({ id: 'StartOidcSignInRequest' });

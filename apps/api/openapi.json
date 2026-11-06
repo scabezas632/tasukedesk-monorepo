@@ -9078,6 +9078,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "selectAccount": {
+            "type": "boolean"
+          },
           "setupCode": {
             "maxLength": 128,
             "minLength": 1,

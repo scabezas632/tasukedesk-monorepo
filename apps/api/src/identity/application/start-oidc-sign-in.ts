@@ -37,7 +37,15 @@ export interface StartOidcSignInCommand {
   readonly setupCode?: string;
   /** ADR-0069 §6: the link value of an agent invitation. Never logged; only its digest is kept with the attempt. */
   readonly invitation?: string;
+  /**
+   * T4 of the sign-in agenda («Probar con otra cuenta»): ask the provider to show its account chooser, so a person signed in with the wrong account can pick another. Only a
+   * yes or no: the value sent is always `prompt=select_account` (OpenID Connect Core §3.1.2.1), never one a caller chose. Left out or false, no prompt is added.
+   */
+  readonly selectAccount?: boolean;
 }
+
+/** The provider kinds whose authorization endpoint takes `prompt=select_account`: standard OpenID Connect and both Google kinds. A bridge never starts here. */
+const ACCOUNT_CHOOSER_KINDS: ReadonlySet<ProviderKind> = new Set([ProviderKind.OIDC, ProviderKind.GOOGLE_WORKSPACE, ProviderKind.GOOGLE]);
 
 export interface StartedOidcSignIn {
   /** Where the BFF sends the browser. Carries `state`, `nonce` and the PKCE challenge; never a secret. */
@@ -121,6 +129,7 @@ export class StartOidcSignIn {
     };
     // Google: a hint for the account chooser only (the `hd` of the ID token is what is checked). One domain names it; several ask for any Workspace account.
     if (settings.kind === ProviderKind.GOOGLE_WORKSPACE) params['hd'] = settings.allowedDomains.length === 1 ? (settings.allowedDomains[0] ?? '*') : '*';
+    if (command.selectAccount === true && ACCOUNT_CHOOSER_KINDS.has(settings.kind)) params['prompt'] = 'select_account';
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
     return Ok({ authorizationUrl: url.href, expiresAt });
   }

@@ -58,6 +58,10 @@ configuración de la instalación a configuración por organización, sin decidi
 - Aclaración (S8b): la clave de `private_key_jwt` es un par RSA (RS256) que Tasuke genera por proveedor; la parte pública se publica en una URL pública por
   organización y proveedor, y la aserción lleva como `aud` el endpoint de token. Los ID tokens de los tipos `OIDC` y `GOOGLE_WORKSPACE` solo se aceptan en este
   flujo, nunca en el intercambio de tokens ni en la apertura de sesión del puente.
+- Aclaración (2026-11-05): el inicio acepta un campo opcional `selectAccount` (sí o no). Con `true`, la API agrega ella
+  misma `prompt=select_account` a la URL que arma, para los tipos `OIDC`, `GOOGLE_WORKSPACE` y `GOOGLE`; ningún valor de
+  `prompt` viene de quien llama. El panel lo usa en «Probar con otra cuenta» tras un ingreso rechazado. El BFF sigue
+  sin tocar la URL.
 
 ### 4. Secretos guardados cifrados
 - Los client secrets se guardan con cifrado de sobre: una clave de datos por secreto, AES-256-GCM, y esa clave

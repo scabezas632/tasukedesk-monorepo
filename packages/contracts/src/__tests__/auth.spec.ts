@@ -107,6 +107,13 @@ describe('startOidcSignInRequestSchema', () => {
     expect(startOidcSignInRequestSchema.safeParse({ ...start, invitation }).success).toBe(false);
   });
 
+  it('takes the account chooser as a yes or no only (T4): never a prompt value of its own', () => {
+    expect(startOidcSignInRequestSchema.parse({ ...start, selectAccount: true })).toEqual({ ...start, selectAccount: true });
+    expect(startOidcSignInRequestSchema.parse(start)).toEqual(start);
+    for (const selectAccount of ['select_account', 'login', 1, null]) expect(startOidcSignInRequestSchema.safeParse({ ...start, selectAccount }).success).toBe(false);
+    expect(startOidcSignInRequestSchema.parse({ ...start, prompt: 'none' })).toEqual(start); // an unknown field is dropped, as before
+  });
+
   it('rejects a setup code and an invitation together, on the invitation field', () => {
     const parsed = startOidcSignInRequestSchema.safeParse({ ...start, setupCode: 'ABCD-EFGH', invitation: INVITATION });
     expect(parsed.success).toBe(false);

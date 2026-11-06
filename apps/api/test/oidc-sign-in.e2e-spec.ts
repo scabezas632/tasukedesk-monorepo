@@ -337,6 +337,15 @@ describe('OIDC sign-in through the app: /v1/auth/oidc', () => {
     expect(text).not.toContain(SECRET);
   });
 
+  it('asks the provider for its account chooser only when the start says so, with the fixed value select_account (T4)', async () => {
+    await configure('client_secret_basic');
+    const chooser = new URL(oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK, selectAccount: true }).expect(201)).body).authorizationUrl);
+    expect(chooser.searchParams.getAll('prompt')).toEqual(['select_account']);
+    const plain = new URL(oidcAuthorizationSchema.parse((await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK }).expect(201)).body).authorizationUrl);
+    expect(plain.searchParams.has('prompt')).toBe(false);
+    await startSignIn({ provider: 'acme-entra', redirectUri: CALLBACK, selectAccount: 'login' }).expect(422);
+  });
+
   it('uses the state once: the same return again is the generic 401', async () => {
     await configure('client_secret_basic');
     await link('acme-entra', 'subject-of-ada');

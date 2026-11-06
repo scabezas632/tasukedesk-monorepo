@@ -185,6 +185,31 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expect((await started('google')).searchParams.get('hd')).toBe('*');
     });
 
+    describe('asked to show the account chooser (T4, «Probar con otra cuenta»)', () => {
+      const startedChoosing = async (provider: string, selectAccount?: boolean): Promise<URL> =>
+        new URL(expectOk(await start.execute({ tenantId: TEST_TENANT_ID, provider, redirectUri: CALLBACK, ...(selectAccount === undefined ? {} : { selectAccount }) })).authorizationUrl);
+
+      it.each([
+        ['OIDC', { kind: 'OIDC' as const }],
+        ['GOOGLE_WORKSPACE', { kind: 'GOOGLE_WORKSPACE' as const, slug: 'chooser', issuer: GOOGLE_ISSUER, allowedDomains: ['acme.example.com'] }],
+        ['GOOGLE', { kind: 'GOOGLE' as const, slug: 'chooser', issuer: GOOGLE_ISSUER }],
+      ])('asks a provider of kind %s for its account chooser with the one fixed value select_account', async (_kind, overrides) => {
+        await aProvider({ slug: 'chooser', ...overrides });
+        expect((await startedChoosing('chooser', true)).searchParams.getAll('prompt')).toEqual(['select_account']);
+      });
+
+      it('asks for no prompt when the chooser was not asked for, or was asked against', async () => {
+        await aProvider();
+        expect((await startedChoosing('acme-entra')).searchParams.has('prompt')).toBe(false);
+        expect((await startedChoosing('acme-entra', false)).searchParams.has('prompt')).toBe(false);
+      });
+
+      it('replaces a prompt the provider\'s own authorization endpoint carries, so only the fixed value travels', async () => {
+        await aProvider({ endpoints: { authorizationEndpoint: `${ISSUER}/authorize?prompt=none`, tokenEndpoint: `${ISSUER}/token`, jwksUri: `${ISSUER}/keys` } });
+        expect((await startedChoosing('acme-entra', true)).searchParams.getAll('prompt')).toEqual(['select_account']);
+      });
+    });
+
     it('matches the redirect URI exactly, in its normalized form', async () => {
       await aProvider();
       await started('acme-entra', 'https://ACME.desk.example.com/auth/callback');
