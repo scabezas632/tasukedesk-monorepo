@@ -482,9 +482,17 @@ describe('agent session use cases (ADR-0040)', () => {
       expect((await query().execute(input(sessionId))).isNone()).toBe(true);
     });
 
-    it('answers nothing once the session was revoked or has expired', async () => {
+    it('answers nothing once the session has expired', async () => {
       const sessionId = await openedSession();
       clock.advance({ seconds: POLICY.idleSeconds });
+      expect((await query().execute({ actor: actorOf(agentId), sessionId })).isNone()).toBe(true);
+    });
+
+    it('answers nothing once the session was revoked, while it would not have expired yet', async () => {
+      const { refreshToken } = await opened();
+      const sessionId = sessions.snapshots()[0]?.id ?? '';
+      expect((await query().execute({ actor: actorOf(agentId), sessionId })).isSome()).toBe(true);
+      expectOk(await revoke().execute({ tenantId: TEST_TENANT_ID, refreshToken }));
       expect((await query().execute({ actor: actorOf(agentId), sessionId })).isNone()).toBe(true);
     });
   });

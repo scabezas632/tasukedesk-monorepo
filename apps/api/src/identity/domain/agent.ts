@@ -77,11 +77,19 @@ export const AGENT_PREFERENCES_UPDATED = 'identity.agent-preferences-updated';
 const PROVIDER = /^[a-z][a-z0-9-]{1,31}$/; // a slug: also keeps the provider free of personal data
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 const MAX_TEXT = 255;
-// C0 and C1 control characters (line breaks and tabs included) and Unicode format characters (category Cf: bidi overrides and isolates, zero-width
-// characters, the byte order mark): a display name is one line of text that reaches the customer's sender line (ADR-0048), and a provider's claim
-// (ADR-0102 §3.2) must not be able to reorder or hide what the customer reads there.
+// C0 and C1 control characters (line breaks and tabs included) and the invisibles that can spoof what a reader sees: the bidi controls (U+061C, U+200E,
+// U+200F, U+202A-U+202E, U+2066-U+2069), the zero-width space (U+200B), the word joiner (U+2060) and the byte order mark (U+FEFF). A display name is one
+// line of text that reaches the customer's sender line (ADR-0048), and a provider's claim (ADR-0102 §3.2) must not be able to reorder or hide what the
+// customer reads there. The other format characters stay valid on purpose: ZWNJ and ZWJ (U+200C, U+200D) spell Persian and Indic names and join emoji,
+// and the soft hyphen (U+00AD) only marks where a word may break.
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\p{Cf}]/u;
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u;
+
+/** ADR-0102 §3: whether `name`, once trimmed, may be an agent's display name. The one rule of a registration, a provisioning and a rename. */
+export function isValidDisplayName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed !== '' && trimmed.length <= MAX_TEXT && !CONTROL_CHARACTERS.test(trimmed);
+}
 
 /**
  * Aggregate of the identity context (ADR-0017): linked identities, one role per product and the platform
@@ -98,7 +106,7 @@ export class Agent extends AggregateRoot<string> {
 
   static register(input: RegisterAgentInput, ctx: DomainContext): Result<Agent, InvalidAgentDataError> {
     const displayName = input.displayName.trim();
-    if (displayName === '' || displayName.length > MAX_TEXT) return Err(new InvalidAgentDataError('displayName'));
+    if (!isValidDisplayName(displayName)) return Err(new InvalidAgentDataError('displayName'));
     const email = input.email?.trim().toLowerCase() ?? null;
     if (email !== null && (!EMAIL.test(email) || email.length > MAX_TEXT)) return Err(new InvalidAgentDataError('email'));
     const tenantAdmin = input.tenantAdmin === true;
@@ -205,7 +213,7 @@ export class Agent extends AggregateRoot<string> {
    */
   rename(displayName: string, origin: RenameOrigin, ctx: DomainContext): Result<void, InvalidAgentDataError> {
     const name = displayName.trim();
-    if (name === '' || name.length > MAX_TEXT || CONTROL_CHARACTERS.test(name)) return Err(new InvalidAgentDataError('displayName'));
+    if (!isValidDisplayName(name)) return Err(new InvalidAgentDataError('displayName'));
     if (name === this.state.displayName) return Ok(undefined);
     this.state = { ...this.state, displayName: name };
     this.emit(AGENT_RENAMED, 'renamedBy' in origin ? { renamedBy: origin.renamedBy } : { provider: origin.provider }, ctx);

@@ -141,13 +141,51 @@ describe('Agent profile (ADR-0102)', () => {
       ['a right-to-left override (U+202E)', 'Ada\u202Eecalevol'],
       ['a bidi isolate (U+2066)', 'Ada\u2066Lovelace'],
       ['a zero-width space (U+200B)', 'Ada\u200BLovelace'],
-      ['a zero-width joiner (U+200D)', 'Ada\u200DLovelace'],
+      ['a left-to-right mark (U+200E)', 'Ada\u200ELovelace'],
+      ['an Arabic letter mark (U+061C)', 'Ada\u061CLovelace'],
+      ['a left-to-right embedding (U+202A)', 'Ada\u202ALovelace'],
+      ['a pop directional isolate (U+2069)', 'Ada\u2069Lovelace'],
+      ['a word joiner (U+2060)', 'Ada\u2060Lovelace'],
       ['a byte order mark inside the name (U+FEFF; trim drops one at either end)', 'Ada\uFEFFLovelace'],
     ])('refuses %s and keeps the name', (_, name) => {
       const agent = registered();
       expect(expectErr(agent.rename(name, { renamedBy: ADMIN }, ctx), InvalidAgentDataError).field).toBe('displayName');
       expect(agent.toSnapshot().displayName).toBe('Ada');
       expect(events(agent)).toEqual([]);
+    });
+  });
+
+  describe('display name at registration (ADR-0102 §3: the same rule as a rename)', () => {
+    const IDENTITY = { provider: 'acme-sso', subject: 'subject-1' };
+    it.each([
+      ['a control character', 'Ada\u0007'],
+      ['a line break', 'Ada\nLovelace'],
+      ['a C1 control character', 'Ada\u0085'],
+      ['a right-to-left override (U+202E)', 'Ada\u202Eecalevol'],
+      ['a zero-width space (U+200B)', 'Ada\u200BLovelace'],
+      ['a byte order mark inside the name (U+FEFF)', 'Ada\uFEFFLovelace'],
+    ])('refuses to register or provision an agent whose name holds %s', (_, name) => {
+      expect(expectErr(Agent.register({ displayName: name }, ctx), InvalidAgentDataError).field).toBe('displayName');
+      expect(expectErr(Agent.provision({ displayName: name, identity: IDENTITY }, ctx), InvalidAgentDataError).field).toBe('displayName');
+    });
+
+    it('still registers a name with letters of any script and inner spaces', () => {
+      expect(expectOk(Agent.register({ displayName: '  José Ñúñez 李  ' }, ctx)).toSnapshot().displayName).toBe('José Ñúñez 李');
+    });
+  });
+
+  describe('display names that must stay valid (R3-cf-names: only spoofing invisibles are refused)', () => {
+    it.each([
+      ['a zero-width non-joiner in Persian (U+200C)', 'می\u200Cخواهم'],
+      ['an emoji zero-width joiner sequence (U+200D)', 'Ada \u{1F469}\u200D\u{1F4BB}'],
+      ['a soft hyphen (U+00AD)', 'Ada Love\u00ADlace'],
+      ['a Devanagari conjunct with a zero-width joiner', 'क्\u200Dष'],
+    ])('accepts %s at registration, provisioning and rename', (_, name) => {
+      expect(expectOk(Agent.register({ displayName: name }, ctx)).toSnapshot().displayName).toBe(name);
+      expect(expectOk(Agent.provision({ displayName: name, identity: { provider: 'acme-sso', subject: 'subject-1' } }, ctx)).toSnapshot().displayName).toBe(name);
+      const agent = registered();
+      expectOk(agent.rename(name, { renamedBy: ADMIN }, ctx));
+      expect(agent.toSnapshot().displayName).toBe(name);
     });
   });
 

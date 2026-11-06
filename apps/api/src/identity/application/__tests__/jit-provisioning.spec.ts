@@ -126,6 +126,16 @@ describe('JIT provisioning (ADR-0046 §13)', () => {
     expect(stored()[0]?.displayName).toBe('grace');
   });
 
+  // ADR-0102 §3: a name claim the agent could not be renamed to (a control or format character) is no name either; nor is such an e-mail local part.
+  it.each([
+    ['a right-to-left override', { name: 'Grace\u202EreppoH' }, 'grace'],
+    ['a line break', { name: 'Grace\nHopper' }, 'grace'],
+    ['a zero-width space in the name and the local part', { name: 'Grace\u200B', email: 'gr\u200Bace@acme.example.com' }, 'acme-entra'],
+  ])('names the agent after the next fallback when the name claim holds %s', async (_, overrides, expected) => {
+    await signIn(provider(), claims(overrides));
+    expect(stored()[0]?.displayName).toBe(expected);
+  });
+
   // F51 (c): every outcome of JIT says why in the log, a constant and the provider only (never the e-mail or the name); what is not expected is no refusal.
   it.each<[string, () => Promise<unknown>, string]>([
     ['a provisioning', () => signIn(provider(), claims()), 'PROVISIONED'],
