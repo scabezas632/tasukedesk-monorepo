@@ -35,10 +35,10 @@ import {
   AVATAR_IMAGE_NORMALIZER,
   PROVIDER_PICTURE_FETCHER,
 } from './identity.tokens.js';
+import { GridFsAgentAvatarStore } from './infrastructure/avatars/gridfs-agent-avatar.store.js';
 import { GuardedProviderPictureFetcher } from './infrastructure/avatars/guarded-provider-picture.fetcher.js';
 import { S3AgentAvatarStore } from './infrastructure/avatars/s3-agent-avatar.store.js';
 import { SharpAvatarImageNormalizer } from './infrastructure/avatars/sharp-avatar-image.normalizer.js';
-import { UnavailableAgentAvatarStore } from './infrastructure/avatars/unavailable-agent-avatar.store.js';
 import { EraseDeactivatedAgentProfileHandler } from './infrastructure/messaging/erase-deactivated-agent-profile.handler.js';
 import { AgentAvatarCleanupSchema } from './infrastructure/persistence/agent-avatar-cleanup.schema.js';
 import type { AgentAvatarCleanupDoc } from './infrastructure/persistence/agent-avatar-cleanup.schema.js';
@@ -47,10 +47,10 @@ import { SweepOrphanAvatarsTaskHandler } from './infrastructure/scheduling/sweep
 
 /**
  * ADR-0102 §2.4: the avatars live where `ATTACHMENT_STORE` puts the attachments, in a space of their own. S3 reuses the attachments' bucket, region, prefix, KMS
- * key and endpoint (the same IRSA role reaches `<prefix>/*`). GridFS has no adapter yet: until it does, the store is unavailable (no endpoint writes an image yet).
+ * key and endpoint (the same IRSA role reaches `<prefix>/*`); GridFS uses the `agent_avatars` bucket of the organization's database.
  */
-export function agentAvatarStoreOf(config: ConfigType<typeof attachmentsConfig>): AgentAvatarStore {
-  if (config.store !== 's3' || config.s3 === undefined) return new UnavailableAgentAvatarStore();
+export function agentAvatarStoreOf(config: ConfigType<typeof attachmentsConfig>, models: TenantModels): AgentAvatarStore {
+  if (config.store !== 's3' || config.s3 === undefined) return new GridFsAgentAvatarStore(models);
   const s3 = config.s3;
   const client = new S3Client({ region: s3.region, ...(s3.endpoint === undefined ? {} : { endpoint: s3.endpoint, forcePathStyle: true }) });
   return new S3AgentAvatarStore(client, { bucket: s3.bucket, prefix: s3.prefix, ...(s3.kmsKeyId === undefined ? {} : { kmsKeyId: s3.kmsKeyId }) });
@@ -75,7 +75,7 @@ export class AgentProfileRegistration implements OnModuleInit {
 type AvatarUseCase = typeof RemoveOwnAvatar | typeof RemoveAgentAvatar;
 
 export const AGENT_PROFILE_PROVIDERS: Provider[] = [
-  { provide: AGENT_AVATAR_STORE, useFactory: agentAvatarStoreOf, inject: [attachmentsConfig.KEY] },
+  { provide: AGENT_AVATAR_STORE, useFactory: agentAvatarStoreOf, inject: [attachmentsConfig.KEY, TENANT_MODELS] },
   { provide: AVATAR_IMAGE_NORMALIZER, useFactory: (): AvatarImageNormalizer => new SharpAvatarImageNormalizer() },
   { provide: PROVIDER_PICTURE_FETCHER, useFactory: (): ProviderPictureFetcher => new GuardedProviderPictureFetcher(new NestAppLogger('ProviderPictureFetcher')) },
   {

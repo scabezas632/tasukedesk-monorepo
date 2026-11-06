@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Connection } from 'mongoose';
 import type { TenantId } from '../src/shared/kernel/tenant-id.js';
+import type { AgentAvatarStore } from '../src/identity/application/ports/agent-avatars.js';
+import { AGENT_AVATAR_STORE } from '../src/identity/identity.tokens.js';
 import type { AttachmentStore } from '../src/ticketing/application/ports/attachment.store.js';
 import { ATTACHMENT_STORE } from '../src/ticketing/ticketing.tokens.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -47,6 +49,11 @@ const INDEX_ALLOWLIST: readonly AllowedIndex[] = [
   ...['attachment_contents.files', 'attachment_contents.chunks'].map(idIndexOf),
   { collection: 'attachment_contents.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is the attachment id, never read without the tenant.' },
   { collection: 'attachment_contents.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
+  // The GridFS content of the agents' images (ADR-0102 §2.4): the same driver indexes; every file carries metadata.tenantId and the adapter (a listed exception of
+  // the chokepoint) asks for it with the file name on every read and delete.
+  ...['agent_avatars.files', 'agent_avatars.chunks'].map(idIndexOf),
+  { collection: 'agent_avatars.files', key: '{"filename":1,"uploadDate":1}', reason: 'Created by the GridFS driver; the file name is ids only, never read without the tenant.' },
+  { collection: 'agent_avatars.chunks', key: '{"files_id":1,"n":1}', reason: 'Created by the GridFS driver to read a file in order; reached only through a file of the tenant.' },
   // ADR-0079 §4: an item of a Zendesk import run keeps the driver's ObjectId; it is reached by its run and Zendesk id, through indexes that lead with tenantId.
   { collection: 'zendesk_import_items', key: ID_KEY, reason: 'The _id index MongoDB creates: an item is never read by its own id, only by tenant, run and Zendesk id.' },
   { collection: 'counters', key: ID_KEY, reason: 'The key of a ticket counter is the string `{tenantId}:{prefix}` (counterKey): it embeds the tenant first.' },
@@ -123,6 +130,10 @@ describe.each<[string, 'SHARED' | 'DATABASE']>([
       const key = { tenantId, attachmentId: randomUUID() };
       await store.put(key, [Buffer.from('audit')], { contentType: 'text/plain' });
       await store.delete(key);
+      const avatars = testApp.app.get<AgentAvatarStore>(AGENT_AVATAR_STORE, { strict: false });
+      const avatar = { tenantId, agentId: randomUUID(), version: 1 };
+      await avatars.put(avatar, { webp256: Uint8Array.of(1), webp64: Uint8Array.of(2) });
+      await avatars.delete(avatar);
     };
     if (location === 'SHARED') {
       await storeOnce(TEST_TENANT_ID);
