@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
 import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
+import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
 
@@ -17,7 +19,13 @@ const { data: setup } = useFetch('/api/setup', { key: 'installation-setup', $fet
 /** Set by the handler of the API's answers when a session ended behind the panel (a 401): the page says so, and Tasu rests instead of waving. Read once: the next visit greets again. */
 const endedState = useState('session-ended', () => false);
 const endedOnArrival = endedState.value;
-onMounted(() => (endedState.value = false));
+/** Proposal 6: set by `leavePanel` when the agent signed out from the panel; in memory only, so a link cannot fake it and a reload drops it. Read once, like the one above. */
+const signedOutState = useState('signed-out', () => false);
+const signedOutOnArrival = signedOutState.value;
+onMounted(() => {
+  endedState.value = false;
+  signedOutState.value = false;
+});
 
 /** The reason a login failed, as a code the BFF put in the query; only codes with copy are shown, anything else reads as unknown. */
 const failure = computed(() => {
@@ -29,19 +37,21 @@ const failure = computed(() => {
 });
 /** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
 const ended = computed(() => endedOnArrival && failure.value === undefined);
+/** «Cerraste sesión» gives way to both: a reason in the query and a session the API ended say more than the agent's own sign-out. */
+const signedOut = computed(() => signedOutOnArrival && failure.value === undefined && !ended.value);
 /** T18: the page a signed-out agent was going to (with the fragment the browser kept), handed to the BFF when a provider is chosen; the BFF checks it and seals it with the sign-in. */
 const startHref = (provider: string): string => providerLoginHref(provider, route.query.returnTo, route.hash);
 
-/** Tasu waves on the plain sign-in, rests when the session ended and fixes when a sign-in failed (DESIGN.md, Tasu moments). */
-const pose = computed<TasuPose>(() => (failure.value !== undefined ? 'fixing' : ended.value ? 'resting' : 'hello'));
-const tasuAlt = computed(() => (pose.value === 'hello' ? t('auth.login.hello') : pose.value === 'resting' ? t('auth.login.endedTitle') : ''));
+/** Tasu waves on the plain sign-in, rests when the session ended or the agent signed out, and fixes when a sign-in failed (DESIGN.md, Tasu moments). */
+const pose = computed<TasuPose>(() => (failure.value !== undefined ? 'fixing' : ended.value || signedOut.value ? 'resting' : 'hello'));
+const tasuAlt = computed(() => (pose.value === 'hello' ? t('auth.login.hello') : ended.value ? t('auth.login.endedTitle') : '')); // after a sign-out the notice beside it says the moment
 /**
  * The greeting of the hour, only on the plain sign-in. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
  * a change of theme does not draw again.
  */
 const greeting = ref<string>();
 onMounted(() => (greeting.value = greetingKey(new Date(), Math.random)));
-const greetingText = computed(() => (greeting.value === undefined || failure.value !== undefined || ended.value ? undefined : t(greeting.value)));
+const greetingText = computed(() => (greeting.value === undefined || failure.value !== undefined || ended.value || signedOut.value ? undefined : t(greeting.value)));
 </script>
 
 <template>
@@ -65,6 +75,15 @@ const greetingText = computed(() => (greeting.value === undefined || failure.val
         data-part="ended"
       >
         {{ t('auth.login.endedText') }}
+      </UiNotice>
+      <UiNotice
+        v-if="signedOut"
+        tone="success"
+        :title="t('auth.logout.doneTitle')"
+        silent
+        data-part="signed-out"
+      >
+        {{ t('auth.logout.doneText') }}
       </UiNotice>
       <UiNotice
         v-if="failure"

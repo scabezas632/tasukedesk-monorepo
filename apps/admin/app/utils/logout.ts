@@ -23,6 +23,8 @@ export interface LeavePanelDeps {
   readonly api: Api;
   /** Forgets everything the client holds for the agent (tickets, directory, workspace): see `forgetAgentData`. */
   readonly forgetAgentData: () => void;
+  /** Tells the login page the agent signed out (proposal 6); `markSignedOut` below unless a test names its own. */
+  readonly markSignedOut?: () => void;
   /** Re-reads the session from the server (`useUserSession().fetch`): the client keeps its own copy, which the auth middleware trusts. */
   readonly refreshSession: () => Promise<unknown>;
   readonly navigate: (path: string) => unknown;
@@ -31,8 +33,17 @@ export interface LeavePanelDeps {
 }
 
 /**
+ * Proposal 6: the flag the login page reads to say «Cerraste sesión». In memory (`useState`), never in the address, so a link cannot fake it and a reload drops it. Called after the awaits of
+ * `leavePanel`, which is safe in the browser: the client keeps the Nuxt app as its context once the plugins ran.
+ */
+export function markSignedOut(): void {
+  useState('signed-out', () => false).value = true;
+}
+
+/**
  * The sign-out of the shell. When the session is over, by logout or because it had already ended (a 401), the client forgets the tickets it holds, re-reads its session (the server cleared the
- * cookie; the cached copy would still say "logged in" and the auth middleware would send the user straight back) and goes to the login page (unless a 401 already sent it there; a copy that cannot be re-read does not stop it). `stayed`: the sign-out failed and the agent is still
+ * cookie; the cached copy would still say "logged in" and the auth middleware would send the user straight back) and goes to the login page (unless a 401 already sent it there; a copy that cannot be re-read does not stop it). Right before
+ * going, it marks the sign-out, so that page says «Cerraste sesión»; when a 401 already took the user there, that page says the session ended instead. `stayed`: the sign-out failed and the agent is still
  * signed in.
  */
 export async function leavePanel(deps: LeavePanelDeps): Promise<'left' | 'stayed'> {
@@ -43,6 +54,12 @@ export async function leavePanel(deps: LeavePanelDeps): Promise<'left' | 'stayed
   } catch {
     // The server ended the session; what the client cannot re-read is only its own copy, and the login page does not depend on it.
   }
-  if (deps.currentPath() !== '/login') await deps.navigate('/login');
+  if (deps.currentPath() === '/login') return 'left';
+  try {
+    (deps.markSignedOut ?? markSignedOut)();
+  } catch {
+    // The notice is a courtesy: without it the login page greets as on any visit, and the agent is signed out all the same.
+  }
+  await deps.navigate('/login');
   return 'left';
 }

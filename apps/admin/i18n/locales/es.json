@@ -40,7 +40,9 @@
       }
     },
     "logout": {
-      "action": "Cerrar sesión"
+      "action": "Cerrar sesión",
+      "doneTitle": "Cerraste sesión",
+      "doneText": "Si usas un equipo compartido, cierra también la sesión de tu proveedor de identidad."
     },
     "invitation": {
       "title": "Vincular tu cuenta",
@@ -273,6 +275,19 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Solo se agregan etiquetas activas del producto.",
     "COMPANY_TAG_LIMIT_REACHED": "Una empresa tiene como máximo 50 etiquetas en cada producto.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "La regla nombra una etiqueta que ya no está activa. Elige una etiqueta activa."
+  },
+  "errorPage": {
+    "notFound": {
+      "title": "No encontramos esta página",
+      "text": "La dirección puede estar mal escrita, o la página ya no existe."
+    },
+    "failed": {
+      "title": "Algo falló al mostrar esta página",
+      "text": "No es algo que hayas hecho tú. Vuelve a intentarlo; si se repite, avisa a quien administra Tasuke Desk."
+    },
+    "code": "Error {status}",
+    "toInbox": "Ir a la bandeja",
+    "toLogin": "Ir a iniciar sesión"
   },
   "tickets": {
     "priority": {

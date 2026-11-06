@@ -29,6 +29,7 @@ describe('leaving the panel', () => {
       deps: {
         api: (url: string, options: { method: 'POST' }) => (calls.push('api'), api(url, options)),
         forgetAgentData: () => void calls.push('clear'),
+        markSignedOut: () => void calls.push('signed out'),
         refreshSession: () => (calls.push('refresh'), options.refresh?.() ?? Promise.resolve()),
         navigate: (path: string) => (calls.push(`go ${path}`), Promise.resolve()),
         currentPath: () => options.path ?? '/inbox',
@@ -36,19 +37,19 @@ describe('leaving the panel', () => {
     };
   };
 
-  it('clears what the client remembers, refreshes its copy of the session and goes to the login page, in that order, when the BFF ended the session', async () => {
+  it('clears what the client remembers, refreshes its copy of the session, tells the login page the agent signed out and goes there, in that order, when the BFF ended the session', async () => {
     const { calls, deps: d } = deps(vi.fn<ApiFn>().mockResolvedValue(undefined));
     expect(await leavePanel(d)).toBe('left');
-    expect(calls).toEqual(['api', 'clear', 'refresh', 'go /login']);
+    expect(calls).toEqual(['api', 'clear', 'refresh', 'signed out', 'go /login']);
   });
 
   it('does the same when the session had already ended (a 401): the cached session is refreshed, not trusted', async () => {
     const { calls, deps: d } = deps(vi.fn<ApiFn>().mockRejectedValue({ statusCode: 401 }));
     expect(await leavePanel(d)).toBe('left');
-    expect(calls).toEqual(['api', 'clear', 'refresh', 'go /login']);
+    expect(calls).toEqual(['api', 'clear', 'refresh', 'signed out', 'go /login']);
   });
 
-  it('does not navigate a second time when the answer of the BFF already sent the user to the login page (the interceptor of a 401 does)', async () => {
+  it('neither navigates a second time nor marks the sign-out when the answer of the BFF already sent the user to the login page (the interceptor of a 401 does, and that page says the session ended)', async () => {
     const { calls, deps: d } = deps(vi.fn<ApiFn>().mockRejectedValue({ statusCode: 401 }), { path: '/login' });
     expect(await leavePanel(d)).toBe('left');
     expect(calls).toEqual(['api', 'clear', 'refresh']);
@@ -57,7 +58,14 @@ describe('leaving the panel', () => {
   it('still goes to the login page, and does not throw, when the client cannot re-read its session: the server ended it, which is what matters', async () => {
     const { calls, deps: d } = deps(vi.fn<ApiFn>().mockResolvedValue(undefined), { refresh: () => Promise.reject(new Error('offline')) });
     expect(await leavePanel(d)).toBe('left');
-    expect(calls).toEqual(['api', 'clear', 'refresh', 'go /login']);
+    expect(calls).toEqual(['api', 'clear', 'refresh', 'signed out', 'go /login']);
+  });
+
+  it('still goes to the login page when the sign-out cannot be marked: the notice is a courtesy, the navigation is not', async () => {
+    const { calls, deps: d } = deps(vi.fn<ApiFn>().mockResolvedValue(undefined));
+    const failing = { ...d, markSignedOut: () => { calls.push('signed out'); throw new Error('no Nuxt app'); } };
+    expect(await leavePanel(failing)).toBe('left');
+    expect(calls).toEqual(['api', 'clear', 'refresh', 'signed out', 'go /login']);
   });
 
   it('stays, touching nothing, when the network or the server failed: the user is still signed in', async () => {

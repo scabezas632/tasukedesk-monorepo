@@ -57,6 +57,23 @@ test.describe('signing in through the identity provider', () => {
       await expect(page).toHaveURL(/\/login$/);
       expect((await page.request.get('/api/me')).status()).toBe(401);
     });
+
+    await test.step('the login page says the agent signed out, with what is left on a shared computer, and Tasu rests (proposal 6)', async () => {
+      const notice = page.locator('[data-part="signed-out"]');
+      await expect(notice).toContainText(message('auth.logout.doneTitle'));
+      await expect(notice).toContainText(message('auth.logout.doneText'));
+      await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-resting.webp');
+      await expect(page.locator('[data-part="greeting"]'), 'no greeting with it').toHaveCount(0);
+      await expect(page, 'nothing in the address could fake it').toHaveURL((url) => url.search === '');
+    });
+
+    await test.step('a reload drops it: the next visit greets again', async () => {
+      await page.reload();
+      await expect(page.getByRole('heading', { name: message('auth.login.title') })).toBeVisible();
+      await expect(page.locator('[data-part="greeting"]')).toHaveText(GREETINGS);
+      await expect(page.locator('[data-part="signed-out"]')).toHaveCount(0);
+      await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-hello.webp');
+    });
   });
 
   test('a signed-out agent opening a deep link lands on it after signing in, with its product and fragment (T18) @critical', async ({ page }) => {

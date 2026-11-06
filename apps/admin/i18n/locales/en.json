@@ -40,7 +40,9 @@
       }
     },
     "logout": {
-      "action": "Sign out"
+      "action": "Sign out",
+      "doneTitle": "You signed out",
+      "doneText": "If you use a shared computer, also sign out of your identity provider."
     },
     "invitation": {
       "title": "Link your account",
@@ -273,6 +275,19 @@
     "COMPANY_TAG_NOT_AVAILABLE": "Only active tags of the product can be added.",
     "COMPANY_TAG_LIMIT_REACHED": "A company has at most 50 tags in each product.",
     "AUTOMATION_RULE_TAG_UNAVAILABLE": "The rule names a tag that is no longer active. Choose an active tag."
+  },
+  "errorPage": {
+    "notFound": {
+      "title": "We could not find this page",
+      "text": "The address may be mistyped, or the page no longer exists."
+    },
+    "failed": {
+      "title": "Something went wrong showing this page",
+      "text": "It is nothing you did. Try again; if it happens again, tell whoever administers Tasuke Desk."
+    },
+    "code": "Error {status}",
+    "toInbox": "Go to the inbox",
+    "toLogin": "Go to sign in"
   },
   "tickets": {
     "priority": {
