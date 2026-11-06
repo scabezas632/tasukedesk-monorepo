@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AgentNotification, NOTIFICATION_RETENTION_DAYS } from '../agent-notification.js';
+import { PROFILE_NOTIFICATION_KINDS } from '../../../identity/domain/agent-preferences.js';
+import { AgentNotification, NOTIFICATION_RETENTION_DAYS, NotificationKind } from '../agent-notification.js';
 
 const AT = new Date('2026-10-13T10:00:00.000Z');
 const input = {
@@ -33,5 +34,17 @@ describe('AgentNotification', () => {
     const read = AgentNotification.markRead(AgentNotification.create(input, AT), later);
     expect(read.readAt).toEqual(later);
     expect(AgentNotification.markRead(read, new Date(later.getTime() + 60_000)).readAt).toEqual(later);
+  });
+
+  it('tells an agent their display name changed without a ticket and without the name (ADR-0102 §3.6): only the provider, or none for an admin', () => {
+    const notice = AgentNotification.create({ ...input, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, rename: { provider: 'acme-entra' } }, AT);
+    expect(notice).toMatchObject({ kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, rename: { provider: 'acme-entra' } });
+  });
+});
+
+// The identity context mirrors the kinds as strings (its domain imports nothing of another context): the two lists are one.
+describe('the kinds an agent configures in the profile (ADR-0102 §6)', () => {
+  it('are exactly the kinds of notice there are', () => {
+    expect([...PROFILE_NOTIFICATION_KINDS].sort()).toEqual(Object.values(NotificationKind).sort());
   });
 });

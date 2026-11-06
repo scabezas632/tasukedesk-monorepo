@@ -91,6 +91,20 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     ]);
   });
 
+  it('keeps a notice without a ticket (AGENT_RENAMED, ADR-0102 §3.6) and leaves it out of the ticket reads of the bell until /v1 can carry it', async () => {
+    const renamed = AgentNotification.create({ id: id(40), recipientId: ADA, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: 'acme-entra' }, sourceEventId: event(40) }, AT);
+    await store.add(renamed);
+    await store.add(noticeOf(1));
+    const found = await store.findOf(ADA, id(40));
+    expect(found.isSome() && found.unwrap()).toEqual(renamed);
+    expect((await store.page({ recipientId: ADA, limit: 10 })).map((row) => row.id)).toEqual([id(1)]);
+    expect(await store.unreadTicketIds(ADA, 10)).toEqual([ticket(1)]);
+    const byAdmin = AgentNotification.create({ ...renamed, id: id(41), sourceEventId: event(41), rename: { provider: null } }, AT);
+    await store.add(byAdmin);
+    const admin = await store.findOf(ADA, id(41));
+    expect(admin.isSome() && admin.unwrap().rename).toEqual({ provider: null });
+  });
+
   it('keeps one notice per recipient and event: the same event again changes nothing, another recipient gets their own', async () => {
     await store.add(noticeOf(1));
     await store.add(noticeOf(2, ADA, 1, 1)); // same recipient, same event, another id

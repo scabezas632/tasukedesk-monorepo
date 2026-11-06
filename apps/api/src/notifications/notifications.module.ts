@@ -36,6 +36,8 @@ import { NotifyAgents } from './application/notify-agents.js';
 import type { NotifiedTicketDirectory } from './application/ports/notified-ticket.directory.js';
 import { MyNotificationsController } from './infrastructure/http/my-notifications.controller.js';
 import { AgentNotificationsHandler } from './infrastructure/messaging/agent-notifications.handler.js';
+import { AgentRenamedNotificationsHandler } from './infrastructure/messaging/agent-renamed-notifications.handler.js';
+import { NotifyRenamedAgent } from './application/notify-renamed-agent.js';
 import { AgentNotificationSchema } from './infrastructure/persistence/agent-notification.schema.js';
 import type { AgentNotificationDoc } from './infrastructure/persistence/agent-notification.schema.js';
 import { MongoAgentNotifications } from './infrastructure/persistence/mongo-agent-notifications.js';
@@ -47,10 +49,13 @@ class NotificationHandlerRegistration implements OnModuleInit {
   constructor(
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
+    @Inject(NotifyRenamedAgent) private readonly notifyRenamed: NotifyRenamedAgent,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new AgentNotificationsHandler(this.notify));
+    // ADR-0102 §3.6: identity's rename, to the renamed agent alone.
+    this.registry.register(new AgentRenamedNotificationsHandler(this.notifyRenamed));
   }
 }
 
@@ -81,6 +86,11 @@ class NotificationHandlerRegistration implements OnModuleInit {
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, clock: Clock, ids: IdGenerator, teams: EscalationTeamDirectory, access: AgentProductAccessQuery) =>
         new NotifyAgents({ notifications, tickets, policy: new NotificationPolicy(), clock, ids, supervisors: new TeamHelpDeskSupervisors(teams, access) }),
       inject: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
+    },
+    {
+      provide: NotifyRenamedAgent,
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator) => new NotifyRenamedAgent({ notifications, clock, ids }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR],
     },
     // ADR-0085 §3: the notice of a rule to agents, for the automations engine.
     {

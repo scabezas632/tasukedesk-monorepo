@@ -26,22 +26,30 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
   kind: doc.kind as NotificationKind, // written from a NotificationKind
-  ticketId: fromBinary(doc.ticketId),
-  ticketNumber: doc.ticketNumber,
-  productId: fromBinary(doc.productId),
+  ticketId: doc.ticketId == null ? null : fromBinary(doc.ticketId),
+  ticketNumber: doc.ticketNumber ?? null,
+  productId: doc.productId == null ? null : fromBinary(doc.productId),
   slaClock: NOTIFICATION_SLA_CLOCKS.includes(doc.slaClock as NotificationSlaClock) ? (doc.slaClock as NotificationSlaClock) : null,
   bounceCode: NOTIFICATION_BOUNCE_CODES.includes(doc.bounceCode as NotificationBounceCode) ? (doc.bounceCode as NotificationBounceCode) : null,
   ...(doc.automation === undefined || doc.automation === null ? {} : { automation: { ruleId: fromBinary(doc.automation.ruleId), ruleName: doc.automation.ruleName, text: doc.automation.text } }),
   satisfactionRating: doc.satisfactionRating ?? null,
   ...scaleOf(doc),
+  ...(doc.rename == null ? {} : { rename: { provider: doc.rename.provider ?? null } }),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
   expiresAt: doc.expiresAt,
 });
 
+/**
+ * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`) has none, and `/v1/me/notifications` cannot carry it yet (its ticket
+ * fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one.
+ */
+const ON_A_TICKET = { ticketId: { $ne: null } } as const;
+
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
   const { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation, satisfactionRating, satisfactionScale, createdAt, readAt } = toDomain(doc);
+  if (ticketId === null || ticketNumber === null || productId === null) throw new Error('A notice without a ticket reached the rows of the bell');
   return { id, kind, ticketId, ticketNumber, productId, slaClock, bounceCode, automation: automation ?? null, satisfactionRating, ...(satisfactionScale == null ? {} : { satisfactionScale }), createdAt, readAt };
 };
 
@@ -67,14 +75,15 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
         $setOnInsert: {
           _id: toBinary(notice.id),
           kind: notice.kind,
-          ticketId: toBinary(notice.ticketId),
+          ticketId: notice.ticketId === null ? null : toBinary(notice.ticketId),
           ticketNumber: notice.ticketNumber,
-          productId: toBinary(notice.productId),
+          productId: notice.productId === null ? null : toBinary(notice.productId),
           slaClock: notice.slaClock,
           bounceCode: notice.bounceCode,
           automation: notice.automation === undefined || notice.automation === null ? null : { ruleId: toBinary(notice.automation.ruleId), ruleName: notice.automation.ruleName, text: notice.automation.text },
           satisfactionRating: notice.satisfactionRating,
           satisfactionScale: notice.satisfactionScale ?? null,
+          rename: notice.rename === undefined || notice.rename === null ? null : { provider: notice.rename.provider },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,
@@ -107,7 +116,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
     const recipient = binaryOf(criteria.recipientId);
     const after = criteria.after === undefined ? undefined : binaryOf(criteria.after);
     if (recipient === undefined || (criteria.after !== undefined && after === undefined)) return [];
-    const filter = after === undefined ? { recipientId: recipient } : { recipientId: recipient, _id: { $lt: after } };
+    const filter = after === undefined ? { recipientId: recipient, ...ON_A_TICKET } : { recipientId: recipient, ...ON_A_TICKET, _id: { $lt: after } };
     const docs = await this.notices.driver.find(filter, { sort: { _id: -1 }, limit: criteria.limit });
     return docs.map(rowOf);
   }
@@ -116,8 +125,8 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
     const recipient = binaryOf(recipientId);
     if (recipient === undefined) return [];
     // Newest first (ids are UUIDv7): a ticket ranks by its newest unread notice. A bounded read: a few notices per ticket, at most.
-    const docs = await this.notices.driver.find({ recipientId: recipient, readAt: null }, { projection: { ticketId: 1 }, sort: { _id: -1 }, limit: limit * UNREAD_SCAN_FACTOR });
-    return [...new Set(docs.map((doc) => fromBinary(doc.ticketId)))].slice(0, limit);
+    const docs = await this.notices.driver.find({ recipientId: recipient, readAt: null, ...ON_A_TICKET }, { projection: { ticketId: 1 }, sort: { _id: -1 }, limit: limit * UNREAD_SCAN_FACTOR });
+    return [...new Set(docs.flatMap((doc) => (doc.ticketId === null ? [] : [fromBinary(doc.ticketId)])))].slice(0, limit);
   }
 
   async countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number> {

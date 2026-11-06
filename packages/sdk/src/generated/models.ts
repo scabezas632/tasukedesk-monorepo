@@ -238,6 +238,7 @@ export const NotificationKind = {
   REPLY_BOUNCED: 'REPLY_BOUNCED',
   AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
+  AGENT_RENAMED: 'AGENT_RENAMED',
 } as const;
 
 export type SatisfactionScale = typeof SatisfactionScale[keyof typeof SatisfactionScale];

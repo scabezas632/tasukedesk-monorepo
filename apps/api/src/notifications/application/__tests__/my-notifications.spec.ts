@@ -141,6 +141,13 @@ describe('the personal notices of an agent', () => {
       expect(page.unreadCount).toBe(1);
     });
 
+    it('marks read a notice about the agent (AGENT_RENAMED: no ticket to see, ADR-0102 §3.6), which the ticket list leaves out', async () => {
+      await store.add(AgentNotification.create({ id: noticeId(30), recipientId: ADA, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: 'acme-entra' }, sourceEventId: eventId(30) }, clock.now()));
+      expect(expectOk(await list.execute({ actor: ada })).items).toEqual([]);
+      expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(30) }));
+      expect(store.all().find((row) => row.id === noticeId(30))?.readAt).toEqual(clock.now());
+    });
+
     it('is idempotent: the first read instant is kept', async () => {
       await notice(1);
       expectOk(await markRead.execute({ actor: ada, notificationId: noticeId(1) }));

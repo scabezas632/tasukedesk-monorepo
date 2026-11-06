@@ -1180,10 +1180,13 @@
         "REPLY_BOUNCED": "A reply on {number} was not delivered",
         "AUTOMATION_NOTICE": "Automation on {number}",
         "SATISFACTION_LOW_RATING": "Low satisfaction rating on {number}",
+        "AGENT_RENAMED": "Your display name changed",
         "other": "News on {number}"
       },
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
       "lowRatingWith": "Low satisfaction rating ({rating}) on {number}",
+      "renamedThrough": "Your display name is now {name}, taken from {provider}",
+      "renamedByAdmin": "An administrator changed your display name to {name}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "Ticket {number} is at risk of breaching its first response",

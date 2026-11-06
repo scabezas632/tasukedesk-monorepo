@@ -29,6 +29,11 @@ export const NotificationKind = {
   AUTOMATION_NOTICE: 'AUTOMATION_NOTICE',
   /** ADR-0086 §7: a low satisfaction rating on a ticket the agent was assigned to when the survey was sent. */
   SATISFACTION_LOW_RATING: 'SATISFACTION_LOW_RATING',
+  /**
+   * ADR-0102 §3.6: the agent's display name changed (a sign-in through a trusted provider, or an admin). About the agent, not a ticket: it has no ticket, and it
+   * reaches only the renamed agent, outside the rules of the organization. `rename` says where the name came from; the bell words the CURRENT name itself.
+   */
+  AGENT_RENAMED: 'AGENT_RENAMED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -61,10 +66,11 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  readonly ticketId: string;
+  /** The ticket the notice is about; `null` only for a notice about the agent (`AGENT_RENAMED`), with `ticketNumber` and `productId`. */
+  readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
-  readonly ticketNumber: string;
-  readonly productId: string;
+  readonly ticketNumber: string | null;
+  readonly productId: string | null;
   /** The clock of an SLA notice (`SLA_AT_RISK`, `SLA_BREACHED`); `null` for every other kind. */
   readonly slaClock: NotificationSlaClock | null;
   /** Why the reply of a `REPLY_BOUNCED` notice bounced; `null` for every other kind. */
@@ -80,6 +86,12 @@ export interface NewAgentNotification {
   readonly satisfactionRating?: number | null;
   /** ADR-0086 §5: the scale of that rating (the bell says a thumbs-down as «bad», not «0»); absent for every other kind and on notices stored before it. */
   readonly satisfactionScale?: SatisfactionScale | null;
+  /** ADR-0102 §3.6: where the new name of an `AGENT_RENAMED` notice came from: the provider's slug, or `null` for an admin (never who). Absent for every other kind. */
+  readonly rename?: RenameNoticeFacts | null;
+}
+
+export interface RenameNoticeFacts {
+  readonly provider: string | null;
 }
 
 export interface AutomationNoticeFacts {

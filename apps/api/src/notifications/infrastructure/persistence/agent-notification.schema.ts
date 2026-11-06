@@ -9,9 +9,10 @@ export interface AgentNotificationDoc {
   tenantId: Binary;
   recipientId: Binary;
   kind: string;
-  ticketId: Binary;
-  ticketNumber: string;
-  productId: Binary;
+  /** `null` only on a notice about the agent (`AGENT_RENAMED`, ADR-0102 §3.6), with `ticketNumber` and `productId`. */
+  ticketId: Binary | null;
+  ticketNumber: string | null;
+  productId: Binary | null;
   /** The customer clock of an SLA notice (ADR-0058 §5); absent or null for the other kinds, and on notices stored before them. */
   slaClock?: string | null;
   /** The bounce code of a `REPLY_BOUNCED` notice (ADR-0061 §7); absent or null for the other kinds, and on notices stored before it. */
@@ -20,6 +21,8 @@ export interface AgentNotificationDoc {
   automation?: { ruleId: Binary; ruleName: string; text: string } | null;
   satisfactionRating?: number | null;
   satisfactionScale?: string | null;
+  /** ADR-0102 §3.6: where the name of an `AGENT_RENAMED` notice came from (a provider slug, `null` for an admin). Absent or null otherwise. */
+  rename?: { provider: string | null } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -33,14 +36,15 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     recipientId: { type: Schema.Types.UUID, required: true },
     kind: { type: String, required: true },
-    ticketId: { type: Schema.Types.UUID, required: true },
-    ticketNumber: { type: String, required: true },
-    productId: { type: Schema.Types.UUID, required: true },
+    ticketId: { type: Schema.Types.UUID, required: false, default: null },
+    ticketNumber: { type: String, required: false, default: null },
+    productId: { type: Schema.Types.UUID, required: false, default: null },
     slaClock: { type: String, required: false, default: null },
     bounceCode: { type: String, required: false, default: null },
     automation: { type: Schema.Types.Mixed, required: false, default: null },
     satisfactionRating: { type: Number, required: false, default: null },
     satisfactionScale: { type: String, required: false, default: null },
+    rename: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

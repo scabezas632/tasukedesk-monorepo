@@ -6419,7 +6419,8 @@
           "ESCALATION_SLA_BREACHED",
           "REPLY_BOUNCED",
           "AUTOMATION_NOTICE",
-          "SATISFACTION_LOW_RATING"
+          "SATISFACTION_LOW_RATING",
+          "AGENT_RENAMED"
         ],
         "type": "string"
       },

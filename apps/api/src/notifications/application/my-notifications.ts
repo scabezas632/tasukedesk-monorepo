@@ -122,7 +122,8 @@ export class MarkNotificationRead {
     const found = await this.deps.notices.findOf(actor.agentId, id);
     if (found.isNone()) return Err(new NotificationNotFoundError());
     const { ticketId } = found.unwrap();
-    if (!(await this.deps.tickets.visibleTo(actor, [ticketId])).has(ticketId)) return Err(new NotificationNotFoundError());
+    // A notice about the agent (no ticket, ADR-0102 §3.6) is theirs to read; one of a ticket only while they may still see it.
+    if (ticketId !== null && !(await this.deps.tickets.visibleTo(actor, [ticketId])).has(ticketId)) return Err(new NotificationNotFoundError());
     await this.deps.notices.markRead(actor.agentId, id, this.deps.clock.now());
     return Ok(undefined);
   }

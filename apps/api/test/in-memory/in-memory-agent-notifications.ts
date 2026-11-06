@@ -5,7 +5,11 @@ import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
 import { TenantRows } from './tenant-rows.js';
 
-const rowOf = (notice: AgentNotification): AgentNotificationRow => ({
+/** A notice of a ticket: what the rows of the bell hold (a notice about the agent, `AGENT_RENAMED`, is left out of them, like the Mongo store does). */
+type TicketNotice = AgentNotification & { readonly ticketId: string; readonly ticketNumber: string; readonly productId: string };
+const onATicket = (notice: AgentNotification): notice is TicketNotice => notice.ticketId !== null && notice.ticketNumber !== null && notice.productId !== null;
+
+const rowOf = (notice: TicketNotice): AgentNotificationRow => ({
   id: notice.id,
   kind: notice.kind,
   ticketId: notice.ticketId,
@@ -49,6 +53,7 @@ export class InMemoryAgentNotifications implements AgentNotificationRepository, 
   page(criteria: AgentNotificationPageCriteria): Promise<readonly AgentNotificationRow[]> {
     const rows = this.rows
       .values()
+      .filter(onATicket)
       .filter((row) => row.recipientId === criteria.recipientId && (criteria.after === undefined || row.id < criteria.after))
       .sort((a, b) => (a.id < b.id ? 1 : -1))
       .slice(0, criteria.limit);
@@ -58,13 +63,14 @@ export class InMemoryAgentNotifications implements AgentNotificationRepository, 
   unreadTicketIds(recipientId: string, limit: number): Promise<readonly string[]> {
     const newestFirst = this.rows
       .values()
+      .filter(onATicket)
       .filter((row) => row.recipientId === recipientId && row.readAt === null)
       .sort((a, b) => (a.id < b.id ? 1 : -1));
     return Promise.resolve([...new Set(newestFirst.map((row) => row.ticketId))].slice(0, limit));
   }
 
   countUnread(recipientId: string, ticketIds: readonly string[], cap: number): Promise<number> {
-    return Promise.resolve(Math.min(cap, this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && ticketIds.includes(row.ticketId)).length));
+    return Promise.resolve(Math.min(cap, this.rows.values().filter((row) => row.recipientId === recipientId && row.readAt === null && row.ticketId !== null && ticketIds.includes(row.ticketId)).length));
   }
 
   /** Everything stored in the tenant of the test, for assertions. */

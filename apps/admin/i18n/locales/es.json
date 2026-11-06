@@ -1180,10 +1180,13 @@
         "REPLY_BOUNCED": "Una respuesta de {number} no se entregó",
         "AUTOMATION_NOTICE": "Automatización en {number}",
         "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción en {number}",
+        "AGENT_RENAMED": "Tu nombre visible cambió",
         "other": "Novedad en {number}"
       },
       "bouncedWith": "Una respuesta de {number} no se entregó: {reason}",
       "lowRatingWith": "Calificación baja de satisfacción ({rating}) en {number}",
+      "renamedThrough": "Tu nombre visible ahora es {name}, tomado de {provider}",
+      "renamedByAdmin": "Un administrador cambió tu nombre visible a {name}",
       "slaKind": {
         "SLA_AT_RISK": {
           "FIRST_RESPONSE": "El ticket {number} está en riesgo de vencer la primera respuesta",

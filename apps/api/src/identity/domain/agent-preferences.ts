@@ -28,7 +28,7 @@ export const AVAILABLE_NOTIFICATION_CHANNELS: readonly NotificationChannel[] = O
 
 /**
  * The kinds of notice an agent receives (`NotificationKind` of the notifications context), MIRRORED here as strings: the identity domain imports nothing of another
- * context. A kind added there must be added here too, or the profile refuses it as unknown (T5 of the agent profile wires the filter and can pin both lists together).
+ * context. A kind added there must be added here too, or the profile refuses it as unknown (a test of the notifications domain pins both lists together).
  */
 export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'TICKET_ASSIGNED',
@@ -47,6 +47,7 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'REPLY_BOUNCED',
   'AUTOMATION_NOTICE',
   'SATISFACTION_LOW_RATING',
+  'AGENT_RENAMED',
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 
