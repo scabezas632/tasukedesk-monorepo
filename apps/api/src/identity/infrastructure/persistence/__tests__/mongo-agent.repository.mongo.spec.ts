@@ -20,6 +20,7 @@ import { OutboxSchema } from '../../../../shared/infrastructure/persistence/outb
 import type { OutboxDoc } from '../../../../shared/infrastructure/persistence/outbox.schema.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { Agent } from '../../../domain/agent.js';
+import { DEFAULT_AGENT_PREFERENCES } from '../../../domain/agent-preferences.js';
 import { AgentSchema, tenantAdminGuardModel } from '../agent.schema.js';
 import type { AgentDoc } from '../agent.schema.js';
 import { MongoAgentRepository } from '../mongo-agent.repository.js';
@@ -128,6 +129,38 @@ describe('MongoAgentRepository', () => {
     expect(rows.map((r) => r.type).sort()).toEqual(['identity.agent-registered', 'identity.identity-linked']);
     expect(JSON.stringify(rows)).not.toMatch(/ada|example|subject-123/i);
     expect(agent.peekEvents()).toEqual([]);
+  });
+
+  // ADR-0102: staging and every installation hold agents written before the profile existed. They read as the defaults, with no migration.
+  it('reads an agent stored before the profile existed with no avatar and the default preferences', async () => {
+    const id = '00000000-0000-7000-8000-0000000000e1';
+    await agents.collection.insertOne({
+      _id: toBinary(id) as never, version: 3, tenantId: toBinary(TEST_TENANT_ID), displayName: 'Ada', email: null, active: true, tenantAdmin: false, identities: [], memberships: [],
+    });
+    expect((await repository.findById(id)).unwrap().toSnapshot()).toMatchObject({ version: 3, avatar: null, preferences: DEFAULT_AGENT_PREFERENCES });
+  });
+
+  it('reads a stored preference this version does not know as its default, never failing the read', async () => {
+    const id = '00000000-0000-7000-8000-0000000000e2';
+    await agents.collection.insertOne({
+      _id: toBinary(id) as never, version: 1, tenantId: toBinary(TEST_TENANT_ID), displayName: 'Ada', email: null, active: true, tenantAdmin: false, identities: [], memberships: [],
+      avatar: { version: 1 }, preferences: { theme: 'neon', inboxDensity: 'compact', notifications: { RETIRED_KIND: { PANEL: false } } },
+    });
+    expect((await repository.findById(id)).unwrap().toSnapshot()).toMatchObject({ avatar: { version: 1 }, preferences: { ...DEFAULT_AGENT_PREFERENCES, inboxDensity: 'compact' } });
+  });
+
+  it('writes the profile events validated against their contracts, without the name or a preference value', async () => {
+    await outbox.deleteMany({});
+    const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
+    const agent = expectOk(Agent.register({ displayName: 'Ada' }, ctx));
+    expectOk(agent.changeAvatar({ kind: 'PROVIDER', provider: 'acme-sso' }, ctx));
+    expectOk(agent.removeAvatar(ctx, { removedBy: '00000000-0000-7000-8000-0000000000ad', reason: 'INAPPROPRIATE' }));
+    expectOk(agent.rename('Grace Hopper', { provider: 'acme-sso' }, ctx));
+    expectOk(agent.updatePreferences({ timeZone: 'America/Santiago' }, ctx));
+    expectOk(await repository.save(agent));
+    const rows = await outbox.find().lean();
+    expect(rows.map((r) => r.type).sort()).toEqual(['identity.agent-avatar-changed', 'identity.agent-avatar-removed', 'identity.agent-preferences-updated', 'identity.agent-registered', 'identity.agent-renamed']);
+    expect(JSON.stringify(rows)).not.toMatch(/grace|hopper|santiago/i);
   });
 
   it('has the partial unique identity index, unique per tenant (ADR-0030)', async () => {

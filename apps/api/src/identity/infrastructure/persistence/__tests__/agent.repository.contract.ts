@@ -40,6 +40,31 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await stored(agent)).toSnapshot()).toEqual({ ...agent.toSnapshot(), version: 1 });
     });
 
+    it('persists and reloads the profile of ADR-0102: the avatar version and the preferences, notification choices included', async () => {
+      const agent = anAgent();
+      expectOk(await world.repository.save(agent));
+      const loaded = await stored(agent);
+      expectOk(loaded.changeAvatar({ kind: 'UPLOAD' }, ctx));
+      expectOk(loaded.updatePreferences({ theme: 'dark', locale: 'en', timeZone: 'America/Santiago', inboxLayout: 'kanban', initialView: 'unassigned', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }, ctx));
+      expectOk(loaded.rename('Ada Lovelace', { renamedBy: '00000000-0000-7000-8000-0000000000ad' }, ctx));
+      expectOk(await world.repository.save(loaded));
+      const reloaded = (await stored(agent)).toSnapshot();
+      expect(reloaded).toEqual({ ...loaded.toSnapshot(), version: 2 });
+      expect(reloaded).toMatchObject({ displayName: 'Ada Lovelace', avatar: { version: 2 }, preferences: { theme: 'dark', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } } });
+    });
+
+    it('stores a removed avatar as none and preferences put back to their defaults', async () => {
+      const agent = anAgent();
+      expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
+      expectOk(agent.updatePreferences({ notifications: { CUSTOMER_MESSAGE: { PANEL: false } } }, ctx));
+      expectOk(await world.repository.save(agent));
+      const loaded = await stored(agent);
+      expectOk(loaded.removeAvatar(ctx));
+      expectOk(loaded.updatePreferences({ notifications: { CUSTOMER_MESSAGE: { PANEL: true } } }, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(agent)).toSnapshot()).toMatchObject({ avatar: null, preferences: { notifications: {} } });
+    });
+
     it('answers None for an unknown id', async () => {
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);
     });

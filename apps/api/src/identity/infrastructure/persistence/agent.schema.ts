@@ -14,6 +14,10 @@ export interface AgentDoc extends VersionedDoc {
   tenantAdmin: boolean;
   identities: Array<{ provider: string; subject: string }>;
   memberships: Array<{ productId: Binary; role: string }>;
+  /** ADR-0102 §2: absent on agents written before the profile existed (read as no avatar). */
+  avatar?: { version: number } | null;
+  /** ADR-0102 §5, §6: absent on agents written before the profile existed (read as the defaults). Read leniently by the domain (`restorePreferences`). */
+  preferences?: Record<string, unknown>;
 }
 
 const IdentitySchema = new Schema({ provider: { type: String, required: true }, subject: { type: String, required: true } }, { _id: false });
@@ -33,6 +37,9 @@ export const AgentSchema = new Schema<AgentDoc>(
     tenantAdmin: { type: Boolean, required: true },
     identities: { type: [IdentitySchema], default: [] },
     memberships: { type: [MembershipSchema], default: [] },
+    // Optional, no default: an older document keeps no field it never had, and the mapper reads its absence as the defaults (no migration, ADR-0102).
+    avatar: { type: new Schema({ version: { type: Number, required: true } }, { _id: false }), default: undefined },
+    preferences: { type: Schema.Types.Mixed, default: undefined },
   },
   { collection: AGENTS_COLLECTION, versionKey: false, timestamps: false },
 );

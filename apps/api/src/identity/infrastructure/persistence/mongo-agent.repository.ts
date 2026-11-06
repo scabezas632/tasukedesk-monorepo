@@ -50,7 +50,11 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
   async findById(id: string): Promise<Option<Agent>> {
     const doc = await this.agents.findOne({ _id: toBinary(id) });
     if (doc === null) return None;
-    return Some(Agent.fromSnapshot({ id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc) }));
+    return Some(Agent.fromSnapshot({
+      id, version: doc.version, displayName: doc.displayName, email: doc.email, active: doc.active, tenantAdmin: doc.tenantAdmin, identities: doc.identities, memberships: memberships(doc),
+      avatar: doc.avatar == null ? null : { version: doc.avatar.version },
+      preferences: doc.preferences, // the domain restores it leniently: absent or unknown values read as the defaults
+    }));
   }
 
   countActiveTenantAdmins(): Promise<number> {
@@ -72,6 +76,9 @@ export class MongoAgentRepository implements AgentRepository, AgentByIdentityQue
       tenantAdmin: s.tenantAdmin,
       identities: s.identities.map((i) => ({ provider: i.provider, subject: i.subject })),
       memberships: s.memberships.map((m) => ({ productId: toBinary(m.productId), role: m.role })),
+      avatar: s.avatar === null ? null : { version: s.avatar.version },
+      // A plain copy (the domain's objects are frozen); the notification choices are sparse, only what differs from the default.
+      preferences: JSON.parse(JSON.stringify(s.preferences)) as Record<string, unknown>,
     };
     try {
       // The agent and its identities in the global directory in one unit of work. The events stay on the aggregate until the (outermost) commit succeeded.
