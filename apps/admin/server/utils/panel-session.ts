@@ -4,7 +4,8 @@ import type { H3Event } from 'h3';
 import { panelContextOf } from './panel-context';
 import { safeReturnTo } from '../../shared/utils/return-to';
 import { sessionBelongsHere, sessionTenantOf } from './session-tenant';
-import { loginFailureLine, referenceFor } from './login-reference';
+import { loginFailure } from './login-reference';
+import { offersAccountChooser } from '../../shared/utils/login-reference';
 
 /**
  * Where the browser lands when a sign-in fails: the login page, with the reason as a code the page has copy for. T18: the page the agent was going to rides along (`returnTo`, only a
@@ -75,18 +76,18 @@ export async function finishSignIn(event: H3Event, open: () => Promise<AgentSess
     // idles out. Best effort: the user is sent back with the reason either way.
     if (openedRefreshToken !== undefined) await revokeQuietly(openedRefreshToken, address);
     const code = loginFailureCode(error);
-    const reference = referenceFor(code);
-    console.warn(loginFailureLine('login_failed', code, { reason, reference }));
-    await sendRedirect(event, failureDestination(code, error, returnTo, attempt, reference), 303);
+    const failure = loginFailure('login_failed', code, reason);
+    console.warn(failure.line);
+    await sendRedirect(event, failureDestination(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined, returnTo, attempt, failure.reference), 303);
   }
 }
 
 /**
- * T4: an invitation whose account is already another agent's goes back to the invitation page; every other failure, of an invitation or not, goes to the login page as before. A
- * refused sign-in names the code-flow provider it failed with (a bridge has none: the BFF sealed no provider for it), for the account chooser.
+ * T4: an invitation whose account is already another agent's goes back to the invitation page; every other failure, of an invitation or not, goes to the login page as before. The
+ * code alone decides whether the code-flow provider it failed with is named for the account chooser (`offersAccountChooser`); a bridge has none, the BFF sealed no provider for it.
  */
-function failureDestination(code: string, error: unknown, returnTo: string | undefined, attempt: SealedSignInStart, reference: string | undefined): string {
+export function failureDestination(code: string, retryAfterSeconds: number | undefined, returnTo: string | undefined, attempt: SealedSignInStart, reference: string | undefined): string {
   if (code === 'IDENTITY_LINKED_TO_ANOTHER_AGENT' && attempt.invitation === true && attempt.provider !== undefined) return invitationPage(attempt.provider, code);
-  const provider = reference === undefined ? undefined : attempt.provider;
-  return loginPage(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined, returnTo, { ...(reference === undefined ? {} : { reference }), ...(provider === undefined ? {} : { provider }) });
+  const provider = offersAccountChooser(code) ? attempt.provider : undefined;
+  return loginPage(code, retryAfterSeconds, returnTo, { ...(reference === undefined ? {} : { reference }), ...(provider === undefined ? {} : { provider }) });
 }

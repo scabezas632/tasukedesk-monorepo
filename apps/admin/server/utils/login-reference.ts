@@ -24,3 +24,12 @@ export function loginFailureLine(key: 'login_failed' | 'login_start_failed', cod
   if (details.reference !== undefined) line += ` reference=${details.reference}`;
   return line;
 }
+
+/**
+ * A failed sign-in as the BFF reports it: the reference it draws (for a refused sign-in only) and the log line that carries it, so the redirect and the log are built from the
+ * same value and cannot drift apart.
+ */
+export function loginFailure(key: 'login_failed' | 'login_start_failed', code: string, reason?: string): { readonly reference?: string; readonly line: string } {
+  const reference = referenceFor(code);
+  return { ...(reference === undefined ? {} : { reference }), line: loginFailureLine(key, code, { ...(reason === undefined ? {} : { reason }), ...(reference === undefined ? {} : { reference }) }) };
+}

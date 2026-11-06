@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeApi } from './support/fake-api';
+import { expectRefusedLogin } from './support/refused-login';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
@@ -262,14 +263,14 @@ describe('a session bound to its organization (S9)', () => {
     api.setMe({ tenant: { ...ACME_TENANT, slug: 'globex' } });
     const jar = new Jar();
     const done = await signIn(jar, 'acme.desk.test');
-    expect(done.headers.location).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/); // T4: a bridge offers no account chooser
+    expectRefusedLogin(String(done.headers.location)); // T4: a bridge offers no account chooser
     expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
     expect((await browse(jar, 'acme.desk.test', '/api/me')).status).toBe(401);
   });
 
   it('refuses a sign-in when the API names no organization for the agent', async () => {
     const done = await signIn(new Jar(), 'acme.desk.test'); // the stand-in's /v1/me without tenant
-    expect(done.headers.location).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/); // T4: a bridge offers no account chooser
+    expectRefusedLogin(String(done.headers.location)); // T4: a bridge offers no account chooser
     expect(api.count('/v1/auth/sessions/revocation')).toBe(1);
   });
 

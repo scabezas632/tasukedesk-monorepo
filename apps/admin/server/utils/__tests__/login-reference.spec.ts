@@ -8,7 +8,7 @@ vi.mock('node:crypto', async (importOriginal) => {
   return { ...actual, randomInt };
 });
 
-const { loginFailureLine, newLoginReference, referenceFor } = await import('../login-reference');
+const { loginFailure, loginFailureLine, newLoginReference, referenceFor } = await import('../login-reference');
 
 afterEach(() => {
   randomInt.mockClear();
@@ -58,5 +58,22 @@ describe('loginFailureLine', () => {
   it('leaves out what it does not have', () => {
     expect(loginFailureLine('login_failed', 'RATE_LIMITED', {})).toBe('login_failed code=RATE_LIMITED');
     expect(loginFailureLine('login_start_failed', 'AUTHENTICATION_FAILED', { reference: 'K7Q29FD4' })).toBe('login_start_failed code=AUTHENTICATION_FAILED reference=K7Q29FD4');
+  });
+});
+
+describe('loginFailure', () => {
+  it('logs the very reference it hands to the redirect, on the line of the code and the reason', () => {
+    const failure = loginFailure('login_failed', 'AUTHENTICATION_FAILED', 'not_an_agent');
+    expect(loginReferenceOf(failure.reference)).toBe(failure.reference);
+    expect(failure.line).toBe(`login_failed code=AUTHENTICATION_FAILED reason=not_an_agent reference=${failure.reference ?? ''}`);
+  });
+
+  it('logs a refused start with its reference too', () => {
+    const failure = loginFailure('login_start_failed', 'AUTHENTICATION_FAILED');
+    expect(failure.line).toBe(`login_start_failed code=AUTHENTICATION_FAILED reference=${failure.reference ?? ''}`);
+  });
+
+  it('draws no reference for another code', () => {
+    expect(loginFailure('login_failed', 'RATE_LIMITED')).toEqual({ line: 'login_failed code=RATE_LIMITED' });
   });
 });

@@ -5,10 +5,8 @@ import { oidcStateSession } from '../../../utils/oidc-state';
 import { loginPage } from '../../../utils/panel-session';
 import { safeReturnTo } from '../../../../shared/utils/return-to';
 import { signInProviders } from '../../../utils/login-providers';
-import { loginFailureLine, referenceFor } from '../../../utils/login-reference';
-
-/** T4: the one value of `?account=` that asks for the provider's account chooser («Probar con otra cuenta»). Anything else, repeated or not, is a plain start. */
-const CHOOSE_ACCOUNT = 'choose';
+import { loginFailure } from '../../../utils/login-reference';
+import { ACCOUNT_CHOOSER } from '../../../../shared/utils/login-reference';
 
 /**
  * Starts a login. A bridge: remembers a fresh `state` in a sealed cookie and sends the browser to the provider, with the callback it must hand the token to. A provider of the code
@@ -29,7 +27,7 @@ export default defineEventHandler(async (event) => {
   }
   try {
     // T4: only a yes travels, and the API writes the prompt itself (ADR-0046 §3: the panel never edits the URL it built).
-    const selectAccount = query.account === CHOOSE_ACCOUNT;
+    const selectAccount = query[ACCOUNT_CHOOSER.param] === ACCOUNT_CHOOSER.value; // that value only: anything else, or the parameter twice, is a plain start
     const { authorizationUrl } = await sessionClient().authStartOidc(
       { provider: provider.name, redirectUri: oidcCallbackUrl(panelOrigin(event)), ...(selectAccount ? { selectAccount: true } : {}), ...signInTenant(event) },
       forwardedFor(clientAddressOf(event)),
@@ -42,8 +40,8 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     const code = loginFailureCode(error);
     // T4: a refused start has a reference too, on its log line; it names no provider (the API refused before any account was asked for, so another account would not help).
-    const reference = referenceFor(code);
-    console.warn(loginFailureLine('login_start_failed', code, { reference }));
+    const { reference, line } = loginFailure('login_start_failed', code);
+    console.warn(line);
     return sendRedirect(event, loginPage(code, error instanceof TasukeApiError ? error.retryAfterSeconds : undefined, returnTo, reference === undefined ? {} : { reference }), 303);
   }
 });

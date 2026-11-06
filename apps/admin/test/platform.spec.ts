@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { loginReferenceOf } from '../shared/utils/login-reference';
 import { message } from './support/messages';
 import { agent, oidcProvider } from './support/ports';
 import { openFromRail } from './support/rail';
@@ -169,7 +170,9 @@ test.describe('the administration of the platform', () => {
       await refused.getByLabel('Email').fill(`${subject}@example.test`);
       await refused.getByRole('button', { name: 'Sign in' }).click();
       // T4: the same words as any refused sign-in (never «deactivated»), a reference, and no other account to try: a bridge has no account chooser.
-      await expect(refused).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/);
+      await expect(refused).toHaveURL(/\/login\?error=AUTHENTICATION_FAILED&reference=[^&]+$/);
+      const reference = new URL(refused.url()).searchParams.get('reference') ?? '';
+      expect(loginReferenceOf(reference), 'a reference the page accepts').toBe(reference);
       await expect(refused.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
       await expect(refused.locator('[data-part="reference"]')).toBeVisible();
       await expect(refused.getByRole('link', { name: message('auth.login.otherAccount') })).toHaveCount(0);

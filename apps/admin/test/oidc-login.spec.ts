@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
+import { loginReferenceOf } from '../shared/utils/login-reference';
 import { message } from './support/messages';
 import { oidcProvider } from './support/ports';
 
@@ -55,10 +56,11 @@ test.describe('signing in through a provider of the code flow (ADR-0046 §3)', (
 
   test('a person from a domain the provider does not admit stays on the login page with the generic reason, a reference and another account to try (T4)', async ({ page }) => {
     await signInWithOidc(page, { subject: `oidc-${tag()}`, email: `someone-${tag()}@elsewhere.example.test` });
-    await expect(page).toHaveURL(new RegExp(`/login\\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}&provider=${oidcProvider.name}$`));
+    await expect(page).toHaveURL(new RegExp(`/login\\?error=AUTHENTICATION_FAILED&reference=[^&]+&provider=${oidcProvider.name}$`));
     await expect(page.getByTestId('login-error')).toHaveText(message('errors.AUTHENTICATION_FAILED'));
     await expect(page.getByRole('alert'), 'the notice has its title').toContainText(message('auth.login.failedTitle'));
     const reference = new URL(page.url()).searchParams.get('reference') ?? '';
+    expect(loginReferenceOf(reference), 'a reference the page accepts').toBe(reference);
     await expect(page.locator('[data-part="reference"]')).toHaveText(message('auth.login.reference', { reference: `${reference.slice(0, 4)}-${reference.slice(4)}` }));
     await expect(page.locator('[data-part="ask-admin"]')).toHaveText(message('auth.login.askAdmin'));
     await expect(page.locator('[data-part="tasu"]')).toHaveAttribute('src', '/brand/tasu-fixing.webp');

@@ -11,6 +11,7 @@ import { SIGNED_OUT_STATE } from '../../utils/logout';
 
 let state: Map<string, Ref<unknown>>;
 let query: Record<string, string>;
+let hash: string;
 let providers: { data: Ref<unknown>; status: Ref<string>; refresh: ReturnType<typeof vi.fn<() => Promise<void>>> };
 let setupStatus: string;
 
@@ -27,13 +28,14 @@ function answerProviders(status: 'pending' | 'success' | 'error', data: unknown 
 beforeEach(() => {
   state = new Map();
   query = {};
+  hash = '';
   setupStatus = 'CLAIMED';
   answerProviders('success', [{ name: 'dev', label: 'Development' }]);
   Object.assign(globalThis, {
     useApi: () => vi.fn(),
     definePageMeta: () => undefined,
     forgetAgentData: () => undefined,
-    useRoute: () => ({ query, hash: '' }),
+    useRoute: () => ({ query, hash }),
     useState: <T>(key: string, init: () => T): Ref<T> => {
       if (!state.has(key)) state.set(key, ref(init()));
       return state.get(key) as Ref<T>;
@@ -154,6 +156,24 @@ describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
     expect(href.pathname).toBe('/api/auth/login/dev');
     expect(Object.fromEntries(href.searchParams)).toEqual({ returnTo: '/inbox?product=p-1', account: 'choose' });
     expect(providerLinks(wrapper).map((link) => link.classes()), 'the providers step back').toEqual([expect.arrayContaining(['btn--secondary'])]);
+    wrapper.unmount();
+  });
+
+  it('keeps the fragment the browser kept on the login page inside the destination, and the chooser parameter after it', async () => {
+    query = { error: 'AUTHENTICATION_FAILED', provider: 'dev', returnTo: '/inbox?product=p-1' };
+    hash = '#escalations';
+    const wrapper = await open();
+    const href = wrapper.get('[data-part="other-account"]').attributes('href') ?? '';
+    expect(href).not.toContain('#');
+    const url = new URL(href, 'http://panel.test');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ returnTo: '/inbox?product=p-1#escalations', account: 'choose' });
+    wrapper.unmount();
+  });
+
+  it('starts the chooser without a destination when there is none', async () => {
+    query = { error: 'AUTHENTICATION_FAILED', provider: 'dev' };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="other-account"]').attributes('href')).toBe('/api/auth/login/dev?account=choose');
     wrapper.unmount();
   });
 

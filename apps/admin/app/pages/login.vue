@@ -6,7 +6,7 @@ import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
 import { PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
-import { displayedLoginReference, loginReferenceOf } from '../../shared/utils/login-reference';
+import { ACCOUNT_CHOOSER, displayedLoginReference, loginReferenceOf, offersAccountChooser } from '../../shared/utils/login-reference';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
 import { providerWeight } from '../utils/provider-weight';
@@ -65,7 +65,7 @@ const failure = computed(() => {
  * T4, proposal 3 option A: a refused sign-in is one code and one text whatever the case behind it (the page never says whether the account exists, is deactivated, is not an
  * agent or is of another organization). It adds whom to ask and the opaque reference the BFF logged, shown only when it has exactly the reference's shape.
  */
-const refused = computed(() => failure.value?.key === 'AUTHENTICATION_FAILED');
+const refused = computed(() => failure.value !== undefined && offersAccountChooser(failure.value.key));
 const reference = computed(() => {
   const value = refused.value ? loginReferenceOf(route.query.reference) : undefined;
   return value === undefined ? undefined : displayedLoginReference(value);
@@ -79,10 +79,13 @@ const otherAccount = computed(() => {
   if (!refused.value || typeof named !== 'string' || !PROVIDER_SLUG.test(named)) return undefined;
   return providers.value?.some((provider) => provider.name === named) === true ? named : undefined;
 });
+/** Only lets the URL parser read the panel's own start address; the link keeps its path and query. */
+const PANEL_BASE = 'http://panel.invalid';
 const otherAccountHref = computed(() => {
   if (otherAccount.value === undefined) return undefined;
-  const start = providerLoginHref(otherAccount.value, route.query.returnTo, route.hash);
-  return `${start}${start.includes('?') ? '&' : '?'}account=choose`;
+  const start = new URL(providerLoginHref(otherAccount.value, route.query.returnTo, route.hash), PANEL_BASE);
+  start.searchParams.set(ACCOUNT_CHOOSER.param, ACCOUNT_CHOOSER.value);
+  return `${start.pathname}${start.search}`;
 });
 /** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
 const ended = computed(() => endedOnArrival && failure.value === undefined);

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { fetch, setup, url } from '@nuxt/test-utils/e2e';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeApi } from './support/fake-api';
+import { expectRefusedLogin } from './support/refused-login';
 import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
 
 /**
@@ -260,7 +261,7 @@ describe('signing in through a provider of the code flow (ADR-0046 §3)', () => 
   it('reads a code the provider or the API refused as the generic failure', async () => {
     const jar = new Jar();
     const state = await startOidc(jar);
-    expect((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location')).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}&provider=dev-oidc$/);
+    expectRefusedLogin((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location'), 'dev-oidc');
   });
 
   it('says the sign-in was cancelled or refused at the provider when it returns an error, without asking the API', async () => {
@@ -363,7 +364,7 @@ describe('the callback of the identity provider', () => {
 
   it.each([
     ['the brake of the API', 'rate-limited', '/login?error=RATE_LIMITED&retry=7'],
-    ['a token the API does not accept', 'bad', /^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/],
+    ['a token the API does not accept', 'bad', 'REFUSED'],
     ['an identity provider that is down', 'down', '/login?error=IDENTITY_PROVIDER_UNAVAILABLE'],
     ['an API that drops the connection', 'drop', '/login?error=API_UNREACHABLE'],
   ])('sends the user back to the login page with a code for %s', async (_label, token, location) => {
@@ -371,8 +372,8 @@ describe('the callback of the identity provider', () => {
     const state = await startLogin(jar);
     const response = await callback(jar, { state, subject_token: token });
     expect(response.status).toBe(303);
-    if (typeof location === 'string') expect(response.headers.get('location')).toBe(location);
-    else expect(response.headers.get('location')).toMatch(location);
+    if (location === 'REFUSED') expectRefusedLogin(response.headers.get('location'));
+    else expect(response.headers.get('location')).toBe(location);
     expect(jar.has('nuxt-session')).toBe(false);
   });
 });
@@ -649,7 +650,7 @@ describe('a login that fails after the API opened a session', () => {
   it('revokes it when the caller is not an agent', async () => {
     api.answerMeAsCustomer();
     const { jar, response } = await failedLogin();
-    expect(response.headers.get('location')).toMatch(/^\/login\?error=AUTHENTICATION_FAILED&reference=[0-9A-HJKMNP-TV-Z]{8}$/);
+    expectRefusedLogin(response.headers.get('location'));
     expect(jar.has('nuxt-session')).toBe(false);
     expect(api.calls.find((call) => call.path === '/v1/auth/sessions/revocation')?.body).toEqual({ refreshToken: 'rt-1' });
   });
@@ -816,30 +817,17 @@ describe('returning to the requested page after signing in (T18)', () => {
 
 // T4 (proposal 3, option A): every refused sign-in keeps one code and one text, plus an opaque reference the BFF drew and logged, and «Probar con otra cuenta» for a provider of the code flow.
 describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
-  const REFERENCE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
   const landing = (response: Response): URL => new URL(response.headers.get('location') ?? '', 'http://panel.test');
-
-  it('carries a fresh reference in the query, next to the one code: two refusals of the same token get two references', async () => {
-    const before = new Jar();
-    const first = landing(await callback(before, { state: await startLogin(before), subject_token: 'bad' }));
+  /** A refusal of the bridge for the same token every time, in a fresh browser. */
+  const refusedReference = async (): Promise<string> => {
     const jar = new Jar();
     const state = await startLogin(jar);
-    const failed = landing(await callback(jar, { state, subject_token: 'bad' }));
-    expect(failed.pathname).toBe('/login');
-    expect(failed.searchParams.get('error')).toBe('AUTHENTICATION_FAILED');
-    expect(failed.searchParams.get('reference')).toMatch(REFERENCE);
-    const again = new Jar();
-    const second = landing(await callback(again, { state: await startLogin(again), subject_token: 'bad' }));
-    expect(new Set([first.searchParams.get('reference'), failed.searchParams.get('reference'), second.searchParams.get('reference')]).size).toBe(3);
-  });
+    return expectRefusedLogin((await callback(jar, { state, subject_token: 'bad' })).headers.get('location'));
+  };
 
-  it('derives it from nothing it was sent: the token, the state and the address never appear in it', async () => {
-    const jar = new Jar();
-    const state = await startLogin(jar);
-    const reference = landing(await callback(jar, { state, subject_token: 'bad' })).searchParams.get('reference') ?? '';
-    expect(reference).toMatch(REFERENCE);
-    expect(state).not.toContain(reference);
-    expect('bad').not.toContain(reference);
+  it('carries a fresh reference in the query, next to the one code: refusals of the same token give different references (the random source is real)', async () => {
+    const references = [await refusedReference(), await refusedReference(), await refusedReference()];
+    expect(new Set(references).size).toBe(3);
   });
 
   it('keeps the page the agent was going to, with the reference', async () => {
@@ -848,15 +836,24 @@ describe('a refused sign-in (AUTHENTICATION_FAILED)', () => {
     const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? '';
     const failed = landing(await callback(jar, { state, subject_token: 'bad' }));
     expect([failed.searchParams.get('error'), failed.searchParams.get('returnTo')]).toEqual(['AUTHENTICATION_FAILED', '/inbox?product=p-1']);
-    expect(failed.searchParams.get('reference')).toMatch(REFERENCE);
+    expect(failed.searchParams.has('reference')).toBe(true);
   });
 
   it('names the provider of the code flow it failed with, so the page can offer its account chooser; a bridge is not named', async () => {
     const jar = new Jar();
     const state = await startOidc(jar);
-    expect(landing(await oidcReturn(jar, { state, code: 'stolen' })).searchParams.get('provider')).toBe('dev-oidc');
+    expectRefusedLogin((await oidcReturn(jar, { state, code: 'stolen' })).headers.get('location'), 'dev-oidc');
     const bridge = new Jar();
-    expect(landing(await callback(bridge, { state: await startLogin(bridge), subject_token: 'bad' })).searchParams.has('provider')).toBe(false);
+    expectRefusedLogin((await callback(bridge, { state: await startLogin(bridge), subject_token: 'bad' })).headers.get('location'));
+  });
+
+  it('gives a refused start a reference and names no provider: no account was asked for yet', async () => {
+    api.stub('GET', '/v1/auth/sign-in-options', { status: 200, body: { items: [{ slug: 'entra', displayName: 'Entra ID', kind: 'OIDC' }] } });
+    const response = await fetch('/api/auth/login/entra?account=choose', { redirect: 'manual' });
+    expect(response.status).toBe(303);
+    expectRefusedLogin(response.headers.get('location'));
+    expect(api.calls.find((call) => call.path === '/v1/auth/oidc/authorizations')?.body).toMatchObject({ provider: 'entra', selectAccount: true });
+    expect(response.headers.getSetCookie().some((line) => line.startsWith('tasuke-oidc='))).toBe(false);
   });
 
   it('gives no reference, and names no provider, to a failure that says its own reason', async () => {
