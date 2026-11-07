@@ -14,7 +14,7 @@
   secreto de firma se suma a los tokens sellados); [12](../12-modelo-de-producto.md) y
   [07](../07-requisitos-no-funcionales.md) (la IA local sin terceros es la que opera Tasuke Desk; Slack entraría en el
   registro de terceros que procesan datos de la versión alojada)
-- Modificada por: [ADR-0103](0103-servidor-mcp-para-varios-clientes.md) (propuesta: OAuth por agente en el piloto para
+- Modificada por: [ADR-0103](0103-servidor-mcp-para-varios-clientes.md) (aceptada el 2026-11-07: OAuth por agente en el piloto para
   Claude, lista de clientes por organización, la puerta de Slackbot bajo `/v1` y las rutas públicas de la pregunta
   abierta 1) y [ADR-0104](0104-conversacion-publica-en-los-clientes-mcp.md) (propuesta: la conversación pública de los
   tickets, una excepción a §3 y a la pregunta abierta 2)

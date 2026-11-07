@@ -1,9 +1,9 @@
 # ADR-0103: Servidor MCP para varios clientes: Slackbot y Claude
 
-- Estado: Propuesta
-- Implementación: Pendiente (propuesta sin aceptar; no hay código MCP)
-- Decidida por: pendiente de aceptación. El dueño del producto decidió el 2026-11-07 que el piloto se integra con
-  Slackbot **y** con Claude (claude.ai, Claude Desktop y Claude Code), con más clientes de IA después; este ADR propone
+- Estado: Aceptada (2026-11-07)
+- Implementación: Pendiente (aceptada; no hay código MCP todavía)
+- Decidida por: el dueño del producto, que la aceptó el 2026-11-07. Ese día decidió que el piloto se integra con
+  Slackbot **y** con Claude (claude.ai, Claude Desktop y Claude Code), con más clientes de IA después; este ADR decide
   cómo. El mismo día decidió la URL por organización (y la corrigió ese mismo día) y la vida de los tokens (preguntas
   abiertas 1 y 2).
 - Fecha: 2026-11-07
