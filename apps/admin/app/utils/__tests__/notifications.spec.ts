@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentNotification } from '@tasuke/sdk';
-import { badgeText, bellItems, grewFrom, ticketPathOf } from '../notifications';
+import type { AccountNotice, AgentNotification } from '@tasuke/sdk';
+import { accountBellItems, alsoAlertsOnPanel, badgeText, bellItems, grewFrom, mergeBellItems, newUnread, ticketPathOf, totalUnread } from '../notifications';
 
 const notice = (over: Partial<AgentNotification> = {}): AgentNotification => ({
   id: 'n1',
@@ -74,5 +74,58 @@ describe('the bell', () => {
     [2, 3, true],
   ])('announces a count that went from %s to %s: %s (only news, never the first read)', (before, after, expected) => {
     expect(grewFrom(before, after)).toBe(expected);
+  });
+});
+
+const account = (over: Partial<AccountNotice> = {}): AccountNotice => ({ id: 'a1', kind: 'AGENT_RENAMED', createdAt: '2026-10-13T11:00:00.000Z', readAt: null, rename: { provider: 'workspace' }, ...over });
+
+describe('the notices about the agent themself (ADR-0102 §3.6)', () => {
+  const providers = [{ name: 'workspace', label: 'Google Workspace' }];
+
+  it('word a rename with the agent’s current name and the provider it came from, by its label', () => {
+    expect(accountBellItems([account()], { name: 'Ada Lovelace', providers })).toEqual([
+      { id: 'a1', kind: 'AGENT_RENAMED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, rename: { name: 'Ada Lovelace', provider: 'Google Workspace' } },
+    ]);
+  });
+
+  it('say a rename by an administrator without a provider, and a provider it cannot label by its slug', () => {
+    expect(accountBellItems([account({ rename: { provider: null } })], { name: 'Ada', providers })[0]?.rename).toEqual({ name: 'Ada' });
+    expect(accountBellItems([account({ rename: { provider: 'okta' } })], { name: 'Ada', providers })[0]?.rename).toEqual({ name: 'Ada', provider: 'okta' });
+    expect(accountBellItems([account({ kind: 'TICKET_ASSIGNED', rename: null })], { name: 'Ada', providers })[0]).not.toHaveProperty('rename');
+  });
+
+  it('join the ticket notices in one list, newest first', () => {
+    const tickets = bellItems([notice({ id: 'n1', createdAt: '2026-10-13T12:00:00.000Z' }), notice({ id: 'n2', createdAt: '2026-10-13T10:00:00.000Z' })], []);
+    const mine = accountBellItems([account()], { name: 'Ada', providers });
+    expect(mergeBellItems(tickets, mine).map((item) => item.id)).toEqual(['n1', 'a1', 'n2']);
+  });
+
+  it.each([
+    [null, null, null],
+    [3, null, 3],
+    [null, 2, 2],
+    [3, 2, 5],
+  ])('make one badge of %s ticket and %s account notices unread: %s', (tickets, mine, total) => {
+    expect(totalUnread(tickets, mine)).toBe(total);
+  });
+});
+
+describe('what also sounds and pops up (ADR-0102 §6.3, §6.4)', () => {
+  it('follows the agent’s choice on PANEL, and everything a choice does not turn off', () => {
+    const prefs = { CUSTOMER_MESSAGE: { PANEL: false }, ESCALATION_OPENED: { PANEL: true } };
+    expect(alsoAlertsOnPanel('CUSTOMER_MESSAGE', prefs)).toBe(false);
+    expect(alsoAlertsOnPanel('ESCALATION_OPENED', prefs)).toBe(true);
+    expect(alsoAlertsOnPanel('REPLY_BOUNCED', prefs)).toBe(true);
+    expect(alsoAlertsOnPanel('REPLY_BOUNCED', undefined)).toBe(true);
+  });
+
+  it.each(['SLA_BREACHED', 'TICKET_ASSIGNED'])('always alerts %s, whatever a stored choice says', (kind) => {
+    expect(alsoAlertsOnPanel(kind, { [kind]: { PANEL: false } })).toBe(true);
+  });
+
+  it('alerts only the unread notices it had not seen, and none on the first look (the page load is not news)', () => {
+    const items = [...bellItems([notice({ id: 'n1' }), notice({ id: 'n2', readAt: '2026-10-13T10:05:00.000Z' })], []), ...accountBellItems([account({ id: 'a1' })], { name: 'Ada', providers: [] })];
+    expect(newUnread(null, items)).toEqual([]);
+    expect(newUnread(new Set(['n1']), items).map((item) => item.id)).toEqual(['a1']);
   });
 });

@@ -160,6 +160,19 @@ describe('the notification bell', () => {
     wrapper.unmount();
   });
 
+  it('words a rename of the agent with their name now and where it came from, with no ticket or product (ADR-0102 §3.6)', async () => {
+    const renamed: BellItem[] = [
+      { id: 'a1', kind: 'AGENT_RENAMED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T11:00:00.000Z', read: false, rename: { name: 'Ada Lovelace', provider: 'Google Workspace' } },
+      { id: 'a2', kind: 'AGENT_RENAMED', source: 'account', ticketNumber: '', productName: '', createdAt: '2026-10-13T10:00:00.000Z', read: true, rename: { name: 'Ada Lovelace' } },
+    ];
+    const wrapper = mountBell({ items: renamed });
+    await wrapper.get('[data-part="bell"]').trigger('click');
+    const texts = wrapper.findAll('[data-part="notification-text"]').map((text) => text.text());
+    expect(texts).toEqual(['Tu nombre visible ahora es Ada Lovelace, tomado de Google Workspace', 'Un administrador cambió tu nombre visible a Ada Lovelace']);
+    expect(wrapper.get('[data-part="notification"]').text()).not.toContain(' · ');
+    wrapper.unmount();
+  });
+
   it('asks to open a notice and to mark all read', async () => {
     const wrapper = mountBell({ open: true });
     await wrapper.findAll('[data-part="notification"]')[1]?.trigger('click');

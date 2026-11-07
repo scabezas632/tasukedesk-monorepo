@@ -1204,7 +1204,8 @@
           "TAKE": "La derivación del ticket {number} venció el plazo para tomarla",
           "RESOLVE": "La derivación del ticket {number} venció el plazo para resolverla"
         }
-      }
+      },
+      "popupMany": "Tienes {count} aviso nuevo | Tienes {count} avisos nuevos"
     },
     "language": "Idioma",
     "theme": {

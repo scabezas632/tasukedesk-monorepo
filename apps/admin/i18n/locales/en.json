@@ -1204,7 +1204,8 @@
           "TAKE": "The escalation of ticket {number} breached its time to take it",
           "RESOLVE": "The escalation of ticket {number} breached its time to resolve it"
         }
-      }
+      },
+      "popupMany": "You have {count} new notice | You have {count} new notices"
     },
     "language": "Language",
     "theme": {

@@ -1,10 +1,17 @@
-import type { AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
+import type { AccountNotice, AgentNotification, NotificationSlaClock } from '@tasuke/sdk';
 import { ticketPath } from './ticket-links';
+import { bounceReasonKey } from './delivery';
+import { satisfactionRatingLabel } from './satisfaction-rating';
+
+/** The translate function of vue-i18n, as much of it as the bell uses. */
+type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** A notice as the bell shows it. The words of each kind come from i18n (`shell.notifications.kind.<KIND>`); the API sends no text but a rule's notice's. */
 export interface BellItem {
   readonly id: string;
   readonly kind: string;
+  /** ADR-0102 §3.6: `account` for a notice about the agent themself, which names no ticket (its number and product are empty); absent for a ticket's notice. */
+  readonly source?: 'account';
   readonly ticketNumber: string;
   /** The name of the ticket's product among the agent's products; empty when the panel does not know it. */
   readonly productName: string;
@@ -20,6 +27,8 @@ export interface BellItem {
   readonly satisfactionRating?: number;
   /** ADR-0086 §5: the scale of that rating, so the bell says a thumbs-down as «Mal», not «0»; absent for every other kind and on older notices. */
   readonly satisfactionScale?: string;
+  /** ADR-0102 §3.6: an `AGENT_RENAMED` notice says the agent's current name and, when a provider gave it, that provider's label; absent for every other kind. */
+  readonly rename?: { readonly name: string; readonly provider?: string };
 }
 
 /** How often the bell asks for the unread count while the tab is visible (SP-17). Polling the API, which reads MongoDB, works whatever replica answers. */
@@ -66,3 +75,91 @@ export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */
 export const grewFrom = (before: number | null, after: number | null): boolean => before !== null && after !== null && after > before;
+
+/**
+ * ADR-0102 §3.6: the notices about the agent themself as the bell shows them. A rename is said with the agent's CURRENT name (the notice never carries one) and the label
+ * of the provider it came from (the slug when the panel cannot label it); with no provider, an administrator renamed them.
+ */
+export function accountBellItems(notices: readonly AccountNotice[], context: { readonly name: string; readonly providers: ReadonlyArray<{ readonly name: string; readonly label: string }> }): BellItem[] {
+  return notices.map((notice) => {
+    const slug = notice.rename?.provider ?? null;
+    const provider = slug === null ? undefined : (context.providers.find((candidate) => candidate.name === slug)?.label ?? slug);
+    return {
+      id: notice.id,
+      kind: notice.kind,
+      source: 'account' as const,
+      ticketNumber: '',
+      productName: '',
+      createdAt: notice.createdAt,
+      read: notice.readAt !== null,
+      ...(notice.rename == null ? {} : { rename: { name: context.name, ...(provider === undefined ? {} : { provider }) } }),
+    };
+  });
+}
+
+/** The bell's one list: the ticket notices and the agent's own, newest first. */
+export const mergeBellItems = (tickets: readonly BellItem[], mine: readonly BellItem[]): BellItem[] => [...tickets, ...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+/** The badge counts both lists; unknown only while neither count is known. */
+export const totalUnread = (tickets: number | null, mine: number | null): number | null => (tickets === null && mine === null ? null : (tickets ?? 0) + (mine ?? 0));
+
+/** ADR-0102 §6.4: the kinds that always also sound and pop up, whatever is stored (the API refuses to store a choice against them). */
+const UNSILENCEABLE: ReadonlySet<string> = new Set(['SLA_BREACHED', 'TICKET_ASSIGNED']);
+
+/**
+ * ADR-0102 §6.3: whether a notice of this kind ALSO sounds and pops up in the panel. Every notice stays in the bell whatever this says; on `PANEL` the agent only chooses
+ * this. A kind with no stored choice does (the default is on), and the unsilenceable kinds always do.
+ */
+export function alsoAlertsOnPanel(kind: string, notifications: Readonly<Record<string, Readonly<Record<string, boolean>>>> | undefined): boolean {
+  if (UNSILENCEABLE.has(kind)) return true;
+  return notifications?.[kind]?.PANEL !== false;
+}
+
+/** The unread notices that were not there on the last look; none on the first look (`known` is `null`), which is the page load and not news. */
+export const newUnread = (known: ReadonlySet<string> | null, items: readonly BellItem[]): BellItem[] => (known === null ? [] : items.filter((item) => !item.read && !known.has(item.id)));
+
+/** The kinds the bell has words of their own for; any other (the API may add one) is «Novedad en …». */
+const KNOWN = new Set([
+  'TICKET_ASSIGNED',
+  'CUSTOMER_MESSAGE',
+  'ESCALATION_OPENED',
+  'ESCALATION_INFORMATION_REQUESTED',
+  'ESCALATION_RESOLVED',
+  'ESCALATION_RETURNED',
+  'ESCALATION_ASSIGNED',
+  'ESCALATION_UNASSIGNED',
+  'ESCALATION_RELEASED',
+  'SLA_AT_RISK',
+  'SLA_BREACHED',
+  'ESCALATION_SLA_AT_RISK',
+  'ESCALATION_SLA_BREACHED',
+  'REPLY_BOUNCED',
+  'SATISFACTION_LOW_RATING',
+  'AGENT_RENAMED',
+]);
+/** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
+const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
+  SLA_AT_RISK: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
+  SLA_BREACHED: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
+  ESCALATION_SLA_AT_RISK: new Set(['TAKE', 'RESOLVE']),
+  ESCALATION_SLA_BREACHED: new Set(['TAKE', 'RESOLVE']),
+};
+/**
+ * The words of a notice in the bell and in its pop-up, from i18n (`shell.notifications.*`). An SLA notice names its target (`slaClock`), a bounce notice its reason
+ * (`bounceCode`), a low rating its label and a rename the agent's name now, when the bell knows them; otherwise the words of its kind alone.
+ */
+export function bellText(item: BellItem, t: Translate): string {
+  const params = { number: item.ticketNumber };
+  // ADR-0102 §3.6: a rename says the agent's name now, and where it came from.
+  if (item.kind === 'AGENT_RENAMED' && item.rename !== undefined) {
+    return item.rename.provider === undefined ? t('shell.notifications.renamedByAdmin', { name: item.rename.name }) : t('shell.notifications.renamedThrough', { name: item.rename.name, provider: item.rename.provider });
+  }
+  if (item.slaClock !== undefined && SLA_CLOCKS[item.kind]?.has(item.slaClock) === true) return t(`shell.notifications.slaKind.${item.kind}.${item.slaClock}`, params);
+  // ADR-0061 §7: a bounce notice says why, by its code, when the bell knows the code.
+  const reason = item.kind === 'REPLY_BOUNCED' ? bounceReasonKey(item.bounceCode) : undefined;
+  if (reason !== undefined) return t('shell.notifications.bouncedWith', { ...params, reason: t(reason) });
+  if (item.kind === 'SATISFACTION_LOW_RATING' && item.satisfactionRating !== undefined) {
+    return t('shell.notifications.lowRatingWith', { ...params, rating: satisfactionRatingLabel(item.satisfactionScale, item.satisfactionRating, t) });
+  }
+  return t(`shell.notifications.kind.${KNOWN.has(item.kind) ? item.kind : 'other'}`, params);
+}
