@@ -131,7 +131,7 @@ export const OIDC_SIGN_IN_PROVIDERS: readonly Provider[] = [
     provide: CompleteOwnIdentityLink,
     useFactory: (complete: CompleteOidcSignIn, attempts: SignInAttemptStore, providers: AgentIdentityProviderRepository, clock: Clock, link: LinkOwnIdentity) =>
       new CompleteOwnIdentityLink(
-        { attempts, providers, clock, logger: new NestAppLogger(CompleteOwnIdentityLink.name), secrets: complete.secrets, sealer: complete.sealer, tokenClient: complete.tokenClient, idTokens: complete.idTokens, discovery: complete.discovery },
+        { attempts, providers, clock, logger: new NestAppLogger(CompleteOwnIdentityLink.name), secrets: complete.secrets, sealer: complete.sealer, tokenClient: complete.tokenClient, idTokens: complete.idTokens, discovery: complete.discovery, identityLimiter: complete.identityLimiter },
         link,
       ),
     inject: [CompleteOidcSignIn, SIGN_IN_ATTEMPT_STORE, AGENT_IDENTITY_PROVIDER_REPOSITORY, CLOCK, LinkOwnIdentity],

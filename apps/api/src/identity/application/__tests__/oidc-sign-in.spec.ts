@@ -120,7 +120,7 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
     complete = new CompleteOidcSignIn(attempts, { enter: (tenantId) => { entered.push(tenantId); return Promise.resolve(knownTenants.has(tenantId)); } }, providers, secrets, sealer, tokenClient, idTokens, limiter, agentOf?.(contexts) ?? linkedAgentOf(agents), opener, clock, refresher);
     const policy = new AgentProfilePolicy();
     linkStart = new StartOwnIdentityLink(policy, start);
-    linkComplete = new CompleteOwnIdentityLink({ attempts, providers, secrets, sealer, tokenClient, idTokens, clock, discovery: refresher, logger }, new LinkOwnIdentity(agents, policy, new InMemoryUnitOfWork(), contexts, providers));
+    linkComplete = new CompleteOwnIdentityLink({ attempts, providers, secrets, sealer, tokenClient, idTokens, clock, discovery: refresher, logger, identityLimiter: limiter }, new LinkOwnIdentity(agents, policy, new InMemoryUnitOfWork(), contexts, providers));
   };
 
   beforeEach(() => {
@@ -762,6 +762,53 @@ describe('the authorization code sign-in through an OIDC provider (ADR-0046 §3)
       expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), IdentityAlreadyLinkedError);
       idTokens.failure = new AuthenticationFailedError('BAD_SIGNATURE', 'other-sso');
       expect(expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), IdentityLinkRefusedError).reason).toBe('BAD_SIGNATURE');
+    });
+
+    it('refuses the return of a link when its provider was disabled since the start, and spends the attempt', async () => {
+      await aProvider();
+      const other = await otherProvider();
+      const ada = await anAgent();
+      const url = await linkStarted(ada);
+      const disabled = await reloaded(other);
+      expectOk(disabled.disable(ctx));
+      expectOk(await providers.save(disabled));
+      expect(expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' }), IdentityLinkRefusedError).reason).toBe('PROVIDER_DISABLED');
+      expect(tokenClient.redeemed).toEqual([]);
+      expect(logger.warnings).toContainEqual({ event: 'own_identity_link_refused', fields: { reason: 'PROVIDER_DISABLED' } });
+    });
+
+    it('refuses the return of a link whose redirect URI the provider no longer registers', async () => {
+      await aProvider();
+      const other = await otherProvider();
+      const ada = await anAgent();
+      const url = await linkStarted(ada);
+      const snapshot = (await reloaded(other)).toSnapshot();
+      if (snapshot.settings.kind === 'BRIDGE') throw new Error('an OIDC provider was expected');
+      expectOk(await providers.save(AgentIdentityProvider.fromSnapshot({ ...snapshot, settings: { ...snapshot.settings, redirectUris: ['https://elsewhere.example.com/callback'] } })));
+      expect(expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(url), code: 'the-code' }), IdentityLinkRefusedError).reason).toBe('REDIRECT_URI_NOT_ALLOWED');
+      expect(tokenClient.redeemed).toEqual([]);
+    });
+
+    it('passes on that the provider could not answer (start again), never turned into a refusal of the link', async () => {
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      tokenClient.outcome = Err(new IdentityProviderUnavailableError('other-sso', 'TOKEN_ENDPOINT_FAILED'));
+      expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), SignInMustRestartError);
+      expect((await agents.findById(ada)).unwrap().toSnapshot().identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
+    });
+
+    it('spends the budget of the verified identity, the one its sign-ins spend: 429 once it is spent, and nothing is linked', async () => {
+      limiter = new BudgetRateLimiter(1);
+      build();
+      await aProvider();
+      await otherProvider();
+      const ada = await anAgent();
+      idTokens.claims = { subject: OTHER };
+      expectErr(await complete.execute({ state: stateOf(await started('other-sso')), code: 'c' }), AuthenticationFailedError); // a sign-in as that identity spent its one unit (nobody holds it yet)
+      const limited = expectErr(await linkComplete.execute({ actor: actorOf(ada), state: stateOf(await linkStarted(ada)), code: 'the-code' }), RateLimitedError);
+      expect(limited.retryAfterSeconds).toBeGreaterThan(0);
+      expect((await agents.findById(ada)).unwrap().toSnapshot().identities).toEqual([{ provider: 'acme-entra', subject: SUBJECT }]);
     });
 
     it('refuses to start a link for anybody but an agent, and for a provider the organization does not have', async () => {

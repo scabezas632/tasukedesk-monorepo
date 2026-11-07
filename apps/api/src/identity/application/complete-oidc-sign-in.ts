@@ -104,7 +104,8 @@ export class CompleteOidcSignIn implements CodeFlowVerification {
     readonly sealer: SecretSealer,
     readonly tokenClient: OidcTokenClient,
     readonly idTokens: IdTokenVerifier,
-    private readonly identityLimiter: RateLimiter,
+    /** Per verified identity; the return of a link (ADR-0102 §4.4) spends the same budget. */
+    readonly identityLimiter: RateLimiter,
     private readonly agentOf: SignInAdmission,
     private readonly opener: AgentSessionOpener,
     private readonly clock: Clock,

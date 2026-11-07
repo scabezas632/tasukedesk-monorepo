@@ -1,4 +1,5 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import type { RateLimiter } from '../../shared/application/rate-limiter.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -8,7 +9,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { AgentIdentityProviderRepository } from '../domain/agent-identity-provider.repository.js';
 import { IdentityLinkRefusedError } from '../domain/agent-profile.errors.js';
 import type { SelfOnlyOperationError } from '../domain/agent-profile.errors.js';
-import { AuthenticationFailedError, SetupCodeRefusedError, SignInMustRestartError } from '../domain/identity.errors.js';
+import { AuthenticationFailedError, RateLimitedError, SetupCodeRefusedError, SignInMustRestartError } from '../domain/identity.errors.js';
 import type { TokenExchangeDisabledError } from '../domain/identity.errors.js';
 import type { AgentProfilePolicy } from './agent-profile.policy.js';
 import { verifiedCodeFlowIdentity } from './complete-oidc-sign-in.js';
@@ -72,18 +73,21 @@ export interface CompleteOwnIdentityLinkCommand {
   readonly code: string;
 }
 
-export type CompleteOwnIdentityLinkError = IdentityLinkRefusedError | SignInMustRestartError | LinkOwnIdentityError;
+export type CompleteOwnIdentityLinkError = IdentityLinkRefusedError | SignInMustRestartError | RateLimitedError | LinkOwnIdentityError;
 
 export interface CompleteOwnIdentityLinkDeps extends CodeFlowVerification {
   readonly attempts: SignInAttemptStore;
   readonly providers: Pick<AgentIdentityProviderRepository, 'findById'>;
   readonly clock: Clock;
   readonly logger: AppLogger;
+  /** The budget of each verified identity (organization, provider, subject) that its sign-ins spend: a link spends the same one. */
+  readonly identityLimiter: RateLimiter;
 }
 
 /**
  * ADR-0102 §4.4: the return of a link. The attempt is consumed (once) and must be a link started by THIS agent in THIS organization; the provider must still be
- * usable and the redirect URI registered; the code is redeemed and the ID token verified as at sign-in. The verified identity is then linked by `LinkOwnIdentity`
+ * usable and the redirect URI registered; the code is redeemed and the ID token verified as at sign-in, and the verified identity spends its budget as a sign-in
+ * would (429 `RATE_LIMITED` once spent). It is then linked by `LinkOwnIdentity`
  * (an identity another agent holds is 409 `IDENTITY_ALREADY_LINKED`). No session is opened and nothing is logged of the person: refusals log a constant reason and
  * the provider's slug only.
  */
@@ -111,7 +115,10 @@ export class CompleteOwnIdentityLink {
       const error = verified.unwrapErr();
       return error instanceof SignInMustRestartError ? Err(error) : this.refuse(error.reason, provider.slug);
     }
-    return this.link.execute({ actor, agentId: actor.type === 'AGENT' ? actor.agentId : '', identity: { provider: provider.slug, subject: verified.unwrap().subject } });
+    const { subject } = verified.unwrap();
+    const budget = await this.deps.identityLimiter.consume(`${attempt.tenantId}:${provider.slug}:${subject}`);
+    if (!budget.allowed) return Err(new RateLimitedError(budget.retryAfterSeconds));
+    return this.link.execute({ actor, agentId: actor.type === 'AGENT' ? actor.agentId : '', identity: { provider: provider.slug, subject } });
   }
 
   private refuse(reason: string, provider?: string): Result<never, IdentityLinkRefusedError> {

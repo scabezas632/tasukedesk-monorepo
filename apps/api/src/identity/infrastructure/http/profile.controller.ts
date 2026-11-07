@@ -6,12 +6,14 @@ import { z } from 'zod';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { ApiRateLimited } from '../../../shared/infrastructure/http/openapi/api-rate-limited.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { redirectOriginRuleOf, tenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import type { TenancyConfig } from '../../../shared/infrastructure/tenancy/tenancy.config.js';
 import { CompleteOwnIdentityLink, StartOwnIdentityLink } from '../../application/own-identity-link.js';
 import { IdentityLinkRefusedError } from '../../domain/agent-profile.errors.js';
+import { RateLimitedError } from '../../domain/identity.errors.js';
 import type { LinkedIdentity } from '../../domain/agent.js';
 import { TenantProfileDirectory } from '../tenant-profile.directory.js';
 import type { AgentActorRef } from '../../application/actor-ref.assembler.js';
@@ -169,13 +171,20 @@ export class ProfileController {
   /**
    * ADR-0102 §4.4: finishes the link with what the provider sent the browser back with, for the agent that started it; no session is opened. 422
    * `IDENTITY_LINK_REFUSED` for a state that is unknown, used, expired or another agent's, or a code or token that does not verify (start again); 409
-   * `IDENTITY_ALREADY_LINKED` when another agent holds that account; 503 `SIGN_IN_RESTART_REQUIRED` when the provider cannot answer (the attempt is spent).
+   * `IDENTITY_ALREADY_LINKED` when another agent holds that account; 503 `SIGN_IN_RESTART_REQUIRED` when the provider cannot answer (the attempt is spent); 429
+   * `RATE_LIMITED` with `Retry-After` once the verified identity spent the budget its sign-ins share.
    */
   @Post('identities/link/callback')
   @HttpCode(204)
   @ApiNoContent({ description: 'The identity is linked to the agent' })
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
+  @ApiRateLimited()
   async completeLink(@Body({ schema: completeIdentityLinkRequestSchema }) body: CompleteIdentityLinkRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.completeOwnIdentityLink.execute({ actor, state: body.state, code: body.code }));
+    const done = await this.completeOwnIdentityLink.execute({ actor, state: body.state, code: body.code });
+    if (done.isErr()) {
+      const error = done.unwrapErr();
+      if (error instanceof RateLimitedError) throw new DomainProblemException(error, { 'Retry-After': String(error.retryAfterSeconds) });
+    }
+    orProblem(done);
   }
 }
