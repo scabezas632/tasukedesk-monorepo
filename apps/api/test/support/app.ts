@@ -10,6 +10,8 @@ import type { CustomerTokenVerifier } from '../../src/contacts/application/ports
 import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
 import { OPEN_ESCALATIONS_READER } from '../../src/ticketing/ticketing.tokens.js';
+import { useMcpRawBodies } from '../../src/mcp/infrastructure/http/mcp-raw-body.js';
+import { MCP_SLACK_RATE_LIMITER } from '../../src/mcp/mcp.tokens.js';
 import { configureApp } from '../../src/configure-app.js';
 import { mongoConfig } from '../../src/config/mongo.config.js';
 import type { BootstrapAdminConfig } from '../../src/identity/infrastructure/bootstrap-admin.seeder.js';
@@ -167,6 +169,8 @@ export interface TestAppOptions {
    * Socket Mode stays off unless a test turns it on: no test app competes for the connection by surprise.
    */
   readonly slack?: Partial<SlackConfig>;
+  /** The per-agent limit of the Slackbot MCP gate (ADR-0103 §8). Left out: nobody is limited. */
+  readonly mcpSlackRateLimiter?: RateLimiter;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -213,6 +217,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
   builder = builder.overrideProvider(slackConfig.KEY).useValue({ ...DEFAULT_SLACK_CONFIG, socketMode: false, ...options.slack } satisfies SlackConfig);
+  builder = builder.overrideProvider(MCP_SLACK_RATE_LIMITER).useValue(options.mcpSlackRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });
@@ -223,6 +228,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
   try {
     configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
+    useMcpRawBodies(app); // as main.ts does
     await app.init();
   } catch (error) {
     // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.

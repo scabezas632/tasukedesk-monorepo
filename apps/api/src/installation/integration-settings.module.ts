@@ -16,7 +16,7 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ConfigureIntegrationContent, GetIntegrationContent, IntegrationContentSwitch } from './application/integration-content.js';
-import { ConfigureMcpClients, GetMcpClients } from './application/mcp-clients.js';
+import { ConfigureMcpClients, GetMcpClients, McpClientSwitch } from './application/mcp-clients.js';
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
 import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
@@ -55,6 +55,7 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: IntegrationContentSwitch, useFactory: (settings: IntegrationSettings) => new IntegrationContentSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+    { provide: McpClientSwitch, useFactory: (settings: IntegrationSettings) => new McpClientSwitch(settings), inject: [INTEGRATION_SETTINGS] },
     { provide: GetMcpClients, useFactory: (settings: IntegrationSettings, slack: SlackConnection) => new GetMcpClients(settings, slack), inject: [INTEGRATION_SETTINGS, SLACK_CONNECTION] },
     {
       provide: ConfigureMcpClients,
@@ -62,6 +63,6 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, SLACK_CONNECTION, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
   ],
-  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients],
+  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients, McpClientSwitch],
 })
 export class IntegrationSettingsModule {}

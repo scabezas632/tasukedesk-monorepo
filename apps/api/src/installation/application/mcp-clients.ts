@@ -9,7 +9,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalMcpClients, MCP_CLIENT_NEEDS, mcpClientCatalog, sameMcpClients } from './mcp-client.js';
-import type { McpClientEntry, McpClientStanding } from './mcp-client.js';
+import type { McpClientEntry, McpClientId, McpClientStanding } from './mcp-client.js';
 import type { IntegrationSettings } from './ports/integration-settings.js';
 import type { SlackConnection } from './ports/slack-connection.js';
 
@@ -90,5 +90,17 @@ export class ConfigureMcpClients {
       await this.events.record([eventOf(MCP_CLIENTS_CONFIGURED, { type: 'IntegrationSettings', id: ctx.tenantId, productId: null }, { clients: clients.map((entry) => ({ client: entry.client })) }, ctx)]);
       return Ok({ clients, updatedAt: ctx.now, catalog: mcpClientCatalog(clients, slackConnected) });
     });
+  }
+}
+
+/**
+ * ADR-0103 §3 and §6: whether the organization in context enables a client now, for the gate of that client, which asks on every call (disabling a client
+ * cuts its next call). Not an actor's read of the setting: a gate is no actor, and the answer carries no data of the setting.
+ */
+export class McpClientSwitch {
+  constructor(private readonly settings: Pick<IntegrationSettings, 'mcpClients'>) {}
+
+  async isEnabled(client: McpClientId): Promise<boolean> {
+    return (await this.settings.mcpClients())?.clients.some((entry) => entry.client === client) === true;
   }
 }

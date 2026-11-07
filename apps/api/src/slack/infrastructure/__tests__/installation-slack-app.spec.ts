@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeSecretSealer } from '../../../../test/fakes/fake-secret-sealer.js';
 import type { SealedSecret } from '../../../shared/kernel/sealed-secret.js';
-import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT } from '../installation-slack-app.js';
+import { InstallationSlackApp, SLACK_APP_TOKEN_CONTEXT, SLACK_BOT_TOKEN_CONTEXT, SLACK_SIGNING_SECRET_CONTEXT } from '../installation-slack-app.js';
 import type { StoredSlackApp, StoredSlackAppStore } from '../installation-slack-app.js';
 
 const AT = new Date('2026-10-13T12:00:00.000Z');
@@ -165,5 +165,56 @@ describe('the Slack app of the installation', () => {
       await vi.advanceTimersByTimeAsync(5_000);
       expect(app.tokens()).toEqual({ botToken: 'xoxb-b', appToken: 'xapp-b' });
     });
+  });
+});
+
+/** ADR-0077 §5: the signing secret, sealed for its own purpose next to the tokens, is what lets the Slackbot gate verify a request. */
+describe('the signing secret of the installation app', () => {
+  const SECRET = '0123456789abcdef0123456789abcdef';
+
+  it('is sealed for its own purpose, kept with the app and in use at once, for the Slackbot gate only', async () => {
+    const { store, app } = make();
+    await app.save({ botToken: 'xoxb-1', appToken: 'xapp-1' }, WORKSPACE, AT);
+    expect(app.slackbot()).toBeUndefined();
+
+    expect((await app.saveSigningSecret(SECRET)).isOk()).toBe(true);
+
+    expect(store.stored).toEqual({ ...aStoredApp(), signingSecret: sealed(SLACK_SIGNING_SECRET_CONTEXT, SECRET) });
+    expect(app.slackbot()).toEqual({ teamId: WORKSPACE.teamId, signingSecret: SECRET });
+    expect(app.current()).toEqual({ workspace: WORKSPACE, connectedAt: AT });
+  });
+
+  it('is read back from the store, as another replica saved it', async () => {
+    const { store, app } = make();
+    store.stored = { ...aStoredApp(), signingSecret: sealed(SLACK_SIGNING_SECRET_CONTEXT, SECRET) };
+
+    await app.reload();
+
+    expect(app.slackbot()).toEqual({ teamId: WORKSPACE.teamId, signingSecret: SECRET });
+  });
+
+  it('cannot be kept without a connected app', async () => {
+    const { store, app } = make();
+
+    expect((await app.saveSigningSecret(SECRET)).isErr()).toBe(true);
+    expect(store.stored).toBeUndefined();
+  });
+
+  it('survives new tokens of the same workspace and is forgotten for another workspace or on removal', async () => {
+    const { store, app } = make();
+    await app.save({ botToken: 'xoxb-1', appToken: 'xapp-1' }, WORKSPACE, AT);
+    await app.saveSigningSecret(SECRET);
+
+    await app.save({ botToken: 'xoxb-2', appToken: 'xapp-2' }, WORKSPACE, AT);
+    expect(app.slackbot()?.signingSecret).toBe(SECRET);
+    expect(store.stored?.signingSecret).toBe(sealed(SLACK_SIGNING_SECRET_CONTEXT, SECRET));
+
+    await app.save({ botToken: 'xoxb-3', appToken: 'xapp-3' }, { ...WORKSPACE, teamId: 'T0OTHER' }, AT);
+    expect(app.slackbot()).toBeUndefined();
+    expect(store.stored?.signingSecret).toBeUndefined();
+
+    await app.saveSigningSecret(SECRET);
+    await app.remove();
+    expect(app.slackbot()).toBeUndefined();
   });
 });

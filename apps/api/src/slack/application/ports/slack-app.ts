@@ -1,6 +1,6 @@
 import type { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-sealing.errors.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import type { SlackTokensRejectedError, SlackUnavailableError } from '../../domain/slack.errors.js';
+import type { SlackNotConnectedError, SlackTokensRejectedError, SlackUnavailableError } from '../../domain/slack.errors.js';
 
 /** The workspace a bot token belongs to, as `auth.test` answers it: ids and the workspace's name, never a person. */
 export interface SlackWorkspace {
@@ -25,6 +25,11 @@ export interface SlackAppSettings {
   save(tokens: SlackTokens, workspace: SlackWorkspace, at: Date): Promise<Result<void, SecretSealingNotConfiguredError>>;
   /** Forgets the tokens: Slack is off. Removing what is not there changes nothing. */
   remove(): Promise<void>;
+  /**
+   * ADR-0077 §5: seals the signing secret of the connected app and keeps it with the tokens, in use at once. It belongs to that app: new tokens of the same
+   * workspace keep it, another workspace or a removal forgets it. Without a connected app there is nothing to keep it with.
+   */
+  saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>>;
 }
 
 /** Application port: asks Slack whether the tokens work (ADR-0054 §3): `auth.test` with the bot token, a connection opening with the app-level one. */

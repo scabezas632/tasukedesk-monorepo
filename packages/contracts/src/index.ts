@@ -323,8 +323,8 @@ export {
 export type { CompleteMailboxConnectionRequest, Mailbox, MailboxAuthorization, MailboxConnected, MailboxCreated, MailboxList, RegisterMailboxRequest, UpdateMailboxRequest } from './mailboxes.js';
 export { accountNoticeListSchema, accountNoticeSchema, agentNotificationListSchema, agentNotificationSchema, listMyNotificationsQuerySchema, notificationKindSchema, unreadNotificationCountSchema } from './notifications.js';
 export type { AccountNotice, AccountNoticeList, AgentNotification, AgentNotificationList, ListMyNotificationsQuery, UnreadNotificationCount } from './notifications.js';
-export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';
-export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackWorkspace } from './slack.js';
+export { chooseSlackChannelRequestSchema, chosenSlackChannelSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppConnectedSchema, slackAppSchema, slackChannelListSchema, slackChannelSchema, slackWorkspaceSchema } from './slack.js';
+export type { ChooseSlackChannelRequest, ChosenSlackChannel, ConnectSlackAppRequest, SetSlackSigningSecretRequest, SlackApp, SlackAppConnected, SlackChannel, SlackChannelList, SlackWorkspace } from './slack.js';
 export {
   escalateTicketRequestSchema,
   escalationChangeSchema,

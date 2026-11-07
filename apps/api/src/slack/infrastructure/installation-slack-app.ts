@@ -2,13 +2,16 @@ import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { SecretSealer } from '../../shared/application/secret-sealer.js';
 import type { SecretSealingNotConfiguredError } from '../../shared/domain/secret-sealing.errors.js';
 import { Ok } from '../../shared/kernel/result.js';
+import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { SealedSecret } from '../../shared/kernel/sealed-secret.js';
 import type { SlackAppSettings, SlackTokens, SlackWorkspace } from '../application/ports/slack-app.js';
+import { SlackNotConnectedError } from '../domain/slack.errors.js';
 
 /** What each stored token is sealed for: only this purpose opens it (ADR-0046 §4), so a value copied from one field to the other is refused. */
 export const SLACK_BOT_TOKEN_CONTEXT = 'installation:slack-app:bot-token';
 export const SLACK_APP_TOKEN_CONTEXT = 'installation:slack-app:app-token';
+export const SLACK_SIGNING_SECRET_CONTEXT = 'installation:slack-app:signing-secret';
 /** How often a replica reads the stored app again, so a change saved through another replica reaches it. */
 export const SLACK_APP_RELOAD_MS = 30_000;
 
@@ -18,6 +21,8 @@ export interface StoredSlackApp {
   readonly appToken: SealedSecret;
   readonly workspace: SlackWorkspace;
   readonly connectedAt: Date;
+  /** ADR-0077 §5: the app's signing secret, sealed; absent until the administrator pastes it. */
+  readonly signingSecret?: SealedSecret;
 }
 
 export interface StoredSlackAppStore {
@@ -40,6 +45,13 @@ interface Snapshot {
   readonly tokens: SlackTokens;
   readonly workspace: SlackWorkspace;
   readonly connectedAt: Date;
+  readonly signingSecret?: string | undefined;
+}
+
+/** What the Slackbot gate needs of the app (ADR-0077 §5): the workspace of `auth.test` and the signing secret, plaintext in memory only. */
+export interface SlackbotCredentials {
+  readonly teamId: string;
+  readonly signingSecret: string;
 }
 
 /**
@@ -68,6 +80,12 @@ export class InstallationSlackApp implements SlackAppSettings {
     return this.snapshot?.tokens;
   }
 
+  /** For the Slackbot gate only: `undefined` while no app is connected or it has no signing secret. Never logged, never answered. */
+  slackbot(): SlackbotCredentials | undefined {
+    const snapshot = this.snapshot;
+    return snapshot?.signingSecret === undefined ? undefined : { teamId: snapshot.workspace.teamId, signingSecret: snapshot.signingSecret };
+  }
+
   canSeal(): boolean {
     return this.options.sealer.available;
   }
@@ -88,6 +106,7 @@ export class InstallationSlackApp implements SlackAppSettings {
             tokens: { botToken: await sealer.unseal(found.botToken, SLACK_BOT_TOKEN_CONTEXT), appToken: await sealer.unseal(found.appToken, SLACK_APP_TOKEN_CONTEXT) },
             workspace: found.workspace,
             connectedAt: found.connectedAt,
+            signingSecret: found.signingSecret === undefined ? undefined : await sealer.unseal(found.signingSecret, SLACK_SIGNING_SECRET_CONTEXT),
           };
     this.applyRead(read, next);
   }
@@ -99,9 +118,26 @@ export class InstallationSlackApp implements SlackAppSettings {
     if (bot.isErr()) return bot;
     const app = await this.options.sealer.seal(tokens.appToken, SLACK_APP_TOKEN_CONTEXT);
     if (app.isErr()) return app;
-    await this.options.store.put({ botToken: bot.unwrap(), appToken: app.unwrap(), workspace, connectedAt: at });
+    // The signing secret belongs to the app: new tokens of the same workspace keep the one in use, another workspace's app starts without one (ADR-0077 §5).
+    const keptPlain = this.snapshot?.workspace.teamId === workspace.teamId ? this.snapshot.signingSecret : undefined;
+    const kept = keptPlain === undefined ? undefined : await this.options.sealer.seal(keptPlain, SLACK_SIGNING_SECRET_CONTEXT);
+    if (kept !== undefined && kept.isErr()) return Err(kept.unwrapErr());
+    const signingSecret = kept?.unwrap();
+    await this.options.store.put({ botToken: bot.unwrap(), appToken: app.unwrap(), workspace, connectedAt: at, ...(signingSecret === undefined ? {} : { signingSecret }) });
     // Numbered once written: a read that started before the write may answer the old app, and must lose.
-    this.applyRead(++this.reads, { tokens, workspace, connectedAt: at });
+    this.applyRead(++this.reads, { tokens, workspace, connectedAt: at, signingSecret: keptPlain });
+    return Ok(undefined);
+  }
+
+  async saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>> {
+    if (!this.options.enabled) throw new Error('This installation does not use a Slack app saved from the panel');
+    const stored = await this.options.store.get();
+    if (stored === undefined) return Err(new SlackNotConnectedError());
+    const sealed = await this.options.sealer.seal(secret, SLACK_SIGNING_SECRET_CONTEXT);
+    if (sealed.isErr()) return Err(sealed.unwrapErr());
+    await this.options.store.put({ ...stored, signingSecret: sealed.unwrap() });
+    const tokens = { botToken: await this.options.sealer.unseal(stored.botToken, SLACK_BOT_TOKEN_CONTEXT), appToken: await this.options.sealer.unseal(stored.appToken, SLACK_APP_TOKEN_CONTEXT) };
+    this.applyRead(++this.reads, { tokens, workspace: stored.workspace, connectedAt: stored.connectedAt, signingSecret: secret });
     return Ok(undefined);
   }
 

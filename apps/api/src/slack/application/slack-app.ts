@@ -5,15 +5,17 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { InvalidSlackTokensError } from '../domain/slack.errors.js';
+import { InvalidSlackTokensError, SlackNotConnectedError } from '../domain/slack.errors.js';
 import type { SlackTokensRejectedError, SlackUnavailableError } from '../domain/slack.errors.js';
 import type { SlackAppSettings, SlackTokenVerifier, SlackWorkspace } from './ports/slack-app.js';
-import { SLACK_APP_MANIFEST } from './slack-app-manifest.js';
+import { slackAppManifest } from './slack-app-manifest.js';
 
 /** A token as Slack issues it: its prefix, then visible ASCII without spaces, up to 255 characters in all. */
 const tokenShape = (prefix: string): RegExp => new RegExp(`^${prefix}[\\x21-\\x7e]{1,${255 - prefix.length}}$`);
 const BOT_TOKEN = tokenShape('xoxb-');
 const APP_TOKEN = tokenShape('xapp-');
+/** A signing secret as Slack shows it in «Basic Information»: hexadecimal (32 characters today), compared in lowercase. */
+const SIGNING_SECRET = /^[0-9a-f]{32,128}$/;
 
 /** ADR-0054 §3, golden rule 9: the organization's administrator (TENANT_ADMIN; ADR-0054 says PLATFORM_ADMIN, the same mark) and nobody else. */
 const denied = (actor: ActorRef): boolean => !isTenantAdmin(actor);
@@ -28,16 +30,41 @@ export interface SlackAppView {
   readonly manifest: string;
 }
 
-/** The Slack app of the installation as its administrator reads it: connected or not, the workspace and the manifest. Never a token. */
+/**
+ * The Slack app of the installation as its administrator reads it: connected or not, the workspace and the manifest. Never a token. `mcpServerUrl` answers the
+ * URL of the Slackbot MCP server while the organization enables Slackbot (ADR-0077 §7: the manifest shows it only then), `undefined` otherwise.
+ */
 export class GetSlackApp {
+  constructor(
+    private readonly settings: SlackAppSettings,
+    private readonly mcpServerUrl: () => Promise<string | undefined> = () => Promise.resolve(undefined),
+  ) {}
+
+  async execute(query: { readonly actor: ActorRef }): Promise<Result<SlackAppView, InsufficientRoleError>> {
+    if (denied(query.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
+    const current = this.settings.current();
+    const manifest = slackAppManifest({ mcpServerUrl: await this.mcpServerUrl() });
+    return Ok({ connected: current !== undefined, workspace: current?.workspace ?? null, connectedAt: current?.connectedAt ?? null, sealingAvailable: this.settings.canSeal(), manifest });
+  }
+}
+
+export type SetSlackSigningSecretError = InsufficientRoleError | InvalidSlackTokensError | SecretSealingNotConfiguredError | SlackNotConnectedError;
+
+/**
+ * ADR-0077 §5: the administrator pastes the signing secret of the connected app («Basic Information › App Credentials»), which verifies every request of
+ * Slackbot to `/v1/mcp/slack`. Slack offers no call to check it, so its shape is checked and it is sealed like the tokens (ADR-0054 §3); it is never answered,
+ * logged or put in an event. Without it the Slackbot gate stays closed.
+ */
+export class SetSlackSigningSecret {
   constructor(private readonly settings: SlackAppSettings) {}
 
-  execute(query: { readonly actor: ActorRef }): Promise<Result<SlackAppView, InsufficientRoleError>> {
-    if (denied(query.actor)) return Promise.resolve(Err(new InsufficientRoleError('TENANT_ADMIN')));
-    const current = this.settings.current();
-    return Promise.resolve(
-      Ok({ connected: current !== undefined, workspace: current?.workspace ?? null, connectedAt: current?.connectedAt ?? null, sealingAvailable: this.settings.canSeal(), manifest: SLACK_APP_MANIFEST }),
-    );
+  async execute(command: { readonly actor: ActorRef; readonly signingSecret: string }): Promise<Result<void, SetSlackSigningSecretError>> {
+    if (denied(command.actor)) return Err(new InsufficientRoleError('TENANT_ADMIN'));
+    const secret = command.signingSecret.trim().toLowerCase();
+    if (!SIGNING_SECRET.test(secret)) return Err(new InvalidSlackTokensError('signingSecret'));
+    if (!this.settings.canSeal()) return Err(new SecretSealingNotConfiguredError());
+    if (this.settings.current() === undefined) return Err(new SlackNotConnectedError());
+    return this.settings.saveSigningSecret(secret);
   }
 }
 

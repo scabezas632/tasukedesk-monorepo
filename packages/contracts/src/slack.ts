@@ -23,6 +23,13 @@ export type SlackApp = z.infer<typeof slackAppSchema>;
 export const connectSlackAppRequestSchema = z.strictObject({ botToken: z.string().min(1).max(255), appToken: z.string().min(1).max(255) }).meta({ id: 'ConnectSlackAppRequest' });
 export type ConnectSlackAppRequest = z.infer<typeof connectSlackAppRequestSchema>;
 
+/**
+ * ADR-0077 §5: the signing secret of the connected Slack app, which verifies Slackbot's requests to the MCP gate. Write-only, like the tokens: sealed at
+ * once, never answered back. Strict.
+ */
+export const setSlackSigningSecretRequestSchema = z.strictObject({ signingSecret: z.string().min(1).max(255) }).meta({ id: 'SetSlackSigningSecretRequest' });
+export type SetSlackSigningSecretRequest = z.infer<typeof setSlackSigningSecretRequestSchema>;
+
 /** The workspace the saved tokens belong to. */
 export const slackAppConnectedSchema = z.object({ workspace: slackWorkspaceSchema }).meta({ id: 'SlackAppConnected' });
 export type SlackAppConnected = z.infer<typeof slackAppConnectedSchema>;

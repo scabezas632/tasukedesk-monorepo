@@ -1,7 +1,10 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
-/** Which of the two tokens of the Slack app (ADR-0054 §1): the bot's (`xoxb-`, Web API) or the app-level one (`xapp-`, Socket Mode). */
-export type SlackTokenField = 'botToken' | 'appToken';
+/**
+ * Which secret of the Slack app: the bot token (`xoxb-`, Web API), the app-level token (`xapp-`, Socket Mode, ADR-0054 §1) or the signing secret that
+ * verifies Slackbot's MCP requests (ADR-0077 §5).
+ */
+export type SlackTokenField = 'botToken' | 'appToken' | 'signingSecret';
 
 /** A token is not one Slack issues for its role (a bot token that is not `xoxb-`, an app-level token that is not `xapp-`). Names the field, never the value. */
 export class InvalidSlackTokensError extends DomainError {

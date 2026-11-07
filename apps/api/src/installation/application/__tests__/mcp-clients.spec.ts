@@ -13,7 +13,7 @@ import { SlackNotConnectedError } from '../../../slack/domain/slack.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { MCP_CLIENT_IDS } from '../mcp-client.js';
-import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED } from '../mcp-clients.js';
+import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED, McpClientSwitch } from '../mcp-clients.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
@@ -144,5 +144,20 @@ describe('the MCP clients setting', () => {
     expectErr(await get.execute({ actor }), InsufficientRoleError);
     expectErr(await configure.execute({ actor, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
     expect(events.events).toHaveLength(0);
+  });
+});
+
+/** ADR-0103 §3 and §6: a gate reads, on every call, whether its client is enabled; it is no actor's read, so no role is asked. */
+describe('the MCP client switch of a gate', () => {
+  it('is off while the organization never set the list, and follows each change', async () => {
+    const settings = new InMemoryIntegrationSettings();
+    const enabled = new McpClientSwitch(settings);
+    expect(await enabled.isEnabled('slackbot')).toBe(false);
+
+    await settings.configureMcpClients([{ client: 'slackbot' }], new Date('2026-11-07T12:00:00.000Z'), admin.type === 'AGENT' ? admin.agentId : '');
+    expect(await enabled.isEnabled('slackbot')).toBe(true);
+
+    await settings.configureMcpClients([], new Date('2026-11-07T12:01:00.000Z'), admin.type === 'AGENT' ? admin.agentId : '');
+    expect(await enabled.isEnabled('slackbot')).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLACK_APP_MANIFEST } from '../slack-app-manifest.js';
+import { SLACK_APP_MANIFEST, slackAppManifest } from '../slack-app-manifest.js';
 
 /** The lines of a YAML list under `key` (two-space indentation, `- item`), as written. */
 function listUnder(manifest: string, key: string): string[] {
@@ -41,5 +41,23 @@ describe('the Slack app manifest', () => {
 
   it.each(['chat:write.public', 'im:write', 'im:history', 'assistant:write', 'mcp:connect', 'commands', 'reactions:', 'files:read', 'request_url'])('leaves out %s on purpose', (excluded) => {
     expect(SLACK_APP_MANIFEST).not.toContain(excluded);
+  });
+});
+
+/** ADR-0077 §5 and §7: Slackbot as an MCP client of the app, declared only for an installation that enabled it. */
+describe('the Slack app manifest with the MCP server', () => {
+  const manifest = slackAppManifest({ mcpServerUrl: 'https://desk.example.com/v1/mcp/slack' });
+
+  it('asks for mcp:connect on top of the scopes of ADR-0054 §2', () => {
+    expect(listUnder(manifest, 'bot')).toEqual(['chat:write', 'channels:read', 'groups:read', 'channels:history', 'groups:history', 'users:read', 'users:read.email', 'mcp:connect']);
+  });
+
+  it('declares the server at /v1/mcp/slack with slack_identity_auth', () => {
+    expect(manifest).toMatch(/^mcp_servers:\n {2}tasuke:\n {4}url: https:\/\/desk\.example\.com\/v1\/mcp\/slack\n {4}auth_type: slack_identity_auth$/m);
+  });
+
+  it('is the plain manifest without it', () => {
+    expect(slackAppManifest()).toBe(SLACK_APP_MANIFEST);
+    expect(SLACK_APP_MANIFEST).not.toContain('mcp');
   });
 });

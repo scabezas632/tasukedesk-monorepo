@@ -23,6 +23,8 @@ import { CachedSlackChannelAudiences } from './infrastructure/web-api/slack-chan
 import { WebApiSlackPoster } from './infrastructure/web-api/slack-poster.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IntegrationContentSwitch } from '../installation/application/integration-content.js';
+import { McpClientSwitch } from '../installation/application/mcp-clients.js';
+import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { IntegrationSettingsModule } from '../installation/integration-settings.module.js';
 import { COMPANY_REPOSITORY, CONTACT_REPOSITORY } from '../contacts/contacts.tokens.js';
 import type { ContactRepository } from '../contacts/domain/contact.repository.js';
@@ -64,7 +66,8 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK } from '../shared/shared.tokens.js';
 import type { SlackTokenVerifier } from './application/ports/slack-app.js';
-import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp } from './application/slack-app.js';
+import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp, SetSlackSigningSecret } from './application/slack-app.js';
+import { SLACKBOT_MCP_PATH } from './application/slack-app-manifest.js';
 import { SlackAppController } from './infrastructure/http/slack-app.controller.js';
 import { SlackChannelsController, SlackTriageChannelController } from './infrastructure/http/slack-channels.controller.js';
 import { ChooseSlackChannel, GetSlackChannel, ListSlackChannels } from './application/slack-channels.js';
@@ -166,14 +169,21 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController],
   providers: [
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },
     { provide: SLACK_TOKEN_VERIFIER, useFactory: (clients: SlackWebClients): SlackTokenVerifier => new WebApiSlackTokenVerifier(clients), inject: [SLACK_WEB_CLIENTS] },
-    { provide: GetSlackApp, useFactory: (app: InstallationSlackApp) => new GetSlackApp(app), inject: [INSTALLATION_SLACK_APP] },
+    {
+      provide: GetSlackApp,
+      // ADR-0077 §7: the manifest shows the Slackbot MCP server while the organization enables Slackbot, at the API's public address (ADR-0103 §1, §9).
+      useFactory: (app: InstallationSlackApp, clients: McpClientSwitch, address: ConfigType<typeof apiPublicUrlConfig>) =>
+        new GetSlackApp(app, async () => ((await clients.isEnabled('slackbot')) ? `${address.publicUrl ?? 'https://<PUBLIC_URL>'}${SLACKBOT_MCP_PATH}` : undefined)),
+      inject: [INSTALLATION_SLACK_APP, McpClientSwitch, apiPublicUrlConfig.KEY],
+    },
+    { provide: SetSlackSigningSecret, useFactory: (app: InstallationSlackApp) => new SetSlackSigningSecret(app), inject: [INSTALLATION_SLACK_APP] },
     {
       provide: ConnectSlackApp,
       useFactory: (app: InstallationSlackApp, verifier: SlackTokenVerifier, clock: Clock) => new ConnectSlackApp(app, verifier, clock),

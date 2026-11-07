@@ -4637,6 +4637,14 @@ export interface SetDefaultSlaPolicyRequest {
   policyId: string;
 }
 
+export interface SetSlackSigningSecretRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  signingSecret: string;
+}
+
 export interface SetTicketSatisfactionSurveySuppressedRequest {
   suppressed: boolean;
 }

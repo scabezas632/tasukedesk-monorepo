@@ -17,6 +17,8 @@ export interface InstallationSlackAppDoc {
   teamName: string;
   botUserId: string;
   connectedAt: Date;
+  /** Sealed (`SLACK_SIGNING_SECRET_CONTEXT`), ADR-0077 §5; absent until pasted (an additive field: no migration). */
+  signingSecret?: string;
 }
 
 const InstallationSlackAppSchema = new Schema<InstallationSlackAppDoc>(
@@ -28,6 +30,7 @@ const InstallationSlackAppSchema = new Schema<InstallationSlackAppDoc>(
     teamName: { type: String, default: '' },
     botUserId: { type: String, required: true },
     connectedAt: { type: Date, required: true },
+    signingSecret: { type: String, required: false },
   },
   { collection: INSTALLATION_SLACK_APP_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -47,11 +50,20 @@ export class MongoInstallationSlackAppStore implements StoredSlackAppStore {
       appToken: doc.appToken as SealedSecret,
       workspace: { teamId: doc.teamId, teamName: doc.teamName, botUserId: doc.botUserId },
       connectedAt: doc.connectedAt,
+      ...(doc.signingSecret === undefined || doc.signingSecret === null ? {} : { signingSecret: doc.signingSecret as SealedSecret }),
     };
   }
 
   async put(app: StoredSlackApp): Promise<void> {
-    const doc = { botToken: app.botToken, appToken: app.appToken, teamId: app.workspace.teamId, teamName: app.workspace.teamName, botUserId: app.workspace.botUserId, connectedAt: app.connectedAt };
+    const doc = {
+      botToken: app.botToken,
+      appToken: app.appToken,
+      teamId: app.workspace.teamId,
+      teamName: app.workspace.teamName,
+      botUserId: app.workspace.botUserId,
+      connectedAt: app.connectedAt,
+      ...(app.signingSecret === undefined ? {} : { signingSecret: app.signingSecret }),
+    };
     await this.apps.replaceOne({ _id: ID }, doc, { upsert: true }).session(null).exec();
   }
 

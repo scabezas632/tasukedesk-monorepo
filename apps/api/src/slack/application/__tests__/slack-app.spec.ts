@@ -7,10 +7,10 @@ import { SecretSealingNotConfiguredError } from '../../../shared/domain/secret-s
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import { InvalidSlackTokensError, SlackTokensRejectedError, SlackUnavailableError } from '../../domain/slack.errors.js';
+import { InvalidSlackTokensError, SlackNotConnectedError, SlackTokensRejectedError, SlackUnavailableError } from '../../domain/slack.errors.js';
 import type { SlackAppSettings, SlackTokenVerifier, SlackTokens, SlackWorkspace } from '../ports/slack-app.js';
-import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp } from '../slack-app.js';
-import { SLACK_APP_MANIFEST } from '../slack-app-manifest.js';
+import { ConnectSlackApp, DisconnectSlackApp, GetSlackApp, SetSlackSigningSecret } from '../slack-app.js';
+import { SLACK_APP_MANIFEST, slackAppManifest } from '../slack-app-manifest.js';
 
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: '00000000-0000-7000-8000-0000000000a1', role: 'PRODUCT_ADMIN' }] };
@@ -36,6 +36,13 @@ class FakeSettings implements SlackAppSettings {
     this.removed += 1;
     this.connected = undefined;
     return Promise.resolve();
+  }
+  signingSecrets: string[] = [];
+  saveSigningSecret(secret: string): Promise<Result<void, SecretSealingNotConfiguredError | SlackNotConnectedError>> {
+    if (!this.sealing) return Promise.resolve(Err(new SecretSealingNotConfiguredError()));
+    if (this.connected === undefined) return Promise.resolve(Err(new SlackNotConnectedError()));
+    this.signingSecrets.push(secret);
+    return Promise.resolve(Ok(undefined));
   }
 }
 
@@ -139,5 +146,61 @@ describe('the Slack app from the panel', () => {
     expectErr(await disconnect.execute({ actor }), InsufficientRoleError);
     expect(verifier.calls).toEqual([]);
     expect(settings.removed).toBe(0);
+  });
+});
+
+/** ADR-0077 §5: the signing secret is pasted in «Instalación › Slack» and kept sealed like the tokens; without it Slackbot cannot be verified. */
+describe('the signing secret of the Slack app', () => {
+  const SECRET = '8f742231b10e8888abcd99eeefff85a5';
+  let settings: FakeSettings;
+  let set: SetSlackSigningSecret;
+
+  beforeEach(() => {
+    settings = new FakeSettings();
+    settings.connected = { workspace: WORKSPACE, connectedAt: NOW };
+    set = new SetSlackSigningSecret(settings);
+  });
+
+  it('keeps the secret of a connected app, trimmed', async () => {
+    expectOk(await set.execute({ actor: admin, signingSecret: ` ${SECRET.toUpperCase()} ` }));
+
+    expect(settings.signingSecrets).toEqual([SECRET]);
+  });
+
+  it.each([
+    ['one that is not hexadecimal', 'not-a-signing-secret-zzzzzzzzzzzz'],
+    ['one too short', 'abc123'],
+    ['a token pasted in the wrong field', BOT],
+  ])('refuses %s naming the field only', async (_, signingSecret) => {
+    const error = expectErr(await set.execute({ actor: admin, signingSecret }), InvalidSlackTokensError);
+
+    expect(error.field).toBe('signingSecret');
+    expect(error.message).not.toContain(signingSecret);
+    expect(settings.signingSecrets).toEqual([]);
+  });
+
+  it('needs a connected app and a master key', async () => {
+    settings.connected = undefined;
+    expectErr(await set.execute({ actor: admin, signingSecret: SECRET }), SlackNotConnectedError);
+    settings.sealing = false;
+    expectErr(await set.execute({ actor: admin, signingSecret: SECRET }), SecretSealingNotConfiguredError);
+  });
+
+  it('is the organization administrator only', async () => {
+    expectErr(await set.execute({ actor: productAdmin, signingSecret: SECRET }), InsufficientRoleError);
+    expect(settings.signingSecrets).toEqual([]);
+  });
+});
+
+/** ADR-0077 §7: the manifest shows the MCP server and `mcp:connect` only while Slackbot is enabled, with the URL filled in. */
+describe('the manifest with the Slackbot MCP server', () => {
+  it('adds mcp:connect and the mcp_servers block only while Slackbot is enabled', async () => {
+    const url = 'https://desk.example.com/v1/mcp/slack';
+    const settings = new FakeSettings();
+    const on = expectOk(await new GetSlackApp(settings, () => Promise.resolve(url)).execute({ actor: admin }));
+    const off = expectOk(await new GetSlackApp(settings, () => Promise.resolve(undefined)).execute({ actor: admin }));
+
+    expect(on.manifest).toBe(slackAppManifest({ mcpServerUrl: url }));
+    expect(off.manifest).toBe(SLACK_APP_MANIFEST);
   });
 });

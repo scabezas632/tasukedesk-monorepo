@@ -6,8 +6,19 @@
  *
  * ADR-0074 §7: the Home tab (the agent's personal inbox) and its `app_home_opened` event ask for no scope, so an existing app only edits its manifest; the
  * Messages tab stays off until an assistant has its own ADR.
+ *
+ * ADR-0077 §5 and §7 (path from ADR-0103 §1): an installation that enabled Slackbot adds `mcp:connect` and the `mcp_servers` block with
+ * `slack_identity_auth`, which means editing the manifest of the existing app and reinstalling it, never a new app.
  */
-export const SLACK_APP_MANIFEST = `display_information:
+/** ADR-0103 §1: the path of Slackbot's MCP gate on the installation's address (ADR-0077 §4 said `/mcp/slack`; the address routes only `/v1` to the API). */
+export const SLACKBOT_MCP_PATH = '/v1/mcp/slack';
+
+export function slackAppManifest(options: { readonly mcpServerUrl?: string | undefined } = {}): string {
+  const { mcpServerUrl } = options;
+  // ADR-0077 §5 and §7: Slackbot as the MCP client of the app, only for an installation that enabled it (`mcpClients`), with the URL filled in.
+  const mcpScope = mcpServerUrl === undefined ? '' : '\n      - mcp:connect';
+  const mcpServers = mcpServerUrl === undefined ? '' : `mcp_servers:\n  tasuke:\n    url: ${mcpServerUrl}\n    auth_type: slack_identity_auth\n`;
+  return `display_information:
   name: Tasuke Desk
 features:
   app_home:
@@ -25,8 +36,8 @@ oauth_config:
       - channels:history
       - groups:history
       - users:read
-      - users:read.email
-settings:
+      - users:read.email${mcpScope}
+${mcpServers}settings:
   event_subscriptions:
     bot_events:
       - message.channels
@@ -38,3 +49,7 @@ settings:
   org_deploy_enabled: false
   token_rotation_enabled: false
 `;
+}
+
+/** The manifest without the MCP server: what every installation creates its app from. */
+export const SLACK_APP_MANIFEST = slackAppManifest();

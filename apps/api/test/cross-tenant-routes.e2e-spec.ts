@@ -227,6 +227,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/installation/slack': () => [probe('attacker', 'GET', '/v1/installation/slack', 200)],
   'PUT /v1/installation/slack': () => [probe('attacker', 'PUT', '/v1/installation/slack', 422, { botToken: 'hijack', appToken: 'hijack' })],
   'DELETE /v1/installation/slack': () => [probe('attacker', 'DELETE', '/v1/installation/slack', 204)],
+  // ADR-0077 §5: the signing secret of the installation's app; a malformed one is refused before anything is read or sealed.
+  'PUT /v1/installation/slack/signing-secret': () => [probe('attacker', 'PUT', '/v1/installation/slack/signing-secret', 422, { signingSecret: 'hijack' })],
   // The triage channel is a setting of A only (docs/06).
   'GET /v1/installation/slack/triage-channel': () => [probe('attacker', 'GET', '/v1/installation/slack/triage-channel', 200)],
   'PUT /v1/installation/slack/triage-channel': () => [probe('attacker', 'PUT', '/v1/installation/slack/triage-channel', 200, { channelId: null })],

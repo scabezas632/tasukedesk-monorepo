@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSlackChannelRequestSchema, connectSlackAppRequestSchema, slackAppSchema } from '../index.js';
+import { chooseSlackChannelRequestSchema, connectSlackAppRequestSchema, setSlackSigningSecretRequestSchema, slackAppSchema } from '../index.js';
 
 describe('Slack app contracts (ADR-0054 §3)', () => {
   it('takes the two tokens and nothing else', () => {
@@ -13,6 +13,16 @@ describe('Slack app contracts (ADR-0054 §3)', () => {
     const parsed = slackAppSchema.parse({ connected: true, workspace: { teamId: 'T1', teamName: 'Acme', botUserId: 'U1' }, connectedAt: '2026-10-13T12:00:00.000Z', sealingAvailable: true, manifest: 'm', botToken: 'xoxb-1' });
     expect(Object.keys(parsed)).not.toContain('botToken');
     expect(JSON.stringify(parsed)).not.toContain('xoxb');
+  });
+});
+
+describe('Slack signing secret contract (ADR-0077 §5)', () => {
+  it('takes the signing secret and nothing else', () => {
+    expect(setSlackSigningSecretRequestSchema.safeParse({ signingSecret: '0123456789abcdef0123456789abcdef' }).success).toBe(true);
+    expect(setSlackSigningSecretRequestSchema.safeParse({}).success).toBe(false);
+    expect(setSlackSigningSecretRequestSchema.safeParse({ signingSecret: '' }).success).toBe(false);
+    expect(setSlackSigningSecretRequestSchema.safeParse({ signingSecret: 'a'.repeat(256) }).success).toBe(false);
+    expect(setSlackSigningSecretRequestSchema.safeParse({ signingSecret: 'abc', botToken: 'xoxb-1' }).success).toBe(false);
   });
 });
 

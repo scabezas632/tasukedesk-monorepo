@@ -1,7 +1,7 @@
 # ADR-0077: Servidor MCP de solo lectura para consultar la mesa desde Slackbot
 
 - Estado: Aceptada
-- Implementación: Parcial (capa de herramientas y get_ticket según ADR-0103; faltan la puerta de Slackbot y las otras dos herramientas)
+- Implementación: Parcial (capa de herramientas y get_ticket según ADR-0103; la puerta de Slackbot en `/v1/mcp/slack` con el verificador del punto 5, el secreto de firma sellado (`PUT /v1/installation/slack/signing-secret`) y el manifiesto con `mcp:connect` y `mcp_servers` mientras Slackbot está habilitado; faltan el campo del secreto de firma en la página de Slack del panel, rechazar la habilitación de Slackbot sin ese secreto (hoy la puerta queda cerrada), el limitador de ritmo compartido entre réplicas, el spike de Slack y las otras dos herramientas)
 - Decidida por: el dueño del producto (la dirección, el 2026-10-20, anotada en [11](../11-oportunidades-y-paridad.md):
   servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA externa ni claves de API; las preguntas
   abiertas y la aceptación del ADR, el 2026-10-21, que entra en el piloto: ver «Preguntas abiertas»).
