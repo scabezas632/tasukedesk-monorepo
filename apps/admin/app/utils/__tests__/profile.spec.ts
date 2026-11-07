@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentProfile } from '@tasuke/sdk';
+import { identityRows, linkableProviders, linkOutcome, nameSource, notificationRows, PROFILE_NOTIFICATION_KINDS, providerPicture, unlinkRefusalKey } from '../profile';
+
+const profile = (over: Partial<AgentProfile> = {}): AgentProfile => ({
+  id: '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b',
+  displayName: 'Ana Rivas',
+  displayNameProvider: 'workspace',
+  email: 'ana@example.com',
+  avatar: null,
+  identities: [
+    { provider: 'workspace', providerDisplayName: 'Google Workspace', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: 'https://myaccount.google.com', current: true },
+    { provider: 'okta', providerDisplayName: null, kind: 'OIDC', accountManagementUrl: null, current: false },
+  ],
+  preferences: { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} },
+  ...over,
+});
+
+describe('the access card', () => {
+  it('lists each identity by its provider’s name (its slug when the provider is gone), never a subject, with its management link', () => {
+    expect(identityRows(profile())).toEqual([
+      { provider: 'workspace', label: 'Google Workspace', current: true, manageUrl: 'https://myaccount.google.com', canUnlink: false },
+      { provider: 'okta', label: 'okta', current: false, canUnlink: true },
+    ]);
+  });
+
+  it('offers no unlink of the only identity, which the API would refuse anyway', () => {
+    const [only] = identityRows(profile({ identities: [{ provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false }] }));
+    expect(only?.canUnlink).toBe(false);
+  });
+
+  it('never offers a management link that is not https', () => {
+    const [row] = identityRows(profile({ identities: [{ provider: 'x', providerDisplayName: 'X', kind: 'OIDC', accountManagementUrl: 'javascript:alert(1)', current: true }] }));
+    expect(row).not.toHaveProperty('manageUrl');
+  });
+
+  it('offers to link only the providers the agent has no identity at yet', () => {
+    expect(linkableProviders(profile(), [{ name: 'workspace', label: 'Google Workspace' }, { name: 'entra', label: 'Entra ID' }])).toEqual([{ name: 'entra', label: 'Entra ID' }]);
+  });
+
+  it.each([
+    ['LAST_IDENTITY_CANNOT_BE_UNLINKED', 'profile.access.unlink.refused.LAST_IDENTITY_CANNOT_BE_UNLINKED'],
+    ['CURRENT_SESSION_IDENTITY_CANNOT_BE_UNLINKED', 'profile.access.current'],
+    ['CURRENT_SESSION_UNKNOWN', 'profile.access.current'],
+    ['RATE_LIMITED', 'profile.access.unlink.refused.other'],
+  ])('says the refusal %s with %s', (code, key) => {
+    expect(unlinkRefusalKey(code)).toBe(key);
+  });
+
+  it.each([
+    [{ link: 'LINKED' }, { tone: 'success', key: 'profile.access.link.outcome.LINKED' }],
+    [{ link: 'IDENTITY_ALREADY_LINKED' }, { tone: 'error', key: 'profile.access.link.outcome.IDENTITY_ALREADY_LINKED' }],
+    [{ link: '<script>' }, { tone: 'error', key: 'profile.access.link.outcome.UNKNOWN' }],
+    [{}, undefined],
+    [{ link: ['LINKED', 'LINKED'] }, undefined],
+  ] as const)('reads the outcome of a link from the address %j', (query, outcome) => {
+    expect(linkOutcome(query)).toEqual(outcome);
+  });
+});
+
+describe('the identity card', () => {
+  it('says which provider manages the name, with its management link', () => {
+    expect(nameSource(profile())).toEqual({ label: 'Google Workspace', manageUrl: 'https://myaccount.google.com' });
+    expect(nameSource(profile({ displayNameProvider: null }))).toBeUndefined();
+  });
+
+  it('offers the provider photo only for a session of a trusted provider (Google Workspace or OIDC), never Google personal or a bridge', () => {
+    expect(providerPicture(profile())).toBe('Google Workspace');
+    const google = profile({ identities: [{ provider: 'gmail', providerDisplayName: 'Gmail', kind: 'GOOGLE', accountManagementUrl: null, current: true }] });
+    expect(providerPicture(google)).toBeUndefined();
+    const bridge = profile({ identities: [{ provider: 'dev-idp', providerDisplayName: 'Dev', kind: 'BRIDGE', accountManagementUrl: null, current: true }] });
+    expect(providerPicture(bridge)).toBeUndefined();
+    expect(providerPicture(profile({ identities: [] }))).toBeUndefined();
+  });
+});
+
+describe('the notifications card', () => {
+  it('lists every kind with its PANEL choice, on by default, and locks the two that always sound', () => {
+    const rows = notificationRows({ CUSTOMER_MESSAGE: { PANEL: false } });
+    expect(rows).toHaveLength(PROFILE_NOTIFICATION_KINDS.length);
+    expect(rows.find((row) => row.kind === 'CUSTOMER_MESSAGE')).toEqual({ kind: 'CUSTOMER_MESSAGE', locked: false, alerts: false });
+    expect(rows.find((row) => row.kind === 'ESCALATION_OPENED')).toEqual({ kind: 'ESCALATION_OPENED', locked: false, alerts: true });
+    expect(rows.filter((row) => row.locked).map((row) => row.kind)).toEqual(['TICKET_ASSIGNED', 'SLA_BREACHED']);
+    expect(rows.filter((row) => row.locked).every((row) => row.alerts)).toBe(true);
+  });
+});

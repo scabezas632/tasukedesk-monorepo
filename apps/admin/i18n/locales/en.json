@@ -3401,6 +3401,10 @@
       "domain-auth-frame": {
         "title": "Open planner",
         "text": "The frame of the screens before sign-in: the indigo cover with the mark, today's date and Tasu, and the page with the title, the notice and the form. From 48rem wide the cover is a column; narrower, a strip on top. No seals, tape or texture."
+      },
+      "ui-option-cards": {
+        "title": "UiOptionCards",
+        "text": "The options of a visual preference as cards with their preview: a real radio per card, the chosen one with a 2 px edge."
       }
     },
     "tokens": {
@@ -3592,6 +3596,13 @@
     "authFrame": {
       "signIn": "Sign in, with the greeting of the hour",
       "ended": "Session ended: the notice sits on the page and Tasu rests"
+    },
+    "optionCards": {
+      "legend": "Density",
+      "a": "Comfortable",
+      "aHint": "44 px rows",
+      "b": "Compact",
+      "bHint": "36 px rows"
     }
   },
   "organization": {
@@ -4667,6 +4678,173 @@
     "company": {
       "listLabel": "Company tags",
       "short": "Company"
+    }
+  },
+  "profile": {
+    "title": "My profile",
+    "context": "Your account",
+    "description": "Only you can change these details. An administrator assigns your roles and teams.",
+    "saved": "{field}: {value}. Saved.",
+    "retry": "Retry",
+    "errors": {
+      "INVALID_AGENT_PREFERENCES": "That value is not valid. The previous one was kept.",
+      "RATE_LIMITED": "Too many changes in a row. Try again in a moment.",
+      "other": "We could not save the change. The previous value was kept."
+    },
+    "identity": {
+      "title": "Identity",
+      "purpose": "How your colleagues and customers see you.",
+      "name": "Display name",
+      "email": "Email",
+      "emailFixed": "It cannot be changed here",
+      "noEmail": "No email on record",
+      "managedBy": "Managed by {provider}.",
+      "changeThere": "Change it there",
+      "nameByAdmin": "A Tasuke Desk administrator changes it.",
+      "avatarAlt": "Profile picture of {name}",
+      "initialsAlt": "Picture of {name}: initials, no photo",
+      "change": "Change picture",
+      "providerPhoto": "Use my {provider} photo",
+      "remove": "Remove picture",
+      "savedImage": "Profile picture saved.",
+      "savedProvider": "Picture taken from {provider}. Saved.",
+      "removed": "Picture removed. Your initials show now.",
+      "refused": {
+        "UNSUPPORTED_AVATAR_TYPE": "That image is not PNG, JPEG or WebP.",
+        "AVATAR_TOO_LARGE": "The image is too large: up to 5 MB and 4096 px per side.",
+        "INVALID_AVATAR_IMAGE": "We could not read that image, or it is smaller than 128 px per side.",
+        "PROVIDER_PICTURE_UNAVAILABLE": "Your account has no photo we can use. You can upload a picture instead.",
+        "RATE_LIMITED": "Too many attempts. Try again in a moment.",
+        "other": "We could not save the picture. Try again."
+      }
+    },
+    "cropper": {
+      "title": "Change picture",
+      "choose": "Choose a file",
+      "drop": "or drop it here",
+      "hint": "PNG, JPEG or WebP, up to 5 MB and at least 128 px per side.",
+      "stage": "Picture crop",
+      "instructions": "Arrows: move the picture. With Shift, larger steps. + and −: zoom in or out. Enter: save.",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomed": "Zoom {zoom}×",
+      "edge": "The picture reached its edge.",
+      "preview": "Preview",
+      "save": "Save picture",
+      "another": "Choose another file",
+      "reading": "Reading the picture…"
+    },
+    "access": {
+      "title": "Access",
+      "purpose": "You sign in with your linked accounts. Tasuke Desk keeps no password.",
+      "link": {
+        "action": "Link another account",
+        "title": "Link another account",
+        "text": "We will take you to that provider to choose the account. When you come back, it will be linked to your profile.",
+        "provider": "Provider",
+        "submit": "Continue",
+        "none": "There is no other provider to link.",
+        "outcome": {
+          "LINKED": "Account linked.",
+          "LINK_CANCELLED": "You cancelled the link. Nothing changed.",
+          "LINK_STATE_INVALID": "We could not confirm the link. Start again.",
+          "IDENTITY_ALREADY_LINKED": "That account is already linked to another agent.",
+          "IDENTITY_LINK_REFUSED": "That provider does not allow linking the account.",
+          "SIGN_IN_RESTART_REQUIRED": "The link took too long. Start again.",
+          "RATE_LIMITED": "Too many attempts. Try again in a moment.",
+          "API_UNREACHABLE": "We could not reach Tasuke Desk. Try again.",
+          "UNKNOWN": "We could not link the account."
+        }
+      },
+      "current": "You signed in with this account. It cannot be unlinked while you use it.",
+      "manage": "Manage at {provider}",
+      "managedHint": "{provider} manages your account; ask your administrator for password changes.",
+      "unlink": {
+        "action": "Unlink…",
+        "title": "Unlink {provider}?",
+        "text": "You will no longer sign in with that account, and the sessions opened with it will end.",
+        "submit": "Unlink",
+        "done": "{provider}: unlinked. Saved.",
+        "refused": {
+          "LAST_IDENTITY_CANNOT_BE_UNLINKED": "It is your only account at an active provider: it cannot be unlinked.",
+          "other": "We could not unlink the account. Try again."
+        }
+      }
+    },
+    "preferences": {
+      "title": "Preferences",
+      "purpose": "They are kept in your account and follow you in any browser.",
+      "theme": "Theme",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "locale": "Language",
+      "localeBrowser": "Browser's language",
+      "locales": {
+        "es": "Español",
+        "en": "English"
+      },
+      "timeZone": "Time zone",
+      "timeZoneBrowser": "Browser's ({zone})",
+      "slaHint": "SLA deadlines follow the product's calendar.",
+      "initialView": "Initial view",
+      "initialDefault": "Inbox (default)",
+      "density": {
+        "legend": "Inbox density",
+        "comfortable": "Comfortable",
+        "comfortableHint": "44 px rows: subject and the start of the message.",
+        "compact": "Compact",
+        "compactHint": "36 px rows, number and subject only. On a phone, 44 px."
+      },
+      "layout": {
+        "legend": "Inbox view",
+        "table": "Table",
+        "tableHint": "One ticket per row, with its detail beside it.",
+        "kanban": "Board by status",
+        "kanbanHint": "One column per status."
+      },
+      "sample": {
+        "subject1": "I cannot sign in to the app",
+        "excerpt1": "Since yesterday it asks for the code and it never arrives",
+        "subject2": "Duplicate invoice in October",
+        "excerpt2": "I was charged twice for the same plan",
+        "subject3": "Change the account email",
+        "excerpt3": "I want to sign in with my new email"
+      }
+    },
+    "notifications": {
+      "title": "Notifications",
+      "purpose": "Everything always stays in the bell. Choose what also sounds or pops up.",
+      "kindHead": "Kind",
+      "channelHead": "Sound and pop-up",
+      "channelName": "{kind}: sound and pop-up",
+      "always": "Always sounds",
+      "alwaysWhy": "Why it cannot be turned off",
+      "alwaysHelp": "A direct assignment and a breached SLA need action now, so they always sound and pop up. Like everything, they also stay in the bell.",
+      "on": "with sound and pop-up",
+      "off": "without sound or pop-up",
+      "later": "Email and Slack as notice channels will come later.",
+      "kinds": {
+        "TICKET_ASSIGNED": "A ticket was assigned to you",
+        "SLA_BREACHED": "An SLA was breached",
+        "CUSTOMER_MESSAGE": "The customer wrote",
+        "SLA_AT_RISK": "An SLA is at risk",
+        "ESCALATION_OPENED": "New escalation to your team",
+        "ESCALATION_INFORMATION_REQUESTED": "Information requested on an escalation",
+        "ESCALATION_RESOLVED": "An escalation was resolved",
+        "ESCALATION_RETURNED": "An escalation was returned",
+        "ESCALATION_ASSIGNED": "An escalation was assigned to you",
+        "ESCALATION_UNASSIGNED": "An escalation is no longer yours",
+        "ESCALATION_RELEASED": "An escalation was released",
+        "ESCALATION_SLA_AT_RISK": "An escalation's deadline is at risk",
+        "ESCALATION_SLA_BREACHED": "An escalation's deadline passed",
+        "REPLY_BOUNCED": "A reply was not delivered",
+        "AUTOMATION_NOTICE": "An automation's notice",
+        "SATISFACTION_LOW_RATING": "Low satisfaction rating",
+        "AGENT_RENAMED": "Your display name changed"
+      }
     }
   }
 }

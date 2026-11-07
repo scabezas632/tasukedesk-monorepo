@@ -3401,6 +3401,10 @@
       "domain-auth-frame": {
         "title": "Agenda abierta",
         "text": "El marco de las pantallas antes de entrar: la tapa índigo con la marca, la fecha del día y Tasu, y la página con el título, el aviso y el formulario. Desde 48 rem de ancho la tapa es una columna; más angosta, una franja arriba. Sin sellos, cinta ni textura."
+      },
+      "ui-option-cards": {
+        "title": "UiOptionCards",
+        "text": "Opciones de una preferencia visual como tarjetas con su vista previa: un radio real por tarjeta, la elegida con un borde de 2 px."
       }
     },
     "tokens": {
@@ -3592,6 +3596,13 @@
     "authFrame": {
       "signIn": "Iniciar sesión, con el saludo de la hora",
       "ended": "Sesión terminada: el aviso va en la página y Tasu descansa"
+    },
+    "optionCards": {
+      "legend": "Densidad",
+      "a": "Cómoda",
+      "aHint": "Filas de 44 px",
+      "b": "Compacta",
+      "bHint": "Filas de 36 px"
     }
   },
   "organization": {
@@ -4667,6 +4678,173 @@
     "company": {
       "listLabel": "Etiquetas de la empresa",
       "short": "Empresa"
+    }
+  },
+  "profile": {
+    "title": "Mi perfil",
+    "context": "Tu cuenta",
+    "description": "Solo tú puedes cambiar estos datos. Los roles y equipos los asigna un administrador.",
+    "saved": "{field}: {value}. Guardado.",
+    "retry": "Reintentar",
+    "errors": {
+      "INVALID_AGENT_PREFERENCES": "Ese valor no es válido. Se mantuvo el anterior.",
+      "RATE_LIMITED": "Demasiados cambios seguidos. Prueba de nuevo en un momento.",
+      "other": "No pudimos guardar el cambio. Se mantuvo el valor anterior."
+    },
+    "identity": {
+      "title": "Identidad",
+      "purpose": "Cómo te ven tus compañeros y los clientes.",
+      "name": "Nombre visible",
+      "email": "Correo",
+      "emailFixed": "No se puede cambiar desde aquí",
+      "noEmail": "Sin correo registrado",
+      "managedBy": "Lo administra {provider}.",
+      "changeThere": "Cámbialo allí",
+      "nameByAdmin": "Lo cambia un administrador de Tasuke Desk.",
+      "avatarAlt": "Foto de perfil de {name}",
+      "initialsAlt": "Imagen de {name}: iniciales, sin foto",
+      "change": "Cambiar imagen",
+      "providerPhoto": "Usar mi foto de {provider}",
+      "remove": "Quitar imagen",
+      "savedImage": "Imagen de perfil guardada.",
+      "savedProvider": "Imagen tomada de {provider}. Guardado.",
+      "removed": "Imagen quitada. Ahora se ven tus iniciales.",
+      "refused": {
+        "UNSUPPORTED_AVATAR_TYPE": "Esa imagen no es PNG, JPEG ni WebP.",
+        "AVATAR_TOO_LARGE": "La imagen es demasiado grande: hasta 5 MB y 4096 px por lado.",
+        "INVALID_AVATAR_IMAGE": "No pudimos leer esa imagen, o mide menos de 128 px por lado.",
+        "PROVIDER_PICTURE_UNAVAILABLE": "Tu cuenta no tiene una foto que podamos usar. Puedes subir una imagen.",
+        "RATE_LIMITED": "Demasiados intentos. Prueba de nuevo en un momento.",
+        "other": "No pudimos guardar la imagen. Prueba de nuevo."
+      }
+    },
+    "cropper": {
+      "title": "Cambiar imagen",
+      "choose": "Elegir un archivo",
+      "drop": "o arrástralo aquí",
+      "hint": "PNG, JPEG o WebP, hasta 5 MB y de al menos 128 px por lado.",
+      "stage": "Recorte de la imagen",
+      "instructions": "Flechas: mover la imagen. Con Mayúsculas, pasos más grandes. + y −: acercar o alejar. Enter: guardar.",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "zoomed": "Zoom {zoom}×",
+      "edge": "La imagen llegó al borde.",
+      "preview": "Vista previa",
+      "save": "Guardar imagen",
+      "another": "Elegir otro archivo",
+      "reading": "Leyendo la imagen…"
+    },
+    "access": {
+      "title": "Acceso",
+      "purpose": "Ingresas con tus cuentas vinculadas. Tasuke Desk no guarda contraseña.",
+      "link": {
+        "action": "Vincular otra cuenta",
+        "title": "Vincular otra cuenta",
+        "text": "Te llevaremos a ese proveedor para que elijas la cuenta. Al volver, quedará vinculada a tu perfil.",
+        "provider": "Proveedor",
+        "submit": "Continuar",
+        "none": "No hay otro proveedor para vincular.",
+        "outcome": {
+          "LINKED": "Cuenta vinculada.",
+          "LINK_CANCELLED": "Cancelaste la vinculación. No cambió nada.",
+          "LINK_STATE_INVALID": "No pudimos confirmar la vinculación. Empieza de nuevo.",
+          "IDENTITY_ALREADY_LINKED": "Esa cuenta ya está vinculada a otro agente.",
+          "IDENTITY_LINK_REFUSED": "Ese proveedor no permite vincular la cuenta.",
+          "SIGN_IN_RESTART_REQUIRED": "La vinculación tardó demasiado. Empieza de nuevo.",
+          "RATE_LIMITED": "Demasiados intentos. Prueba de nuevo en un momento.",
+          "API_UNREACHABLE": "No pudimos conectar con Tasuke Desk. Prueba de nuevo.",
+          "UNKNOWN": "No pudimos vincular la cuenta."
+        }
+      },
+      "current": "Con esta cuenta entraste ahora. No se puede desvincular mientras la uses.",
+      "manage": "Gestionar en {provider}",
+      "managedHint": "Tu cuenta la gestiona {provider}; pídele a tu administrador los cambios de contraseña.",
+      "unlink": {
+        "action": "Desvincular…",
+        "title": "¿Desvincular {provider}?",
+        "text": "Ya no podrás entrar con esa cuenta, y se cerrarán las sesiones abiertas con ella.",
+        "submit": "Desvincular",
+        "done": "{provider}: desvinculada. Guardado.",
+        "refused": {
+          "LAST_IDENTITY_CANNOT_BE_UNLINKED": "Es tu única cuenta en un proveedor activo: no se puede desvincular.",
+          "other": "No pudimos desvincular la cuenta. Prueba de nuevo."
+        }
+      }
+    },
+    "preferences": {
+      "title": "Preferencias",
+      "purpose": "Se guardan en tu cuenta y te siguen en cualquier navegador.",
+      "theme": "Tema",
+      "themes": {
+        "system": "Según el sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "locale": "Idioma",
+      "localeBrowser": "Según el navegador",
+      "locales": {
+        "es": "Español",
+        "en": "English"
+      },
+      "timeZone": "Zona horaria",
+      "timeZoneBrowser": "Según el navegador ({zone})",
+      "slaHint": "Los plazos de SLA siguen el calendario del producto.",
+      "initialView": "Vista inicial",
+      "initialDefault": "Bandeja (por defecto)",
+      "density": {
+        "legend": "Densidad de la bandeja",
+        "comfortable": "Cómoda",
+        "comfortableHint": "Filas de 44 px: asunto y comienzo del mensaje.",
+        "compact": "Compacta",
+        "compactHint": "Filas de 36 px, solo número y asunto. En el teléfono, 44 px."
+      },
+      "layout": {
+        "legend": "Vista de la bandeja",
+        "table": "Tabla",
+        "tableHint": "Un ticket por fila, con su detalle al lado.",
+        "kanban": "Tablero por estado",
+        "kanbanHint": "Una columna por estado."
+      },
+      "sample": {
+        "subject1": "No puedo iniciar sesión en la app",
+        "excerpt1": "Desde ayer me pide el código y nunca llega",
+        "subject2": "Factura duplicada en octubre",
+        "excerpt2": "Me cobraron dos veces el mismo plan",
+        "subject3": "Cambiar el correo de la cuenta",
+        "excerpt3": "Quiero usar mi correo nuevo para entrar"
+      }
+    },
+    "notifications": {
+      "title": "Notificaciones",
+      "purpose": "Todo queda siempre en la campana. Elige qué además suena o aparece como aviso.",
+      "kindHead": "Tipo",
+      "channelHead": "Sonido y aviso",
+      "channelName": "{kind}: sonido y aviso",
+      "always": "Siempre suena",
+      "alwaysWhy": "Por qué no se puede apagar",
+      "alwaysHelp": "Una asignación directa y un SLA vencido piden actuar ya, así que siempre suenan y aparecen como aviso. Como todo, quedan también en la campana.",
+      "on": "con sonido y aviso",
+      "off": "sin sonido ni aviso",
+      "later": "El correo y Slack como canales de aviso llegarán más adelante.",
+      "kinds": {
+        "TICKET_ASSIGNED": "Te asignaron un ticket",
+        "SLA_BREACHED": "Un SLA venció",
+        "CUSTOMER_MESSAGE": "El cliente escribió",
+        "SLA_AT_RISK": "Un SLA está en riesgo",
+        "ESCALATION_OPENED": "Nueva derivación a tu equipo",
+        "ESCALATION_INFORMATION_REQUESTED": "Piden información en una derivación",
+        "ESCALATION_RESOLVED": "Se resolvió una derivación",
+        "ESCALATION_RETURNED": "Devolvieron una derivación",
+        "ESCALATION_ASSIGNED": "Te asignaron una derivación",
+        "ESCALATION_UNASSIGNED": "Ya no tienes una derivación",
+        "ESCALATION_RELEASED": "Soltaron una derivación",
+        "ESCALATION_SLA_AT_RISK": "El plazo de una derivación está en riesgo",
+        "ESCALATION_SLA_BREACHED": "Venció el plazo de una derivación",
+        "REPLY_BOUNCED": "Una respuesta no se entregó",
+        "AUTOMATION_NOTICE": "Aviso de una automatización",
+        "SATISFACTION_LOW_RATING": "Calificación baja de satisfacción",
+        "AGENT_RENAMED": "Cambió tu nombre visible"
+      }
     }
   }
 }

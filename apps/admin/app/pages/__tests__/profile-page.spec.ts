@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+import ProfilePage from '../profile.vue';
+
+/** «Mi perfil» outside Nuxt (ADR-0102 §1): what it asks of the BFF, what it says, and how every change saves at once. */
+const AGENT = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+const preferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
+const profile = (over: Record<string, unknown> = {}) => ({
+  id: AGENT,
+  displayName: 'Ana Rivas',
+  displayNameProvider: 'workspace',
+  email: 'ana@example.com',
+  avatar: null,
+  identities: [
+    { provider: 'workspace', providerDisplayName: 'Google Workspace', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: 'https://myaccount.google.com', current: true },
+    { provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false },
+  ],
+  preferences,
+  ...over,
+});
+const refusal = (status: number, code: string) => Object.assign(new Error(code), { statusCode: status, data: { data: { code } } });
+
+let api: ReturnType<typeof vi.fn<(url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>>>;
+let answers: Record<string, (options?: { method?: string; body?: unknown }) => Promise<unknown>>;
+let query: Record<string, unknown>;
+let replace: ReturnType<typeof vi.fn>;
+let meRefresh: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  query = {};
+  replace = vi.fn(() => Promise.resolve());
+  meRefresh = vi.fn(() => Promise.resolve());
+  answers = {
+    'GET /api/me/profile': () => Promise.resolve(profile()),
+    'GET /api/auth/providers': () => Promise.resolve([{ name: 'workspace', label: 'Google Workspace' }, { name: 'okta', label: 'Okta' }, { name: 'entra', label: 'Entra ID' }]),
+  };
+  api = vi.fn((url: string, options?: { method?: string; body?: unknown }) => {
+    const answer = answers[`${options?.method ?? 'GET'} ${url}`];
+    return answer === undefined ? Promise.reject(new Error(`unexpected ${options?.method ?? 'GET'} ${url}`)) : answer(options);
+  });
+  const fetched = (handler: () => Promise<unknown>, fallback?: () => unknown) => {
+    const data = ref<unknown>(fallback?.() ?? null);
+    const error = ref<unknown>();
+    const refresh = async (): Promise<void> => {
+      try {
+        data.value = await handler();
+        error.value = undefined;
+      } catch (failure) {
+        error.value = failure;
+      }
+    };
+    void refresh();
+    return { data, error, refresh, status: ref('success') };
+  };
+  Object.assign(globalThis, {
+    useApi: () => api,
+    useHead: () => undefined,
+    useRoute: () => ({ query }),
+    useRouter: () => ({ replace }),
+    useWorkspace: () => ({ me: { refresh: meRefresh } }),
+    useAsyncData: (_key: string, handler: () => Promise<unknown>) => fetched(handler),
+    useFetch: (url: string, options: { default?: () => unknown }) => fetched(() => api(url), options.default),
+  });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const mountPage = async () => {
+  const wrapper = mount(ProfilePage, { attachTo: document.body, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } });
+  await flushPromises();
+  return wrapper;
+};
+
+describe('the profile page', () => {
+  it('shows the four cards in order, under «Tu cuenta» and «Mi perfil»', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="context"]').text()).toBe('Tu cuenta');
+    expect(wrapper.get('h1').text()).toBe('Mi perfil');
+    expect(wrapper.findAll('section.profile-card').map((card) => card.attributes('data-part'))).toEqual(['identity', 'access', 'preferences', 'notifications']);
+  });
+
+  it('shows the name read-only with the provider that manages it, and the e-mail read-only', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="display-name"]').text()).toBe('Ana Rivas');
+    expect(wrapper.get('[data-part="name-source"]').text()).toContain('Lo administra Google Workspace.');
+    expect(wrapper.get('[data-part="name-source"] a').attributes('href')).toBe('https://myaccount.google.com');
+    expect(wrapper.get('[data-part="email"]').text()).toBe('ana@example.com');
+    expect(wrapper.find('input[type="text"], input[type="email"]').exists()).toBe(false);
+  });
+
+  it('shows the initials with no image, named for the agent, and offers the photo of the trusted provider', async () => {
+    const wrapper = await mountPage();
+    const avatar = wrapper.get('[data-part="profile-avatar"]');
+    expect(avatar.attributes('data-initials')).toBe('AR');
+    expect(wrapper.get('[data-part="provider-avatar"]').text()).toBe('Usar mi foto de Google Workspace');
+    expect(wrapper.find('[data-part="remove-avatar"]').exists()).toBe(false);
+  });
+
+  it('says a provider photo that cannot be had, and keeps the initials', async () => {
+    answers['POST /api/me/avatar/from-provider'] = () => Promise.reject(refusal(422, 'PROVIDER_PICTURE_UNAVAILABLE'));
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="provider-avatar"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="avatar-refused"]').text()).toContain('no tiene una foto que podamos usar');
+    expect(wrapper.get('[data-part="profile-avatar"]').attributes('data-initials')).toBe('AR');
+  });
+
+  it('takes the provider photo, shows it through the BFF and says so', async () => {
+    answers['POST /api/me/avatar/from-provider'] = () => Promise.resolve({ version: 4, url64: '', url256: '' });
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="provider-avatar"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-part="profile-avatar"] img').attributes('src')).toBe(`/api/agents/${AGENT}/avatar?size=256&v=4`);
+    expect(wrapper.get('[data-part="identity"] [data-part="saved"]').text()).toBe('Imagen tomada de Google Workspace. Guardado.');
+    expect(meRefresh).toHaveBeenCalled();
+  });
+
+  it('never offers to unlink the current session’s identity, and says why', async () => {
+    const wrapper = await mountPage();
+    const [current, other] = wrapper.findAll('[data-part="identity"] li, li[data-part="identity"]');
+    expect(current?.find('[data-part="unlink"]').exists()).toBe(false);
+    expect(current?.get('[data-part="current"]').text()).toBe('Con esta cuenta entraste ahora. No se puede desvincular mientras la uses.');
+    expect(current?.get('[data-part="manage"]').text()).toBe('Gestionar en Google Workspace');
+    expect(other?.find('[data-part="unlink"]').exists()).toBe(true);
+  });
+
+  it('unlinks another identity after a confirmation, and says it was saved', async () => {
+    answers['DELETE /api/me/identities/okta'] = () => Promise.resolve(null);
+    const wrapper = await mountPage();
+    await wrapper.get('li[data-provider="okta"] [data-part="unlink"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('li[data-provider="okta"]').exists()).toBe(false);
+    expect(wrapper.get('[data-part="access"] [data-part="saved"]').text()).toBe('Okta: desvinculada. Guardado.');
+  });
+
+  it('says an unlink the API refused because it cannot tell the session apart in the words of the current one', async () => {
+    answers['DELETE /api/me/identities/okta'] = () => Promise.reject(refusal(409, 'CURRENT_SESSION_UNKNOWN'));
+    const wrapper = await mountPage();
+    await wrapper.get('li[data-provider="okta"] [data-part="unlink"]').trigger('click');
+    await wrapper.get('dialog form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('li[data-provider="okta"] [data-part="current"]').text()).toContain('No se puede desvincular mientras la uses.');
+    expect(wrapper.find('li[data-provider="okta"] [data-part="unlink"]').exists()).toBe(false);
+  });
+
+  it('says the outcome of a link the browser came back with, once', async () => {
+    query = { link: 'IDENTITY_ALREADY_LINKED', other: 'x' };
+    const wrapper = await mountPage();
+    expect(wrapper.get('[data-part="link-outcome"]').text()).toBe('Esa cuenta ya está vinculada a otro agente.');
+    expect(replace).toHaveBeenCalledWith({ query: { other: 'x' } });
+  });
+
+  it('saves a preference at once and says it on the card’s status line', async () => {
+    answers['PATCH /api/me/preferences'] = (options) => Promise.resolve({ ...preferences, ...(options?.body as object) });
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="density"] input[value="compact"]').setValue(true);
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { inboxDensity: 'compact' } });
+    expect(wrapper.get('[data-part="preferences"] [data-part="saved"]').text()).toBe('Densidad de la bandeja: Compacta. Guardado.');
+  });
+
+  it('puts a refused preference back and offers to retry under its field', async () => {
+    answers['PATCH /api/me/preferences'] = () => Promise.reject(refusal(503, 'API_UNREACHABLE'));
+    const wrapper = await mountPage();
+    await wrapper.get('[data-part="theme"] select').setValue('dark');
+    await flushPromises();
+    expect((wrapper.get('[data-part="theme"] select').element as HTMLSelectElement).value).toBe('system');
+    expect(wrapper.get('[data-part="theme"] [data-part="field-error"]').text()).toContain('Se mantuvo el valor anterior');
+    expect(wrapper.find('[data-part="theme"] [data-part="retry"]').exists()).toBe(true);
+  });
+
+  it('ties the SLA hint to the time zone', async () => {
+    const wrapper = await mountPage();
+    const select = wrapper.get('[data-part="time-zone"] select');
+    expect(wrapper.get(`#${select.attributes('aria-describedby') ?? 'none'}`).text()).toBe('Los plazos de SLA siguen el calendario del producto.');
+  });
+
+  it('lists every kind of notice with «sonido y aviso», the two that always sound locked with why, never a disabled box', async () => {
+    const wrapper = await mountPage();
+    const assigned = wrapper.get('[data-kind="TICKET_ASSIGNED"]');
+    expect(assigned.get('[data-part="always"]').text()).toContain('Siempre suena');
+    expect(assigned.find('input').exists()).toBe(false);
+    expect(wrapper.findAll('input[type="checkbox"][disabled]')).toHaveLength(0);
+    expect(wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input').attributes('aria-label')).toBe('El cliente escribió: sonido y aviso');
+    expect(wrapper.get('[data-part="notifications"]').text()).toContain('Todo queda siempre en la campana. Elige qué además suena o aparece como aviso.');
+  });
+
+  it('saves a notice choice at once', async () => {
+    answers['PATCH /api/me/preferences'] = (options) => Promise.resolve({ ...preferences, ...(options?.body as object) });
+    const wrapper = await mountPage();
+    await wrapper.get('[data-kind="CUSTOMER_MESSAGE"] input').setValue(false);
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { notifications: { CUSTOMER_MESSAGE: { PANEL: false } } } });
+    expect(wrapper.get('[data-part="notifications"] [data-part="saved"]').text()).toBe('El cliente escribió: sin sonido ni aviso. Guardado.');
+  });
+});

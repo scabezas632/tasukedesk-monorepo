@@ -17,6 +17,8 @@ import UiSortHeader from '../ui/UiSortHeader.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiTabs from '../ui/UiTabs.vue';
+import UiOptionCards from '../ui/UiOptionCards.vue';
+import InboxDensityPreview from '../profile/InboxDensityPreview.vue';
 import { pushToast } from '../../utils/toasts';
 import DesignRow from './DesignRow.vue';
 import DesignSection from './DesignSection.vue';
@@ -34,6 +36,11 @@ const note = ref('');
 const select = ref('');
 const chosen = ref('billing');
 const checks = ref({ on: true, off: false });
+const density = ref<'comfortable' | 'compact'>('comfortable');
+const densityOptions = computed(() => [
+  { value: 'comfortable' as const, label: t('design.optionCards.a'), hint: t('design.optionCards.aHint') },
+  { value: 'compact' as const, label: t('design.optionCards.b'), hint: t('design.optionCards.bHint') },
+]);
 const many = ref({ none: [] as string[], one: ['billing'], several: ['access', 'billing'], full: ['access', 'billing'] });
 const tab = ref('one');
 const dialogOpen = ref(false);
@@ -276,6 +283,21 @@ const cycle = (): void => {
         :label="t('design.checkbox.label')"
       /></DesignSpecimen>
     </DesignRow>
+  </DesignSection>
+
+  <DesignSection id="ui-option-cards">
+    <DesignSpecimen :caption="t('design.caption.checked')">
+      <UiOptionCards
+        v-model="density"
+        name="design-density"
+        :legend="t('design.optionCards.legend')"
+        :options="densityOptions"
+      >
+        <template #preview="{ option }">
+          <InboxDensityPreview :density="option.value" />
+        </template>
+      </UiOptionCards>
+    </DesignSpecimen>
   </DesignSection>
 
   <DesignSection id="ui-dialog">
