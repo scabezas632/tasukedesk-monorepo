@@ -54,12 +54,12 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants']);
   });
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/agents', '/platform/api-keys', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack']);
   });
 
@@ -77,6 +77,14 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('search');
+  });
+
+  // ADR-0103 §6: the AI assistants are the organization's choice, in single and hosted mode alike (Claude needs no Slack), made by its administrator (TENANT_ADMIN).
+  it('give «Asistentes de IA» to the administrator of the organization only, with or without an installation page', () => {
+    const entry = { id: 'aiAssistants', labelKey: 'shell.platform.aiAssistants', to: '/platform/ai-assistants' };
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform).toContainEqual(entry);
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1, { installation: true }).platform.map((item) => item.id)).not.toContain('aiAssistants');
   });
 
   it('give the directory to anyone with a role in some product, and to the platform admin without one, and to nobody else', () => {
@@ -201,7 +209,7 @@ describe('the sections of the navigation', () => {
       ['products', ['products']],
       ['agents', ['agents']],
       ['access', ['identityProviders', 'apiKeys']],
-      ['integrations', ['installation-general', 'mailboxes', 'installation-slack', 'installation-gmail']],
+      ['integrations', ['installation-general', 'mailboxes', 'aiAssistants', 'installation-slack', 'installation-gmail']],
       ['migration', ['zendeskImport']],
       ['retention', ['retention']],
     ]);
@@ -211,7 +219,7 @@ describe('the sections of the navigation', () => {
 
   it('leave only the mailboxes under Integraciones when the installation has no page of its own (hosted mode)', () => {
     const integrations = navigationSections(everything, P1).platform?.find((section) => section.id === 'integrations');
-    expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes']);
+    expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes', 'aiAssistants']);
     expect(integrations?.to).toBe('/platform/mailboxes');
     expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'agents', 'access', 'integrations', 'migration']);
   });
@@ -259,6 +267,11 @@ describe('the page and the section an address is on', () => {
     expect(currentPage(integrations?.pages ?? [], '/platform/installation/slack')?.id).toBe('installation-slack');
     expect(currentPage(integrations?.pages ?? [], '/platform/installation/gmail/')?.id).toBe('installation-gmail');
     expect(currentPage(integrations?.pages ?? [], '/platform/agents')).toBeUndefined();
+  });
+
+  it('keeps «Asistentes de IA» current on the page of each of its clients', () => {
+    expect(currentPage(integrations?.pages ?? [], '/platform/ai-assistants')?.id).toBe('aiAssistants');
+    expect(currentPage(integrations?.pages ?? [], '/platform/ai-assistants/slackbot')?.id).toBe('aiAssistants');
   });
 
   it('is the section holding that page, whatever the query, and none outside the sections', () => {

@@ -66,9 +66,10 @@ describe('the Ui sections of the catalog', () => {
     expect(chips.some((chip) => chip.classes('chip--plain'))).toBe(true);
   });
 
-  it('shows the state tag on, off and configured, each with its word', () => {
+  it('shows the state tag on, off, configured and unavailable, each with its word', () => {
     const tags = section(mount(DesignUi), 'ui-state-tag').findAll('[data-part="state-tag"]');
-    expect(tags.map((tag) => tag.attributes('data-state'))).toEqual(['on', 'off', 'configured']);
+    expect(tags.map((tag) => tag.attributes('data-state'))).toEqual(['on', 'off', 'configured', 'unavailable']);
+    expect(tags.map((tag) => tag.get('[data-part="state-word"]').text())).toEqual(['Encendido', 'Apagado', 'Configurado', 'No disponible']);
   });
 
   it('shows the menu closed, open in the flow, open floating and with its items', () => {

@@ -1074,7 +1074,8 @@
     "stateTag": {
       "on": "Encendido",
       "off": "Apagado",
-      "configured": "Configurado"
+      "configured": "Configurado",
+      "unavailable": "No disponible"
     }
   },
   "shell": {
@@ -1131,6 +1132,7 @@
         "slack": "Slack",
         "gmail": "Gmail"
       },
+      "aiAssistants": "Asistentes de IA",
       "retention": "Retención de datos"
     },
     "work": {
@@ -3878,6 +3880,61 @@
     "save": "Guardar",
     "toast": {
       "saved": "Motor de búsqueda guardado."
+    }
+  },
+  "aiAssistants": {
+    "title": "Asistentes de IA",
+    "description": "Las IAs de terceros que pueden consultar Tasuke Desk en nombre de un agente, con lo que ese agente ya puede ver. Solo leen hechos de tickets y derivaciones.",
+    "back": "Asistentes de IA",
+    "noneEnabled": "Ninguna IA está habilitada todavía. Cada una se habilita por separado, desde su página.",
+    "state": {
+      "enabled": "Habilitado",
+      "disabled": "Deshabilitado",
+      "unavailable": "No disponible",
+      "enabledDisconnected": "Habilitado · Slack desconectado"
+    },
+    "reason": {
+      "SLACK_NOT_CONNECTED": "Conecta Slack primero"
+    },
+    "clients": {
+      "slackbot": {
+        "name": "Slackbot",
+        "provider": "Slack",
+        "description": "Consulta la mesa desde Slack con la identidad de Slack de cada agente.",
+        "detail": "La IA de Slack responde preguntas sobre la mesa con la identidad de Slack de cada agente."
+      }
+    },
+    "allow": "Permitir que {client} consulte Tasuke Desk",
+    "thirdParty": {
+      "title": "{client} es una IA de {provider}, un tercero",
+      "text": "Las respuestas las procesa la IA de {provider}, un tercero, y no la IA local de Tasuke Desk. {provider} recibe los hechos de los tickets y las derivaciones que cada agente puede ver; nunca el texto escrito por personas, el contenido interno, el correo ni el teléfono de los clientes. Quedará registrado que lo aceptaste.",
+      "accept": "Aceptar y habilitar",
+      "cancel": "Cancelar"
+    },
+    "slackMissing": {
+      "title": "Conecta Slack primero.",
+      "text": "{client} usa la app de Slack de la organización. Cuando esté conectada, vuelve aquí para habilitarlo.",
+      "hosted": "{client} usa la app de Slack de la organización, y esta versión todavía no conecta Slack.",
+      "link": "Ir a Slack de la organización"
+    },
+    "slackDisconnected": {
+      "title": "Slack está desconectado.",
+      "text": "{client} sigue habilitado, pero no puede consultar Tasuke Desk hasta que vuelvas a conectar Slack. Puedes deshabilitarlo cuando quieras."
+    },
+    "disable": {
+      "title": "¿Deshabilitar {client}?",
+      "text": "{client} deja de consultar Tasuke Desk desde su siguiente llamada. No guarda autorizaciones en Tasuke Desk, así que no queda ninguna que revocar; si lo habilitas otra vez, vuelve a consultar sin otro paso.",
+      "confirm": "Deshabilitar y revocar",
+      "cancel": "Cancelar"
+    },
+    "updatedAt": "Último cambio: {date}",
+    "notFound": {
+      "title": "No encontramos este asistente",
+      "text": "Vuelve a «Asistentes de IA» y elige uno de la lista."
+    },
+    "toast": {
+      "enabled": "{client} quedó habilitado.",
+      "disabled": "{client} quedó deshabilitado."
     }
   },
   "firstSteps": {

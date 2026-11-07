@@ -1074,7 +1074,8 @@
     "stateTag": {
       "on": "On",
       "off": "Off",
-      "configured": "Configured"
+      "configured": "Configured",
+      "unavailable": "Unavailable"
     }
   },
   "shell": {
@@ -1131,6 +1132,7 @@
         "slack": "Slack",
         "gmail": "Gmail"
       },
+      "aiAssistants": "AI assistants",
       "retention": "Data retention"
     },
     "work": {
@@ -3878,6 +3880,61 @@
     "save": "Save",
     "toast": {
       "saved": "Search engine saved."
+    }
+  },
+  "aiAssistants": {
+    "title": "AI assistants",
+    "description": "The third-party AIs that may query Tasuke Desk on behalf of an agent, with what that agent can already see. They only read facts about tickets and escalations.",
+    "back": "AI assistants",
+    "noneEnabled": "No AI is enabled yet. Each one is enabled separately, from its own page.",
+    "state": {
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "unavailable": "Unavailable",
+      "enabledDisconnected": "Enabled · Slack disconnected"
+    },
+    "reason": {
+      "SLACK_NOT_CONNECTED": "Connect Slack first"
+    },
+    "clients": {
+      "slackbot": {
+        "name": "Slackbot",
+        "provider": "Slack",
+        "description": "Queries the help desk from Slack with each agent's Slack identity.",
+        "detail": "Slack's AI answers questions about the help desk with each agent's Slack identity."
+      }
+    },
+    "allow": "Allow {client} to query Tasuke Desk",
+    "thirdParty": {
+      "title": "{client} is an AI by {provider}, a third party",
+      "text": "The answers are processed by {provider}'s AI, a third party, and not by Tasuke Desk's local AI. {provider} receives the facts of the tickets and escalations each agent can see; never text written by people, internal content, or customers' e-mail or phone. Your acceptance will be recorded.",
+      "accept": "Accept and enable",
+      "cancel": "Cancel"
+    },
+    "slackMissing": {
+      "title": "Connect Slack first.",
+      "text": "{client} uses the organization's Slack app. Once it is connected, come back here to enable it.",
+      "hosted": "{client} uses the organization's Slack app, and this version cannot connect Slack yet.",
+      "link": "Go to the organization's Slack"
+    },
+    "slackDisconnected": {
+      "title": "Slack is disconnected.",
+      "text": "{client} is still enabled, but it cannot query Tasuke Desk until you connect Slack again. You can disable it at any time."
+    },
+    "disable": {
+      "title": "Disable {client}?",
+      "text": "{client} stops querying Tasuke Desk from its next call. It keeps no authorizations in Tasuke Desk, so there are none left to revoke; if you enable it again, it queries again with no other step.",
+      "confirm": "Disable and revoke",
+      "cancel": "Cancel"
+    },
+    "updatedAt": "Last change: {date}",
+    "notFound": {
+      "title": "We could not find this assistant",
+      "text": "Go back to «AI assistants» and pick one from the list."
+    },
+    "toast": {
+      "enabled": "{client} is now enabled.",
+      "disabled": "{client} is now disabled."
     }
   },
   "firstSteps": {

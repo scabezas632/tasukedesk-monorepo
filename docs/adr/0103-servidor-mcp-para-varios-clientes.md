@@ -1,7 +1,7 @@
 # ADR-0103: Servidor MCP para varios clientes: Slackbot y Claude
 
 - Estado: Aceptada (2026-11-07)
-- Implementación: Parcial (slice 1 API: capa de herramientas, mcpClients con slackbot, evento y get_ticket; falta la página del panel, las puertas, el servidor de autorización y search_tickets/list_my_escalations)
+- Implementación: Parcial (slice 1: capa de herramientas, mcpClients con slackbot, que no se habilita sin Slack conectado, su evento, get_ticket y la página «Asistentes de IA» con su catálogo y la página de cada cliente; faltan los logos oficiales de los clientes, la puerta de Slackbot, el servidor de autorización, claude en mcpClients con las «IAs conectadas», y search_tickets/list_my_escalations)
 - Decidida por: el dueño del producto, que la aceptó el 2026-11-07. Ese día decidió que el piloto se integra con
   Slackbot **y** con Claude (claude.ai, Claude Desktop y Claude Code), con más clientes de IA después; este ADR decide
   cómo. El mismo día decidió la URL por organización (y la corrigió ese mismo día) y la vida de los tokens (preguntas

@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import type { McpClientStanding } from '@tasuke/sdk';
+import UiButton from '../ui/UiButton.vue';
+import UiCheckbox from '../ui/UiCheckbox.vue';
+import UiDialog from '../ui/UiDialog.vue';
+import UiNotice from '../ui/UiNotice.vue';
+import AiAssistantMark from './AiAssistantMark.vue';
+import AiAssistantState from './AiAssistantState.vue';
+import { aiAssistantDisplayState, aiAssistantText } from '../../utils/ai-assistants';
+import { formatDate } from '../../utils/format';
+import type { AiAssistantText } from '../../utils/ai-assistants';
+
+/**
+ * ADR-0103 §6 and ADR-0077 §9: one AI assistant's page. Checking «Permitir que … consulte Tasuke Desk» opens the fixed notice that its provider is a third
+ * party, and only «Aceptar y habilitar» enables it (the change is recorded with who accepted it). Unchecking asks first in a dialog, «Deshabilitar y revocar»:
+ * the client stops at its next call. Slackbot needs the organization's Slack app: without it the box is disabled and says why, with the way to connect it;
+ * enabled while Slack is gone it stays enabled, says so, and can always be disabled. The page owns the calls; this panel says what was chosen.
+ */
+const props = defineProps<{ standing: McpClientStanding; busy: boolean; selfHosted: boolean; updatedAt: string | null }>();
+const emit = defineEmits<{ enable: []; disable: [] }>();
+const { t, te, locale } = useI18n();
+
+const text = (part: AiAssistantText): string => aiAssistantText(t, te, props.standing.client, part);
+const names = computed(() => ({ client: text('name'), provider: text('provider') }));
+const state = computed(() => aiAssistantDisplayState(props.standing));
+
+/** The third-party notice is open: the box reads checked, nothing is enabled until it is accepted. */
+const accepting = ref(false);
+const disabling = ref(false);
+/** Redraws the box when a choice is refused or asked about, so it shows the state the organization has, not the click. */
+const redraw = ref(0);
+const checked = computed(() => props.standing.enabled || accepting.value);
+const blocked = computed(() => state.value === 'unavailable');
+
+watch(
+  () => props.standing.enabled,
+  () => {
+    accepting.value = false;
+    disabling.value = false;
+  },
+);
+
+function choose(value: boolean): void {
+  redraw.value += 1;
+  if (value) accepting.value = !props.standing.enabled;
+  else if (accepting.value) accepting.value = false;
+  else if (props.standing.enabled) disabling.value = true;
+}
+</script>
+
+<template>
+  <section
+    class="cfg-card assistant"
+    data-part="assistant-panel"
+    :data-client="standing.client"
+  >
+    <div class="assistant__head">
+      <AiAssistantMark
+        :client="standing.client"
+        :name="names.client"
+      />
+      <div class="assistant__title">
+        <h2>{{ names.client }}</h2>
+        <p class="assistant__line">
+          {{ text('detail') }}
+        </p>
+      </div>
+      <AiAssistantState :standing="standing" />
+    </div>
+
+    <UiNotice
+      v-if="blocked"
+      tone="warning"
+      silent
+      :title="t('aiAssistants.slackMissing.title')"
+      data-part="assistant-slack-missing"
+    >
+      {{ t(selfHosted ? 'aiAssistants.slackMissing.text' : 'aiAssistants.slackMissing.hosted', names) }}
+      <template
+        v-if="selfHosted"
+        #actions
+      >
+        <UiButton
+          variant="secondary"
+          href="/platform/installation/slack"
+          data-part="assistant-connect-slack"
+        >
+          {{ t('aiAssistants.slackMissing.link') }}
+        </UiButton>
+      </template>
+    </UiNotice>
+    <UiNotice
+      v-if="state === 'enabledDisconnected'"
+      tone="warning"
+      silent
+      :title="t('aiAssistants.slackDisconnected.title')"
+      data-part="assistant-slack-disconnected"
+    >
+      {{ t('aiAssistants.slackDisconnected.text', names) }}
+    </UiNotice>
+
+    <UiCheckbox
+      :key="redraw"
+      data-part="assistant-allow"
+      :label="t('aiAssistants.allow', names)"
+      :model-value="checked"
+      :disabled="busy || blocked"
+      @update:model-value="choose"
+    />
+
+    <UiNotice
+      v-if="accepting && !standing.enabled"
+      tone="warning"
+      :title="t('aiAssistants.thirdParty.title', names)"
+      data-part="assistant-third-party"
+    >
+      {{ t('aiAssistants.thirdParty.text', names) }}
+      <template #actions>
+        <UiButton
+          data-part="assistant-accept"
+          :busy="busy"
+          :disabled="busy"
+          @click="emit('enable')"
+        >
+          {{ t('aiAssistants.thirdParty.accept') }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="assistant-accept-cancel"
+          :disabled="busy"
+          @click="accepting = false"
+        >
+          {{ t('aiAssistants.thirdParty.cancel') }}
+        </UiButton>
+      </template>
+    </UiNotice>
+
+    <UiNotice
+      v-if="updatedAt"
+      tone="fact"
+      silent
+      data-part="assistant-updated"
+    >
+      {{ t('aiAssistants.updatedAt', { date: formatDate(updatedAt, locale) }) }}
+    </UiNotice>
+
+    <UiDialog
+      :open="disabling"
+      :title="t('aiAssistants.disable.title', names)"
+      @close="disabling = false"
+    >
+      <p data-part="assistant-disable-text">
+        {{ t('aiAssistants.disable.text', names) }}
+      </p>
+      <template #footer>
+        <UiButton
+          variant="secondary"
+          data-part="assistant-disable-cancel"
+          :disabled="busy"
+          @click="disabling = false"
+        >
+          {{ t('aiAssistants.disable.cancel') }}
+        </UiButton>
+        <UiButton
+          data-part="assistant-disable-confirm"
+          :busy="busy"
+          :disabled="busy"
+          @click="emit('disable')"
+        >
+          {{ t('aiAssistants.disable.confirm') }}
+        </UiButton>
+      </template>
+    </UiDialog>
+  </section>
+</template>
+
+<style scoped>
+.assistant {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.assistant__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+  width: 100%;
+}
+
+.assistant__title {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--space-1);
+}
+
+.assistant__title h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-lg);
+}
+
+.assistant__line {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+</style>

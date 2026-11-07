@@ -1,0 +1,99 @@
+import { fileURLToPath } from 'node:url';
+import { fetch, setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, mutate, panelOrigin, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
+
+/**
+ * The routes of «Asistentes de IA» (ADR-0103 §6) as a browser meets them: the built Nuxt server against a stand-in for the API. They validate the SHAPE of a
+ * request, pass it to the API through the SDK as the agent, and forward the answer or the Problem Details as they are. Which clients exist, whether one can be
+ * enabled and who may change the list is the API's to say.
+ */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const view = { clients: [], updatedAt: null, catalog: [{ client: 'slackbot', enabled: false, available: false, unavailableReason: 'SLACK_NOT_CONNECTED' }] };
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+
+describe('the AI assistants of the organization', () => {
+  it('reads the list and the catalog from the API as the agent, and returns them as they are', async () => {
+    api.stub('GET', '/v1/mcp-clients', { status: 200, body: view });
+    const response = await send(jar, '/api/mcp-clients');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(view);
+    expect(callTo('GET', '/v1/mcp-clients')?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('passes the whole list to the API and returns the new view', async () => {
+    const after = { ...view, clients: [{ client: 'slackbot' }] };
+    api.stub('PUT', '/v1/mcp-clients', { status: 200, body: after });
+    const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'slackbot' }] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(after);
+    const call = callTo('PUT', '/v1/mcp-clients');
+    expect(call?.headers.authorization).toMatch(/^Bearer /);
+    expect(call?.body).toEqual({ clients: [{ client: 'slackbot' }] });
+  });
+
+  it('leaves which clients exist to the API: an id it does not know yet still reaches it', async () => {
+    api.stub('PUT', '/v1/mcp-clients', { status: 422, code: 'VALIDATION_FAILED' });
+    const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'claude' }] });
+    expect(response.status).toBe(422);
+    expect(callTo('PUT', '/v1/mcp-clients')?.body).toEqual({ clients: [{ client: 'claude' }] });
+  });
+
+  it.each([
+    ['no list', {}],
+    ['a client as a bare name', { clients: ['slackbot'] }],
+    ['a client id that is not one', { clients: [{ client: 'Slack Bot' }] }],
+    ['a flag on a client', { clients: [{ client: 'slackbot', conversation: true }] }],
+    ['a field it does not know', { clients: [], tenantId: 'acme' }],
+  ])('refuses %s before it reaches the API', async (_label, body) => {
+    const response = await mutate(jar, 'PUT', '/api/mcp-clients', body);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ data: { code: 'VALIDATION_FAILED' } });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    [409, 'SLACK_NOT_CONNECTED'],
+    [403, 'INSUFFICIENT_ROLE'],
+  ])('forwards a %i %s of the API with its status and code', async (status, code) => {
+    api.stub('PUT', '/v1/mcp-clients', { status, code });
+    const response = await mutate(jar, 'PUT', '/api/mcp-clients', { clients: [{ client: 'slackbot' }] });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ data: { code } });
+  });
+});
+
+describe('without a session', () => {
+  it.each([
+    ['GET', '/api/mcp-clients'],
+    ['PUT', '/api/mcp-clients'],
+  ])('%s %s answers 401 and asks nothing of the API', async (method, path) => {
+    const response = await fetch(path, { method, headers: method === 'GET' ? {} : { origin: panelOrigin(), 'x-tasuke-csrf': '1' } });
+    expect(response.status).toBe(401);
+    expect(api.calls).toHaveLength(0);
+  });
+});

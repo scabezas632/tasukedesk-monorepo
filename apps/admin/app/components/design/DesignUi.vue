@@ -594,7 +594,7 @@ const cycle = (): void => {
   <DesignSection id="ui-state-tag">
     <DesignRow>
       <DesignSpecimen
-        v-for="state in (['on', 'off', 'configured'] as const)"
+        v-for="state in (['on', 'off', 'configured', 'unavailable'] as const)"
         :key="state"
         :caption="t(`common.stateTag.${state}`)"
       >

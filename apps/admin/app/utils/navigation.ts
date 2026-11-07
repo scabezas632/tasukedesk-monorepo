@@ -18,7 +18,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'companies', 'contacts', 'products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -78,8 +78,9 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
         ? items('product', ['sla', ...(seesSatisfactionReport(me, productId, options.satisfactionReportMinimumRole) ? ['satisfactionReport'] : []), 'quickReplies'])
         : [],
     platform: [
-      // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so does «Búsqueda de tickets» (ADR-0082 §2).
-      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', ...(options.installation === true ? ['installation'] : [])]) : []),
+      // ADR-0079 §1: «Importar desde Zendesk» belongs to the organization, so it is there in single and hosted mode alike; so do «Búsqueda de tickets» (ADR-0082 §2)
+      // and «Asistentes de IA» (ADR-0103 §6: Claude needs no Slack and works in the hosted version).
+      ...(me.platformAdmin ? items('platform', ['products', 'agents', 'apiKeys', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
     ],
@@ -108,8 +109,8 @@ export const SECTIONS = {
     { id: 'products', labelKey: 'shell.platform.products', entries: ['products'] },
     { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
     { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'apiKeys'] },
-    // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, then its Slack and Gmail pages.
-    { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes'] },
+    // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes and «Asistentes de IA» (both modes), then its Slack and Gmail pages.
+    { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants'] },
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
     { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
   ],

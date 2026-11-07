@@ -4,11 +4,13 @@ import UiIcon from './UiIcon.vue';
 /**
  * The state of a configuration card, at the trailing edge of its head (DESIGN.md, the Word-And-Mark State Rule): a mark and the word, «Encendido», «Apagado» or «Configurado», never colour alone.
  * «Encendido» and «Configurado» are green, told apart by their mark (a filled dot, a check); «Apagado» is neutral with a hollow dot. A state is never a seal or a tape.
+ * «No disponible» (`unavailable`) is what cannot be turned on yet: the neutral ground with a dashed edge and a dashed ring, and the reason beside it, said by the caller.
+ * `label` replaces the word where a screen names the same state otherwise («Habilitado» for an AI assistant, ADR-0103 §6); the mark stays the state's.
  */
-export type ConfigState = 'on' | 'off' | 'configured';
-defineProps<{ state: ConfigState }>();
+export type ConfigState = 'on' | 'off' | 'configured' | 'unavailable';
+defineProps<{ state: ConfigState; label?: string }>();
 const { t } = useI18n();
-const MARK: Readonly<Record<ConfigState, 'dot' | 'ring' | 'check'>> = { on: 'dot', off: 'ring', configured: 'check' };
+const MARK: Readonly<Record<ConfigState, 'dot' | 'ring' | 'check'>> = { on: 'dot', off: 'ring', configured: 'check', unavailable: 'ring' };
 </script>
 
 <template>
@@ -30,7 +32,7 @@ const MARK: Readonly<Record<ConfigState, 'dot' | 'ring' | 'check'>> = { on: 'dot
         :size="14"
       />
     </span>
-    <span data-part="state-word">{{ t(`common.stateTag.${state}`) }}</span>
+    <span data-part="state-word">{{ label ?? t(`common.stateTag.${state}`) }}</span>
   </span>
 </template>
 
@@ -91,5 +93,17 @@ const MARK: Readonly<Record<ConfigState, 'dot' | 'ring' | 'check'>> = { on: 'dot
 
 .state-tag--configured .state-tag__mark {
   color: var(--color-state-configured-mark);
+}
+
+.state-tag--unavailable {
+  color: var(--color-state-off-ink);
+  background: var(--color-state-off-bg);
+  border-color: var(--color-state-off-line);
+  border-style: dashed;
+}
+
+.state-tag--unavailable .state-tag__mark {
+  color: var(--color-state-off-mark);
+  border-style: dashed;
 }
 </style>

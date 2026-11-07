@@ -1,0 +1,31 @@
+import type { McpClientStanding, McpClients } from '@tasuke/sdk';
+
+/** ADR-0103 §6: the page of «Asistentes de IA» and the page of each client, deep-linkable. */
+export const AI_ASSISTANTS_ADDRESS = '/platform/ai-assistants';
+export const aiAssistantAddress = (client: string): string => `${AI_ASSISTANTS_ADDRESS}/${client}`;
+
+/** What a client's tile and page say of it: its name, its provider and its lines. */
+export type AiAssistantText = 'name' | 'provider' | 'description' | 'detail';
+
+/**
+ * The copy of a client, from `aiAssistants.clients.<client>`. A client the API knows before this panel has copy for it is named by its id, so the catalog
+ * still shows it (the API is the authority on which clients exist).
+ */
+export const aiAssistantText = (t: (key: string) => string, te: (key: string) => boolean, client: string, part: AiAssistantText): string => {
+  const key = `aiAssistants.clients.${client}.${part}`;
+  return te(key) ? t(key) : client;
+};
+
+/** Where a client stands as the panel says it: «Habilitado», «Deshabilitado», «No disponible», or enabled while what it needs is gone. */
+export type AiAssistantDisplayState = 'enabled' | 'disabled' | 'unavailable' | 'enabledDisconnected';
+
+export function aiAssistantDisplayState(standing: McpClientStanding): AiAssistantDisplayState {
+  if (standing.enabled) return standing.available ? 'enabled' : 'enabledDisconnected';
+  return standing.available ? 'disabled' : 'unavailable';
+}
+
+/** The whole list of enabled clients after enabling or disabling one: the API takes the whole list, each client once. */
+export function clientsAfter(view: McpClients, client: string, enabled: boolean): Array<{ client: string }> {
+  const others = view.clients.filter((entry) => entry.client !== client).map((entry) => ({ client: entry.client }));
+  return enabled ? [...others, { client }] : others;
+}

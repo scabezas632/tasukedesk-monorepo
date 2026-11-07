@@ -13,6 +13,7 @@ const kebab = (entry: string): string => entry.replace(/[A-Z]/g, (letter) => `-$
 const FILES: Readonly<Record<string, readonly string[]>> = {
   zendeskImport: ['platform/import/zendesk.vue'],
   installation: ['platform/installation/index.vue', 'platform/installation/slack.vue', 'platform/installation/gmail.vue'],
+  aiAssistants: ['platform/ai-assistants/index.vue', 'platform/ai-assistants/[client].vue'],
   // One page, a panel per scope, each with its frame.
   quickReplies: ['../components/quick-replies/ProductQuickRepliesPanel.vue', '../components/quick-replies/TeamQuickRepliesPanel.vue', '../components/quick-replies/PersonalQuickRepliesPanel.vue'],
 };
