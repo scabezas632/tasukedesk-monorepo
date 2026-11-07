@@ -36,6 +36,16 @@ function put(into: AgentPreferences, path: Path, value: unknown): AgentPreferenc
   return { ...into, notifications: kinds };
 }
 
+/** The preferences with a change applied, as the panel shows them before the API answers. */
+export const applyChange = (into: AgentPreferences, change: PreferenceChange): AgentPreferences => pathsOf(change).reduce((next, path) => put(next, path, read(change, path)), into);
+
+/** Two changes as one, the later winning where both touch a value: the notifications merge kind by kind and channel by channel. */
+export function mergeChanges(earlier: PreferenceChange, later: PreferenceChange): PreferenceChange {
+  const kinds = [...new Set([...Object.keys(earlier.notifications ?? {}), ...Object.keys(later.notifications ?? {})])];
+  const notifications = Object.fromEntries(kinds.map((kind) => [kind, { ...earlier.notifications?.[kind], ...later.notifications?.[kind] }]));
+  return { ...earlier, ...later, ...(kinds.length === 0 ? {} : { notifications }) };
+}
+
 /**
  * ADR-0102 §5: the agent's preferences as the panel shows them, and every change it sends. A change shows at once (optimistic) and only the values it touches are its own:
  * the API's answer merges those values in, a refusal puts back what the API last confirmed for them, and either leaves alone a value a newer change touched since. So two
@@ -44,8 +54,8 @@ function put(into: AgentPreferences, path: Path, value: unknown): AgentPreferenc
 export function preferenceWrites(deps: { readonly initial: AgentPreferences; readonly send: (change: PreferenceChange) => Promise<AgentPreferences> }) {
   const current: ShallowRef<AgentPreferences> = shallowRef(deps.initial);
   let confirmed = deps.initial;
-  /** The newest change of each value still on its way. */
-  const pending = new Map<string, number>();
+  /** The newest change of each value still on its way, by the id of its path, with the path itself (an id is never split back: a kind may hold a dot). */
+  const pending = new Map<string, { readonly path: Path; readonly change: number }>();
   /** Which change the confirmed value of each value came from: a late answer of an older change never replaces a newer one. */
   const confirmedBy = new Map<string, number>();
   let sequence = 0;
@@ -58,14 +68,14 @@ export function preferenceWrites(deps: { readonly initial: AgentPreferences; rea
       const paths = pathsOf(change);
       let shown = current.value;
       for (const path of paths) {
-        pending.set(idOf(path), mine);
+        pending.set(idOf(path), { path, change: mine });
         shown = put(shown, path, read(change, path));
       }
       current.value = shown;
       const settle = (value: (path: Path) => unknown): void => {
         let next = current.value;
         for (const path of paths) {
-          if (pending.get(idOf(path)) !== mine) continue; // a newer change of it is on its way, or already answered
+          if (pending.get(idOf(path))?.change !== mine) continue; // a newer change of it is on its way, or already answered
           pending.delete(idOf(path));
           next = put(next, path, value(path));
         }
@@ -90,10 +100,7 @@ export function preferenceWrites(deps: { readonly initial: AgentPreferences; rea
       confirmed = server;
       confirmedBy.clear();
       let next = server;
-      for (const [id] of pending) {
-        const path = id.split('.') as unknown as Path;
-        next = put(next, path, read(current.value, path));
-      }
+      for (const { path } of pending.values()) next = put(next, path, read(current.value, path));
       current.value = next;
     },
   };

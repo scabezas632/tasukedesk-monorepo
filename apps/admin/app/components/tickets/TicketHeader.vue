@@ -29,11 +29,11 @@ const emit = defineEmits<{ 'change-subject': [subject: string | null]; 'link-com
 const { t, te, locale } = useI18n();
 /**
  * ADR-0102 §5.4: the clocks keep the product's calendar, so where the agent's zone reads the due moment of the badge differently, the header also says it in the
- * product's zone («09:50 en Santiago»). Display only; nothing for a met or paused clock, or while the product's zone is unknown.
+ * product's zone («09:50 en Santiago»), a breached one's due moment included. Display only; nothing for a met or paused clock, or while the product's zone is unknown.
  */
 const productTime = computed(() => {
   const badge = slaBadge(props.ticket.sla ?? undefined, props.now, { order: ['firstResponse', 'resolution'] });
-  if (badge?.at === undefined || badge.tone === 'met') return undefined;
+  if (badge?.at === undefined || badge.tone === 'met' || badge.tone === 'paused') return undefined; // a paused clock has no `at` today: excluded here, not by that contract
   const hint = productZoneTime(badge.at, locale.value, props.productZone);
   return hint === undefined ? undefined : t('tickets.sla.productTime', { time: hint.time, place: hint.place });
 });

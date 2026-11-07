@@ -299,5 +299,19 @@ describe('the SLA of the open ticket', () => {
       setDisplayTimeZone('Europe/Madrid');
       expect(header({ sla: { firstResponse: running, resolution: running } }).find('[data-part="sla-product-time"]').exists()).toBe(false);
     });
+
+    it('adds nothing for a met or a paused clock, which have no due moment to read', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const met = { state: 'MET', standing: 'MET', dueAt: due(50), breachedAt: null, metAt: due(-30) } as const;
+      const paused = { state: 'PAUSED', standing: 'ON_TIME', dueAt: due(50), breachedAt: null, metAt: null } as const;
+      expect(header({ sla: { firstResponse: met, resolution: met } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+      expect(header({ sla: { firstResponse: paused, resolution: paused } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+    });
+
+    it('still says when a breached clock was due in the product’s zone', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      const breached = { state: 'RUNNING', standing: 'BREACHED', dueAt: due(-10), breachedAt: due(-10), metAt: null } as const;
+      expect(header({ sla: { firstResponse: breached, resolution: breached } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(true);
+    });
   });
 });

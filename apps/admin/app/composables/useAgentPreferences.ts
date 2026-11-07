@@ -1,10 +1,10 @@
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import type { ComputedRef } from 'vue';
-import type { AgentPreferences } from '@tasuke/sdk';
+import type { AgentMe, AgentPreferences } from '@tasuke/sdk';
 import { setDisplayTimeZone } from '../utils/format';
 import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, storeInboxCopy } from '../utils/agent-preferences';
 import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
-import { preferenceWrites } from '../utils/preference-writes';
+import { applyChange, mergeChanges, preferenceWrites } from '../utils/preference-writes';
 import type { PreferenceChange, PreferenceWrites } from '../utils/preference-writes';
 import { readStoredThemePreference, storeThemePreference } from '../utils/theme-preference';
 import { useThemePreference } from './useThemePreference';
@@ -13,35 +13,58 @@ type PanelLocale = 'es' | 'en';
 const isPanelLocale = (value: unknown): value is PanelLocale => value === 'es' || value === 'en';
 
 /** The writes of the agent signed in now; another agent in this window starts their own. The panel has no SSR, so a module can hold them (as the theme does). */
-const held = shallowRef<{ readonly agentId: string; readonly writes: PreferenceWrites } | undefined>();
+const held = shallowRef<{ readonly agentId: string; readonly writes: PreferenceWrites; readonly early: PreferenceChange | undefined } | undefined>();
+
+/**
+ * The changes made before `GET /v1/me` answered (the rail's theme or language, the inbox's layout): shown at once on this browser's copy, and sent as one change once the
+ * preferences load. Each `save` of them settles as that send does.
+ */
+let early: { readonly change: PreferenceChange; readonly waiting: Array<{ resolve: (value: AgentPreferences) => void; reject: (error: unknown) => void }> } | undefined;
+/** This browser's copy with the early changes applied; nothing while there are none (the copy is read as it is). */
+const local = shallowRef<AgentPreferences | undefined>();
 
 /** Lets go of the agent's preferences (sign-out, another agent in this window): the next read of `GET /v1/me` starts them again. */
 export function forgetAgentPreferences(): void {
   held.value = undefined;
+  early = undefined;
+  local.value = undefined;
+}
+
+/** Starts the writes of the agent signed in, once their preferences are known, and sends the early changes with them. */
+function holdWritesOf(signedIn: AgentMe | undefined): void {
+  if (signedIn?.preferences === undefined || held.value?.agentId === signedIn.id) return;
+  const writes = preferenceWrites({ initial: signedIn.preferences, send: (change) => useApi()<AgentPreferences>('/api/me/preferences', { method: 'PATCH', body: change }) }); // the BFF's `$fetch`, read when it sends
+  const waiting = early;
+  early = undefined;
+  held.value = { agentId: signedIn.id, writes, early: waiting?.change };
+  local.value = undefined;
+  if (waiting === undefined) return;
+  writes.write(waiting.change).then(
+    (value) => waiting.waiting.forEach((one) => one.resolve(value)),
+    (error: unknown) => waiting.waiting.forEach((one) => one.reject(error)),
+  );
 }
 
 /**
  * ADR-0102 §5: the agent's preferences, one source for the whole panel: the profile page, the rail's language and theme, the inbox. Until `GET /v1/me` answers they are
  * this browser's copy; then the API's, which win. `save` changes them at once and through `PATCH /v1/me/preferences`; a refusal puts its values back and is rethrown.
+ * A change saved before the API answered shows at once too and is sent once it does.
  */
 export function useAgentPreferences(): { readonly preferences: ComputedRef<AgentPreferences>; readonly save: (change: PreferenceChange) => Promise<AgentPreferences>; readonly writes: ComputedRef<PreferenceWrites | undefined> } {
   const { agent } = useWorkspace();
   const { locale } = useI18n();
-  const writesOf = (): PreferenceWrites | undefined => {
-    const signedIn = agent.value;
-    if (signedIn?.preferences === undefined) return undefined;
-    if (held.value?.agentId !== signedIn.id) {
-      held.value = {
-        agentId: signedIn.id,
-        writes: preferenceWrites({ initial: signedIn.preferences, send: (change) => useApi()<AgentPreferences>('/api/me/preferences', { method: 'PATCH', body: change }) }), // the BFF's `$fetch`, read when it sends
-      };
-    }
-    return held.value.writes;
-  };
-  const writes = computed(writesOf);
+  watch(() => [agent.value?.id, agent.value?.preferences !== undefined], () => holdWritesOf(agent.value), { immediate: true, flush: 'sync' });
+  const writes = computed(() => (held.value !== undefined && agent.value?.preferences !== undefined && held.value.agentId === agent.value.id ? held.value.writes : undefined));
+  const browserCopy = (): AgentPreferences => local.value ?? localPreferences(isPanelLocale(locale.value) ? locale.value : null);
   return {
-    preferences: computed(() => writes.value?.current.value ?? localPreferences(isPanelLocale(locale.value) ? locale.value : null)),
-    save: (change) => (writes.value ?? writesOf())?.write(change) ?? Promise.reject(new Error('preferences not loaded')),
+    preferences: computed(() => writes.value?.current.value ?? browserCopy()),
+    save: (change) => {
+      if (writes.value !== undefined) return writes.value.write(change);
+      local.value = applyChange(browserCopy(), change);
+      return new Promise((resolve, reject) => {
+        early = { change: mergeChanges(early?.change ?? {}, change), waiting: [...(early?.waiting ?? []), { resolve, reject }] };
+      });
+    },
     writes,
   };
 }
@@ -66,7 +89,10 @@ export function followAgentPreferences(): void {
       const agentId = agent.value.id;
       if (isMigrated(agentId)) return;
       const older = { theme: readStoredThemePreference(), layout: readStoredLayout(), locale: isPanelLocale(locale.value) ? locale.value : undefined };
-      const change = migrationOf(server, { ...older, browserLocale: browserLocaleOf(globalThis.navigator?.languages ?? []) });
+      const sentEarly = held.value?.agentId === agentId ? held.value.early : undefined; // already on its way: not moved again
+      const change = Object.fromEntries(
+        Object.entries(migrationOf(server, { ...older, browserLocale: browserLocaleOf(globalThis.navigator?.languages ?? []) })).filter(([key]) => sentEarly === undefined || !(key in sentEarly)),
+      ) as PreferenceChange;
       if (Object.keys(change).length === 0) return markMigrated(agentId);
       save(change).then(
         () => markMigrated(agentId),
@@ -78,13 +104,13 @@ export function followAgentPreferences(): void {
         },
       );
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' }, // before the copy below follows the API's values: the older choices are read from this browser as they were
   );
 
   watch(
     preferences,
     (next) => {
-      if (writes.value === undefined) return; // this browser's copy: already applied by the head script and the i18n cookie
+      // Also this browser's copy: as it is it repeats what the head script and the i18n cookie applied; with a change saved before the API answered, it applies it at once.
       if (theme.preference.value !== next.theme) theme.choose(next.theme);
       if (next.locale !== null && locale.value !== next.locale) void setLocale(next.locale);
       setDisplayTimeZone(next.timeZone); // ADR-0102 §5.4: the dates the panel shows; none chosen, the browser's

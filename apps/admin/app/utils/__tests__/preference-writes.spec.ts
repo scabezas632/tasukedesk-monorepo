@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentPreferences } from '@tasuke/sdk';
-import { preferenceWrites } from '../preference-writes';
+import { applyChange, mergeChanges, preferenceWrites } from '../preference-writes';
 import type { PreferenceChange } from '../preference-writes';
 
 const base: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
@@ -95,5 +95,28 @@ describe('the agent’s preferences, changed at once (ADR-0102 §5)', () => {
     void writes.write({ theme: 'dark' });
     writes.adopt({ ...base, locale: 'en' });
     expect(writes.current.value).toMatchObject({ theme: 'dark', locale: 'en' });
+  });
+
+  it('keeps a pending notice choice whose kind holds a dot when the preferences are read again', () => {
+    const api = slowApi();
+    const writes = preferenceWrites({ initial: base, send: api.send });
+    void writes.write({ notifications: { 'NEW.KIND': { PANEL: false } } });
+    writes.adopt({ ...base, locale: 'en' });
+    expect(writes.current.value.notifications).toEqual({ 'NEW.KIND': { PANEL: false } });
+  });
+});
+
+describe('changes saved before the API answers', () => {
+  it('apply to the preferences as the panel shows them', () => {
+    expect(applyChange(base, { theme: 'dark', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } })).toEqual({ ...base, theme: 'dark', notifications: { CUSTOMER_MESSAGE: { PANEL: false } } });
+  });
+
+  it('merge into one change, the later winning value by value', () => {
+    expect(mergeChanges({ theme: 'dark', notifications: { A: { PANEL: false, EMAIL: true } } }, { theme: 'light', locale: 'en', notifications: { A: { PANEL: true }, B: { PANEL: false } } })).toEqual({
+      theme: 'light',
+      locale: 'en',
+      notifications: { A: { PANEL: true, EMAIL: true }, B: { PANEL: false } },
+    });
+    expect(mergeChanges({ theme: 'dark' }, { locale: 'en' })).toEqual({ theme: 'dark', locale: 'en' });
   });
 });

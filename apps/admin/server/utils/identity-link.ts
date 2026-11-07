@@ -1,6 +1,6 @@
 import { isError } from 'h3';
 import type { H3Event } from 'h3';
-import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
+import { SESSION_ENDED, TENANT_SUSPENDED } from '../../shared/utils/login-error-codes';
 import { oidcCallbackQuery, statesMatch } from './login-flow';
 import { loginPage } from './panel-session';
 import { callApi } from './tasuke';
@@ -23,8 +23,12 @@ const codeOf = (data: unknown): string | undefined => {
   return typeof code === 'string' ? code : undefined;
 };
 
-/** An ended session (or a suspended organization) lands on the login with a code its page has words for; any other is `UNKNOWN`, never reflected. */
-const loginCodeOf = (code: string | undefined): string => (code !== undefined && LOGIN_ERROR_CODES.includes(code) ? code : 'UNKNOWN');
+/**
+ * Why a link sends the agent to the login. `callApi` answers every end of the panel session with a 401: an ended session (`SESSION_ENDED`), and a suspended organization,
+ * which the API says with a 403 `TENANT_SUSPENDED` that `callApi` turns into a 401 with that code once it cleared the session. Only those two codes go to the login page;
+ * any other 401, with or without a code, reads as an ended session, so a code from outside is never reflected.
+ */
+const loginCodeOf = (code: string | undefined): string => (code === TENANT_SUSPENDED ? TENANT_SUSPENDED : SESSION_ENDED);
 
 /**
  * ADR-0102 §4.4: the return of a link the signed-in agent started (`/api/me/identities/link`). The state must be the one this browser sealed (used once), then the API

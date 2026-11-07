@@ -1,5 +1,5 @@
 import type { AccountNoticeList, AgentNotificationList } from '@tasuke/sdk';
-import { accountBellItems, alsoAlertsOnPanel, bellItems, bellText, mergeBellItems, newUnread } from '../utils/notifications';
+import { accountBellItems, alsoAlertsOnPanel, bellItems, bellText, newestFirst, newUnread } from '../utils/notifications';
 import type { BellItem } from '../utils/notifications';
 import { pushToast } from '../utils/toasts';
 import { useAgentPreferences } from './useAgentPreferences';
@@ -25,11 +25,11 @@ export function noticeAlerts(deps: { readonly sources: readonly NoticeSource[]; 
       const fresh: BellItem[] = [];
       looks.forEach((look, index) => {
         if (look.status === 'rejected') return;
-        const seen = known[index] ?? null;
+        const seen = known[index] ?? null; // `null`: not looked at yet (an index past the list reads `undefined` to the type checker)
         fresh.push(...newUnread(seen, look.value).filter((item) => alsoAlertsOnPanel(item.kind, deps.preferences())));
         known[index] = new Set([...(seen ?? []), ...look.value.map((item) => item.id)]);
       });
-      if (fresh.length > 0) deps.alert(mergeBellItems(fresh, []));
+      if (fresh.length > 0) deps.alert(newestFirst(fresh)); // the new notices of every list, in the bell's order
     },
   };
 }

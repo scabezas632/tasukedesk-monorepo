@@ -98,7 +98,10 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
 }
 
 /** The bell's one list: the ticket notices and the agent's own, newest first. */
-export const mergeBellItems = (tickets: readonly BellItem[], mine: readonly BellItem[]): BellItem[] => [...tickets, ...mine].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export const mergeBellItems = (tickets: readonly BellItem[], mine: readonly BellItem[]): BellItem[] => newestFirst([...tickets, ...mine]);
+
+/** Notices of any list in the order the bell shows them: the newest first. */
+export const newestFirst = (items: readonly BellItem[]): BellItem[] => [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 /** The badge counts both lists; unknown only while neither count is known. */
 export const totalUnread = (tickets: number | null, mine: number | null): number | null => (tickets === null && mine === null ? null : (tickets ?? 0) + (mine ?? 0));

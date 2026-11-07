@@ -8,15 +8,20 @@ import IndexPage from '../index.vue';
 let status: ReturnType<typeof ref<string>>;
 let initialView: string | null;
 const navigateTo = vi.fn(() => Promise.resolve());
+const refresh = vi.fn(() => Promise.resolve(void (status.value = 'success')));
 
 beforeEach(() => {
   status = ref('pending');
   initialView = null;
   navigateTo.mockClear();
+  refresh.mockClear();
   vi.stubGlobal('navigateTo', navigateTo);
-  vi.stubGlobal('useWorkspace', () => ({ me: { status }, agent: computed(() => (status.value === 'success' ? { kind: 'AGENT', id: 'a1', preferences: { initialView } } : undefined)) }));
+  vi.stubGlobal('useWorkspace', () => ({ me: { status, refresh }, agent: computed(() => (status.value === 'success' ? { kind: 'AGENT', id: 'a1', preferences: { initialView } } : undefined)) }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('the root of the panel', () => {
   it('waits for the agent, then lands on their initial view, replacing the address', async () => {
@@ -42,5 +47,28 @@ describe('the root of the panel', () => {
       ['/inbox', { replace: true }],
       ['/inbox', { replace: true }],
     ]);
+  });
+
+  it('starts the read of the agent when nothing started it, and lands once it answers', async () => {
+    status.value = 'idle';
+    initialView = 'assigned';
+    const wrapper = mount(IndexPage);
+    await flushPromises();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(navigateTo).toHaveBeenCalledWith('/assigned', { replace: true });
+    wrapper.unmount();
+  });
+
+  it('lands on the inbox when the read of the agent takes too long, and only once', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(IndexPage);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(navigateTo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(navigateTo.mock.calls).toEqual([['/inbox', { replace: true }]]);
+    status.value = 'success';
+    await flushPromises();
+    expect(navigateTo).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
   });
 });

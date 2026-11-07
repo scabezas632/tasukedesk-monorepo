@@ -120,6 +120,14 @@ describe('the sign-in page after the agent signed out (proposal 6)', () => {
     expect(wrapper.get('[data-part="ended"]').text()).toContain(es.auth.login.endedTitle);
     wrapper.unmount();
   });
+
+  it('says the session ended when a redirect of the BFF names it (the end of a link), not as a failed sign-in', async () => {
+    query = { error: 'SESSION_ENDED' };
+    const wrapper = await open();
+    expect(wrapper.get('[data-part="ended"]').text()).toContain(es.auth.login.endedTitle);
+    expect(wrapper.find('[data-part="login-failed"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });
 
 describe('the reason of a failed sign-in', () => {

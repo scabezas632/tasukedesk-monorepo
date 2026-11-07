@@ -31,6 +31,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   scope.stop();
+  setDisplayTimeZone(null); // a module-level zone: never left for the next test, even when an assertion failed
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -110,6 +112,59 @@ describe('the panel follows the agent’s preferences from the API (ADR-0102 §5
     me.value = { ...agentWith({ ...defaults, timeZone: 'Asia/Tokyo' }), id: 'agent-zone' };
     await flushPromises();
     expect(displayTimeZone()).toBe('Asia/Tokyo');
-    setDisplayTimeZone(null);
+  });
+});
+
+describe('a change made before GET /v1/me answers (the rail, the inbox)', () => {
+  it('applies the theme and the language at once, without refusing, and sends them once the preferences load', async () => {
+    window.localStorage.setItem('tasuke.preferences.migrated.agent-early', '1');
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    const theme = save({ theme: 'dark' });
+    const language = save({ locale: 'en' });
+    let refused = false;
+    void Promise.all([theme, language]).catch(() => (refused = true));
+    await flushPromises();
+    expect(preferences.value).toMatchObject({ theme: 'dark', locale: 'en' });
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(locale.value).toBe('en');
+    expect(api).not.toHaveBeenCalled();
+    expect(refused).toBe(false);
+
+    me.value = { ...agentWith(defaults), id: 'agent-early' };
+    await flushPromises();
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { theme: 'dark', locale: 'en' } });
+    await expect(theme).resolves.toMatchObject({ theme: 'dark', locale: 'en' });
+    expect(preferences.value).toMatchObject({ theme: 'dark', locale: 'en' });
+  });
+
+  it('shows the inbox layout chosen before the API answers (the copy is reactive)', async () => {
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    expect(preferences.value.inboxLayout).toBe('table');
+    void save({ inboxLayout: 'kanban' });
+    expect(preferences.value.inboxLayout).toBe('kanban');
+    await flushPromises();
+    expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
+  });
+
+  it('sends an early change once, not again as a move of this browser’s older choices', async () => {
+    follow();
+    void scope.run(() => useAgentPreferences())!.save({ inboxLayout: 'kanban' });
+    await flushPromises();
+    me.value = agentWith(defaults);
+    await flushPromises();
+    expect(api.mock.calls.map(([, options]) => options.body)).toEqual([{ inboxLayout: 'kanban' }]);
+  });
+
+  it('settles an early change with the refusal of the API once it is sent', async () => {
+    window.localStorage.setItem('tasuke.preferences.migrated.agent-refused', '1');
+    api.mockImplementationOnce(() => Promise.reject(new Error('refused')));
+    follow();
+    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark' });
+    me.value = { ...agentWith(defaults), id: 'agent-refused' };
+    await expect(saving).rejects.toThrow('refused');
+    expect(scope.run(() => useAgentPreferences())!.preferences.value.theme).toBe('system');
   });
 });

@@ -20,6 +20,7 @@ import { isView } from '../../utils/navigation';
 import { neighbour, queueKey, stepTarget } from '../../utils/queue';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { DEFAULT_LAYOUT, layoutOf, layoutToRoute, offersKanban, storeLayout } from '../../utils/inbox-layout';
+import { pushToast } from '../../utils/toasts';
 import { useAgentPreferences } from '../../composables/useAgentPreferences';
 import type { Layout } from '../../utils/inbox-layout';
 import { fullViewOf, fullViewToRoute, readStoredFullView, storeFullView, withFullView } from '../../utils/ticket-full-view';
@@ -65,11 +66,13 @@ const searching = computed(() => searchText.value !== undefined);
 /** What the last first page of the search said: the basic engine answered (`degraded`), or only the first matches are shown (`truncated`). */
 const searchNotice = ref<{ degraded: boolean; truncated: boolean }>();
 /**
- * ADR-0064 §1, ADR-0102 §5: «Tabla / Kanban». The address wins (`layout=kanban`), then the agent's preference (this browser's copy until the API answers), then the table;
- * the discarded list is always a table.
+ * ADR-0064 §1, ADR-0102 §5: «Tabla / Kanban». The address wins (`layout=kanban`), then the layout the agent switched to on this page, then their preference (this browser's
+ * copy until the API answers), then the table; the discarded list is always a table. The switch on this page stands even when the API refuses to keep it as the preference:
+ * the address (which leaves the table out) and what the agent sees agree.
  */
 const { preferences, save: savePreferences } = useAgentPreferences();
-const chosenLayout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, preferences.value.inboxLayout)));
+const switchedLayout = ref<Layout>();
+const chosenLayout = computed<Layout>(() => (view.value === undefined ? DEFAULT_LAYOUT : layoutOf(route.query, view.value, switchedLayout.value ?? preferences.value.inboxLayout)));
 /** ADR-0082: a text search is a table (its matches are one list by relevance, not columns); the chosen layout stays in the address and comes back when it ends. */
 const layout = computed<Layout>(() => (searching.value ? 'table' : chosenLayout.value));
 /** ADR-0068 §1: «Ampliar». The address wins (`full=1`), then the agent's last choice in this browser, then the side panel; it only shows on a wide screen with a ticket open. */
@@ -256,10 +259,11 @@ function refreshQueue(): void {
 usePolling(refreshQueue, 30_000);
 
 const setFilters = (next: Filters): Promise<unknown> => router.replace({ path: route.path, query: queryOf(next) });
-/** Shows the other layout, writes it in the address next to the filters, and keeps it as the agent's preference (and this browser's copy, for when the API cannot be reached). */
+/** Shows the other layout, writes it in the address next to the filters, and keeps it as the agent's preference (this browser's copy follows it). A refused save is said; the layout stays. */
 function setLayout(next: Layout): Promise<unknown> {
-  storeLayout(next);
-  savePreferences({ inboxLayout: next }).catch(() => undefined); // the address holds the layout anyway; the preference is a convenience
+  switchedLayout.value = next;
+  storeLayout(next); // this browser's copy at once, for the next first paint
+  savePreferences({ inboxLayout: next }).catch(() => pushToast({ kind: 'error', message: t('shell.preferenceNotSaved') }));
   return router.replace({ path: route.path, query: queryOf(filters.value, next) });
 }
 const clearFilters = (): Promise<unknown> => {

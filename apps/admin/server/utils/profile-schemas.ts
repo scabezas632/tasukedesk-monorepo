@@ -17,11 +17,19 @@ export const agentAvatarQuery = z.object({ size: z.enum(['64', '256']), v: z.coe
 /** The BFF refuses an avatar far over the per-send limit (1 MB, plus room for the multipart envelope) before reading it; the API enforces the real limit. */
 export const MAX_AVATAR_REQUEST_BYTES = 1024 * 1024 + 64 * 1024;
 
-type Choices<K extends keyof UpdateAgentPreferencesRequest> = readonly [NonNullable<UpdateAgentPreferencesRequest[K]>, ...Array<NonNullable<UpdateAgentPreferencesRequest[K]>>];
-const THEMES = ['system', 'light', 'dark'] as const satisfies Choices<'theme'>;
-const LOCALES = ['es', 'en'] as const satisfies Choices<'locale'>;
-const DENSITIES = ['comfortable', 'compact'] as const satisfies Choices<'inboxDensity'>;
-const LAYOUTS = ['table', 'kanban'] as const satisfies Choices<'inboxLayout'>;
+type Choice<K extends keyof UpdateAgentPreferencesRequest> = NonNullable<UpdateAgentPreferencesRequest[K]>;
+/**
+ * The values the SDK names for one preference, listed in full: a value the list leaves out (the SDK gained a theme, a layout…) fails to compile, naming it as `missing`,
+ * instead of the BFF refusing it with a 422 before it reaches the API.
+ */
+const choicesOf =
+  <K extends keyof UpdateAgentPreferencesRequest>() =>
+  <const L extends readonly [Choice<K>, ...Array<Choice<K>>]>(list: L & ([Exclude<Choice<K>, L[number]>] extends [never] ? unknown : { readonly missing: Exclude<Choice<K>, L[number]> })): L =>
+    list;
+const THEMES = choicesOf<'theme'>()(['system', 'light', 'dark']);
+const LOCALES = choicesOf<'locale'>()(['es', 'en']);
+const DENSITIES = choicesOf<'inboxDensity'>()(['comfortable', 'compact']);
+const LAYOUTS = choicesOf<'inboxLayout'>()(['table', 'kanban']);
 
 /** A partial change of the preferences (ADR-0102 §5): any of the known keys, no other, typed as the SDK's request. The notifications are a sparse matrix of kind × channel. */
 export const updatePreferencesBody = z

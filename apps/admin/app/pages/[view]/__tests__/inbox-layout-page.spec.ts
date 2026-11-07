@@ -7,6 +7,7 @@ import es from '../../../../i18n/locales/es.json';
 import { createLookup } from '../../../utils/directory';
 import type { Directory } from '../../../utils/directory';
 import { LAYOUT_STORAGE_KEY } from '../../../utils/inbox-layout';
+import { forgetAgentPreferences } from '../../../composables/useAgentPreferences';
 import type { WorkflowVersions } from '../../../utils/workflow-versions';
 import QueuePage from '../[[id]].vue';
 
@@ -60,6 +61,7 @@ let poll: (() => void) | undefined;
 
 beforeEach(() => {
   window.localStorage.clear();
+  forgetAgentPreferences(); // a layout switched before the API answered is module state
   route = reactive({ params: { view: 'inbox' }, query: {}, path: '/inbox' });
   currentView = ref('inbox');
   replace = vi.fn((next: { query: Record<string, string> }) => {

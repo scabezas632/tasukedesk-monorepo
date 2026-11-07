@@ -5,7 +5,7 @@ import UiButton from '../components/ui/UiButton.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
 import type { TasuPose } from '../components/ui/UiTasu.vue';
 import { PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
-import { LOGIN_ERROR_CODES } from '../../shared/utils/login-error-codes';
+import { LOGIN_ERROR_CODES, SESSION_ENDED } from '../../shared/utils/login-error-codes';
 import { ACCOUNT_CHOOSER, displayedLoginReference, loginReferenceOf, offersAccountChooser } from '../../shared/utils/login-reference';
 import { greetingKey } from '../utils/greeting';
 import { providerLoginHref } from '../utils/login-destination';
@@ -56,7 +56,7 @@ onMounted(() => {
 /** The reason a login failed, as a code the BFF put in the query; only codes with copy are shown, anything else reads as unknown. */
 const failure = computed(() => {
   const code = typeof route.query.error === 'string' ? route.query.error : undefined;
-  if (code === undefined) return undefined;
+  if (code === undefined || code === SESSION_ENDED) return undefined; // an ended session has its own notice (below)
   const key = LOGIN_ERROR_CODES.includes(code) && te(`errors.${code}`) ? code : 'UNKNOWN'; // not any key of the catalog: `?error=retryAfter` is not a reason
   const retry = typeof route.query.retry === 'string' ? Number(route.query.retry) : undefined;
   return { key, retry: Number.isInteger(retry) ? retry : undefined };
@@ -91,8 +91,8 @@ const otherAccountHref = computed(() => {
   start.searchParams.set(ACCOUNT_CHOOSER.param, ACCOUNT_CHOOSER.value);
   return `${start.pathname}${start.search}`;
 });
-/** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). */
-const ended = computed(() => endedOnArrival && failure.value === undefined);
+/** F85: a reason in the query wins over the plain «session ended»: a navigation for a plain 401 may land first and be replaced by one that says why (a suspension). A redirect of the BFF that names `SESSION_ENDED` (the return of a link) is that plain end. */
+const ended = computed(() => (endedOnArrival || route.query.error === SESSION_ENDED) && failure.value === undefined);
 /** «Cerraste sesión» gives way to both: a reason in the query and a session the API ended say more than the agent's own sign-out. */
 const signedOut = computed(() => signedOutOnArrival && failure.value === undefined && !ended.value);
 /** T18: the page a signed-out agent was going to (with the fragment the browser kept), handed to the BFF when a provider is chosen; the BFF checks it and seals it with the sign-in. */

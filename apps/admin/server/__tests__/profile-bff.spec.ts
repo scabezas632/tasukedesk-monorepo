@@ -210,11 +210,11 @@ describe('the linked identities', () => {
     expect(back.headers.get('location')).toBe('/profile?link=UNKNOWN');
   });
 
-  it('lands on the login when the session ended during a link, with only a code the login page knows', async () => {
+  it('lands on the login when the session ended during a link, saying so, and never reflects the code of the API', async () => {
     await startLink('link-state-5');
     api.stub('POST', '/v1/me/identities/link/callback', { status: 401, code: 'SOMETHING_FROM_OUTSIDE' });
     const ended = await send(jar, '/auth/oidc/callback?state=link-state-5&code=abc');
-    expect(ended.headers.get('location')).toBe('/login?error=UNKNOWN');
+    expect(ended.headers.get('location')).toBe('/login?error=SESSION_ENDED');
 
     jar = await login();
     await startLink('link-state-6');
