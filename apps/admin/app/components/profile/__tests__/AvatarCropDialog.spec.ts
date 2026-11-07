@@ -103,4 +103,38 @@ describe('the avatar cropper (ADR-0102 §2.1, §2.8)', () => {
     expect(wrapper.emitted('close')).toBeUndefined();
     wrapper.unmount();
   });
+  it('keeps the newest of two quick picks, whichever is read first, and lets go of every image it no longer shows', async () => {
+    const reads: Array<(dimensions: { width: number; height: number }) => void> = [];
+    let made = 0;
+    const created = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:pick-${++made}`);
+    const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const wrapper = mount(AvatarCropDialog, {
+      props: { open: true, name: 'Ana Rivas', save: vi.fn(), encode: vi.fn(), readImage: () => new Promise((resolve) => reads.push(resolve)) },
+      attachTo: document.body,
+    });
+    await pick(wrapper, png());
+    await pick(wrapper, png());
+    reads[1]!({ width: 600, height: 600 });
+    await flushPromises();
+    reads[0]!({ width: 1200, height: 800 });
+    await flushPromises();
+    expect(wrapper.get('[data-part="crop-preview"] img').attributes('src')).toBe('blob:pick-2');
+    expect(revoked).toHaveBeenCalledWith('blob:pick-1');
+    expect(revoked).not.toHaveBeenCalledWith('blob:pick-2');
+    wrapper.unmount();
+    expect(revoked).toHaveBeenCalledWith('blob:pick-2');
+    created.mockRestore();
+    revoked.mockRestore();
+  });
+
+  it('says the edge for a key only: a drag that runs into it stays quiet', async () => {
+    const { wrapper } = make();
+    await pick(wrapper, png());
+    const stage = wrapper.get('[data-part="crop-stage"]');
+    stage.element.getBoundingClientRect = () => ({ width: 200, height: 200, x: 0, y: 0, top: 0, left: 0, right: 200, bottom: 200, toJSON: () => ({}) });
+    await stage.trigger('pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+    for (let step = 1; step <= 5; step += 1) await stage.trigger('pointermove', { clientX: 100, clientY: 100 + step * 50, pointerId: 1 });
+    expect(wrapper.get('[data-part="crop-live"]').text()).toBe('');
+    wrapper.unmount();
+  });
 });

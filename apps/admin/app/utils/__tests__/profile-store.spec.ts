@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentPreferences, AgentProfile } from '@tasuke/sdk';
+import { preferenceWrites } from '../preference-writes';
 import { profileStore } from '../profile-store';
 
 const preferences: AgentPreferences = { theme: 'system', locale: null, timeZone: null, inboxDensity: 'comfortable', inboxLayout: 'table', initialView: null, notifications: {} };
 const profile = (): AgentProfile => ({ id: 'a1', displayName: 'Ana', displayNameProvider: null, email: null, avatar: null, identities: [], preferences });
 const refusal = (status: number, code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: status, data: { data: { code, ...extra } } });
 
-function make(api: (url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>) {
+function make(api: (url: string, options?: { method?: string; body?: unknown }) => Promise<unknown>, initial: AgentProfile = profile()) {
   const changed = vi.fn();
-  const store = profileStore({ api: api as never, initial: profile(), changed });
+  const writes = preferenceWrites({ initial: preferences, send: (change) => api('/api/me/preferences', { method: 'PATCH', body: change }) as Promise<AgentPreferences> });
+  const store = profileStore({ api: api as never, initial, writes, changed });
   return { store, changed };
 }
 
@@ -22,7 +24,7 @@ describe('saving a preference at once (no save button)', () => {
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { theme: 'dark' } });
     expect(store.status.value.preferences).toBe('Tema: Oscuro');
     expect(store.errors.value.theme).toBeUndefined();
-    expect(changed).toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled(); // the preferences are the panel's own: nothing has to read GET /v1/me again
   });
 
   it('puts the value back and keeps the refusal under its field, with a retry that sends it again', async () => {
@@ -37,6 +39,28 @@ describe('saving a preference at once (no save button)', () => {
     await store.retry('timeZone');
     expect(store.profile.value.preferences.timeZone).toBe('America/Santiago');
     expect(store.errors.value.timeZone).toBeUndefined();
+  });
+
+  it('keeps overlapping saves apart: a refusal puts back only its own value, never another saved meanwhile', async () => {
+    let refuseTheme: () => void = () => undefined;
+    let answerLocale: () => void = () => undefined;
+    const api = vi.fn(
+      (_url: string, options?: { body?: unknown }) =>
+        new Promise((resolve, reject) => {
+          if ('theme' in (options?.body as object)) refuseTheme = () => reject(refusal(503, 'API_UNREACHABLE'));
+          else answerLocale = () => resolve({ ...preferences, locale: 'en' });
+        }),
+    );
+    const { store } = make(api);
+    const theme = store.savePreference('preferences', 'theme', 'dark', 'Tema: Oscuro');
+    const locale = store.savePreference('preferences', 'locale', 'en', 'Idioma: English');
+    answerLocale();
+    await locale;
+    refuseTheme();
+    await theme;
+    expect(store.profile.value.preferences).toMatchObject({ theme: 'system', locale: 'en' });
+    expect(store.errors.value.theme).toBe('API_UNREACHABLE');
+    expect(store.status.value.preferences).toBe('Idioma: English');
   });
 
   it('saves one kind of notice on PANEL and keeps the others', async () => {
@@ -89,8 +113,7 @@ describe('the avatar', () => {
 
   it('removes it, back to the initials', async () => {
     const api = vi.fn(() => Promise.resolve(null));
-    const { store } = make(api);
-    store.profile.value = { ...store.profile.value, avatar };
+    const { store } = make(api, { ...profile(), avatar });
     expect(await store.removeAvatar()).toEqual({ ok: true });
     expect(api).toHaveBeenCalledWith('/api/me/avatar', { method: 'DELETE' });
     expect(store.profile.value.avatar).toBeNull();
@@ -100,8 +123,7 @@ describe('the avatar', () => {
 describe('the linked identities', () => {
   it('unlinks one and takes it off the list; a refusal keeps it with its code', async () => {
     const api = vi.fn(() => Promise.resolve(null));
-    const { store } = make(api);
-    store.profile.value = { ...store.profile.value, identities: [{ provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false }, { provider: 'ws', providerDisplayName: 'WS', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: null, current: true }] };
+    const { store } = make(api, { ...profile(), identities: [{ provider: 'okta', providerDisplayName: 'Okta', kind: 'OIDC', accountManagementUrl: null, current: false }, { provider: 'ws', providerDisplayName: 'WS', kind: 'GOOGLE_WORKSPACE', accountManagementUrl: null, current: true }] });
     expect(await store.unlink('okta')).toEqual({ ok: true });
     expect(api).toHaveBeenCalledWith('/api/me/identities/okta', { method: 'DELETE' });
     expect(store.profile.value.identities.map((identity) => identity.provider)).toEqual(['ws']);

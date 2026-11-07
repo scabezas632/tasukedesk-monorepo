@@ -51,6 +51,9 @@ const refusalText = computed(() => {
   return te(key) ? t(key) : t('profile.identity.refused.other');
 });
 
+/** The newest pick: an older one read after it (or after the dialog closed) is let go, so two quick picks never show the first. */
+let picks = 0;
+
 function forget(): void {
   if (url.value !== undefined) URL.revokeObjectURL?.(url.value);
   url.value = undefined;
@@ -62,21 +65,30 @@ watch(
   () => props.open,
   (open) => {
     if (!open) {
+      picks += 1;
       forget();
       refusal.value = undefined;
     }
   },
 );
-onBeforeUnmount(forget);
+onBeforeUnmount(() => {
+  picks += 1;
+  forget();
+});
 
 async function take(file: File | undefined): Promise<void> {
   if (file === undefined) return;
+  const mine = ++picks;
   refusal.value = precheckFile(file);
   if (refusal.value !== undefined) return;
   forget();
   const address = URL.createObjectURL(file);
   try {
     const dimensions = await props.readImage(address);
+    if (mine !== picks) {
+      URL.revokeObjectURL?.(address);
+      return;
+    }
     refusal.value = precheckImage(dimensions);
     if (refusal.value !== undefined) {
       URL.revokeObjectURL?.(address);
@@ -87,19 +99,20 @@ async function take(file: File | undefined): Promise<void> {
     crop.value = cropOf(dimensions);
   } catch {
     URL.revokeObjectURL?.(address);
-    refusal.value = 'INVALID_AVATAR_IMAGE';
+    if (mine === picks) refusal.value = 'INVALID_AVATAR_IMAGE';
   }
 }
 
 const zoomWords = (value: Crop, of: Dimensions): string => t('profile.cropper.zoomed', { zoom: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(zoomOf(value, of)) });
 
-function apply(next: (current: Crop, of: Dimensions) => Crop, say: 'zoom' | 'move'): void {
+/** `move` is a key's (it says when the image reached its edge, so a key that moves nothing is not silent); `drag` is the pointer's, which says nothing. */
+function apply(next: (current: Crop, of: Dimensions) => Crop, say: 'zoom' | 'move' | 'drag'): void {
   if (crop.value === undefined || image.value === undefined) return;
   const before = crop.value;
   const after = next(before, image.value);
   crop.value = after;
   if (say === 'zoom') live.value = zoomWords(after, image.value);
-  else if (after.cx === before.cx && after.cy === before.cy) live.value = t('profile.cropper.edge');
+  else if (say === 'move' && after.cx === before.cx && after.cy === before.cy) live.value = t('profile.cropper.edge');
 }
 const zoom = (factor: number): void => apply((current, of) => zoomCrop(current, of, factor), 'zoom');
 
@@ -138,7 +151,7 @@ function onPointerMove(event: PointerEvent): void {
   if (box.width === 0) return;
   const by = { x: (event.clientX - dragging.value.x) / box.width, y: (event.clientY - dragging.value.y) / box.height };
   dragging.value = { x: event.clientX, y: event.clientY };
-  apply((current, of) => moveCrop(current, of, by), 'move');
+  apply((current, of) => moveCrop(current, of, by), 'drag');
 }
 
 function onDrop(event: DragEvent): void {

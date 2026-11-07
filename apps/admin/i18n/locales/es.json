@@ -1231,7 +1231,8 @@
     "escalations": {
       "link": "Derivaciones",
       "mine": "Mis derivaciones"
-    }
+    },
+    "preferenceNotSaved": "No pudimos guardar tu preferencia. Inténtalo de nuevo."
   },
   "inbox": {
     "row": {

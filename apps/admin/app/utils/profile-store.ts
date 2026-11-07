@@ -1,49 +1,44 @@
-import { ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { AgentAvatar, AgentPreferences, AgentProfile, OidcAuthorization } from '@tasuke/sdk';
+import type { PreferenceChange, PreferenceKey, PreferenceWrites } from './preference-writes';
 import { problemCode } from './problem';
 
 type Api = <T>(url: string, options?: { method?: string; body?: unknown }) => Promise<T>;
 type Outcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 /** The cards whose `role=status` line says what was just saved. */
 export type ProfileCard = 'identity' | 'access' | 'preferences' | 'notifications';
-type PreferenceKey = Exclude<keyof AgentPreferences, 'notifications'>;
 
 /**
- * ADR-0102 §5, §2, §4: the profile page's state and every change it sends. A preference is saved at once (no save button): the value shows straight away, the API answers the
- * preferences whole, and the card's status line says what was saved; a refusal puts the value back and keeps its code under the field, with a retry. Avatar and identity
- * changes answer an outcome the page words by its code. `changed` tells the rest of the panel (`GET /v1/me`: the rail's image, the bell's choices) to read again.
+ * ADR-0102 §5, §2, §4: the profile page's state and every change it sends. A preference is saved at once (no save button) through the panel's one set of preferences
+ * (`writes`, shared with the rail and the inbox): the value shows straight away, and the card's status line says what was saved; a refusal puts back that value only and
+ * keeps its code under the field, with a retry. Avatar and identity changes answer an outcome the page words by its code. `changed` tells the rest of the panel
+ * (`GET /v1/me`: the rail's image) to read again.
  */
-export function profileStore(deps: { readonly api: Api; readonly initial: AgentProfile; readonly changed: () => void }) {
-  const profile = shallowRef<AgentProfile>(deps.initial);
+export function profileStore(deps: { readonly api: Api; readonly initial: AgentProfile; readonly writes: PreferenceWrites; readonly changed: () => void }) {
+  const own = shallowRef<AgentProfile>(deps.initial);
+  /** The profile as the page shows it: its preferences are the panel's, never a copy of their own. */
+  const profile = computed<AgentProfile>(() => ({ ...own.value, preferences: deps.writes.current.value }));
   const status = ref<Partial<Record<ProfileCard, string>>>({});
   const errors = ref<Record<string, string | undefined>>({});
   const retries = new Map<string, () => Promise<void>>();
 
-  const setPreferences = (preferences: AgentPreferences): void => {
-    profile.value = { ...profile.value, preferences };
-  };
-
-  async function patch(field: string, card: ProfileCard, body: Record<string, unknown>, optimistic: AgentPreferences, said: string): Promise<void> {
-    const before = profile.value.preferences;
-    setPreferences(optimistic);
+  async function patch(field: string, card: ProfileCard, change: PreferenceChange, said: string): Promise<void> {
     errors.value = { ...errors.value, [field]: undefined };
     status.value = { ...status.value, [card]: undefined };
     try {
-      setPreferences(await deps.api<AgentPreferences>('/api/me/preferences', { method: 'PATCH', body }));
+      await deps.writes.write(change);
       retries.delete(field);
       status.value = { ...status.value, [card]: said };
-      deps.changed();
     } catch (error) {
-      setPreferences(before);
       errors.value = { ...errors.value, [field]: problemCode(error) };
-      retries.set(field, () => patch(field, card, body, optimistic, said));
+      retries.set(field, () => patch(field, card, change, said));
     }
   }
 
   const avatarChange = async (send: () => Promise<AgentAvatar | null>): Promise<Outcome> => {
     try {
       const avatar = await send();
-      profile.value = { ...profile.value, avatar };
+      own.value = { ...own.value, avatar };
       deps.changed();
       return { ok: true };
     } catch (error) {
@@ -57,13 +52,9 @@ export function profileStore(deps: { readonly api: Api; readonly initial: AgentP
     errors,
     /** One preference, saved at once; `said` is the status line («Tema: Oscuro»). */
     savePreference: <K extends PreferenceKey>(card: ProfileCard, key: K, value: AgentPreferences[K], said: string): Promise<void> =>
-      patch(key, card, { [key]: value }, { ...profile.value.preferences, [key]: value }, said),
+      patch(key, card, { [key]: value }, said),
     /** ADR-0102 §6.3: whether one kind ALSO sounds and pops up on PANEL. */
-    saveNotification: (kind: string, alerts: boolean, said: string): Promise<void> => {
-      const current = profile.value.preferences.notifications;
-      const next = { ...current, [kind]: { ...current[kind], PANEL: alerts } };
-      return patch(`notifications.${kind}`, 'notifications', { notifications: { [kind]: { PANEL: alerts } } }, { ...profile.value.preferences, notifications: next }, said);
-    },
+    saveNotification: (kind: string, alerts: boolean, said: string): Promise<void> => patch(`notifications.${kind}`, 'notifications', { notifications: { [kind]: { PANEL: alerts } } }, said),
     /** Sends a refused change again. */
     retry: (field: string): Promise<void> => retries.get(field)?.() ?? Promise.resolve(),
     /** Says what was saved on a card's status line (an avatar or an identity change). */
@@ -85,7 +76,7 @@ export function profileStore(deps: { readonly api: Api; readonly initial: AgentP
     async unlink(provider: string): Promise<Outcome> {
       try {
         await deps.api(`/api/me/identities/${encodeURIComponent(provider)}`, { method: 'DELETE' });
-        profile.value = { ...profile.value, identities: profile.value.identities.filter((identity) => identity.provider !== provider) };
+        own.value = { ...own.value, identities: own.value.identities.filter((identity) => identity.provider !== provider) };
         return { ok: true };
       } catch (error) {
         return { ok: false, code: problemCode(error) };

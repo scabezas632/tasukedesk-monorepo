@@ -10,6 +10,7 @@ import ProfilePreferencesCard from '../components/profile/ProfilePreferencesCard
 import { VIEWS } from '../utils/navigation';
 import { problemCode } from '../utils/problem';
 import { identityRows, linkableProviders, linkOutcome, providerPicture } from '../utils/profile';
+import { useAgentPreferences } from '../composables/useAgentPreferences';
 import { profileStore } from '../utils/profile-store';
 import type { ProfileStore } from '../utils/profile-store';
 
@@ -26,11 +27,13 @@ useHead({ title: () => t('profile.title') });
 
 const read = useAsyncData('profile', () => api<AgentProfile>('/api/me/profile'));
 const providers = useFetch<ReadonlyArray<{ name: string; label: string }>>('/api/auth/providers', { key: 'profile-providers', $fetch: api, default: () => [] });
+const { writes } = useAgentPreferences();
 const store = shallowRef<ProfileStore | undefined>();
+/** The page's preferences are the panel's (the rail's language and theme write the same ones, ADR-0102 §1.1), so the store waits for both reads. */
 watch(
-  () => read.data.value,
-  (loaded) => {
-    if (loaded != null) store.value = profileStore({ api: api as never, initial: loaded, changed: () => void me.refresh() });
+  [() => read.data.value, writes],
+  ([loaded, shared]) => {
+    if (loaded != null && shared !== undefined && store.value === undefined) store.value = profileStore({ api: api as never, initial: loaded, writes: shared, changed: () => void me.refresh() });
   },
   { immediate: true },
 );

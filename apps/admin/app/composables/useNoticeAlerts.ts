@@ -2,6 +2,7 @@ import type { AccountNoticeList, AgentNotificationList } from '@tasuke/sdk';
 import { accountBellItems, alsoAlertsOnPanel, bellItems, bellText, mergeBellItems, newUnread } from '../utils/notifications';
 import type { BellItem } from '../utils/notifications';
 import { pushToast } from '../utils/toasts';
+import { useAgentPreferences } from './useAgentPreferences';
 
 type NotificationChoices = Readonly<Record<string, Readonly<Record<string, boolean>>>> | undefined;
 
@@ -58,17 +59,18 @@ function chime(): void {
   }
 }
 
-/** The bell's wiring of `noticeAlerts`: the newest notices of both lists, the agent's choices from `GET /v1/me`, a pop-up (a toast) and the chime. */
+/** The bell's wiring of `noticeAlerts`: the newest notices of both lists, the agent's choices (the panel's preferences, ADR-0102 §5), a pop-up (a toast) and the chime. */
 export function useNoticeAlerts(context: { readonly name: () => string; readonly providers: () => ReadonlyArray<{ readonly name: string; readonly label: string }> }) {
   const api = useApi();
-  const { agent, productList } = useWorkspace();
+  const { productList } = useWorkspace();
+  const { preferences } = useAgentPreferences();
   const { t } = useI18n();
   return noticeAlerts({
     sources: [
       async () => bellItems((await api<AgentNotificationList>('/api/me/notifications', { query: { limit: LATEST } })).items, productList.value),
       async () => accountBellItems((await api<AccountNoticeList>('/api/me/account-notices', { query: { limit: LATEST } })).items, { name: context.name(), providers: context.providers() }),
     ],
-    preferences: () => agent.value?.preferences?.notifications,
+    preferences: () => preferences.value.notifications,
     alert: (items) => {
       const [first] = items;
       if (first === undefined) return;

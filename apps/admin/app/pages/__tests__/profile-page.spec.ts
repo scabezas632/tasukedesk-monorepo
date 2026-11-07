@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import { forgetAgentPreferences } from '../../composables/useAgentPreferences';
 import ProfilePage from '../profile.vue';
 
 /** «Mi perfil» outside Nuxt (ADR-0102 §1): what it asks of the BFF, what it says, and how every change saves at once. */
@@ -29,6 +30,7 @@ let replace: ReturnType<typeof vi.fn>;
 let meRefresh: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  forgetAgentPreferences();
   query = {};
   replace = vi.fn(() => Promise.resolve());
   meRefresh = vi.fn(() => Promise.resolve());
@@ -59,7 +61,7 @@ beforeEach(() => {
     useHead: () => undefined,
     useRoute: () => ({ query }),
     useRouter: () => ({ replace }),
-    useWorkspace: () => ({ me: { refresh: meRefresh } }),
+    useWorkspace: () => ({ me: { refresh: meRefresh }, agent: ref({ kind: 'AGENT', id: 'a1', displayName: 'Ana Rivas', preferences }) }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>) => fetched(handler),
     useFetch: (url: string, options: { default?: () => unknown }) => fetched(() => api(url), options.default),
   });

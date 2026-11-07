@@ -1,5 +1,6 @@
 import type { AgentTicketView, TicketView } from '@tasuke/sdk';
 import { createTicketCache } from '../utils/ticket-cache';
+import { forgetAgentPreferences } from './useAgentPreferences';
 
 let cache: ReturnType<typeof createTicketCache<AgentTicketView>> | undefined;
 
@@ -24,5 +25,6 @@ export function clearTicketCache(): void {
  */
 export function forgetAgentData(): void {
   clearTicketCache();
+  forgetAgentPreferences();
   clearNuxtData((key) => key !== 'auth-providers'); // the login page's own list of providers is nobody's data
 }

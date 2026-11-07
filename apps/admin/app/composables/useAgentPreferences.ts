@@ -1,0 +1,93 @@
+import { computed, nextTick, shallowRef, watch } from 'vue';
+import type { ComputedRef } from 'vue';
+import type { AgentPreferences } from '@tasuke/sdk';
+import { browserLocaleOf, isMigrated, localPreferences, markMigrated, migrationOf, storeInboxCopy } from '../utils/agent-preferences';
+import { readStoredLayout, storeLayout } from '../utils/inbox-layout';
+import { preferenceWrites } from '../utils/preference-writes';
+import type { PreferenceChange, PreferenceWrites } from '../utils/preference-writes';
+import { readStoredThemePreference, storeThemePreference } from '../utils/theme-preference';
+import { useThemePreference } from './useThemePreference';
+
+type PanelLocale = 'es' | 'en';
+const isPanelLocale = (value: unknown): value is PanelLocale => value === 'es' || value === 'en';
+
+/** The writes of the agent signed in now; another agent in this window starts their own. The panel has no SSR, so a module can hold them (as the theme does). */
+const held = shallowRef<{ readonly agentId: string; readonly writes: PreferenceWrites } | undefined>();
+
+/** Lets go of the agent's preferences (sign-out, another agent in this window): the next read of `GET /v1/me` starts them again. */
+export function forgetAgentPreferences(): void {
+  held.value = undefined;
+}
+
+/**
+ * ADR-0102 §5: the agent's preferences, one source for the whole panel: the profile page, the rail's language and theme, the inbox. Until `GET /v1/me` answers they are
+ * this browser's copy; then the API's, which win. `save` changes them at once and through `PATCH /v1/me/preferences`; a refusal puts its values back and is rethrown.
+ */
+export function useAgentPreferences(): { readonly preferences: ComputedRef<AgentPreferences>; readonly save: (change: PreferenceChange) => Promise<AgentPreferences>; readonly writes: ComputedRef<PreferenceWrites | undefined> } {
+  const { agent } = useWorkspace();
+  const { locale } = useI18n();
+  const writesOf = (): PreferenceWrites | undefined => {
+    const signedIn = agent.value;
+    if (signedIn?.preferences === undefined) return undefined;
+    if (held.value?.agentId !== signedIn.id) {
+      held.value = {
+        agentId: signedIn.id,
+        writes: preferenceWrites({ initial: signedIn.preferences, send: (change) => useApi()<AgentPreferences>('/api/me/preferences', { method: 'PATCH', body: change }) }), // the BFF's `$fetch`, read when it sends
+      };
+    }
+    return held.value.writes;
+  };
+  const writes = computed(writesOf);
+  return {
+    preferences: computed(() => writes.value?.current.value ?? localPreferences(isPanelLocale(locale.value) ? locale.value : null)),
+    save: (change) => (writes.value ?? writesOf())?.write(change) ?? Promise.reject(new Error('preferences not loaded')),
+    writes,
+  };
+}
+
+/**
+ * The layout's half (`layouts/default.vue`): it adopts every read of `GET /v1/me`, moves this browser's older choices to the API once, and applies the preferences:
+ * the theme and the language at once, the inbox's copy for the next first paint. The pages read `useAgentPreferences().preferences` for the rest.
+ */
+export function followAgentPreferences(): void {
+  const { agent } = useWorkspace();
+  const { preferences, save, writes } = useAgentPreferences();
+  const { locale, setLocale } = useI18n();
+  const theme = useThemePreference();
+
+  watch(
+    () => agent.value?.preferences,
+    (server) => {
+      if (server === undefined || agent.value === undefined) return;
+      const current = writes.value;
+      if (current === undefined) return;
+      current.adopt(server);
+      const agentId = agent.value.id;
+      if (isMigrated(agentId)) return;
+      const older = { theme: readStoredThemePreference(), layout: readStoredLayout(), locale: isPanelLocale(locale.value) ? locale.value : undefined };
+      const change = migrationOf(server, { ...older, browserLocale: browserLocaleOf(globalThis.navigator?.languages ?? []) });
+      if (Object.keys(change).length === 0) return markMigrated(agentId);
+      save(change).then(
+        () => markMigrated(agentId),
+        async () => {
+          // Tried again at the next load: once the API's values were applied, this browser's copy gets the older choices back (the language keeps its cookie).
+          await nextTick();
+          if (older.theme !== undefined) storeThemePreference(older.theme);
+          if (older.layout !== undefined) storeLayout(older.layout);
+        },
+      );
+    },
+    { immediate: true },
+  );
+
+  watch(
+    preferences,
+    (next) => {
+      if (writes.value === undefined) return; // this browser's copy: already applied by the head script and the i18n cookie
+      if (theme.preference.value !== next.theme) theme.choose(next.theme);
+      if (next.locale !== null && locale.value !== next.locale) void setLocale(next.locale);
+      storeInboxCopy(next);
+    },
+    { immediate: true },
+  );
+}
