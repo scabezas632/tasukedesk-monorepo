@@ -60,7 +60,7 @@ const assigning = computed(() => props.item.id in props.assignments.state.assign
         >
           <UiSelectMark
             :word="assignChoiceText(choice, t)"
-            :mark="agentMark(choice.name)"
+            :mark="agentMark(choice.name, choice.src)"
           />
         </button>
       </template>

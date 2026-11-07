@@ -36,6 +36,13 @@ describe('the rows of the agents', () => {
     expect(row?.providers).toEqual(['dev-idp']);
   });
 
+  it('carry each agent’s image through the BFF, at the size of a list, when they have one (ADR-0102 §2)', () => {
+    const id = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+    const [pictured, plain] = agentRows([agent({ id, avatar: { version: 4, url64: '', url256: '' } }), agent({ avatar: null })], products, 'me');
+    expect(pictured?.avatar).toBe(`/api/agents/${id}/avatar?size=64&v=4`);
+    expect(plain?.avatar).toBeUndefined();
+  });
+
   it('never name a product the list does not know: a dash, not the id', () => {
     const [row] = agentRows([agent({ memberships: [{ productId: 'gone', role: 'AGENT' }] })], products, 'me');
     expect(row?.roles).toEqual([{ productId: 'gone', productName: '—', role: 'AGENT' }]);

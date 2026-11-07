@@ -9,6 +9,8 @@ import type { IconName } from '../ui/UiIcon.vue';
 import type { ThemePreference } from '../../utils/theme-preference';
 import ProductSwitcher from './ProductSwitcher.vue';
 import ThemeSelect from './ThemeSelect.vue';
+import UiAgentMark from '../ui/UiAgentMark.vue';
+import { initialsOf } from '../../utils/select-marks';
 
 /**
  * The indigo rail: the torii mark, the product in use, the views of the queue and the work entries, then the areas that depend on role (Producto, Organización: one link per section,
@@ -19,7 +21,7 @@ import ThemeSelect from './ThemeSelect.vue';
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  */
 const props = withDefaults(
-  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
+  defineProps<{ products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsActive?: boolean; themePreference?: ThemePreference }>(),
   {
     currentPath: '',
     themePreference: 'system',
@@ -172,10 +174,19 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
       </section>
     </nav>
     <div class="rail__foot">
-      <p
-        class="rail__agent"
-        data-testid="agent-name"
-      >{{ agentName }}</p>
+      <!-- ADR-0102 §1.1: the agent's name opens their profile; the mark beside it is decoration (the name is in words). -->
+      <NuxtLink
+        class="rail__link rail__agent"
+        to="/profile"
+        data-part="profile-link"
+        :aria-current="currentPath === '/profile' ? 'page' : undefined"
+      >
+        <UiAgentMark
+          :initials="initialsOf(agentName)"
+          :src="agentAvatar"
+        />
+        <span data-testid="agent-name">{{ agentName }}</span>
+      </NuxtLink>
       <label class="sr-only" for="rail-locale">{{ t('shell.language') }}</label>
       <select
         id="rail-locale"
@@ -340,7 +351,6 @@ const localeOptions = computed(() => (locales.value as ReadonlyArray<string | { 
 }
 
 .rail__agent {
-  padding: 0 var(--space-3);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

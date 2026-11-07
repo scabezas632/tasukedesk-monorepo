@@ -13,6 +13,7 @@ import AppRail from '../components/shell/AppRail.vue';
 import SectionNav from '../components/shell/SectionNav.vue';
 import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
+import { listAvatarOf } from '../utils/agent-avatar';
 
 const { t, setLocale } = useI18n();
 const { preference: themePreference, choose: chooseTheme } = useThemePreference();
@@ -117,6 +118,7 @@ provide(SECTION_ROW_SHOWN, computed(() => section.value !== undefined));
         :product-id="productId ?? ''"
         :view="view"
         :agent-name="agent?.displayName ?? ''"
+        :agent-avatar="agent === undefined ? undefined : listAvatarOf(agent)"
         :navigation="navigation"
         :current-path="route.path"
         :triage="triage.data.value ?? null"

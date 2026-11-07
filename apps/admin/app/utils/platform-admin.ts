@@ -1,5 +1,6 @@
 import type { Agent, ApiKey } from '@tasuke/sdk';
 import { UNKNOWN } from './directory';
+import { listAvatarOf } from './agent-avatar';
 
 export interface ProductChoice {
   readonly id: string;
@@ -33,6 +34,8 @@ export const scopeChoices: readonly ApiKey['scopes'][number][] = ['tickets:creat
 export interface AgentRow {
   readonly id: string;
   readonly name: string;
+  /** Their image at the size of a list (ADR-0102 §2), when they have one. */
+  readonly avatar: string | undefined;
   readonly active: boolean;
   readonly platformAdmin: boolean;
   readonly isMe: boolean;
@@ -56,6 +59,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
     return {
       id: agent.id,
       name: agent.displayName,
+      avatar: listAvatarOf(agent),
       active: agent.active,
       platformAdmin: agent.platformAdmin,
       isMe,

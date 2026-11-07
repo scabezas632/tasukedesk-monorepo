@@ -129,6 +129,17 @@ describe('the rail', () => {
     expect(wrapper.emitted('locale')).toEqual([['en']]);
   });
 
+  it('opens the profile from the agent’s name, with their mark beside it (ADR-0102 §1.1)', () => {
+    const wrapper = mountRail({ ...base, agentAvatar: '/api/agents/a/avatar?size=64&v=1' });
+    const link = wrapper.get('[data-part="profile-link"]');
+    expect(link.attributes('href')).toBe('/profile');
+    expect(link.attributes('aria-current')).toBeUndefined();
+    expect(link.get('[data-testid="agent-name"]').text()).toBe('Ada Agent');
+    expect(link.get('[data-part="agent-mark"] img').attributes('alt')).toBe('');
+    expect(mountRail({ ...base, currentPath: '/profile' }).get('[data-part="profile-link"]').attributes('aria-current')).toBe('page');
+    expect(mountRail(base).get('[data-part="agent-mark"]').attributes('data-initials')).toBe('AA');
+  });
+
   it('offers the theme beside the language and the logout, on the preference it is given (ADR-0097 §4)', async () => {
     const wrapper = mountRail({ ...base, themePreference: 'dark' });
     const foot = wrapper.get('.rail__foot');

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ProductAgent } from '@tasuke/sdk';
-import { agentMark } from '../../utils/select-marks';
+import { personMark } from '../../utils/select-marks';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -21,7 +21,7 @@ watch(
   },
   { immediate: true },
 );
-const options = computed(() => props.agents.map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })));
+const options = computed(() => props.agents.map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })));
 
 function submit(): void {
   if (agentId.value !== '') emit('submit', agentId.value);

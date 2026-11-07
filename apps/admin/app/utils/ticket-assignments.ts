@@ -5,6 +5,7 @@ import type { Lookup } from './directory';
 import type { StillReason } from './kanban-moves';
 import { problemCode, problemMessageKey } from './problem';
 import { assignTargets } from './ticket-capabilities';
+import { listAvatarOf } from './agent-avatar';
 
 /** What an assignment needs of a ticket of the list: who has it, the facts that say whether it can change, and the status it shows in (a board reads that column again). */
 export type AssignableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'ownerTeamId' | 'assigneeId' | 'statusId' | 'statusCategory' | 'discard'>;
@@ -18,6 +19,8 @@ export interface AssignChoice {
   readonly agentId: string | null;
   /** The agent's name; empty for nobody, whose words are the screen's. */
   readonly name: string;
+  /** Their image at the size of a list (ADR-0102 §2), when they have one. */
+  readonly src?: string;
   readonly current: boolean;
   readonly disabled: boolean;
 }
@@ -76,7 +79,10 @@ export function createTicketAssignments({ me, lookup, assign, refresh }: TicketA
     if (viewer === undefined) return undefined;
     const agents = assignTargets(viewer, factsOf(item), lookup());
     const self = agents.find((agent) => agent.id === viewer.id && agent.active);
-    const line = (kind: 'me' | 'agent', agent: (typeof agents)[number]): AssignChoice => ({ kind, agentId: agent.id, name: agent.displayName, current: agent.id === item.assigneeId, disabled: !agent.active });
+    const line = (kind: 'me' | 'agent', agent: (typeof agents)[number]): AssignChoice => {
+      const src = listAvatarOf(agent);
+      return { kind, agentId: agent.id, name: agent.displayName, ...(src === undefined ? {} : { src }), current: agent.id === item.assigneeId, disabled: !agent.active };
+    };
     return [
       ...(self === undefined ? [] : [line('me', self)]),
       ...agents.filter((agent) => agent !== self).map((agent) => line('agent', agent)),

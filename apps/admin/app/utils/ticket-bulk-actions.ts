@@ -3,7 +3,7 @@ import type { AgentMe, TicketBulkAction, TicketBulkActionRequest, TicketBulkActi
 import type { Lookup } from './directory';
 import type { View } from './navigation';
 import { problemCode } from './problem';
-import { agentMark, priorityMark, statusMark } from './select-marks';
+import { agentMark, personMark, priorityMark, statusMark } from './select-marks';
 import type { SelectMark } from './select-marks';
 import { refusalMessageKey } from './transitions';
 
@@ -96,8 +96,8 @@ export function bulkChoices(type: BulkActionType, { me, lookup, tickets, t, sepa
       const agents = lookup.activeAgents();
       const self = agents.find((agent) => agent.id === me?.id);
       return [
-        ...(self === undefined ? [] : [{ value: self.id, label: t('inbox.assign.me'), mark: agentMark(self.displayName) }]),
-        ...agents.filter((agent) => agent !== self).map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })),
+        ...(self === undefined ? [] : [{ value: self.id, label: t('inbox.assign.me'), mark: personMark(self) }]),
+        ...agents.filter((agent) => agent !== self).map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
         { value: NOBODY, label: t('inbox.row.unassigned'), mark: agentMark(undefined) },
       ];
     }

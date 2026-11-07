@@ -19,6 +19,8 @@ import UiMenu from '../ui/UiMenu.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiAgentMark from '../ui/UiAgentMark.vue';
+import { initialsOf } from '../../utils/select-marks';
 import InvitationLinkDialog from './InvitationLinkDialog.vue';
 
 /**
@@ -336,6 +338,11 @@ async function runConfirmed(): Promise<void> {
           role="row"
         >
           <td role="cell" :data-label="t('platform.agents.columns.agent')">
+            <UiAgentMark
+              class="agents__mark"
+              :initials="initialsOf(row.name)"
+              :src="row.avatar"
+            />
             <span
               class="cfg-strong"
               data-part="name"

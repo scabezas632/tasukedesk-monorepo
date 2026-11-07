@@ -8,7 +8,7 @@ import type { Move, MoveRefusal } from '../../utils/transitions';
 import { PRIORITIES } from '../../utils/ticket-query';
 import type { PriorityName } from '../../utils/ticket-query';
 import type { capabilitiesOf } from '../../utils/ticket-capabilities';
-import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
+import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiSelect from '../ui/UiSelect.vue';
 import TagChips from '../tags/TagChips.vue';
 import { tagViews } from '../../utils/tags';
@@ -62,7 +62,7 @@ const priorityOptions = computed(() => PRIORITIES.map((value) => ({ value, label
 const UNASSIGNED = '';
 const assigneeOptions = computed(() => [
   { value: UNASSIGNED, label: t('inbox.row.unassigned'), mark: agentMark(undefined) },
-  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active, mark: agentMark(agent.displayName) })),
+  ...props.assignTargets.map((agent) => ({ value: agent.id, label: agent.id === props.meId ? t('tickets.actions.assigneeMe', { name: agent.displayName }) : agent.displayName, disabled: !agent.active, mark: personMark(agent) })),
 ]);
 function pickAssignee(value: string): void {
   if (value === (props.ticket.assigneeId ?? UNASSIGNED)) return;

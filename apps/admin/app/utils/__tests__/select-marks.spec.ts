@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentMark, initialsOf, priorityMark, statusMark } from '../select-marks';
+import { agentMark, initialsOf, personMark, priorityMark, statusMark } from '../select-marks';
 
 describe('the initials of an agent', () => {
   it.each([
@@ -27,6 +27,12 @@ describe('the mark of an option', () => {
     expect(agentMark('   ')).toEqual({ kind: 'nobody' });
   });
 
+  it('carries the image of a person when there is one, and their initials for when it does not load', () => {
+    expect(agentMark('Ada Lovelace', '/api/agents/a/avatar?size=64&v=1')).toEqual({ kind: 'initials', initials: 'AL', src: '/api/agents/a/avatar?size=64&v=1' });
+    expect(agentMark('Ada Lovelace', undefined)).toEqual({ kind: 'initials', initials: 'AL' });
+    expect(agentMark(undefined, '/api/agents/a/avatar?size=64&v=1')).toEqual({ kind: 'nobody' });
+  });
+
   it('keeps a person whose name gives no initials apart from nobody', () => {
     expect(agentMark('(?)')).toEqual({ kind: 'initials', initials: '' });
   });
@@ -40,5 +46,14 @@ describe('the mark of an option', () => {
   it('wears the tape of a priority, and none for a priority this panel does not know yet', () => {
     expect(priorityMark('URGENT')).toEqual({ kind: 'tape', priority: 'URGENT' });
     expect(priorityMark('SOMETHING_NEW')).toBeUndefined();
+  });
+});
+
+describe('the mark of a known agent', () => {
+  it('wears their image at the size of a list through the BFF, or their initials when they have none', () => {
+    const id = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
+    expect(personMark({ id, displayName: 'Ada Lovelace', avatar: { version: 2, url64: '', url256: '' } })).toEqual({ kind: 'initials', initials: 'AL', src: `/api/agents/${id}/avatar?size=64&v=2` });
+    expect(personMark({ id, displayName: 'Ada Lovelace', avatar: null })).toEqual({ kind: 'initials', initials: 'AL' });
+    expect(personMark({ id, displayName: 'Ada Lovelace' })).toEqual({ kind: 'initials', initials: 'AL' });
   });
 });

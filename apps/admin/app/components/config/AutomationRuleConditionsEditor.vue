@@ -10,7 +10,7 @@ import {
   withReferenced,
   type ConditionField,
 } from '../../utils/automation-rule-condition-fields';
-import { agentMark, priorityMark, statusMark } from '../../utils/select-marks';
+import { agentMark, personMark, priorityMark, statusMark } from '../../utils/select-marks';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
@@ -92,7 +92,7 @@ const topicOptions = computed(() =>
 const teamOptions = computed(() => props.lookup.teams().map((team) => ({ value: team.id, label: team.name })));
 const agentOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.unassigned'), mark: agentMark(undefined) },
-  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: agentMark(agent.displayName) })),
+  ...props.lookup.activeAgents().map((agent) => ({ value: agent.id, label: agent.displayName, mark: personMark(agent) })),
 ]);
 const companyOptions = computed(() => [
   { value: '', label: t('config.automations.conditions.noCompany') },

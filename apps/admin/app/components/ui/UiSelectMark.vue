@@ -35,6 +35,7 @@ defineProps<{ word: string; mark?: SelectMark | undefined }>();
       <UiAgentMark
         v-else-if="mark.kind === 'initials'"
         :initials="mark.initials"
+        :src="mark.src"
       />
       <UiAgentMark v-else-if="mark.kind === 'nobody'" />
     </span>
