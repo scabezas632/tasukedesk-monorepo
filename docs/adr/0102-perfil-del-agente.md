@@ -1,7 +1,7 @@
 # ADR-0102: Perfil del agente
 
 - Estado: Aceptada
-- Implementación: Pendiente (en curso)
+- Implementación: Parcial (falta el panel: página de perfil, preferencias en el panel y pruebas de extremo a extremo)
 - Fecha: 2026-11-06
 - Aceptada: 2026-11-06 (dueño del producto, con las preguntas abiertas 1, 2, 3 y 5 resueltas)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (no la modifica: sigue sin haber contraseñas propias), [ADR-0046](0046-proveedores-de-identidad-por-organizacion.md) (§3 y §13: flujo OIDC y nombre tomado del proveedor), [ADR-0049](0049-adjuntos.md) y [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (almacenamiento de archivos), [ADR-0058](0058-relojes-de-sla-y-calendario-laboral.md) (zona horaria del calendario), [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (auditoría)
@@ -41,7 +41,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
 4. **Almacenamiento.** Se usa un puerto nuevo, `AgentAvatarStore`, con los mismos adaptadores que los adjuntos (GridFS por defecto y S3 o MinIO con `ATTACHMENT_STORE`), pero en un espacio propio: el bucket `agent_avatars` en GridFS o el prefijo `<prefix>/<org>/avatars/` en S3. No comparte la colección ni la retención de los adjuntos (ADR-0072), porque una imagen de perfil no es contenido de un ticket y no debe borrarse a los 90 días.
 5. **Entrega.** La imagen pasa por la API y el BFF, nunca con una URL prefirmada (ADR-0049 §4), solo para agentes autenticados de la misma organización. La URL lleva la versión de la imagen (`/v1/agents/{id}/avatar?v=<n>&size=64|256`) para poder usar `Cache-Control: private, max-age` largo, con `nosniff` y `Content-Type: image/webp`.
 6. **Sin imagen.** Se muestran las iniciales de `UiAgentMark`, con un color derivado del id del agente dentro de la paleta del sistema. Quitar la imagen vuelve a las iniciales.
-7. **Foto del proveedor.** La sección ofrece «Usar la foto de mi cuenta» solo cuando la sesión vino de un proveedor confiable (Google Workspace u OIDC con claim `picture`) y el claim trae una URL `https`. Es una acción explícita, de una sola vez: la API descarga la imagen con tiempo y tamaño acotados, la valida y la normaliza como en los puntos 2 y 3, y la guarda como propia. No se enlaza la URL del proveedor ni se sincroniza en cada ingreso. Google personal no la ofrece, porque sus claims no son confiables (ADR-0047).
+7. **Foto del proveedor.** La sección ofrece «Usar la foto de mi cuenta» solo cuando la sesión vino de un proveedor confiable (Google Workspace u OIDC con claim `picture`) y el claim trae una URL `https`. La URL del claim se guarda solo en la sesión del servidor (§9.1). Es una acción explícita, de una sola vez: la API descarga la imagen con tiempo y tamaño acotados, la valida y la normaliza como en los puntos 2 y 3, y la guarda como propia. No se enlaza la URL del proveedor ni se sincroniza en cada ingreso. Google personal no la ofrece, porque sus claims no son confiables (ADR-0047).
 8. **Accesibilidad.** El recorte se maneja con teclado: las flechas mueven, `+` y `-` hacen zoom, y Enter confirma. Tiene foco visible, un nombre accesible y una vista previa con texto alternativo («Foto de perfil de {nombre}»). En el resto del panel la imagen es decorativa (`alt=""`) cuando el nombre ya está al lado.
 9. **Qué ven las integraciones.** La imagen nunca sale de Tasuke Desk (regla de oro 7):
    - Slack muestra el nombre visible y, cuando hay un mensaje del bot, su propia identidad. La foto del agente en Slack es la de su usuario de Slack, que Tasuke no toca.
@@ -123,13 +123,18 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    | `AVATAR_TOO_LARGE` | 413 | el archivo o las dimensiones superan el máximo |
    | `UNSUPPORTED_AVATAR_TYPE` | 415 | la firma de bytes no es PNG, JPEG ni WebP |
    | `INVALID_AVATAR_IMAGE` | 422 | la imagen no se puede decodificar o es más chica que 128 px |
-   | `PROVIDER_PICTURE_UNAVAILABLE` | 422 | el proveedor no es confiable, no hay `picture` o la descarga falló |
+   | `PROVIDER_PICTURE_UNAVAILABLE` | 422 | el proveedor no es confiable, no hay `picture`, la descarga falló o la sesión es desconocida; el motivo va en `problemField` (`UNTRUSTED_PROVIDER`, `NOT_LINKED`, `NO_PICTURE`, `FETCH_FAILED`, `SESSION_UNKNOWN`), nunca la URL |
    | `LAST_IDENTITY_CANNOT_BE_UNLINKED` | 409 | se intenta quitar la última identidad o la única en un proveedor activo |
    | `CURRENT_SESSION_IDENTITY_CANNOT_BE_UNLINKED` | 409 | se intenta quitar la identidad de la sesión actual |
+   | `CURRENT_SESSION_UNKNOWN` | 409 | el token no nombra su sesión (§9.1), así que no se sabe cuál es la identidad de la sesión actual y no se desvincula ninguna |
    | `IDENTITY_ALREADY_LINKED` | 409 | la identidad ya pertenece a otro agente |
-   | `INVALID_AGENT_PREFERENCES` | 422 | un valor desconocido, con `problemField` |
+   | `INVALID_AGENT_PREFERENCES` | 422 | un valor desconocido, con `problemField`; silenciar un aviso del §6.4 da el motivo `UNSILENCEABLE_NOTIFICATION` |
    | `SELF_ONLY_OPERATION` | 403 | un agente intenta cambiar el perfil de otro |
    | `DISPLAY_NAME_MANAGED_BY_PROVIDER` | 409 | un administrador intenta renombrar a un agente que tiene un proveedor confiable vinculado |
+   | `IDENTITY_LINK_REFUSED` | 422 | no se pudo iniciar o completar la vinculación (proveedor desconocido o deshabilitado, URI de retorno no registrada, estado desconocido, usado, vencido o de otro agente, código o token rechazado); una sola respuesta para todos los casos, y el motivo queda solo en el registro |
+   | `AGENT_AVATAR_NOT_FOUND` | 404 | no hay imagen de esa versión para ese agente en la organización de quien pide (sin imagen, otra versión u otra organización responden igual) |
+
+   La vinculación también gasta el presupuesto de la identidad verificada que gastan sus ingresos (ADR-0046 §6), con la misma clave: superado, responde 429 `RATE_LIMITED`.
 
 ### 8. Contrato de la API y del SDK
 
@@ -140,14 +145,20 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    - `GET /v1/agents/{id}/avatar?size=64|256&v=<n>`.
    - `PATCH /v1/me/preferences` (fusión parcial y validada).
    - `POST /v1/me/identities/link` (inicia el flujo OIDC de ADR-0046 §3) y `DELETE /v1/me/identities/{provider}`.
-   - Las listas de agentes que ya devuelven `displayName` suman `avatar`, también opcional.
+   - Las listas de agentes que ya devuelven `displayName` (`GET /v1/agents` y `GET /v1/products/{id}/agents`) suman `avatar`, también opcional.
+   - `GET /v1/me/account-notices`, `GET /v1/me/account-notices/unread-count` y `POST /v1/me/account-notices/{id}/read`: los avisos sin ticket del propio agente (hoy `AGENT_RENAMED`, §3.6). `GET /v1/me/notifications` exige el ticket en cada aviso, así que estos van aparte para no romper `/v1`; la campana del panel junta las dos listas. El conteo de no leídos se detiene en el mismo tope que el de los avisos de tickets.
+   - `POST /v1/me/identities/link/callback` completa la vinculación del §4.4 con el `state` y el `code` del proveedor.
 2. Se regenera `apps/api/openapi.json` y el SDK (`pnpm turbo run generate`). El panel usa estos endpoints solo a través de `@tasuke/sdk` y del BFF. Un cliente de `/v1` que ignora los campos nuevos sigue funcionando.
 3. Los endpoints del perfil aceptan solo tokens de agente. Un token de cliente o una clave de servicio se rechazan (regla de oro 10).
 
 ### 9. Datos personales, desactivación y retención
 
-1. **Datos mínimos.** El perfil suma la imagen (normalizada y sin metadatos), la zona horaria y las preferencias de presentación y notificación. No se guarda la URL de la foto del proveedor ni el archivo original.
+1. **Datos mínimos.** El perfil suma la imagen (normalizada y sin metadatos), la zona horaria y las preferencias de presentación y notificación. Nunca se guarda el archivo original.
+   - **URL de la foto del proveedor.** Se guarda solo en la sesión del servidor (`agent_sessions`), tal como llegó en el claim `picture` del ingreso y solo si es una URL `https` sin credenciales, para que «Usar la foto de mi cuenta» (§2.7) pueda descargarla durante esa sesión. Se borra con la sesión, cuando se purga (vencimiento absoluto más 7 días). Nunca se guarda en el agente, en los eventos, en la auditoría ni en los registros.
+   - **Token sin sesión.** Los tokens de agente nombran su sesión con el claim `sid`. Un token emitido antes de que existiera, o por el intercambio de tokens, no lo trae, y entonces la API no sabe con qué identidad ni con qué foto se ingresó. Falla cerrado hasta el siguiente ingreso o refresco de la sesión del panel: desvincular responde 409 `CURRENT_SESSION_UNKNOWN`, y «Usar la foto de mi cuenta» responde 422 `PROVIDER_PICTURE_UNAVAILABLE` con el motivo `SESSION_UNKNOWN`.
 2. **Al desactivar un agente** (`identity.agent-deactivated`), un consumidor idempotente borra el contenido de su imagen de `AgentAvatarStore` y pone `avatar` en `null`. También borra las preferencias de notificación y restablece las demás. Se conservan el nombre visible (los tickets, la auditoría y los correos ya enviados lo necesitan para la historia) y las identidades vinculadas (ADR-0046 §13 impide reactivar por JIT a quien ya las tiene). Si se reactiva, vuelve con iniciales y preferencias por defecto.
+
+   **Brecha conocida.** El consumidor corre después de la desactivación, por el outbox. Si el agente se reactiva antes de que corra, el consumidor ya no borra nada (el agente está activo) y el agente conserva su imagen y sus preferencias. Queda registrado como pendiente; no expone la imagen fuera de la organización.
 3. **Retención de la imagen.** Se guarda solo la versión vigente. Al reemplazarla o quitarla, el contenido anterior se borra en la misma operación, o lo borra un barrido programado si falla el almacenamiento. Nunca se borra por antigüedad mientras el agente está activo. La regla de retención de adjuntos de ADR-0072 no la alcanza.
 4. **Registros.** No se registran el nombre, el correo, la imagen ni la URL del proveedor (skill `observability-logging`). Los registros llevan solo el id del agente y los ids de los eventos.
 

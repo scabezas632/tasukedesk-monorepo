@@ -644,7 +644,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nivel (de equipo) | `Team.level` |
 | Rol de producto | `ProductRole` (`AGENT`, `SUPERVISOR`, `PRODUCT_ADMIN`) |
 | Membresía (de producto) | `Membership` (`{ productId, role }`) |
-| Administrador de plataforma | `PLATFORM_ADMIN` (`Agent.platformAdmin`) |
+| Administrador de la organización (antes «de plataforma», [ADR-0030](adr/0030-workspace-multi-tenant.md)) | `TENANT_ADMIN` (`Agent.tenantAdmin`, `ActorRef.tenantAdmin`; en `/v1` el campo sigue llamándose `platformAdmin`) |
 | Derivación | `Escalation` |
 | Derivar | `EscalateTicket` |
 | Tomar derivación | `TakeEscalation` |
@@ -689,6 +689,12 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Listar / ver agentes | `ListAgents` / `GetAgent` (`GET /v1/agents`, `GET /v1/agents/:id`) |
 | Listar claves de API | `ListApiKeys` (`GET /v1/api-keys`) |
 | Quién llama | `GetMe` (`GET /v1/me`) |
+| Perfil del agente (la página «Mi perfil», [ADR-0102](adr/0102-perfil-del-agente.md)) | agent profile (`GetOwnProfile`, `GET /v1/me/profile`) |
+| Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |
+| Imagen del agente | `AgentAvatar` (`Agent.avatar`, puerto `AgentAvatarStore`; `ChangeOwnAvatar`, `RemoveOwnAvatar`, `RemoveAgentAvatar`; eventos `identity.agent-avatar-changed`, `identity.agent-avatar-removed`) |
+| Identidad vinculada (proveedor y sujeto) | `LinkedIdentity` (`Agent.identities`; `LinkOwnIdentity`, `UnlinkOwnIdentity`; eventos `identity.identity-linked`, `identity.identity-unlinked`) |
+| Aviso de cuenta (un aviso sin ticket sobre el propio agente) | account notice (`AGENT_RENAMED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
+| Preferencias del agente | `AgentPreferences` (`Agent.preferences`; `UpdateOwnPreferences`, `PATCH /v1/me/preferences`; evento `identity.agent-preferences-updated`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
 | Quién atiende triage | cualquier agente con equipo (`TicketAccessPolicy.canWorkTriage`, ADR-0051) |
