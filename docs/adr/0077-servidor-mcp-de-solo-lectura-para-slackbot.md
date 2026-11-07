@@ -1,7 +1,7 @@
 # ADR-0077: Servidor MCP de solo lectura para consultar la mesa desde Slackbot
 
 - Estado: Aceptada
-- Implementación: Pendiente (no existe el servidor MCP: no hay código MCP en apps/ ni packages/)
+- Implementación: Parcial (capa de herramientas y get_ticket según ADR-0103; faltan la puerta de Slackbot y las otras dos herramientas)
 - Decidida por: el dueño del producto (la dirección, el 2026-10-20, anotada en [11](../11-oportunidades-y-paridad.md):
   servidor MCP por agente, Slackbot como cliente preferido para el piloto, sin IA externa ni claves de API; las preguntas
   abiertas y la aceptación del ADR, el 2026-10-21, que entra en el piloto: ver «Preguntas abiertas»).

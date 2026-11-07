@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mcpClientsConfiguredPayloadSchema } from './mcp.js';
 
 /**
  * Payload contract of the installation context's events (outbox, ADR-0021). Strict on purpose: the settings of an organization are recorded as closed facts,
@@ -13,4 +14,6 @@ export const installationEventSchemas = {
     startsFrom: z.enum(['TICKET_RESOLVED', 'UPLOADED']),
     confirmedCount: z.number().int().min(0),
   }),
+  /** ADR-0103 §6: a TENANT_ADMIN changed the MCP clients the organization enables, with the list as it is now; the actor rides on the envelope. */
+  'installation.mcp-clients-configured': mcpClientsConfiguredPayloadSchema,
 } as const;

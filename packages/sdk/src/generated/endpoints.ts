@@ -84,6 +84,7 @@ import type {
   ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
   ConfigureIntegrationContentRequest,
+  ConfigureMcpClientsRequest,
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
   ConnectSlackAppRequest,
@@ -140,6 +141,7 @@ import type {
   MailboxConnected,
   MailboxCreated,
   MailboxList,
+  McpClients,
   Me,
   MessageCreated,
   MoveTopicRequest,
@@ -3538,6 +3540,62 @@ export const mailboxesStart = async (id: string, options?: Parameters<typeof tas
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getMcpClientsReadUrl = () => {
+
+
+
+
+  return `/v1/mcp-clients`
+}
+
+export const mcpClientsRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<McpClients> => {
+
+  return tasukeFetch<McpClients>(getMcpClientsReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getMcpClientsConfigureUrl = () => {
+
+
+
+
+  return `/v1/mcp-clients`
+}
+
+export const mcpClientsConfigure = async (configureMcpClientsRequest: ConfigureMcpClientsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<McpClients> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<McpClients>(getMcpClientsConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureMcpClientsRequest)
   }
 );}
 

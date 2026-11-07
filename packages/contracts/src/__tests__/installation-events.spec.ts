@@ -5,7 +5,7 @@ import {
 
 describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070 §5)', () => {
   it('declares exactly the events the installation context records', () => {
-    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured']);
+    expect(Object.keys(installationEventSchemas)).toEqual(['installation.integration-content-configured', 'installation.attachment-retention-configured', 'installation.mcp-clients-configured']);
   });
 
   it('accepts the new value of the setting', () => {
@@ -74,5 +74,24 @@ describe('the attachment retention setting (ADR-0072 §5, §6, §10)', () => {
     expect(attachmentRetentionPreviewQuerySchema.parse({ days: '30', startsFrom: 'UPLOADED' })).toEqual({ days: 30, startsFrom: 'UPLOADED' });
     expect(attachmentRetentionPreviewQuerySchema.safeParse({ days: '30' }).success).toBe(false);
     expect(attachmentRetentionPreviewSchema.safeParse({ count: 2, bytes: 2048 }).success).toBe(true);
+  });
+});
+
+describe('the MCP clients event (ADR-0103 §6)', () => {
+  const schema = installationEventSchemas['installation.mcp-clients-configured'];
+
+  it('accepts the clients the organization enabled, none included', () => {
+    expect(schema.safeParse({ clients: [{ client: 'slackbot' }] }).success).toBe(true);
+    expect(schema.safeParse({ clients: [] }).success).toBe(true);
+  });
+
+  it.each([
+    ['an unknown client', { clients: [{ client: 'chatgpt' }] }],
+    ['the same client twice', { clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }],
+    ['no clients', {}],
+    ['anything else beside a client', { clients: [{ client: 'slackbot', name: 'Jane' }] }],
+    ['anything else beside the clients', { clients: [], text: 'Jane wrote' }],
+  ])('refuses %s', (_, payload) => {
+    expect(schema.safeParse(payload).success).toBe(false);
   });
 });

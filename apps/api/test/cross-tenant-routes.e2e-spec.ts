@@ -462,6 +462,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0082 §2: the organization's own search engine, read and chosen in A only (the store under test has no Atlas Search, so the text indexes are what A can choose).
   'GET /v1/ticket-search/engine': () => [probe('attacker', 'GET', '/v1/ticket-search/engine', 200)],
   'PUT /v1/ticket-search/engine': () => [probe('attacker', 'PUT', '/v1/ticket-search/engine', 200, { engine: 'text' })],
+  'GET /v1/mcp-clients': () => [probe('attacker', 'GET', '/v1/mcp-clients', 200)],
+  'PUT /v1/mcp-clients': () => [probe('attacker', 'PUT', '/v1/mcp-clients', 200, { clients: [] })],
   'POST /v1/tickets': (_, b) => [probe('service', 'POST', '/v1/tickets', 422, { body: 'Alpha body', requester: { email: 'alpha@customer.example.com' }, topicId: b.topicId })],
   // Escalations (ADR-0055): B's escalation and B's ticket are not there for A; B's team is no target of A's ticket, and its queue is nobody's of A.
   'POST /v1/tickets/{id}/escalations': (a, b) => [

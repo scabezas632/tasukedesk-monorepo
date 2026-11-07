@@ -1830,6 +1830,22 @@ export interface ConfigureIntegrationContentRequest {
   contentInIntegrations: boolean;
 }
 
+export type ConfigureMcpClientsRequestClientsItemClient = typeof ConfigureMcpClientsRequestClientsItemClient[keyof typeof ConfigureMcpClientsRequestClientsItemClient];
+
+
+export const ConfigureMcpClientsRequestClientsItemClient = {
+  slackbot: 'slackbot',
+} as const;
+
+export type ConfigureMcpClientsRequestClientsItem = {
+  client: ConfigureMcpClientsRequestClientsItemClient;
+};
+
+export interface ConfigureMcpClientsRequest {
+  /** @maxItems 1 */
+  clients: ConfigureMcpClientsRequestClientsItem[];
+}
+
 export type CustomerLanguage = typeof CustomerLanguage[keyof typeof CustomerLanguage];
 
 
@@ -3460,6 +3476,26 @@ export interface MailboxCreated {
 
 export interface MailboxList {
   items: Mailbox[];
+}
+
+export type McpClientsClientsItemClient = typeof McpClientsClientsItemClient[keyof typeof McpClientsClientsItemClient];
+
+
+export const McpClientsClientsItemClient = {
+  slackbot: 'slackbot',
+} as const;
+
+export type McpClientsClientsItem = {
+  client: McpClientsClientsItemClient;
+};
+
+export interface McpClients {
+  clients: McpClientsClientsItem[];
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  updatedAt: string | null;
 }
 
 export type Me = AgentMe | ContactMe;

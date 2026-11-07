@@ -1,0 +1,129 @@
+import { getTicketToolResultSchema } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { FakeAppLogger } from '../../../../../test/fakes/fake-app-logger.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
+import { Err, Ok } from '../../../../shared/kernel/result.js';
+import type { Result } from '../../../../shared/kernel/result.js';
+import { TicketNotFoundError } from '../../../../ticketing/domain/ticketing.errors.js';
+import type { TicketFactsView } from '../../../application/get-ticket-facts.js';
+import { McpToolServer } from '../../protocol/mcp-server.js';
+import type { McpCallContext } from '../../protocol/mcp-tool.js';
+import { GET_TICKET_NOT_FOUND_TEXT, getTicketTool } from '../get-ticket.tool.js';
+
+const TICKET = '00000000-0000-7000-8000-0000000000e1';
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const ESCALATION = '00000000-0000-7000-8000-0000000000f1';
+const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-0000000000a1', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] };
+const ctx: McpCallContext = { actor, client: 'slackbot', panelUrl: 'https://desk.example.com' };
+
+const view: TicketFactsView = {
+  ticketId: TICKET,
+  productId: PRODUCT,
+  number: 'BIL-7',
+  productName: 'Billing',
+  subject: "Duplicated invoice, write to [customer's e-mail]",
+  contactName: 'Jane Doe',
+  companyName: 'Acme',
+  statusName: 'Waiting for finance',
+  statusCategory: 'ON_HOLD',
+  priority: 'HIGH',
+  topicName: 'Invoices',
+  assigneeName: 'Ana',
+  sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
+  escalations: [{ escalationId: ESCALATION, state: 'IN_PROGRESS', teamName: 'Finance', level: 2, assigneeName: 'Tomás', sla: null, linkedTickets: 2 }],
+};
+
+const expected = {
+  number: 'BIL-7',
+  product: 'Billing',
+  subject: "Duplicated invoice, write to [customer's e-mail]",
+  contact: { name: 'Jane Doe', company: 'Acme' },
+  status: { name: 'Waiting for finance', category: 'ON_HOLD' },
+  priority: 'HIGH',
+  topic: 'Invoices',
+  assignee: 'Ana',
+  sla: { firstResponse: 'BREACHED', resolution: 'AT_RISK' },
+  url: `https://desk.example.com/inbox/${TICKET}?product=${PRODUCT}`,
+  escalations: [{ state: 'IN_PROGRESS', team: 'Finance', level: 2, assignee: 'Tomás', sla: null, linkedTickets: 2, url: `https://desk.example.com/escalations/${ESCALATION}?product=${PRODUCT}` }],
+};
+
+/** What a reference MCP client checks of each answer (the shapes of the MCP specification, 2025-06-18 and 2025-11-25). */
+const spec = {
+  initialize: z.object({ protocolVersion: z.string(), capabilities: z.object({ tools: z.object({}) }), serverInfo: z.object({ name: z.string(), version: z.string() }) }),
+  toolsList: z.object({
+    tools: z.array(
+      z.object({
+        name: z.string(),
+        title: z.string(),
+        inputSchema: z.looseObject({ type: z.literal('object') }),
+        outputSchema: z.looseObject({ type: z.literal('object') }).optional(),
+        annotations: z.object({ readOnlyHint: z.literal(true), destructiveHint: z.literal(false), openWorldHint: z.literal(false) }),
+      }),
+    ),
+    nextCursor: z.string().optional(),
+  }),
+  callTool: z.object({ content: z.array(z.object({ type: z.literal('text'), text: z.string() })), structuredContent: z.record(z.string(), z.unknown()).optional(), isError: z.boolean().optional() }),
+};
+
+/** ADR-0077 §2–§3: `get_ticket` over the common layer, as a reference client sees it. */
+describe('the get_ticket tool', () => {
+  let answer: Result<TicketFactsView, TicketNotFoundError>;
+  let asked: { actor: ActorRef; number: string }[];
+  let server: McpToolServer;
+
+  beforeEach(() => {
+    answer = Ok(view);
+    asked = [];
+    server = new McpToolServer([getTicketTool({ execute: (q) => (asked.push(q), Promise.resolve(answer)) })], { clock: new FakeClock(), logger: new FakeAppLogger(), version: '0.0.0' });
+  });
+
+  const call = async (args: unknown, context: McpCallContext = ctx) => spec.callTool.parse(((await server.handle({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'get_ticket', arguments: args } }, context)) as { result: unknown }).result);
+
+  it('replays a reference client: initialize, initialized, tools/list and tools/call', async () => {
+    const init = await server.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { roots: {} }, clientInfo: { name: 'reference-client', version: '1.0.0' } } }, ctx);
+    expect(spec.initialize.parse((init as { result: unknown }).result).protocolVersion).toBe('2025-06-18');
+
+    expect(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx)).toBeUndefined();
+
+    const list = spec.toolsList.parse(((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, ctx)) as { result: unknown }).result);
+    expect(list.tools.map((tool) => tool.name)).toEqual(['get_ticket']);
+    expect(list.tools[0]?.inputSchema).toMatchObject({ properties: { number: { type: 'string' } }, required: ['number'], additionalProperties: false });
+
+    const result = await call({ number: 'BIL-7' });
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent).toEqual(expected);
+    expect(JSON.parse(result.content[0]?.text ?? '')).toEqual(expected);
+    expect(getTicketToolResultSchema.parse(result.structuredContent)).toEqual(expected);
+    expect(asked).toEqual([{ actor, number: 'BIL-7' }]);
+  });
+
+  it('answers the links as null when the panel address is not known', async () => {
+    const result = await call({ number: 'BIL-7' }, { actor, client: 'slackbot' });
+
+    expect(result.structuredContent).toMatchObject({ url: null, escalations: [{ url: null }] });
+  });
+
+  it('answers a ticket it cannot show (missing or refused by the policy) with one fixed text', async () => {
+    answer = Err(new TicketNotFoundError());
+
+    const result = await call({ number: 'BIL-7' });
+
+    expect(result).toEqual({ content: [{ type: 'text', text: GET_TICKET_NOT_FOUND_TEXT }], isError: true });
+  });
+
+  it('never asks with a number outside the closed schema', async () => {
+    const result = await call({ number: "BIL-7' OR 1=1" });
+
+    expect(result.isError).toBe(true);
+    expect(asked).toEqual([]);
+  });
+
+  it('declares a title and the read-only annotations', async () => {
+    const list = spec.toolsList.parse(((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ctx)) as { result: unknown }).result);
+
+    expect(list.tools[0]).toMatchObject({ title: 'Get a ticket', annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } });
+  });
+});

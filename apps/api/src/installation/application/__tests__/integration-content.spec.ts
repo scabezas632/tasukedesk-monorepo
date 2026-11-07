@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryIntegrationSettings } from '../../../../test/in-memory/in-memory-integration-settings.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -9,21 +10,11 @@ import { InsufficientRoleError } from '../../../identity/domain/identity.errors.
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConfigureIntegrationContent, GetIntegrationContent, INTEGRATION_CONTENT_CONFIGURED, IntegrationContentSwitch } from '../integration-content.js';
-import type { IntegrationContentSetting, IntegrationSettings } from '../ports/integration-settings.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
 const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
 const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
-
-class InMemoryIntegrationSettings implements IntegrationSettings {
-  setting: IntegrationContentSetting | undefined;
-  contentInIntegrations = (): Promise<IntegrationContentSetting | undefined> => Promise.resolve(this.setting);
-  configureContentInIntegrations = (enabled: boolean, at: Date, agentId: string): Promise<void> => {
-    this.setting = { enabled, updatedAt: at, updatedBy: agentId };
-    return Promise.resolve();
-  };
-}
 
 /** ADR-0070 §5, §8: «Mostrar el contenido de los mensajes en las integraciones», per organization, off without a document; only a TENANT_ADMIN changes it. */
 describe('the integration content setting', () => {

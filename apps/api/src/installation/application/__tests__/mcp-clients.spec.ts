@@ -1,0 +1,101 @@
+import { MCP_CLIENT_IDS as WIRE_MCP_CLIENT_IDS } from '@tasuke/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryIntegrationSettings } from '../../../../test/in-memory/in-memory-integration-settings.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { MCP_CLIENT_IDS } from '../mcp-client.js';
+import { ConfigureMcpClients, GetMcpClients, MCP_CLIENTS_CONFIGURED } from '../mcp-clients.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000b1';
+const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '00000000-0000-7000-8000-00000000ad01', tenantAdmin: true, memberships: [], teamIds: [] };
+const productAdmin: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad02', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] };
+const agent: ActorRef = { ...admin, agentId: '00000000-0000-7000-8000-00000000ad03', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }] };
+const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: '00000000-0000-7000-8000-0000000000k1', scopes: ['tickets:read'] };
+
+/** ADR-0103 §6: the organization's list of enabled MCP clients, none without a document; only a TENANT_ADMIN changes it, every real change audited. */
+describe('the MCP clients setting', () => {
+  let clock: FakeClock;
+  let settings: InMemoryIntegrationSettings;
+  let events: InMemoryEventRecorder;
+  let get: GetMcpClients;
+  let configure: ConfigureMcpClients;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+    settings = new InMemoryIntegrationSettings();
+    events = new InMemoryEventRecorder();
+    get = new GetMcpClients(settings);
+    configure = new ConfigureMcpClients(settings, events, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, new FakeIdGenerator()));
+  });
+
+  it('knows the same clients as the contract', () => {
+    expect(MCP_CLIENT_IDS).toEqual(WIRE_MCP_CLIENT_IDS);
+  });
+
+  it('enables no client while the organization never set it', async () => {
+    expect(expectOk(await get.execute({ actor: admin }))).toEqual({ clients: [], updatedAt: null });
+  });
+
+  it('is changed by the organization administrator, and the change is recorded with the list only', async () => {
+    const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+
+    expect(view).toEqual({ clients: [{ client: 'slackbot' }], updatedAt: clock.now() });
+    expect(expectOk(await get.execute({ actor: admin }))).toEqual(view);
+    expect(settings.clients?.updatedBy).toBe(admin.type === 'AGENT' ? admin.agentId : '');
+    expect(events.events).toHaveLength(1);
+    expect(events.events[0]).toMatchObject({ type: MCP_CLIENTS_CONFIGURED, aggregateId: TEST_TENANT_ID, productId: null, payload: { clients: [{ client: 'slackbot' }] } });
+  });
+
+  it('never touches the message content in integrations', async () => {
+    expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+
+    expect(settings.setting).toBeUndefined();
+  });
+
+  it('records nothing when the list does not change (no document already enables none)', async () => {
+    expectOk(await configure.execute({ actor: admin, clients: [] }));
+    expect(events.events).toHaveLength(0);
+    expect(settings.clients).toBeUndefined();
+
+    expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+    clock.advance({ minutes: 5 });
+    const unchanged = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }] }));
+    expect(unchanged.updatedAt).not.toEqual(clock.now());
+    expect(events.events).toHaveLength(1);
+
+    expectOk(await configure.execute({ actor: admin, clients: [] }));
+    expect(events.events.map((event) => event.payload)).toEqual([{ clients: [{ client: 'slackbot' }] }, { clients: [] }]);
+    expect(expectOk(await get.execute({ actor: admin })).clients).toEqual([]);
+  });
+
+  it('keeps each client once, in a fixed order', async () => {
+    const view = expectOk(await configure.execute({ actor: admin, clients: [{ client: 'slackbot' }, { client: 'slackbot' }] }));
+
+    expect(view.clients).toEqual([{ client: 'slackbot' }]);
+    expect(events.events[0]?.payload).toEqual({ clients: [{ client: 'slackbot' }] });
+  });
+
+  it('is read, never changed, by a product administrator (golden rule 9: decided here)', async () => {
+    expectOk(await get.execute({ actor: productAdmin }));
+
+    expectErr(await configure.execute({ actor: productAdmin, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
+    expect(settings.clients).toBeUndefined();
+    expect(events.events).toHaveLength(0);
+  });
+
+  it.each([
+    ['an agent without administration', agent],
+    ['a service', service],
+  ])('is neither read nor changed by %s', async (_, actor) => {
+    expectErr(await get.execute({ actor }), InsufficientRoleError);
+    expectErr(await configure.execute({ actor, clients: [{ client: 'slackbot' }] }), InsufficientRoleError);
+    expect(events.events).toHaveLength(0);
+  });
+});

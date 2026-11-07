@@ -36,6 +36,7 @@ import { DoctorInstallationDiagnosis } from './infrastructure/doctor-installatio
 import { InstallationSettingsController } from './infrastructure/http/installation-settings.controller.js';
 import { SingleModeGuard } from './infrastructure/http/single-mode.guard.js';
 import { IntegrationSettingsModule } from './integration-settings.module.js';
+import { McpClientsController } from './infrastructure/http/mcp-clients.controller.js';
 import { RetentionSettingsModule } from './retention-settings.module.js';
 import { PreviewAttachmentRetention } from './application/attachment-retention.js';
 import type { AttachmentExpiryPreview } from './application/ports/attachment-expiry-preview.js';
@@ -61,7 +62,7 @@ const STATUS_READS_PER_MINUTE = 20;
  */
 @Module({
   imports: [SharedModule, IdentityModule, ProductsModule, EmailModule, IntegrationSettingsModule, RetentionSettingsModule, TicketingModule, ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(gmailConfig)],
-  controllers: [InstallationSettingsController],
+  controllers: [InstallationSettingsController, McpClientsController],
   providers: [
     SingleModeGuard,
     { provide: INSTALLATION_DIAGNOSIS, useFactory: (client: InstallationGmailClient): InstallationDiagnosis => new DoctorInstallationDiagnosis(process.env, () => client.current()), inject: [INSTALLATION_GMAIL_CLIENT] },

@@ -16,6 +16,7 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ConfigureIntegrationContent, GetIntegrationContent, IntegrationContentSwitch } from './application/integration-content.js';
+import { ConfigureMcpClients, GetMcpClients } from './application/mcp-clients.js';
 import type { IntegrationSettings } from './application/ports/integration-settings.js';
 import { IntegrationSettingSchema, MongoIntegrationSettings } from './infrastructure/persistence/mongo-integration-settings.js';
 import type { IntegrationSettingDoc } from './infrastructure/persistence/mongo-integration-settings.js';
@@ -32,7 +33,7 @@ class InstallationEventRegistration implements OnModuleInit {
 }
 
 /**
- * ADR-0070 §8: the organization's integration settings, owned by the installation context. A module of its own so that an integration (Slack) reads the
+ * ADR-0070 §8, ADR-0103 §6: the organization's integration settings (the message content, the MCP clients), owned by the installation context. A module of its own so that an integration (Slack) reads the
  * switch through `IntegrationContentSwitch` without importing the installation pages and what they need.
  */
 @Module({
@@ -52,7 +53,13 @@ class InstallationEventRegistration implements OnModuleInit {
       inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     { provide: IntegrationContentSwitch, useFactory: (settings: IntegrationSettings) => new IntegrationContentSwitch(settings), inject: [INTEGRATION_SETTINGS] },
+    { provide: GetMcpClients, useFactory: (settings: IntegrationSettings) => new GetMcpClients(settings), inject: [INTEGRATION_SETTINGS] },
+    {
+      provide: ConfigureMcpClients,
+      useFactory: (settings: IntegrationSettings, events: EventRecorder, uow: UnitOfWork, contexts: DomainContextFactory) => new ConfigureMcpClients(settings, events, uow, contexts),
+      inject: [INTEGRATION_SETTINGS, EVENT_RECORDER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
   ],
-  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch],
+  exports: [GetIntegrationContent, ConfigureIntegrationContent, IntegrationContentSwitch, GetMcpClients, ConfigureMcpClients],
 })
 export class IntegrationSettingsModule {}

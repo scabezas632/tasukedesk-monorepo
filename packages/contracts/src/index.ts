@@ -12,6 +12,8 @@ export { healthStatusSchema, readinessStatusSchema } from './health.js';
 export { attachmentRetentionPreviewQuerySchema, attachmentRetentionPreviewSchema, attachmentRetentionSchema, attachmentRetentionStartsFromSchema, configureAttachmentRetentionRequestSchema, configureGmailClientRequestSchema, configureIntegrationContentRequestSchema, enableJustInTimeRequestSchema, firstStepsSchema, gmailClientConfiguredSchema, gmailClientSchema, installationFindingSchema, installationSetupSchema, installationStatusSchema, integrationContentSchema, justInTimeEnabledSchema } from './installation.js';
 export type { AttachmentRetention, AttachmentRetentionPreview, AttachmentRetentionPreviewQuery, AttachmentRetentionStartsFrom, ConfigureAttachmentRetentionRequest, ConfigureGmailClientRequest, ConfigureIntegrationContentRequest, EnableJustInTimeRequest, FirstSteps, GmailClient, GmailClientConfigured, InstallationFinding, InstallationSetup, InstallationStatus, IntegrationContent, JustInTimeEnabled } from './installation.js';
 export { installationEventSchemas } from './installation-events.js';
+export { configureMcpClientsRequestSchema, getTicketToolArgumentsSchema, getTicketToolResultSchema, MCP_CLIENT_IDS, mcpClientIdSchema, mcpClientsConfiguredPayloadSchema, mcpClientsSchema } from './mcp.js';
+export type { ConfigureMcpClientsRequest, GetTicketToolArguments, GetTicketToolResult, McpClientId, McpClients } from './mcp.js';
 export type { HealthStatus, ReadinessStatus } from './health.js';
 export { contactCompanyChangeReasonSchema, contactsEventSchemas, contactsEventSchemasV2, type ContactCompanyChangeReason } from './contacts-events.js';
 export { identityEventSchemas } from './identity-events.js';
