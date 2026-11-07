@@ -76,7 +76,9 @@ beforeEach(() => {
     useDirectory: () => ({ directory: ref(directory), lookup: ref(createLookup(directory)), ready: ref(true), error: ref(undefined), refresh: vi.fn() }),
   });
 });
-afterEach(() => {
+afterEach(async () => {
+  forgetAgentPreferences(); // the saves still waiting for GET /v1/me are refused here, not in the next test
+  await flushPromises();
   document.body.innerHTML = '';
   window.localStorage.clear();
 });

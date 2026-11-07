@@ -2,10 +2,17 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setDisplayTimeZone } from '../../../utils/format';
+import { slaBadge } from '../../../utils/sla-badge';
 import TicketHeader from '../TicketHeader.vue';
 import { NOW, lookup, ticket } from './fixtures';
+
+// The real badge, except where a test needs one the contract does not give today (a paused clock with a due moment).
+vi.mock('../../../utils/sla-badge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../utils/sla-badge')>();
+  return { ...actual, slaBadge: vi.fn(actual.slaBadge) };
+});
 
 const NuxtLink = defineComponent({
   props: { to: { type: [String, Object], required: true } },
@@ -306,6 +313,17 @@ describe('the SLA of the open ticket', () => {
       const paused = { state: 'PAUSED', standing: 'ON_TIME', dueAt: due(50), breachedAt: null, metAt: null } as const;
       expect(header({ sla: { firstResponse: met, resolution: met } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
       expect(header({ sla: { firstResponse: paused, resolution: paused } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+    });
+
+    it('adds nothing for a paused clock even when its badge names a moment, which the header leaves out on its own', () => {
+      setDisplayTimeZone('Europe/Madrid');
+      vi.mocked(slaBadge).mockReturnValue({ tone: 'paused', clock: 'resolution', at: due(50) });
+      const paused = { state: 'PAUSED', standing: 'ON_TIME', dueAt: due(50), breachedAt: null, metAt: null } as const;
+      try {
+        expect(header({ sla: { firstResponse: paused, resolution: paused } }, { productZone: 'America/Santiago' }).find('[data-part="sla-product-time"]').exists()).toBe(false);
+      } finally {
+        vi.mocked(slaBadge).mockRestore(); // back to the real badge for the next tests
+      }
     });
 
     it('still says when a breached clock was due in the product’s zone', () => {

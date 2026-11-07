@@ -13,6 +13,7 @@ let next = 0;
 const agentWith = (preferences: AgentPreferences) => ({ kind: 'AGENT', id: `agent-${++next}`, displayName: 'Ana', platformAdmin: false, memberships: [], teamIds: [], preferences }) as unknown as AgentMe;
 
 let me: ReturnType<typeof ref<AgentMe | undefined>>;
+let status: ReturnType<typeof ref<'idle' | 'pending' | 'success' | 'error'>>;
 let locale: ReturnType<typeof ref<string>>;
 let api: ReturnType<typeof vi.fn<(url: string, options: { body: Partial<AgentPreferences> }) => Promise<AgentPreferences>>>;
 let scope: ReturnType<typeof effectScope>;
@@ -22,10 +23,11 @@ beforeEach(() => {
   forgetAgentPreferences();
   vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['es-CL', 'es']);
   me = ref<AgentMe | undefined>();
+  status = ref<'idle' | 'pending' | 'success' | 'error'>('pending');
   locale = ref('es');
   api = vi.fn((_url: string, options: { body: Partial<AgentPreferences> }) => Promise.resolve<AgentPreferences>({ ...(me.value?.preferences ?? defaults), ...options.body }));
   vi.stubGlobal('useApi', () => api);
-  vi.stubGlobal('useWorkspace', () => ({ agent: computed(() => me.value) }));
+  vi.stubGlobal('useWorkspace', () => ({ me: { status }, agent: computed(() => me.value) }));
   vi.stubGlobal('useI18n', () => ({ locale, setLocale: (code: string) => Promise.resolve(void (locale.value = code)) }));
   scope = effectScope();
 });
@@ -106,6 +108,22 @@ describe('the panel follows the agent’s preferences from the API (ADR-0102 §5
     expect(api).toHaveBeenCalledWith('/api/me/preferences', { method: 'PATCH', body: { locale: 'en' } });
     expect(locale.value).toBe('en');
   });
+  it('starts the writes itself on a read that the watcher of useAgentPreferences does not see (same agent, preferences read again)', async () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    follow();
+    const agent = agentWith(defaults);
+    me.value = agent;
+    await flushPromises();
+    expect(api).toHaveBeenCalledTimes(1);
+    forgetAgentPreferences(); // the writes are let go while the same agent stays signed in
+    window.localStorage.removeItem(`tasuke.preferences.migrated.${agent.id}`);
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    me.value = { ...agent, preferences: { ...defaults } }; // same id, preferences still there: only the layout's own watcher runs
+    await flushPromises();
+    expect(scope.run(() => useAgentPreferences())!.writes.value).toBeDefined();
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(api).toHaveBeenLastCalledWith('/api/me/preferences', { method: 'PATCH', body: { theme: 'dark' } });
+  });
   it('shows dates in the agent’s time zone once the API says it (ADR-0102 §5.4)', async () => {
     window.localStorage.setItem('tasuke.preferences.migrated.agent-zone', '1');
     follow();
@@ -143,7 +161,7 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     follow();
     const { preferences, save } = scope.run(() => useAgentPreferences())!;
     expect(preferences.value.inboxLayout).toBe('table');
-    void save({ inboxLayout: 'kanban' });
+    save({ inboxLayout: 'kanban' }).catch(() => undefined); // never sent here: refused when the next test lets the preferences go
     expect(preferences.value.inboxLayout).toBe('kanban');
     await flushPromises();
     expect(window.localStorage.getItem(LAYOUT_STORAGE_KEY)).toBe('kanban');
@@ -156,6 +174,40 @@ describe('a change made before GET /v1/me answers (the rail, the inbox)', () => 
     me.value = agentWith(defaults);
     await flushPromises();
     expect(api.mock.calls.map(([, options]) => options.body)).toEqual([{ inboxLayout: 'kanban' }]);
+  });
+
+  it('refuses an early change when the read of the agent fails, and puts this browser’s copy back', async () => {
+    follow();
+    const { preferences, save } = scope.run(() => useAgentPreferences())!;
+    const saving = save({ theme: 'dark' });
+    expect(preferences.value.theme).toBe('dark');
+    status.value = 'error';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    expect(preferences.value.theme).toBe('system');
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('refuses an early change when the read answers without preferences, and a later change at once', async () => {
+    follow();
+    const { save } = scope.run(() => useAgentPreferences())!;
+    const saving = save({ inboxLayout: 'kanban' });
+    me.value = { ...agentWith(defaults), preferences: undefined };
+    status.value = 'success';
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    await expect(save({ theme: 'dark' })).rejects.toThrow('preferences not loaded');
+    expect(scope.run(() => useAgentPreferences())!.preferences.value).toMatchObject({ theme: 'system', inboxLayout: 'table' });
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('refuses an early change when the agent’s preferences are let go (sign-out, another agent), and sends nothing for it later', async () => {
+    window.localStorage.setItem('tasuke.preferences.migrated.agent-next', '1');
+    follow();
+    const saving = scope.run(() => useAgentPreferences())!.save({ theme: 'dark' });
+    forgetAgentPreferences();
+    await expect(saving).rejects.toThrow('preferences not loaded');
+    me.value = { ...agentWith(defaults), id: 'agent-next' };
+    await flushPromises();
+    expect(api).not.toHaveBeenCalled();
   });
 
   it('settles an early change with the refusal of the API once it is sent', async () => {

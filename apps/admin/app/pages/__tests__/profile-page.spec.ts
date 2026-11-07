@@ -61,7 +61,7 @@ beforeEach(() => {
     useHead: () => undefined,
     useRoute: () => ({ query }),
     useRouter: () => ({ replace }),
-    useWorkspace: () => ({ me: { refresh: meRefresh }, agent: ref({ kind: 'AGENT', id: 'a1', displayName: 'Ana Rivas', preferences }) }),
+    useWorkspace: () => ({ me: { status: ref('success'), refresh: meRefresh }, agent: ref({ kind: 'AGENT', id: 'a1', displayName: 'Ana Rivas', preferences }) }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>) => fetched(handler),
     useFetch: (url: string, options: { default?: () => unknown }) => fetched(() => api(url), options.default),
   });
