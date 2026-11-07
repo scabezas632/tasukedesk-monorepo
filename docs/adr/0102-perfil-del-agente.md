@@ -47,7 +47,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    - Slack muestra el nombre visible y, cuando hay un mensaje del bot, su propia identidad. La foto del agente en Slack es la de su usuario de Slack, que Tasuke no toca.
    - Linear no recibe datos del agente más allá del nombre visible cuando exista un adaptador (ADR-0070).
    - Los correos al cliente llevan el nombre en el remitente y en la firma según ADR-0048, sin imagen. El widget y la página de encuesta (ADR-0086) tampoco la muestran: la imagen es solo para agentes.
-10. **Administrador.** Un `TENANT_ADMIN` no puede subir ni cambiar la imagen de otro agente, pero sí **quitarla** (no reemplazarla), con un motivo que queda en la auditoría. Es la única excepción a «solo el propio agente edita su perfil» y existe para retirar una imagen inapropiada sin tener que desactivar a la persona.
+10. **Administrador.** Un `TENANT_ADMIN` no puede subir ni cambiar la imagen de otro agente, pero sí **quitarla** (no reemplazarla), con un motivo que queda en la auditoría. Es la única excepción a «solo el propio agente edita su perfil» y existe para retirar una imagen inapropiada sin tener que desactivar a la persona. El agente recibe en la campana el aviso `AGENT_AVATAR_REMOVED` con el motivo, igual que el aviso del cambio de nombre (§3.6): va solo a ese agente, no pasa por las reglas de la organización y no dice quién la quitó; quitar la imagen propia no avisa a nadie.
 
 ### 3. Nombre visible y correo
 
@@ -146,7 +146,7 @@ El nombre visible del agente sale del sistema. Llega al cliente en el nombre del
    - `PATCH /v1/me/preferences` (fusión parcial y validada).
    - `POST /v1/me/identities/link` (inicia el flujo OIDC de ADR-0046 §3) y `DELETE /v1/me/identities/{provider}`.
    - Las listas de agentes que ya devuelven `displayName` (`GET /v1/agents` y `GET /v1/products/{id}/agents`) suman `avatar`, también opcional.
-   - `GET /v1/me/account-notices`, `GET /v1/me/account-notices/unread-count` y `POST /v1/me/account-notices/{id}/read`: los avisos sin ticket del propio agente (hoy `AGENT_RENAMED`, §3.6). `GET /v1/me/notifications` exige el ticket en cada aviso, así que estos van aparte para no romper `/v1`; la campana del panel junta las dos listas. El conteo de no leídos se detiene en el mismo tope que el de los avisos de tickets.
+   - `GET /v1/me/account-notices`, `GET /v1/me/account-notices/unread-count` y `POST /v1/me/account-notices/{id}/read`: los avisos sin ticket del propio agente (hoy `AGENT_RENAMED`, §3.6, y `AGENT_AVATAR_REMOVED`, §2.10). `GET /v1/me/notifications` exige el ticket en cada aviso, así que estos van aparte para no romper `/v1`; la campana del panel junta las dos listas. El conteo de no leídos se detiene en el mismo tope que el de los avisos de tickets.
    - `POST /v1/me/identities/link/callback` completa la vinculación del §4.4 con el `state` y el `code` del proveedor.
 2. Se regenera `apps/api/openapi.json` y el SDK (`pnpm turbo run generate`). El panel usa estos endpoints solo a través de `@tasuke/sdk` y del BFF. Un cliente de `/v1` que ignora los campos nuevos sigue funcionando.
 3. Los endpoints del perfil aceptan solo tokens de agente. Un token de cliente o una clave de servicio se rechazan (regla de oro 10).

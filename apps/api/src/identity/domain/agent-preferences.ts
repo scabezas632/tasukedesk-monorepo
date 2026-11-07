@@ -48,6 +48,7 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'AUTOMATION_NOTICE',
   'SATISFACTION_LOW_RATING',
   'AGENT_RENAMED',
+  'AGENT_AVATAR_REMOVED',
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 

@@ -23,6 +23,8 @@ export interface AgentNotificationDoc {
   satisfactionScale?: string | null;
   /** ADR-0102 §3.6: where the name of an `AGENT_RENAMED` notice came from (a provider slug, `null` for an admin). Absent or null otherwise. */
   rename?: { provider: string | null } | null;
+  /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice (a closed set). Absent or null otherwise. */
+  avatarRemoval?: { reason: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -45,6 +47,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     satisfactionRating: { type: Number, required: false, default: null },
     satisfactionScale: { type: String, required: false, default: null },
     rename: { type: Schema.Types.Mixed, required: false, default: null },
+    avatarRemoval: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

@@ -1,5 +1,5 @@
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import type { AutomationNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, RenameNoticeFacts } from '../../domain/agent-notification.js';
+import type { AutomationNoticeFacts, AvatarRemovalNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, RenameNoticeFacts } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -22,12 +22,14 @@ export interface AgentNotificationRow {
   readonly readAt: Date | null;
 }
 
-/** A notice about the agent themself, with no ticket (`AGENT_RENAMED`, ADR-0102 §3.6), as `GET /v1/me/account-notices` lists it. */
+/** A notice about the agent themself, with no ticket (`AGENT_RENAMED` and `AGENT_AVATAR_REMOVED`, ADR-0102 §3.6, §2.10), as `GET /v1/me/account-notices` lists it. */
 export interface AccountNoticeRow {
   readonly id: string;
   readonly kind: NotificationKind;
   /** Where the new name of an `AGENT_RENAMED` notice came from; `null` for every other kind. */
   readonly rename: RenameNoticeFacts | null;
+  /** Why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; `null` for every other kind. */
+  readonly avatarRemoval: AvatarRemovalNoticeFacts | null;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }

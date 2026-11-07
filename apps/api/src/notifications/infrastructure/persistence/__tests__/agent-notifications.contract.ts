@@ -105,6 +105,20 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(admin.isSome() && admin.unwrap().rename).toEqual({ provider: null });
   });
 
+  // ADR-0102 §2.10: an administrator removed the agent's image; the notice keeps the reason only, and is an account notice like a rename.
+  it('keeps the reason of an AGENT_AVATAR_REMOVED notice and lists it with the account notices, outside the bell', async () => {
+    const removed = AgentNotification.create(
+      { id: id(45), recipientId: ADA, kind: 'AGENT_AVATAR_REMOVED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, avatarRemoval: { reason: 'IMPERSONATION' }, sourceEventId: event(45) },
+      AT,
+    );
+    await store.add(removed);
+    const found = await store.findOf(ADA, id(45));
+    expect(found.isSome() && found.unwrap()).toEqual(removed);
+    expect(await store.page({ recipientId: ADA, limit: 10 })).toEqual([]);
+    expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(45), kind: 'AGENT_AVATAR_REMOVED', rename: null, avatarRemoval: { reason: 'IMPERSONATION' }, createdAt: AT, readAt: null }]);
+    expect(await store.countUnreadAccount(ADA, 10)).toBe(1);
+  });
+
   it('pages the notices about the agent (no ticket) newest first apart from the bell, and counts the unread ones up to a cap', async () => {
     const renamedOf = (n: number, recipientId = ADA): AgentNotification =>
       AgentNotification.create({ id: id(n), recipientId, kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, rename: { provider: n % 2 === 0 ? null : 'acme-entra' }, sourceEventId: event(n) }, AT);
@@ -113,7 +127,7 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     await store.add(renamedOf(44, SAM));
     expect((await store.accountPage({ recipientId: ADA, limit: 2 })).map((row) => row.id)).toEqual([id(43), id(42)]);
     expect((await store.accountPage({ recipientId: ADA, limit: 2, after: id(42) })).map((row) => row.id)).toEqual([id(41)]);
-    expect((await store.accountPage({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(43), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, createdAt: AT, readAt: null });
+    expect((await store.accountPage({ recipientId: ADA, limit: 1 }))[0]).toEqual({ id: id(43), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, avatarRemoval: null, createdAt: AT, readAt: null });
     expect((await store.accountPage({ recipientId: ADA, limit: 1, after: id(43) }))[0]?.rename).toEqual({ provider: null });
     expect(await store.countUnreadAccount(ADA, 10)).toBe(3);
     expect(await store.countUnreadAccount(ADA, 2)).toBe(2);

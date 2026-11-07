@@ -79,7 +79,7 @@ export class InMemoryAgentNotifications implements AgentNotificationRepository, 
       .filter((row) => row.ticketId === null && row.recipientId === criteria.recipientId && (criteria.after === undefined || row.id < criteria.after))
       .sort((a, b) => (a.id < b.id ? 1 : -1))
       .slice(0, criteria.limit);
-    return Promise.resolve(rows.map((row) => ({ id: row.id, kind: row.kind, rename: row.rename ?? null, createdAt: row.createdAt, readAt: row.readAt })));
+    return Promise.resolve(rows.map((row) => ({ id: row.id, kind: row.kind, rename: row.rename ?? null, avatarRemoval: row.avatarRemoval ?? null, createdAt: row.createdAt, readAt: row.readAt })));
   }
 
   countUnreadAccount(recipientId: string, cap: number): Promise<number> {

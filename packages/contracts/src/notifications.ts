@@ -1,3 +1,4 @@
+import { avatarRemovalReasonSchema } from './identity.js';
 import { satisfactionScaleSchema } from './satisfaction-survey-settings.js';
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
@@ -16,11 +17,11 @@ const instant = z.iso.datetime();
  * `ESCALATION_ASSIGNED` and `ESCALATION_UNASSIGNED` (ADR-0071 §5): an escalation was assigned to the agent, or taken from them, by somebody else.
  * `ESCALATION_RELEASED` (ADR-0071 §9): a person released an escalation of the agent's team, which waits for somebody to take it.
  * `AUTOMATION_NOTICE` (ADR-0085 §3): a rule of the product told the agent about the ticket; the one kind that carries a text, its admin's (`automation`).
- * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. It has no ticket, so it is never in this list (its ticket fields are required): it is an
- * account notice, listed by `GET /v1/me/account-notices`.
+ * `AGENT_RENAMED` (ADR-0102 §3.6): the agent's display name changed. `AGENT_AVATAR_REMOVED` (ADR-0102 §2.10): an administrator removed the agent's image. Neither
+ * has a ticket, so they are never in this list (its ticket fields are required): they are account notices, listed by `GET /v1/me/account-notices`.
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'AGENT_RENAMED'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -84,9 +85,10 @@ export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitS
 export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
 
 /**
- * ADR-0102 §3.6: a notice about the agent themself, which has no ticket (`AGENT_RENAMED` today), as `GET /v1/me/account-notices` lists it. Clients must tolerate
- * kinds they do not know, and word each kind themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the name came
- * from, `null` when an administrator renamed the agent). Never the name itself, nor who renamed (golden rule 7: the audit has it).
+ * ADR-0102 §3.6: a notice about the agent themself, which has no ticket (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), as `GET /v1/me/account-notices` lists it. Clients
+ * must tolerate kinds they do not know, and word each kind themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the
+ * name came from, `null` when an administrator renamed the agent); `AGENT_AVATAR_REMOVED` (§2.10) with `avatarRemoval.reason`, why an administrator removed the agent's
+ * image. Never the name or the image itself, nor who renamed or removed (golden rule 7: the audit has it).
  */
 export const accountNoticeSchema = z
   .object({
@@ -94,6 +96,8 @@ export const accountNoticeSchema = z
     kind: notificationKindSchema,
     /** Where the new name of an `AGENT_RENAMED` notice came from; `null` (or absent) for every other kind. */
     rename: z.object({ provider: z.string().nullable() }).nullable().optional(),
+    /** Why an administrator removed the agent's image, for an `AGENT_AVATAR_REMOVED` notice; `null` (or absent) for every other kind. */
+    avatarRemoval: z.object({ reason: avatarRemovalReasonSchema }).nullable().optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

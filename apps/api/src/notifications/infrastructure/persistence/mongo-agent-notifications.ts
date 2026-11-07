@@ -5,8 +5,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
-import { NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
-import type { AgentNotification, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
+import { AVATAR_REMOVAL_NOTICE_REASONS, NOTIFICATION_BOUNCE_CODES, NOTIFICATION_SLA_CLOCKS } from '../../domain/agent-notification.js';
+import type { AgentNotification, AvatarRemovalNoticeReason, NotificationBounceCode, NotificationKind, NotificationSlaClock } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -22,6 +22,12 @@ const scaleOf = (doc: AgentNotificationDoc): { readonly satisfactionScale?: Sati
   return doc.kind === 'SATISFACTION_LOW_RATING' && doc.satisfactionRating === 0 ? { satisfactionScale: SatisfactionScale.THUMBS } : {};
 };
 
+/** The reason of an `AGENT_AVATAR_REMOVED` notice, when it is one of the closed set; a stray value reads as no reason, never as text to show. */
+const avatarRemovalOf = (doc: AgentNotificationDoc): { readonly avatarRemoval?: { readonly reason: AvatarRemovalNoticeReason } } =>
+  doc.avatarRemoval != null && AVATAR_REMOVAL_NOTICE_REASONS.includes(doc.avatarRemoval.reason as AvatarRemovalNoticeReason)
+    ? { avatarRemoval: { reason: doc.avatarRemoval.reason as AvatarRemovalNoticeReason } }
+    : {};
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -35,6 +41,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   satisfactionRating: doc.satisfactionRating ?? null,
   ...scaleOf(doc),
   ...(doc.rename == null ? {} : { rename: { provider: doc.rename.provider ?? null } }),
+  ...avatarRemovalOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -42,15 +49,15 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 /**
- * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`) has none, and `/v1/me/notifications` cannot carry it (its ticket
+ * The rows of the bell are notices of tickets: a notice about the agent (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`) has none, and `/v1/me/notifications` cannot carry it (its ticket
  * fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one. `/v1/me/account-notices` reads those (`ABOUT_THE_AGENT`).
  */
 const ON_A_TICKET = { ticketId: { $ne: null } } as const;
 const ABOUT_THE_AGENT = { ticketId: null } as const;
 
 const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
-  const { id, kind, rename, createdAt, readAt } = toDomain(doc);
-  return { id, kind, rename: rename ?? null, createdAt, readAt };
+  const { id, kind, rename, avatarRemoval, createdAt, readAt } = toDomain(doc);
+  return { id, kind, rename: rename ?? null, avatarRemoval: avatarRemoval ?? null, createdAt, readAt };
 };
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
@@ -90,6 +97,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           satisfactionRating: notice.satisfactionRating,
           satisfactionScale: notice.satisfactionScale ?? null,
           rename: notice.rename === undefined || notice.rename === null ? null : { provider: notice.rename.provider },
+          avatarRemoval: notice.avatarRemoval === undefined || notice.avatarRemoval === null ? null : { reason: notice.avatarRemoval.reason },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

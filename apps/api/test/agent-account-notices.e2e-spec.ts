@@ -8,24 +8,23 @@ const hex = (n: number): string => n.toString(16).padStart(2, '0');
 const noticeId = (n: number): string => `019a0000-0000-7000-8000-0000000a01${hex(n)}`;
 const eventId = (n: number): string => `019a0000-0000-7000-8000-0000000a02${hex(n)}`;
 
-/** ADR-0102 §3.6: the notices about the agent themself (no ticket, `AGENT_RENAMED`), served apart from the bell's ticket list by `GET /v1/me/account-notices`. */
+/** ADR-0102 §3.6: the notices about the agent themself (no ticket: `AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), served apart from the bell's ticket list by `GET /v1/me/account-notices`. */
 describe('account notices over HTTP: GET /v1/me/account-notices and its marks', () => {
   const w = ticketingWorld();
   const list = (who: string, query = '') => w.as(w.http.get(`/v1/me/account-notices${query}`), w.agent(who));
   const unread = async (who: string): Promise<number> => unreadNotificationCountSchema.parse((await w.as(w.http.get('/v1/me/account-notices/unread-count'), w.agent(who)).expect(200)).body).unreadCount;
   const markRead = (who: string, id: string) => w.as(w.http.post(`/v1/me/account-notices/${id}/read`), w.agent(who));
 
-  /** Stored as the renamed-agent consumer stores it (its own tests cover the event → notice step). */
-  const renamed = (n: number, recipient: string, provider: string | null) =>
+  /** Stored as the renamed-agent consumer stores it (its own tests cover the event → notice step); `facts` stores another account notice instead. */
+  const renamed = (n: number, recipient: string, provider: string | null, facts: Record<string, unknown> = { kind: 'AGENT_RENAMED', rename: { provider } }) =>
     w.connection.collection('agent_notifications').insertOne({
       _id: toBinary(noticeId(n)),
       tenantId: toBinary(TEST_TENANT_ID),
       recipientId: toBinary(recipient),
-      kind: 'AGENT_RENAMED',
       ticketId: null,
       ticketNumber: null,
       productId: null,
-      rename: { provider },
+      ...facts,
       sourceEventId: toBinary(eventId(n)),
       createdAt: w.clock.now(),
       readAt: null,
@@ -40,18 +39,20 @@ describe('account notices over HTTP: GET /v1/me/account-notices and its marks', 
     await renamed(1, w.ada, 'acme-entra');
     await renamed(2, w.ada, null);
     await renamed(3, w.sam, 'acme-entra');
+    await renamed(4, w.ada, null, { kind: 'AGENT_AVATAR_REMOVED', avatarRemoval: { reason: 'INAPPROPRIATE' } }); // ADR-0102 §2.10
     const res = await list(w.ada).expect(200);
     const page = accountNoticeListSchema.parse(res.body);
     expect(res.body).toEqual(page); // nothing undeclared leaves
     expect(page).toEqual({
       items: [
-        { id: noticeId(2), kind: 'AGENT_RENAMED', rename: { provider: null }, createdAt: w.clock.now().toISOString(), readAt: null },
-        { id: noticeId(1), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, createdAt: w.clock.now().toISOString(), readAt: null },
+        { id: noticeId(4), kind: 'AGENT_AVATAR_REMOVED', rename: null, avatarRemoval: { reason: 'INAPPROPRIATE' }, createdAt: w.clock.now().toISOString(), readAt: null },
+        { id: noticeId(2), kind: 'AGENT_RENAMED', rename: { provider: null }, avatarRemoval: null, createdAt: w.clock.now().toISOString(), readAt: null },
+        { id: noticeId(1), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, avatarRemoval: null, createdAt: w.clock.now().toISOString(), readAt: null },
       ],
       nextCursor: null,
-      unreadCount: 2,
+      unreadCount: 3,
     });
-    expect(await unread(w.ada)).toBe(2);
+    expect(await unread(w.ada)).toBe(3);
     // The ticket list and its count are unchanged: /v1/me/notifications keeps its shape.
     const bell = agentNotificationListSchema.parse((await w.as(w.http.get('/v1/me/notifications'), w.agent(w.ada)).expect(200)).body);
     expect(bell).toEqual({ items: [], nextCursor: null, unreadCount: 0 });

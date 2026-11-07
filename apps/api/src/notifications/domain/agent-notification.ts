@@ -34,6 +34,11 @@ export const NotificationKind = {
    * reaches only the renamed agent, outside the rules of the organization. `rename` says where the name came from; the bell words the CURRENT name itself.
    */
   AGENT_RENAMED: 'AGENT_RENAMED',
+  /**
+   * ADR-0102 §2.10: an administrator removed the agent's image. About the agent, not a ticket, like `AGENT_RENAMED`: it reaches only that agent, outside the rules
+   * of the organization. `avatarRemoval` says why; never who removed it, nor the image.
+   */
+  AGENT_AVATAR_REMOVED: 'AGENT_AVATAR_REMOVED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -66,7 +71,7 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  /** The ticket the notice is about; `null` only for a notice about the agent (`AGENT_RENAMED`), with `ticketNumber` and `productId`. */
+  /** The ticket the notice is about; `null` only for a notice about the agent (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), with `ticketNumber` and `productId`. */
   readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string | null;
@@ -88,10 +93,24 @@ export interface NewAgentNotification {
   readonly satisfactionScale?: SatisfactionScale | null;
   /** ADR-0102 §3.6: where the new name of an `AGENT_RENAMED` notice came from: the provider's slug, or `null` for an admin (never who). Absent for every other kind. */
   readonly rename?: RenameNoticeFacts | null;
+  /** ADR-0102 §2.10: why an administrator removed the image of an `AGENT_AVATAR_REMOVED` notice. Absent for every other kind. */
+  readonly avatarRemoval?: AvatarRemovalNoticeFacts | null;
 }
 
 export interface RenameNoticeFacts {
   readonly provider: string | null;
+}
+
+/**
+ * Why an administrator removed an agent's image (ADR-0102 §2.10), MIRRORED from identity's `AvatarRemovalReason` as strings (this domain imports nothing of another
+ * context): a closed set, never text typed by a person (golden rule 7). The contract of `identity.agent-avatar-removed` admits these values only.
+ */
+export const AvatarRemovalNoticeReason = { INAPPROPRIATE: 'INAPPROPRIATE', IMPERSONATION: 'IMPERSONATION', OTHER: 'OTHER' } as const;
+export type AvatarRemovalNoticeReason = (typeof AvatarRemovalNoticeReason)[keyof typeof AvatarRemovalNoticeReason];
+export const AVATAR_REMOVAL_NOTICE_REASONS: readonly AvatarRemovalNoticeReason[] = Object.freeze(Object.values(AvatarRemovalNoticeReason));
+
+export interface AvatarRemovalNoticeFacts {
+  readonly reason: AvatarRemovalNoticeReason;
 }
 
 export interface AutomationNoticeFacts {

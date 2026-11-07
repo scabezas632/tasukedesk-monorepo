@@ -1,4 +1,4 @@
-import { agentAvatarSchema, agentListSchema, agentPreferencesSchema, agentProfileSchema, meSchema, productAgentListSchema } from '@tasuke/contracts';
+import { accountNoticeListSchema, agentAvatarSchema, agentListSchema, agentPreferencesSchema, agentProfileSchema, meSchema, productAgentListSchema } from '@tasuke/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type request from 'supertest';
@@ -171,6 +171,19 @@ describe('the agent profile through the app (ADR-0102 §8)', () => {
       await fetchAvatar(w.agent(w.grace), avatar.url64).expect(404);
       const removed = await w.connection.collection('outbox').findOne({ type: 'identity.agent-avatar-removed' });
       expect(removed?.['payload']).toMatchObject({ agentId: w.ada, avatarVersion: avatar.version, reason: 'INAPPROPRIATE', removedBy: w.root });
+      // §2.10: the agent is told in the bell, with the reason and nothing else (never the admin, the image or a name).
+      await w.dispatcher.drain();
+      const notices = accountNoticeListSchema.parse((await w.as(w.http.get('/v1/me/account-notices'), w.agent(w.ada)).expect(200)).body);
+      expect(notices.items.filter((notice) => notice.kind === 'AGENT_AVATAR_REMOVED')).toEqual([expect.objectContaining({ avatarRemoval: { reason: 'INAPPROPRIATE' }, readAt: null })]);
+      expect(JSON.stringify(notices)).not.toContain(w.root);
+    });
+
+    it('tells nobody when the agent removes their own image', async () => {
+      await upload(w.agent(w.ada)).expect(200);
+      await w.as(w.http.delete('/v1/me/avatar'), w.agent(w.ada)).expect(204);
+      await w.dispatcher.drain();
+      const notices = accountNoticeListSchema.parse((await w.as(w.http.get('/v1/me/account-notices'), w.agent(w.ada)).expect(200)).body);
+      expect(notices.items.filter((notice) => notice.kind === 'AGENT_AVATAR_REMOVED')).toEqual([]);
     });
 
     it('answers the provider picture as unavailable until the next sign-in when the token names no session', async () => {

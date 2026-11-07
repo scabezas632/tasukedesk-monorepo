@@ -693,7 +693,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |
 | Imagen del agente | `AgentAvatar` (`Agent.avatar`, puerto `AgentAvatarStore`; `ChangeOwnAvatar`, `RemoveOwnAvatar`, `RemoveAgentAvatar`; eventos `identity.agent-avatar-changed`, `identity.agent-avatar-removed`) |
 | Identidad vinculada (proveedor y sujeto) | `LinkedIdentity` (`Agent.identities`; `LinkOwnIdentity`, `UnlinkOwnIdentity`; eventos `identity.identity-linked`, `identity.identity-unlinked`) |
-| Aviso de cuenta (un aviso sin ticket sobre el propio agente) | account notice (`AGENT_RENAMED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
+| Aviso de cuenta (un aviso sin ticket sobre el propio agente) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
 | Preferencias del agente | `AgentPreferences` (`Agent.preferences`; `UpdateOwnPreferences`, `PATCH /v1/me/preferences`; evento `identity.agent-preferences-updated`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |

@@ -40,6 +40,8 @@ import { MyNotificationsController } from './infrastructure/http/my-notification
 import { AgentNotificationsHandler } from './infrastructure/messaging/agent-notifications.handler.js';
 import { AgentRenamedNotificationsHandler } from './infrastructure/messaging/agent-renamed-notifications.handler.js';
 import { NotifyRenamedAgent } from './application/notify-renamed-agent.js';
+import { AgentAvatarRemovedNotificationsHandler } from './infrastructure/messaging/agent-avatar-removed-notifications.handler.js';
+import { NotifyAgentOfAvatarRemoval } from './application/notify-agent-of-avatar-removal.js';
 import { AgentNotificationSchema } from './infrastructure/persistence/agent-notification.schema.js';
 import type { AgentNotificationDoc } from './infrastructure/persistence/agent-notification.schema.js';
 import { MongoAgentNotifications } from './infrastructure/persistence/mongo-agent-notifications.js';
@@ -52,12 +54,15 @@ class NotificationHandlerRegistration implements OnModuleInit {
     @Inject(EVENT_HANDLER_REGISTRY) private readonly registry: EventHandlerRegistry,
     @Inject(NotifyAgents) private readonly notify: NotifyAgents,
     @Inject(NotifyRenamedAgent) private readonly notifyRenamed: NotifyRenamedAgent,
+    @Inject(NotifyAgentOfAvatarRemoval) private readonly notifyAvatarRemoved: NotifyAgentOfAvatarRemoval,
   ) {}
 
   onModuleInit(): void {
     this.registry.register(new AgentNotificationsHandler(this.notify));
     // ADR-0102 §3.6: identity's rename, to the renamed agent alone.
     this.registry.register(new AgentRenamedNotificationsHandler(this.notifyRenamed));
+    // ADR-0102 §2.10: an administrator removed another agent's image: to that agent alone, with the reason.
+    this.registry.register(new AgentAvatarRemovedNotificationsHandler(this.notifyAvatarRemoved));
   }
 }
 
@@ -92,6 +97,11 @@ class NotificationHandlerRegistration implements OnModuleInit {
     {
       provide: NotifyRenamedAgent,
       useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator) => new NotifyRenamedAgent({ notifications, clock, ids }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR],
+    },
+    {
+      provide: NotifyAgentOfAvatarRemoval,
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator) => new NotifyAgentOfAvatarRemoval({ notifications, clock, ids }),
       inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR],
     },
     // ADR-0085 §3: the notice of a rule to agents, for the automations engine.

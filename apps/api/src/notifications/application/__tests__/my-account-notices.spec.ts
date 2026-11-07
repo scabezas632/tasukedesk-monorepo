@@ -49,7 +49,7 @@ describe('the account notices of an agent', () => {
       await renamed(4, SAM);
       const page = expectOk(await list.execute({ actor: ada }));
       expect(page.items.map((item) => item.id)).toEqual([noticeId(3), noticeId(1)]);
-      expect(page.items[0]).toEqual({ id: noticeId(3), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, createdAt: clock.now(), readAt: null });
+      expect(page.items[0]).toEqual({ id: noticeId(3), kind: 'AGENT_RENAMED', rename: { provider: 'acme-entra' }, avatarRemoval: null, createdAt: clock.now(), readAt: null });
       expect(page).toMatchObject({ nextCursor: null, unreadCount: 2 });
     });
 

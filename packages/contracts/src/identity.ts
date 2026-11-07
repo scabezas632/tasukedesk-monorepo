@@ -290,9 +290,19 @@ export const completeIdentityLinkRequestSchema = z
   .meta({ id: 'CompleteIdentityLinkRequest' });
 export type CompleteIdentityLinkRequest = z.infer<typeof completeIdentityLinkRequestSchema>;
 
-/** `DELETE /v1/agents/{id}/avatar` (ADR-0102 §2.10): a TENANT_ADMIN removes another agent's image, with a reason of a closed set that goes into the audit. STRICT. */
+/**
+ * Why a TENANT_ADMIN removed another agent's image (ADR-0102 §2.10): a closed set, never text typed by a person (golden rule 7). Clients must tolerate new values.
+ * Inlined where it is used (no component of its own), so the SDK keeps the `RemoveAgentAvatarRequestReason` it already exports.
+ */
+export const avatarRemovalReasonSchema = z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
+export type AvatarRemovalReason = z.infer<typeof avatarRemovalReasonSchema>;
+
+/**
+ * `DELETE /v1/agents/{id}/avatar` (ADR-0102 §2.10): a TENANT_ADMIN removes another agent's image, with a reason of a closed set that goes into the audit and reaches
+ * the agent as an `AGENT_AVATAR_REMOVED` account notice. STRICT.
+ */
 export const removeAgentAvatarRequestSchema = z
-  .strictObject({ reason: z.enum(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']) })
+  .strictObject({ reason: avatarRemovalReasonSchema })
   .meta({ id: 'RemoveAgentAvatarRequest' });
 export type RemoveAgentAvatarRequest = z.infer<typeof removeAgentAvatarRequestSchema>;
 
